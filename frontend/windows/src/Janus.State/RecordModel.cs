@@ -428,11 +428,11 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
     public bool MayAnswer(Conversation on, bool deny) =>
         on.Draft.Length == 0 && on.Images.Count == 0 && on.Waiting.Count > 0 && on.Waiting[on.Showing].Card is var card && (Live || card.Of is not null) && Asks.Docked(card, deny) is not null;
 
-    /// <summary>The same with what they do and how they run. The one of a chat leads nobody.</summary>
+    /// <summary>The same with what they do and how they run. The one of a chat or a Loop leads nobody.</summary>
     public Speaker Speaker(string member)
     {
         var (at, line) = (members.Array.FirstOrDefault(m => m["id"].Str == member) ?? Json.Null, View.Team.Line(member));
-        return new(Who(member), at["lead"].Truthy && !View.Chat, at["duty"].Str, line?.Setup ?? "", line?.Version ?? "");
+        return new(Who(member), at["lead"].Truthy && Owner == Owner.Run, at["duty"].Str, line?.Setup ?? "", line?.Version ?? "");
     }
 
     Speaker IRecord.Who(string member) => Speaker(member);

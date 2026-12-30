@@ -69,8 +69,9 @@ public sealed partial class AppStore
             case StreamNotice.Run or StreamNotice.Event or StreamNotice.Thing { What: StreamNotice.Things.Inbox }: Note(News.Lists); break;
             // Its check may be the first step of 「开始使用 Janus」 done.
             case StreamNotice.Agent: Note(News.Setup | News.Lists); break;
-            case StreamNotice.Thing { What: StreamNotice.Things.Employees or StreamNotice.Things.Presets }: Note(News.Setup); break;
-            case StreamNotice.Thing { What: StreamNotice.Things.Projects }: Note(News.Setup | News.Lists); break;
+            case StreamNotice.Thing { What: StreamNotice.Things.Presets }: Note(News.Setup); break;
+            // 接口人 is an employee: while they cannot work, a project's row of Loops says those are stopped.
+            case StreamNotice.Thing { What: StreamNotice.Things.Projects or StreamNotice.Things.Employees }: Note(News.Setup | News.Lists); break;
             case StreamNotice.Thing { What: StreamNotice.Things.TimeZone }: Note(News.All); break;
             case StreamNotice.Thing { What: StreamNotice.Things.Library }: LibraryChanges++; break;
         }

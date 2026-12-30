@@ -488,6 +488,7 @@
 "负责人取消 %@" = "Lead cancelled %@";
 "负责人取消了这个子任务" = "The lead cancelled this subtask";
 "负责人建议" = "Lead’s recommendation";
+"建议" = "Suggested";
 "负责人建议写入共享资料" = "Lead’s Suggestions for Shared Context";
 "负责人派出子任务" = "The lead dispatched subtasks";
 "负责人读完决定：让协作者修改、重做，或者自己处理" = "The lead reads it and decides: have the collaborator revise, redo it, or handle it directly";

@@ -215,8 +215,8 @@ public sealed partial class RequestCard : View
             {
                 var button = Parts.Plain(option, () => _ = asks.Answer(card, option));
                 var words = new TextBlock { Text = option, TextWrapping = TextWrapping.Wrap };
-                button.Content = option != card.Recommend ? words : Parts.Row(7, 0, words, Parts.Text(L.Text("负责人建议"), Face.Fine, Theme.Dim));
-                if (option == card.Recommend) AutomationProperties.SetHelpText(button, L.Text("负责人建议"));
+                button.Content = option != card.Recommend ? words : Parts.Row(7, 0, words, Parts.Text(L.Text("建议"), Face.Fine, Theme.Dim));
+                if (option == card.Recommend) AutomationProperties.SetHelpText(button, L.Text("建议"));
                 options.Children.Add(Live(button));
             }
             controls.Children.Add(options);

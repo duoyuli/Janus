@@ -705,11 +705,15 @@ public sealed class RecordTests
         await OneThread.Until(() => model.Loaded, "the task");
         Assert.Equal(["写后端", "Codex · 默认模型", "第 2 版"], model.Speaker("han").More);
         Assert.Equal((true, false, 0), (model.Speaker("lead").Leads, model.Speaker("han").Leads, model.Speaker("user").More.Count));
-        // The one of a chat holds its session and leads nobody.
-        service.Says("/api/runs/s1/view", """{"seq":2,"live":true,"run":{"kind":"chat"}}""");
-        await model.Reread();
-        Assert.False(model.Speaker("lead").Leads);
         model.Close();
+        // The one of a chat or a Loop holds its session and leads nobody.
+        service.Says("/api/solos/l1", """{"run":{"snapshot":{"members":[{"id":"lead","name":"接口人","lead":true}]}},"seq":1,"live":true}""");
+        service.Says("/api/solos/l1/view", """{"seq":1,"live":true,"run":{"kind":"loop"}}""");
+        var loop = new RecordModel(service.Store(), "l1", Owner.Solo);
+        _ = loop.Follow();
+        await OneThread.Until(() => loop.Loaded, "the Loop");
+        Assert.Equal(("接口人", false), (loop.Speaker("lead").Person.Name, loop.Speaker("lead").Leads));
+        loop.Close();
     });
 
     [Fact]

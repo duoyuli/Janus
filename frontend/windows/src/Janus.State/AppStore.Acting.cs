@@ -44,7 +44,6 @@ public sealed partial class AppStore
         "stewardWiki" => () => OpenSteward(StewardTab.Wiki),
         "preset" => OpenPresets,
         "project" when item is not null && Project(item) is not null => () => Open(new Screen.Project(item)),
-        "loops" when item is { Length: > 0 } => () => Open(new Screen.Loops(item)),
         _ => null,
     };
 
