@@ -145,8 +145,8 @@ async fn a_number_they_had_not_seen_is_not_answered() {
     let h = notes("steward-named-unseen");
     let run = h.app.runs.enqueue(ws_goal("人自己提的")).await.unwrap();
     lead_ready(&h.app, &run).await;
-    let args = json!({ "question": "用 A 还是 B？", "why": "你定", "options": ["A", "B"] });
-    let (text, err) = tool(&h.app, &run, "lead", "ask_user", args).await;
+    let args = json!({ "question": "用 A 还是 B？", "options": ["A", "B"] });
+    let (text, err) = tool(&h.app, &run, "lead", "ask", args).await;
     assert!(!err, "{text}");
     let asked = wait_note(&h.app, TeamMessageKind::Question).await;
     let put = |at: i64| h.app.k.db.conn().execute("UPDATE steward_messages SET at = ?1 WHERE id = ?2", (at, &asked.id));

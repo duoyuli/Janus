@@ -87,8 +87,8 @@ async fn what_a_record_asks_is_a_card_that_answers_it() {
     let h = notes("steward-shown-asks");
     let run = h.app.runs.enqueue(ws_goal("人自己提的")).await.unwrap();
     lead_ready(&h.app, &run).await;
-    let question = |q: &str| json!({ "question": q, "why": "你定", "options": ["A", "B"] });
-    let (text, err) = tool(&h.app, &run, "lead", "ask_user", question("先用哪个？")).await;
+    let question = |q: &str| json!({ "question": q, "options": ["A", "B"] });
+    let (text, err) = tool(&h.app, &run, "lead", "ask", question("先用哪个？")).await;
     assert!(!err, "{text}");
     wait_note(&h.app, TeamMessageKind::Question).await;
     let view = page(&h).await;
@@ -110,7 +110,7 @@ async fn what_a_record_asks_is_a_card_that_answers_it() {
     assert_eq!((&asked["you"], &asked["answer"]), (&json!(false), &json!("你回答：B")), "{asked}");
     assert_eq!(view["cards"], json!([]), "nothing left to answer");
 
-    let (text, err) = tool(&h.app, &run, "lead", "ask_user", question("再用哪个？")).await;
+    let (text, err) = tool(&h.app, &run, "lead", "ask", question("再用哪个？")).await;
     assert!(!err, "{text}");
     for _ in 0..300 {
         if h.app.k.db.team_message_numbered(2).unwrap().is_some() {
