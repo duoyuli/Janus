@@ -62,8 +62,8 @@ impl Library {
         Ok(employee)
     }
 
-    /// Archive digital employee `id` in `tx` (`archive_employee`), checked against the presets,
-    /// projects, those being cloned with them, and Loops as `tx` has them.
+    /// Archive digital employee `id` in `tx` (`archive_employee`), checked against the presets
+    /// and projects, those being cloned with them, as `tx` has them.
     pub(crate) fn archive_within(&self, tx: &Transaction<'_>, id: &str, lang: Lang, now: i64) -> Result<Employee> {
         let mut employee = self.employee_within(tx, id, lang)?;
         if let Some(why) = employee.stays(lang).filter(|_| !employee.archived()) {
@@ -72,7 +72,7 @@ impl Library {
         let one = One::Employee(id.to_string());
         let mut projects = Db::list_in::<Project>(tx)?;
         projects.extend(going_in(tx)?.into_iter().map(|c| c.project));
-        if let Some(why) = used_in(&one, &Db::list_in(tx)?, &projects, &Db::list_in(tx)?) {
+        if let Some(why) = used_in(&one, &Db::list_in(tx)?, &projects) {
             bail!("「{}」不能归档：{why}", employee.name);
         }
         if !employee.archived() {

@@ -128,15 +128,24 @@ async fn rested(h: &Harness, id: &str) {
     .await;
 }
 
-async fn call(h: &Harness, chat: &str, name: &str, args: Value) -> Result<Value, String> {
+async fn call(h: &Harness, chat: &str, name: &str, args: Value) -> Result<String, String> {
     let (text, err) = tool(&h.solos, chat, "lead", name, args).await;
-    if err { Err(text) } else { Ok(serde_json::from_str(&text).unwrap()) }
+    if err { Err(text) } else { Ok(text) }
+}
+
+/// The id a `dispatch` answered with `made` gave the work.
+fn id_in(made: &str) -> String {
+    made.strip_prefix("派出去了：").and_then(|m| m.split_once('，')).unwrap_or_else(|| panic!("{made}")).0.to_string()
+}
+
+/// How `status` says work `id` stands.
+async fn stands(h: &Harness, chat: &str, id: &str) -> String {
+    call(h, chat, "status", json!({ "id": id })).await.unwrap()
 }
 
 /// `dispatch` of `goal` to the scripted Agent: the id of the work.
 async fn handed(h: &Harness, chat: &str, goal: &str) -> String {
-    let made = call(h, chat, "dispatch", json!({ "goal": goal, "to": "fake" })).await.unwrap();
-    made["id"].as_str().unwrap().to_string()
+    id_in(&call(h, chat, "dispatch", json!({ "goal": goal, "to": "fake" })).await.unwrap())
 }
 
 /// What chat `chat` was told came back of `id`, each time.
@@ -184,7 +193,7 @@ async fn only_the_liaison_has_the_tools_and_not_who_it_hands_work_to() {
     let work = handed(&h, &hub, "看一下").await;
     for id in [&plain, &alone, &work] {
         for (name, args) in
-            [("dispatch", json!({ "goal": "修" })), ("dispatched", json!({})), ("stop", json!({ "id": work }))]
+            [("dispatch", json!({ "goal": "修" })), ("status", json!({})), ("stop", json!({ "id": work }))]
         {
             let refused = call(&h, id, name, args).await.unwrap_err();
             assert!(refused.contains("没有这个工具"), "{refused}");
@@ -241,7 +250,7 @@ async fn work_goes_to_an_agent_or_a_team_and_to_no_employee() {
         (json!({ "goal": "修", "to": "m1" }), "「m1」是数字员工"),
         (json!({ "goal": "修", "to": "小王" }), "「小王」是数字员工"),
         (json!({ "goal": "修", "to": "lead" }), "「lead」是数字员工"),
-        (json!({ "goal": "修" }), "要用 to 写明交给谁"),
+        (json!({ "goal": "修" }), "没写 to。项目里默认接活的就是你自己"),
         (json!({ "goal": "修", "to": "重名" }), "叫「重名」的不止一个，写编号：Agent twin、团队 p2"),
         (json!({ "goal": "修", "to": "同名队" }), "叫「同名队」的不止一个，写编号：团队 p3、团队 p4"),
         (json!({ "goal": "修", "to": "没有的" }), "没有叫「没有的」的 Agent 或团队"),
@@ -256,8 +265,8 @@ async fn work_goes_to_an_agent_or_a_team_and_to_no_employee() {
 
     for (to, who) in [("Fake", "Fake"), ("m2", "m2"), ("twin", "重名")] {
         let made = call(&h, &hub, "dispatch", json!({ "goal": "看一下", "to": to })).await.unwrap();
-        assert_eq!(made["who"], who);
-        heard_is(&h, &hub, made["id"].as_str().unwrap(), &["done"]).await;
+        assert!(made.contains(&format!("交给 Agent「{who}」")), "{made}");
+        heard_is(&h, &hub, &id_in(&made), &["done"]).await;
     }
     for id in ["fake", "same", "empty", "twin"] {
         put(id, id, json!({ "signedOutAt": 1 }));
@@ -278,9 +287,8 @@ async fn work_whose_goal_did_not_get_there_is_told_with_its_id() {
     act(&h, &id, json!({ "type": "cancel" }));
     wait_status(&h.solos, &id, "cancelled").await;
     eventually("closed", || h.solos.solo(&id).is_none()).await;
-    let made = h.solos.begin_work(&h.solos.solo(&hub).unwrap(), &row(&h, &id), "Fake", "乙").await.unwrap();
-    assert_eq!((&made["id"], &made["who"], &made["sent"]), (&json!(id), &json!("Fake"), &json!(false)), "{made}");
-    let note = made["note"].as_str().unwrap();
+    let by = h.solos.hands(&h.solos.solo(&hub).unwrap()).unwrap();
+    let note = h.solos.begin_work(&by, &row(&h, &id), "乙").await;
     assert!(note.contains("没有送到") && note.contains("不要另派"), "{note}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -304,7 +312,7 @@ async fn two_pieces_of_work_are_done_checked_and_merged() {
     for id in [&a, &b] {
         heard_is(&h, &hub, id, &["done"]).await;
         let said = heard(&h, &hub, id)[0]["text"].as_str().unwrap().to_string();
-        assert!(said.starts_with("（Janus 送来的，不是用户说的）") && said.contains("回复："), "{said}");
+        assert!(said.starts_with("（Janus 送来的，不是用户说的。带 > 的") && said.contains("\n> 回复："), "{said}");
         assert!(!copy_of(&h, id).join("mine.txt").exists(), "what is not committed stays");
     }
     let first = events(&h.solos, &a).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
@@ -312,18 +320,18 @@ async fn two_pieces_of_work_are_done_checked_and_merged() {
 
     let done = commit(&copy_of(&h, &a), "same.txt", "甲\n");
     commit(&copy_of(&h, &b), "same.txt", "乙\n");
-    let seen = call(&h, &hub, "dispatched", json!({ "id": a })).await.unwrap();
-    assert_eq!((&seen["state"], &seen["copy"]["onTopOfBranch"]), (&json!("done"), &json!(true)), "{seen}");
-    assert_eq!((&seen["copy"]["commit"], &seen["copy"]["changedFiles"]), (&json!(done), &json!(["same.txt"])));
+    let seen = stands(&h, &hub, &a).await;
+    assert!(seen.contains("：做完了\n") && seen.contains("它改了 1 个文件：same.txt"), "{seen}");
+    assert!(seen.contains(&format!("要核对的提交：{done}。")) && seen.contains("在它的最新提交之上"), "{seen}");
     git(&h.repo, &["merge", "-q", "--ff-only", &done]);
-    let behind = call(&h, &hub, "dispatched", json!({ "id": b })).await.unwrap();
-    assert_eq!(behind["copy"]["onTopOfBranch"], false, "{behind}");
+    let behind = stands(&h, &hub, &b).await;
+    assert!(behind.contains("不在它的最新提交之上"), "{behind}");
 
-    call(&h, &hub, "dispatch", json!({ "id": b, "goal": "跟上最新提交，解决冲突" })).await.unwrap();
+    call(&h, &hub, "send", json!({ "to": b, "text": "跟上最新提交，解决冲突" })).await.unwrap();
     heard_is(&h, &hub, &b, &["done", "done"]).await;
     let told = events(&h.solos, &b);
     assert!(
-        replied(&told, "（来自接口人「lead」，不是用户本人）\n跟上最新提交"),
+        told.iter().any(|e| e.kind == "member.message" && e.text.contains("）\n> 跟上最新提交，解决冲突")),
         "the agent reads whose words they are"
     );
     let told = told.iter().rfind(|e| e.kind.as_str() == "user.message").unwrap().data.clone().unwrap();
@@ -342,19 +350,39 @@ async fn two_pieces_of_work_are_done_checked_and_merged() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// With `uncommitted`, what the person has not committed is a commit of its own in the copy.
+/// What the person has not committed is set apart as a commit no branch of theirs has, told to whoever does
+/// the work; one command brings all of it into the copy, and nothing of the person's folder changes.
 #[tokio::test(flavor = "multi_thread")]
 async fn work_may_go_on_from_what_is_not_committed() {
     let h = dispatching("dispatch-carry");
     write(&h.repo.join("mine.txt"), "mine\n");
+    write(&h.repo.join("staged.txt"), "staged\n");
+    git(&h.repo, &["add", "staged.txt"]);
+    let before = || {
+        (git(&h.repo, &["status", "--porcelain"]), git(&h.repo, &["for-each-ref"]), git(&h.repo, &["stash", "list"]))
+    };
+    let was = before();
     let hub = chat_with(&h, "lead").await;
-    let args = json!({ "goal": "接着写", "title": "接着", "to": "fake", "uncommitted": true });
-    let id = call(&h, &hub, "dispatch", args).await.unwrap()["id"].as_str().unwrap().to_string();
+    let args = json!({ "goal": "接着我没提交的写", "to": "fake" });
+    let id = id_in(&call(&h, &hub, "dispatch", args).await.unwrap());
     heard_is(&h, &hub, &id, &["done"]).await;
-    assert_eq!(std::fs::read_to_string(copy_of(&h, &id).join("mine.txt")).unwrap(), "mine\n");
-    let seen = call(&h, &hub, "dispatched", json!({ "id": id })).await.unwrap();
-    assert_eq!((&seen["title"], &seen["copy"]["carried"]["files"]), (&json!("接着"), &json!(["mine.txt"])));
-    assert_eq!(git(&h.repo, &["status", "--porcelain"]), "?? mine.txt");
+    let copy = copy_of(&h, &id);
+    assert!(!copy.join("mine.txt").exists(), "not brought in until it is asked for");
+    let layer = {
+        let solo = h.solos.solo(&id).unwrap();
+        h.solos.kinds.of(SoloKind::Chat).collaboration(&h.solos, &solo)
+    };
+    let bring =
+        layer.split_once("运行 `git ").and_then(|(_, rest)| rest.split_once('`')).expect("how to bring it in").0;
+    assert!(stands(&h, &hub, &id).await.contains("没有带进来"), "said as it is");
+    git(&copy, &bring.split(' ').collect::<Vec<_>>());
+    assert_eq!(std::fs::read_to_string(copy.join("mine.txt")).unwrap(), "mine\n");
+    assert_eq!(std::fs::read_to_string(copy.join("staged.txt")).unwrap(), "staged\n");
+    assert_eq!(git(&copy, &["rev-list", "--count", "HEAD", "^main"]), "1", "a commit of its own");
+    commit(&copy, "more.txt", "more\n");
+    let seen = stands(&h, &hub, &id).await;
+    assert!(seen.contains("也在里面，是单独的提交") && seen.contains("它改了 1 个文件：more.txt"), "{seen}");
+    assert_eq!(before(), was, "the person's folder, index, branches and stash are as they were");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -400,7 +428,11 @@ async fn stopped_and_broken_off_work_is_told_as_such() {
     let hub = chat_with(&h, "lead").await;
     let id = handed(&h, &hub, "[slow] 甲").await;
     wait_until(&h.solos, &id, "at work", |e| has(e, "session.prompt")).await;
-    assert_eq!(call(&h, &hub, "dispatched", json!({})).await.unwrap()["work"][0]["state"], "working");
+    let all = call(&h, &hub, "status", json!({})).await.unwrap();
+    assert!(
+        all.starts_with(&format!("- 「[slow] 甲」（{id}，Fake）：在做")) && all.contains("\n\n可以派给：\n"),
+        "{all}"
+    );
     let ports: &dyn SoloStarts = &*h.solos;
     assert_eq!(ports.still_out(&hub).unwrap(), [format!("「[slow] 甲」（{id}）")], "it goes on without the chat");
     act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
@@ -413,12 +445,13 @@ async fn stopped_and_broken_off_work_is_told_as_such() {
     call(&h, &hub, "stop", json!({ "id": own })).await.unwrap();
     rested(&h, &own).await;
     heard_is(&h, &hub, &own, &[]).await;
-    assert_eq!(call(&h, &hub, "dispatched", json!({ "id": own })).await.unwrap()["state"], "stopped");
+    assert!(stands(&h, &hub, &own).await.contains("：派它的一方停掉的"));
+    assert!(stands(&h, &hub, &id).await.contains("：用户停掉的"), "told apart");
     assert!(call(&h, &hub, "stop", json!({ "id": own })).await.unwrap_err().contains("没有在做"));
-    call(&h, &hub, "dispatch", json!({ "id": own, "goal": "接着做" })).await.unwrap();
+    call(&h, &hub, "send", json!({ "to": own, "text": "接着做" })).await.unwrap();
     heard_is(&h, &hub, &own, &["done"]).await;
 
-    call(&h, &hub, "dispatch", json!({ "id": own, "goal": "[fail] 再来" })).await.unwrap();
+    call(&h, &hub, "send", json!({ "to": own, "text": "[fail] 再来" })).await.unwrap();
     wait_until(&h.solos, &hub, "told it failed", |_| heard(&h, &hub, &own).len() == 2).await;
     assert_eq!(heard(&h, &hub, &own)[1]["handed"]["why"], "failed");
     let other = chat_with(&h, "lead").await;
@@ -431,9 +464,9 @@ fn turns_of(evs: &[Event]) -> usize {
     data_of(evs, "session.prompt").iter().filter(|d| d["via"] != "system").count()
 }
 
-/// When a piece of work is stopped, as `dispatched` says it stands; it rests, and began no turn but `turns`.
+/// When a piece of work is stopped, as `status` says it stands; it rests, and began no turn but `turns`.
 async fn stays_stopped(h: &Harness, hub: &str, id: &str, turns: usize) {
-    assert_eq!(call(h, hub, "dispatched", json!({ "id": id })).await.unwrap()["state"], "stopped");
+    assert!(stands(h, hub, id).await.contains("停掉的"));
     rested(h, id).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
     let evs = events(&h.solos, id);
@@ -444,7 +477,7 @@ async fn stays_stopped(h: &Harness, hub: &str, id: &str, turns: usize) {
 
 /// Told more, stopped work goes on, and reads what it had not read before that.
 async fn goes_on(h: &Harness, hub: &str, id: &str, unread: &str) {
-    call(h, hub, "dispatch", json!({ "id": id, "goal": "接着做" })).await.unwrap();
+    call(h, hub, "send", json!({ "to": id, "text": "接着做" })).await.unwrap();
     wait_until(&h.solos, id, "it goes on", |e| {
         let last = data_of(e, "session.prompt").pop();
         let last = last.and_then(|d| d["prompt"].as_str().map(str::to_string)).unwrap_or_default();
@@ -527,12 +560,12 @@ async fn work_is_stopped_the_moment_it_was_told() {
         async move {
             wait_until(&h.solos, id, "stopped", |e| count(e, "session.interrupted") == n).await;
             rested(h, id).await;
-            assert_eq!(call(h, hub, "dispatched", json!({ "id": id })).await.unwrap()["state"], "stopped");
+            assert!(stands(h, hub, id).await.contains("停掉的"));
         }
     };
     is_stopped(1).await;
     for n in 2..5 {
-        call(&h, &hub, "dispatch", json!({ "id": id, "goal": "[slow] 再来" })).await.unwrap();
+        call(&h, &hub, "send", json!({ "to": id, "text": "[slow] 再来" })).await.unwrap();
         call(&h, &hub, "stop", json!({ "id": id })).await.unwrap();
         is_stopped(n).await;
     }
@@ -549,7 +582,7 @@ async fn what_waits_for_the_end_of_a_turn_is_stopped_with_it() {
     let (theirs, own) = (handed(&h, &hub, "[slow] 甲").await, handed(&h, &hub, "[slow] 乙").await);
     for id in [&theirs, &own] {
         wait_until(&h.solos, id, "at work", |e| has(e, "session.prompt")).await;
-        call(&h, &hub, "dispatch", json!({ "id": id, "goal": "还有一处" })).await.unwrap();
+        call(&h, &hub, "send", json!({ "to": id, "text": "还有一处" })).await.unwrap();
         wait_until(&h.solos, id, "it waits", |e| {
             data_of(e, "message.routed").iter().any(|d| d["delivery"] == "queued")
         })
@@ -587,8 +620,8 @@ async fn what_the_person_takes_over_comes_back_no_more() {
     wait_until(&h.solos, &id, "answered", |e| replied(e, "[hold] 我来说")).await;
     rested(&h, &id).await;
     heard_is(&h, &hub, &id, &["done"]).await;
-    let seen = call(&h, &hub, "dispatched", json!({})).await.unwrap();
-    assert!(seen["work"][0]["takenOver"].is_string(), "{seen}");
+    let seen = call(&h, &hub, "status", json!({})).await.unwrap();
+    assert!(seen.contains("用户自己接手了"), "{seen}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -686,7 +719,7 @@ async fn work_that_goes_in_circles_waits_for_the_person() {
     let id = handed(&h, &hub, "甲").await;
     let mut whys = vec!["done"];
     heard_is(&h, &hub, &id, &whys).await;
-    let again = || call(&h, &hub, "dispatch", json!({ "id": id, "goal": "再看看" }));
+    let again = || call(&h, &hub, "send", json!({ "to": id, "text": "再看看" }));
     for _ in 1..janus_session::watch::LOOP_REPEAT {
         again().await.unwrap();
         whys.push("done");

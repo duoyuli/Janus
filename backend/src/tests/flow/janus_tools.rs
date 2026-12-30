@@ -11,7 +11,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
-use janus_model::tools::{ChatMay, Dispatches, Tools, Toolset};
+use janus_model::tools::{ChatMay, Tools, Toolset};
 use janus_runs::board::entries::board_entry;
 use janus_runs::board::tools::LeadTool;
 use janus_runs::orchestrator::Subtask;
@@ -27,7 +27,7 @@ use std::sync::Arc;
 /// Solo's one member proposing digital employees and dispatching work, or neither.
 fn tools_of(kind: RecordKind, seat: &SessionKey, proposes: bool) -> Tools {
     match kind.solo() {
-        Some(solo) => solo.tools(ChatMay { propose: proposes, dispatch: proposes }, Dispatches::Runs),
+        Some(solo) => solo.tools(ChatMay { propose: proposes, dispatch: proposes }),
         None => janus_runs::tools(&test_run(2), seat),
     }
 }
@@ -209,8 +209,11 @@ fn each_caller_lists_its_own_tools_once() {
     );
     assert_eq!(
         names(RecordKind::Solo(SoloKind::Chat), tools_of(RecordKind::Solo(SoloKind::Chat), &lead, true)),
-        [&["list_employees", "propose_employees", "propose_tidy", "dispatch", "dispatched", "stop"][..], &artifacts]
-            .concat(),
+        [
+            &["list_employees", "propose_employees", "propose_tidy", "dispatch", "send", "status", "stop"][..],
+            &artifacts
+        ]
+        .concat(),
         "nor project memory"
     );
 }

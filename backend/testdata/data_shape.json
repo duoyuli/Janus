@@ -1,5 +1,5 @@
 {
-  "dataVersion": 170,
+  "dataVersion": 169,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -251,8 +251,6 @@
       "version"
     ],
     "loop": [
-      "by",
-      "by.employee",
       "id",
       "name",
       "project",
@@ -260,9 +258,7 @@
       "schedule",
       "schedule.cron",
       "solo",
-      "state",
-      "to",
-      "to.preset"
+      "state"
     ],
     "project": [
       "aboutYou",

@@ -5,12 +5,12 @@
 use janus_agents::kinds::BoardWait;
 use janus_base::lang::Lang;
 use janus_model::tools::common::CommonTool;
-use janus_model::tools::{ChatMay, Dispatches, Toolset};
+use janus_model::tools::{ChatMay, Toolset};
 use serde_json::Value;
 
 /// The tools that still go by one of these names and are not the common one yet, by role. Take a line
 /// out as its role changes over; one that no longer holds fails the test.
-const NOT_YET: &[(&str, &str)] = &[("liaison", "dispatch"), ("liaison", "stop"), ("loop", "dispatch")];
+const NOT_YET: &[(&str, &str)] = &[];
 
 /// Every role's tools, as `tools/list` has them.
 fn roles(lang: Lang) -> Vec<(&'static str, Vec<Value>)> {
@@ -19,7 +19,7 @@ fn roles(lang: Lang) -> Vec<(&'static str, Vec<Value>)> {
     vec![
         ("steward", janus_steward::testkit::tools(lang)),
         ("liaison", solo(Toolset::Chat(ChatMay { propose: false, dispatch: true }))),
-        ("loop", solo(Toolset::Loop(Dispatches::Runs))),
+        ("loop", solo(Toolset::Loop)),
         ("lead", team(Toolset::Lead)),
         ("member", team(Toolset::Member)),
         ("critic", team(Toolset::Critic)),

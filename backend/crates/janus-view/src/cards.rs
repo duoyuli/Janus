@@ -22,7 +22,7 @@ janus_base::wire_enum! {
     pub enum CardKind {
         /// A collaborator's question to the person, answered with one of its options.
         Question = "question",
-        /// The lead's decision handed to the person (`janus.ask_user`).
+        /// The lead's decision handed to the person (`janus.ask`).
         Decision = "decision",
         /// An agent's permission request, answered with one of its own options.
         Approval = "approval",

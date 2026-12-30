@@ -4,6 +4,7 @@
 use super::*;
 use janus_kernel::records::RecordsDb;
 use janus_ports::GoalRuns;
+use janus_session::messages::HandedBy;
 
 async fn lead(h: &Harness, run: &str, name: &str, args: Value) -> (String, bool) {
     tool(&h.runs, run, "lead", name, args).await
@@ -229,7 +230,7 @@ async fn a_run_goes_on_from_outside_and_stops_a_round_at_a_time() {
     wait_until(&h.runs, &run, "it cannot start", |e| has(e, "run.failed")).await;
     std::fs::remove_file(&copies).unwrap();
     let ports: Arc<dyn GoalRuns> = h.runs.clone();
-    ports.tell_from_chat(&run, "小林", "目录放回来了，先做接口").await.unwrap();
+    ports.tell_from_dispatcher(&run, HandedBy::Chat("小林"), "目录放回来了，先做接口").await.unwrap();
     wait_live(&h.runs, &run).await;
     eventually("the lead reads it", || {
         h.runs.k.db.events(&run, 0).unwrap().iter().any(|e| {
@@ -251,7 +252,7 @@ async fn a_run_goes_on_from_outside_and_stops_a_round_at_a_time() {
     wait_delivered(&h.runs, &run).await;
     lead_idle(&h.runs, &run).await;
 
-    ports.tell_from_chat(&run, "小林", "再看看 [stay]").await.unwrap();
+    ports.tell_from_dispatcher(&run, HandedBy::Chat("小林"), "再看看 [stay]").await.unwrap();
     wait_logged(&h, "stays").await;
     ports.stop(&run).await.unwrap();
     let evs = events(&h.runs, &run);

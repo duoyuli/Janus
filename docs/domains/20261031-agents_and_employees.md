@@ -26,7 +26,7 @@ flowchart LR
 - **检查**（[`Sessions::start_check`](../../backend/crates/janus-session/src/checks.rs)）真的打开一次会话、收到一句回复才算通过。能选的模型、推理强度和权限模式都来自这次会话，不写死（只在启动时生效的权限模式除外，见[权限模式](#permission_modes)）；Agent 升级后重新检查才会刷新。
 - 改代码让检查多读一样东西时，加一条迁移把旧结果标成 `outdated`，启动时在后台重查，不按「缺不缺某个键」来认。
 - 保存 Agent、开始新检查之后，旧检查跑完也不写结果，不会用旧配置的结论盖住新的。
-- 还有人直接用它（项目、预设、值班），或有会话开着时，不能删。数字员工绑着它不挡删除，删了变成没有绑定。
+- 还有人直接用它（项目、预设），或有会话开着时，不能删。数字员工绑着它不挡删除，删了变成没有绑定。
 
 <a id="lead_capable"></a>
 ### 谁能当负责人
@@ -69,13 +69,13 @@ Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明（�
 ### 版本和归档
 
 - 每次改动留一个版本，记下谁改的、为什么，可以恢复。所以写数字员工只经 [`Library::put_employee`](../../backend/crates/janus-library/src/employee/mod.rs)。归档不算改动，不留版本。
-- 不想再用的人归档，[固定的三位](#fixed_employees)除外：选人的地方不再出现，正在做的事照常做完。还在预设、项目或值班里的不能归档，也不能删，要先换人（[`used_in`](../../backend/crates/janus-library/src/preset.rs)）。
+- 不想再用的人归档，[固定的三位](#fixed_employees)除外：选人的地方不再出现，正在做的事照常做完。还在预设或项目里的不能归档，也不能删，要先换人（[`used_in`](../../backend/crates/janus-library/src/preset.rs)）。
 
 <a id="proposals"></a>
 ### Agent 只能提议
 
 - 只有招聘顾问能提议：它在对话里用工具交出新人和改动，用户点了才保存。改已有的人只碰名字、职责、分组、指令和能不能带队，不碰 Agent、模型和权限。
-- 它也能建议合并或归档谁。接受一条合并时，预设、项目和值班里的人一起换，在一个事务里做完，有一处做不成就都不改（[`Library::decide_tidy`](../../backend/crates/janus-library/src/employee/tidy/mod.rs)）。
+- 它也能建议合并或归档谁。接受一条合并时，预设和项目里的人一起换，在一个事务里做完，有一处做不成就都不改（[`Library::decide_tidy`](../../backend/crates/janus-library/src/employee/tidy/mod.rs)）。
 
 <a id="product_launch_employees"></a>
 ### 默认数字员工
@@ -126,8 +126,8 @@ Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明（�
 [`Who`](../../backend/crates/janus-model/src/who.rs) 有四种：数字员工、Agent 本身、团队预设、临时队伍。前两种是一个人，开始后是[对话](20261120-chats.md)；后两种是团队，开始后是[任务](20261223-runs.md)。
 
 - 团队要有一名能当负责人的人，外加至少一个别人；同一个人只占一个席位，想同时开几个会话就加分身。
-- **「对话」分组里的人不能被拉进队伍**，用户自己放进去的也算，挪到别的组就可以：他们是用来单独聊的。存预设、临时组队、给任务或对话加人、合并数字员工都走同一处检查（[`Library::checked_team`](../../backend/crates/janus-library/src/preset.rs)）。已经在里面的不算被拉进来：和他们的对话能拉别人进来，以前的预设、任务和值班照旧能用，只有再次保存预设时要先移掉。
-- 预设只有人，哪个项目都能用，用的时候按当时保存的展开。删预设总能删：用着它的值班和排队的任务，在同一次写入里改成直接记下那几个人（[`Library::delete_preset`](../../backend/crates/janus-library/src/preset.rs)）。
+- **「对话」分组里的人不能被拉进队伍**，用户自己放进去的也算，挪到别的组就可以：他们是用来单独聊的。存预设、临时组队、给任务或对话加人、合并数字员工都走同一处检查（[`Library::checked_team`](../../backend/crates/janus-library/src/preset.rs)）。已经在里面的不算被拉进来：和他们的对话能拉别人进来，以前的预设和任务照旧能用，只有再次保存预设时要先移掉。
+- 预设只有人，哪个项目都能用，用的时候按当时保存的展开。删预设总能删：用着它的排队任务，在同一次写入里改成直接记下那几个人（[`Library::delete_preset`](../../backend/crates/janus-library/src/preset.rs)）。
 - Agent 本身没有指令，模型和权限用默认的，负责什么写在席位上。
 
 <a id="member_snapshot"></a>

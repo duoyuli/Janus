@@ -112,7 +112,8 @@ async fn what_a_chat_or_a_loop_says_is_not_the_persons_word() {
     act(&h, &run, json!({ "type": "answer", "key": theirs, "subtask": "", "answer": "用 CSV" }));
     let key = ask(&h, &run, "先做哪个？").await;
     h.runs.answer_from_chat("c1", &run, &key, "先做 A").await.unwrap();
-    assert!(h.runs.tell_from_loop(&run, "看看 CI", "CI 又红了").unwrap());
+    let from = janus_session::messages::HandedBy::Loop("看看 CI");
+    h.runs.tell_from_dispatcher(&run, from, "CI 又红了").await.unwrap();
     wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;

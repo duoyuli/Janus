@@ -172,13 +172,19 @@ def _folder_owned(ctx, c, name, folder):
 
 
 def _loop(ctx, c, name, folder):
-    """A Loop that changed a file in the project's folder, and one beside it, says which."""
+    """A Loop that changed a file in the project's folder, and one beside it, says which. On a service of its
+    own: the liaison does it, and there is one to a service."""
+    with ctx.private(f"{name}-loop") as ctx:
+        _loop_changed(ctx, c, name, folder)
+
+
+def _loop_changed(ctx, c, name, folder):
     t = ctx.team(f"{name}-loop", members=("m1",), files={f"{SUB}/a.py": LINES, "lib/a.py": LINES})
     _inside(ctx, t, f"{name}-loop", folder)
+    t.liaison()
     for f in (f"{SUB}/loop.md", "lib/loop.md"):
         made = ctx.api("POST", f"/api/projects/{t.project['id']}/loops", {
-            "prompt": f"看看 [write {os.path.relpath(f, folder or '.')}]", "schedule": None, "wakeNow": True,
-            "by": {"employee": t.member("m1")}, "to": {"preset": t.preset["id"]}})
+            "prompt": f"看看 [write {os.path.relpath(f, folder or '.')}]", "schedule": None, "wakeNow": True})
         run = ctx.run(made["solo"])
         run.wait_event("loop.slept")
         files = run.wait_event("loop.touched")["data"]["files"]

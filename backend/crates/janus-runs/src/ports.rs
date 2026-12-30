@@ -21,7 +21,7 @@ use janus_ports::{Boxed, GoalRuns, Holds};
 use janus_session::Deleted;
 use janus_session::action::{RecordAction, Refused};
 use janus_session::first_asked::Stands;
-use janus_session::messages::FromLoop;
+use janus_session::messages::HandedBy;
 use janus_session::{SendTo, Steer};
 use std::path::Path;
 
@@ -52,13 +52,6 @@ impl GoalRuns for Runs {
         self.k.db.merge_backs_since(since)
     }
 
-    fn tell_from_loop(&self, run_id: &str, title: &str, words: &str) -> Result<bool> {
-        let Some(run) = self.run(run_id) else { return Ok(false) };
-        let m = self.sessions.post_from_loop(&run, FromLoop { title, hears: false }, words);
-        self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
-        Ok(true)
-    }
-
     fn question_returned(&self, run_id: &str, key: &str, why: Returned) -> Result<bool> {
         Runs::question_returned(self, run_id, key, why)
     }
@@ -76,17 +69,22 @@ impl GoalRuns for Runs {
         })
     }
 
-    fn tell_from_chat<'a>(&'a self, run_id: &'a str, name: &'a str, words: &'a str) -> Boxed<'a, Result<()>> {
+    fn tell_from_dispatcher<'a>(
+        &'a self,
+        run_id: &'a str,
+        from: HandedBy<'a>,
+        words: &'a str,
+    ) -> Boxed<'a, Result<()>> {
         Box::pin(async move {
             let runs = self.me.upgrade().context("Janus is stopping")?;
             // One that waits for its turn reads this as it starts; one that could not start does so now.
             let row = self.k.db.record(run_id)?.with_context(|| format!("没有任务 {run_id}"))?;
             if never_started(&row) && matches!(row.status, RecordStatus::Queued | RecordStatus::Failed) {
-                self.sessions.record_from_chat(run_id, name, words)?;
+                self.sessions.record_from_dispatcher(run_id, from, words)?;
                 return if row.status == RecordStatus::Failed { runs.start_again(run_id) } else { Ok(()) };
             }
             let run = runs.resume_run_by(run_id, Asker::Schedule).await?;
-            let m = self.sessions.post_from_chat(&*run, name, words);
+            let m = self.sessions.post_from_dispatcher(&*run, from, words);
             self.sessions.send_steer(&*run, SendTo::LEAD, Steer::Message(m))
         })
     }

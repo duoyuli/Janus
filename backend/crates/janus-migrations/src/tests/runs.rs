@@ -956,7 +956,8 @@ fn solos_leave_runs() {
             (129, 1),
             (132, 3),
             (134, 1),
-            (137, 1)
+            (137, 1),
+            (168, 1)
         ],
         "a Loop and two rows, then four columns"
     );
@@ -987,7 +988,7 @@ fn solos_leave_runs() {
     conn.pragma_update(None, "user_version", 96).unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(132, 2)]);
+    assert_eq!(changed(&report), [(132, 2), (134, 1), (168, 1)]);
 }
 
 /// Version 98: what a run's or a Solo's log, commands and memories hold stays, under `record_id`;

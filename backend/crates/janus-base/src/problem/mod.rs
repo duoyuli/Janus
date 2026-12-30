@@ -53,8 +53,6 @@ crate::wire_enum! {
         Preset = "preset",
         /// A project's settings; the item is its id.
         Project = "project",
-        /// A project's Loops; the item is the project's id.
-        Loops = "loops",
     }
 }
 
@@ -296,7 +294,6 @@ pub fn open_label(place: Place, l: Lang) -> String {
         Place::StewardWiki => "Wiki",
         Place::Preset => l.pick("团队预设", "Team Preset"),
         Place::Project => l.pick("项目设置", "Project Settings"),
-        Place::Loops => l.pick("值班", "Loops"),
     };
     tr!(l, "去{at}", "Open {at}")
 }
@@ -361,7 +358,6 @@ mod tests {
             Place::StewardWiki,
             Place::Preset,
             Place::Project,
-            Place::Loops,
         ];
         for lang in [Lang::Zh, Lang::En] {
             let names: std::collections::HashSet<String> = places.iter().map(|p| open_label(*p, lang)).collect();

@@ -26,7 +26,7 @@ use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::NewGoal;
 use janus_ports::Boxed;
 use janus_session::SessionsConfig;
-use janus_session::testkit::flow::{WS_TEAM, action_of, ws_team};
+use janus_session::testkit::flow::{WS_TEAM, action_of};
 use janus_store::{ConfigKind, Db};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -67,7 +67,8 @@ pub fn solos_with(dir: &Path, set: impl FnOnce(&mut Setup)) -> Arc<Solos> {
     let library = janus_library::Library::new(k.clone(), agents.clone());
     let sessions = janus_session::testkit::over(library.clone(), sessions);
     let memories = Memories::new(sessions, library.clone());
-    let solos = Solos::new(memories, agents, Arc::new(Nothing), Arc::new(Nothing), Default::default());
+    let nothing = Arc::new(Nothing);
+    let solos = Solos::new(memories, agents, nothing.clone(), nothing.clone(), nothing, Default::default());
     k.listen(vec![janus_kernel::told::weakly(&library), janus_kernel::told::weakly(&solos)]);
     solos
 }
@@ -75,6 +76,12 @@ pub fn solos_with(dir: &Path, set: impl FnOnce(&mut Setup)) -> Arc<Solos> {
 /// What the parts beside the Solos answer, when nothing does: no goal run to queue or read, no
 /// view of a record.
 struct Nothing;
+
+impl janus_ports::Conversations for Nothing {
+    fn said(&self, row: &janus_kernel::records::RecordRow, entry: Option<i64>, _: Lang) -> Result<String> {
+        Ok(format!("what was said in {}, entry {entry:?}", row.id))
+    }
+}
 
 impl janus_ports::GoalRuns for Nothing {
     fn question_returned(
@@ -120,11 +127,12 @@ impl janus_ports::GoalRuns for Nothing {
         Ok(vec![])
     }
 
-    fn tell_from_loop(&self, _: &str, _: &str, _: &str) -> Result<bool> {
-        Ok(false)
-    }
-
-    fn tell_from_chat<'a>(&'a self, _: &'a str, _: &'a str, _: &'a str) -> Boxed<'a, Result<()>> {
+    fn tell_from_dispatcher<'a>(
+        &'a self,
+        _: &'a str,
+        _: janus_session::messages::HandedBy<'a>,
+        _: &'a str,
+    ) -> Boxed<'a, Result<()>> {
         Box::pin(async { bail!("no goal runs in this test") })
     }
 
@@ -231,13 +239,28 @@ pub fn cron(expr: &str) -> Value {
     json!({ "cron": expr })
 }
 
-/// `fields` over a Loop of project `ws` watched by the lead of its team (`flow::ws_team`), which gets
-/// what it finds, as the app sends it.
+/// Employee `id` is the liaison from now on, and nobody else.
+pub fn make_liaison(solos: &Solos, id: &str) {
+    let db = &solos.k.db;
+    let seed = janus_library::testkit::seed("liaison");
+    for mut e in db.list_config(janus_store::ConfigKind::Employee).unwrap() {
+        let is = e["id"] == id;
+        if is == (e["seed"] == seed) {
+            continue;
+        }
+        e["seed"] = if is { seed.clone() } else { Value::Null };
+        let of = e["id"].as_str().unwrap().to_string();
+        db.put_config(janus_store::ConfigKind::Employee, &of, &e, janus_base::util::now_ms()).unwrap();
+    }
+}
+
+/// `fields` of a Loop of project `ws` as the app sends them; the lead of its team (`flow::ws_team`) is the
+/// liaison, who does it, unless someone is already.
 pub fn loop_input(solos: &Solos, fields: Value) -> LoopInput {
-    let lead = solos.library.preset(WS_TEAM).unwrap().lead;
-    let mut input = json!({ "by": lead, "to": ws_team() });
-    input.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
-    janus_base::testkit::input(input)
+    if solos.library.liaison(Lang::Zh).unwrap().is_none() {
+        make_liaison(solos, solos.library.preset(WS_TEAM).unwrap().lead.id());
+    }
+    janus_base::testkit::input(fields)
 }
 
 /// A Loop of project `ws` with `prompt` on `schedule` (`loop_input`), waking right away if

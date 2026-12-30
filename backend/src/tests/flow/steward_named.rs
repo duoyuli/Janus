@@ -9,6 +9,7 @@ use janus_base::sys::RealPath;
 use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_model::chat::NewChat;
 use janus_model::who::One;
+use janus_session::messages::HandedBy;
 use janus_steward::store::StewardDb;
 use janus_steward::store::activity::{ActivityData, ActivityKind};
 use janus_steward::store::projects::{StewardProjectsDb, TeamMessageKind};
@@ -120,7 +121,7 @@ async fn what_is_not_its_to_move_on_is_refused() {
     let out = NewChat { who: One::Agent("fake".into()), project: "ws".into(), ..Default::default() };
     let out = h.app.solos.start_chat(out, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();
     let solo = h.app.solos.solo(&out).unwrap();
-    let said = h.app.sessions.post_from_chat(&*solo, "接口人", "改说明 [slow]");
+    let said = h.app.sessions.post_from_dispatcher(&*solo, HandedBy::Chat("接口人"), "改说明 [slow]");
     h.app.sessions.send_steer(&*solo, janus_session::SendTo::LEAD, janus_session::Steer::Message(said)).unwrap();
     for id in [&desk, &out] {
         wait_until(&h.app, id, "at work", |e| has(e, "session.prompt") && !turn_over(e)).await;
@@ -145,8 +146,8 @@ async fn a_number_they_had_not_seen_is_not_answered() {
     let h = notes("steward-named-unseen");
     let run = h.app.runs.enqueue(ws_goal("人自己提的")).await.unwrap();
     lead_ready(&h.app, &run).await;
-    let args = json!({ "question": "用 A 还是 B？", "why": "你定", "options": ["A", "B"] });
-    let (text, err) = tool(&h.app, &run, "lead", "ask_user", args).await;
+    let args = json!({ "question": "用 A 还是 B？", "options": ["A", "B"] });
+    let (text, err) = tool(&h.app, &run, "lead", "ask", args).await;
     assert!(!err, "{text}");
     let asked = wait_note(&h.app, TeamMessageKind::Question).await;
     let put = |at: i64| h.app.k.db.conn().execute("UPDATE steward_messages SET at = ?1 WHERE id = ?2", (at, &asked.id));

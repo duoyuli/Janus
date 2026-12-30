@@ -1561,7 +1561,7 @@ pub fn drafts_go_to_the_liaison(tx: &Transaction) -> Result<usize> {
     Ok(changed)
 }
 
-/// Data version 170: what the steward found of the background is part of the goal it writes, said to be
+/// Data version 169: what the steward found of the background is part of the goal it writes, said to be
 /// a guess, and no longer kept apart (`context`).
 pub fn background_goes_in_the_goal(tx: &Transaction) -> Result<usize> {
     let apart: bool = tx.query_row(
@@ -1581,7 +1581,7 @@ pub fn background_goes_in_the_goal(tx: &Transaction) -> Result<usize> {
     Ok(changed)
 }
 
-/// Data version 170: the activity rows that name who a piece of work is with tell 接口人 of a project
+/// Data version 169: the activity rows that name who a piece of work is with tell 接口人 of a project
 /// (`liaison`), a team in one (`team`, by name; empty where nothing says) and a chat, with the project it
 /// is in (`project`, null for a temporary one) apart; and one stopped keeps why, which none was. By what
 /// the steward dispatched as that run or chat, or as the chat that dispatched it.

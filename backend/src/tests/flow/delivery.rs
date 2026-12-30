@@ -405,7 +405,7 @@ async fn the_lead_settles_the_questions_a_reply_answers() {
     assert_eq!(d["text"], "Q1 和 Q2 都按 A", "the conversation shows the message as written");
     assert_eq!(d["questions"], json!(keys), "the message keeps which questions it carried");
 
-    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [named[0], keys[1]] })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [named[0], named[1]] })).await;
     assert!(!err, "{text}");
     assert_eq!(lead_asks(&h.app, &run), (2, 2, 2), "the two it answered leave; the others stay");
     let gone = withdrawn(&h.app, &run);

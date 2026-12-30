@@ -152,10 +152,10 @@ async fn a_chat_goes_on_on_the_same_agent() {
 async fn a_loop_does_not_hear_the_persons_turn_that_went_on() {
     let h = scene_of("quota-loop-chat");
     super::loop_hands::chats_in_project(&h);
-    let (id, solo) = super::loop_hands::slept_loop(&h, json!({ "prompt": "看看 CI", "to": { "agent": "cx" } })).await;
-    super::loop_hands::dispatch(&h, &solo, "k", "修好 lint").await;
+    h.solos.follow_dispatched();
+    let (_, solo) = super::loop_hands::slept_loop(&h, json!({ "prompt": "看看 CI" })).await;
+    let chat = super::loop_hands::hand_out(&h, &solo, "cx", "修好 lint").await;
     wait_until(&h.solos, &solo, "the reply's wake", |e| count(e, "loop.slept") == 2).await;
-    let chat = h.solos.k.db.dispatched_by(&id, 0, 10).unwrap()[0].id.clone();
     quota_out(&h, "cx", true);
     act(&h, &chat, say("顺便看看文档"));
     wait_until(&h.solos, &chat, "it asks", |e| has(e, "quota.ran_out")).await;
@@ -174,13 +174,14 @@ async fn a_loop_does_not_hear_the_persons_turn_that_went_on() {
 async fn a_loops_chat_out_of_quota_waits_for_the_person() {
     let h = scene_of("quota-loop-waits");
     super::loop_hands::chats_in_project(&h);
-    let (id, solo) = super::loop_hands::slept_loop(&h, json!({ "prompt": "看看 CI", "to": { "agent": "cx" } })).await;
+    let (id, solo) = super::loop_hands::slept_loop(&h, json!({ "prompt": "看看 CI" })).await;
     quota_out(&h, "cx", true);
-    super::loop_hands::dispatch(&h, &solo, "k", "修好 lint").await;
-    let chat = h.solos.k.db.dispatched_by(&id, 0, 10).unwrap()[0].id.clone();
+    h.solos.follow_dispatched();
+    let chat = super::loop_hands::hand_out(&h, &solo, "cx", "修好 lint").await;
     wait_until(&h.solos, &chat, "it asks", |e| has(e, "quota.ran_out")).await;
-    let text = super::loop_hands::dispatch(&h, &solo, "k", "还差一处").await;
-    assert!(text.contains("额度用完了") && text.contains("不要因此再派"), "{text}");
+    let more = json!({ "to": chat, "text": "还差一处" });
+    let told = super::loop_hands::call(&h, &solo, "send", more).await.unwrap();
+    assert!(told.contains("额度用完了") && told.contains("接着做时它会读到"), "{told}");
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(count(&events(&h.solos, &chat), "quota.ran_out"), 1, "not tried again");
     assert!(h.solos.solo(&chat).is_none(), "nor opened");
@@ -188,14 +189,14 @@ async fn a_loops_chat_out_of_quota_waits_for_the_person() {
     h.solos.wake_loop_now(&id).unwrap();
     wait_until(&h.solos, &solo, "a wake by hand", |e| count(e, "loop.slept") == 2).await;
     let prompt = wake_prompts(&h.dir).pop().unwrap();
-    assert!(prompt.contains(&format!("- {chat}（key k）：它的 Agent 额度用完了")), "{prompt}");
+    assert!(prompt.contains(&format!("（{chat}，cx）：Agent 的额度用完了")), "{prompt}");
 
     quota_out(&h, "cx", false);
     answer(&h, &chat, json!({})).await.unwrap();
     wait_until(&h.solos, &solo, "the reply's wake", |e| count(e, "loop.slept") == 3).await;
     let ended = data_of(&events(&h.solos, &solo), "loop.dispatch_ended");
-    assert_eq!((ended.len(), ended[0]["end"].as_str()), (1, Some("replied")), "{ended:?}");
-    assert!(ended[0]["text"].as_str().unwrap().contains("还差一处"), "what was left was read: {ended:?}");
+    assert_eq!((ended.len(), ended[0]["why"].as_str()), (1, Some("done")), "{ended:?}");
+    assert!(ended[0]["said"].as_str().unwrap().contains("还差一处"), "what was left was read: {ended:?}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

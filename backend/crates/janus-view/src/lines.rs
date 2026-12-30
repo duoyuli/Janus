@@ -865,8 +865,8 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
             RecordKind::Solo(SoloKind::Loop) => (
                 tr!(l, "值班的工作方式 · {via}", "How a Loop works · {via}"),
                 l.pick(
-                    "值班守则：不亲自改文件，要做的事派给 Agent 或团队，做完由它核对，拿不准才问你；附带共享资料。",
-                    "Loop rules: never edits files itself, hands what needs doing to an Agent or a team and checks it, asks you only when unsure; plus shared context.",
+                    "值班守则：不亲自改文件，要改的派给 Agent 或团队，做完由它核对，按提示判断能不能合并，拿不准才问你；附带共享资料。",
+                    "Loop rules: never edits files itself, hands what needs changing to an Agent or a team, checks what comes back and judges by your prompt whether to merge it, asks you only when unsure; plus shared context.",
                 ),
             ),
             RecordKind::Solo(SoloKind::Consolidation) => (

@@ -143,7 +143,7 @@ async fn the_records_page_together() {
         // Two share each millisecond.
         db.insert_record(&format!("r{i}"), kind, "x", "/tmp", &snapshot(project, false), i / 2).unwrap();
     }
-    let from = RecordOrigin::Loop { loop_id: "l1".into(), dispatch_key: "k".into(), source_url: None };
+    let from = RecordOrigin::Loop { loop_id: "l1".into(), dispatch_key: Some("k".into()), source_url: None };
     db.insert_solo("found", (SoloKind::Chat, &from), "x", "/tmp", &snapshot(Some("ws"), false), 0).unwrap();
 
     let mut seen = vec![];

@@ -30,7 +30,7 @@ pub fn definitions(set: Toolset, lang: Lang, attempts: usize, wait: &BoardWait) 
         Toolset::Lead => LeadTool::ALL.iter().map(|t| t.definition(lang, attempts, wait)).collect(),
         Toolset::Member => MemberTool::ALL.iter().map(|t| t.definition(lang)).collect(),
         Toolset::Critic => CriticTool::ALL.iter().map(|t| t.definition(lang)).collect(),
-        Toolset::Loop(_) | Toolset::Chat(_) => Vec::new(),
+        Toolset::Loop | Toolset::Chat(_) => Vec::new(),
     }
 }
 
@@ -40,7 +40,7 @@ pub fn lines(set: Toolset) -> &'static [(&'static str, &'static str)] {
         Toolset::Lead => LeadTool::LINES,
         Toolset::Member => MemberTool::LINES,
         Toolset::Critic => CriticTool::LINES,
-        Toolset::Loop(_) | Toolset::Chat(_) => &[],
+        Toolset::Loop | Toolset::Chat(_) => &[],
     }
 }
 
@@ -82,7 +82,7 @@ impl Runs {
                     CriticTool::ReportIssues => self.board_report_issues(run, critique, args),
                 }
             }
-            Toolset::Loop(_) | Toolset::Chat(_) => return None,
+            Toolset::Loop | Toolset::Chat(_) => return None,
         })
     }
 }

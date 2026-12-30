@@ -5,9 +5,11 @@ use crate::Sessions;
 use crate::action::{By, Said};
 use crate::*;
 use anyhow::{Result, bail};
+use janus_base::lang::Lang;
 use janus_base::text::clip;
+use janus_base::tr;
 use janus_model::dispatch::HandedBack;
-use janus_model::quote::quoted;
+use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Ev, ev};
@@ -33,32 +35,19 @@ impl Sessions {
         Msg { id, text: text.to_string(), from }
     }
 
-    /// `post_message` for what a chat's digital employee tells the main session of a record it
-    /// dispatched: not the person's word (`By::Chat`). The record keeps `words` and `name`, the
-    /// employee's; the agent also reads who says them (`from_chat`).
-    pub fn post_from_chat<H: Holder + ?Sized>(&self, h: &H, name: &str, words: &str) -> Msg {
-        let (id, e) = from_chat_event(name, words);
+    /// `post_message` for what whoever dispatched a record (`from`) says to its main session: not the
+    /// person's word (`By::Chat`, `By::Loop`). The record keeps `words` and what they are called; the
+    /// agent also reads who says them (`HandedBy::as_read`).
+    pub fn post_from_dispatcher<H: Holder + ?Sized>(&self, h: &H, from: HandedBy<'_>, words: &str) -> Msg {
+        let (id, e) = from_dispatcher_event(from, words);
         self.emit(h, e);
-        Msg { id, text: from_chat(name, words, h.hub().lang), from: Sender::Dispatcher }
+        Msg { id, text: from.as_read(words, h.hub().lang), from: Sender::Dispatcher }
     }
 
-    /// `post_from_chat` in record `id`, which is not live: its next session takes it with the others
+    /// `post_from_dispatcher` in record `id`, which is not live: its next session takes it with the others
     /// that never reached it.
-    pub fn record_from_chat(&self, id: &str, name: &str, words: &str) -> Result<()> {
-        self.record(id, from_chat_event(name, words).1).map(drop)
-    }
-
-    /// `post_message` for what a Loop tells the main session of a record it dispatched, on record as
-    /// `post_from_chat` keeps a chat's words.
-    pub fn post_from_loop<H: Holder + ?Sized>(&self, h: &H, from: FromLoop<'_>, words: &str) -> Msg {
-        let (id, e) = from_loop_event(from, words);
-        self.emit(h, e);
-        Msg { id, text: from.as_read(words, h.hub().lang), from: Sender::Janus }
-    }
-
-    /// `post_from_loop` in record `id`, which is not live, as `record_from_chat`.
-    pub fn record_from_loop(&self, id: &str, from: FromLoop<'_>, words: &str) -> Result<()> {
-        self.record(id, from_loop_event(from, words).1).map(drop)
+    pub fn record_from_dispatcher(&self, id: &str, from: HandedBy<'_>, words: &str) -> Result<()> {
+        self.record(id, from_dispatcher_event(from, words).1).map(drop)
     }
 
     /// `post_message` for what came of work the chat `h` dispatched: its agent reads `text`, the
@@ -568,70 +557,62 @@ pub(crate) fn routed_event(member: &str, subtask: &str, n: i64, id: &str, delive
     e
 }
 
-/// What the digital employee `name` of a chat says in a record it dispatched as an event of that
-/// record, and its id.
-fn from_chat_event(name: &str, words: &str) -> (String, Ev) {
-    named_event(By::Chat, name, words)
-}
-
-/// A message to the main session from `by`, called `name`, who is not the person.
-fn named_event(by: By, name: &str, words: &str) -> (String, Ev) {
+/// What `from` says in a record it dispatched as an event of that record, and its id.
+pub(crate) fn from_dispatcher_event(from: HandedBy<'_>, words: &str) -> (String, Ev) {
     let (id, mut e) = message_event(Actor::Janus, "lead", "", words, &[]);
     let data = e.data.get_or_insert_default();
+    let (by, name) = from.parts();
     by.mark(data);
     data["byName"] = json!(name);
     (id, e)
 }
 
-/// The Loop a message to a record it dispatched is from.
-#[derive(Clone, Copy, PartialEq)]
-pub struct FromLoop<'a> {
-    pub title: &'a str,
-    /// The reply goes back to it (`data.hears`): a chat's does, a run has a delivery.
-    pub hears: bool,
+/// Who dispatched a record and says something there, by what they are called.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HandedBy<'a> {
+    /// The liaison of a chat.
+    Chat(&'a str),
+    /// A Loop.
+    Loop(&'a str),
 }
 
-impl<'a> FromLoop<'a> {
-    /// The Loop that said the `user.message` with `data`, when one did.
-    pub(crate) fn of(data: &'a Value) -> Option<Self> {
-        By::loop_said(data)
-            .then(|| FromLoop { title: data["byName"].as_str().unwrap_or_default(), hears: data["hears"] == true })
-    }
-
-    /// `words` as the record's agent reads them: the person sees who says them beside the words.
-    pub(crate) fn as_read(self, words: &str, lang: janus_base::lang::Lang) -> String {
-        let title = self.title;
-        let mut read = janus_base::tr!(
-            lang,
-            "（来自项目的值班「{title}」，不是用户本人）\n{words}",
-            "(From the project Loop \"{title}\", not the person)\n{words}"
-        );
-        if self.hears {
-            read.push_str(lang.pick(
-                "\n\n你这一轮的回复会转给这个值班：写清做完了什么、还差什么。",
-                "\n\nYour reply to this goes back to the Loop: say what is done and what is missing.",
-            ));
+impl<'a> HandedBy<'a> {
+    /// `by`, called `name`, when it is one that dispatches.
+    pub fn new(by: By, name: &'a str) -> Option<Self> {
+        match by {
+            By::Chat => Some(HandedBy::Chat(name)),
+            By::Loop => Some(HandedBy::Loop(name)),
+            By::Person | By::Steward | By::Page | By::Lead => None,
         }
-        read
     }
-}
 
-pub(crate) fn from_loop_event(from: FromLoop<'_>, words: &str) -> (String, Ev) {
-    let (id, mut e) = named_event(By::Loop, from.title, words);
-    if from.hears {
-        e.data.get_or_insert_default()["hears"] = json!(true);
+    /// Who said the `user.message` with `data`, when it was one that dispatches.
+    pub fn of(data: &'a Value) -> Option<Self> {
+        let by = data["by"].as_str().and_then(By::parse)?;
+        HandedBy::new(by, data["byName"].as_str().unwrap_or_default())
     }
-    (id, e)
-}
 
-/// `words` of the digital employee `name` of the chat that dispatched a record, as that record's
-/// agent reads them: the person sees who says them beside the words, not in them.
-pub(crate) fn from_chat(name: &str, words: &str, lang: janus_base::lang::Lang) -> String {
-    janus_base::tr!(
-        lang,
-        "（来自接口人「{name}」，不是用户本人）\n{words}",
-        "(From “{name}”, who handed you this work, not the user)\n{words}"
-    )
+    fn parts(self) -> (By, &'a str) {
+        match self {
+            HandedBy::Chat(name) => (By::Chat, name),
+            HandedBy::Loop(name) => (By::Loop, name),
+        }
+    }
+
+    /// What an agent calls them.
+    pub fn named(self, lang: Lang) -> String {
+        match self {
+            HandedBy::Chat(name) => tr!(lang, "接口人「{name}」", "“{name}”, the liaison"),
+            HandedBy::Loop(name) => tr!(lang, "项目的值班「{name}」", "“{name}”, the project's Loop"),
+        }
+    }
+
+    /// `words` as the record's agent reads them: the person sees who says them beside the words, not in
+    /// them.
+    pub(crate) fn as_read(self, words: &str, lang: Lang) -> String {
+        let (who, note, words) = (self.named(lang), quoted_note(lang), quoted(words));
+        tr!(lang, "（来自{who}，不是用户本人。{note}）\n{words}", "(From {who}, not the user. {note})\n{words}")
+    }
 }
 
 /// What came of dispatched work as an event of the chat that dispatched it, and its id.

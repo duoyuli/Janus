@@ -24,8 +24,6 @@ pub struct NewChat {
     pub controls: Map<String, Value>,
     /// The Agents used this once in place of ones out of quota, by the id of the one they replace.
     pub swap: BTreeMap<String, String>,
-    /// For work dispatched to a copy: with what the person has not committed; a chat of theirs always takes it along.
-    pub carry: bool,
 }
 
 /// What a folder is called where nobody named it: its own name, or the whole path for one

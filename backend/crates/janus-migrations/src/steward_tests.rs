@@ -407,7 +407,7 @@ fn drafts_not_gone_are_for_the_liaison_or_an_agent() {
     assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "again");
 }
 
-/// Version 170: the background the steward found goes into the goal, and what it did names 接口人, the
+/// Version 169: the background the steward found goes into the goal, and what it did names 接口人, the
 /// team, or the project a chat is in; again, nothing changes.
 #[test]
 fn what_the_steward_handed_off_says_who_does_it() {

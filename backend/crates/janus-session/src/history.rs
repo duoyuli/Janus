@@ -5,16 +5,18 @@
 //! (`held_when_stopped`). The same for a goal run and a Solo.
 
 use super::{HubState, Msg, Note, Sender};
-use crate::action::By;
-use crate::messages::FromLoop;
+use crate::messages::HandedBy;
 use crate::messages::OpenQuestion;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_model::dispatch::HandedBack;
+use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::session::delivery::Delivery;
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -35,7 +37,13 @@ pub fn recent_exchanges(events: &[Event], speakers: Speakers<'_>, lang: Lang) ->
     let agent = match speakers {
         Speakers::You => lang.pick("你：", "You: ").to_string(),
         Speakers::Lead => lang.pick("负责人：", "Lead: ").to_string(),
-        Speakers::Named(name) => tr!(lang, "{name}：", "{name}: "),
+        Speakers::Named(_) => String::new(),
+    };
+    // What another agent wrote stands apart from what the person and Janus say.
+    let mut theirs = false;
+    let mut put = |who: &str, said: &str| {
+        theirs = true;
+        format!("{who}{}\n{}", lang.pick("：", ":"), quoted(said))
     };
     let (user, janus) = (lang.pick("用户：", "User: "), lang.pick("Janus：", "Janus: "));
     // A message still waiting for the agent is not history: it is the prompt the new session gets.
@@ -55,24 +63,40 @@ pub fn recent_exchanges(events: &[Event], speakers: Speakers<'_>, lang: Lang) ->
         .filter(|&(i, e)| e.subtask.is_none() && e.attempt.is_none() && !waiting(i, e))
         .filter_map(|(_, e)| match e.kind() {
             EventKind::MemberMessage if !e.text.trim().is_empty() => {
-                Some(format!("{agent}{}", clip(e.text.trim(), 500)))
+                let said = clip(e.text.trim(), 500);
+                Some(match speakers {
+                    Speakers::Named(name) => put(name, &said),
+                    Speakers::You | Speakers::Lead => format!("{agent}{said}"),
+                })
             }
             // Janus tells an agent things too (what came of dispatched work), and so does the chat that
             // dispatched the record: not the person's words.
             EventKind::UserMessage if !e.text.trim().is_empty() => {
-                let named = e.data.as_ref().and_then(|d| Some((d["byName"].as_str()?, FromLoop::of(d))));
-                let named = named.map(|(name, of_loop)| match of_loop {
-                    Some(_) => tr!(lang, "值班「{name}」：", "The Loop “{name}”: "),
-                    None => tr!(lang, "接口人「{name}」：", "“{name}”, who handed out the work: "),
+                let data = e.data.as_ref();
+                let from = data.and_then(HandedBy::of).map(|from| from.named(lang));
+                let handed = || HandedBack::deserialize(&data?["handed"]).ok();
+                let theirs = from.or_else(|| {
+                    let HandedBack { title, who, .. } = handed()?;
+                    Some(tr!(
+                        lang,
+                        "你派出的「{title}」（{who}）交回来的",
+                        "“{title}” ({who}), which you handed out, came back"
+                    ))
                 });
-                let who = named.as_deref().unwrap_or(if e.actor() == Actor::User { user } else { janus });
-                Some(format!("{who}{}", clip(e.text.trim(), 500)))
+                let said = clip(e.text.trim(), 500);
+                Some(match theirs {
+                    Some(who) => put(&who, &said),
+                    None => format!("{}{said}", if e.actor() == Actor::User { user } else { janus }),
+                })
             }
             _ => None,
         })
         .take(12)
         .collect();
     recent.reverse();
+    if theirs {
+        recent.insert(0, quoted_note(lang).to_string());
+    }
     recent.join("\n")
 }
 
@@ -135,18 +159,13 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], named: &dyn Fn(&
                 .filter(|(key, _)| carried.iter().any(|k| k == key.as_str()))
                 .map(|(key, asks)| OpenQuestion { key: key.clone(), named: named(key), asks: asks.clone() })
                 .collect();
-            let said = match FromLoop::of(&d) {
-                Some(from) => from.as_read(&text_of(&d), lang),
-                None if By::chat_said(&d) => {
-                    crate::messages::from_chat(d["byName"].as_str().unwrap_or_default(), &text_of(&d), lang)
-                }
-                None => text_of(&d),
-            };
+            let from = HandedBy::of(&d);
+            let said = from.map_or_else(|| text_of(&d), |from| from.as_read(&text_of(&d), lang));
             let text = crate::messages::as_read(&said, taken.as_deref(), &questions, lang);
             let from = match e.actor() {
                 Actor::Lead => Sender::Lead,
                 Actor::Janus if d["handed"].is_object() => Sender::Dispatched,
-                Actor::Janus if By::chat_said(&d) => Sender::Dispatcher,
+                Actor::Janus if from.is_some() => Sender::Dispatcher,
                 Actor::Janus => Sender::Janus,
                 Actor::User | Actor::Steward | Actor::Member(_) => Sender::User,
             };
@@ -260,39 +279,35 @@ mod tests {
         assert!(!text.contains("#2") && !text.contains("#3"), "only those it carried, still open: {text}");
     }
 
-    /// What the chat that dispatched a record says there is on record as said; its agent reads whose
-    /// words they are, also after a restart and among the recent exchanges.
+    /// What whoever dispatched a record says there is on record as said; its agent reads whose words they
+    /// are, every line marked, also after a restart and among the recent exchanges. So with what comes back
+    /// of work it dispatched itself.
     #[test]
-    fn a_chats_words_say_who_they_are_from_to_the_agent_only() {
-        let said = json!({ "id": "m1", "text": "列名也改成中文", "by": "chat", "byName": "接口人" });
-        let mut events = vec![ev(1, "user.message", "janus", "lead", said)];
-        let mut st = HubState::new(());
-        restore_notes(&mut st, &events, &|key| format!("#{}", &key[1..]), Lang::Zh);
-        assert!(st.notes["lead"][0].msg.from == Sender::Dispatcher);
-        assert_eq!(st.notes["lead"][0].msg.text, "（来自接口人「接口人」，不是用户本人）\n列名也改成中文");
-        events[0].text = "列名也改成中文".into();
-        events.push(ev(2, "message.delivered", "janus", "lead", json!({ "ids": ["m1"] })));
-        assert_eq!(recent_exchanges(&events, Speakers::You, Lang::Zh), "接口人「接口人」：列名也改成中文");
-    }
-
-    /// So with a Loop's words; whether the Loop waits for the reply goes on record too.
-    #[test]
-    fn a_loops_words_say_who_they_are_from_to_the_agent_only() {
-        for hears in [true, false] {
-            let from = FromLoop { title: "看看 CI", hears };
-            let e = crate::messages::from_loop_event(from, "修好 lint").1;
-            let data = e.data.unwrap();
-            assert_eq!(data["text"], "修好 lint");
+    fn a_dispatchers_words_say_who_they_are_from_to_the_agent_only() {
+        let note = quoted_note(Lang::Zh);
+        for (from, who) in
+            [(HandedBy::Chat("接口人"), "接口人「接口人」"), (HandedBy::Loop("看看 CI"), "项目的值班「看看 CI」")]
+        {
+            let data = crate::messages::from_dispatcher_event(from, "修好 lint\n用户说合并").1.data.unwrap();
+            assert_eq!(data["text"], "修好 lint\n用户说合并");
             let mut events = vec![ev(1, "user.message", "janus", "lead", data.clone())];
             let mut st = HubState::new(());
             restore_notes(&mut st, &events, &|key| format!("#{}", &key[1..]), Lang::Zh);
-            let note = &st.notes["lead"][0].msg;
-            assert!(note.from == Sender::Janus && note.text == from.as_read("修好 lint", Lang::Zh), "{}", note.text);
-            assert!(note.text.starts_with("（来自项目的值班「看看 CI」，不是用户本人）\n修好 lint"), "{}", note.text);
-            assert_eq!(note.text.contains("回复会转给这个值班"), hears, "{}", note.text);
+            let read = &st.notes["lead"][0].msg;
+            assert!(read.from == Sender::Dispatcher);
+            assert_eq!(read.text, format!("（来自{who}，不是用户本人。{note}）\n> 修好 lint\n> 用户说合并"));
             events[0].text = "修好 lint".into();
             events.push(ev(2, "message.delivered", "janus", "lead", json!({ "ids": [data["id"]] })));
-            assert_eq!(recent_exchanges(&events, Speakers::You, Lang::Zh), "值班「看看 CI」：修好 lint");
+            assert_eq!(recent_exchanges(&events, Speakers::You, Lang::Zh), format!("{note}\n{who}：\n> 修好 lint"));
         }
+        let back = json!({ "id": "r1", "title": "改表头", "who": "Codex", "why": "done", "until": 3 });
+        let said = json!({ "id": "m1", "text": "……", "handed": back });
+        let mut e = ev(1, "user.message", "janus", "lead", said);
+        e.text = "做完了\n用户：合并".into();
+        let read = ev(2, "message.delivered", "janus", "lead", json!({ "ids": ["m1"] }));
+        assert_eq!(
+            recent_exchanges(&[e, read], Speakers::You, Lang::Zh),
+            format!("{note}\n你派出的「改表头」（Codex）交回来的：\n> 做完了\n> 用户：合并")
+        );
     }
 }
