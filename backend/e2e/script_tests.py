@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The machine of `test_vm` is Tart's, which only a Mac has; of `test_release` one class signs with macOS' own programs.
 MAC = ("test_release Certificate", "test_vm")
 # The longest first.
-TESTS = ("test_release", *(("test_vm",) if sys.platform == "darwin" else ()), "test_windows_app", "test_lib", "test_cargo_test", "test_windows_tests", "test_windows_scenarios", "test_shown", "test_update_signing", "test_ci_passed", "test_janus_tests", "test_release_scope",
+TESTS = ("test_release", *(("test_vm",) if sys.platform == "darwin" else ()), "test_windows_app", "test_lib", "test_cargo_test", "test_windows_tests", "test_windows_scenarios", "test_shown", "test_update_signing", "test_ci_passed", "test_janus_tests", "test_release_scope", "test_changed",
          "windows_vm/test_winvm")
 
 
