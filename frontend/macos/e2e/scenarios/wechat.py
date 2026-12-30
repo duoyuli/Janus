@@ -143,7 +143,7 @@ def run(ctx, c, ilink):
     ilink.then(updates=[{"ret": 0, "get_updates_buf": "c2", "msgs": [message(1003, "me@im.wechat", "在吗", "ctx-me2")]}])
     wait(lambda: len(ilink.sent) == 4, "攒下的提问合成一条发出，再回答", 120)
     digest = ilink.sent[2]["item_list"][0]["text_item"]["text"]
-    c(ilink.sent[2]["context_token"] == "ctx-me2" and digest.startswith("期间有 2 件事：\n- 「wxdesk」项目 · 提问 #1")
+    c(ilink.sent[2]["context_token"] == "ctx-me2" and digest.startswith("期间有 2 件事：\n- 「wxdesk」项目的团队「") and "」 · 提问 #1" in digest
       and "#2" in digest and "回复时带上编号" in digest, f"两条提问合成一条「期间有 2 件事」发到微信（{digest[:60]}）")
     merged = {"ok": True, "text": "已和期间的其他消息合成一条发到微信"}
     same_view(ctx, "应用的团队消息写着合成一条发到了微信", lambda a: [m["parts"] for m in teams(a)], "open steward", "steward-tab",

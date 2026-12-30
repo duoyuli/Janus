@@ -92,7 +92,7 @@ def run(ctx, c, ilink, base):
     trouble = lambda view: [m["text"] for m in view["messages"] if m["kind"] == "trouble"]  # noqa: E731
     told = lambda n, what, timeout=40: wait(lambda: (lambda t: t if len(t) == n else None)(trouble(server())), what, timeout)  # noqa: E731
     text_of = lambda answer: next(m["text"] for m in server()["messages"] if m["id"] == answer["id"])  # noqa: E731
-    overview = lambda: text_of(ask(ctx, call("overview", {})))  # noqa: E731
+    overview = lambda: text_of(ask(ctx, call("status", {})))  # noqa: E731
     settled = lambda: time.sleep(5)  # noqa: E731  Two of the server's minutes, which are 2 seconds here.
     write("在吗")
     wait(lambda: len(sent()) == 1, "回答发回微信", 60)
