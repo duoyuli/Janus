@@ -73,6 +73,11 @@ def loops(ctx, c):
     st = app.do(f"click {next(w['summary'] for w in ctx.api('GET', log) if w['dispatched'])}")
     c(st["screen"] == f"{sent['owner']}:{sent['id']}", "点那一次打开派出的活")
 
+    # Its own conversation: each wake in a line, and not what Janus told it then as if the person had said it.
+    st = app.until(lambda s: s["run"] and s["run"]["id"] == made["solo"] and s["run"]["loaded"] and "次开工" in texts(s), "值班的对话里写着第几次开工", f"open solo:{made['solo']}", "shot loop-talk")
+    said = st["run"]["conversations"]["member:lead"]["bubbles"]
+    c(not said and drawn(app.picture("loop-talk")), f"没有人对它说过话，就没有气泡（{[b['text'][:40] for b in said]}，loop-talk.png）")
+
     def beside(s):
         return next(p["loops"]["line"] for p in s["sidebar"]["projects"] if p["id"] == "ledger")
 
