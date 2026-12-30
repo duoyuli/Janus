@@ -653,7 +653,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         EventKind::WorkMerged => {
             let id = text(&d["id"]);
             let work = w.dispatched.get(&id).map(|g| Span::record(&g.title, &id, g.owner));
-            outcome::brought(e, d, work.into_iter().collect(), w).map(Line::Merged)
+            outcome::brought(e, d, work.into_iter().collect(), false, w).map(Line::Merged)
         }
         EventKind::SubtaskConflict => conflict_line(c, e, d),
         EventKind::UserMessage => {

@@ -498,3 +498,16 @@ fn a_merge_is_a_card_in_the_group() {
         ]
     );
 }
+
+/// Work done in the folder itself was committed there: nothing was merged.
+#[test]
+fn work_in_the_folder_is_said_to_be_committed() {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({
+        "mode": "goal", "goal": "g", "git": true, "direct": { "repo": "/code/app", "branch": "main" },
+    })));
+    log.add(ev("run.merged").actor("janus").data(json!({ "branch": "main", "result": "a1b2c3d4", "by": "janus" })));
+    let v = view(&log);
+    let cards: Vec<&str> = posts(&v).iter().filter_map(|p| p.brought.as_ref()).map(|b| b.title.as_str()).collect();
+    assert_eq!(cards, ["Janus 提交到了 main"]);
+}
