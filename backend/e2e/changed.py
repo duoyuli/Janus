@@ -25,11 +25,12 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
+sys.path[:0] = [HERE, os.path.join(HERE, "windows"), os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
 
 import release_scope as r  # noqa: E402
 from app import read_report  # noqa: E402
 from lib import clean_commit, lower_priority, machine_lock, scratch  # noqa: E402
+from reports import flaky  # noqa: E402
 
 BUILD = "swift build --package-path frontend/macos --build-tests"
 # Nothing on GitHub compiles the Mac's app: its own files, and what the service answers, which its tests read.
@@ -238,6 +239,8 @@ def main():
             line += f"\n  - 通过 {sum(ended.values())} 个：{'、'.join(n for n, ok in ended.items() if ok)}"
             if bad := [n for n, ok in ended.items() if not ok]:
                 line += f"\n  - 没通过：{'、'.join(bad)}"
+        if kind == "windows" and (again := flaky(Path(tmp, "windows", "report", "window"))):
+            line += f"\n  - 第一次没过、单独重跑才过：{'、'.join(again)}"
         lines.append(line)
         print(line + ("" if code == 0 else "\n" + "\n".join(said[-30:])), flush=True)
     if not todo:
