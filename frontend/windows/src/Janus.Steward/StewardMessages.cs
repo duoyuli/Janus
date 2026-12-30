@@ -1,5 +1,6 @@
 using Janus.Base;
 using Janus.Design;
+using Janus.Review;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
@@ -14,12 +15,35 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
     /// <summary>The summaries the person opened.</summary>
     private readonly HashSet<string> opened = [];
 
-    public FrameworkElement Of(StewardMessage m)
+    private readonly ShownViews shown = new(store, beside);
+
+    /// <summary><paramref name="m"/> and, each by itself, what it did to work, the work it handed out and what work asks: those change on their own, and a card being answered stays as it is.</summary>
+    public IEnumerable<Keyed> Rows(StewardMessage m, StewardView view)
+    {
+        yield return new(m.Id, (m.Words, m.Asked.Count > 0, view.Name), () => Of(m));
+        foreach (var (act, i) in m.Acts.Select((a, i) => (a, i))) yield return Under($"{m.Id} act {i}", act, () => shown.Act($"{m.Id} act {i}", act));
+        foreach (var work in m.Dispatched) yield return Under($"{m.Id} work {work.Id}", work, () => DispatchedCard.Of(store, work));
+        foreach (var (asked, i) in m.Asked.Select((a, i) => (a, i)))
+        {
+            var card = asked.About(view.Cards);
+            yield return Under($"{m.Id} asked {i}", (asked, card), () => asked.You && card is not null ? new RequestCard(store.Asks, card, diffs: card.Diffs) : shown.Asked(asked, card?.Of?.By));
+        }
+    }
+
+    /// <summary>Nearer to the message it is of than one message is to the next.</summary>
+    private static Keyed Under(string key, object content, Func<FrameworkElement> make) => new(key, content, () =>
+    {
+        var part = make();
+        part.Margin = new(0, -10, 0, 0);
+        return part;
+    });
+
+    private FrameworkElement Of(StewardMessage m)
     {
         FrameworkElement drawn = m switch
         {
             { Kind: StewardMessageKind.Summary } => Summary(m),
-            { News: { } news } => News(news),
+            { News: { } news } => News(news, m.Asked.Count > 0),
             { Kind: StewardMessageKind.Brief or StewardMessageKind.Due or StewardMessageKind.Trouble or StewardMessageKind.Upgrade } => Notice(m),
             { Kind: StewardMessageKind.Routine, Routine: var (n, title) } => Parts.Column(6, Parts.Line(8, StewardParts.Face(), StewardParts.Link(title, title, () => store.SeeRoutine(n))), RoutineParts.Draft(store, m.Text)),
             { Kind: StewardMessageKind.User } => Mine(m),
@@ -72,7 +96,7 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
         return Parts.Column(8, Parts.Line(8, StewardParts.Face(), Parts.Text(store.Name, Face.Note, Theme.Dim)), Pictures(m), words, marks.Children.Count == 0 ? null : marks, Delivery(m.Delivery));
     }
 
-    /// <summary>Something it did while it answered, to take back where it stands; a task or a chat it handed off, to open too.</summary>
+    /// <summary>Something it did while it answered, to take back where it stands.</summary>
     private Border Kept(StewardKept kept)
     {
         var line = Parts.Text(kept.Line, Face.Note, Theme.Dim, wrap: true);
@@ -81,7 +105,7 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
         UIElement? end = kept.Undone ? Parts.Text(kept.Undo.Done, Face.Note, Theme.Faint)
             : kept.CanUndo ? StewardParts.Link(kept.Undo.Do, L.Text($"{kept.Undo.Do}：{kept.Line}"), () => store.Undo(kept.Id)) : null;
         // The whole of it where the line shows a part.
-        return StewardParts.Mark(Parts.Row(6, 0, line, kept.To is { } to ? Open(to, to.Open, L.Text($"{to.Open}：{kept.Line}")) : null, end), kept.Detail.Length > 0 ? kept.Detail : kept.Line);
+        return StewardParts.Mark(Parts.Row(6, 0, line, end), kept.Detail.Length > 0 ? kept.Detail : kept.Line);
     }
 
     private Button Open(HandedOff to, string words, string name) => Parts.Named(Parts.Link(words, () => store.Open(to)), name);
@@ -97,11 +121,14 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
         return m.Brief is var (id, open) ? Parts.Row(8, 3, mark, words, StewardParts.Link(open, L.Text($"{open}：{m.Text}"), () => store.ShowBrief(id)), null) : Parts.Row(8, 1, mark, words);
     }
 
-    private StackPanel News(StewardNews news)
+    /// <param name="asks">What it is about is asked on a card right under it.</param>
+    private StackPanel News(StewardNews news, bool asks)
     {
         var title = news.To is { } to ? Open(to, news.Title, news.Title) : null;
         if (title is not null) ToolTipService.SetToolTip(title, news.To!.Open);
-        return Parts.Column(6, Parts.Row(4, 1, Parts.Text(news.Head, Face.Note, Theme.Faint), title),
+        var head = Parts.Row(4, 1, Parts.Text(news.Head, Face.Note, Theme.Faint), title);
+        if (asks && news.Words.Length == 0) return Parts.Column(2, head, Parts.Text(news.Source, Face.Note, Theme.Dim, wrap: true), Delivery(news.Delivery));
+        return Parts.Column(6, head,
             Card(Parts.Column(4, Parts.Text(news.Source, Face.Strong, wrap: true), news.Words.Length == 0 ? null : StewardParts.Readable(news.Words), Delivery(news.Delivery))));
     }
 

@@ -208,18 +208,34 @@ public sealed partial class Snapshots
         Row.Section s => Json.Of(("kind", "section"), ("type", s.Opening.Event.Type)),
         Row.Item { Piece: { Line: Line.Dispatched d, Event.Seq: var seq } } => Json.Of(("kind", "dispatched"), ("seq", seq), ("work", d.Id)),
         Row.Item { Piece: { Line: Line.HandedBack h, Event.Seq: var seq } } => Json.Of(("kind", "handedBack"), ("seq", seq), ("work", h.Id), ("line", h.Brief), ("text", h.Text)),
-        Row.Item i => Json.Of(("kind", "item"), ("type", i.Piece.Event.Type), ("seq", i.Piece.Event.Seq)),
+        Row.Item i => Json.Of(("kind", "item"), ("type", i.Piece.Event.Type), ("seq", i.Piece.Event.Seq), ("drawn", i.Piece.Line switch
+        {
+            Line.Act(var act) => Drawn(act, null, null, null, null),
+            Line.Asked(var asked) => Drawn(null, asked, null, null, null),
+            Line.Submitted(var submitted) => Drawn(null, null, submitted, null, null),
+            Line.Found(var found) => Drawn(null, null, null, found, null),
+            Line.Merged(var brought) => Drawn(null, null, null, null, brought),
+            _ => Json.Null,
+        })),
         Row.Head h => Json.Of(("kind", "head"), ("id", h.Id), ("member", h.Member), ("open", Opened(h.Open)), ("running", h.Running), ("stats", h.Stats), ("summary", h.Summary)),
         Row.Activity a => Json.Of(("kind", "activity"), ("id", a.Id), ("calls", a.Calls.Count), ("open", Opened(a.Open))),
         Row.Text t => Json.Of(("kind", t.Reply ? "reply" : "text"), ("id", t.Id), ("text", t.Words)),
         Row.Edits e => Json.Of(("kind", "edits"), ("files", Json.List(e.Files.Select(f => Json.Of(("path", f.Path), ("added", f.Added), ("removed", f.Removed)))))),
-        Row.Post p => Json.Of(("kind", "post"), ("id", p.Id), ("title", p.News.Title), ("subtask", p.News.Subtask)),
+        Row.Post p => Json.Of(("kind", "post"), ("id", p.Id), ("title", p.News.Title), ("subtask", p.News.Subtask), ("progress", p.News.Progress), ("drawn", Drawn(p.News.Act, p.News.Asked, p.News.Submitted, p.News.Found, p.News.Brought))),
         _ => Json.Null,
     };
 
+    /// <summary>What was done with a collaboration tool, in words: its line or its card's title, and who settled a question with what.</summary>
+    private static Json Drawn(Shown.Act? act, Shown.Asked? asked, Shown.Submitted? submitted, Shown.Found? found, Shown.Brought? brought) =>
+        act is not null ? Json.Of(("act", act.Words))
+            : asked is not null ? Json.Of(("asked", asked.Line), ("code", asked.Code), ("state", asked.State.Text), ("answer", asked.Answer), ("you", asked.You))
+            : submitted is not null ? Json.Of(("submitted", submitted.Title), ("text", submitted.Text))
+            : found is not null ? Json.Of(("found", found.Title), ("issues", Strings(found.Issues.Select(i => i.Text))))
+            : brought is not null ? Json.Of(("merged", brought.Title), ("undo", brought.Undo)) : Json.Null;
+
     /// <summary>What a chat handed out, and the piece in its panel.</summary>
     private static Json Handed(RecordModel run) => Json.Of(("from", run.View.From?.Id), ("line", run.View.Dispatched.Line), ("waitingLine", run.View.Dispatched.WaitingLine), ("waiting", run.View.Dispatched.Waiting),
-        ("items", Json.List(run.View.Dispatched.Items.Select(i => Json.Of(("id", i.Id), ("title", i.Title), ("who", i.Who), ("state", i.State.Text), ("detail", i.Detail), ("waiting", i.Waiting), ("canStop", i.CanStop))))),
+        ("items", Json.List(run.View.Dispatched.Items.Select(i => Json.Of(("id", i.Id), ("title", i.Title), ("who", i.Who), ("to", i.To), ("place", i.Place), ("state", i.State.Text), ("detail", i.Detail), ("waiting", i.Waiting), ("canStop", i.CanStop))))),
         ("open", run.Work is not { } work ? Json.Null : Json.Of(("id", work.Id), ("loaded", work.Loaded), ("panel", Name(work.Panel.Open)), ("changes", work.Reviews.Shown?.Path),
             ("conversations", Json.Of([.. work.Shown.Select(t => (t.Target.Key, Talk(work, t)))])))));
 

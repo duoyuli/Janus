@@ -166,7 +166,7 @@ public sealed partial class RequestCard : View
     private StackPanel Head()
     {
         var speaker = SpeakerLine.Of(asks.Record.Root, card.Of is { } work ? new(work.By, Leads: false) : asks.Record.Who(card.Member));
-        var who = Parts.Row(8, 1, speaker, Parts.Text(card.Pill.Text, Face.Note, Theme.You), EventTime.Of(Format.Clock(card.At), card.Seq, card.Of is null ? asks.Record.Audited : null));
+        var who = Parts.Row(8, 1, speaker, Parts.Text(card.Pill.Text, Face.Note, Theme.You), card.Code.Length == 0 ? null : Parts.Text(card.Code, Face.MonoText, Theme.Faint), EventTime.Of(Format.Clock(card.At), card.Seq, card.Of is null ? asks.Record.Audited : null));
         return Parts.Column(Gap, who, card.Of is { } from ? Said(L.Text($"来自：{from.Title}"), Face.Note, Theme.Dim) : null);
     }
 

@@ -6,10 +6,12 @@ namespace Janus.Wire;
 public sealed class Post(Json j) : Served(j)
 {
     /// <summary>Those drawn in a way of their own; any other is who says it and their words.</summary>
-    public enum Kinds { Note, Dispatch, Start, Result, Ask, Delivery }
+    public enum Kinds { Note, Dispatch, Start, Delivery }
 
     /// <summary>A subtask handed out, and what it covers.</summary>
-    public sealed record Piece(string Id, string Scope);
+    /// <param name="Again">How it goes on, for one done over: in the session it had, or a new one with someone else.</param>
+    /// <param name="Folded">One of many, shown only once the person wants all.</param>
+    public sealed record Piece(string Id, string Scope, string Again, bool Folded);
 
     public int Seq { get; } = j["seq"].Int ?? 0;
     public double At { get; } = j["ts"].Double ?? 0;
@@ -17,8 +19,6 @@ public sealed class Post(Json j) : Served(j)
     /// <summary>A member's id, `user` or `janus`.</summary>
     public string By { get; } = j["by"].Str;
     public string? Subtask { get; } = j["subtask"].String;
-    /// <summary>The card of what is asked (`AskCard.Key`).</summary>
-    public string Key { get; } = j["key"].Str;
     /// <summary>It waits on the person now.</summary>
     public bool You { get; } = j["you"].Truthy;
     public string Title { get; } = j["title"].Str;
@@ -26,14 +26,18 @@ public sealed class Post(Json j) : Served(j)
     /// <summary>A result in one line; empty when it says nothing beyond its title.</summary>
     public string Brief { get; } = j["brief"].Str;
     public Many<string> Lines { get; } = [.. j["lines"].Strings];
-    public Many<Piece> Subtasks { get; } = [.. j["subtasks"].Array.Select(s => new Piece(s["id"].Str, s["scope"].Str))];
-    /// <summary>How what was asked was settled.</summary>
-    public string Settled { get; } = j["settled"].Str;
+    public Many<Piece> Subtasks { get; } = [.. j["subtasks"].Array.Select(s => new Piece(s["id"].Str, s["scope"].Str, s["again"].Str, s["folded"].Truthy))];
+    /// <summary>How far what was handed out is: 「做完 1/3」.</summary>
+    public string Progress { get; } = j["progress"].Str;
+    // At most one of these; what it is then takes the place of the title and the text.
+    public Shown.Act? Act { get; } = j["act"].IsNull ? null : Shown.Act.Of(j["act"]);
+    public Shown.Asked? Asked { get; } = Shown.Asked.Read(j["asked"]);
+    public Shown.Submitted? Submitted { get; } = Shown.Submitted.Of(j["submitted"]);
+    public Shown.Found? Found { get; } = Shown.Found.Of(j["found"]);
+    public Shown.Brought? Brought { get; } = Shown.Brought.Of(j["brought"]);
     /// <summary>Which delivery it is.</summary>
     public int Number { get; } = j["n"].Int ?? 0;
     public Tone Tone { get; } = j["tone"].Named(Tone.Gray);
-    /// <summary>There is more to it than a line says.</summary>
-    public bool More => Text.Contains('\n', StringComparison.Ordinal) || Lines.Count > 0;
 }
 
 /// <summary>A step of a subtask's trace, as the server words it (`TraceRow`, `backend/crates/janus-view/src/page.rs`).</summary>

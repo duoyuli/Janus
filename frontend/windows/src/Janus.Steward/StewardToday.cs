@@ -38,9 +38,9 @@ internal sealed partial class StewardToday : View
             yield return new("waiting", view.Waiting, () => Lines.Title(L.Text("等你确认"), view.Waiting));
             foreach (var d in work.Drafts)
             {
-                var to = store.Choice(d);
-                var line = L.Text($"{store.Place(to.Project, d.ProjectName)}，{(to.Who is { } who ? store.Root.Name(who) : d.WhoName)}");
-                yield return new("draft " + d.Id, (d, line), () => Draft(d, line));
+                var line = L.Text($"{store.Place(store.Choice(d).Project, d.ProjectName)}，{store.Doer(d) ?? L.Text("还没选交给谁")}");
+                var ready = store.Doer(d) is not null;
+                yield return new("draft " + d.Id, (d, line, ready), () => Draft(d, line, ready));
             }
             foreach (var p in view.Routines.Proposals) yield return RoutineParts.Proposal(store, p);
             foreach (var p in view.Plans) yield return new("plan " + p.Id, null, () => new TidyCard(store, p));
@@ -62,11 +62,12 @@ internal sealed partial class StewardToday : View
             yield return new("out " + d.Record.Id, d, () => Lines.Line(null, Lines.Two(d.Title, d.Line), Parts.Tag(d.State, d.Tone), d.Title, () => store.Open(d.Record.Id, d.Record.Owner)));
     }
 
-    private FrameworkElement Draft(StewardDraft d, string line)
+    private FrameworkElement Draft(StewardDraft d, string line, bool ready)
     {
         var look = Parts.Named(Parts.Plain(L.Text("看看"), () => store.Seek(d.Id)), L.Text($"{L.Text("看看")}：{d.Title}"));
         Button go = null!;
         go = Parts.Named(Parts.Primary(L.Text("派出"), () => _ = StewardParts.Once(go, () => store.Dispatch(d))), L.Text($"{L.Text("派出")}：{d.Title}"));
+        go.IsEnabled = ready;
         var acts = Parts.Line(8, look, go);
         acts.VerticalAlignment = VerticalAlignment.Center;
         return Lines.Line(null, Lines.Two(d.Title, line), acts);

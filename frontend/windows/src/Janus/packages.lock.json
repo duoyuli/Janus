@@ -254,6 +254,7 @@
           "Janus.Design": "[1.0.0, )",
           "Janus.People": "[1.0.0, )",
           "Janus.Platform": "[1.0.0, )",
+          "Janus.Review": "[1.0.0, )",
           "Janus.State": "[1.0.0, )",
           "Janus.Wire": "[1.0.0, )",
           "Microsoft.WindowsAppSDK.WinUI": "[2.7.2, )"

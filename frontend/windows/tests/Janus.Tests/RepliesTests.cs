@@ -108,8 +108,15 @@ public sealed class RepliesTests
         Assert.NotNull(view.Note);
         var lines = Row.All(view.Session(SessionTarget.Lead).Rows, view, new Dictionary<int, bool>()).OfType<Row.Item>().Select(r => r.Piece.Line).ToList();
         Assert.Contains(new Line.Dispatched(item.Id), lines);
-        var back = Assert.Single(lines.OfType<Line.HandedBack>());
-        Assert.Equal((item.Id, "Fake", item.Title, "Fake 交回给接口人：改好了。", "改好了。\n\n测试都过了。"), (back.Id, back.Who, back.Title, back.Brief, back.Text));
+        Assert.Equal("派给 Fake", item.To);
+        Assert.Contains(lines.OfType<Line.HandedBack>(), b => (b.Id, b.Who, b.Title, b.Brief, b.Text, b.Asks) == (item.Id, "Fake", item.Title, "Fake 交回给接口人：改好了。", "改好了。\n\n测试都过了。", null));
+        // What it did to that work, what it brought to a branch, and the request it left to the person, answered on that request's own card.
+        Assert.Contains(lines.OfType<Line.Act>(), a => a.What.Said == "表头也要" && a.What.Spans.Any(s => s.Open == new Shown.Place.Record(item.Id, Owner.Solo)));
+        var merged = Assert.Single(lines.OfType<Line.Merged>()).What;
+        Assert.Equal(("接口人合并到了 main", "改了 2 个文件"), (merged.Title, merged.Files));
+        Assert.StartsWith("git revert ", merged.Undo, StringComparison.Ordinal);
+        var left = Assert.Single(lines.OfType<Line.HandedBack>(), b => b.Asks is not null).Asks!;
+        Assert.Equal(("#1", true, card), (left.Code, left.You, left.Card(view.Cards)));
 
         var chat = new RecordRow(Replies["rowDispatching"]);
         Assert.Equal((1, 0), (chat.Under!.Waiting, chat.Under.More));
@@ -129,7 +136,7 @@ public sealed class RepliesTests
         var view = new RecordView(Replies["task"]);
         Assert.Equal((false, "delivered", "测试"), (view.Chat, view.Status, view.Goal));
         var rows = Row.All(view.Session(SessionTarget.Lead).Rows, view, new Dictionary<int, bool>());
-        Assert.Contains(rows, r => r is Row.Post { News: { By: "m1", Title: "交了结果" } });
+        Assert.Contains(rows, r => r is Row.Post { News: { By: "m1", Submitted.Title: "交了 T1 的结果" } });
         Assert.NotEqual(Hue.Grey, view.Hue("m1"));
     }
 
@@ -139,7 +146,8 @@ public sealed class RepliesTests
         static Row Post(string news, bool? whole = null) => new Row.Post(1, Gap.Loose, new(Json.Parse(news)), whole);
         Row said = new Row.Text(2, Gap.Block, "接着说", true, null);
         var head = new Row.Head(3, Gap.Round, "lead", true, 0, "", "", null, null);
-        Row start = Post("""{"kind":"start","by":"m1"}"""), folded = Post("""{"kind":"result","by":"m1"}""", false), open = Post("""{"kind":"result","by":"m1"}""", true), handed = Post("""{"kind":"dispatch","by":"lead"}""");
+        Row start = Post("""{"kind":"start","by":"m1"}"""), folded = Post("""{"kind":"result","by":"m1","submitted":{"title":"交了"}}""", false), open = Post("""{"kind":"result","by":"m1","submitted":{"title":"交了"}}""", true),
+            told = Post("""{"kind":"note","by":"lead","act":{"icon":"stop.circle"}}"""), handed = Post("""{"kind":"dispatch","by":"lead"}""");
         // The lead's name is said again after someone else's news, not after its own.
         Assert.Equal(new(Gap.Round, true, false), said.Under(start));
         Assert.Equal(new(Gap.Block, false, false), said.Under(handed));
@@ -149,7 +157,7 @@ public sealed class RepliesTests
         Assert.Equal(new(Gap.Loose, false, false), handed.Under(start));
         Assert.Equal(new(Gap.Loose, false, false), handed.Under(head with { Member = "m1" }));
         // One line after another is a list; an opened result is none.
-        Assert.Equal([Gap.Half, Gap.Half, Gap.Loose, Gap.Loose], new[] { folded.Under(start), start.Under(folded), open.Under(start), start.Under(open) }.Select(s => s.Gap));
+        Assert.Equal([Gap.Half, Gap.Half, Gap.Loose, Gap.Loose], new[] { folded.Under(start), told.Under(folded), open.Under(start), start.Under(open) }.Select(s => s.Gap));
         Assert.Equal(new(Gap.None, false, false), said.Under(null));
     }
 

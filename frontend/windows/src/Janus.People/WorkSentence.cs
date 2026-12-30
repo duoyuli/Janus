@@ -36,12 +36,13 @@ public static class WorkSentence
         return token;
     }
 
-    /// <summary>Who does it, and the Agents alone to pick from.</summary>
-    public static DropDownButton Agent(AppStore store, string name, Face face, One? agent, Action<One> pick)
+    /// <summary>Who does it, where 接口人 does not see to that: an Agent, or one of the teams kept.</summary>
+    /// <param name="teams">Teams are offered: not in a loose chat, which one Agent alone has.</param>
+    public static DropDownButton Named(AppStore store, string name, Face face, Who? who, bool teams, Action<Who> pick)
     {
         var token = Token(name, Doing(name), face, []);
         token.Flyout = null;
-        token.Click += (_, _) => AgentList.Open(store, token, one => one == agent, pick);
+        token.Click += (_, _) => WhoPicker.OpenNamed(store, token, who, teams, pick);
         return token;
     }
 

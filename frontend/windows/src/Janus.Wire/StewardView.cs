@@ -9,6 +9,8 @@ public sealed class StewardView(Json j) : Served(j)
     public string Name { get; } = j["name"].Str;
     public StewardSetup Setup { get; } = new(j["setup"]);
     public Many<StewardMessage> Messages { get; } = [.. j["messages"].Array.Select(m => new StewardMessage(m))];
+    /// <summary>What work it hears back from asks the person, each answered on its card.</summary>
+    public Many<AskCard> Cards { get; } = [.. j["cards"].Array.Select(c => new AskCard(c))];
     /// <summary>What it is at right now; null while it is at nothing.</summary>
     public StewardWork? Working { get; } = j["working"].String is { } words ? new(words, j["workingSince"].Double) : null;
     /// <summary>Why it did not get done what it was last at.</summary>
@@ -112,6 +114,14 @@ public sealed class StewardMessage(Json j) : Served(j)
     public Many<string> Images { get; } = [.. j["images"].Array.Select(i => i["url"].Str)];
     /// <summary>What it did while it answered.</summary>
     public Many<StewardKept> Kept { get; } = [.. j["kept"].Array.Select(k => new StewardKept(k))];
+    /// <summary>What it did to work that is there already.</summary>
+    public Many<Shown.Act> Acts { get; } = [.. j["acts"].Array.Select(Shown.Act.Of)];
+    /// <summary>The work it handed out, as it stands now.</summary>
+    public Many<Dispatched> Dispatched { get; } = [.. j["dispatched"].Array.Select(d => new Dispatched(d))];
+    /// <summary>What work it hears back from asks.</summary>
+    public Many<Shown.Asked> Asked { get; } = [.. j["asked"].Array.Select(a => new Shown.Asked(a))];
+    /// <summary>What was said, without those three: they change on their own.</summary>
+    public Json Words { get; } = new[] { "acts", "dispatched", "asked" }.Aggregate(j, (all, part) => all[part].IsNull ? all : all.With(part, Json.Null));
     /// <summary>Where it looked: 「查了 GitHub 2 次」.</summary>
     public Many<string> Looked { get; } = [.. j["looked"].Array.Select(l => l["line"].Str)];
     /// <summary>The pages of the wiki it was given, after what that means; null for none.</summary>
@@ -147,14 +157,13 @@ public sealed record StewardUndo(string Do, string Done)
     public static StewardUndo Of(Json j) => new(j["do"].Str, j["done"].Str);
 }
 
-/// <summary>Something it did while it answered: a page written, a command run, work handed off.</summary>
+/// <summary>Something it did while it answered: a page written, a command run.</summary>
 public sealed class StewardKept(Json j) : Served(j)
 {
     public string Id { get; } = j["id"].Str;
     public string Line { get; } = $"{j["label"].Str} · {j["text"].Str}";
     /// <summary>The whole of it, where the line is a part.</summary>
     public string Detail { get; } = j["detail"].Str;
-    public HandedOff? To { get; } = HandedOff.Of(j);
     public bool CanUndo { get; } = j["canUndo"].Truthy;
     public bool Undone { get; } = j["undone"].Truthy;
     public StewardUndo Undo { get; } = StewardUndo.Of(j["undo"]);

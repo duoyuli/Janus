@@ -53,7 +53,10 @@ public sealed class Subtask(Json j) : Served(j)
 public sealed class SubtaskPage(Json j) : Served(j)
 {
     /// <summary>Something found wrong with the work: what, then what it rests on and who found it.</summary>
-    public sealed record Issue(string Id, string Text, string Detail, Pill Pill);
+    public sealed record Issue(string Id, string Text, string Detail, Pill Pill)
+    {
+        public static Issue Of(Json j) => new(j["id"].Str, j["text"].Str, j["detail"].Str, Pill.Of(j["pill"]));
+    }
 
     /// <summary>Those that wait for it.</summary>
     public Many<string> Downstream { get; } = [.. j["downstream"].Strings];
@@ -61,7 +64,7 @@ public sealed class SubtaskPage(Json j) : Served(j)
     public Many<(string Label, string Value)> Setting { get; } = [.. j["env"].Array.Select(e => (e["label"].Str, e["value"].Str))];
     /// <summary>Everything that happened to it, from its hand-out on.</summary>
     public Many<Trace> Trace { get; } = [.. j["trace"].Array.Select(Wire.Trace.Of)];
-    public Many<Issue> Issues { get; } = [.. j["issues"].Array.Select(i => new Issue(i["id"].Str, i["text"].Str, i["detail"].Str, Pill.Of(i["pill"])))];
+    public Many<Issue> Issues { get; } = [.. j["issues"].Array.Select(Issue.Of)];
 }
 
 /// <summary>One of those on a task: how they run, what they do now, and how their work here went.</summary>
@@ -112,6 +115,8 @@ public sealed class TeamView(Json j) : Served(j)
 
     public Subtask? Subtask(string id) => Subtasks.FirstOrDefault(s => s.Id == id);
     public SubtaskPage Page(string id) => new(Json["page"]["subtasks"][id]);
+    /// <summary>The subtask issue <paramref name="id"/> was found in; null for one of the whole task.</summary>
+    public string? IssueIn(string id) => Subtasks.FirstOrDefault(s => Page(s.Id).Issues.Any(i => i.Id == id))?.Id;
     /// <summary>What was said about <paramref name="id"/>.</summary>
     public Many<Post> Course(string id) => [.. Json["feed"]["topics"][id].Array.Select(p => new Post(p))];
     public MemberLine? Line(string id) => Members.FirstOrDefault(m => m.Id == id);

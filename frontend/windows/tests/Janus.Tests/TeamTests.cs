@@ -19,7 +19,7 @@ public sealed class TeamTests
          "subtasks":[{"id":"T1","title":"表结构","member":"han","attemptLabel":"第 2 次","pill":{"text":"进行中","tone":"blue"},"accept":["能建表"],
                       "attempts":[{"n":1,"pill":{"text":"失败","tone":"red"},"problem":{"title":"超时"}},{"n":2}]}],
          "members":[{"id":"lead","lead":true},{"id":"han","line":"在做 T1","stats":"本次 0/1"}],
-         "page":{"subtasks":{"T1":{"downstream":["T2"],"env":[{"label":"目录","value":"repo"}]}}}}
+         "page":{"subtasks":{"T1":{"downstream":["T2"],"issues":[{"id":"I1","text":"漏了一处"}],"env":[{"label":"目录","value":"repo"}]}}}}
         """));
 
     [Fact]
@@ -33,6 +33,8 @@ public sealed class TeamTests
         Assert.Equal(["T2"], Task.Page("T1").Downstream);
         Assert.Equal("在做 T1 · 本次 0/1", Task.Line("han")!.Doing);
         Assert.Null(Task.Subtask("T9"));
+        // An issue is looked at on the subtask it was found in.
+        Assert.Equal(("T1", null), (Task.IssueIn("I1"), Task.IssueIn("I9")));
     }
 
     [Theory]
@@ -92,7 +94,7 @@ public sealed class TeamRecordTests
         Assert.Equal(("尝试 1", null), (page.Trace[0].Try?.Title, page.Trace[1].Try));
         Assert.Equal((Tone.Red, Trace.Shows.Note), (page.Trace[1].Tone, page.Trace[1].Under!.Kind));
         var post = new Post(Json.Parse("""{"kind":"来自以后","text":"一行"}"""));
-        Assert.Equal((Post.Kinds.Note, false), (post.Kind, post.More));
+        Assert.Equal((Post.Kinds.Note, "一行"), (post.Kind, post.Text));
     }
 
     private static (FakeService Service, RecordModel Run) Open()

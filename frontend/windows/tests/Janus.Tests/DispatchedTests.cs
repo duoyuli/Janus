@@ -62,7 +62,7 @@ public sealed class DispatchedTests
         // One deleted since has no card.
         Assert.Collection(Row.All(view.Session(SessionTarget.Lead).Rows, view, new Dictionary<int, bool>()),
             row => Assert.Equal(new Line.Dispatched("w1"), Assert.IsType<Row.Item>(row).Piece.Line),
-            row => Assert.Equal(new Line.HandedBack("w2", [new("a", "甲", Hue.Grey, false, null)], "产品研发", "升级依赖", "甲交回给接口人：升好了", "# 升好了"), Assert.IsType<Row.Item>(row).Piece.Line));
+            row => Assert.Equal(new Line.HandedBack("w2", [new("a", "甲", Hue.Grey, false, null)], "产品研发", "升级依赖", "甲交回给接口人：升好了", "# 升好了", null), Assert.IsType<Row.Item>(row).Piece.Line));
         var none = new RecordView(Json.Parse("""{"page":{"dispatched":null,"copy":{"note":"在副本里改"}}}"""));
         Assert.Equal(("", 0, "在副本里改"), (none.Dispatched.Lines, none.Dispatched.Items.Count, none.Note));
     }

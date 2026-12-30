@@ -43,8 +43,9 @@ public abstract record Row(int Id, Gap Gap)
         return new(above is null ? Gap.None : named ? Gap.Block : again ? Gap.Round : Brief(this) && Brief(above) ? Gap.Half : Gap, again, named);
     }
 
-    /// <summary>News that shows as one line: someone began, or a result that is not opened.</summary>
-    private static bool Brief(Row row) => row is Post { News.Kind: Wire.Post.Kinds.Start } or Post { News.Kind: Wire.Post.Kinds.Result, Whole: false };
+    /// <summary>News that shows as one line: someone began, something was done to work that is there, or a result that is not opened.</summary>
+    private static bool Brief(Row row) => row is Post { News.Kind: Wire.Post.Kinds.Start } or Post { News.Act: not null } or Post { News.Submitted: not null, Whole: false } or Post { News.Found: not null, Whole: false }
+        or Item { Piece.Line: Line.Act };
 
     /// <summary>The rows <paramref name="served"/> of <paramref name="view"/>, with what the person opened and folded by hand (<paramref name="hand"/>, by row). One of a kind
     /// this app does not know is left out.</summary>

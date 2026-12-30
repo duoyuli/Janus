@@ -50,13 +50,17 @@ public sealed partial class RecordModel
         return Task.CompletedTask;
     });
 
-    /// <summary>Stop <paramref name="work"/>, once the person said so.</summary>
-    public async Task Stop(Dispatched work)
+    public Task Stop(Dispatched work) => root.Stop(work, Speaker(SessionTarget.Lead.Id).Person.Name, body => ActOn(work, body));
+
+    /// <summary>Another record as `Open` has it; a subtask in the panel, and an issue on the subtask it was found in, whose result lists it.</summary>
+    public void Go(Shown.Place to)
     {
-        var said = work.Owner == Owner.Run ? L.Text("所有会话都会结束，已有改动保留。停了就不能再继续。") : L.Text($"改到一半的内容留着，{Speaker(SessionTarget.Lead.Id).Person.Name}会知道它停了。");
-        if (await root.Services.Effects.Ask(new(L.Text($"停下「{work.Title}」？"), said, L.Text("停止"))))
-            await ActOn(work, work.Owner == Owner.Run ? Json.Of(("type", "cancel")) : SessionTarget.Lead.Action("interrupt"));
+        if (to is IElsewhere other) Open(other);
+        else if ((to is Shown.Place.Subtask(var id) ? id : to is Shown.Place.Issue(var issue) ? View.Team.IssueIn(issue) : null) is { } subtask) Panel.Show(new PanelTab.Subtask(subtask));
     }
+
+    /// <summary>What <paramref name="talk"/> asks is answered over where the person writes in it. What it handed out asks whether this record is held or not.</summary>
+    public bool Docks(Conversation talk) => Live || talk.Waiting.All(w => w.Card.Of is not null);
 
     /// <summary>The lists show record <paramref name="id"/> differently: this one may have changed with no event of its own. The service says it of a chat too when work that
     /// chat handed out did.</summary>
