@@ -77,7 +77,7 @@ Janus 自己也是 Agent 造出来的：从 2026 年 10 月底的第一行代码
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/start-zh-dark.png">
-    <img src="docs/assets/screenshots/start-zh-light.png" width="880" alt="Janus 的开始页：标题写着在 ledger 里、交给产品研发，下面是输入框，写明在哪个文件夹、哪个分支上做和改动怎样回来，再下面是队伍里的三个人和各自负责什么">
+    <img src="docs/assets/screenshots/start-zh-light.png" width="880" alt="Janus 的开始页：标题写着在 ledger 里、交给产品研发，下面是输入框，写明在哪个文件夹、哪个分支上做，直接改这个文件夹，交付时提交到 main，再下面是队伍里的三个人和各自负责什么">
   </picture>
 </p>
 <p align="center"><sub>在哪个项目、交给谁，都写在标题里，点开就能换。</sub></p>
@@ -130,7 +130,7 @@ Codex 能看、能操作这台电脑上的应用：读窗口、点按钮、输�
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/delivery-zh-dark.png">
-    <img src="docs/assets/screenshots/delivery-zh-light.png" width="880" alt="Janus 里一个已交付的任务：交付卡片写着结论、改了哪些文件、合并到了哪个分支，右边是每件事的验收标准">
+    <img src="docs/assets/screenshots/delivery-zh-light.png" width="880" alt="Janus 里一个已交付的任务：上面的时间线每人一行；交付卡片写着结论、改了几个文件、一个等你拍板的问题，末尾写着已提交到 main；右边是每件事的验收标准">
   </picture>
 </p>
 <p align="center"><sub>先看结论，再看改动；有没解决的问题，也写在这张卡片上。</sub></p>
@@ -152,7 +152,7 @@ Codex 能看、能操作这台电脑上的应用：读窗口、点按钮、输�
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/project-zh-dark.png">
-    <img src="docs/assets/screenshots/project-zh-light.png" width="880" alt="Janus 里 ledger 项目的页面：左边是等你处理的和做过的事，其中一件修复导出重复行的任务来自值班；右边是值班、项目记忆和共享资料">
+    <img src="docs/assets/screenshots/project-zh-light.png" width="880" alt="Janus 里 ledger 项目的页面：上面的输入框默认交给 Codex，旁边是「接口人」按钮；左边是等你处理的和做过的事，其中一件修复导出重复行的任务来自值班；右边是值班、项目记忆和共享资料">
   </picture>
 </p>
 <p align="center"><sub>一个项目：做过的事在左边，值班、记忆和共享资料在右边。</sub></p>
@@ -167,20 +167,20 @@ Codex 能看、能操作这台电脑上的应用：读窗口、点按钮、输�
 
 **事情再多，你只和一个人说。**
 
-导出上线后，ledger 又积了三件事：首页要等五秒才打开，客户名里带括号就搜不到，客户还想让发票自动发到邮箱。你不用一件件分，打开项目名旁的「+」，第一个就是接口人，全告诉它。
+除了导出，ledger 这周还有三件事：发票列表翻到第 2 页，会重复第 1 页的几行；搜客户时，名字打错一两个字也要能找到；一月起给海外客户开票，要支持多种货币。你不用一件件分，打开项目名旁的「+」，第一个就是接口人，全告诉它。
 
-它先去看代码，回来只问一句：「开了票就自动发，还是等你确认再发？建议先等你确认。」你答完，它把首页交给 Claude Code，搜索交给 Codex，发邮件这件大活派给团队，三件同时开工。它们干着，你接着和它说别的。
+它先看代码，再把翻页交给 Claude Code，搜索交给 Codex；多币种要一起改数据、接口和税额，整件派给团队。三件同时开工，你接着和它说别的。第一件做完，它自己把同一天的 500 张发票从头翻到尾，每张正好出现一次，才合并，再告诉你。
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/liaison-zh-dark.png">
-    <img src="docs/assets/screenshots/liaison-zh-light.png" width="880" alt="Janus 里和接口人的对话：派出去的每件事是一张卡片，写着交给了谁、做到哪一步，可以打开或停止；上方一行写着还有几件在做、哪件在等你">
+    <img src="docs/assets/screenshots/liaison-zh-light.png" width="880" alt="Janus 里和接口人的对话：你一次说了三件事，它派成三张卡片，Claude Code 修翻页的那件已合并，Codex 做的搜客户和团队做的多币种还在干活；下面是接口人核对后的结论。右边打开着 Claude Code 那件，写着它收到的要求、做完的回复和改了的两个文件">
   </picture>
 </p>
-<p align="center"><sub>派出去的每件事都列在对话里：谁在做、做到哪、哪件等你。</sub></p>
+<p align="center"><sub>三件事，两件在做，一件已合并；右边是 Claude Code 那件的过程和改动。</sub></p>
 
 - **它替你验收。** 做的人说「做完了」不算。它自己看改动、跑检查，不对就写明哪里不对，发回去返工；没问题的合进你的分支，再到这个对话里告诉你结论。派给团队的，照样先过挑错这一关。
-- **它定不了的才问你。** 团队有问题先问它，它答不了再来找你。要你批准的命令，仍然由你点，就在这个对话里。
+- **它定不了的才问你。** 该你拿主意的，它附上建议来问，比如「汇率按开票那天算，还是按收款那天算？建议按开票那天。」团队有问题也先问它，它答不了再来找你。要你批准的命令，仍然由你点，就在这个对话里。
 - **你随时能插手。** 点开哪一件都能在旁边看着，不想做了就停下。直接在里面说句话，那件事就由你接手，它不再管，除非你让它接回去。
 - **不在电脑前也接得上。** 管家能把事情转给它。这些事里要你回答、要你批准的，会发到管家连着的微信里，你回一句就行。
 

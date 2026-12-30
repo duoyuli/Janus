@@ -77,7 +77,7 @@ No need to work out what to create first. Write what needs doing and choose who 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/start-en-dark.png">
-    <img src="docs/assets/screenshots/start-en-light.png" width="880" alt="The start page of Janus: the heading reads In ledger for Product dev; below it is the box to write in, with the folder and branch the work happens in and how the changes come back, then the three people on the team and what each one does">
+    <img src="docs/assets/screenshots/start-en-light.png" width="880" alt="The start page of Janus: the heading reads In ledger for Product dev; below it is the box to write in, with the folder and branch, and a note that the team works in this folder itself and commits to main on delivery, then the three people on the team and what each one does">
   </picture>
 </p>
 <p align="center"><sub>Which project and who does it are both in the heading. Click either one to change it.</sub></p>
@@ -130,7 +130,7 @@ This time they found a real one: the export for October left out the invoices fr
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/delivery-en-dark.png">
-    <img src="docs/assets/screenshots/delivery-en-light.png" width="880" alt="A delivered task in Janus: the delivery card gives the conclusion, the files changed and the branch it was merged into; the acceptance criteria of each subtask are on the right">
+    <img src="docs/assets/screenshots/delivery-en-light.png" width="880" alt="A delivered task in Janus: the timeline at the top has a row for each person; the delivery card gives the conclusion, how many files changed and a question waiting for your decision, and ends by saying it is committed to main; the acceptance criteria of each subtask are on the right">
   </picture>
 </p>
 <p align="center"><sub>The conclusion first, then the changes. Anything unresolved is on this card too.</sub></p>
@@ -152,7 +152,7 @@ Have someone check new issues every hour, or CI every morning. If all is well, t
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/project-en-dark.png">
-    <img src="docs/assets/screenshots/project-en-light.png" width="880" alt="The page of the ledger project in Janus: on the left, what waits for you and what was done, including a fix for duplicate rows that came from a Loop; on the right, Loops, Project Memory and Shared Context">
+    <img src="docs/assets/screenshots/project-en-light.png" width="880" alt="The page of the ledger project in Janus: the box at the top goes to Codex by default, with a Liaison button beside it; on the left, what waits for you and what was done, including a fix for duplicate rows that came from a Loop; on the right, Loops, Project Memory and Shared Context">
   </picture>
 </p>
 <p align="center"><sub>A project: its work on the left; Loops, memory and Shared Context on the right.</sub></p>
@@ -167,20 +167,20 @@ Save a team that works well as a **team preset** and use it in any project. If y
 
 **However much there is to do, you talk to one person.**
 
-The export has shipped, and three more things have piled up in ledger: the home page takes five seconds to open, search can't find customers with brackets in their names, and the customer now wants invoices emailed automatically. You don't have to parcel them out. Click the + next to the project, choose the Liaison at the top, and say all of it.
+Besides the export, ledger has three more things to get done this week: page 2 of the invoice list repeats rows from page 1, customer search should forgive a typo or two, and invoices need to support more than one currency for the overseas customers starting in January. You don't have to parcel them out. Click the + next to the project, choose the Liaison at the top, and say all of it.
 
-The Liaison reads the code first and comes back with a single question: "Should invoices go out on their own, or wait for you to confirm each one? I'd start with confirming." You answer. The home page goes to Claude Code, search goes to Codex, and the emails, a bigger job, go to a team, all three at once. While they work, you can go on talking to the Liaison about something else.
+The Liaison reads the code, then gives the paging to Claude Code and the search to Codex. Currencies touch the data, the API and the tax totals together, so that one goes to a team as a whole. All three start at once, and you can go on talking to the Liaison about something else. When the first is done, the Liaison pages through 500 invoices from a single day to see that each shows up exactly once, and only then merges the fix and tells you.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/liaison-en-dark.png">
-    <img src="docs/assets/screenshots/liaison-en-light.png" width="880" alt="A chat with the Liaison in Janus: each piece of work handed out is a card that says who has it and how far along it is, with Open and Stop; a line at the top says how many are under way and which one is waiting for you">
+    <img src="docs/assets/screenshots/liaison-en-light.png" width="880" alt="A chat with the Liaison in Janus: three things asked for at once have become three cards; Claude Code's paging fix is merged, while Codex on customer search and the team on currencies are still working; below is what the Liaison found when checking the fix. Claude Code's work is open on the right, with what it was asked, its reply and the two files it changed">
   </picture>
 </p>
-<p align="center"><sub>Everything handed out is listed in the chat: who has it, how far along it is, and what is waiting for you.</sub></p>
+<p align="center"><sub>Three things: two in progress, one merged. On the right, how Claude Code did its part and what it changed.</sub></p>
 
 - **The Liaison checks the work for you.** "Done" isn't taken at its word. The Liaison looks at the changes, runs the checks, and sends back whatever is wrong, saying what is wrong with it. What holds up is merged into your branch, and you hear the outcome in the same chat. A team's work still goes through its own critique first.
-- **You're asked only what the Liaison can't settle.** A team's questions go to the Liaison first, and come to you only when the Liaison can't answer. Commands that need approval are still yours to approve, right in this chat.
+- **You're asked only what the Liaison can't settle.** When a decision is yours, the Liaison asks and says what it would do: "Should the exchange rate be the one on the invoice date or the payment date? I'd go with the invoice date." A team's questions also go to the Liaison first, and come to you only when the Liaison can't answer. Commands that need approval are still yours to approve, right in this chat.
 - **You can step in at any time.** Open any piece of work next to the chat and watch, or stop it if you've changed your mind. Say something in it and it's yours: the Liaison leaves it alone unless you hand it back.
 - **You can be away from your desk.** The Steward can pass work on to the Liaison. When any of it needs your answer or your approval, that comes to the WeChat account connected to the Steward, and a short reply is all it takes.
 
