@@ -118,7 +118,7 @@ def run(ctx, c):
     same_view(ctx, "接口人的回复写回来", since(0, "回复"), *page(""), want=bool)
 
     # 接口人 has the team do it. What its lead asks comes to the person's conversation, numbered.
-    r = handed_out(ctx, t, chat, goal="首页改成深色", title="深色首页", to=t.preset["id"])
+    r = handed_out(ctx, t, chat, goal="深色首页\n首页改成深色", to=t.preset["id"])
     had = len(notes(server()))
     text, err = r.lead().call("ask", {"question": "深色用纯黑还是深灰？", "options": ["纯黑", "深灰"]})
     c(not err, "负责人用 ask 提问")
