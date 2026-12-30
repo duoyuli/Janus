@@ -4,6 +4,12 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.25.3
+
+- 修复：在输入框里用 `/janus:mcp` 和 `/janus:skills` 打开的面板会盖住输入框。现在面板始终在输入框上方，展开工具列表时向上变高；窗口矮、放不下时在面板里滚动。
+
+- Fixed: the panels that `/janus:mcp` and `/janus:skills` open could cover the message box. They now stay above it and grow upwards when you unfold a list of tools; in a short window that has no room for everything, the panel scrolls.
+
 ## 2026.12.25.2
 
 - 新增：管家能查这次对话里以前的原话了。对话很长时，较早的部分只留一份摘要，细节可能没写进去；现在你问起早先说过、定过的事，它会先去找原话，连同前后几轮一起看，不再只凭摘要回答。清空对话之前的内容查不到。
