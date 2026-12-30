@@ -5,7 +5,7 @@
 use crate::record::Actor;
 use crate::record::events::EventKind;
 use crate::record::log::{Ev, ev};
-use crate::who::{One, Who};
+use crate::who::One;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
@@ -34,26 +34,14 @@ wire_enum! {
     pub enum WakeReason {
         /// Its schedule came round.
         Timer = "timer",
-        /// The time it asked for with `next_wake` came round.
+        /// A time it asked for came round, in an earlier Janus.
         Chosen = "self",
         /// The person asked it to wake now.
         Manual = "manual",
         /// The person answered its question.
         Answer = "answer",
-        /// A run it dispatched ended (delivered, failed, cancelled), or a chat it opened replied.
+        /// Something it dispatched came to an end.
         Dispatch = "dispatch",
-    }
-}
-
-wire_enum! {
-    /// How what a Loop handed to a chat came out (`loop.dispatch_ended`, `data.end`).
-    pub enum ChatEnd {
-        /// The chat's turn ended with a reply.
-        Replied = "replied",
-        /// Its session broke off.
-        Failed = "failed",
-        /// The person stopped the turn, or the chat.
-        Stopped = "stopped",
     }
 }
 
@@ -120,7 +108,8 @@ impl WatcherSetting {
 pub enum HandedOverFor {
     /// Someone else watches.
     Watcher,
-    /// What it finds goes to another kind of who: nobody, one person, a team.
+    /// How it hands work out changed: before, when the person set who gets what it finds; and once, when
+    /// Loops came to hand it out as the liaison does.
     Dispatches,
     /// The one who watches was set up another way, or has other things from the library.
     Settings(Vec<WatcherSetting>),
@@ -130,10 +119,9 @@ pub enum HandedOverFor {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct HandedOver {
-    /// Who watches, what they are called, and who gets what it finds.
+    /// Who watches, and what they are called.
     pub by: One,
     pub name: String,
-    pub to: Option<Who>,
     pub why: HandedOverFor,
 }
 
@@ -148,8 +136,8 @@ impl HandedOver {
             ),
             HandedOverFor::Dispatches => l
                 .pick(
-                    "改了发现之后交给谁，用新的会话，带上之前的对话",
-                    "Who gets what it finds changed: a new session, told what was said before",
+                    "改了怎么派活，用新的会话，带上之前的对话",
+                    "How it hands work out changed: a new session, told what was said before",
                 )
                 .into(),
             HandedOverFor::Settings(changed) => {

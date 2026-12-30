@@ -23,7 +23,7 @@ struct Use<'a> {
 impl Library {
     /// What keeps the digital employee of an id and a name from being deleted; `None` when nothing does.
     pub fn employees_in_use(&self, l: Lang) -> Result<impl Fn(&str, &str) -> Option<Problem> + use<>> {
-        let (presets, loops) = (self.presets()?, self.loop_defs()?);
+        let presets = self.presets()?;
         let (projects, to_come) = (self.projects()?, self.projects_and_to_come()?);
         Ok(move |id: &str, name: &str| {
             let one = One::Employee(id.to_string());
@@ -38,21 +38,6 @@ impl Library {
                 let label = tr!(l, "项目「{}」的设置", "Settings of “{}”", p.name);
                 let made = projects.iter().any(|made| made.id == p.id);
                 uses.push(Use { said, to: made.then_some((label, Place::Project, &*p.id)) });
-            }
-            for def in loops.iter().filter(|def| def.needs(&one)) {
-                let title = def.title();
-                let project = to_come.iter().find(|p| p.id == def.project).map_or(&def.project, |p| &p.name);
-                let said = if def.by == one {
-                    tr!(l, "项目「{project}」的值班「{title}」由它看着", "it watches the Loop “{title}” of “{project}”")
-                } else {
-                    tr!(
-                        l,
-                        "项目「{project}」的值班「{title}」把发现交给它",
-                        "the Loop “{title}” of “{project}” hands it what it finds"
-                    )
-                };
-                let label = tr!(l, "去值班「{title}」", "Go to “{title}”");
-                uses.push(Use { said, to: Some((label, Place::Loops, &def.project)) });
             }
             if uses.is_empty() {
                 return None;
@@ -75,7 +60,6 @@ impl Library {
 mod tests {
     use super::*;
     use crate::clone::ProjectClone;
-    use crate::loops::LoopDef;
     use crate::project::Project;
     use crate::testkit::{library, people};
     use janus_base::paths::Written;
@@ -99,18 +83,9 @@ mod tests {
         let preset = app.save_preset(&input(preset)).unwrap();
         let site = json!({ "name": "官网", "path": dir.written(), "who": { "agent": "codex-1" }, "keeper": { "employee": "dev" } });
         let site = app.save_project(&input(site)).unwrap();
-        let def: LoopDef = serde_json::from_value(json!({
-            "id": "l", "project": site.id, "name": "看 CI", "by": { "employee": "dev" }, "prompt": "p",
-            "schedule": null, "to": null, "state": "active", "solo": "s",
-        }))
-        .unwrap();
-        app.k.db.put(&def, now_ms()).unwrap();
-
         let said = why("dev", Lang::Zh).unwrap();
         assert_eq!(said.title, "「dev」还在用，删不了");
-        for part in
-            ["团队预设「研发」里有它", "项目「官网」的记忆由它整理", "项目「官网」的值班「看 CI」由它看着", "换成别人"]
-        {
+        for part in ["团队预设「研发」里有它", "项目「官网」的记忆由它整理", "换成别人"] {
             assert!(said.fix.contains(part), "{part}: {}", said.fix);
         }
         let to: Vec<_> = said.actions.iter().map(|a| a.to.clone()).collect();

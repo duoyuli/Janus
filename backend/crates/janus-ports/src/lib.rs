@@ -32,6 +32,7 @@ use janus_model::who::Team;
 use janus_session::Deleted;
 use janus_session::action::{ActionReply, ActionRequest, RecordAction, Refused};
 use janus_session::first_asked::Stands;
+use janus_session::messages::HandedBy;
 use janus_session::serve::Caller;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -71,10 +72,6 @@ pub trait GoalRuns: Send + Sync {
     /// Every run's merge-backs at or after `since` (ms), oldest first.
     fn merge_backs_since(&self, since: i64) -> Result<Vec<MergeBack>>;
 
-    /// Leave `words` of the Loop called `title` for the lead of run `run_id` while it is in memory,
-    /// and have the lead read them (`Sessions::post_from_loop`); `false` when it is not in memory.
-    fn tell_from_loop(&self, run_id: &str, title: &str, words: &str) -> Result<bool>;
-
     /// Request `key` of run `run_id`, a question or an approval someone had first, waits for the person
     /// from now on, and `why` says so; `false` when it is not with them any more.
     fn question_returned(&self, run_id: &str, key: &str, why: Returned) -> Result<bool>;
@@ -89,9 +86,12 @@ pub trait GoalRuns: Send + Sync {
         answer: &'a str,
     ) -> Boxed<'a, Result<Stands>>;
 
-    /// Tell the lead of run `run_id` what the digital employee `name` of the chat that dispatched it
-    /// adds (`Sessions::post_from_chat`): one that ended goes on with it, as with the person's message. Refused for one that waits on the queue or was stopped.
-    fn tell_from_chat<'a>(&'a self, run_id: &'a str, name: &'a str, words: &'a str) -> Boxed<'a, Result<()>>;
+    /// Tell the lead of run `run_id` what whoever dispatched it (`from`) adds
+    /// (`Sessions::post_from_dispatcher`): one that ended goes on with it, as with the person's message.
+    /// One that waits for its turn reads it as it starts, one that could not start does so now; refused for
+    /// one that was stopped.
+    fn tell_from_dispatcher<'a>(&'a self, run_id: &'a str, from: HandedBy<'a>, words: &'a str)
+    -> Boxed<'a, Result<()>>;
 
     /// Stop run `run_id` as the person would, for the chat that dispatched it.
     fn stop<'a>(&'a self, run_id: &'a str) -> Boxed<'a, Result<()>>;
@@ -106,6 +106,14 @@ pub trait FolderWork: Send + Sync {
     /// The title of a chat that is in the middle of a turn in the folder `top` or one inside it, or about
     /// to begin one; `None` when none is.
     fn chat_at_work(&self, top: &Path) -> Option<String>;
+}
+
+/// What was said in a chat or a goal run, as an agent that looks at it with `status` reads it. The steward
+/// answers it.
+pub trait Conversations: Send + Sync {
+    /// The outline of record `row`, each entry with its number, or entry `entry` in full with those around
+    /// it.
+    fn said(&self, row: &RecordRow, entry: Option<i64>, l: Lang) -> Result<String>;
 }
 
 /// Who dispatched a record, a chat or a Loop, hears its questions and approvals before the person. The

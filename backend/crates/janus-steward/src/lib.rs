@@ -62,6 +62,7 @@ pub mod routines;
 pub mod store;
 pub use follow_ups::{FollowUpMark, FollowUpSend};
 mod sessions;
+pub use sessions::Said;
 pub mod sidecar;
 mod sources;
 pub use projects::DraftSend;

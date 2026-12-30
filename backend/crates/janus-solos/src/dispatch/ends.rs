@@ -1,5 +1,5 @@
 //! Where a piece of dispatched work stands, read off its own log: whether it has come to an end since
-//! the chat that dispatched it last said something there, and what that end is.
+//! whoever dispatched it last said something there, and what that end is.
 
 use janus_base::lang::Lang;
 use janus_base::problem::agent::out_of_quota;
@@ -11,8 +11,8 @@ use janus_model::record::status::{AfterRestart, RecordFailure};
 use janus_model::record::{Actor, RecordKind};
 use janus_model::run::merge::delivery_text;
 use janus_model::session::status::{MemberStatus, StatusNote};
-use janus_session::action::By;
 use janus_session::history::reached_at;
+use janus_session::messages::HandedBy;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -45,10 +45,10 @@ pub(super) struct End {
     pub said: String,
 }
 
-/// Where in `events` (`READ`) what the chat last said there is.
+/// Where in `events` (`READ`) what whoever dispatched it last said there is.
 pub(super) fn last_told(events: &[Event]) -> Option<usize> {
-    let by_chat = |e: &Event| e.data.as_ref().is_some_and(By::chat_said);
-    events.iter().rposition(|e| e.kind() == EventKind::UserMessage && e.actor() == Actor::Janus && by_chat(e))
+    let theirs = |e: &Event| e.data.as_ref().is_some_and(|d| HandedBy::of(d).is_some());
+    events.iter().rposition(|e| e.kind() == EventKind::UserMessage && e.actor() == Actor::Janus && theirs(e))
 }
 
 /// Whether, after `e`, a goal's report waits to be delivered, which it did (`waits`) or not before.
@@ -62,7 +62,7 @@ fn report_waits(waits: bool, e: &Event) -> bool {
     }
 }
 
-/// The end record of `kind` with `events` (`READ`) has come to since the chat last said something there; `None`
+/// The end record of `kind` with `events` (`READ`) has come to since they last said something there; `None`
 /// while it is at work, or has yet to read that. A goal run was told its goal when it was made.
 pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End> {
     let asked = last_told(events);

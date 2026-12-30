@@ -1,13 +1,14 @@
-//! What a chat's digital employee hands out to others (`dispatch`) and what comes back of it: the
-//! chat's log names each piece of work it dispatched (`work.dispatched`), and each message that
-//! tells it what came of one says so in its data (`user.message`, `data.handed`).
+//! What the liaison hands out to others (`dispatch`), in a chat or as a Loop, and what comes back of it:
+//! the session's log names each piece of work it dispatched (`work.dispatched`). A chat is told what came of
+//! one by a message that says so in its data (`user.message`, `data.handed`); a Loop's log notes it
+//! (`loop.dispatch_ended`), and its next wake tells it.
 
 use crate::record::LogOwner;
 use janus_base::text::short_sha;
 use janus_base::wire_enum;
 use serde::{Deserialize, Serialize};
 
-/// A piece of work a chat dispatched (`work.dispatched` `data`): the record it became.
+/// A piece of work a chat or a Loop dispatched (`work.dispatched` `data`): the record it became.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkDispatched {
@@ -15,13 +16,16 @@ pub struct WorkDispatched {
     pub owner: LogOwner,
 }
 
-/// A piece of work the chat that dispatched it stopped (`work.stopped` `data`).
+/// A piece of work whoever dispatched it stopped (`work.stopped` `data`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkStopped {
     pub id: String,
     /// Where that record's log was: an end of what it was told up to there is not told again.
     pub until: i64,
+    /// Why, when whoever stopped it said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// What dispatched work changed, found on the branch it was to go to (`work.merged` `data`), in the chat
@@ -94,7 +98,7 @@ impl Merged {
 }
 
 wire_enum! {
-    /// Why a piece of dispatched work comes back to the chat that dispatched it.
+    /// Why a piece of dispatched work comes back to whoever dispatched it.
     pub enum HandedWhy {
         /// Whoever works on it is done with what it was last told, or has something to say first.
         Done = "done",
@@ -109,8 +113,8 @@ wire_enum! {
     }
 }
 
-/// What a piece of dispatched work comes back with, beside the message that tells the chat's agent
-/// (`user.message` `data.handed`): what the person reads of it.
+/// What a piece of dispatched work comes back with (`user.message` `data.handed`, `loop.dispatch_ended`
+/// `data`): what the person reads of it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HandedBack {

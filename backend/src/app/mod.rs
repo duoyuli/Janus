@@ -135,8 +135,14 @@ impl App {
             memories.clone(),
             worktree_writes.clone(),
         );
-        let solos =
-            janus_solos::Solos::new(memories.clone(), agents.clone(), runs.clone(), views.clone(), worktree_writes);
+        let solos = janus_solos::Solos::new(
+            memories.clone(),
+            agents.clone(),
+            runs.clone(),
+            views.clone(),
+            Arc::new(janus_steward::Said(k.clone())),
+            worktree_writes,
+        );
         let chats: std::sync::Weak<dyn janus_ports::FolderWork> = solos.me.clone();
         runs.meet_chats(chats);
         let asking: std::sync::Weak<dyn janus_ports::HearsFirst> = solos.me.clone();

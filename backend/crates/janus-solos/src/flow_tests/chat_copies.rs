@@ -325,18 +325,19 @@ async fn a_chat_that_does_not_come_to_work_leaves_no_copy() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// What a Loop hands to one person is done in a copy whether the folder is free or not, without what the
-/// person has not committed.
+/// What a Loop hands to an Agent is done in a copy whether the folder is free or not, without what the
+/// person has not committed, which it is told how to bring in.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_dispatched_chat_leaves_what_is_not_committed() {
     let h = scene_of("copy-dispatched");
-    let to = json!({ "prompt": "看看 CI", "to": { "employee": "m1" } });
-    let (id, solo) = super::loop_hands::slept_loop(&h, to).await;
-    super::loop_hands::dispatch(&h, &solo, "k", "[write fixed.md] 修好 lint").await;
-    let chat = h.solos.k.db.dispatched_by(&id, 0, 10).unwrap()[0].id.clone();
+    let (_, solo) = super::loop_hands::slept_loop(&h, json!({ "prompt": "看看 CI" })).await;
+    let chat = super::loop_hands::hand_out(&h, &solo, "fake", "[write fixed.md] 修好 lint").await;
     left_is(&h, &chat, &[1]).await;
     assert!(!copy_of(&h, &chat).join(LEFT_OPEN).exists());
     let layer = h.solos.kinds.of(SoloKind::Chat).collaboration(&h.solos, &h.solos.solo(&chat).unwrap());
-    assert!(layer.contains("用户没提交的内容没有带进来") && !layer.contains("例外"), "{layer}");
+    assert!(
+        layer.contains("个文件的改动没提交，副本里没有它们") && layer.contains("`git cherry-pick --ff "),
+        "{layer}"
+    );
     let _ = std::fs::remove_dir_all(&h.dir);
 }

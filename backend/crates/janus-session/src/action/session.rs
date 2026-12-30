@@ -4,11 +4,12 @@
 
 use super::{By, Decided, SessionAction, SessionTarget};
 use crate::Sessions;
-use crate::messages::{FromLoop, OpenQuestion, ReadWith};
+use crate::messages::{HandedBy, OpenQuestion, ReadWith};
 use crate::{Ask, ControlVia, Decision, Holder, InputAction, Note, SendTo, Sender, SessionControl, Steer, status_ev};
 use anyhow::{Result, anyhow, bail};
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
+use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Ev, ev};
@@ -219,16 +220,15 @@ impl Sessions {
         subtask: &str,
         member: &str,
     ) -> Result<()> {
-        let main = subtask.is_empty();
-        let m = match by {
-            By::Chat if main => self.post_from_chat(h, name, more),
-            // A run comes back to the Loop with its delivery, a chat with its next reply.
-            By::Loop if main => self.post_from_loop(h, FromLoop { title: name, hears: !h.takes_over() }, more),
-            _ => {
+        let m = match HandedBy::new(*by, name).filter(|_| subtask.is_empty()) {
+            Some(from) => self.post_from_dispatcher(h, from, more),
+            None => {
+                let (l, more) = (h.hub().lang, quoted(more));
+                let note = quoted_note(l);
                 let words = tr!(
-                    h.hub().lang,
-                    "（{name} 决定你的审批时说的，不是用户本人）\n{more}",
-                    "(From {name}, who decided your approval, not the user)\n{more}"
+                    l,
+                    "（{name} 决定你的审批时说的，不是用户本人。{note}）\n{more}",
+                    "(From {name}, who decided your approval, not the user. {note})\n{more}"
                 );
                 self.post_message(h, Sender::Janus, member, subtask, &words, &[])
             }

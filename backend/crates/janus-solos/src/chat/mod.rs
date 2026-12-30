@@ -64,7 +64,7 @@ impl Solos {
             "" => None,
             id => Some(self.library.project(id)?),
         };
-        let NewChat { id, text, images, carry, .. } = c;
+        let NewChat { id, text, images, .. } = c;
         let id = if id.is_empty() { janus_base::util::new_id("r") } else { id };
         let member = self.single_member(&employee)?;
         let lang = self.k.language();
@@ -88,7 +88,7 @@ impl Solos {
         // the folder.
         let _placing = project.is_some().then(|| self.worktree_writes.take());
         let place = match &project {
-            Some(_) => Some(self.place_chat(&id, folder.clone(), by, carry, lang)?),
+            Some(_) => Some(self.place_chat(&id, folder.clone(), by, lang)?),
             None => None,
         };
         if let (Some(all), Some(more)) = (snapshot.as_object_mut(), place.as_ref().map(ChatPlace::snapshot)) {

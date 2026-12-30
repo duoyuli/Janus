@@ -150,14 +150,42 @@ async fn a_restart_makes_up_for_what_janus_began_and_nothing_else() {
     assert_eq!(woke.data.unwrap()["reason"], "timer", "not the person's: it waits its turn");
 
     solos.pause_loop(&id, true).await.unwrap();
-    note(&solos, EventKind::LoopDispatchEnded, json!({ "run": "r-gone" }));
+    note(
+        &solos,
+        EventKind::LoopDispatchEnded,
+        json!({ "id": "r-gone", "title": "修好 lint", "who": "Fake", "why": "done", "until": 9, "said": "修好了" }),
+    );
     solos.pause_loop(&id, false).await.unwrap();
     let solos = restarted(&h, &solos).await;
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert_eq!(wakes(&solos, &run).len(), 1, "what came while it was paused is told at its next wake");
-    note(&solos, EventKind::LoopDispatchEnded, json!({ "run": "r-gone" }));
+    note(
+        &solos,
+        EventKind::LoopDispatchEnded,
+        json!({ "id": "r-gone", "title": "修好 lint", "who": "Fake", "why": "done", "until": 9, "said": "修好了" }),
+    );
     let solos = restarted(&h, &solos).await;
     wait_until(&solos, &run, "what came since wakes it", |_| wakes(&solos, &run).len() == 2).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A time a Loop asked for itself, before its schedule was all there is, gives way to the schedule at the
+/// next start; without one, it wakes when it is called.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_time_a_loop_once_asked_for_gives_way_to_its_schedule() {
+    let h = harness("loop-asked-once", &[("lead", false), ("m1", false)], json!({}));
+    let (timed, run) = new_loop(&h.solos, "巡检", cron("0 0 1 1 *"), false).await;
+    let (called, other) = new_loop(&h.solos, "叫了才看", Value::Null, false).await;
+    let next = |solos: &Solos, id: &str| {
+        solos.loop_view(&solos.loop_def(id).unwrap()).unwrap()["status"]["nextWakeAt"].as_i64()
+    };
+    let scheduled = next(&h.solos, &timed).unwrap();
+    for run in [&run, &other] {
+        let asked = json!({ "until": now_ms() + HOUR, "reason": "self", "why": "等 CI 跑完" });
+        h.solos.sessions.record(run, ev(EventKind::LoopScheduled, Actor::Janus, "").data(asked)).unwrap();
+    }
+    let solos = restarted(&h, &h.solos).await;
+    assert_eq!((next(&solos, &timed), next(&solos, &called)), (Some(scheduled), None));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

@@ -160,15 +160,15 @@ async fn schedule(
 }
 
 /// Every Loop (of one project with `?project=`), with what each is doing now and what the
-/// clients show of it (`Solos::loop_shown`).
+/// clients show of it (`Solos::loop_shown`); `stopped`, with none to carry it too, is what keeps them all
+/// from working (`Solos::loops_stopped`).
 async fn loops(State(solos): State<Arc<Solos>>, Params(q): Params<LoopsQuery>, Wording(lang): Wording) -> ApiResult {
     let loops: Vec<Value> = solos.loops(q.project.as_deref())?.into_iter().map(|l| solos.loop_shown(l, lang)).collect();
-    reply(json!({ "loops": loops }))
+    reply(json!({ "loops": loops, "stopped": solos.loops_stopped(lang) }))
 }
 
-/// A new Loop in a project (`LoopInput`): who watches (`by`), `prompt`, `schedule` (`{cron}`, read
-/// in Janus's time zone, or null for only when called), who gets what it finds (`to`, or null) and
-/// `wakeNow`; as `loops` lists it.
+/// A new Loop in a project (`LoopInput`): `prompt`, `schedule` (`{cron}`, read in Janus's time zone; none
+/// wakes it by hand only), `name`, `wakeNow`; as `loops` lists it.
 async fn create_loop(
     State(solos): State<Arc<Solos>>,
     UrlPath(project): UrlPath<String>,

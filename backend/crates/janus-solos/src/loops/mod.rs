@@ -1,12 +1,12 @@
-//! Project Loops: a prompt and a schedule, watched by one person, a digital employee or an Agent
-//! itself (`LoopDef.by`). Each time a Loop wakes (its schedule, a time it asked for, the person, an
-//! answer to its question) its session gets one turn: it looks, judges, answers what a sentence
-//! answers and hands what changes things to whom it hands work to (`LoopDef.to`): a team, as a goal
-//! run, one person, as a chat (`dispatch`, `chats`), or nobody, when it only tells the person. A
-//! Loop's session is a Solo of kind `loop` (one member, like a chat); when it next wakes is recorded
-//! as `loop.scheduled` events, and held in memory only as a clock.
+//! Project Loops: a prompt and a schedule, done by the project's liaison (`handover`). Each time a Loop
+//! wakes (its schedule, the person, an answer to its question, something it handed out that came back) its
+//! session gets one turn: it looks, judges, answers what a sentence answers, hands out what changes things
+//! (`crate::dispatch`) and judges what came of that. A Loop's session is a Solo of kind `loop` (one member,
+//! like a chat); when it next wakes is recorded as `loop.scheduled` events, and held in memory only as a
+//! clock.
 
 use crate::Solos;
+use crate::dispatch::came_back;
 use crate::solo::Solo;
 use crate::solo::kind::KindHooks;
 use anyhow::Context;
@@ -16,7 +16,6 @@ use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::text::clip;
-use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
 use janus_kernel::Change;
@@ -26,18 +25,17 @@ use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
 use janus_kernel::told::Happened;
 use janus_kernel::when::Try;
 use janus_library::loops::{LoopDef, LoopState};
-use janus_model::loops::{ChatEnd, WakeReason};
+use janus_model::dispatch::HandedBack;
+use janus_model::loops::WakeReason;
 use janus_model::record::Actor;
+use janus_model::record::RecordKind;
 use janus_model::record::SoloKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Ev, Event, ev};
-use janus_model::record::status::RecordStatus;
-use janus_model::record::{LogOwner, RecordKind};
 use janus_model::seats::Asker;
 use janus_model::session::SessionKey;
 use janus_model::session::first_asked::Returned;
 use janus_model::tools::MemoryAccess;
-use janus_model::who::{One, Who};
 use janus_session::SendTo;
 use janus_session::Sender;
 use janus_session::Steer;
@@ -45,6 +43,7 @@ use janus_session::action::Refused;
 use janus_session::converse::Next;
 use janus_store::ConfigKind;
 use jiff::tz::TimeZone;
+use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashMap;
@@ -56,19 +55,16 @@ use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-mod chats;
-mod dispatch;
 mod handover;
 mod input;
 mod log;
 mod prompt;
-mod tools;
+pub mod tools;
 pub mod words;
 
 pub use input::LoopInput;
-pub use tools::LoopTool;
 
-use prompt::{WakeNews, wake_prompt};
+use prompt::{Answered, WakeNews, wake_prompt};
 
 /// When a Loop wakes by itself next, and why.
 type Clocked = (i64, WakeReason);
@@ -77,12 +73,9 @@ type Clocked = (i64, WakeReason);
 /// came meanwhile is found within this once it is awake.
 const LOOK_EVERY_MS: i64 = 60_000;
 
-/// How long the turn before a wake gets for its last steps, when who watches was changed: a wake that
+/// How long the turn before a wake gets for its last steps, when the liaison was set up another way: a wake that
 /// waited behind another begins as that one's turn ends. A longer one is the person talking to it.
 const TURN_ENDS: Duration = Duration::from_secs(1);
-
-/// What `next_wake` may ask for, in seconds.
-const NEXT_WAKE_RANGE: std::ops::RangeInclusive<i64> = 60..=24 * 60 * 60;
 
 wire_enum! {
     /// What a Loop is doing now (`status.phase` of its view).
@@ -132,15 +125,10 @@ impl Timer {
     }
 }
 
-/// A time the Loop asked for (`next_wake`) that has not come yet.
-fn asked(t: &Timer) -> Option<i64> {
-    t.next.filter(|n| n.1 == WakeReason::Chosen).map(|n| n.0)
-}
-
 /// What one wake needs to settle when its turn ends.
 #[derive(Clone, Default)]
 pub(crate) struct Wake {
-    /// Why it woke; `None` while its clock is only held (`hold_wakes`).
+    /// Why it woke.
     reason: Option<WakeReason>,
     /// The message that woke it (its id) and the `loop.woke` before it: the turn that took the
     /// message in is the wake's, so a turn the person started does not end it. `None` until sent.
@@ -156,8 +144,6 @@ pub(crate) struct Wake {
     /// Files already changed there when the wake began (its worktree was not moved because the
     /// person was talking to it); `None` outside git, where changes cannot be seen.
     dirty_before: Option<HashSet<String>>,
-    /// What `next_wake` asked for in this turn, in seconds after it ends.
-    chosen_secs: Option<i64>,
 }
 
 /// Where a Loop works for a wake (`Solos::loop_place`).
@@ -169,18 +155,10 @@ struct LoopPlace {
     copy: Option<(PathBuf, PathBuf, String, Option<String>)>,
 }
 
-/// When Loop `def` wakes by itself next after `now`: its schedule in `zone`, or `chosen` (a time it
-/// asked for) if that comes first. Nothing while it is paused.
-fn next_wake(def: &LoopDef, now: i64, chosen: Option<i64>, zone: &TimeZone) -> Option<Clocked> {
-    if def.state == LoopState::Paused {
-        return None;
-    }
-    let scheduled = def.schedule.as_ref().and_then(|s| s.next_after(now, zone)).map(|t| (t, WakeReason::Timer));
-    match (scheduled, chosen) {
-        (Some(s), Some(c)) if c >= s.0 => Some(s),
-        (_, Some(c)) => Some((c, WakeReason::Chosen)),
-        (s, None) => s,
-    }
+/// When Loop `def` wakes by itself next after `now`: by its schedule in `zone`. Never while it is paused.
+fn next_wake(def: &LoopDef, now: i64, zone: &TimeZone) -> Option<Clocked> {
+    let schedule = def.schedule.as_ref().filter(|_| def.state != LoopState::Paused)?;
+    schedule.next_after(now, zone).map(|t| (t, WakeReason::Timer))
 }
 
 impl Solos {
@@ -229,15 +207,6 @@ impl Solos {
     /// its session's events. It failed when its last wake ended in `loop.failed`.
     pub fn loop_view(&self, def: &LoopDef) -> Result<Value> {
         let next = self.loops.timers.lock().unwrap().get(&def.id).and_then(|t| t.next);
-        // A time it asked for says why.
-        let asked = match next {
-            Some((_, WakeReason::Chosen)) => self
-                .k
-                .db
-                .latest_event(&def.solo, EventKind::LoopNextWake)?
-                .and_then(|e| e.data?["reason"].as_str().map(str::to_owned)),
-            _ => None,
-        };
         let woke = self.k.db.latest_event(&def.solo, EventKind::LoopWoke)?;
         let slept = self.k.db.latest_event(&def.solo, EventKind::LoopSlept)?;
         let failed = self.k.db.latest_event(&def.solo, EventKind::LoopFailed)?;
@@ -250,17 +219,12 @@ impl Solos {
         };
         let mut view = serde_json::to_value(def)?;
         view["title"] = json!(def.title());
-        // Who watches, as its picture is drawn.
-        let face = self.library.face(&def.by, self.k.language());
-        view["byName"] = json!(face.name);
-        view["byPerson"] = json!(face);
         view["day"] = json!(self.loop_day(def, next)?);
         view["status"] = json!({
             "phase": phase.as_str(),
             "waiting": self.loop_waiting(def),
             "nextWakeAt": next.map(|n| n.0),
             "nextWakeReason": next.map(|n| n.1),
-            "nextWakeWhy": asked,
             "lastWokeAt": woke.as_ref().map(|e| e.ts),
             "wakes": woke.as_ref().and_then(|e| e.data.as_ref()?["n"].as_i64()).unwrap_or(0),
             "lastSummary": slept.as_ref().and_then(|e| e.data.as_ref()?["summary"].as_str().map(str::to_owned)),
@@ -271,38 +235,18 @@ impl Solos {
         Ok(view)
     }
 
-    /// Loop `view` (`loop_view`) as the clients show it, written in `lang` (`words::shown`), with who
-    /// gets what it finds: `toName`, and `toText` with that it is handed to them.
-    pub fn loop_shown(&self, mut view: Value, lang: Lang) -> Value {
-        let to: Option<Who> = serde_json::from_value(view["to"].clone()).unwrap_or_default();
-        let by: Option<One> = serde_json::from_value(view["by"].clone()).ok();
-        let (name, text) = match &to {
-            None => {
-                let only = lang.pick("只告诉我", "Only tells me").to_string();
-                (only.clone(), only)
-            }
-            Some(to) if to.one().is_some() && to.one() == by => {
-                let own = lang.pick("值班的人自己开一个", "The one who watches, in a chat").to_string();
-                (own.clone(), own)
-            }
-            Some(to) => {
-                let name = self.library.who_name(to, lang).unwrap_or_default();
-                let text = tr!(lang, "交给 {name}", "Goes to {name}");
-                (name, text)
-            }
-        };
-        view["toName"] = json!(name);
-        view["toText"] = json!(text);
-        words::shown(view, lang, &self.k.clock())
+    /// Loop `view` (`loop_view`) as the clients show it, written in `lang` (`words::shown`), with what keeps
+    /// it from working (`loops_stopped`).
+    pub fn loop_shown(&self, view: Value, lang: Lang) -> Value {
+        words::shown(view, self.loops_stopped(lang).as_ref(), lang, &self.k.clock())
     }
 
-    /// A new Loop in project `project_id`. Its session, the one who watches', opens the first time it
-    /// wakes; `wakeNow` wakes it at once, otherwise its schedule says when.
+    /// A new Loop in project `project_id`. Its session, the liaison's, opens the first time it wakes; `wakeNow` wakes it at once, otherwise its schedule says when.
     pub async fn create_loop(self: &Arc<Self>, project_id: &str, input: LoopInput) -> Result<Value> {
         let project = self.library.project(project_id)?;
         let wake_now = input.wake_now;
-        let input::Checked { name, by, prompt, schedule, to } = self.checked_loop(input, None)?;
-        let watcher = self.library.person(&by)?;
+        let input::Checked { name, prompt, schedule } = self.checked_loop(input)?;
+        let watcher = self.watcher(self.k.language())?;
         let member = self.single_member(&watcher)?;
         let workdir = PathBuf::from(&project.path);
         if !workdir.is_dir() {
@@ -314,10 +258,8 @@ impl Solos {
             id: id.clone(),
             project: project_id.into(),
             name,
-            by,
             prompt,
             schedule,
-            to,
             state: LoopState::Active,
             solo: run_id.clone(),
         };
@@ -334,7 +276,7 @@ impl Solos {
         )?;
         {
             let _edits = self.loops.edits.lock().await;
-            self.library.save_loop(None, &def, || Ok(()))?;
+            self.library.save_loop(None, &def)?;
         }
         // Its project may have been deleted meanwhile, after it listed its Loops to delete.
         if self.library.project(project_id).is_err() {
@@ -344,34 +286,28 @@ impl Solos {
         if wake_now {
             self.wake_loop_later(&id, WakeReason::Manual);
         } else {
-            self.set_timer(&def, next_wake(&def, now_ms(), None, &self.k.time_zone()));
+            self.set_timer(&def, next_wake(&def, now_ms(), &self.k.time_zone()));
         }
         self.loop_view(&def)
     }
 
-    /// Change a Loop. A time it asked for stays. Its session goes on, unless someone else watches or
-    /// what it dispatches changed (`hand_over`).
+    /// Change a Loop. Its session goes on.
     pub async fn update_loop(self: &Arc<Self>, id: &str, input: LoopInput) -> Result<Value> {
         if input.wake_now {
             bail!("wakeNow 只在新建时用：现在开工用 POST /api/loops/{id}/wake");
         }
         let _edits = self.loops.edits.lock().await;
         let was = self.loop_def(id)?;
-        let input::Checked { name, by, prompt, schedule, to } = self.checked_loop(input, Some(&was))?;
-        let def = LoopDef { name, by, prompt, schedule, to, ..was.clone() };
+        let input::Checked { name, prompt, schedule } = self.checked_loop(input)?;
+        let def = LoopDef { name, prompt, schedule, ..was.clone() };
         let schedule_changed = def.schedule != was.schedule;
-        if def.by != was.by || def.dispatches() != was.dispatches() {
-            self.hand_over(&was, &def).await?;
-        } else {
-            self.library.save_loop(Some(&was), &def, || Ok(()))?;
-        }
+        self.library.save_loop(Some(&was), &def)?;
         self.k.db.set_solo_title(&def.solo, &def.title())?;
         self.k.tell(Happened::Relisted(&def.solo));
         if schedule_changed && def.state == LoopState::Active {
             // A time of the old schedule that came and still waits for its place is gone with it.
-            self.withdraw_wake(id, |why| matches!(why, WakeReason::Timer | WakeReason::Chosen));
-            let kept = self.loops.timers.lock().unwrap().get(id).and_then(asked);
-            self.set_timer(&def, next_wake(&def, now_ms(), kept, &self.k.time_zone()));
+            self.withdraw_wake(id, |why| why == WakeReason::Timer);
+            self.set_timer(&def, next_wake(&def, now_ms(), &self.k.time_zone()));
         }
         self.loop_view(&def)
     }
@@ -382,7 +318,7 @@ impl Solos {
         let _edits = self.loops.edits.lock().await;
         let was = self.loop_def(id)?;
         let def = LoopDef { state: if pause { LoopState::Paused } else { LoopState::Active }, ..was.clone() };
-        self.library.save_loop(Some(&was), &def, || Ok(()))?;
+        self.library.save_loop(Some(&was), &def)?;
         janus_base::config::logged(
             self.sessions.note(
                 &self.registry,
@@ -402,7 +338,7 @@ impl Solos {
                 t.due = None;
             }
         }
-        self.set_timer(&def, next_wake(&def, now_ms(), None, &self.k.time_zone()));
+        self.set_timer(&def, next_wake(&def, now_ms(), &self.k.time_zone()));
         self.loop_view(&def)
     }
 
@@ -450,20 +386,14 @@ impl Solos {
     }
 
     /// End the wake in progress with `said` (`loop.slept` or `loop.failed`): its clock is set to
-    /// `next` (given the time it asked for that has not come yet) and the wake is freed before
+    /// `next` and the wake is freed before
     /// `said` is on record, in one hold of the clock. Whoever reads the Loop on that event finds it
     /// no longer awake, and a wake that comes meanwhile starts after it. The wake that waited
     /// behind this one, if one did.
-    fn end_wake(
-        &self,
-        def: &LoopDef,
-        next: impl FnOnce(Option<i64>) -> Option<Clocked>,
-        said: Ev,
-    ) -> Option<WakeReason> {
+    fn end_wake(&self, def: &LoopDef, next: Option<Clocked>, said: Ev) -> Option<WakeReason> {
         let pending = {
             let mut timers = self.loops.timers.lock().unwrap();
             let t = timers.entry(def.id.clone()).or_default();
-            let next = next(asked(t));
             t.free();
             t.next = next;
             let pending = t.pending.take();
@@ -492,28 +422,30 @@ impl Solos {
         );
     }
 
-    /// Work out every active Loop's next wake again, as when Janus's time zone changes: a time it
-    /// asked for stays; one awake gets its next time when this wake ends, from the new zone too, and
+    /// Work out every active Loop's next wake again, as when Janus's time zone changes: one
+    /// awake gets its next time when this wake ends, from the new zone too, and
     /// one waiting for its place when it wakes.
     pub fn reschedule_loops(&self) {
         let Ok(defs) = self.k.db.list::<LoopDef>() else { return };
         let zone = self.k.time_zone();
         for def in defs.into_iter().filter(|d| d.state == LoopState::Active) {
-            let (busy, kept) = {
+            let busy = {
                 let timers = self.loops.timers.lock().unwrap();
-                let t = timers.get(&def.id);
-                (t.is_some_and(|t| t.wake.is_some() || t.waiting.is_some()), t.and_then(asked))
+                timers.get(&def.id).is_some_and(|t| t.wake.is_some() || t.waiting.is_some())
             };
             if !busy {
-                self.set_timer(&def, next_wake(&def, now_ms(), kept, &zone));
+                self.set_timer(&def, next_wake(&def, now_ms(), &zone));
             }
         }
     }
 
     /// Wake Loop `id` now, paused or not, as the person asks: from its page, or through their
-    /// steward. Its definition; an error when there is no such Loop.
+    /// steward. Its definition; an error when there is no such Loop, or none can work now, with why.
     pub fn wake_loop_now(&self, id: &str) -> Result<LoopDef> {
         let def = self.loop_def(id)?;
+        if let Some(stopped) = self.loops_stopped(self.k.language()) {
+            bail!(stopped.fix);
+        }
         self.wake_loop_later(id, WakeReason::Manual);
         Ok(def)
     }
@@ -578,8 +510,8 @@ impl Solos {
             t.wake = Some(Wake { reason: Some(reason), tried, ..Wake::default() });
             t.place = place;
             // Its schedule goes on while it is awake: a time that comes meanwhile wakes it again
-            // once this wake ends. A time it asked for stays until it comes.
-            t.next = next_wake(&def, now_ms(), asked(t), &zone);
+            // once this wake ends.
+            t.next = next_wake(&def, now_ms(), &zone);
             reason
         };
         self.loops.bell.notify_one();
@@ -624,14 +556,14 @@ impl Solos {
             // Its next time is on record from here on: Janus stopped now, this wake is known as the
             // one cut off, not taken for a time that has yet to be woken for.
             self.record_next(&def, next);
-            // The answers and the dispatched runs that ended since the last wake that went through
+            // The answers, and what came back of the work it handed out, since the last wake that went through
             // (`loop.slept`); what comes later goes in the next wake. A wake that broke off may
             // never have reached the agent, or a new session forgot it: its share comes again (D7).
             let last = self.last_finished_wake(&def.solo)?;
             // The stall watch follows the wake's turn, as it follows the lead's goal.
             self.sessions.watch_session(&run, &SessionKey::Lead, 0);
             self.watch_wake(&run, id);
-            let text = wake_prompt(&def, &self.wake_news(&def, last, seq, run.hub.lang)?, run.hub.lang);
+            let text = wake_prompt(&def, &self.wake_news(&run, last, seq)?, run.hub.lang);
             let m = self.sessions.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
             if let Some(w) = self.loops.timers.lock().unwrap().get_mut(id).and_then(|t| t.wake.as_mut()) {
                 w.msg = Some(m.id.clone());
@@ -785,25 +717,29 @@ impl Solos {
         });
     }
 
-    /// What a wake of Loop `def` tells it: where what it dispatched stands, oldest first, and what
-    /// came in between `after` and `until` on its record (sequence numbers).
-    fn wake_news(&self, def: &LoopDef, after: i64, until: i64, lang: Lang) -> Result<WakeNews> {
-        let mut dispatched = self.k.db.dispatched_by(&def.id, 0, 50)?;
-        dispatched.reverse();
-        let ends = self.k.db.events_of(&def.solo, EventKind::LoopDispatchEnded, 0)?;
-        let new: Vec<_> = ends.iter().filter(|e| e.seq > after && e.seq < until).cloned().collect();
+    /// What a wake of Loop session `run` tells it: what came back of the work it handed out and what the
+    /// person answered, between `after` and `until` on its record (sequence numbers), and how the project's
+    /// work stands.
+    fn wake_news(&self, run: &Solo, after: i64, until: i64) -> Result<WakeNews> {
+        let (id, l) = (&run.hub.id, run.hub.lang);
+        let mut ends = self.k.db.events_of(id, EventKind::LoopDispatchEnded, after)?;
+        ends.retain(|e| e.seq < until);
+        // Each by its last end: one that went on and stopped again is judged as it is now.
+        let mut backs: Vec<HandedBack> = vec![];
+        for back in ends.into_iter().filter_map(|e| HandedBack::deserialize(e.data?).ok()) {
+            backs.retain(|b| b.id != back.id);
+            backs.push(back);
+        }
         Ok(WakeNews {
-            runs_at_work: self.runs_at_work(&dispatched),
-            runs_ended: self.ended_runs(&new),
-            chats_at_work: self.chats_at_work(&dispatched, &ends, lang)?,
-            chats_ended: chats::ended_chats(&new),
-            answers: self.loop_answers(&def.solo, after, until)?,
+            back: backs.iter().map(|b| came_back(b, &self.to_check(b, l), l)).collect(),
+            work: self.project_work(&self.hands(run)?)?,
+            answers: self.loop_answers(id, after, until)?,
         })
     }
 
     /// The person's answers to the Loop's questions between two of its wakes (sequence numbers),
     /// with the questions.
-    fn loop_answers(&self, run_id: &str, after: i64, until: i64) -> Result<Vec<(String, String, String)>> {
+    fn loop_answers(&self, run_id: &str, after: i64, until: i64) -> Result<Vec<Answered>> {
         let mut answered = self.k.db.events_of(run_id, EventKind::QuestionAnswered, after)?;
         answered.retain(|e| e.seq < until);
         if answered.is_empty() {
@@ -815,11 +751,9 @@ impl Solos {
             .filter_map(|a| {
                 let d = a.data.as_ref()?;
                 let q = asked.iter().rev().find(|q| q.data.as_ref().is_some_and(|x| x["key"] == d["key"]))?;
-                Some((
-                    q.data.as_ref()?["question"].as_str().unwrap_or("").to_string(),
-                    d["answer"].as_str().unwrap_or("").to_string(),
-                    d["note"].as_str().unwrap_or("").to_string(),
-                ))
+                let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+                let question = text(&q.data.as_ref()?["question"]);
+                Some(Answered { question, answer: text(&d["answer"]), note: text(&d["note"]) })
             })
             .collect())
     }
@@ -847,7 +781,7 @@ impl Solos {
         note_try(&mut data, wake.tried);
         let failed = ev(EventKind::LoopFailed, Actor::Janus, format!("值班没能开工：{error}")).data(data);
         let zone = self.k.time_zone();
-        match self.end_wake(def, |kept| next_wake(def, now_ms(), kept, &zone), failed) {
+        match self.end_wake(def, next_wake(def, now_ms(), &zone), failed) {
             Some(reason) => self.wake_loop_later(&def.id, reason),
             // Janus may have been opened while it was failing.
             None => {
@@ -909,11 +843,7 @@ impl Solos {
     pub fn loop_turn_ended(&self, run: &Solo) {
         let Some(def) = self.loop_of(&run.hub.id) else { return };
         // The wake stays taken while it settles, so a wake that comes now waits behind it.
-        let Some((wake, kept)) =
-            self.loops.timers.lock().unwrap().get(&def.id).and_then(|t| Some((t.wake.clone()?, asked(t))))
-        else {
-            return;
-        };
+        let Some(wake) = self.loops.timers.lock().unwrap().get(&def.id).and_then(|t| t.wake.clone()) else { return };
         let reached = wake.msg.as_deref().is_some_and(|msg| {
             janus_base::config::logged(
                 self.k.db.events(&run.hub.id, wake.woke),
@@ -945,10 +875,7 @@ impl Solos {
                 );
             }
         }
-        let now = now_ms();
-        // The time it asked for in this turn, or one it asked for before that has not come yet.
-        let chosen = wake.chosen_secs.map(|s| now + s * 1000).into_iter().chain(kept).min();
-        let next = next_wake(&def, now, chosen, &self.k.time_zone());
+        let next = next_wake(&def, now_ms(), &self.k.time_zone());
         // What the wake did: the first line of its last message (the ones before it are progress).
         let woke = janus_base::config::logged(
             self.k.db.latest_event(&run.hub.id, EventKind::LoopWoke),
@@ -970,7 +897,7 @@ impl Solos {
         let slept = ev(EventKind::LoopSlept, Actor::Janus, "这次干完了，摸会儿鱼").data(json!({
             "until": next.map(|n| n.0), "reason": next.map(|n| n.1), "summary": summary, "woke": wake.woke,
         }));
-        if let Some(reason) = self.end_wake(&def, |_| next, slept) {
+        if let Some(reason) = self.end_wake(&def, next, slept) {
             self.wake_loop_later(&def.id, reason);
         }
     }
@@ -1026,11 +953,11 @@ impl Solos {
                     b.seq > scheduled.seq && try_of(b).is_some() && until.is_some_and(|until| until <= b.ts)
                 })
             };
-            let next = match last(EventKind::LoopScheduled)?.filter(|e| !used(e)).and_then(|e| e.data) {
-                Some(d) => d["until"]
-                    .as_i64()
-                    .map(|t| (t, WakeReason::parse(d["reason"].as_str().unwrap_or("")).unwrap_or(WakeReason::Timer))),
-                None => next_wake(&def, now_ms(), None, &self.k.time_zone()),
+            // A time it asked for itself, which it no longer can, gives way to its schedule.
+            let asked = |e: &Event| e.data.as_ref().is_some_and(|d| d["reason"] == WakeReason::Chosen.as_str());
+            let next = match last(EventKind::LoopScheduled)?.filter(|e| !used(e) && !asked(e)).and_then(|e| e.data) {
+                Some(d) => d["until"].as_i64().map(|t| (t, WakeReason::Timer)),
+                None => next_wake(&def, now_ms(), &self.k.time_zone()),
             };
             self.loops.timers.lock().unwrap().entry(def.id.clone()).or_default().next = next;
             // What came back while it was paused did not wake it, and does not once it goes on.
@@ -1100,35 +1027,10 @@ fn by_attention(loops: &mut [Value]) {
 }
 
 impl Solos {
-    /// What the Loops do on what happened (`Happened`, heard by `Solos`): a goal run a Loop
-    /// dispatched that ended wakes it, and so does a chat it opened that answered it, broke off or was
-    /// stopped by the person before it did; a deleted project's Loops go with it.
+    /// What the Loops do on what happened (`Happened`, heard by `Solos`).
     pub(crate) fn loops_heard(self: &Arc<Self>, what: Happened<'_>) {
         let solos = self.clone();
         match what {
-            Happened::Status { id, owner: LogOwner::Run, status } => solos.dispatch_ended(id, status),
-            Happened::ChatStopped(id)
-            | Happened::Status { id, owner: LogOwner::Solo, status: RecordStatus::Cancelled } => {
-                let id = id.to_string();
-                tokio::spawn(async move {
-                    janus_base::config::logged(
-                        solos.chat_cut_off(&id, ChatEnd::Stopped, ""),
-                        "telling a Loop that a chat it opened was stopped",
-                    );
-                });
-            }
-            Happened::ChatReplied { id, text } => {
-                janus_base::config::logged(
-                    solos.chat_answered(id, text),
-                    "telling a Loop what a chat it opened replied",
-                );
-            }
-            Happened::ChatBrokeOff { id, error } => {
-                janus_base::config::logged(
-                    solos.chat_broke_off(id, error),
-                    "telling a Loop that a chat it opened broke off",
-                );
-            }
             Happened::TimeZoneChanged => solos.reschedule_loops(),
             Happened::Opened => solos.make_up_wakes(),
             _ => {}
@@ -1187,28 +1089,22 @@ mod tests {
     use janus_model::schedule::Schedule;
 
     #[test]
-    fn a_time_it_asks_for_counts_only_before_its_schedule() {
+    fn a_paused_loop_or_one_without_a_schedule_does_not_wake_by_itself() {
         let mut def = LoopDef {
             id: "l".into(),
             project: "w".into(),
             name: String::new(),
-            by: Default::default(),
             prompt: "p".into(),
             schedule: Some(Schedule::new("0 * * * *", &TimeZone::UTC).unwrap()),
-            to: None,
             state: LoopState::Active,
             solo: "r".into(),
         };
         let now = 1_795_000_000_000 - 1_795_000_000_000 % 3_600_000 + 600_000; // ten past an hour
-        let hour = now + 50 * 60_000;
-        assert_eq!(next_wake(&def, now, None, &TimeZone::UTC), Some((hour, WakeReason::Timer)));
-        assert_eq!(next_wake(&def, now, Some(now + 60_000), &TimeZone::UTC), Some((now + 60_000, WakeReason::Chosen)));
-        assert_eq!(next_wake(&def, now, Some(hour + 1), &TimeZone::UTC), Some((hour, WakeReason::Timer)));
-        def.schedule = None;
-        assert_eq!(next_wake(&def, now, None, &TimeZone::UTC), None);
-        assert_eq!(next_wake(&def, now, Some(hour + 1), &TimeZone::UTC), Some((hour + 1, WakeReason::Chosen)));
+        assert_eq!(next_wake(&def, now, &TimeZone::UTC), Some((now + 50 * 60_000, WakeReason::Timer)));
         def.state = LoopState::Paused;
-        assert_eq!(next_wake(&def, now, Some(now + 60_000), &TimeZone::UTC), None);
+        assert_eq!(next_wake(&def, now, &TimeZone::UTC), None);
+        (def.state, def.schedule) = (LoopState::Active, None);
+        assert_eq!(next_wake(&def, now, &TimeZone::UTC), None);
     }
 
     #[test]

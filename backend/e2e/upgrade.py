@@ -69,6 +69,9 @@ STEWARD_KEY = "sk-e2e-not-a-key"
 WHOLE_SESSIONS = 159
 # The data version from which a project's work goes to an Agent by default, never to a team or an employee.
 AGENT_WORK = 165
+# From this data version on every Loop is the liaison's; one that only told the person has that in its prompt.
+LIAISON_WATCHES = 168
+ONLY_TELLS = "只告诉我的早报"
 # The data version from which a release works in the folder itself when it is clean; before, always in a copy.
 IN_FOLDER = 160
 # A snooze still on whenever the test runs (2100-01-01).
@@ -529,8 +532,7 @@ def check_old_settings(home, seeded, lead, project, folder):
         loops = {x["id"]: x for x in api("GET", "/api/loops")["loops"]}
         loop = loops.get(seeded["loop"]["id"]) or {}
         check({k: loop.get(k) for k in seeded["loop"]} == seeded["loop"], f"值班升级后名字、提示、时间表和状态不变：{loop.get('scheduleText')}")
-        check((loop.get("project"), loop.get("by"), loop.get("to")) == (project, {"employee": lead}, {"preset": f"p-{project}"}),
-              f"值班归这个项目，还是原来的负责人来做，发现要改的交给原来的团队（{loop.get('byName')} → {loop.get('toName')}）")
+        check(loop.get("project") == project and not {"by", "to"} & set(loop), f"值班归这个项目，由接口人来做，不再记谁来做、交给谁（{sorted(loop)}）")
 
 
 def write_session(fake):
@@ -581,8 +583,8 @@ def write_projects(ws, fake, old_version):
     closed = tried("关掉管家在这个项目里做事", "PUT", "/api/steward/settings", {"projects": {"e2e": False}}) is not None
     if not closed:
         api("PUT", "/api/steward/settings", {"autoDispatch": {"e2e": True}})
-    api("POST", "/api/projects/e2e/loops", {"name": "早报", "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "by": lead,
-                                            "to": {"preset": "p-e2e"}, "wakeNow": False})
+    for name, to in (("早报", {"preset": "p-e2e"}), (ONLY_TELLS, None)):
+        api("POST", "/api/projects/e2e/loops", {"name": name, "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "by": lead, "to": to, "wakeNow": False})
     api("PUT", "/api/steward/settings", {"api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "briefAt": ""})
     api("POST", "/api/steward/consent", {"agree": True})
     api("POST", "/api/steward/sources", {"kind": "sessions", "records": [{"of": "claude", "path": write_session(fake)}]})
@@ -602,7 +604,7 @@ def projects_kept():
         "项目": some(setup["projects"], ("name", "path", "who", "sharedContext", "aboutYou", "readCommits")),
         "项目里的对话": some(api("GET", "/api/records?project=e2e")["records"], ("kind", "title")),
         "临时对话": some(api("GET", "/api/records?loose=1")["records"], ("kind", "title")),
-        "值班": some(api("GET", "/api/loops")["loops"], ("project", "name", "prompt", "schedule", "by", "to")),
+        "值班": some(api("GET", "/api/loops")["loops"], ("project", "name", "prompt", "schedule")),
     }
 
 
@@ -616,6 +618,10 @@ def renamed_since(wrote, old_version):
     if old_version < AGENT_WORK:
         for project in now["项目"].values():
             project["who"] = {"agent": "claude"}
+    if old_version < LIAISON_WATCHES:
+        for loop in now["值班"].values():
+            if loop["name"] == ONLY_TELLS:
+                loop["prompt"] += "\n\n只告诉我，不派活。"
     return now
 
 

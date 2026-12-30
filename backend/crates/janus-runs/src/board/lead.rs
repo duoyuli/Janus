@@ -476,9 +476,9 @@ impl Runs {
     /// it. What comes back says where the question went.
     pub fn board_ask_dispatcher(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
-        read::<AskArgs>(args, lang)?;
+        let question = read::<AskArgs>(args, lang)?;
         let first = self.first_asked(&run.hub.id);
-        let key = self.sessions.escalate(&**run, args, first.as_ref())?;
+        let key = self.sessions.ask(&**run, &question, first.as_ref())?;
         let n = self.sessions.named(&run.hub.id, &key);
         let Some(first) = first else {
             return Ok(tr!(

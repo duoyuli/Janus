@@ -268,11 +268,12 @@ impl janus_ports::GoalRuns for Nothing {
         Ok(vec![])
     }
 
-    fn tell_from_loop(&self, _: &str, _: &str, _: &str) -> Result<bool> {
-        Ok(false)
-    }
-
-    fn tell_from_chat<'a>(&'a self, _: &'a str, _: &'a str, _: &'a str) -> Boxed<'a, Result<()>> {
+    fn tell_from_dispatcher<'a>(
+        &'a self,
+        _: &'a str,
+        _: janus_session::messages::HandedBy<'a>,
+        _: &'a str,
+    ) -> Boxed<'a, Result<()>> {
         Box::pin(async { bail!("no goal runs in this test") })
     }
 

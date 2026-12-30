@@ -126,8 +126,8 @@ pub enum Toolset {
     Member,
     /// Whoever critiques a goal run's work: all it hands in is what it found.
     Critic,
-    /// A project Loop's session, by what its `dispatch` starts.
-    Loop(Dispatches),
+    /// A project Loop's session: the liaison's, and what it asks the person with.
+    Loop,
     /// A chat whose digital employee may do more than chat.
     Chat(ChatMay),
 }
@@ -139,16 +139,6 @@ pub struct ChatMay {
     pub propose: bool,
     /// Hand work out to others (`RecordRow::dispatches`).
     pub dispatch: bool,
-}
-
-/// What a Loop's `dispatch` starts: a Loop that only tells the person has no such tool, one that
-/// hands its finds to one person opens a chat with them, one that hands them to a team starts a
-/// goal run.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Dispatches {
-    Nothing,
-    Chats,
-    Runs,
 }
 
 /// What a session may do with the project's memories: read and write them (every member of a goal
@@ -195,24 +185,6 @@ pub fn settle_questions_definition(lang: Lang) -> Value {
             }
         },
         "annotations": act_hints()
-    })
-}
-
-/// What `ask_user` takes, from the lead and from a Loop alike.
-pub fn ask_user_schema(lang: Lang) -> Value {
-    let t = |zh: &str, en: &str| lang.pick(zh, en).to_string();
-    json!({
-        "type": "object",
-        "required": ["question", "why"],
-        "properties": {
-            "question": { "type": "string" },
-            "why": { "type": "string", "description": t(
-                "为什么必须由用户决定，不同答案会怎样影响结果",
-                "Why the user must decide, and how the answers would change the result"
-            ) },
-            "options": { "type": "array", "items": { "type": "string" } },
-            "recommend": { "type": "string", "description": t("你建议的选项", "The option you recommend") }
-        }
     })
 }
 

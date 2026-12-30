@@ -72,8 +72,8 @@ impl CommonTool {
                 "Hand out a new piece of work. Returns its id and where it went at once, without waiting: when it stops, what came of it is sent to you. One piece a call; unrelated pieces take a call each. Do not hand out again what is out already: go on with it with send.",
             ),
             CommonTool::Send => t(
-                "对已经在的一方说话。to 写一件活的编号，就是补充要求、发回返工，或让它接着做，它做完了、停着也行；写一个提问或审批的编号（例如 #4），就是回答它。它从不新开一件活。",
-                "Say something to one already there. With the id of a piece of work in `to`, that adds to it, sends it back, or has it go on, also when it is done or idle; with the number of a question or an approval (#4, say), that answers it. It never starts new work.",
+                "对已经在的一方说话。to 写一件活的编号，就是补充要求、发回返工，或让它接着做，它做完了、停着也行；写一个提问或审批的编号（例如 #4），就是回答它，写什么都算答案，提问随即关掉：用户还没定的，不要往提问编号里写「还没定」，要让对方先做别的就写活的编号。它从不新开一件活。",
+                "Say something to one already there. With the id of a piece of work in `to`, that adds to it, sends it back, or has it go on, also when it is done or idle; with the number of a question or an approval (#4, say), that answers it: whatever you write is the answer, and the question closes. While the user has not decided, do not write that to the question's number; to have the other side do something else first, write to the id of the work. It never starts new work.",
             ),
             CommonTool::Status => t(
                 "看进展和对话。不写 id 就看你管的全部；写了就只看那一个：状态、结果、在等什么，和对话的骨架，每条带编号。它只看，不改变什么。",

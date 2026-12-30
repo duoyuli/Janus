@@ -113,8 +113,8 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             ConfigKind::Loop,
             back::<janus_library::loops::LoopDef>,
             vec![json!({
-                "id": "l", "project": "w", "name": "n", "by": { "employee": "e" }, "prompt": "p",
-                "schedule": { "cron": "0 9 * * *" }, "to": { "preset": "p" }, "state": "active", "solo": "r",
+                "id": "l", "project": "w", "name": "n", "prompt": "p",
+                "schedule": { "cron": "0 9 * * *" }, "state": "active", "solo": "r",
             })],
         ),
         (
