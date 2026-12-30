@@ -3,6 +3,7 @@
 
 use crate::Sessions;
 use crate::action::{By, Said};
+use crate::history::reached_at;
 use crate::*;
 use anyhow::{Result, bail};
 use janus_base::lang::Lang;
@@ -12,7 +13,7 @@ use janus_model::dispatch::HandedBack;
 use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
-use janus_model::record::log::{Ev, ev};
+use janus_model::record::log::{Ev, Event, ev};
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::status::*;
@@ -612,6 +613,37 @@ impl<'a> HandedBy<'a> {
     pub(crate) fn as_read(self, words: &str, lang: Lang) -> String {
         let (who, note, words) = (self.named(lang), quoted_note(lang), quoted(words));
         tr!(lang, "（来自{who}，不是用户本人。{note}）\n{words}", "(From {who}, not the user. {note})\n{words}")
+    }
+}
+
+/// Where a restart cut a chat off with what came back of the work it dispatched.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CameBack {
+    /// It had yet to read of it.
+    Unread,
+    /// It was going over it.
+    Halfway,
+}
+
+/// Whether a chat cut off by a restart after `events`, its whole log until then, goes on by itself, and from
+/// where: only with what came back of work it dispatched. What it was doing for the person waits for them.
+pub fn goes_on_with(events: &[Event]) -> Option<CameBack> {
+    let i = events.iter().rposition(|e| e.kind() == EventKind::UserMessage)?;
+    let d = events[i].data.as_ref().filter(|d| d["handed"].is_object())?;
+    if !janus_model::record::quota::open(events).is_empty() {
+        return None;
+    }
+    let later = &events[i + 1..];
+    let over = |e: &Event| {
+        e.kind() == EventKind::MemberStatus
+            && e.data.as_ref().is_some_and(|d| {
+                d["status"] == MemberStatus::WaitingForInput.as_str() && d["note"] == StatusNote::TurnOver.as_str()
+            })
+    };
+    match reached_at(d["id"].as_str().unwrap_or_default(), later) {
+        None => Some(CameBack::Unread),
+        Some(at) if later[at..].iter().any(over) => None,
+        Some(_) => Some(CameBack::Halfway),
     }
 }
 

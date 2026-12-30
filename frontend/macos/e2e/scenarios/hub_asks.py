@@ -2,7 +2,9 @@
 whatever comes to the person shows there and in the inbox once. How work is dispatched is in hub_chats.py."""
 
 import json
+import os
 import re
+import time
 
 from app import drawn
 import lib
@@ -161,7 +163,7 @@ def hub_asks(ctx, c):
 
 @scenario("hub-steward", own=True, budget=90)
 def hub_steward(ctx, c):
-    """管家把事交给接口人：照项目的开关先写草稿，派出后是和接口人的对话；接口人派出的活要审批、它没定时，管家的对话里写着编号，用户没点到编号时管家替他批准被拒，点到以后批准发到那件活；要管家直接给那件活带话被拒，让它转给接口人；用户在接口人的对话里说了话以后，管家不再写"""
+    """管家把事交给接口人：照项目的开关先写草稿，派出后是和接口人的对话；接口人派出的活要审批、它没定时，管家的对话里写着编号，用户没点到编号时管家替他批准被拒，点到以后批准发到那件活；要管家直接给那件活带话被拒，让它转给接口人；接口人核对送回来的结果时 Janus 重启，它自己接着做，管家的对话只写回复、不写失败；用户在接口人的对话里说了话以后，管家不再写"""
     with ctx.private("hub-steward") as ctx:
         stand_in_sidecar(ctx.home, ctx.python)
         server = lambda: ctx.api("GET", "/api/steward?lang=zh")
@@ -187,9 +189,25 @@ def hub_steward(ctx, c):
         c(f"没有点到 #{n}" in refused and not work.has("approval.granted"), f"用户没点到编号，管家替他批准被拒（{refused[:40]}）")
         refused = said(ask(ctx, "让他快点", call("send", {"to": work.id, "text": "快点"})))
         c(f"把话说给派它的对话（to 写 {chat.id}）" in refused, "管家不越过接口人给那件活带话")
+        # The liaison is held going over what comes back, until Janus restarted.
+        content = os.path.join(t.fake.dir, "content.json")
+        with open(content, "w") as f:
+            json.dump({"chats": [{"when": "（Janus 送来的", "hold": "gone-over", "say": "核对过了"}]}, f)
+        turns = lambda: sum(e["type"] == "session.prompt" for e in ctx.api("GET", ctx.at(chat.id))["events"])
+        had = turns()
         ask(ctx, f"#{n} 选 A", call("send", {"to": f"#{n}", "text": "选 A"}))
         work.wait_event("approval.granted")
         c(True, "点到编号以后，批准发到那件活")
+        wait(lambda: turns() > had, "接口人在核对送回来的结果", 60)
+        of_chat = lambda: [m["text"] for m in server()["messages"] if m["kind"] == "team" and m["parts"]["solo"] == chat.id]
+        before = of_chat()
+        ctx.server.stop()
+        ctx.server.start()
+        wait(lambda: len(of_chat()) > len(before), "接口人自己接着做完，回复写回管家的对话", 60)
+        time.sleep(1)
+        new = of_chat()[len(before):]
+        c(len(new) == 1 and " · 回复 · " in new[0], f"接口人核对结果时 Janus 重启，它自己接着做，管家的对话只写回复、不写失败（{new}）")
+        os.remove(content)
 
         chat.act("message", member="lead", text="我自己来说")
         wait(lambda: ctx.replied(chat.id, "我自己来说"), "接口人回复用户", 60)
