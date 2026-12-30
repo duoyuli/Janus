@@ -3,7 +3,9 @@
 
 use super::*;
 use janus_kernel::records::RecordsDb;
+use janus_model::run::origin::Origin;
 use janus_ports::GoalRuns;
+use janus_session::action::RecordAction;
 use janus_session::messages::HandedBy;
 
 async fn lead(h: &Harness, run: &str, name: &str, args: Value) -> (String, bool) {
@@ -283,4 +285,34 @@ async fn a_run_goes_on_from_outside_and_stops_a_round_at_a_time() {
     assert_eq!(h.runs.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Delivered);
     assert!(ports.stop(&run).await.is_err(), "nothing is at work any more");
     let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Stopped on its page while it works again after a delivery, a run something dispatched stops that round alone, whoever
+/// dispatched it; one the person started themselves is not stopped any more.
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_on_the_page_stops_the_round_of_whatever_was_dispatched() {
+    let of = [
+        ("chat", Origin::Chat { id: "c1".into() }, true),
+        ("loop", Origin::Loop { id: "l1".into() }, true),
+        ("steward", Origin::Steward { key: "k1".into() }, true),
+        ("person", Origin::User, false),
+    ];
+    for (name, origin, stops) in of {
+        let h = harness(&format!("stop-round-{name}"), &[("lead", false), ("m1", true)], json!({}));
+        let run = h.runs.enqueue(NewGoal { origin, ..ws_goal("测试") }).await.unwrap();
+        lead_ready(&h, &run).await;
+        let (text, err) = lead(&h, &run, "orchestrate", json!({ "subtasks": [subtask("T1", "m1", json!({}))] })).await;
+        assert!(!err, "{text}");
+        wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+        finish_lead(&h);
+        wait_delivered(&h.runs, &run).await;
+        lead_idle(&h.runs, &run).await;
+        act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再看看 [stay]" }));
+        wait_logged(&h, "stays").await;
+        let stopped = h.runs.act_on_run(&run, &RecordAction::Cancel).await;
+        assert_eq!(stopped.is_ok(), stops, "{name}: {:?}", stopped.err());
+        assert_eq!(has(&events(&h.runs, &run), "run.round_stopped"), stops, "{name}");
+        assert_eq!(h.runs.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Delivered, "{name}");
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
 }
