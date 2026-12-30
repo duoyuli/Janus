@@ -1,5 +1,6 @@
 """Decisions that reach the person: approvals, forms, the lead's questions, and questions left behind."""
 
+import re
 import time
 
 from app import drawn
@@ -172,13 +173,14 @@ def replied_in_conversation(ctx, c, t, run, lead):
         run.act("message", member="lead", text=reply)
     sent = wait(lambda: [e["data"]["prompt"] for e in run.has("session.prompt", data__channel="followup")
                          if reply in e["data"]["prompt"]], "负责人收到这条消息", 30)[0]
-    c(all(k in sent and q in sent for k, q in zip(keys, asked)) and "settle_questions" in sent,
-      f"负责人读到的消息后面列出还开着的问题和 key：{sent[-160:]}")
+    named = re.findall(r"^- (#\d+)：", sent, re.M)
+    c(len(named) == len(keys) and all(q in sent for q in asked) and "settle_questions" in sent,
+      f"负责人读到的消息后面列出还开着的问题和编号：{sent[-160:]}")
     said = [e for e in run.has("user.message", actor="user", to="lead") if e["data"]["text"] == reply][0]
     c(not run.has("decision.withdrawn", data__reason="replied") and len(questions(ctx.api("GET", "/api/inbox?lang=zh"))) == 2,
       "消息本身不撤回问题，两个都还在收件箱")
 
-    text, err = lead.call("settle_questions", {"keys": [keys[0]]})
+    text, err = lead.call("settle_questions", {"keys": [named[0]]})
     c(not err, f"负责人撤回这条消息答到的问题（{text}）")
     gone = run.has("decision.withdrawn", data__reason="replied")
     c([e["data"]["key"] for e in gone] == [keys[0]] and gone[0]["text"] == why and gone[0]["seq"] > said["seq"],

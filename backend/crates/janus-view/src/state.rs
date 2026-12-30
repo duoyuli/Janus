@@ -496,11 +496,11 @@ pub struct Request {
     /// The rest of the request as it was asked: reason, recommend, question, options, schema,
     /// url, command …
     pub d: Value,
-    /// The chat that dispatched the run has the question and answers it first; the person may answer it
-    /// too, and is asked once it comes back to them (`question.returned`).
+    /// Whoever handed out the work has the question or approval and answers it first; the person may
+    /// answer it too, and is asked once it comes back to them (`question.returned`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first: Option<FirstAsked>,
-    /// The chat that heard it first, also once it came back to the person.
+    /// Who heard it first, also once it came back to the person.
     #[serde(skip)]
     pub heard: Option<FirstAsked>,
     /// A session's turn: the key of the conversation it waits in (`subtask:T1`, `member:lead`).
@@ -951,7 +951,8 @@ impl RunState {
             EventKind::QuestionEscalated => self.on_question_escalated(e, d),
             EventKind::QuestionReturned => {
                 let key = text(&d["key"]);
-                if let Some(r) = self.inbox.iter_mut().find(|r| r.kind == RequestKind::Question && r.key == key) {
+                let asks = |r: &&mut Request| matches!(r.kind, RequestKind::Question | RequestKind::Approval);
+                if let Some(r) = self.inbox.iter_mut().filter(asks).find(|r| r.key == key) {
                     r.first = None;
                     r.ts = e.ts;
                     r.d["returned"] = d.clone();
@@ -960,11 +961,7 @@ impl RunState {
             EventKind::QuestionAnswered => {
                 let key = text(&d["key"]);
                 self.answers.insert(key.clone(), d["answer"].clone());
-                if let Some(first) = self.inbox.iter().find(|r| r.key == key).and_then(|r| r.heard.clone())
-                    && By::chat_said(d)
-                {
-                    self.answered_by.insert(key.clone(), first.name);
-                }
+                self.answered_first(&key, d);
                 self.drop_key(&key);
                 if let Some(id) = t.as_deref() {
                     let x = self.subtask_mut(id).expect("subtask");
@@ -996,6 +993,7 @@ impl RunState {
                 let key = text(&d["key"]);
                 let granted = e.kind() == EventKind::ApprovalGranted;
                 self.answers.insert(key.clone(), json!(if granted { "granted" } else { "denied" }));
+                self.answered_first(&key, d);
                 self.drop_key(&key);
                 if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id))
                     && x.status == SubtaskShown::WaitingForApproval
@@ -1313,7 +1311,15 @@ impl RunState {
         });
     }
 
-    /// An agent asking the person to approve or answer.
+    /// Request `key` was settled with `d`: by whoever heard it before the person, when they did.
+    fn answered_first(&mut self, key: &str, d: &Value) {
+        let heard = self.inbox.iter().find(|r| r.key == key).and_then(|r| r.heard.clone());
+        if let Some(first) = heard.filter(|_| By::agent_said(d)) {
+            self.answered_by.insert(key.to_string(), first.name);
+        }
+    }
+
+    /// An agent asking for an approval, or the person to answer.
     fn on_request(&mut self, e: &Event, d: &Value, t: Option<&str>) {
         let approval = e.kind() == EventKind::ApprovalRequested;
         if let Some(x) = t.and_then(|id| self.subtask_mut(id)) {
@@ -1327,8 +1333,8 @@ impl RunState {
             subtask: e.subtask.clone(),
             member: Some(e.actor.clone()),
             d: d.clone(),
-            first: None,
-            heard: None,
+            first: FirstAsked::of(d),
+            heard: FirstAsked::of(d),
             session: None,
         });
         let a = self.member(&e.actor);

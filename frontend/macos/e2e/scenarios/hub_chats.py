@@ -105,15 +105,18 @@ def hub_chats(ctx, c):
         wait(lambda: not item(asks)["waiting"] and not [x for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["cards"] if x.get("of")], "答掉以后，两处都收", 60)
         wait(lambda: page()["dispatched"]["line"] == "", "都停下以后，顶部那一行没有了", 60)
         c(True, "都停下以后，顶部那一行没有了")
-        back = wait(lambda: [e for e in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["lines"].values() if e["kind"] == "handedBack" and e["id"] == asks], "做完的交回来了", 60)
+        # The approval it asked for was put to the chat first, on a line of its own.
+        handed = lambda: [e for _, e in sorted(ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["lines"].items(), key=lambda x: int(x[0]))
+                          if e["kind"] == "handedBack" and e["id"] == asks]
+        back = wait(lambda: len(handed()) == 2 and handed(), "先问过的审批和做完的都送来了", 60)
         seen = ctx.api("GET", f"{ctx.at(chat.id)}/view?session=member:lead&lang=zh")
         drawn_rows = [seen["lines"].get(str(r.get("seq"))) for r in seen["sessions"]["member:lead"]["rows"]]
         c(any((x or {}).get("kind") == "handedBack" for x in drawn_rows) and "Janus 送来的" not in json.dumps(drawn_rows, ensure_ascii=False), "写给接口人的 Agent 的开头，对话里看不到")
-        c(len(back) == 1 and "\n" not in back[0]["line"] and "回复" in back[0]["text"], f"交回来的收成一行（{back}）")
-        ctx.ui(c, chat.id, lambda r, s: [b["line"] for b in r["dispatched"]["handedBack"] if b["id"] == asks] == [back[0]["line"]] and not r["dispatched"]["line"],
-               "交回来的是一行，顶部那一行没有了", pages=("talk",))
+        c(all("\n" not in b["line"] for b in back) and "Write team.md" in back[0]["line"] and "回复" in back[1]["text"], f"送来的各收成一行（{[b['line'] for b in back]}）")
+        ctx.ui(c, chat.id, lambda r, s: [b["line"] for b in r["dispatched"]["handedBack"] if b["id"] == asks] == [b["line"] for b in back] and not r["dispatched"]["line"],
+               "交回来的各是一行，顶部那一行没有了", pages=("talk",))
         if ctx.app:
-            ctx.app.do(f"click {back[0]['line']}", "shot hub-back-open")
+            ctx.app.do(f"click {back[1]['line']}", "shot hub-back-open")
             c(drawn(ctx.app.picture("hub-back-open")), "应用：点开看全文（hub-back-open.png）")
 
 

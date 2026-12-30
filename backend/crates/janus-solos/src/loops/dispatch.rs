@@ -17,6 +17,7 @@ use janus_model::record::status::{RecordStatus, RunOrigin};
 use janus_model::record::{Actor, LogOwner, RecordKind};
 use janus_model::run::origin::{NewGoal, Origin};
 use janus_model::run::status::MergeState;
+use janus_model::session::number;
 use janus_model::who::{One, Who};
 use serde_json::{Value, json};
 
@@ -33,11 +34,22 @@ impl Solos {
     /// goal run in the Loop's project, through the dispatch queue, one person's as a chat there. The
     /// key is the Loop's word for what it is about; a key the project already has is not dispatched
     /// again, also when two dispatches of it come at once (the database keeps one). `goal` then goes
-    /// to the run or chat this Loop dispatched for it as news instead, while it can take it.
+    /// to the run or chat this Loop dispatched for it as news instead, while it can take it. With
+    /// `question`, `goal` answers what something it dispatched asked it.
     // @project-doc docs/domains/20261121-loops.md#dispatch
     pub(super) async fn loop_dispatch(&self, def: &LoopDef, args: &Value, lang: Lang) -> Result<String> {
         let goal = args["goal"].as_str().unwrap_or("").trim();
         let key = args["key"].as_str().unwrap_or("").trim();
+        if let Some(asked) = args["question"].as_str().map(str::trim).filter(|q| !q.is_empty()) {
+            let n = number::of(asked).with_context(|| {
+                tr!(
+                    lang,
+                    "question 要照抄消息里给出的编号，例如 #4",
+                    "question takes the number a message gave you, such as #4"
+                )
+            })?;
+            return self.answer_numbered(&def.solo, n, goal, lang).await;
+        }
         if goal.is_empty() || key.is_empty() {
             bail!(tr!(lang, "goal 和 key 都不能为空", "goal and key must both be given"));
         }

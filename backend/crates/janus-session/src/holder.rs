@@ -11,6 +11,7 @@ use janus_model::record::Actor;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::session::SessionKey;
+use janus_model::session::first_asked::FirstAsked;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -98,6 +99,15 @@ pub trait Holder {
     fn missed_while_held(&self, _ctx: &Ctx<'_>) -> Option<Msg> {
         None
     }
+
+    /// Who hears an approval of the session `ctx` speaks for before the person: whoever handed out the
+    /// work. None when it goes straight to the person.
+    fn approval_goes_to(&self, _ctx: &Ctx<'_>) -> Option<FirstAsked> {
+        None
+    }
+
+    /// Approval `key` is on record as `first`'s to decide: they are told of it.
+    fn approval_put(&self, _key: &str, _first: &FirstAsked) {}
 
     /// Its sessions may operate this computer where their agent can (`computer_use`): not those of a
     /// consolidation, background work nobody follows.
@@ -187,6 +197,14 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
         (**self).missed_while_held(ctx)
     }
 
+    fn approval_goes_to(&self, ctx: &Ctx<'_>) -> Option<FirstAsked> {
+        (**self).approval_goes_to(ctx)
+    }
+
+    fn approval_put(&self, key: &str, first: &FirstAsked) {
+        (**self).approval_put(key, first)
+    }
+
     fn operates_computer(&self) -> bool {
         (**self).operates_computer()
     }
@@ -261,6 +279,14 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn missed_while_held(&self, ctx: &Ctx<'_>) -> Option<Msg> {
         (**self).missed_while_held(ctx)
+    }
+
+    fn approval_goes_to(&self, ctx: &Ctx<'_>) -> Option<FirstAsked> {
+        (**self).approval_goes_to(ctx)
+    }
+
+    fn approval_put(&self, key: &str, first: &FirstAsked) {
+        (**self).approval_put(key, first)
     }
 
     fn operates_computer(&self) -> bool {

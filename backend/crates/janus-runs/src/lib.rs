@@ -72,8 +72,6 @@ pub struct Runs {
     chats: OnceLock<Weak<dyn FolderWork>>,
     /// The chats that dispatched runs and hear their questions first, given like `chats` (`meet_askers`).
     asking: OnceLock<Weak<dyn HearsFirst>>,
-    /// One question comes back to the person at a time, and once (`question_returned`).
-    returning: std::sync::Mutex<()>,
     /// One pass over the results that wait to be merged at a time (`merge_waiting`), with what the last
     /// one found of those left uncommitted.
     merging: tokio::sync::Mutex<std::collections::HashMap<String, orchestrator::committed_later::Looked>>,
@@ -105,7 +103,6 @@ impl Runs {
             memory,
             chats: OnceLock::new(),
             asking: OnceLock::new(),
-            returning: Default::default(),
             merging: Default::default(),
             me: me.clone(),
         })

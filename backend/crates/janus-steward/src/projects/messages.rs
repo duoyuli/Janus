@@ -33,7 +33,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::goal_title;
 use janus_model::record::log::Event;
 use janus_model::record::{Actor, RecordKind, SoloKind};
-use janus_model::session::first_asked::FirstAsked;
+use janus_model::session::first_asked::{FirstAsked, Returned};
 use janus_model::session::status::StatusNote;
 use janus_session::row_title;
 use serde_json::{Value, json};
@@ -127,8 +127,13 @@ fn holdup(kind: TeamMessageKind) -> Option<PendingKind> {
 
 fn message_kind(e: &Event) -> Option<TeamMessageKind> {
     Some(match e.kind() {
-        // One the chat that dispatched the run has first is told once it comes to the person.
-        EventKind::QuestionEscalated if e.data.as_ref().and_then(FirstAsked::of).is_some() => return None,
+        // One that whoever handed out the work has first is told once it comes to the person.
+        EventKind::QuestionEscalated | EventKind::ApprovalRequested
+            if e.data.as_ref().and_then(FirstAsked::of).is_some() =>
+        {
+            return None;
+        }
+        EventKind::QuestionReturned if e.data.as_ref().is_some_and(Returned::of_approval) => TeamMessageKind::Approval,
         EventKind::QuestionEscalated | EventKind::QuestionReturned => TeamMessageKind::Question,
         EventKind::ApprovalRequested => TeamMessageKind::Approval,
         EventKind::InputRequested => TeamMessageKind::Input,
@@ -763,15 +768,19 @@ mod tests {
         assert!(!other_writes(RecordKind::Solo(SoloKind::Chat), TeamMessageKind::SeatWait));
     }
 
-    /// A question the chat that dispatched the run has first is not the person's yet; once it comes
-    /// back to them it is told as any question is.
+    /// A question or an approval someone else has first is not the person's yet; once it comes back to
+    /// them it is told as any is.
     #[test]
-    fn a_question_asked_of_a_chat_first_is_told_once_it_comes_back() {
+    fn what_someone_else_was_asked_first_is_told_once_it_comes_back() {
         let kind = |k: EventKind, d: Value| message_kind(&event(k, d));
         let first = json!({ "key": "q1", "firstAsked": { "chat": "r-1", "name": "接口人" } });
-        assert_eq!(kind(EventKind::QuestionEscalated, first), None);
+        assert_eq!(kind(EventKind::QuestionEscalated, first.clone()), None);
+        assert_eq!(kind(EventKind::ApprovalRequested, first), None);
         let back = json!({ "key": "q1", "why": "unanswered", "name": "接口人" });
         assert_eq!(kind(EventKind::QuestionReturned, back), Some(TeamMessageKind::Question));
+        let back = json!({ "key": "a1", "why": "took_long", "name": "小林", "approval": true });
+        assert_eq!(kind(EventKind::QuestionReturned, back), Some(TeamMessageKind::Approval));
+        assert_eq!(kind(EventKind::ApprovalRequested, json!({ "key": "a1" })), Some(TeamMessageKind::Approval));
         assert_eq!(kind(EventKind::QuestionEscalated, json!({ "key": "q1" })), Some(TeamMessageKind::Question));
         assert!(RUN_KINDS.contains(&EventKind::QuestionReturned));
     }

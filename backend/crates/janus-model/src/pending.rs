@@ -8,7 +8,8 @@ use crate::json::{list, text, truthy};
 use crate::session::first_asked::FirstAsked;
 use crate::session::permission::PermissionKind;
 use janus_base::lang::Lang;
-use janus_base::text::show_hidden;
+use janus_base::text::{clip, show_hidden};
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -119,10 +120,10 @@ pub struct PendingFact {
     /// kinds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quota: Option<QuotaAsk>,
-    /// Who has a question before the person does (`Request::first`).
+    /// Who has a question or an approval before the person does (`Request::first`).
     #[serde(skip)]
     pub first: Option<FirstAsked>,
-    /// Why a question came back to the person from who had it first (`question.returned`'s data).
+    /// Why it came back to the person from who had it first (`question.returned`'s data).
     #[serde(skip)]
     pub returned: Value,
     /// Why the lead waits for the person, for its own session's item; none for the other kinds.
@@ -285,6 +286,11 @@ pub enum LoggedPause {
     Janus(Vec<PauseCause>),
 }
 
+/// How much of an approval's command, and of each side of an edit it asks about, an agent that decides
+/// it reads.
+const COMMAND_READ: usize = 4000;
+const CHANGE_READ: usize = 2000;
+
 /// An approval request as the agent put it (`approval.requested`): the call's title, and what
 /// the agent says of the request itself in AIR's `_meta.jetbrains.air.permission` (a title, a
 /// description, and whether refusing is the answer it suggests). Everything an agent wrote that
@@ -313,6 +319,31 @@ impl Approval {
             deny_first: air["defaultToNo"] == true,
             hidden: seen.iter().any(|s| janus_base::text::has_hidden(s)),
         }
+    }
+
+    /// The request whole, as an agent that decides it reads it: its title, what the agent says of it,
+    /// the command and what it changes.
+    pub fn as_read(&self, d: &Value, l: Lang) -> String {
+        let mut said = vec![self.title(l)];
+        said.extend(Some(self.description.clone()).filter(|s| !s.is_empty()));
+        let command = clip(&show_hidden(&text(&d["command"])), COMMAND_READ);
+        said.extend(Some(command).filter(|c| !c.is_empty() && !said.contains(c)));
+        for c in list(&d["content"]).iter().filter(|c| c["type"] == "diff") {
+            let path = show_hidden(&text(&c["path"]));
+            let part = |key: &str| clip(&show_hidden(&text(&c[key])), CHANGE_READ);
+            said.push(match part("oldText") {
+                old if old.is_empty() => tr!(l, "写入 {path}：\n{}", "Writes {path}:\n{}", part("newText")),
+                old => {
+                    tr!(l, "把 {path} 里的\n{old}\n改成\n{}", "In {path}, replaces\n{old}\nwith\n{}", part("newText"))
+                }
+            });
+        }
+        if self.hidden {
+            let note = "其中有看不见的字符（写成 <U+…>），实际执行的可能和看上去的不一样。";
+            let en = "It holds characters that do not show (written as <U+…>): what runs may differ from what it looks like.";
+            said.push(l.pick(note, en).into());
+        }
+        said.join("\n")
     }
 
     /// Its title, or a plain one when the agent gave none.

@@ -158,7 +158,8 @@ impl Solos {
         // Messages that were sent or left for it but never reached it survive the restart, and
         // the questions it asked the person wait again.
         let events = self.k.db.events(id, 0)?;
-        restore_notes(&mut solo.hub.st.lock().unwrap(), &events, solo.hub.lang);
+        let named = |key: &str| self.sessions.named(id, key);
+        restore_notes(&mut solo.hub.st.lock().unwrap(), &events, &named, solo.hub.lang);
         solo.hub.st.lock().unwrap().quota = janus_model::record::quota::open(&events);
         for (key, _) in open_lead_questions(&events) {
             let _ =

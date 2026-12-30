@@ -114,7 +114,7 @@ impl Sessions {
                 d["unmerged"] = json!(true);
             }
             if !with.questions.is_empty() {
-                d["questions"] = json!(with.questions.iter().map(|(key, _)| key).collect::<Vec<_>>());
+                d["questions"] = json!(with.questions.iter().map(|q| &q.key).collect::<Vec<_>>());
             }
         }
         self.emit(h, e);
@@ -683,13 +683,20 @@ pub(crate) fn retracted_event(member: &str, name: &str, subtask: &str, n: i64, t
     e
 }
 
+/// A question the agent handed the person that is still open.
+pub(crate) struct OpenQuestion {
+    pub key: String,
+    /// Its number in the record, as the agent is told it (`#4`).
+    pub named: String,
+    pub asks: String,
+}
+
 /// What the agent reads beside the person's message (`as_read`).
 pub(crate) struct ReadWith<'a> {
     /// The message the person took back that the agent had read: its id and text.
     pub taken: Option<(&'a str, &'a str)>,
-    /// The questions the agent handed the person that are still open: their keys and what they ask
-    /// (`Sessions::open_questions`).
-    pub questions: &'a [(String, String)],
+    /// The questions the agent handed the person that are still open (`Sessions::open_questions`).
+    pub questions: &'a [OpenQuestion],
     pub by: By,
     /// The run's result is on no branch (`Said::unmerged`).
     pub unmerged: bool,
@@ -702,7 +709,7 @@ pub(crate) struct ReadWith<'a> {
 pub(crate) fn as_read(
     text: &str,
     taken: Option<&str>,
-    questions: &[(String, String)],
+    questions: &[OpenQuestion],
     unmerged: Option<&str>,
     lang: janus_base::lang::Lang,
 ) -> String {
@@ -733,18 +740,18 @@ fn after_retract(taken: &str, lang: janus_base::lang::Lang) -> String {
 }
 
 /// What goes after the person's message to the agent while questions it handed them are open
-/// (`questions`, each key and what it asks): it withdraws those the message answers. Nothing when
+/// (`questions`, each number and what it asks): it withdraws those the message answers. Nothing when
 /// none is open.
-fn open_questions(questions: &[(String, String)], lang: janus_base::lang::Lang) -> String {
+fn open_questions(questions: &[OpenQuestion], lang: janus_base::lang::Lang) -> String {
     if questions.is_empty() {
         return String::new();
     }
     let sep = lang.pick("：", ": ");
-    let list: String = questions.iter().map(|(key, q)| format!("\n- {key}{sep}{}", clip(q, 200))).collect();
+    let list: String = questions.iter().map(|q| format!("\n- {}{sep}{}", q.named, clip(&q.asks, 200))).collect();
     janus_base::tr!(
         lang,
-        "\n\n（你用 ask_user 交给用户、还在等回答的问题：{list}\n这条消息答到的，用 settle_questions 按 key 撤回。）",
-        "\n\n(Questions you handed the user with ask_user that still wait for an answer:{list}\nWithdraw those this message answers with settle_questions, by key.)"
+        "\n\n（你用 ask_user 交给用户、还在等回答的问题：{list}\n这条消息答到的，用 settle_questions 按编号撤回。）",
+        "\n\n(Questions you handed the user with ask_user that still wait for an answer:{list}\nWithdraw those this message answers with settle_questions, by number.)"
     )
 }
 

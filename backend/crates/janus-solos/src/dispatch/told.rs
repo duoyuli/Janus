@@ -1,4 +1,4 @@
-//! Telling a chat what came of work it dispatched.
+//! Telling whoever dispatched a piece of work what it asks, and a chat what came of it.
 
 use crate::Solos;
 use crate::solo::CLOSING;
@@ -14,7 +14,7 @@ use janus_session::{RecordSnapshot, SendTo, Steer};
 use std::sync::Arc;
 
 impl Solos {
-    /// `SoloStarts::hand_back`. The message is on the chat's record before anything can fail, and
+    /// `SoloStarts::hand_back`, to a chat or to a Loop's session. The message is on the chat's record before anything can fail, and
     /// reaches the agent from there whenever the chat opens again (`restore_notes`): nothing is lost
     /// to a session that does not open or a Janus that stops halfway.
     pub(crate) async fn tell_dispatcher(
@@ -54,7 +54,9 @@ impl Solos {
                 }
                 return self.open_to_tell(&solos, chat);
             }
-            let Some(row) = self.k.db.record(chat)?.filter(|r| r.kind == RecordKind::Solo(SoloKind::Chat)) else {
+            let Some(row) =
+                self.k.db.record(chat)?.filter(|r| matches!(r.kind, RecordKind::Solo(SoloKind::Chat | SoloKind::Loop)))
+            else {
                 return Ok(HandedTo::Gone);
             };
             if row.status == RecordStatus::Cancelled {

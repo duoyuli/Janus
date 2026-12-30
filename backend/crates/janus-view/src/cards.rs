@@ -388,17 +388,19 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
                     .into();
             }
             c.facts.push(whence(&c.member.clone()));
-            c.facts.push((
-                l.pick("原因", "Reason").into(),
-                l.pick(
-                    "这个数字员工的权限模式要求这一步由你决定",
-                    "This digital employee's permission mode leaves this step to you",
-                )
-                .into(),
-            ));
+            if r.first.is_none() {
+                c.facts.push((
+                    l.pick("原因", "Reason").into(),
+                    l.pick(
+                        "这个数字员工的权限模式要求这一步由你决定",
+                        "This digital employee's permission mode leaves this step to you",
+                    )
+                    .into(),
+                ));
+            }
             c.actions = open
                 .iter()
-                .find(|o| o.you && o.seq == Some(r.seq) && o.kind == PendingKind::Approval)
+                .find(|o| o.seq == Some(r.seq) && o.kind == PendingKind::Approval)
                 .map(|o| o.actions.clone())
                 .unwrap_or_default();
             c.impact = l

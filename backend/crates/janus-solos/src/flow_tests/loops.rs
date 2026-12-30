@@ -131,7 +131,7 @@ async fn an_answer_whose_wake_failed_comes_in_the_next_wake() {
 }
 
 /// A Loop's questions go the way the lead's do: the person's message in its conversation carries
-/// those still open with their keys, withdraws none itself, and the Loop withdraws those it
+/// those still open with their numbers, withdraws none itself, and the Loop withdraws those it
 /// answers with `settle_questions`; the others stay for the person.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loop_settles_the_questions_answered_in_its_conversation() {
@@ -147,6 +147,7 @@ async fn a_loop_settles_the_questions_answered_in_its_conversation() {
         .filter(|e| e.kind.as_str() == "question.escalated")
         .map(|e| e.data.as_ref().unwrap()["key"].as_str().unwrap().to_string())
         .collect();
+    let named: Vec<String> = keys.iter().map(|k| h.solos.sessions.named(&run, k)).collect();
     let live = h.solos.solo(&run).unwrap();
     h.solos
         .solo_action(&live, &action_of(json!({ "type": "message", "member": "lead", "text": "[me] 先修导出" })))
@@ -156,7 +157,7 @@ async fn a_loop_settles_the_questions_answered_in_its_conversation() {
         e.iter().any(|e| {
             e.kind.as_str() == "member.message"
                 && e.text.contains("回复：先修导出")
-                && keys.iter().all(|k| e.text.contains(k.as_str()))
+                && named.iter().all(|n| e.text.contains(&format!("{n}：")))
         })
     })
     .await;
@@ -164,7 +165,7 @@ async fn a_loop_settles_the_questions_answered_in_its_conversation() {
     assert_eq!(sent.data.as_ref().unwrap()["questions"], json!(keys));
     assert!(!has(&events(&h.solos, &run), "decision.withdrawn"), "the message withdraws nothing itself");
 
-    let (text, err) = tool(&h.solos, &run, "lead", "settle_questions", json!({ "keys": [keys[0]] })).await;
+    let (text, err) = tool(&h.solos, &run, "lead", "settle_questions", json!({ "keys": [named[0]] })).await;
     assert!(!err, "{text}");
     let gone: Vec<Event> =
         events(&h.solos, &run).into_iter().filter(|e| e.kind.as_str() == "decision.withdrawn").collect();

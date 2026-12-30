@@ -48,10 +48,12 @@ janus_base::wire_enum! {
         /// A page the session published: the comments and forms the person left on it.
         Page = "page",
         /// The chat whose digital employee dispatched this record: what it adds, asks for or answers.
-        /// Not the person's word, so nothing is merged or approved on it.
+        /// Not the person's word, though it may approve what the work it handed out asks.
         Chat = "chat",
         /// The Loop that dispatched this record: not the person's word either.
         Loop = "loop",
+        /// The run's lead, to one of its collaborators.
+        Lead = "lead",
     }
 }
 
@@ -69,7 +71,19 @@ impl By {
         match self {
             By::Person | By::Steward | By::Page => Actor::User,
             By::Chat | By::Loop => Actor::Janus,
+            By::Lead => Actor::Lead,
         }
+    }
+
+    /// Whether it is an agent that said it: whoever handed out the work, not the person.
+    pub fn agent(self) -> bool {
+        matches!(self, By::Chat | By::Loop | By::Lead)
+    }
+
+    /// Whether an agent said it, as the data of its event has it: an answer or a decision of whoever
+    /// had the request first.
+    pub fn agent_said(d: &Value) -> bool {
+        d["by"].as_str().and_then(By::parse).is_some_and(By::agent)
     }
 
     /// Whether the chat that dispatched the record said it, as the data of its event has it.
@@ -181,6 +195,9 @@ pub enum SessionAction {
         option: Option<String>,
         #[serde(default)]
         label: Option<String>,
+        /// Who decides, when it is not the person at the request: Janus says, a request never does.
+        #[serde(skip)]
+        decided: Decided,
     },
     /// Answer an agent's form.
     Input {
@@ -214,6 +231,16 @@ pub enum SessionAction {
     TakeOver(SessionTarget),
     HandBack(SessionTarget),
     Finish(SessionTarget),
+}
+
+/// Who decides an approval, and what they say beyond the option they pick, which goes to the session that
+/// asks as a message.
+#[derive(Debug, Clone, Default)]
+pub struct Decided {
+    pub by: By,
+    /// Their name, for an agent (`By::agent`).
+    pub name: String,
+    pub more: String,
 }
 
 /// The session an action is for: an agent's open session, or a subtask's.

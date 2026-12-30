@@ -108,8 +108,8 @@ impl LeadTool {
             }),
             LeadTool::Reply => json!({
                 "description": t(
-                    "回答协作者在某个子任务里的提问，或给它补充指示。执行中的子任务立即收到：能插话时插入当前这一轮，否则打断这一轮后发送；还没开始的，在它开始工作时带给它；已经结束的返回错误。",
-                    "Answer a collaborator's question in a subtask, or give it more instructions. A running subtask gets it at once: steered into the current turn where the agent allows, otherwise the turn is interrupted and the message sent; a subtask that has not started gets it when it starts; one that has ended returns an error."
+                    "回答协作者的提问或审批，或给某个子任务补充指示。subtask 写子任务的 id；看板上写着编号的提问和审批，写它的编号（例如 #4），就是回答那一个。回答审批时，text 开头写选哪一项，例如「允许」，后面可以接着写补充。执行中的子任务立即收到：能插话时插入当前这一轮，否则打断这一轮后发送；还没开始的，在它开始工作时带给它；已经结束的返回错误。",
+                    "Answer a collaborator's question or approval, or give a subtask more instructions. `subtask` is the subtask's id; for a question or an approval that has a number on the board, its number (#4, say) answers that one. For an approval, begin text with the option you pick (Allow, say); more may follow. A running subtask gets it at once: steered into the current turn where the agent allows, otherwise the turn is interrupted and the message sent; a subtask that has not started gets it when it starts; one that has ended returns an error."
                 ),
                 "inputSchema": {
                     "type": "object",

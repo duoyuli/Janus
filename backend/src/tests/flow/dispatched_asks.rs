@@ -1,12 +1,13 @@
-//! What the work a chat dispatched asks: a lead's question goes to the chat before the person and
-//! comes to them when the chat does not answer; approvals are the person's alone, shown on the chat's
-//! page and in the inbox once, answered on either page.
+//! What the work a chat dispatched asks: a question or an approval goes to the chat before the person,
+//! by the number it has there, and comes to them when the chat does not answer; shown then on the
+//! chat's page and in the inbox once, answered on either page.
 
 use super::steward::{lead_ready, say, wait_note, with_steward};
 use super::*;
 use janus_base::lang::Lang;
 use janus_base::sys::RealPath;
 use janus_holding::inbox::Inbox;
+use janus_kernel::records::numbers::NumbersDb;
 use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_model::chat::NewChat;
 use janus_model::run::origin::Origin;
@@ -37,7 +38,33 @@ fn liaison(h: &Harness) {
     h.app.k.db.put_config(ConfigKind::Project, "notes", &notes, now_ms()).unwrap();
 }
 
-/// A chat with an Agent the chat `desk` dispatched, waiting for the person's approval of an edit.
+/// Keep the chat at a turn of its own until `chat-go`: what is put to it meanwhile stays unread.
+async fn busy(h: &Harness, desk: &str) {
+    act(h, desk, json!({ "type": "message", "member": "lead", "text": "先忙着 [hold]" }));
+    wait_until(&h.app, desk, "the turn", |e| {
+        e.iter().any(|e| e.kind.as_str() == "message.delivered") || count(e, "user.message") > 1
+    })
+    .await;
+}
+
+/// The key of the approval `work` asks for, and the number it has in the chat `desk`.
+fn approval(h: &Harness, desk: &str, work: &str) -> (String, String) {
+    let key = data_of(&events(&h.app, work), "approval.requested").pop().unwrap()["key"].as_str().unwrap().to_string();
+    let named = number(h, desk, work, &key);
+    (key, named)
+}
+
+/// What request `key` of `run` is called in the chat `desk`.
+fn number(h: &Harness, desk: &str, run: &str, key: &str) -> String {
+    janus_model::session::number::named(h.app.k.db.number_of(desk, run, key).unwrap().unwrap())
+}
+
+/// The chat answers what is called `named` there.
+async fn answer(h: &Harness, desk: &str, named: &str, words: &str) -> (String, bool) {
+    tool(&h.app, desk, "lead", "dispatch", json!({ "question": named, "goal": words })).await
+}
+
+/// A chat with an Agent the chat `desk` dispatched, waiting for the approval of an edit.
 async fn work(h: &Harness, desk: &str) -> String {
     let work = NewChat { who: One::Agent("fake".into()), project: "notes".into(), ..Default::default() };
     let work = h.app.solos.start_chat(work, RecordOrigin::Chat { chat_id: desk.to_string() }).unwrap();
@@ -94,22 +121,24 @@ async fn a_question_the_chat_answers_never_reaches_the_person() {
     let desk = desk(&h).await;
     let run = team(&h, &desk).await;
     let key = ask(&h, &run, "先做哪个？[hold]").await;
+    let named = number(&h, &desk, &run, &key);
     wait_until(&h.app, &desk, "the question put to the chat", |e| {
         data_of(e, "user.message")
             .iter()
             .filter_map(|d| d["text"].as_str())
-            .any(|t| t.contains("先做哪个？") && t.contains(&key))
+            .any(|t| t.contains("先做哪个？") && t.contains(&format!("question 写 {named}")) && !t.contains(&key))
     })
     .await;
     assert!(inbox(&h).pending.is_empty(), "the chat has it: {:?}", inbox(&h).pending);
     // Words alone answer nothing, and say so; nor does an answer to nothing of its own.
     let (sent, err) = tool(&h.app, &desk, "lead", "dispatch", json!({ "id": run, "goal": "先做 A" })).await;
-    assert!(!err && sent.contains(&format!("question 写 {key}")), "{sent}");
-    let (refused, err) = tool(&h.app, &desk, "lead", "dispatch", json!({ "question": key, "goal": "先做 A" })).await;
+    assert!(!err && sent.contains(&named), "{sent}");
+    let (refused, err) = answer(&h, &desk, &key, "先做 A").await;
     assert!(err && refused.contains("id 也要写"), "{refused}");
+    let (refused, err) = answer(&h, &desk, "#99", "先做 A").await;
+    assert!(err && refused.contains("没有 #99"), "{refused}");
     assert!(!has(&events(&h.app, &run), "question.answered"));
-    let answer = json!({ "id": run, "question": key, "goal": "先做 A" });
-    let (told, err) = tool(&h.app, &desk, "lead", "dispatch", answer.clone()).await;
+    let (told, err) = answer(&h, &desk, &named, "先做 A").await;
     assert!(!err && told.contains("已经答给对方"), "{told}");
     let answered = data_of(&events(&h.app, &run), "question.answered");
     assert!(answered.len() == 1 && answered[0].to_string().contains("先做 A"), "{answered:?}");
@@ -160,14 +189,79 @@ async fn a_question_the_chat_leaves_waits_for_the_person_once() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// An approval of a chat it dispatched: on the chat's page with the edit it is about, in the inbox once.
-/// The chat's agent has no way to decide it, and the first of two answers stands.
+/// The chat approves what its work asks for, by its number: the person never has it, and the record says
+/// it was the chat. What was not put to it, or was answered already, is not its to answer.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_approval_is_the_persons_wherever_they_answer_it() {
+async fn an_approval_the_chat_gives_never_reaches_the_person() {
+    let h = harness("asks-approved", &[("lead", false), ("m1", true)], json!({}));
+    let desk = desk(&h).await;
+    busy(&h, &desk).await;
+    let work = work(&h, &desk).await;
+    let (key, named) = approval(&h, &desk, &work);
+    assert!(inbox(&h).pending.is_empty(), "the chat has it: {:?}", inbox(&h).pending);
+
+    // No such number, nothing the agent offers, and a chat that did not hand it out.
+    for (to, words, why) in [("#99", "Allow once", "没有 #99"), (named.as_str(), "看着办", "可选")] {
+        let (refused, err) = answer(&h, &desk, to, words).await;
+        assert!(err && refused.contains(why), "{refused}");
+    }
+    let other = json!({ "project": "notes", "who": { "employee": "liaison" }, "text": "别的事" });
+    let other = post_ok(&h, "/api/start?lang=zh", other).await["id"].as_str().unwrap().to_string();
+    wait_until(&h.app, &other, "the reply", |e| replied(e, "别的事")).await;
+    let (refused, err) = answer(&h, &other, &named, "允许一次").await;
+    assert!(err, "the number is the other chat's: {refused}");
+    let theirs = json!({ "id": work, "question": key, "goal": "允许一次" });
+    let (refused, err) = tool(&h.app, &other, "lead", "dispatch", theirs).await;
+    assert!(err, "not work it handed out: {refused}");
+    assert!(!has(&events(&h.app, &work), "approval.granted"));
+
+    let (told, err) = answer(&h, &desk, &named, "允许一次，写短一点").await;
+    assert!(!err && told.contains("已经答给对方"), "{told}");
+    let evs = events(&h.app, &work);
+    let granted = evs.iter().find(|e| e.kind.as_str() == "approval.granted").unwrap();
+    let d = granted.data.as_ref().unwrap();
+    assert_eq!((&d["by"], &d["option"]), (&json!("chat"), &json!("a1")), "{granted:?}");
+    assert!(granted.actor != "user" && granted.text.contains("接口人"), "{granted:?}");
+    wait_until(&h.app, &work, "what it added", |e| e.iter().any(|e| e.text.contains("写短一点"))).await;
+    // Answered already: a second answer changes nothing.
+    answer(&h, &desk, &named, "拒绝").await;
+    assert!(!has(&events(&h.app, &work), "approval.denied"));
+    release(&h, "chat-go", "");
+    wait_until(&h.app, &desk, "the turn over", |e| replied(e, "先忙着")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(returned(&h.app, &work).is_empty() && !inbox(&h).pending.iter().any(|e| e.run == work));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The chat and the person decide at the same moment: one decision stands, and the chat is told which.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_decision_stands_when_the_chat_and_the_person_answer_at_once() {
+    let h = harness("asks-both", &[("lead", false), ("m1", true)], json!({}));
+    let desk = desk(&h).await;
+    busy(&h, &desk).await;
+    for _ in 0..4 {
+        let work = work(&h, &desk).await;
+        let (key, named) = approval(&h, &desk, &work);
+        let deny = json!({ "type": "approve", "key": key, "allow": false, "option": "r1" });
+        let at = format!("/api/solos/{work}/actions");
+        let (person, chat) = tokio::join!(post(&h.app, &at, deny), answer(&h, &desk, &named, "允许一次"));
+        let evs = events(&h.app, &work);
+        assert_eq!(count(&evs, "approval.granted") + count(&evs, "approval.denied"), 1, "{person:?} {chat:?}");
+        assert!(!chat.1, "{chat:?}");
+        assert_eq!(chat.0.contains("用户先答了"), has(&evs, "approval.denied"), "{chat:?}");
+    }
+    release(&h, "chat-go", "");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// An approval the chat read and left is the person's: on the chat's page with the edit it is about, in
+/// the inbox once with who had it. The first of two answers stands.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_approval_the_chat_leaves_is_the_persons_wherever_they_answer_it() {
     let h = harness("asks-approval", &[("lead", false), ("m1", true)], json!({}));
     let desk = desk(&h).await;
     let work = work(&h, &desk).await;
-    let key = data_of(&events(&h.app, &work), "approval.requested")[0]["key"].as_str().unwrap().to_string();
+    wait_returned(&h.app, &work, "unanswered").await;
 
     let waits = inbox(&h);
     let [entry] = waits.pending.as_slice() else { panic!("one entry: {:?}", waits.pending) };
@@ -176,11 +270,7 @@ async fn an_approval_is_the_persons_wherever_they_answer_it() {
     let card = shown["cards"].as_array().unwrap().iter().find(|c| c["of"]["id"] == work.as_str()).unwrap().clone();
     assert!(card["diffs"][0]["path"].as_str().unwrap().ends_with("team.md"), "{card}");
     assert!(!card["diffs"][0]["lines"].as_array().unwrap().is_empty());
-
-    let (refused, err) =
-        tool(&h.app, &desk, "lead", "dispatch", json!({ "id": work, "question": key, "goal": "同意" })).await;
-    assert!(err, "an approval is not the agent's to give: {refused}");
-    assert!(!has(&events(&h.app, &work), "approval.granted"));
+    assert!(card["reason"].as_str().unwrap().contains("接口人 看过了"), "{card}");
 
     let at = format!("/api/solos/{work}/actions");
     let answer = |n: usize| post(&h.app, &at, card["actions"][n]["body"].clone());
@@ -192,6 +282,29 @@ async fn an_approval_is_the_persons_wherever_they_answer_it() {
     let said = format!("{first:?} {second:?}");
     assert_eq!(said.matches("已经在别处回答了").count(), 1, "{said}");
     assert!(inbox(&h).pending.is_empty() && page(&h, &desk).await["cards"].as_array().unwrap().is_empty());
+    let told =
+        |e: &[Event]| data_of(e, "user.message").iter().any(|d| d["text"].to_string().contains("用户已经直接决定了"));
+    wait_until(&h.app, &desk, "the chat told", told).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The sessions end with Janus, so an approval open then is withdrawn: nobody waits for it after the
+/// restart, and the chat that had it cannot give it any more. Its number stays what it was.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_withdraws_the_approval_the_chat_had() {
+    let h = harness("asks-approval-restart", &[("lead", false), ("m1", true)], json!({}));
+    let desk = desk(&h).await;
+    busy(&h, &desk).await;
+    let work = work(&h, &desk).await;
+    let (key, named) = approval(&h, &desk, &work);
+    stop(&h.app).await;
+    let app = served_app(&h.dir, |_| {});
+    app.recover().unwrap();
+    assert!(app.holding.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().all(|e| e.run != work));
+    assert_eq!(app.k.db.number_of(&desk, &work, &key).unwrap().map(janus_model::session::number::named), Some(named));
+    let stands = app.sessions.heard_first(&work, &key).unwrap().unwrap().stands;
+    assert_eq!(stands, Stands::Withdrawn);
+    stop(&app).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -202,6 +315,7 @@ async fn work_the_person_took_over_still_asks_on_the_chats_page() {
     let h = harness("asks-taken", &[("lead", false), ("m1", true)], json!({}));
     let desk = desk(&h).await;
     let work = work(&h, &desk).await;
+    wait_returned(&h.app, &work, "unanswered").await;
     let before = page(&h, &desk).await["cards"].clone();
     act(&h, &work, json!({ "type": "message", "member": "lead", "text": "改完告诉我" }));
     assert!(h.app.k.db.taken_over(&work).unwrap());
@@ -286,8 +400,8 @@ async fn a_restart_leaves_the_chats_questions_to_the_person() {
 }
 
 /// Asked for in WeChat, the steward hands it to 接口人; what the work they dispatch needs of the person
-/// comes back there by number and is answered by it, the answer going to the record that asked. A
-/// lead's question comes only once the chat left it. Once the person speaks in the chat, no more does.
+/// comes back there by number and is answered by it, the answer going to the record that asked. What
+/// was put to the chat comes only once it left it. Once the person speaks in the chat, no more does.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_steward_hands_work_to_who_dispatches_and_hears_what_it_needs() {
     let h = harness("asks-steward", &[("lead", false), ("m1", true)], json!({}));

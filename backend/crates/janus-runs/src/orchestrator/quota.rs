@@ -40,6 +40,10 @@ impl Runs {
     /// Who waits for quota in `run` changed: the scheduler and the lead look again, the lists show
     /// it, and the slot of a run that stopped whole goes to the queue.
     pub fn go_on_after_quota(&self, run: &Run) {
+        let lead_stopped = run.lead_out_of_quota(&run.hub.st.lock().unwrap());
+        if lead_stopped {
+            self.lead_quota_approvals(run);
+        }
         run.wake.notify_one();
         run.unpaused.notify_waiters();
         self.k.tell(Happened::Relisted(&run.hub.id));

@@ -190,7 +190,8 @@ impl Runs {
     pub(crate) fn restore_waiting(&self, run: &Run, events: &[Event]) {
         {
             let mut st = run.hub.st.lock().unwrap();
-            restore_notes(&mut st, events, run.hub.lang);
+            let named = |key: &str| self.sessions.named(&run.hub.id, key);
+            restore_notes(&mut st, events, &named, run.hub.lang);
             st.quota = janus_model::record::quota::open(events);
         }
         for (key, _) in open_lead_questions(events) {

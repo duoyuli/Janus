@@ -74,12 +74,12 @@ pub trait GoalRuns: Send + Sync {
     /// and have the lead read them (`Sessions::post_from_loop`); `false` when it is not in memory.
     fn tell_from_loop(&self, run_id: &str, title: &str, words: &str) -> Result<bool>;
 
-    /// Question `key` of run `run_id`, which a chat had first, waits for the person from now on, and `why`
-    /// says so; `false` when it is not with the chat any more.
+    /// Request `key` of run `run_id`, a question or an approval someone had first, waits for the person
+    /// from now on, and `why` says so; `false` when it is not with them any more.
     fn question_returned(&self, run_id: &str, key: &str, why: Returned) -> Result<bool>;
 
-    /// Chat `chat` answers question `key` of run `run_id`, which went to it first; how the question
-    /// stands then (`Runs::answer_from_chat`).
+    /// `chat` (a chat, or a Loop's session) answers request `key` of run `run_id`, which went to it
+    /// first; how it stands then (`Runs::answer_from_chat`).
     fn answer_from_chat<'a>(
         &'a self,
         chat: &'a str,
@@ -107,20 +107,20 @@ pub trait FolderWork: Send + Sync {
     fn chat_at_work(&self, top: &Path) -> Option<String>;
 }
 
-/// What goal runs ask of the chats that dispatched them: a run's questions go to its chat before the
-/// person. The Solos answer it.
+/// Who dispatched a record, a chat or a Loop, hears its questions and approvals before the person. The
+/// Solos answer it.
 pub trait HearsFirst: Send + Sync {
-    /// The chat that hears run `run`'s questions first, when one dispatched it and can answer now: it
-    /// is not stopped, its Agent has quota, and the person has not taken the run over.
-    fn first_asked(&self, run: &str) -> Option<FirstAsked>;
+    /// Who hears the requests of `record` first, when one dispatched it and can answer now: it is not
+    /// stopped or paused, its Agent has quota, and the person has not taken the record over.
+    fn first_asked(&self, record: &str) -> Option<FirstAsked>;
 
-    /// Question `key` of run `run` is on record as its chat's to answer: told there in the background. One
-    /// it cannot be told, or does not answer, comes back (`GoalRuns::question_returned`).
-    fn ask(&self, run: &str, key: &str);
+    /// Request `key` of `record` is on record as theirs to answer: they are told in the background. One
+    /// they cannot be told, or do not answer, comes back to the person.
+    fn ask(&self, record: &str, key: &str);
 
-    /// The person answered question `key` of run `run` themselves: the chat it was put to is told, with
-    /// what it reads next.
-    fn answered(&self, run: &str, key: &str);
+    /// The person answered request `key` of `record` themselves: whoever it was put to is told, with what
+    /// they read next.
+    fn answered(&self, record: &str, key: &str);
 }
 
 /// What the other parts ask of the project memory: goal runs, what a session that may write it is

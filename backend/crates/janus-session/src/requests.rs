@@ -1,5 +1,5 @@
-//! Requests an agent sends the client mid-turn (a permission request, an elicitation): put in
-//! front of the person and answered in the request's own terms.
+//! Requests an agent sends the client mid-turn (a permission request, an elicitation): put to
+//! whoever decides them and answered in the request's own terms.
 
 use crate::Sessions;
 use crate::acp::client::AcpConn;
@@ -16,11 +16,12 @@ use janus_model::session::permission::PermissionKind;
 use serde_json::{Value, json};
 
 impl Sessions {
-    /// Put an agent's request in front of the person and answer it in the request's own terms:
+    /// Put an agent's request to whoever decides it and answer it in the request's own terms:
     /// a permission request with the option they pick (every option the agent offered, not just
     /// allow/deny), an elicitation with the form they fill in or the link they finish. What an
     /// agent may do without asking is its permission mode, chosen on the employee; whatever it does
-    /// ask lands here. While waiting, the session stays responsive: an interrupt or finish
+    /// ask lands here. An approval goes first to whoever handed out the work
+    /// (`Holder::approval_goes_to`), a form to the person alone. While waiting, the session stays responsive: an interrupt or finish
     /// withdraws the request, an abort or the agent's exit ends the attempt, and messages queue for the
     /// end of the turn.
     pub(crate) async fn user_request<H: Holder + ?Sized>(
@@ -68,6 +69,7 @@ impl Sessions {
 
         let key = format!("req-{}-{}-{}", if subtask.is_empty() { ctx.member } else { subtask }, n, now_ms());
         let mode = params["mode"].as_str().unwrap_or("form");
+        let first = if elicit { None } else { h.approval_goes_to(ctx) };
         let mut e = if elicit {
             ev(EventKind::InputRequested, Actor::of(ctx.member), format!("请你填写：{}", clip(&title, 50))).data(
                 json!({
@@ -79,19 +81,25 @@ impl Sessions {
         } else {
             // The call it asks about (`toolCallId`), so the conversation marks that call; `meta`
             // carries what the agent says of the request itself (AIR's title and default answer).
-            ev(EventKind::ApprovalRequested, Actor::of(ctx.member), format!("请求批准：{}", clip(&title, 50))).data(
-                json!({
-                    "key": key, "member": ctx.member, "command": command, "title": title,
-                    "toolCallId": tool["toolCallId"], "toolKind": tool["kind"], "content": tool["content"],
-                    "rawInput": tool["rawInput"], "options": options, "meta": params["_meta"],
-                }),
-            )
+            let mut data = json!({
+                "key": key, "member": ctx.member, "command": command, "title": title,
+                "toolCallId": tool["toolCallId"], "toolKind": tool["kind"], "content": tool["content"],
+                "rawInput": tool["rawInput"], "options": options, "meta": params["_meta"],
+            });
+            if let Some(first) = &first {
+                data["firstAsked"] = json!(first);
+            }
+            ev(EventKind::ApprovalRequested, Actor::of(ctx.member), format!("请求批准：{}", clip(&title, 50)))
+                .data(data)
         };
         if !subtask.is_empty() {
             e = e.subtask(subtask).attempt(n);
         }
         let wait = self.wait_for(h, &key, ctx.owner(), Ask::Request)?;
         self.emit(h, e);
+        if let Some(first) = &first {
+            h.approval_put(&key, first);
+        }
         let _held = h.hub().held(&ctx.session(), n);
         tokio::pin!(wait);
         loop {
@@ -165,7 +173,7 @@ pub(crate) struct AgentRequest<'a> {
     pub params: &'a Value,
 }
 
-/// Whether an agent's request is for the person: an approval or a form.
+/// Whether an agent's request is for someone to decide: an approval or a form.
 pub fn is_user_request(method: &str) -> bool {
     matches!(method, "session/request_permission" | "elicitation/create")
 }

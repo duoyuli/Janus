@@ -154,7 +154,9 @@ async fn dispatching(h: &Harness) -> Dispatching {
     h.app.k.db.set_title(&asks, LogOwner::Solo, "写说明").unwrap();
     let said = sessions.post_from_chat(&*solo(&asks), "接口人", "写说明 [ask-diff]");
     sessions.send_steer(&*solo(&asks), SendTo::LEAD, Steer::Message(said)).unwrap();
-    wait_until(&h.app, &asks, "the approval", |e| has(e, "approval.requested")).await;
+    // The chat reads it first and leaves it.
+    wait_until(&h.app, &asks, "the approval come to the person", |e| has(e, "question.returned")).await;
+    wait_until(&h.app, &desk, "its turn over", |e| rests_after(e, 3)).await;
     let page = |id: &str| format!("/api/solos/{id}/view?session=member:lead&events=1&lang=zh");
     let rows = read(h, "/api/sidebar?lang=zh").await;
     let mut rows = rows["projects"].as_array().unwrap().iter().flat_map(|p| p["records"].as_array().unwrap());

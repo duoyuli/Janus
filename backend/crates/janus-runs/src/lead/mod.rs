@@ -356,7 +356,7 @@ impl Runs {
 
     /// The one way the lead leaves a turn, whether it finished it or its session ended. Once
     /// nobody reads the board (`Run::lead_on_duty`), a collaborator still waiting on the lead
-    /// waits on the person instead. The questions the lead handed the person stay open
+    /// waits on the person instead, its approvals too. The questions the lead handed the person stay open
     /// (`Pending::outlives_session`): their answers reach it as messages (`answer`).
     pub fn lead_off_turn(&self, run: &Run) {
         let off_duty = {
@@ -367,6 +367,7 @@ impl Runs {
         run.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
         if off_duty {
             self.escalate_open_questions(run);
+            self.lead_off_approvals(run);
         }
         // The scheduler may have waited for this turn to end (`LeadPhase`).
         run.wake.notify_one();

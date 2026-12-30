@@ -7,6 +7,7 @@
 use super::{HubState, Msg, Note, Sender};
 use crate::action::By;
 use crate::messages::FromLoop;
+use crate::messages::OpenQuestion;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
@@ -107,8 +108,8 @@ pub fn reached_at(id: &str, later: &[Event]) -> Option<usize> {
 }
 
 /// The messages in run `events` that never reached their agent, queued for it again, with the
-/// questions they carried that are still open.
-pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
+/// questions they carried that are still open, each by its number (`named`, `Sessions::named`).
+pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], named: &dyn Fn(&str) -> String, lang: Lang) {
     let taken = taken_back(events);
     let open = open_lead_questions(events);
     let said_in = |id: &str| {
@@ -129,8 +130,11 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
         if !reached_agent(id, &events[i + 1..]) && !taken.contains(id) {
             let taken = d["replaces"].as_str().and_then(said_in);
             let carried = d["questions"].as_array().cloned().unwrap_or_default();
-            let questions: Vec<(String, String)> =
-                open.iter().filter(|(key, _)| carried.iter().any(|k| k == key.as_str())).cloned().collect();
+            let questions: Vec<OpenQuestion> = open
+                .iter()
+                .filter(|(key, _)| carried.iter().any(|k| k == key.as_str()))
+                .map(|(key, asks)| OpenQuestion { key: key.clone(), named: named(key), asks: asks.clone() })
+                .collect();
             let said = match FromLoop::of(&d) {
                 Some(from) => from.as_read(&text_of(&d), lang),
                 None if By::chat_said(&d) => {
@@ -252,14 +256,14 @@ mod tests {
             events.push(ev(events.len() + 1, kind, actor, to, data));
         }
         let mut st = HubState::new(());
-        restore_notes(&mut st, &events, Lang::Zh);
+        restore_notes(&mut st, &events, &|key| format!("#{}", &key[1..]), Lang::Zh);
         let notes = &st.notes["lead"];
         assert_eq!(notes.len(), 1);
         let text = &notes[0].msg.text;
-        let (taken, said, asked) = (text.find("旧的").unwrap(), text.find("都按 A").unwrap(), text.find("q1").unwrap());
+        let (taken, said, asked) = (text.find("旧的").unwrap(), text.find("都按 A").unwrap(), text.find("#1").unwrap());
         assert!(taken < said && said < asked && text.contains("Q1：选哪个？"), "{text}");
         assert!(text.contains("settle_questions"), "{text}");
-        assert!(!text.contains("q2") && !text.contains("q3"), "only those it carried, still open: {text}");
+        assert!(!text.contains("#2") && !text.contains("#3"), "only those it carried, still open: {text}");
     }
 
     /// What the chat that dispatched a record says there is on record as said; its agent reads whose
@@ -269,7 +273,7 @@ mod tests {
         let said = json!({ "id": "m1", "text": "列名也改成中文", "by": "chat", "byName": "接口人" });
         let mut events = vec![ev(1, "user.message", "janus", "lead", said)];
         let mut st = HubState::new(());
-        restore_notes(&mut st, &events, Lang::Zh);
+        restore_notes(&mut st, &events, &|key| format!("#{}", &key[1..]), Lang::Zh);
         assert!(st.notes["lead"][0].msg.from == Sender::Dispatcher);
         assert_eq!(st.notes["lead"][0].msg.text, "（来自接口人「接口人」，不是用户本人）\n列名也改成中文");
         events[0].text = "列名也改成中文".into();
@@ -287,7 +291,7 @@ mod tests {
             assert_eq!(data["text"], "修好 lint");
             let mut events = vec![ev(1, "user.message", "janus", "lead", data.clone())];
             let mut st = HubState::new(());
-            restore_notes(&mut st, &events, Lang::Zh);
+            restore_notes(&mut st, &events, &|key| format!("#{}", &key[1..]), Lang::Zh);
             let note = &st.notes["lead"][0].msg;
             assert!(note.from == Sender::Janus && note.text == from.as_read("修好 lint", Lang::Zh), "{}", note.text);
             assert!(note.text.starts_with("（来自项目的值班「看看 CI」，不是用户本人）\n修好 lint"), "{}", note.text);

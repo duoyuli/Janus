@@ -55,6 +55,6 @@ flowchart LR
 - 在项目里直接在项目的文件夹做，不写项目就在自己的新目录里做。管家只能指项目，不能写文件夹的路径。
 - 临时对话没点名时，用用户上次对话的 Agent 和设置。
 - 每答完一轮，把 Agent 最后说的话写回管家的对话，不判断做没做完。它等审批、等输入时也写回，带 #N。
-- **接口人**派出的活里要用户处理的审批、表单和转回的问题，也写回管家的对话，回复发到提出请求的那条记录；要补充要求时，话转给接口人，不越过它。进展和失败由接口人自己说（[`Steward::heard_for`](../../backend/crates/janus-steward/src/projects/chats.rs)）。
+- **接口人**派出的活里的表单，和它没决定、转给用户的提问和审批，也写回管家的对话，回复发到提出请求的那条记录；要补充要求时，话转给接口人，不越过它。进展和失败由接口人自己说（[`Steward::heard_for`](../../backend/crates/janus-steward/src/projects/chats.rs)）。
 - **用户自己在里面说了话就算接手**，之后不再写回（[`Steward::chat_taken_over`](../../backend/crates/janus-steward/src/projects/chats.rs)）。
 - 开对话不能撤销，Agent 在用户文件夹里做的事收不回来。

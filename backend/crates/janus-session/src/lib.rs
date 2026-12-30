@@ -96,6 +96,8 @@ pub struct Sessions {
     about_you: Arc<dyn AboutYouSource>,
     /// Held while a record's members change (`changing_members`).
     changing_members: std::sync::Mutex<()>,
+    /// One request goes back to the person at a time, and once (`return_first`).
+    returning: std::sync::Mutex<()>,
     /// What the person said last in a conversation, from the record view.
     said: Arc<dyn SaidSource>,
 }
@@ -121,6 +123,7 @@ impl Sessions {
             files: Default::default(),
             checks: Default::default(),
             changing_members: Default::default(),
+            returning: Default::default(),
             about_you,
             said,
         })

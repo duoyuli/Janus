@@ -7,6 +7,8 @@ use janus_base::lang::Lang;
 use janus_base::text::span;
 use janus_base::text::{clip, compact};
 use janus_base::tr;
+use janus_kernel::records::numbers::NumbersDb;
+use janus_model::pending::Approval;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -15,6 +17,8 @@ use janus_model::run::event_data::BoardPostKind;
 use janus_model::run::event_data::FailReason;
 use janus_model::run::issues::Issue;
 use janus_model::session::delivery::Delivery;
+use janus_model::session::first_asked::FirstAsked;
+use janus_model::session::{number, permission};
 use janus_session::LOOP_REPEAT;
 use janus_session::action::By;
 use janus_session::watch::StallReason;
@@ -93,8 +97,15 @@ pub fn needs_lead(e: &Event) -> bool {
         // The person's answer, to the lead's own question or to a collaborator's; not the lead's,
         // and not one the lead was sent as a message.
         EventKind::QuestionAnswered => e.actor() != Actor::Lead && field("asMessage") != true,
+        // An approval the lead decides before the person does.
+        EventKind::ApprovalRequested => lead_first(d),
         _ => false,
     }
+}
+
+/// Whether the approval asked with `d` goes to the lead first.
+fn lead_first(d: Option<&Value>) -> bool {
+    d.and_then(FirstAsked::of).is_some_and(|first| first.chat.is_none())
 }
 
 /// A subtask as the board names it: `T1「标题」` or `T1 "title"`.
@@ -163,7 +174,7 @@ fn answer_note(lang: Lang, d: &Value) -> String {
 pub fn answer_for_lead(lang: Lang, question: &str, d: &Value) -> String {
     let answer = d["answer"].as_str().unwrap_or("");
     let note = answer_note(lang, d);
-    if By::chat_said(d) {
+    if By::agent_said(d) {
         return tr!(
             lang,
             "你问用户的「{question}」，派出这个任务的 Agent 先答了，不是用户说的：{answer}{note}",
@@ -295,7 +306,7 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
         EventKind::QuestionAnswered if e.actor() != Actor::Lead => {
             let answer = d["answer"].as_str().unwrap_or("");
             let note = answer_note(lang, &d);
-            if By::chat_said(&d) {
+            if By::agent_said(&d) {
                 return Some(tr!(
                     lang,
                     "- [已回答] {it}· 派出这个任务的 Agent 回答了 {name} 的提问：{answer}{note}。你不用再回答。",
@@ -314,7 +325,32 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
             tr!(lang, "- [{label}] {it}· {name}：{text}", "- [{label}] {it} · {name}: {text}")
         }
         EventKind::SubtaskSplitRequested => split_entry(lang, e, &d, &it, &name),
-        EventKind::QuestionAsked => question_entry(lang, e, &d, &it, &name),
+        EventKind::QuestionAsked => question_entry(lang, e, &d, &it, &name, &numbered(run, &d)),
+        EventKind::ApprovalRequested if lead_first(Some(&d)) => {
+            approval_entry(lang, &d, &it, &name, &numbered(run, &d))
+        }
+        // An approval the lead had, decided by someone else or come to the person.
+        EventKind::ApprovalGranted | EventKind::ApprovalDenied | EventKind::QuestionReturned => {
+            let key = d["key"].as_str()?;
+            let q = run.runs()?.sessions.heard_first(&run.hub.id, key).ok()??;
+            if q.first.chat.is_some() || e.actor() == Actor::Lead {
+                return None;
+            }
+            let n = numbered(run, &d);
+            if e.kind() == EventKind::QuestionReturned {
+                return Some(tr!(
+                    lang,
+                    "- [转给用户] {it}· {name} 的审批{n}交给用户决定了。",
+                    "- [With the user] {it} · {name}'s approval{n} is with the user now."
+                ));
+            }
+            let said = janus_model::record::said::said(e, lang);
+            tr!(
+                lang,
+                "- [用户已决定] {it}· {name} 的审批{n}由用户决定了：{said}。你不用再答。",
+                "- [User decided] {it} · The user decided {name}'s approval{n}: {said}. You need not answer it."
+            )
+        }
         EventKind::ApprovalRequested | EventKind::InputRequested => {
             let text = janus_model::record::said::said(e, lang);
             tr!(
@@ -421,7 +457,7 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
         }
         let note = answer_note(lang, d);
         let answer = d["answer"].as_str().unwrap_or("");
-        if By::chat_said(d) {
+        if By::agent_said(d) {
             return Some(tr!(
                 lang,
                 "- [已回答] 派出这个任务的 Agent 回答了你交出的问题，不是用户说的：{answer}{note}",
@@ -559,8 +595,33 @@ fn split_entry(lang: Lang, e: &Event, d: &Value, it: &str, name: &str) -> String
     )
 }
 
+/// The number of the request of `d` in its run, as an entry adds it to the request's name; empty when it
+/// has none.
+fn numbered(run: &Run, d: &Value) -> String {
+    let id = &run.hub.id;
+    let n = run.runs().zip(d["key"].as_str()).and_then(|(runs, key)| runs.k.db.number_of(id, id, key).ok()?);
+    n.map(|n| format!(" {}", number::named(n))).unwrap_or_default()
+}
+
+/// A collaborator's approval that waits for the lead: what it wants to do, and what may be answered.
+fn approval_entry(lang: Lang, d: &Value, it: &str, name: &str, n: &str) -> String {
+    let approval = Approval::of(d);
+    let asks = approval.as_read(d, lang).replace('\n', "\n  ");
+    let options: Vec<String> = permission::offered(&d["options"], lang)
+        .into_iter()
+        .filter(|o| !o.disabled(approval.hidden))
+        .map(|o| o.label)
+        .collect();
+    let options = options.join(" / ");
+    tr!(
+        lang,
+        "- [审批] {it}· {name} 等你决定{n}：{asks}\n  选项：{options}。用 janus.reply 回答，subtask 写它的编号，text 开头写选哪一项。你定不了就不答，会转给用户。",
+        "- [Approval] {it} · {name} waits for you to decide{n}: {asks}\n  Options: {options}. Answer with janus.reply: its number as subtask, and text that begins with the option you pick. Leave it if you cannot decide; it goes to the user."
+    )
+}
+
 /// A collaborator's question waiting for the lead, with its options.
-fn question_entry(lang: Lang, e: &Event, d: &Value, it: &str, name: &str) -> String {
+fn question_entry(lang: Lang, e: &Event, d: &Value, it: &str, name: &str, n: &str) -> String {
     let options: Vec<String> = d["options"]
         .as_array()
         .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
@@ -578,7 +639,7 @@ fn question_entry(lang: Lang, e: &Event, d: &Value, it: &str, name: &str) -> Str
     };
     tr!(
         lang,
-        "- [提问] {it}· {name} 等你回答：{question}{options}",
-        "- [Question] {it} · {name} waits for your answer: {question}{options}"
+        "- [提问] {it}· {name} 等你回答{n}：{question}{options}",
+        "- [Question] {it} · {name} waits for your answer{n}: {question}{options}"
     )
 }

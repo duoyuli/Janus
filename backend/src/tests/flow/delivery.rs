@@ -374,7 +374,7 @@ fn lead_question_keys(app: &App, run: &str) -> Vec<String> {
 
 /// Issue #31: the person answers some of the lead's questions in its conversation ("Q1 和 Q2 都按
 /// A") instead of on the cards. The message withdraws nothing itself: the lead reads it with the
-/// questions still open and their keys, and withdraws those it answers with `settle_questions`,
+/// questions still open and their numbers, and withdraws those it answers with `settle_questions`,
 /// after the message; the rest stay on the inbox, not asked again. The conversation says why in
 /// the reader's language.
 #[tokio::test(flavor = "multi_thread")]
@@ -383,6 +383,7 @@ async fn the_lead_settles_the_questions_a_reply_answers() {
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     hand_questions(&h.app, &run, 4).await;
     let keys = lead_question_keys(&h.app, &run);
+    let named: Vec<String> = keys.iter().map(|k| h.app.sessions.named(&run, k)).collect();
     wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
@@ -392,20 +393,20 @@ async fn the_lead_settles_the_questions_a_reply_answers() {
     assert_eq!(lead_asks(&h.app, &run), (4, 4, 4), "a message withdraws nothing by itself");
     assert!(withdrawn(&h.app, &run).is_empty());
     let prompt = followup_prompt(&h.app, &run, "Q1 和 Q2 都按 A").await;
-    for (i, key) in keys.iter().enumerate() {
+    for (i, named) in named.iter().enumerate() {
         assert!(
-            prompt.contains(&format!("{key}：Q{}/5：选哪个？", i + 1)),
+            prompt.contains(&format!("{named}：Q{}/5：选哪个？", i + 1)),
             "the lead reads each open question: {prompt}"
         );
     }
     assert!(prompt.contains("settle_questions"), "{prompt}");
-    assert!(prompt.find("都按 A") < prompt.find(keys[0].as_str()), "after the person's words: {prompt}");
+    assert!(prompt.find("都按 A") < prompt.find(named[0].as_str()), "after the person's words: {prompt}");
     let shown = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
     let d = shown.data.as_ref().unwrap();
     assert_eq!(d["text"], "Q1 和 Q2 都按 A", "the conversation shows the message as written");
     assert_eq!(d["questions"], json!(keys), "the message keeps which questions it carried");
 
-    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [keys[0], keys[1]] })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [named[0], keys[1]] })).await;
     assert!(!err, "{text}");
     assert_eq!(lead_asks(&h.app, &run), (2, 2, 2), "the two it answered leave; the others stay");
     let gone = withdrawn(&h.app, &run);
@@ -417,11 +418,11 @@ async fn the_lead_settles_the_questions_a_reply_answers() {
         janus_model::record::said::said(&gone[0], Lang::En),
         "You replied to the lead in the conversation, so this question no longer waits for you"
     );
-    // A key that is no longer open withdraws nothing; with one that is, only that one goes.
-    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [keys[0], "q-nope"] })).await;
-    assert!(err && text.contains(keys[0].as_str()) && text.contains("q-nope"), "{text}");
-    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [keys[2], keys[0]] })).await;
-    assert!(!err && text.contains(keys[0].as_str()), "{text}");
+    // One that is no longer open withdraws nothing; with one that is, only that one goes.
+    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [named[0], "#99"] })).await;
+    assert!(err && text.contains(named[0].as_str()) && text.contains("#99"), "{text}");
+    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [named[2], named[0]] })).await;
+    assert!(!err && text.contains(named[0].as_str()), "{text}");
     assert_eq!(lead_asks(&h.app, &run), (1, 1, 1));
     assert_eq!(withdrawn(&h.app, &run).len(), 3);
     // The last one is still answered on its card.
@@ -450,8 +451,10 @@ async fn questions_replied_to_after_a_restart_are_settled_by_the_lead() {
     assert!(reply.is_ok(), "{:?}", reply.err());
     assert_eq!(lead_asks(&app, &run).0, 2);
     let prompt = followup_prompt(&app, &run, "两个都选 B").await;
-    assert!(keys.iter().all(|k| prompt.contains(k.as_str())), "{prompt}");
-    let (text, err) = tool(&app, &run, "lead", "settle_questions", json!({ "keys": keys })).await;
+    let named: Vec<String> = keys.iter().map(|k| app.sessions.named(&run, k)).collect();
+    assert_eq!(named, ["#1", "#2"], "numbered as before the restart");
+    assert!(named.iter().all(|n| prompt.contains(&format!("{n}：Q"))), "{prompt}");
+    let (text, err) = tool(&app, &run, "lead", "settle_questions", json!({ "keys": named })).await;
     assert!(!err, "{text}");
     assert_eq!(lead_asks(&app, &run), (0, 0, 0));
     stop(&app).await;
@@ -474,16 +477,13 @@ async fn only_the_lead_settles_its_own_questions() {
         .find(|e| e.kind.as_str() == "approval.requested")
         .and_then(|e| e.data.as_ref()?["key"].as_str().map(str::to_owned))
         .unwrap();
+    // The lead has it first; it waits all the same.
     let approvals = |app: &App| {
-        let inbox = serde_json::to_value(app.holding.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
-        inbox["pending"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|e| e["run"] == run.as_str() && e["kind"] == "approval")
-            .count()
+        let live = app.runs.run(&run).unwrap();
+        let st = live.hub.st.lock().unwrap();
+        st.pending.contains_key(&approval)
     };
-    assert_eq!(approvals(&h.app), 1);
+    assert!(approvals(&h.app));
     let carried = |app: &App| -> Vec<Value> {
         events(app, &run)
             .into_iter()
@@ -515,7 +515,7 @@ async fn only_the_lead_settles_its_own_questions() {
     assert!(err && text.contains("settle_questions"), "a collaborator has no such tool: {text}");
     let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [approval] })).await;
     assert!(err && text.contains(approval.as_str()), "{text}");
-    assert_eq!((lead_asks(&h.app, &run).0, approvals(&h.app)), (1, 1), "neither is withdrawn");
+    assert_eq!((lead_asks(&h.app, &run).0, approvals(&h.app)), (1, true), "neither is withdrawn");
     assert!(withdrawn(&h.app, &run).is_empty());
     h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);

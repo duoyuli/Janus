@@ -630,7 +630,12 @@ fn settled(st: &RunState, key: &str, kind: EventKind, w: &Words) -> String {
     let l = w.lang;
     match st.answers.get(key) {
         Some(Value::String(s)) if kind == EventKind::ApprovalRequested => {
-            if s == "granted" { l.pick("已批准", "Approved") } else { l.pick("已拒绝", "Denied") }.into()
+            let granted = s == "granted";
+            match st.answered_by.get(key) {
+                Some(name) if granted => tr!(l, "{name} 批准了", "Approved by {name}"),
+                Some(name) => tr!(l, "{name} 拒绝了", "Denied by {name}"),
+                None => if granted { l.pick("已批准", "Approved") } else { l.pick("已拒绝", "Denied") }.into(),
+            }
         }
         Some(_) if kind == EventKind::InputRequested => l.pick("已回复", "Answered").into(),
         Some(v) => {

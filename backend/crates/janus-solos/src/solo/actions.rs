@@ -16,9 +16,10 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::record::ops::{Common, RecordOp, Why};
 use janus_model::record::status::{AfterRestart, RecordStatus};
+use janus_ports::HearsFirst;
 use janus_session::Deleted;
 use janus_session::acp::client::AcpConn;
-use janus_session::action::{RecordAction, Refused, Reply, Said, SessionAction};
+use janus_session::action::{By, RecordAction, Refused, Reply, Said, SessionAction};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
@@ -36,6 +37,7 @@ impl Solos {
                 self.sessions.pending_owner(&**solo, key)?;
                 self.sessions.answered(&**solo, key, (subtask, "lead"), Reply { answer, note, by: *by }, false)?;
                 self.kinds.of(solo.kind).answered(self, solo);
+                self.answered_by(solo, key, *by);
                 Ok(())
             }
             RecordAction::Message { text, images, to, by } => {
@@ -62,11 +64,22 @@ impl Solos {
             }
             RecordAction::Session(a) => {
                 self.sessions.session_action(&**solo, a, "")?;
+                if let SessionAction::Approve { key, decided, .. } = a {
+                    self.answered_by(solo, key, decided.by);
+                }
                 if matches!(a, SessionAction::Interrupt(_)) && solo.hub.st.lock().unwrap().stopped_unread {
                     self.k.tell(Happened::ChatStopped(&solo.hub.id));
                 }
                 Ok(())
             }
+        }
+    }
+
+    /// Request `key` of `solo` was answered `by` someone: whoever had it before the person hears of the
+    /// person's answer.
+    fn answered_by(&self, solo: &Solo, key: &str, by: By) {
+        if !by.agent() {
+            HearsFirst::answered(self, &solo.hub.id, key);
         }
     }
 

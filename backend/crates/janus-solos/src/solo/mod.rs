@@ -27,7 +27,9 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind};
 use janus_model::seats::Asker;
 use janus_model::session::SessionKey;
+use janus_model::session::first_asked::FirstAsked;
 use janus_model::solo::ops::{SoloFacts, SoloWhy};
+use janus_ports::HearsFirst;
 use janus_session::action::Refused;
 use janus_session::{Before, Ctx, Holder, Hub, HubState, Log, Member, Own};
 use serde_json::Value;
@@ -180,6 +182,17 @@ impl Holder for Solo {
     /// is watching, and a consolidation runs in the background with nobody waiting on it.
     fn tells_waits(&self) -> bool {
         self.kind == SoloKind::Loop
+    }
+
+    /// What was handed out asks whoever did before it asks the person.
+    fn approval_goes_to(&self, _ctx: &Ctx<'_>) -> Option<FirstAsked> {
+        self.solos()?.first_asked(&self.hub.id)
+    }
+
+    fn approval_put(&self, key: &str, _first: &FirstAsked) {
+        if let Some(solos) = self.solos() {
+            solos.ask(&self.hub.id, key);
+        }
     }
 
     /// The person of a chat that works in their folder itself is told what else does.

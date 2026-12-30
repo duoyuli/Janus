@@ -24,9 +24,9 @@ use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::Delivery;
+use janus_model::session::number;
 use janus_model::session::status::MemberStatus;
 use janus_session::Ask;
-use janus_session::Decision;
 use janus_session::Note;
 use janus_session::Sender;
 use janus_session::Steer;
@@ -233,6 +233,7 @@ impl Runs {
         run.hub.st.lock().unwrap().lead.waits += 1;
         let _guard = WaitGuard(run);
         let _held = run.hub.held(&SessionKey::Lead, 0);
+        self.lead_left_approvals(run);
         self.board_wait_inner(run, args).await
     }
 
@@ -456,13 +457,17 @@ impl Runs {
         }
     }
 
-    /// The lead answers a collaborator's question, or adds instructions to its subtask.
+    /// The lead answers a collaborator's question or approval, by its number (`#4`), or adds
+    /// instructions to its subtask, which answers the question open in it.
     pub fn board_reply(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let subtask = args["subtask"].as_str().unwrap_or("").trim();
         let text = args["text"].as_str().unwrap_or("").trim();
         if text.is_empty() {
             return Err(tr!(lang, "text 不能为空", "text cannot be empty"));
+        }
+        if let Some(n) = number::of(subtask) {
+            return self.lead_answers(run, n, text);
         }
         let (member, question, live) = {
             let st = run.hub.st.lock().unwrap();
@@ -488,13 +493,7 @@ impl Runs {
             (t.member.clone(), question, st.sessions.get(&session).map(|s| s.steer.clone()))
         };
         if let Some(key) = question {
-            let said = ev(EventKind::QuestionAnswered, Actor::Lead, format!("负责人回答：{}", clip(text, 40)))
-                .subtask(subtask)
-                .to(Actor::of(&member))
-                .data(json!({ "key": key, "answer": text }));
-            self.sessions
-                .resolve(run, &key, said, Decision::Answer { answer: text.to_string(), note: String::new() })
-                .map_err(|e| format!("{e:#}"))?;
+            self.lead_answers_question(run, &key, subtask, &member, text).map_err(|e| format!("{e:#}"))?;
             return Ok(tr!(
                 lang,
                 "已回答 {subtask} 的提问，{member} 会接着做。",

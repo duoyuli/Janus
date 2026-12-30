@@ -21,6 +21,7 @@ use janus_model::run::critique::Critique;
 use janus_model::run::issues::Issue;
 use janus_model::run::unfinished::words_for_gaps;
 use janus_model::session::first_asked::Returned;
+use janus_model::session::permission;
 use janus_model::session::status::MemberStatus;
 use janus_session::watch::StallReason;
 use serde_json::{Value, json};
@@ -787,7 +788,7 @@ impl Words {
         let l = self.lang;
         let (deny_first, hidden) = o.approval.as_ref().map_or((false, false), |a| (a.deny_first, a.hidden));
         let suggested = if deny_first { PermissionKind::RejectOnce } else { PermissionKind::AllowOnce };
-        let options = self.permission_options(&o.options);
+        let options = permission::offered(&o.options, l);
         let first = options.iter().position(|p| p.kind == Some(suggested));
         let deny = options.iter().position(|p| p.kind == Some(PermissionKind::RejectOnce));
         options
@@ -796,10 +797,10 @@ impl Words {
             .map(|(i, p)| {
                 let body = json!({
                     "type": "approve", "key": o.decision, "subtask": subtask, "member": o.who,
-                    "allow": p.kind.is_some_and(PermissionKind::allows),
+                    "allow": p.allows(),
                     "option": if p.id.is_empty() { Value::Null } else { json!(p.id) }, "label": p.name,
                 });
-                let disabled = hidden && p.kind == Some(PermissionKind::AllowAlways);
+                let disabled = p.disabled(hidden);
                 let help = if disabled {
                     l.pick(
                         "请求里有看不见的字符，不能一直允许",
@@ -839,32 +840,6 @@ impl Words {
                     deny: false,
                     body,
                     kind: None,
-                }
-            })
-            .collect()
-    }
-
-    /// An approval's options in the same words whatever the agent wrote: allow once, always allow,
-    /// deny, always deny; the agent's own words and what "always" does are kept as the help.
-    pub fn permission_options(&self, options: &Value) -> Vec<PermissionOption> {
-        let l = self.lang;
-        let fallback = json!([{ "optionId": "", "name": "", "kind": "allow_once" }, { "optionId": "", "name": "", "kind": "reject_once" }]);
-        let list = if super::list(options).is_empty() { super::list(&fallback) } else { super::list(options) };
-        list.iter()
-            .map(|o| {
-                let kind = PermissionKind::of(o);
-                let name = if super::truthy(&o["name"]) { text(&o["name"]) } else { text(&o["optionId"]) };
-                let label = kind.map(|k| k.word(l).to_owned()).unwrap_or_else(|| name.clone());
-                let note = kind.and_then(|k| k.always_note(l));
-                let own = (!name.is_empty() && name != label)
-                    .then(|| tr!(l, "Agent 的原话：{}", "Agent’s wording: {}", name));
-                let help = note.map(str::to_owned).into_iter().chain(own).collect::<Vec<_>>().join(l.pick("。", ". "));
-                PermissionOption {
-                    id: text(&o["optionId"]),
-                    name: if name.is_empty() { label.clone() } else { name },
-                    kind,
-                    label,
-                    help,
                 }
             })
             .collect()
@@ -927,18 +902,6 @@ impl Words {
             r.asked = tr!(l, "依据你说的：「{said}」", "Because you said: “{said}”");
         }
     }
-}
-
-/// One of an approval's options, as the person reads it.
-pub struct PermissionOption {
-    /// The agent's `optionId`.
-    pub id: String,
-    /// The agent's own words for it.
-    pub name: String,
-    /// None for a kind ACP does not name.
-    pub kind: Option<PermissionKind>,
-    pub label: String,
-    pub help: String,
 }
 
 /// How the member snapshot `m` runs: its Agent, its model (the Agent's default when it names none),

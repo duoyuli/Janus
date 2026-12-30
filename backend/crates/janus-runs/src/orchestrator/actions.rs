@@ -147,7 +147,7 @@ impl Runs {
         match action {
             RecordAction::Answer { key, subtask, answer, note, by } => {
                 self.answer(run, key, subtask, Reply { answer, note, by: *by })?;
-                if *by != By::Chat {
+                if !by.agent() {
                     self.answered_by_person(&run.hub.id, key);
                 }
                 Ok(())
@@ -196,7 +196,15 @@ impl Runs {
             | RecordAction::Quota { .. } => {
                 unreachable!("{} does not go through a live run", action.name())
             }
-            RecordAction::Session(a) => self.sessions.session_action(&**run, a, &self.assignee(run, a.subtask())),
+            RecordAction::Session(a) => {
+                self.sessions.session_action(&**run, a, &self.assignee(run, a.subtask()))?;
+                if let SessionAction::Approve { key, decided, .. } = a
+                    && !decided.by.agent()
+                {
+                    self.answered_by_person(&run.hub.id, key);
+                }
+                Ok(())
+            }
         }
     }
 

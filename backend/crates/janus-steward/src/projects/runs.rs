@@ -276,7 +276,7 @@ impl Steward {
         let (note, at, wechat_at) = self.k.db.team_message_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
         let asked: &[EventKind] = match note.kind {
             TeamMessageKind::Question => &[EventKind::QuestionEscalated, EventKind::QuestionReturned],
-            TeamMessageKind::Approval => &[EventKind::ApprovalRequested],
+            TeamMessageKind::Approval => &[EventKind::ApprovalRequested, EventKind::QuestionReturned],
             TeamMessageKind::Input => &[EventKind::InputRequested],
             _ => bail!("#{n} 不是在等用户回复的提问、审批或输入"),
         };
@@ -363,7 +363,10 @@ impl Steward {
                 if o.actions[i].disabled {
                     bail!("这一项现在不能选：{}。请用户换一项", o.actions[i].help);
                 }
-                let action: RecordAction = serde_json::from_value(o.actions[i].body.clone())?;
+                let mut action: RecordAction = serde_json::from_value(o.actions[i].body.clone())?;
+                if let RecordAction::Session(SessionAction::Approve { decided, .. }) = &mut action {
+                    decided.by = By::Steward;
+                }
                 let label = o.actions[i].label.clone();
                 let done = if r.answer.is_empty() { label } else { tr!(l, "{label}；{}", "{label}; {}", r.answer) };
                 (action, more, done)

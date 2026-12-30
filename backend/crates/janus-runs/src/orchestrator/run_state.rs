@@ -8,6 +8,7 @@ use janus_agents::kinds::{BoardWait, NativeWait};
 use janus_base::paths::{Written, slashed};
 use janus_model::record::RecordKind;
 use janus_model::run::critique::Critiques;
+use janus_model::session::first_asked::FirstAsked;
 use janus_model::worktrees::Placed;
 use janus_session::watch::CallsOut;
 use janus_session::{Ask, Before, Pending};
@@ -977,6 +978,16 @@ impl Holder for Run {
         ctx.subtask.is_none()
             && self.board_wait().native == NativeWait::Sleep
             && janus_session::calls::codex_sleep(call)
+    }
+
+    fn approval_goes_to(&self, ctx: &Ctx<'_>) -> Option<FirstAsked> {
+        self.runs()?.approval_first(self, ctx)
+    }
+
+    fn approval_put(&self, key: &str, first: &FirstAsked) {
+        if let Some(runs) = self.runs() {
+            runs.approval_put(self, key, first);
+        }
     }
 
     /// A subtask that finished while the lead was at work was not pushed: now it is.

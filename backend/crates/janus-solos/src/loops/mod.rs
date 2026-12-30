@@ -35,6 +35,7 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind};
 use janus_model::seats::Asker;
 use janus_model::session::SessionKey;
+use janus_model::session::first_asked::Returned;
 use janus_model::tools::MemoryAccess;
 use janus_model::who::{One, Who};
 use janus_session::SendTo;
@@ -395,6 +396,7 @@ impl Solos {
             "recording a Loop's pause",
         );
         if pause {
+            self.give_back_all(&def.solo, Returned::Paused);
             self.withdraw_wake(id, |_| true);
             if let Some(t) = self.loops.timers.lock().unwrap().get_mut(id) {
                 t.due = None;
@@ -1145,11 +1147,13 @@ impl KindHooks for LoopHooks {
 
     fn turn_ended(&self, solos: &Solos, solo: &Solo, _text: &str) -> Result<Next> {
         solos.loop_turn_ended(solo);
+        solos.unanswered_turn(&solo.hub.id);
         Ok(Next::GoOn)
     }
 
     fn broke_off(&self, solos: &Solos, solo: &Solo, error: &str) {
         solos.loop_session_ended(solo, error);
+        solos.answerer_broke_off(&solo.hub.id, error);
     }
 
     /// The wake that broke off goes on: its turn in the new session is watched as the first was.

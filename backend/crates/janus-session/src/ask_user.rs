@@ -5,15 +5,31 @@
 use crate::{Ask, Holder, Owner, Sessions};
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_kernel::records::numbers::NumbersDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
 use janus_model::session::first_asked::FirstAsked;
+use janus_model::session::number;
 use janus_model::session::withdrawal::Withdrawal;
 use serde_json::{Value, json};
 
 impl Sessions {
+    /// What request `key` of record `id` is called there: its number (`#4`).
+    pub fn named(&self, id: &str, key: &str) -> String {
+        let n = janus_base::config::logged(self.k.db.number_of(id, id, key), "reading a question's number").flatten();
+        n.map_or_else(|| key.to_string(), number::named)
+    }
+
+    /// The key of the request `said` names in record `id`: by its number, or by the key itself.
+    fn key_named(&self, id: &str, said: String) -> String {
+        let asked = number::of(&said).and_then(|n| {
+            janus_base::config::logged(self.k.db.numbered(id, n), "reading which question a number is").flatten()
+        });
+        asked.filter(|r| r.record_id == id).map_or(said, |r| r.key)
+    }
+
     /// The lead's (or a Loop's) question for the person (`ask_user`): checked, put on record and
     /// left pending for the person's answer, which nobody awaits here. The question of a run a chat
     /// dispatched goes to that chat first (`first`): the record says so from the start, so it never
@@ -54,39 +70,44 @@ impl Sessions {
     }
 
     /// The lead's (or a Loop's) `settle_questions`: the person answered these questions it handed
-    /// them (`keys`) in its conversation, so they leave the inbox (`Withdrawal::Replied`). Only its
+    /// them (`keys`, each the number it was told, `#4`) in its conversation, so they leave the inbox (`Withdrawal::Replied`). Only its
     /// own questions still open are withdrawn (`Pending::outlives_session`); a key that names none
     /// (answered meanwhile, already withdrawn, or someone else's request) is left as it is and said
     /// so.
     pub fn settle_questions<H: Holder + ?Sized>(&self, run: &H, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub().lang;
-        let mut keys = strings(&args["keys"]);
+        let id = run.hub().id.as_str();
+        let mut keys: Vec<(String, String)> =
+            strings(&args["keys"]).into_iter().map(|said| (self.key_named(id, said.clone()), said)).collect();
         let mut seen = std::collections::HashSet::new();
-        keys.retain(|k| seen.insert(k.clone()));
+        keys.retain(|(k, _)| seen.insert(k.clone()));
         if keys.is_empty() {
             return Err(tr!(
                 lang,
-                "keys 要列出撤回的问题的 key",
-                "keys must list the keys of the questions to withdraw"
+                "keys 要列出撤回的问题的编号",
+                "keys must list the numbers of the questions to withdraw"
             ));
         }
-        let (settled, not_open): (Vec<String>, Vec<String>) = {
+        let (settled, not_open): (Vec<_>, Vec<_>) = {
             let mut st = run.hub().st.lock().unwrap();
-            let open = |k: &String| st.pending.get(k).is_some_and(|p| p.outlives_session());
-            let (settled, not_open): (Vec<String>, Vec<String>) = keys.into_iter().partition(open);
-            st.pending.retain(|k, _| !settled.contains(k));
+            let open = |(k, _): &(String, String)| st.pending.get(k).is_some_and(|p| p.outlives_session());
+            let (settled, not_open): (Vec<_>, Vec<_>) = keys.into_iter().partition(open);
+            st.pending.retain(|k, _| !settled.iter().any(|(s, _)| s == k));
             (settled, not_open)
         };
-        for key in &settled {
+        for (key, _) in &settled {
             self.emit(run, Withdrawal::Replied.event(key));
         }
+        // Told as they were given.
+        let said = |keys: Vec<(String, String)>| keys.into_iter().map(|(_, said)| said).collect::<Vec<_>>();
+        let (settled, not_open) = (said(settled), said(not_open));
         let sep = lang.list_sep();
         let not_open = (!not_open.is_empty()).then(|| {
             let keys = not_open.join(sep);
             tr!(
                 lang,
-                "这些 key 不是你交给用户、还在等回答的问题，没有撤回：{keys}",
-                "These keys are not questions you handed the user that still wait for an answer, so nothing was withdrawn for them: {keys}"
+                "这些不是你交给用户、还在等回答的问题，没有撤回：{keys}",
+                "These are not questions you handed the user that still wait for an answer, so nothing was withdrawn for them: {keys}"
             )
         });
         match (settled.is_empty(), not_open) {
@@ -99,7 +120,7 @@ impl Sessions {
     }
 }
 
-/// The keys `settle_questions` names, trimmed, without the empty ones.
+/// What `settle_questions` names, trimmed, without the empty ones.
 fn strings(v: &Value) -> Vec<String> {
     let keys = v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::trim));
     keys.filter(|s| !s.is_empty()).map(str::to_owned).collect()

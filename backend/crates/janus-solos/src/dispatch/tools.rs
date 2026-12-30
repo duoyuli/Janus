@@ -51,7 +51,7 @@ impl WorkTool {
                         "Go on from what the user has not committed. By default it is not brought along and they do not see it."
                     ) },
                     "id": s("派出过的那件事的 id。写了它就不再写 title、to、uncommitted。", "The id of work already handed out. With it, leave out title, to and uncommitted."),
-                    "question": s("回答它问你的问题时写：消息里给出的问题编号，和 id 一起写，goal 就是回答。", "To answer a question it asked you: the question's key, as its message gave it, together with id; goal is then the answer.")
+                    "question": s("回答派出去的人问你的问题或审批时写：消息里给出的编号，例如 #4，goal 就是回答，不用写 id。", "To answer a question or an approval of work you handed out: its number, as its message gave it (#4, say); goal is then the answer, and id is not needed.")
                 }, "required": ["goal"], "additionalProperties": false },
                 "annotations": act_hints()
             }),

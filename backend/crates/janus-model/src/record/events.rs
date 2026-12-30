@@ -170,14 +170,15 @@ wire_enum! {
         QuestionAsked = "question.asked",
         /// A question for the person. One Janus passes on from a collaborator has only its key and
         /// reason: what it asks is in the `question.asked` of that key. The lead's own carries the
-        /// question and its options. One that goes first to the chat that dispatched the run names it
+        /// question and its options. One that goes first to whoever dispatched the run names them
         /// (`FirstAsked`).
         QuestionEscalated = "question.escalated",
-        /// A question that went first to the chat that dispatched the run waits for the person now, and
-        /// why (`Returned`).
+        /// A question or an approval that went first to whoever handed out the work waits for the
+        /// person now, and why (`Returned`).
         QuestionReturned = "question.returned",
         QuestionAnswered = "question.answered",
         AnswerDelivered = "answer.delivered",
+        /// One that goes first to whoever handed out the work names them (`FirstAsked`).
         ApprovalRequested = "approval.requested",
         ApprovalGranted = "approval.granted",
         ApprovalDenied = "approval.denied",

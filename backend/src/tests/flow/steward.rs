@@ -6,6 +6,7 @@
 use super::*;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
+use janus_model::session::first_asked::Returned;
 use janus_steward::store::MessageKind;
 use janus_steward::store::StewardDb;
 use janus_steward::store::projects::StewardProjectsDb;
@@ -202,7 +203,21 @@ async fn the_person_approves_and_fills_in_by_replying() {
     assert!(filled.contains(&format!("已把 #{n} 的回复转给「ws」项目：填写")), "{filled}");
     wait_until(&h.app, &run, "T1 filled in", said("T1", "accept janus")).await;
 
-    // The approval lists its options by letter, to answer in words.
+    // The lead has the approval first; once it left it, its options are listed by letter, to answer in
+    // words.
+    wait_until(&h.app, &run, "T2 asks", |e| has(e, "approval.requested")).await;
+    let key = data_of(&events(&h.app, &run), "approval.requested")[0]["key"].as_str().unwrap().to_string();
+    let came = |app: &App| {
+        app.k
+            .db
+            .messages(0)
+            .unwrap()
+            .iter()
+            .any(|m| app.k.db.team_message(&m.id).unwrap().is_some_and(|n| n.kind == TeamMessageKind::Approval))
+    };
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!came(&h.app), "the person hears of it once it is theirs");
+    assert!(h.app.runs.question_returned(&run, &key, Returned::Unanswered).unwrap());
     let asked = wait_note(&h.app, TeamMessageKind::Approval).await;
     let n = h.app.k.db.team_message(&asked.id).unwrap().unwrap().n;
     for line in ["rm -rf build", "A. 允许一次", "B. 始终允许（之后同类操作不再询问", "C. 拒绝", "回复时带上 #"]

@@ -2,11 +2,12 @@
 //! a message, an answer, a decision on what the agent asks, a control, or stopping, taking over or
 //! handing back its turn. Each goes to the open session as a `Steer`, or waits for its next one.
 
-use super::{By, SessionAction, SessionTarget};
+use super::{By, Decided, SessionAction, SessionTarget};
 use crate::Sessions;
-use crate::messages::ReadWith;
-use crate::{Ask, ControlVia, Decision, Holder, InputAction, Note, SendTo, SessionControl, Steer, status_ev};
+use crate::messages::{FromLoop, OpenQuestion, ReadWith};
+use crate::{Ask, ControlVia, Decision, Holder, InputAction, Note, SendTo, Sender, SessionControl, Steer, status_ev};
 use anyhow::{Result, anyhow, bail};
+use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -71,22 +72,30 @@ impl Sessions {
     /// `assignee` is the agent the named subtask's session is of (none outside a subtask).
     pub fn session_action<H: Holder + ?Sized>(&self, h: &H, action: &SessionAction, assignee: &str) -> Result<()> {
         match action {
-            SessionAction::Approve { key, subtask, member, allow, option, label } => {
-                let text = match (label.as_deref().filter(|l| !l.is_empty()), allow) {
+            SessionAction::Approve { key, subtask, member, allow, option, label, decided } => {
+                let label = label.as_deref().filter(|l| !l.is_empty());
+                let text = match (label, allow) {
                     (Some(l), _) => format!("选择：{l}"),
                     (None, true) => "批准执行这一次".into(),
                     (None, false) => "拒绝执行".into(),
                 };
+                let text = if decided.by.agent() { format!("{} {text}", decided.name) } else { text };
                 let kind = if *allow { EventKind::ApprovalGranted } else { EventKind::ApprovalDenied };
-                let data = json!({ "key": key, "option": option });
+                let mut data = json!({ "key": key, "option": option, "label": label });
+                decided.by.mark(&mut data);
+                let to = decided_by(assignee, member);
                 self.decide(
                     h,
                     key,
                     subtask,
-                    decided_by(assignee, member),
-                    ev(kind, Actor::User, text).data(data),
+                    to,
+                    ev(kind, decided.by.actor(), text).data(data),
                     Decision::Approval { allow: *allow, option: option.clone() },
-                )
+                )?;
+                if decided.more.is_empty() {
+                    return Ok(());
+                }
+                self.add_to_decision(h, decided, subtask, to)
             }
             SessionAction::Input { key, subtask, member, action, content } => {
                 let text = match action {
@@ -160,8 +169,8 @@ impl Sessions {
     }
 
     /// The questions the main session handed the person that are still open
-    /// (`Pending::outlives_session`), oldest first: their keys and what they ask.
-    fn open_questions<H: Holder + ?Sized>(&self, h: &H) -> Vec<(String, String)> {
+    /// (`Pending::outlives_session`), oldest first.
+    fn open_questions<H: Holder + ?Sized>(&self, h: &H) -> Vec<OpenQuestion> {
         let open: HashSet<String> = {
             let st = h.hub().st.lock().unwrap();
             st.pending.iter().filter(|(_, p)| p.outlives_session()).map(|(k, _)| k.clone()).collect()
@@ -179,12 +188,16 @@ impl Sessions {
             .filter_map(|e| e.data.as_ref())
             .filter_map(|d| {
                 let key = d["key"].as_str().filter(|k| open.contains(*k))?;
-                Some((key.to_string(), d["question"].as_str().unwrap_or_default().to_string()))
+                Some(OpenQuestion {
+                    named: self.named(&h.hub().id, key),
+                    key: key.to_string(),
+                    asks: d["question"].as_str().unwrap_or_default().to_string(),
+                })
             })
             .collect()
     }
 
-    /// The person decides an agent's approval or form: recorded as `e`, then handed to the
+    /// An agent's approval or form is decided: recorded as `e`, then handed to the
     /// session waiting on `key`, the session of `to`.
     fn decide<H: Holder + ?Sized>(
         &self,
@@ -197,6 +210,32 @@ impl Sessions {
     ) -> Result<()> {
         self.pending_owner(h, key)?;
         self.resolve(h, key, e.to(Actor::of(to)).subtask(subtask), decision)
+    }
+
+    /// What whoever decided an approval said beyond it, for `member`'s session (`subtask`) that asked.
+    fn add_to_decision<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        Decided { by, name, more }: &Decided,
+        subtask: &str,
+        member: &str,
+    ) -> Result<()> {
+        let main = subtask.is_empty();
+        let m = match by {
+            By::Chat if main => self.post_from_chat(h, name, more),
+            // A run comes back to the Loop with its delivery, a chat with its next reply.
+            By::Loop if main => self.post_from_loop(h, FromLoop { title: name, hears: !h.takes_over() }, more),
+            _ => {
+                let words = tr!(
+                    h.hub().lang,
+                    "（{name} 决定你的审批时说的，不是用户本人）\n{more}",
+                    "(From {name}, who decided your approval, not the user)\n{more}"
+                );
+                self.post_message(h, Sender::Janus, member, subtask, &words, &[])
+            }
+        };
+        let to = SessionTarget { member: member.into(), subtask: subtask.into() };
+        self.send_steer(h, to.send_to(), Steer::Message(m))
     }
 
     /// The answer to question `key` of the session `of` names (its subtask and member), the person's or `by` another:

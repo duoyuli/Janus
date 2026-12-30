@@ -273,16 +273,6 @@ fn plain_choices_can_be_answered_from_the_inbox() {
     assert_eq!(en.iter().find(|x| x.kind.as_str() == "question").unwrap().actions[1].help, "Lead’s recommendation");
 }
 
-#[test]
-fn permission_options_without_options_allow_or_reject_once() {
-    let w = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
-    let opts = w.permission_options(&Value::Null);
-    assert_eq!(opts.iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), ["允许一次", "拒绝"]);
-    assert!(opts.iter().all(|o| o.id.is_empty()));
-    let other = w.permission_options(&json!([{ "optionId": "x", "name": "Proceed", "kind": "other" }]));
-    assert_eq!(other[0].label, "Proceed", "an unknown kind keeps the agent's words");
-}
-
 /// A consolidation of the project memory asks only to be looked at; while it works its row asks
 /// nothing.
 #[test]
@@ -386,5 +376,30 @@ fn a_question_someone_else_has_first_waits_for_nobody_here() {
 
     // Answered in either place, it is gone from both.
     log.add(ev("question.answered").actor("janus").data(json!({ "key": "q-lead-1", "answer": "国内", "by": "chat" })));
+    assert!(entries(&log, RecordStatus::Running).is_empty() && log.view().cards.is_empty());
+}
+
+/// A collaborator's approval the lead has first is the lead's to handle until it comes back; who decided
+/// it is said where it was asked.
+#[test]
+fn an_approval_the_lead_has_first_waits_for_nobody_here() {
+    let mut log = start();
+    log.add(ev("approval.requested").subtask("T1").actor("m1").data(json!({
+        "key": "a1", "title": "rm -rf build", "command": "rm -rf build",
+        "options": [{ "optionId": "y", "name": "Allow", "kind": "allow_once" }, { "optionId": "n", "name": "No", "kind": "reject_once" }],
+        "firstAsked": { "name": "小林" },
+    })));
+    assert!(entries(&log, RecordStatus::Running).is_empty());
+    let c = &log.view().cards[0];
+    assert!(c.pill.text == "先问了 小林" && c.actions.len() == 2, "the person may still decide it");
+    log.add(ev("question.returned").subtask("T1").to("user").data(json!({
+        "key": "a1", "why": "took_long", "name": "小林", "approval": true,
+    })));
+    let e = entries(&log, RecordStatus::Running);
+    assert_eq!(kinds(&e), ["approval"]);
+    assert!(e[0].sub.contains("小林") && e[0].actions.len() == 2, "{}", e[0].sub);
+    log.add(
+        ev("approval.granted").subtask("T1").actor("lead").data(json!({ "key": "a1", "option": "y", "by": "lead" })),
+    );
     assert!(entries(&log, RecordStatus::Running).is_empty() && log.view().cards.is_empty());
 }

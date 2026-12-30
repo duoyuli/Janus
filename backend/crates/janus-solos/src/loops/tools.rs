@@ -100,11 +100,15 @@ impl LoopTool {
                     "inputSchema": { "type": "object", "properties": {
                         "goal": { "type": "string", "description": goal },
                         "key": { "type": "string", "description": t(
-                            "表示这件事的稳定 key，例如 github:owner/repo#123。",
-                            "A stable key for what this is about, e.g. github:owner/repo#123."
+                            "表示这件事的稳定 key，例如 github:owner/repo#123；派事和转告时必写。",
+                            "A stable key for what this is about, e.g. github:owner/repo#123; always given when you dispatch or pass news."
+                        ) },
+                        "question": { "type": "string", "description": t(
+                            "回答派出去的问你的问题或审批时写：消息里给出的编号，例如 #4，goal 就是回答，不用写 key。",
+                            "To answer a question or an approval of something you dispatched: its number, as its message gave it (#4, say); goal is then the answer, and key is not needed."
                         ) },
                         "source_url": { "type": "string", "description": t("请求来源的链接，如果有。", "Link to where the request came from, if any.") }
-                    }, "required": ["goal", "key"] },
+                    }, "required": ["goal"] },
                     "annotations": act_hints()
                 })
             }

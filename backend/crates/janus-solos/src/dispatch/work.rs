@@ -12,6 +12,7 @@ use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::text::{clip, joined_zh};
 use janus_base::{tr, wire_enum};
+use janus_kernel::records::numbers::NumbersDb;
 use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
 use janus_model::chat::{ChatChanges, NewChat};
 use janus_model::dispatch::{HandedWhy, WorkDispatched, WorkStopped};
@@ -20,6 +21,7 @@ use janus_model::record::log::{Event, ev};
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, LogOwner, RecordKind};
 use janus_model::run::origin::{NewGoal, Origin};
+use janus_model::session::number;
 use janus_model::who::Who;
 use janus_model::worktrees::{self, Checkout};
 use janus_session::watch::LOOP_REPEAT;
@@ -72,7 +74,7 @@ struct Order {
     uncommitted: bool,
     #[serde(default)]
     id: String,
-    /// The question of `id` that `goal` answers, by its key.
+    /// The question or approval `goal` answers, by its number (`#4`); by its key it takes `id` too.
     #[serde(default)]
     question: String,
 }
@@ -111,6 +113,10 @@ impl Solos {
                 "" => self.tell_work(solo, &order).await,
                 key => self.answer_work(solo, &order, key).await,
             };
+        }
+        if let Some(n) = number::of(&order.question) {
+            let said = self.answer_numbered(&solo.hub.id, n, &order.goal, l).await?;
+            return Ok(json!({ "note": said }));
         }
         if !order.question.is_empty() {
             bail!(l.pick("回答问题时 id 也要写", "Give the id too when you answer a question"));
@@ -175,7 +181,15 @@ impl Solos {
     /// asked waits for it.
     async fn answer_work(&self, solo: &Solo, order: &Order, key: &str) -> Result<Value> {
         let row = self.work_of(solo, &order.id)?;
-        let stands = self.answer_question(&solo.hub.id, &row.id, key, &order.goal, solo.hub.lang).await?;
+        let (place, l) = (solo.hub.id.as_str(), solo.hub.lang);
+        let stands = match number::of(key) {
+            Some(n) => {
+                let asked = self.k.db.numbered(place, n)?.filter(|asked| asked.record_id == row.id);
+                asked.with_context(|| tr!(l, "这件事没有问过你 {key}", "This work did not ask you {key}"))?;
+                self.answer_numbered(place, n, &order.goal, l).await?
+            }
+            None => self.answer_question(place, &row.id, key, &order.goal, l).await?,
+        };
         Ok(json!({ "id": row.id, "note": stands }))
     }
 
@@ -211,12 +225,13 @@ impl Solos {
             }
         };
         let mut told = json!({ "id": id, "sent": true });
-        if let Some(q) = self.sessions.questions_with(Some(&solo.hub.id))?.into_iter().find(|q| q.run == id) {
+        let open = self.sessions.first_with(Some(&solo.hub.id))?.into_iter().find(|q| q.run == id);
+        if let Some(n) = open.map(|q| self.k.db.number_of(&solo.hub.id, id, &q.key)).transpose()?.flatten() {
             told["note"] = json!(tr!(
                 l,
-                "它问你的问题还没回答：question 写 {} 再发一次才算回答",
-                "Its question to you is still open: send the answer again with question {}",
-                q.key
+                "它问你的 {} 还没回答：question 写这个编号再发一次才算回答",
+                "What it asked you, {0}, is still open: send the answer again with question {0}",
+                number::named(n)
             ));
         }
         if left {

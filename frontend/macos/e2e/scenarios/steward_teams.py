@@ -126,9 +126,12 @@ def run(ctx, c):
     ask(ctx, f"#{n} 深灰", call("answer_run", {"n": n, "answer": "深灰"}))
     c("深灰" in str(r.wait_event("question.answered").get("data")), "用户的回答经管家转给负责人")
 
-    # A collaborator asks for approval: the note lists the options, and the one the person picked goes back.
+    # A collaborator asks for approval, which its lead leaves at the end of its turn: the note lists the
+    # options, and the one the person picked goes back.
     had = len(notes(server()))
     r.orchestrate(subtask("T1", t.member("worker")))
+    r.wait_event("approval.requested", subtask="T1")
+    t.fake.finish_lead("结论：首页改成了深灰的深色主题。")
     st = same_view(ctx, "应用的对话里有等你审批", since(had, "等你审批 #"), *page(""), want=bool)
     text, parts = since(had, "等你审批 #")(st["steward"])[0]
     n = int(parts["src"].rsplit("#", 1)[1])
@@ -143,7 +146,6 @@ def run(ctx, c):
     wait(lambda: [e for e in chat.has("user.message") if "按钮也要深色" in e["data"].get("text", e["text"])], "补充的话进了接口人的对话", 30)
     c(len(chats()) == 1, "补充说给同一个接口人的对话，没有另开")
 
-    had = len(notes(server()))
     r.finish("结论：首页改成了深灰的深色主题。")
     wait(lambda: [e for e in chat.has("user.message") if (e["data"].get("handed") or {}).get("id") == r.id], "做完的交回接口人", 60)
     st = same_view(ctx, "应用的对话里有接口人的汇报", since(had, "回复"), *page(""), want=lambda x: any("深灰的深色主题" in text for text, _ in x))
