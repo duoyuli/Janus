@@ -55,6 +55,7 @@ mod subtasks;
 mod team_tools;
 mod unresolved;
 mod usage;
+mod who_waits;
 mod worktrees;
 
 /// An employee's session controls reach the agent (seeded at session/new and set per session), a

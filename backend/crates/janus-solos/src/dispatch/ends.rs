@@ -127,6 +127,14 @@ pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End>
             EventKind::LeadFailed if LeadNext::of(d) == Some(LeadNext::Person) => {
                 end = ended(HandedWhy::Failed, janus_model::record::said::said(e, l));
             }
+            // Again after the delivery, with the wait for it still open: that is said this way alone.
+            EventKind::LeadFailed
+                if delivered
+                    && LeadNext::of(d) == Some(LeadNext::Quota)
+                    && end.as_ref().is_none_or(|x| x.why != HandedWhy::OutOfQuota) =>
+            {
+                end = ended(HandedWhy::OutOfQuota, text("error"));
+            }
             EventKind::QuotaRanOut if end.as_ref().is_none_or(|x| x.why != HandedWhy::OutOfQuota) => {
                 let out = RanOut::deserialize(d).map(|o| o.text(l)).unwrap_or_default();
                 end = ended(HandedWhy::OutOfQuota, out);
@@ -252,6 +260,18 @@ mod tests {
         assert_eq!((why, until), (HandedWhy::Failed, 5));
         assert!(said.contains("断了") && said.contains("再发一条消息"), "{said}");
         assert_eq!(end(cut().into_iter().chain([told("b")]).collect(), RecordKind::Goal), None);
+
+        // Out of quota, that is one end however often it is said, and one again once more is asked for.
+        let out = || ev(EventKind::QuotaRanOut, Actor::Janus, "").data(json!({}));
+        let done = || ev(EventKind::RunDelivered, Actor::Janus, "").data(json!({}));
+        let first = || vec![done(), told("a"), read("a"), out(), broke(LeadNext::Quota)];
+        let (why, until, _) = end(first(), RecordKind::Goal).unwrap();
+        assert_eq!((why, until), (HandedWhy::OutOfQuota, 4));
+        let again = first().into_iter().chain([told("b"), read("b"), broke(LeadNext::Quota)]).collect();
+        let (why, until, _) = end(again, RecordKind::Goal).unwrap();
+        assert_eq!((why, until), (HandedWhy::OutOfQuota, 8));
+        let pursued = vec![told("a"), read("a"), broke(LeadNext::Quota)];
+        assert_eq!(end(pursued, RecordKind::Goal), None, "before it, the wait alone says so");
 
         let data = json!({ "next": LeadNext::Person, "after": AfterRestart::Person });
         let restarted = ev(EventKind::LeadFailed, Actor::Janus, "").data(data);
