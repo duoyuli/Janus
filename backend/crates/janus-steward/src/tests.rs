@@ -103,7 +103,7 @@ fn app(name: &str) -> (Arc<Steward>, PathBuf) {
 /// An app set up the way the app's setup sheet leaves it: model, key, consent.
 impl crate::agent::work::Wake {
     /// This wake, now doing `job`: a test calls tools of several jobs in one wake.
-    fn with(&mut self, job: crate::agent::work::Job) -> &mut Self {
+    pub(crate) fn with(&mut self, job: crate::agent::work::Job) -> &mut Self {
         if self.job() != job {
             self.task = crate::agent::work::Task::of(job);
         }

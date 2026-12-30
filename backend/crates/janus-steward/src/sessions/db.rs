@@ -329,6 +329,16 @@ pub(super) fn calls_out(conn: &Connection, n: i64) -> Result<Vec<(String, String
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// What a listing shows of entry `e`: nothing of what is not kept, a call's line, the start of what a
+/// failed call came back with.
+pub(super) fn shown(e: &Entry) -> String {
+    match e.kind {
+        k if !k.kept() => String::new(),
+        EntryKind::Failure => clip(&e.text, FAILURE_MAX),
+        _ => clip(e.line.as_deref().unwrap_or(&e.text), TEXT_MAX),
+    }
+}
+
 /// Keep what one read brought, with how far it came, all or nothing: cut short, the next read goes on
 /// from where this one did. The session's number comes back; none, and nothing kept, when it is no
 /// longer as it was when the read began: the person deleted it, or another read went on with it.
@@ -373,11 +383,7 @@ pub(super) fn keep(conn: &mut Connection, b: &Batch<'_>) -> Result<Option<i64>> 
             } else {
                 b.when
             };
-            let text = match e.kind {
-                k if !k.kept() => String::new(),
-                EntryKind::Failure => clip(&e.text, FAILURE_MAX),
-                _ => clip(e.line.as_deref().unwrap_or(&e.text), TEXT_MAX),
-            };
+            let text = shown(e);
             let chars = e.text.trim().chars().count() as i64;
             insert.execute(params![
                 n,

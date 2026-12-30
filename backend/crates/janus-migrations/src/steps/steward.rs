@@ -1517,3 +1517,16 @@ pub fn who_agreed_is_told_sessions_are_kept(tx: &Transaction) -> Result<usize> {
         true
     })
 }
+
+/// Data version 166: the steward reads what the person's chats and goal runs hold, not only where they
+/// stand. Who agreed to it before is yet to be told (`chatsUntold`).
+pub fn who_agreed_is_told_chats_are_read(tx: &Transaction) -> Result<usize> {
+    super::super::edit_configs(tx, "steward", |_, o| {
+        if o.contains_key("chatsUntold") {
+            return false;
+        }
+        let agreed = o.get("consentedAt").is_some_and(|at| !at.is_null());
+        o.insert("chatsUntold".into(), serde_json::json!(agreed));
+        true
+    })
+}

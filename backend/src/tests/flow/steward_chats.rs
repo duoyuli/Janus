@@ -95,7 +95,7 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     assert!(told.starts_with("已转给和 m1 的对话"), "{told}");
     wait_replies(&h.app, 2).await;
     let status = say(&h.app, &format!("call run_status {}", json!({ "run": id }))).await;
-    assert!(status.contains("最后说的：") && !status.contains("接手"), "{status}");
+    assert!(status.contains("这是骨架") && status.contains("顺便看看 iOS") && !status.contains("接手"), "{status}");
 
     // The person speaks in the chat: theirs from now on.
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "我自己来" }));

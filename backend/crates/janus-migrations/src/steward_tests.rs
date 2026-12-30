@@ -331,3 +331,28 @@ fn a_new_database_has_no_one_to_tell_of_sessions() {
     let n: i64 = conn.query_row("SELECT COUNT(*) FROM configs WHERE kind = 'steward'", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
 }
+
+/// Who agreed before the steward read what is in chats and runs is told, whatever sources they have;
+/// told since, running it again does not take it back. Who has not agreed reads it as they do.
+#[test]
+fn who_agreed_is_told_that_chats_are_read() {
+    for (case, agreed) in [("agreed", json!(5)), ("not-agreed", json!(null))] {
+        let path = temp_path(&format!("chats-untold-{case}"));
+        drop(crate::testkit::open_db(&path).unwrap());
+        let mut conn = Connection::open(&path).unwrap();
+        let data = json!({ "consentedAt": agreed }).to_string();
+        let sql = "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'app', ?1, 0)";
+        conn.execute(sql, [data]).unwrap();
+        let step = Step::Custom(steps::steward::who_agreed_is_told_chats_are_read);
+        let tx = conn.transaction().unwrap();
+        let untold = |tx: &Transaction| -> bool {
+            tx.query_row("SELECT data ->> '$.chatsUntold' FROM configs WHERE kind = 'steward'", [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 1, "{case}");
+        assert_eq!(untold(&tx), !agreed.is_null(), "{case}");
+        tx.execute("UPDATE configs SET data = json_set(data, '$.chatsUntold', json('false'))", []).unwrap();
+        assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "{case}");
+        assert!(!untold(&tx), "{case}");
+    }
+}

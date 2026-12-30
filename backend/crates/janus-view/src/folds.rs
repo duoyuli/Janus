@@ -128,10 +128,17 @@ impl janus_ports::RecordViews for Views {
             words.pills(&mut state);
             state
         })?;
+        let snapshot = janus_session::RecordSnapshot::of(&row.snapshot).unwrap_or_default();
+        let name = |id: &str| snapshot.members().iter().find(|m| m.id == id).map(|m| m.name.clone());
         let subtasks = state
             .subtasks
             .into_iter()
-            .map(|t| SubtaskGlance { state: t.pill.map(|p| p.text).unwrap_or_default(), title: t.title })
+            .map(|t| SubtaskGlance {
+                state: t.pill.map(|p| p.text).unwrap_or_default(),
+                title: t.title,
+                who: name(&t.member).unwrap_or_default(),
+                result: t.summary,
+            })
             .collect();
         Ok(Some(GoalGlance {
             goal: state.run.goal_now.unwrap_or(state.run.goal),

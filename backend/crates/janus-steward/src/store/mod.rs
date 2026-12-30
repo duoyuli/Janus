@@ -179,7 +179,7 @@ wire_enum! {
         /// without the model.
         Trouble = "trouble",
         /// What an upgrade changed in what the steward keeps or sends, told once by Janus without
-        /// the model to who agreed before it (`Steward::tell_sessions_kept`).
+        /// the model to who agreed before it (`Steward::tell_upgrade`).
         Upgrade = "upgrade",
         /// The draft a routine wrote on its own (`routines`), put in by Janus.
         Routine = "routine",
@@ -303,6 +303,25 @@ pub struct PersonWords {
     pub created_at: i64,
     /// Each message's text and when it was sent.
     pub said: Vec<(String, i64)>,
+}
+
+/// Something an upgrade changed that who agreed before it is yet to be told, as the settings keep it.
+#[derive(Clone, Copy, Debug)]
+pub enum Untold {
+    /// `Settings::sessions_untold`.
+    Sessions,
+    /// `Settings::chats_untold`.
+    Chats,
+}
+
+impl Untold {
+    /// Where the settings keep it.
+    fn setting(self) -> &'static str {
+        match self {
+            Untold::Sessions => "$.sessionsUntold",
+            Untold::Chats => "$.chatsUntold",
+        }
+    }
 }
 
 /// The queries of the steward's tables.
@@ -489,7 +508,7 @@ pub trait StewardDb {
 
     /// Write `m`, telling the person that whole sessions are kept, into the conversation (and the
     /// WeChat outbox as `wechat`), and note that they were told, as one: whether they were yet to be.
-    fn tell_sessions_kept(&self, m: &Message, wechat: Option<wechat::WechatDelivery>) -> Result<bool>;
+    fn tell_upgrade(&self, what: Untold, m: &Message, wechat: Option<wechat::WechatDelivery>) -> Result<bool>;
 
     /// Remove everything the steward keeps in the database's own tables.
     fn forget_steward(&self) -> Result<()>;
@@ -1139,13 +1158,13 @@ impl StewardDb for Db {
         )
     }
 
-    fn tell_sessions_kept(&self, m: &Message, wechat: Option<wechat::WechatDelivery>) -> Result<bool> {
+    fn tell_upgrade(&self, what: Untold, m: &Message, wechat: Option<wechat::WechatDelivery>) -> Result<bool> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         let told = tx.execute(
-            "UPDATE configs SET data = json_set(data, '$.sessionsUntold', json('false')), updated_at = ?2
-             WHERE kind = ?1 AND data ->> '$.sessionsUntold' = 1",
-            params![janus_store::ConfigKind::Steward.as_str(), m.at],
+            "UPDATE configs SET data = json_set(data, ?3, json('false')), updated_at = ?2
+             WHERE kind = ?1 AND data ->> ?3 = 1",
+            params![janus_store::ConfigKind::Steward.as_str(), m.at, what.setting()],
         )?;
         if told == 0 {
             return Ok(false);

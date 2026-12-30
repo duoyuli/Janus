@@ -304,6 +304,10 @@ pub struct Settings {
     /// that they are: nothing of a session is read until then (`Steward::tell_sessions_kept`). Never
     /// so for one who consents now, who reads it before they do.
     pub sessions_untold: bool,
+    /// The person consented before the steward read what their chats and goal runs hold (data version
+    /// 166) and is yet to be told so: none is read until then (`Steward::tell_chats_read`). Never so
+    /// for one who consents now.
+    pub chats_untold: bool,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -327,6 +331,7 @@ impl Default for Settings {
             wiki_remote: None,
             about_you: true,
             sessions_untold: false,
+            chats_untold: false,
         }
     }
 }
@@ -992,8 +997,9 @@ impl Steward {
             let _acting = self.state.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.consented_at = ask.agree.then(now_ms);
-            // What they agree to says that whole sessions are kept.
+            // What they agree to says that whole sessions are kept, and chats and runs read.
             s.sessions_untold &= !ask.agree;
+            s.chats_untold &= !ask.agree;
             self.k.db.put_app_setting(&s, now_ms())?;
             if ask.agree { Ok(()) } else { self.forget_collected(None) }
         };

@@ -1026,6 +1026,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "项目默认只交给一个 Agent：原来交给数字员工的换成他用的 Agent，交给团队的换成负责人用的，正在克隆的项目也一样，人或 Agent 已经不在的换成用户上次对话用的；还没开始、没写交给谁的任务先记下项目原来的团队",
         steps: &[Step::Custom(steps::projects::work_goes_to_an_agent)],
     },
+    Migration {
+        version: 166,
+        name: "管家能读任务和对话里的内容：升级前同意过管家的用户，记下还没有告诉他（chatsUntold），读之前在管家的对话里说一次",
+        steps: &[Step::Custom(steps::steward::who_agreed_is_told_chats_are_read)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

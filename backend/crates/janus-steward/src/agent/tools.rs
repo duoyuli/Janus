@@ -12,7 +12,7 @@
 //! | wiki | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
 //! | follow-ups | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | follow-ups | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
-//! | handoffs | `overview`, `list_projects`, `list_people`, `run_status` | read | what is at work and waits on the person across every project and chat, every project with its Loops, who can do work, where one run or chat stands |
+//! | handoffs | `overview`, `list_projects`, `list_people`, `run_status` | read | what is at work and waits on the person across every project and chat, every project with its Loops, who can do work, where one run or chat stands; in the conversation, what was said in one (`projects::status`) and one project at a glance |
 //! | routines | `propose_routine` | approved first | propose what the person asks from now on, or a change of it; it holds once they agree, never by the model (`routines`) |
 //! | routines | `set_routine` | done then reported | pause, resume or delete a routine, or do it once now, as the person said this turn; all but the last can be undone |
 //! | routines | `write_draft`, `nothing_to_draft` | read | a routine's wake hands in its draft, which goes into the conversation and nowhere else, or says there was nothing to write |
@@ -176,7 +176,7 @@ impl ToolName for Tool {
 /// connectors' only when an account has a tool turned on (`looks`), the folders' only when the
 /// person lets it tidy one (`folders`).
 pub fn definitions(l: Lang, job: Job, looks: bool, folders: bool) -> Value {
-    let all = all_definitions(l);
+    let all = all_definitions(l, job.may_use(Purpose::Conversation));
     let mine = all.as_array().into_iter().flatten().filter(|t| {
         Tool::parse(t["name"].as_str().unwrap_or_default())
             .map(Tool::purpose)
@@ -194,7 +194,7 @@ pub(crate) fn tool(name: impl ToolName, description: String, properties: Value, 
     })
 }
 
-fn all_definitions(l: Lang) -> Value {
+fn all_definitions(l: Lang, whole: bool) -> Value {
     let refs = json!({ "type": "array", "items": { "type": "object", "properties": {
         "item": { "type": "string" }, "quote": { "type": "string" },
     }, "required": ["item", "quote"] } });
@@ -328,7 +328,7 @@ fn all_definitions(l: Lang) -> Value {
     ]);
     if let Some(all) = all.as_array_mut() {
         all.push(crate::agent::earlier::definition(l));
-        all.extend(projects::definitions(l));
+        all.extend(projects::definitions(l, whole));
         all.extend(crate::routines::definitions(l));
         all.extend(crate::connectors::lookup::definitions(l));
         all.extend(crate::tidy::definitions(l));
@@ -663,7 +663,7 @@ mod tests {
     /// `Tool`, once, and each `Tool` is given (the library's are given as the library has them).
     #[test]
     fn every_tool_given_is_registered_and_every_registered_one_given() {
-        let all = all_definitions(Lang::Zh);
+        let all = all_definitions(Lang::Zh, true);
         let mut given: Vec<&str> = all.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
         let shell = crate::agent::shell::shell_definition(Lang::Zh);
         given.push(shell["name"].as_str().unwrap());

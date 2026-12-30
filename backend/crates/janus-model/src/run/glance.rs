@@ -12,9 +12,13 @@ pub struct GoalGlance {
     pub lead_said: Option<String>,
 }
 
-/// One subtask of a board at a glance: its title and its state in a word or two.
+/// One subtask of a board at a glance: its title, its state in a word or two, who does
+/// it and what they handed in last.
 #[derive(Clone, Debug, Default)]
 pub struct SubtaskGlance {
     pub title: String,
     pub state: String,
+    pub who: String,
+    /// Empty until they handed something in.
+    pub result: String,
 }

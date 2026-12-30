@@ -1,10 +1,15 @@
 //! What Janus's own chats and goal runs say, from their logs: the person's messages, answers and
 //! refusals, what the agents said and called, how it was delivered. What Janus told the agents
-//! (`session.prompt`) is none of it.
+//! (`session.prompt`) is none of it. Kept in the sessions' database when the person has that source
+//! (`Of`), and read whole when the steward looks at one (`Whole`).
 
-use super::db::New;
+use super::db::{Head, New, Words, shown};
+use super::entries::{Listing, Telling, whole};
 use anyhow::Result;
 use janus_agents::session_records::{Entry, EntryKind, question_and_answer};
+use janus_base::lang::Lang;
+use janus_base::numbered::Record;
+use janus_base::text::Clock;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::loops::LoopDef;
 use janus_model::record::Actor;
@@ -16,7 +21,7 @@ use janus_session::InputAction;
 use janus_session::RecordSnapshot;
 use janus_store::Db;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The events a session is read from.
 pub(super) const KINDS: &[EventKind] = &[
@@ -191,6 +196,78 @@ impl Of {
             _ => None,
         };
         member.map(|m| m.name.clone()).unwrap_or_default()
+    }
+}
+
+/// Who chat or goal run `row` is with, by name.
+pub(crate) fn with_whom(row: &RecordRow) -> String {
+    Of::new(row).agent()
+}
+
+/// All a chat or a goal run holds, straight from its log: read when it is asked for, whether or not
+/// the person has the Agent sessions source. Entries are numbered from 1 in the order they came, one
+/// taken back since keeping its number, so a number means the same the next time.
+pub(crate) struct Whole {
+    agent: String,
+    entries: Vec<(Head, New)>,
+}
+
+impl Whole {
+    pub(crate) fn of(db: &Db, row: &RecordRow) -> Result<Whole> {
+        let mut of = Of::new(row);
+        let mut all: Vec<New> = of.first(db, row)?.into_iter().collect();
+        let mut taken_back = HashSet::new();
+        for e in db.events_of_kinds(&row.id, KINDS)? {
+            let (entries, taken) = of.read(db, &e)?;
+            all.extend(entries);
+            taken_back.extend(taken);
+        }
+        let head = |(i, new): (usize, New)| {
+            let e = &new.entry;
+            let head = Head {
+                n: i as i64 + 1,
+                kind: e.kind,
+                at: e.at,
+                chars: e.text.trim().chars().count(),
+                who: new.who.clone(),
+                aside: new.aside.clone(),
+            };
+            (head, new)
+        };
+        let gone = |e: &Entry| e.kind == EntryKind::Person && taken_back.contains(&e.call);
+        let entries = all.into_iter().enumerate().map(head).filter(|(_, new)| !gone(&new.entry)).collect();
+        Ok(Whole { agent: of.agent(), entries })
+    }
+
+    fn telling<'a>(&'a self, every: bool, clock: &'a Clock, l: Lang) -> Telling<'a> {
+        Telling { agent: &self.agent, every, clock, l }
+    }
+
+    fn words(new: &New) -> Words {
+        let e = &new.entry;
+        let (tool, call) = (e.tool.clone(), e.call.clone());
+        Words { text: shown(e), tool, call, origin: new.origin, part: new.part as usize }
+    }
+
+    /// A part of it: the outline or `every` entry, the latest or those `after` a number.
+    pub(crate) fn listed(
+        &self,
+        record: &Record,
+        every: bool,
+        after: Option<i64>,
+        clock: &Clock,
+        l: Lang,
+    ) -> Result<Listing> {
+        let heads: Vec<Head> = self.entries.iter().map(|(h, _)| h.clone()).collect();
+        let at: HashMap<i64, usize> = heads.iter().enumerate().map(|(i, h)| (h.n, i)).collect();
+        self.telling(every, clock, l).listed(record, &heads, after, |h| Ok(Self::words(&self.entries[at[&h.n]].1)))
+    }
+
+    /// Entry `n` in full, or the part of a long one that matches `words`; none when there is none.
+    pub(crate) fn entry(&self, n: i64, words: Option<&str>, clock: &Clock, l: Lang) -> Option<String> {
+        let (h, new) = self.entries.iter().find(|(h, _)| h.n == n)?;
+        let head = self.telling(true, clock, l).head(h, &Self::words(new));
+        Some(format!("{head}\n{}", whole(new.entry.text.trim(), words, l)))
     }
 }
 

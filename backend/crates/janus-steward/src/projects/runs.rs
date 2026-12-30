@@ -1,8 +1,7 @@
 //! The runs and chats the steward sees: every project's runs, the chats it started and the person's
-//! own. Where each stands; and, on a project's goal run or a chat it started, as the person said
-//! this turn: their words passed to a run's lead or into a chat, a
-//! request they answered answered on, a run or a chat's turn stopped, a run that failed had go on,
-//! a Loop woken.
+//! own; and, on a project's goal run or a chat it started, as the person said this turn: their words
+//! passed to a run's lead or into a chat, a request they answered answered on, a run or a chat's turn
+//! stopped, a run that failed had go on, a Loop woken. What each holds is `status`'s.
 
 use super::*;
 use crate::store::projects::StewardProjectsDb;
@@ -204,7 +203,7 @@ impl Steward {
                 self.project_name(&d.to.project, self.k.language())
             )),
             Whose::PersonChat => {
-                bail!("这是用户自己开的对话：你只能看它的状态和最后一句话，不能在里面说话或替用户处理")
+                bail!("这是用户自己开的对话：你只能看（run_status），不能在里面说话或替用户处理")
             }
             _ => Ok(held),
         }
@@ -217,85 +216,6 @@ impl Steward {
             Whose::StewardChat(d) | Whose::Below(d) => self.passed(d, self.k.language()),
             Whose::PersonChat => PassedTo::Chat { with: tr!(self.k.language(), "你", "you") },
         }
-    }
-
-    /// Where run or chat `h` stands, from what its page shows: its state; of a goal run, its goal,
-    /// its board, what its lead said last, what waits on the person and the latest delivery; of a
-    /// chat the steward started, what waits on the person and what it said last; of the person's
-    /// own chat, what it said last only.
-    pub(super) fn run_status(&self, h: &Held, l: Lang) -> Result<String> {
-        let row = &h.row;
-        let (to, only_seen) = match &h.whose {
-            Whose::Project { name, there } => {
-                let off = match *there && row.kind == RecordKind::Goal {
-                    true => String::new(),
-                    false => tr!(l, "（只能看，不能替用户处理）", " (seen only; not yours to act on)"),
-                };
-                (PassedTo::Team { project: name.clone() }.words(l), off)
-            }
-            Whose::StewardChat(d) => (self.passed(d, l).words(l), String::new()),
-            Whose::Below(d) => {
-                (tr!(l, "{}派出的对话", "a chat dispatched by {}", self.passed(d, l).words(l)), String::new())
-            }
-            Whose::PersonChat => (
-                tr!(l, "用户自己开的对话", "a chat the person started"),
-                tr!(l, "（只能看，不能在里面说话）", " (seen only; not yours to speak in)"),
-            ),
-        };
-        let mut out = vec![format!("{to} · {} · {}{only_seen}", row_title(row, l), self.state_line(row, l))];
-        if let Whose::PersonChat = h.whose {
-            if let Some(said) = self.chat_last_words(&row.id, i64::MAX)? {
-                out.push(tr!(l, "最后说的：{}", "Said last: {}", clip(&said, 1500)));
-            }
-            return Ok(out.join("\n"));
-        }
-        if let Whose::StewardChat(d) = &h.whose
-            && self.chat_taken_over(d, &row.id)?
-        {
-            out.push(tr!(l, "用户已经在对话里接手。", "The person took the chat over."));
-        }
-        if row.kind == RecordKind::Goal {
-            out.extend(self.goal_lines(row, l)?);
-        }
-        let asks = self.ports.records.asks(row, l)?;
-        for o in &asks.pending {
-            out.push(tr!(l, "等用户处理：{} · {}", "Waits on the person: {} · {}", o.title, clip(&o.text, 300)));
-            out.extend(
-                crate::projects::messages::lettered(&crate::projects::messages::choices(o, l))
-                    .into_iter()
-                    .map(|c| format!("  {c}")),
-            );
-        }
-        if let Some(d) = &asks.delivered {
-            out.push(tr!(l, "交付：{}", "Delivered: {}", clip(&janus_model::run::merge::delivery_text(d), 1500)));
-        }
-        if let Whose::StewardChat(_) | Whose::Below(_) = h.whose
-            && let Some(said) = self.chat_last_words(&row.id, i64::MAX)?
-        {
-            out.push(tr!(l, "最后说的：{}", "Said last: {}", clip(&said, 1500)));
-        }
-        Ok(out.join("\n"))
-    }
-
-    /// What goal run `row`'s page shows of where it is: the goal it works toward now, each
-    /// subtask of its board with its state, and what its lead said last.
-    fn goal_lines(&self, row: &RecordRow, l: Lang) -> Result<Vec<String>> {
-        let Some(glance) = self.ports.views.goal_glance(&row.id, l)? else { return Ok(vec![]) };
-        let mut out = vec![tr!(l, "目标：{}", "Goal: {}", clip(glance.goal.trim(), GOAL_SHOWN))];
-        let tasks = &glance.subtasks;
-        if tasks.is_empty() {
-            out.push(tr!(l, "看板：还没有子任务", "Board: no subtasks yet"));
-        } else {
-            out.push(tr!(l, "看板（{} 个子任务）：", "Board ({} subtasks):", tasks.len()));
-            out.extend(tasks.iter().take(BOARD_SHOWN).map(|t| format!("  - {} · {}", t.title, t.state)));
-            if tasks.len() > BOARD_SHOWN {
-                out.push(tr!(l, "  ……还有 {} 个", "  … and {} more", tasks.len() - BOARD_SHOWN));
-            }
-        }
-        if let Some(said) = &glance.lead_said {
-            out.push(tr!(l, "负责人最近说的：{}", "What the lead said last: {}", clip(said.trim(), 800)));
-        }
-        Ok(out)
     }
 
     pub(super) async fn tell_run(self: &Arc<Self>, wake: &Wake, run: &str, text: &str, l: Lang) -> Result<String> {
@@ -647,10 +567,6 @@ fn held_target(h: &Held) -> DispatchTarget {
         Whose::Project { .. } => DispatchTarget::Team,
     }
 }
-
-/// How much of a goal and how many of a board's subtasks `run_status` shows.
-const GOAL_SHOWN: usize = 600;
-const BOARD_SHOWN: usize = 20;
 
 #[cfg(test)]
 mod tests {

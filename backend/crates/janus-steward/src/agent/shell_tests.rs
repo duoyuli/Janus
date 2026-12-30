@@ -105,6 +105,7 @@ async fn the_conversation_alone_gets_the_shell() {
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let acts = view["setup"]["actsNote"].as_str().unwrap();
     assert!(acts.contains("运行命令") && acts.contains("资源库") && acts.contains("不能撤销"), "{acts}");
+    assert!(acts.contains("能读里面的内容") && acts.contains("不管是谁开的"), "{acts}");
     app.steward_consent(ConsentAsk { agree: false }).unwrap();
     let mut w = Wake::new(Task::Reply, None, None);
     let (text, error) = app.steward_tool(&mut w, "shell", &json!({ "command": "echo hi" }), Lang::Zh).await;

@@ -27,7 +27,8 @@ flowchart LR
 <a id="teams"></a>
 ## 派活
 
-- **管家看得到所有项目**，包括它们的任务、值班和对话的状态，内容取收件箱和列表已经算好的结果（[`projects/overview.rs`](../../backend/crates/janus-steward/src/projects/overview.rs)）。用户自己开的对话只给状态和最后一句话。概况末尾还有 [Janus 自身的状况](20261202-steward.md#health)。
+- **管家看得到所有项目**，包括它们的任务、值班和对话，状态取收件箱和列表已经算好的结果（[`projects/overview.rs`](../../backend/crates/janus-steward/src/projects/overview.rs)）。问一个项目时，接口人的对话连同它派出的活、其他任务和单人对话一起给，各带最后的结论（[`projects/one_project.rs`](../../backend/crates/janus-steward/src/projects/one_project.rs)）。概况末尾还有 [Janus 自身的状况](20261202-steward.md#health)。
+- **任何一个任务或对话都能看进去**，不管是谁开的：先给骨架，再按编号展开（[`projects/status.rs`](../../backend/crates/janus-steward/src/projects/status.rs)）。直接读事件日志，和「Agent 会话」信息源无关，只给前台，见[边界](../operations/20261206-security_steward.md#steward_reads)。
 - **只有回答用户一句话的那一轮能派活和推进**，写简报的一轮和后台都不行。同一句话在一个项目里只派一次。
 - **先写成草稿，等用户派出**（[`Steward::dispatch`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。用户在应用里点，或在对话里回「派N」「不派N」；只说「好」时，要只有一份草稿等着、是为他上一句话写的，而且管家没有另外问什么，才算答应（[`draft_meant`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。Janus 在唤醒模型之前认出这些话，模型没有确认草稿的工具。草稿一天后作废，用户派出前能改目标、项目和人。
 - **目标里的原话由 Janus 抄写**，和管家写的目标、它推测的背景分开标明，冲突时以原话为准（[`goal_text`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。

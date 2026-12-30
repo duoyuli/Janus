@@ -96,15 +96,15 @@ impl Steward {
                 )),
                 step(tr!(l, "其他任务，也能问、也能推", "Other runs: ask, and move them on"), tr!(
                     l,
-                    "管家看得到所有项目的任务和值班，问它「现在怎样」「有什么要我处理」就行。不是管家派出的任务，你也能让它转话、回复 #N、停止、重试，或让值班现在跑一次；它只照你这一轮说的话做。",
-                    "The steward sees every project's runs and Loops: ask it how things stand or what waits on you. For runs it did not dispatch too, it can pass your words on, answer #N, stop, retry or wake a Loop now, only as you say it this time."
+                    "管家看得到所有项目的任务、值班和对话，问它「现在怎样」「这个项目怎样」「有什么要我处理」就行；你自己开的对话它只看，不在里面说话。不是管家派出的任务，你也能让它转话、回复 #N、停止、重试，或让值班现在跑一次；它只照你这一轮说的话做。",
+                    "The steward sees every project's runs, Loops and chats: ask it how things stand, how a project is or what waits on you. The chats you started it only looks at, and never speaks in. For runs it did not dispatch too, it can pass your words on, answer #N, stop, retry or wake a Loop now, only as you say it this time."
                 )),
             ],
             "rows": rows,
             "note": tr!(
                 l,
-                "管家看得到每个项目的名字、文件夹名、共享资料的开头、值班和任务（目标、看板、等你处理的事和交付），数字员工的名字和职责、团队预设里有谁，以及你开的对话的状态和最后一句话，它查看时这些会发给管家的模型（{}）；转交的目标（你的原话和它补充的背景）会发给做事的 Agent 的模型。",
-                "The steward sees each project's name, folder name, the start of its shared context, its Loops and runs (goal, board, what waits on you and deliveries), your digital employees' names and duties, who is in each team preset, and the state and last words of your chats, which go to the steward's model ({}) when it looks; a goal it hands off (your words and the background it adds) goes to the models of the agents that do it.",
+                "管家看得到每个项目的名字、文件夹名、共享资料的开头、值班和任务（目标、看板、等你处理的事和交付），数字员工的名字和职责、团队预设里有谁；你问起时，它还能读这些任务和对话里的内容，不管是谁开的，包括 Agent 的回答和工具记录，密钥不遮。它查看时这些会发给管家的模型（{}）；转交的目标（你的原话和它补充的背景）会发给做事的 Agent 的模型。",
+                "The steward sees each project's name, folder name, the start of its shared context, its Loops and runs (goal, board, what waits on you and deliveries), your digital employees' names and duties, and who is in each team preset; when you ask, it can also read what is in those runs and chats, whoever started them, agents' answers and tool records included, keys not masked. These go to the steward's model ({}) when it looks; a goal it hands off (your words and the background it adds) goes to the models of the agents that do it.",
                 format!("{} · {}", s.endpoint(), s.model)
             ),
             "drafts": drafts,

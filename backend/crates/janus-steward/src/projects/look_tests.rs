@@ -1,0 +1,269 @@
+//! What the steward sees of the person's chats and goal runs when it looks at one, or at a project:
+//! whoever started them, read straight from Janus's log, for the conversation's agent alone.
+
+use super::tests::{peopled, project};
+use crate::Steward;
+use crate::agent::tools::Tool;
+use crate::agent::work::{Task, Wake};
+use crate::store::{Message, MessageKind, StewardDb, Via};
+use janus_base::lang::Lang;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::testkit::TestRecords;
+use janus_model::record::log::Event;
+use janus_model::record::{RecordKind, SoloKind};
+use janus_model::testkit::{Log, ev};
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+const CHAT: RecordKind = RecordKind::Solo(SoloKind::Chat);
+
+fn asking() -> Wake {
+    let said = Message {
+        id: "u1".into(),
+        kind: MessageKind::User,
+        text: "现在怎样".into(),
+        at: 1,
+        via: Via::App,
+        images: vec![],
+        looked: vec![],
+        pages: vec![],
+    };
+    Wake::new(Task::Reply, None, Some(said))
+}
+
+async fn call(app: &Arc<Steward>, wake: &mut Wake, tool: Tool, args: Value) -> (String, bool) {
+    app.steward_tool(wake, tool.as_str(), &args, Lang::Zh).await
+}
+
+/// Record `id` of `project` with `members`, holding `log`.
+fn record(app: &Steward, id: &str, kind: RecordKind, project: &str, member: Value, log: Log) {
+    let snapshot = json!({ "project": { "id": project, "name": "Site" }, "members": [member] });
+    app.k.db.insert_record(id, kind, "改导出", "/tmp", &snapshot, 1_000).unwrap();
+    for e in &log.events {
+        app.k.db.insert_event(&Event { record_id: id.into(), ..e.clone() }).unwrap();
+    }
+}
+
+fn agent(name: &str) -> Value {
+    let snapshot = json!({
+        "id": "lead", "name": name, "duty": "", "agent": "codex-1", "agentName": name, "lead": true, "model": "",
+        "effort": "", "session": {}, "permission": "", "kind": "codex", "prompt": "", "employeePrompt": "",
+        "resources": [], "employee": "", "employeeVersion": null,
+    });
+    janus_session::RecordSnapshot::of(&json!({ "members": [&snapshot] })).expect("as a record keeps one");
+    snapshot
+}
+
+/// 接口人, by the name the person gave it.
+fn desk(name: &str) -> Value {
+    let mut desk = agent(name);
+    desk["fixed"] = json!("liaison");
+    desk
+}
+
+/// A turn: the person asks, the agent runs a command that prints `printed`, and says what it came to.
+fn turn(log: &mut Log, asked: &str, printed: &str, said: &str) {
+    log.add(ev("user.message").actor("user").data(json!({ "id": format!("m-{asked}"), "text": asked })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "先看看" })));
+    log.add(
+        ev("tool.call").actor("lead").data(json!({ "tool": "shell", "callId": "c", "input": "ls", "output": printed })),
+    );
+    log.add(ev("member.message").actor("lead").data(json!({ "text": said })));
+}
+
+/// The chats the person started with 接口人, with an Agent and a Loop's session alike: the outline first,
+/// every entry when asked, one in full by its number, on from a number; without the Agent sessions
+/// source, and never to speak in.
+#[tokio::test]
+async fn every_chat_is_read_from_its_outline_to_an_entry_whoever_started_it() {
+    let (dir, app) = peopled("steward-reads-chats");
+    crate::testkit::set_up(&app, json!({}));
+    let site = project(&app, &dir, "Site", "").id;
+    for (id, kind, who) in [
+        ("r-desk", CHAT, desk("Codex")),
+        ("r-one", CHAT, agent("Codex")),
+        ("r-loop", RecordKind::Solo(SoloKind::Loop), agent("Codex")),
+        ("r-team", RecordKind::Goal, agent("Codex")),
+    ] {
+        let mut log = Log::default();
+        turn(&mut log, "为什么慢", "sk-secret", "索引没建");
+        turn(&mut log, "那就建", &"长".repeat(13_000), "建好了");
+        record(&app, id, kind, &site, who, log);
+        let wake = &mut asking();
+        let (seen, error) = call(&app, wake, Tool::RunStatus, json!({ "run": id })).await;
+        assert!(!error, "{seen}");
+        for has in ["为什么慢", "索引没建", "那就建", "建好了", "不是用户现在的要求"] {
+            assert!(seen.contains(has), "{id} {has}: {seen}");
+        }
+        assert!(!seen.contains("先看看") && !seen.contains("sk-secret"), "the outline: {seen}");
+        let (every, _) = call(&app, wake, Tool::RunStatus, json!({ "run": id, "every": true, "after": 0 })).await;
+        assert!(every.contains("先看看") && every.contains("Codex 调用 shell"), "{every}");
+        // What a tool gave back is named by its number, and read in full by it, as far as one answer goes.
+        let number = |of: &str| {
+            let line = every.lines().rfind(|l| l.contains(of)).unwrap();
+            line.trim_start_matches('#').split(' ').next().unwrap().parse::<i64>().unwrap()
+        };
+        let back = number("返回 shell");
+        let (entry, _) = call(&app, wake, Tool::RunStatus, json!({ "run": id, "entry": back })).await;
+        assert!(entry.contains("只列出前 12000 字") && entry.chars().count() < 13_000, "{}", entry.chars().count());
+        let (first, _) = call(&app, wake, Tool::RunStatus, json!({ "run": id, "entry": back - 5 })).await;
+        assert!(first.contains("sk-secret"), "keys are not masked, as the person was told: {first}");
+        let (on, _) = call(&app, wake, Tool::RunStatus, json!({ "run": id, "after": back })).await;
+        assert!(on.contains("建好了") && !on.contains("那就建"), "{on}");
+        let (none, error) = call(&app, wake, Tool::RunStatus, json!({ "run": id, "entry": 99 })).await;
+        assert!(error && none.contains("没有 #99"), "{none}");
+        if id != "r-team" {
+            let (refused, error) = call(&app, wake, Tool::TellRun, json!({ "run": id, "text": "继续" })).await;
+            assert!(error && refused.contains("只能看"), "{id}: {refused}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A message taken back is not shown, and the numbers after it stay what they were.
+#[tokio::test]
+async fn a_number_means_the_same_after_a_message_is_taken_back() {
+    let (dir, app) = peopled("steward-reads-taken-back");
+    crate::testkit::set_up(&app, json!({}));
+    let site = project(&app, &dir, "Site", "").id;
+    let mut log = Log::default();
+    turn(&mut log, "删库", "", "不行");
+    turn(&mut log, "备份", "", "备份好了");
+    log.add(ev("message.retracted").actor("user").data(json!({ "id": "m-删库" })));
+    record(&app, "r-one", CHAT, &site, agent("Codex"), log);
+    let (seen, _) = call(&app, &mut asking(), Tool::RunStatus, json!({ "run": "r-one", "every": true })).await;
+    assert!(!seen.contains("删库") && seen.contains("#5 用户"), "{seen}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A routine is told where a chat stands and its last words, and is refused what is in it, one entry
+/// of it or a project's chats together; its tools do not offer them.
+#[tokio::test]
+async fn a_background_wake_does_not_read_what_is_in_one() {
+    use crate::agent::tools::definitions;
+    use crate::agent::work::Job;
+    let (dir, app) = peopled("steward-reads-back");
+    crate::testkit::set_up(&app, json!({}));
+    let site = project(&app, &dir, "Site", "").id;
+    let mut log = Log::default();
+    turn(&mut log, "密码是多少", "", "改好了");
+    record(&app, "r-one", CHAT, &site, agent("Codex"), log);
+    let mut wake = asking();
+    let wake = wake.with(Job::Routine);
+    let (seen, error) = call(&app, wake, Tool::RunStatus, json!({ "run": "r-one" })).await;
+    assert!(!error && seen.contains("最后说的：改好了") && !seen.contains("密码是多少"), "{seen}");
+    for args in [json!({ "every": true }), json!({ "after": 0 }), json!({ "entry": 1 })] {
+        let mut args = args;
+        args["run"] = json!("r-one");
+        let (refused, error) = call(&app, wake, Tool::RunStatus, args).await;
+        assert!(error && refused.contains("只有在和用户的对话里才能看"), "{refused}");
+    }
+    let (refused, error) = call(&app, wake, Tool::Overview, json!({ "project": "Site" })).await;
+    assert!(error && refused.contains("只有在和用户的对话里才能看"), "{refused}");
+    let takes = |job, tool: &str| {
+        let all = definitions(Lang::Zh, job, false, false);
+        all.as_array().unwrap().iter().find(|t| t["name"] == tool).unwrap()["parameters"]["properties"].clone()
+    };
+    assert!(
+        takes(Job::Reply, "run_status")["entry"].is_object() && takes(Job::Reply, "overview")["project"].is_object()
+    );
+    assert!(
+        takes(Job::Routine, "run_status")["entry"].is_null() && takes(Job::Routine, "overview")["project"].is_null()
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Who agreed before is told once, in the conversation, before the first is read; could that not be
+/// written, nothing is read. Who agrees now has read it already.
+#[tokio::test]
+async fn who_agreed_before_is_told_before_a_chat_is_read() {
+    let (dir, app) = peopled("steward-reads-told");
+    crate::testkit::set_up(&app, json!({}));
+    let site = project(&app, &dir, "Site", "").id;
+    let mut log = Log::default();
+    turn(&mut log, "为什么慢", "", "索引没建");
+    record(&app, "r-one", CHAT, &site, agent("Codex"), log);
+    let told = || {
+        let all = app.k.db.messages(0).unwrap();
+        all.into_iter().filter(|m| m.kind == MessageKind::Upgrade).map(|m| m.text).collect::<Vec<_>>()
+    };
+    let look = || async { call(&app, &mut asking(), Tool::RunStatus, json!({ "run": "r-one" })).await };
+    assert!(!look().await.1 && told().is_empty(), "who agrees now has read it");
+    let before = |untold: bool| {
+        let mut s = app.steward_settings().unwrap();
+        s.chats_untold = untold;
+        app.k.db.put_app_setting(&s, 1).unwrap();
+    };
+    before(true);
+    let run = |sql: &str| app.k.db.conn().execute_batch(sql).unwrap();
+    run("CREATE TRIGGER full BEFORE INSERT ON steward_messages BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
+    let (refused, error) = look().await;
+    assert!(error && !refused.contains("为什么慢"), "{refused}");
+    run("DROP TRIGGER full;");
+    let (seen, error) = look().await;
+    assert!(!error && seen.contains("为什么慢"), "{seen}");
+    look().await;
+    app.tell_chats_read().unwrap();
+    let said = told();
+    assert_eq!(said.len(), 1, "once");
+    for what in ["不管是谁开的", "Agent 的回答和工具记录", "密钥不遮", "选的模型", "撤回同意"]
+    {
+        assert!(said[0].contains(what), "{what}: {}", said[0]);
+    }
+    // Withdrawn before they were told, and agreed to anew: they read it there.
+    before(true);
+    app.steward_consent(crate::testkit::typed(json!({ "agree": false }))).unwrap();
+    app.tell_chats_read().unwrap();
+    app.steward_consent(crate::testkit::typed(json!({ "agree": true }))).unwrap();
+    app.tell_chats_read().unwrap();
+    assert_eq!(told().len(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// One project at a glance: its chat with 接口人 with what that dispatched under it, the other runs and
+/// chats beside it, none twice, nothing of another project.
+#[tokio::test]
+async fn a_project_is_seen_whole() {
+    let (dir, app) = peopled("steward-project-glance");
+    crate::testkit::set_up(&app, json!({}));
+    let (site, other) = (project(&app, &dir, "Site", "").id, project(&app, &dir, "Other", "").id);
+    let chat = |id: &str, project: &str, who: Value, said: &str| {
+        let mut log = Log::default();
+        turn(&mut log, "看看", "", said);
+        record(&app, id, CHAT, project, who, log);
+    };
+    chat("r-desk", &site, desk("小接"), "派出去两件");
+    chat("r-below", &site, agent("Codex"), "按钮改好了");
+    chat("r-one", &site, agent("Codex"), "首页查完了");
+    chat("r-else", &other, agent("Codex"), "别的项目");
+    for (id, headline) in [("r-crew", "导出改好了"), ("r-own", "文档写完了")] {
+        let mut log = Log::default();
+        log.add(ev("run.delivered").actor("lead").data(json!({ "headline": headline })));
+        record(&app, id, RecordKind::Goal, &site, agent("Ada"), log);
+    }
+    let run = |sql: &str| app.k.db.conn().execute_batch(sql).unwrap();
+    run("UPDATE solos SET origin = 'chat', chat_id = 'r-desk' WHERE id = 'r-below'");
+    run("UPDATE runs SET origin = 'chat', chat_id = 'r-desk' WHERE id = 'r-crew'");
+    let (seen, error) = call(&app, &mut asking(), Tool::Overview, json!({ "project": "Site" })).await;
+    assert!(!error, "{seen}");
+    let at = |what: &str| seen.find(what).unwrap_or_else(|| panic!("{what}: {seen}"));
+    let (desk, runs, chats) = (at("和接口人的对话（1）"), at("其他团队任务（1）"), at("其他单人对话（1）"));
+    for (what, from, to) in [
+        ("派出去两件", desk, runs),
+        ("  - r-below", desk, runs),
+        ("按钮改好了", desk, runs),
+        ("  - r-crew", desk, runs),
+        ("导出改好了", desk, runs),
+        ("- r-own", runs, chats),
+        ("文档写完了", runs, chats),
+        ("- r-one", chats, seen.len()),
+        ("首页查完了", chats, seen.len()),
+    ] {
+        assert!((from..to).contains(&at(what)) && seen.matches(what).count() == 1, "{what}: {seen}");
+    }
+    assert!(!seen.contains("别的项目"), "{seen}");
+    // Its chat lists what it dispatched too.
+    let (desk, _) = call(&app, &mut asking(), Tool::RunStatus, json!({ "run": "r-desk" })).await;
+    assert!(desk.contains("它派出去的活（2 件") && desk.contains("r-below") && desk.contains("r-crew"), "{desk}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

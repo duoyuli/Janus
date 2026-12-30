@@ -16,6 +16,7 @@
 //! Nothing here expires. What the person deletes, or no longer lets the source read, goes.
 
 mod db;
+mod entries;
 mod files;
 mod janus;
 mod lookup;
@@ -23,7 +24,7 @@ mod lookup;
 mod tests;
 mod view;
 
-use crate::store::{Message, MessageKind, Place, StewardDb, Via};
+use crate::store::{Message, MessageKind, Place, StewardDb, Untold, Via};
 use crate::{JanusRecords, Reads, Source, Steward};
 use anyhow::{Context, Result};
 use db::{Batch, Known, New, State};
@@ -42,7 +43,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
+pub(crate) use entries::{Listing, told};
 pub(crate) use files::lines;
+pub(crate) use janus::{Whole, with_whom};
 pub(crate) use lookup::Asked;
 pub(crate) use lookup::arguments;
 
@@ -236,21 +239,39 @@ impl Steward {
         if !self.steward_settings()?.sessions_untold || self.sessions_allowed()?.is_none() {
             return Ok(());
         }
+        self.tell_upgrade(Untold::Sessions, kept_text(self.k.language()))
+    }
+
+    /// Tell the person once, when they agreed before the steward could, that it reads what their chats
+    /// and goal runs hold when they ask about one: before the first is read, and soon after an
+    /// upgrade (`steward_tick`). Failing that, nothing of one is read.
+    pub(crate) fn tell_chats_read(&self) -> Result<()> {
+        let _acting = self.state.acting.lock().unwrap();
+        let s = self.steward_settings()?;
+        if !s.chats_untold || s.consented_at.is_none() {
+            return Ok(());
+        }
+        self.tell_upgrade(Untold::Chats, chats_read_text(self.k.language()))
+    }
+
+    /// Tell what an upgrade changed (`what`) as `text`, and keep that it was told, in one write: a line
+    /// of Janus's in the conversation, without the model, and to WeChat while it is connected.
+    fn tell_upgrade(&self, what: Untold, text: String) -> Result<()> {
         let wechat = self.wechat_takes()?;
         let m = Message {
             id: new_id("j"),
             kind: MessageKind::Upgrade,
-            text: kept_text(self.k.language()),
+            text,
             at: now_ms(),
             via: Via::App,
             images: vec![],
             looked: vec![],
             pages: vec![],
         };
-        if self.k.db.tell_sessions_kept(&m, wechat)? {
+        if self.k.db.tell_upgrade(what, &m, wechat)? {
             if wechat.is_some() {
                 // Written already: what could not be lined up now goes with the person's next message.
-                logged(self.queue_wechat_waiting(), "telling of the sessions kept in WeChat");
+                logged(self.queue_wechat_waiting(), "telling of an upgrade in WeChat");
             }
             self.steward_changed();
         }
@@ -544,6 +565,15 @@ fn kept_text(l: Lang) -> String {
         l,
         "Janus 升级后，「Agent 会话」的读法变了。以前只收你自己说的话；从现在起，你选中的会话会整个存在这台 Mac 上，包括 Agent 的回答和工具记录，里面的密钥不遮。\n\n你问起以前的事时，管家从里面查，查到的内容会发给你为它选的模型。\n\n不想要的话，在信息源里展开「Agent 会话」：可以去掉某个目录，也可以删除某个存下的会话；移除「Agent 会话」，存下的就全部删掉。",
         "This upgrade changes how Agent sessions are read. Until now only your own words were collected. From now on the sessions you picked are kept whole on this Mac, agents' answers and tool records included, and keys in them are not masked.\n\nWhen you ask about earlier work, the steward looks there, and what it finds goes to the model you chose for it.\n\nIf you don't want this, open Agent sessions in the sources: take a folder out, or delete a session that was kept. Removing Agent sessions deletes everything kept."
+    )
+}
+
+/// What a person who agreed before the steward read what their chats and runs hold is told.
+fn chats_read_text(l: Lang) -> String {
+    here!(
+        l,
+        "Janus 升级后，管家能看的多了一样。以前你自己开的对话，它只看得到状态和最后一句话；从现在起，你问起某个项目、任务或对话时，它能读里面的内容，包括 Agent 的回答和工具记录，不管是谁开的，也不用先加「Agent 会话」信息源。\n\n读到的内容会发给你为它选的模型，里面的密钥不遮。它只在和你的对话和每日简报里读，你自己开的对话它仍然不能在里面说话。\n\n这一项没有单独的开关：不想要的话，在「设置 › 管家」里撤回同意。",
+        "This upgrade lets the steward see more. Until now it saw only the state and last words of the chats you started. From now on, when you ask about a project, a run or a chat, it can read what is in it, agents' answers and tool records included, whoever started it, and without the Agent sessions source.\n\nWhat it reads goes to the model you chose for it, and keys in it are not masked. It reads them only in its conversation with you and in the daily brief, and it still cannot speak in the chats you started.\n\nThere is no separate switch: if you don't want this, withdraw your consent in Settings › Steward."
     )
 }
 

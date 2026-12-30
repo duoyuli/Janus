@@ -3,7 +3,7 @@
 //! (`crate::health`); in plain lines, as WeChat shows them. Each part is what the app's own lists
 //! and inbox have (`Records::listed`, `Records::inbox`, the Loops' clocks through
 //! `SoloStarts::loops`), not worked out again here. One coarse tool, not one for each part: a small
-//! model picks the right one of a few more often.
+//! model picks the right one of a few more often. With a project it is that one's (`one_project`).
 
 use super::*;
 use crate::store::projects::StewardProjectsDb;
@@ -19,16 +19,16 @@ const PART_MAX: usize = 30;
 const COUNTED_MAX: usize = 500;
 
 /// A part's lines, and how many there are in all: more than the lines when it was cut.
-struct Part {
-    lines: Vec<String>,
-    total: usize,
+pub(super) struct Part {
+    pub(super) lines: Vec<String>,
+    pub(super) total: usize,
     /// More were there than `total` counts (the records read stopped at `COUNTED_MAX`).
-    more: bool,
+    pub(super) more: bool,
 }
 
 impl Part {
     /// The part under `title`, with how many there are: of how many when it was cut.
-    fn text(&self, title: &str, l: Lang) -> String {
+    pub(super) fn text(&self, title: &str, l: Lang) -> String {
         if self.lines.is_empty() {
             return format!("{title}{}", tr!(l, "：没有", ": none"));
         }

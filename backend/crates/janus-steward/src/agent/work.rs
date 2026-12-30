@@ -628,6 +628,7 @@ impl Steward {
         let Ok(s) = self.steward_set_up() else { return Ok(()) };
         self.remind_due_follow_ups()?;
         janus_base::config::logged(self.tell_troubles(), "looking at how Janus itself is");
+        janus_base::config::logged(self.tell_chats_read(), "telling that chats and runs are read");
         self.settle_sending_drafts()?;
         let idle = self.back_idle();
         // Conflicts with the person's repository hold its sync back: settled before anything else.

@@ -1,5 +1,5 @@
 {
-  "dataVersion": 165,
+  "dataVersion": 166,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -189,6 +189,7 @@
       "baseUrl",
       "briefAt",
       "briefWechat",
+      "chatsUntold",
       "consentedAt",
       "keyVersion",
       "me",
