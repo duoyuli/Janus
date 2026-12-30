@@ -16,7 +16,7 @@ NOTE = "补充说明，或写别的回答"
 def requests(ctx, c):
     """审批、提问、表单和负责人的决定：卡片和服务端一致，点了立刻有反馈，答复原样到 Agent；没填完不能提交，别处答过了卡片自己消失"""
     ctx.serve()
-    t = ctx.team("asks", lead="claude", members=("m1", "m2", "m3"), script={"T1": ["permission"], "T2": ["elicit-choices"], "T3": ["permission-edit"]})
+    t = ctx.team("asks", lead="claude", members=("m1", "m2", "m3"), script={"T1": ["permission-two-always"], "T2": ["elicit-choices"], "T3": ["permission-edit"]})
     run = t.run("需要用户决定的目标")
     lead = run.lead()
     run.orchestrate(*(subtask(f"T{i}", t.member(f"m{i}")) for i in (1, 2, 3)))
@@ -50,7 +50,12 @@ def requests(ctx, c):
 
     # An approval: the options are the agent's, in its order.
     labels = [a["label"] for a in served[keys["T1"]]["actions"]]
-    c(set(labels) <= set(st["clickable"]) and len(labels) == 3, f"审批的按钮是 Agent 给的选项（{labels}）")
+    c(set(labels) <= set(st["clickable"]) and len(labels) == 4, f"审批的按钮是 Agent 给的选项（{labels}）")
+    # Two that allow for good say which is which: the longest labels there are, in the smallest window.
+    long = max(labels, key=len)
+    st = app.do("size 720x480", f"bring {long}", "shot requests-long-options")
+    c(set(labels) <= set(st["part"]["whole"]) and not st["beyond"] and drawn(app.picture("requests-long-options")), f"选项再长也不挤出卡片，720×480（{long}，{st['beyond']}，requests-long-options.png）")
+    app.do("size 1024x768")
     mine = next(x["key"] for x in cards(st).values() if x["kind"] == "approval")
     which, other = ("T1", "T3") if mine == keys["T1"] else ("T3", "T1")
     st = app.do("dock-answer allow")
