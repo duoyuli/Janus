@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Puts one platform's files on the GitHub release of a tag, and says how to install what is there. The release workflow runs it for each
+"""Puts one platform's files on the GitHub release of a tag, and says what there is to download. The release workflow runs it for each
 platform, and release-mac.sh and release_windows.py from the maintainer's own Mac.
 
     publish_release.py mac DIR TAG               makes the release
@@ -229,7 +229,7 @@ def publish(platform, folder, tag):
             raise SystemExit(f"{tag} 还没有 Release：先发 Mac 版")
         # gh fills a draft and publishes it when all of it is there.
         gh("release", "create", tag, *(folder / name for name in (*files, MANIFEST)), "--repo", REPO, "--verify-tag", "--title", f"Janus {version}", "--notes-file", "-", candidate,
-           given=body(version, [platform], [*files, MANIFEST], notes(version)))
+           given=body(version, [platform], notes(version)))
     else:
         last = [name for name in files if name == LEGACY[platform][-1]]
         gh("release", "upload", tag, *(folder / name for name in files if name not in last), "--repo", REPO, "--clobber")
@@ -238,7 +238,7 @@ def publish(platform, folder, tag):
             gh("release", "upload", tag, folder / name, "--repo", REPO, "--clobber")
     add_to_list(tag, platform, part)
     now = release(tag)
-    said = body(version, [p for p in LEGACY if p == platform or published(now, p)], now["files"], notes(version))
+    said = body(version, [p for p in LEGACY if p == platform or published(now, p)], notes(version))
     if now["draft"] or now["body"].replace("\r\n", "\n").strip() != said.strip():
         gh("release", "edit", tag, "--repo", REPO, "--draft=false", candidate, "--notes-file", "-", given=said)
         now = release(tag)

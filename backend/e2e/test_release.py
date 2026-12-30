@@ -238,10 +238,6 @@ class Packed(Release):
             self.assertIn(version, file)
         return [file for _, _, file in found]
 
-    def uses(self, rel):
-        """The files whose use is told."""
-        return re.findall(r"^\| `(\S+)` \|", rel["body"], re.M)
-
     def parts(self):
         """The parts of the list that is out."""
         [at] = [a["apiUrl"] for a in self.there()[1]["assets"] if a["name"] == MANIFEST]
@@ -255,7 +251,6 @@ class Publishing(Packed):
         self.passes(*self.cli("mac", mac, TAG))
         files, rel = self.there()
         self.assertEqual(set(files), {*MAC.values(), "update.json", MANIFEST})
-        self.assertIn("系统设置 › 隐私与安全性", rel["body"])
         self.assertEqual(self.links(rel), [MAC["installer"]])
         self.assertNotIn("Windows", rel["body"].split("\n---\n")[1])
         # Again: nothing to do. Others in their place: refused, and nothing is touched.
@@ -339,7 +334,6 @@ class Publishing(Packed):
         uploads = [line.split(" --")[0].rsplit("/", 1)[1] for line in self.asked("release upload")]
         self.assertEqual(uploads[-2:], [u.OLD_MANIFEST, release_files.PENDING])
         self.assertEqual(self.links(rel), [MAC["installer"], WINDOWS["installer"]])
-        self.assertEqual(set(self.uses(rel)), set(files))
         # Once more, signed anew as a rerun of the job does, and the Mac's too: nothing changes.
         self.sign(windows)
         self.publish("windows", windows)
@@ -431,9 +425,7 @@ class Publishing(Packed):
                     self.before_it(*(stable if there else []), **old)
                     self.publish("windows", self.windows(), tag, **({"GH_NO_LIST": "1"} if not there else {}))
                     self.publish("mac", self.mac(version), tag)
-                files, rel = self.there()
-                self.assertEqual(set(files), {*names, *WINDOWS.values(), *([u.OLD_MANIFEST, u.OLD_SIGNATURE] if there else [])})
-                self.assertEqual(set(self.uses(rel)), set(files))
+                self.assertEqual(set(self.there()[0]), {*names, *WINDOWS.values(), *([u.OLD_MANIFEST, u.OLD_SIGNATURE] if there else [])})
                 self.refused("不覆盖", *self.cli("unpublished", "mac", TAG))
 
     def test_when_the_releases_cannot_be_read_older_apps_are_served(self):
@@ -476,8 +468,7 @@ class Notes(unittest.TestCase):
 
     def test_the_cases_the_apps_are_tested_with_are_what_is_written(self):
         said = (CASES / "changelog.md").read_text(encoding="utf-8")
-        names = [*release_files.names("mac", "2099.01.02").values(), *release_files.names("windows", "2099.01.02").values(), MANIFEST]
-        self.assertEqual(release_page.body("2099.01.02", ["mac", "windows"], names, release_notes.written(release_notes.section("2099.01.02", said))) + "\n",
+        self.assertEqual(release_page.body("2099.01.02", ["mac", "windows"], release_notes.written(release_notes.section("2099.01.02", said))) + "\n",
                          (CASES / "body.md").read_text(encoding="utf-8"))
         self.assertEqual(release_notes.wrong("2099.01.02", said), [])
         self.assertEqual(release_notes.written(release_notes.section("2099.01.01", said)), "### 修复\n\n- 只有中文。真的。")

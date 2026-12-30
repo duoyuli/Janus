@@ -69,7 +69,7 @@ NEW_NOTES = f"""**Mac 和 Windows**
 
 @scenario("updates", app=True, own=True, budget=60)
 def updates(ctx, c):
-    """应用内更新：点「更新内容」弹出一页，写着哪一版、按新功能、改进、修复分开，有新版本时先是新版本的，能换到现在这一版，关闭按钮和 Esc 都能关；发现新版本后点「下载更新」，下载中有一条合起来的真实进度；下载好后点「重启并更新」，有事在做时先确认；下载坏了写明原因、能重试；更新内容只有界面语言的那一份、不带安装说明；稳定版和测试版两个渠道互不相见，换渠道时丢掉另一个渠道下载好的。装好以后清掉装过的，只留上一版。发布源和装着的应用都是替身，不替换任何 Janus.app"""
+    """应用内更新：点「更新内容」弹出一页，写着哪一版、按新功能、改进、修复分开，有新版本时先是新版本的，能换到现在这一版，关闭按钮和 Esc 都能关；发现新版本后点「下载更新」，下载中有一条合起来的真实进度；下载好后点「重启并更新」，有事在做时先确认；下载坏了写明原因、能重试；更新内容只有界面语言的那一份、不带下载表；稳定版和测试版两个渠道互不相见，换渠道时丢掉另一个渠道下载好的。装好以后清掉装过的，只留上一版。发布源和装着的应用都是替身，不替换任何 Janus.app"""
     source = Releases(ctx.path("updates", "releases"))
     installed = bundle(ctx.path("updates", "installed"), OLD, OLD_NOTES)
     source.publish(OLD, OLD_NOTES)
@@ -130,7 +130,7 @@ def walk(ctx, c, source, installed):
     w, kinds, said = notes("有新版本时点「更新内容」", "click 更新内容")
     c(w["versions"] == [NEW, OLD] and w["shown"] == NEW and list(kinds) == ["新功能", "改进", "修复", "其他"] and [len(v) for v in kinds.values()] == [2, 5, 5, 1],
       "先是新版本的，新功能、改进、修复和其他依次分开")
-    c("Improved" not in said and "拖进" not in said and w["text"] == "" and w["page"].endswith(NEW), "只有中文，不带安装说明，能去 GitHub 上看")
+    c("Improved" not in said and "Janus-Installer" not in said and w["text"] == "" and w["page"].endswith(NEW), "只有中文，不带下载表，能去 GitHub 上看")
     c(kinds["修复"][-1].startswith("**macOS** · 窄窗口") and kinds["其他"][0].startswith("**Windows** · 安全") and "**" not in kinds["改进"][0], "只在一个平台上有的写明是哪个，都有的不写")
     c("details" not in said and "###" not in said and "**Mac" not in said, "没有折叠用的标记，也没有多出来的小标题")
     c(kinds["新功能"][1] == LONG and kinds["改进"][0].endswith("「等你回话」。只有没有你就进行不下去时才提醒。"), f"每条是写的那一整段，句号都在，中间不断行（{kinds['新功能'][1]}）")

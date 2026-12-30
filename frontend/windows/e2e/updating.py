@@ -57,7 +57,7 @@ def publish(source, version, notes, key, size=SIZE):
     part["signature"] = base64.b64encode(update_signing.signature(key, part["manifest"].encode())).decode()
     source.files[at] = json.dumps({"platforms": {"mac": {"manifest": "{}"}, "windows": part}}).encode()
     source.list.insert(0, {"tag_name": f"v{version}", "draft": False, "prerelease": "-rc." in version, "html_url": f"https://github.com/duoyuli/Janus/releases/tag/v{version}",
-                           "body": body(version, ["mac", "windows"], [name, release_files.MANIFEST], written(notes)),
+                           "body": body(version, ["mac", "windows"], written(notes)),
                            "assets": [{"name": name, "browser_download_url": f"{source.url}/files/{name}"},
                                       {"name": release_files.MANIFEST, "browser_download_url": f"{source.url}/files/{at}"}]})
 
@@ -126,7 +126,7 @@ def walk(ctx, c, source, env, keys):
     st = app.do("click 更新内容", "shot updates-notes-new")
     said = "\n".join(st["texts"])
     c(f"{NEW} 更新了什么" in st["texts"] and [t for t in st["texts"] if t in ("新功能", "改进", "修复", "其他")] == ["新功能", "改进", "修复", "其他"], "先是新版本的，新功能、改进、修复和其他依次分开")
-    c("Improved" not in said and "SmartScreen" not in said and "改进：" not in said, "只有中文，不带安装说明，每条不再重复是哪一类")
+    c("Improved" not in said and "Janus-Installer" not in said and "改进：" not in said, "只有中文，不带下载表，每条不再重复是哪一类")
     c("Windows · 安全" in said and "details" not in said and "###" not in said and "Mac 和 Windows" not in said, "只在一个平台上有的写明是哪个；没有折叠用的标记，也没有多出来的小标题")
     c("负责人在等协作者时，不再提醒你「等你回话」。只有没有你就进行不下去时才提醒。" in st["texts"], "每条是写的那一整段，句号都在，中间不断行")
     st = app.do("click 在 GitHub 上看")

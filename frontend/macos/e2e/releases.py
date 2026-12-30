@@ -103,7 +103,7 @@ class Releases:
         assets.append({"name": release_files.MANIFEST, "browser_download_url": f"{self.url}/files/{version}/list"})
         self.list.insert(0, {"tag_name": f"v{version}", "draft": False, "prerelease": "-rc." in version, "assets": assets,
                              "html_url": f"https://github.com/duoyuli/Janus/releases/tag/v{version}",
-                             "body": body(version, ["mac"], [a["name"] for a in assets], written(notes))})
+                             "body": body(version, ["mac"], written(notes))})
         return sum(len(self.files[called[name]]) for name in ("app", "node"))
 
     def answer(self, req):
