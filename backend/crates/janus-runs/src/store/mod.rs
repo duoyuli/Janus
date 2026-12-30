@@ -115,6 +115,9 @@ pub trait RunsDb {
     /// The delivered runs with a turn that is not over, and how it found the folder.
     fn folders_found(&self) -> Result<Vec<(String, Found)>>;
 
+    /// The delivered runs somebody told something at `since` or later.
+    fn delivered_told_since(&self, since: i64) -> Result<Vec<String>>;
+
     /// The dispatch queue: queued runs, the one waiting longest first.
     fn queued_runs(&self) -> Result<Vec<String>>;
 
@@ -333,6 +336,15 @@ impl RunsDb for Db {
         let rows: Vec<(String, String)> =
             self.rows(found, [RecordStatus::Delivered.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?;
         rows.into_iter().map(|(id, found)| Ok((id, serde_json::from_str(&found)?))).collect()
+    }
+
+    fn delivered_told_since(&self, since: i64) -> Result<Vec<String>> {
+        self.rows(
+            "SELECT DISTINCT record_id FROM events WHERE type = ?1 AND ts >= ?2
+             AND record_id IN (SELECT id FROM runs WHERE status = ?3)",
+            params![EventKind::UserMessage.as_str(), since, RecordStatus::Delivered.as_str()],
+            |r| r.get(0),
+        )
     }
 
     fn queued_runs(&self) -> Result<Vec<String>> {

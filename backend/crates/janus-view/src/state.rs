@@ -235,13 +235,27 @@ pub struct RunInfo {
     pub git: bool,
     pub base_ref: String,
     pub error: String,
-    /// What `error` means for the person; the view fills it in (`Words::problems`).
+    /// A restart cut off a turn after its delivery, which `error` has no words for.
+    #[serde(skip)]
+    pub cut_off: bool,
+    /// What `error` or `cut_off` means for the person; the view fills it in (`Words::problems`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<Problem>,
     pub kind: RecordKind,
 }
 
 impl RunInfo {
+    /// Whether its last turn came to nothing: it failed, or a restart cut it off.
+    pub fn broke_off(&self) -> bool {
+        !self.error.is_empty() || self.cut_off
+    }
+
+    /// Whatever failed before is dealt with.
+    fn got_through(&mut self) {
+        self.error.clear();
+        self.cut_off = false;
+    }
+
     /// It works where `d` says (`run.created`, `run.in_project`).
     fn works_at(&mut self, d: &Value) {
         let before = std::mem::replace(&mut self.workdir, text(&d["workdir"]));
@@ -844,7 +858,7 @@ impl RunState {
                     EventKind::RunCancelled => RecordStatus::Cancelled,
                     _ => RecordStatus::Delivered,
                 });
-                self.run.error.clear();
+                self.run.got_through();
                 self.inbox.clear();
                 for x in &mut self.subtasks {
                     x.session = None;
@@ -1010,10 +1024,14 @@ impl RunState {
             }
             EventKind::RunFailed => {
                 self.run.move_to(RecordStatus::Failed);
+                self.run.cut_off = false;
                 self.run.error = d["error"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
             }
             // What it delivered stands, and why the turn after it came to nothing with it.
-            EventKind::LeadFailed if sessions::broke_off_after_delivery(e, d) => self.run.error = text(&d["error"]),
+            EventKind::LeadFailed if sessions::broke_off_after_delivery(e, d) => {
+                self.run.error = text(&d["error"]);
+                self.run.cut_off = AfterRestart::of(d).is_some();
+            }
             // The person dealt with it, or a stand-in took over: the quota is no reason any more.
             EventKind::QuotaSettled if self.run.kind.solo().is_some() => self.run.error.clear(),
             EventKind::RunInterrupted => self.on_interrupted(e, d),
@@ -1196,7 +1214,7 @@ impl RunState {
         let converses = single || (e.in_lead_session() && self.run.status == Some(RecordStatus::Delivered));
         let opened = StatusNote::parse(&text(&d["note"])) == Some(StatusNote::SessionOpen);
         if converses && turn_over(d) && !opened {
-            self.run.error.clear();
+            self.run.got_through();
         }
         // A chat (or a Loop) waiting for the next message is its normal state, not
         // something to handle.
@@ -1461,8 +1479,7 @@ impl RunState {
         let since = self.deliveries.last().map_or(0, |r| r.seq);
         self.deliveries.push(DeliveryView { d: d.clone(), seq: e.seq, ts: e.ts, n: self.deliveries.len() + 1, since });
         self.run.move_to(RecordStatus::Delivered);
-        // Whatever failed before it is dealt with.
-        self.run.error.clear();
+        self.run.got_through();
         let a = self.member("lead");
         a.phase = MemberStatus::Idle;
         a.hush();

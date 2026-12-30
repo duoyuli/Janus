@@ -14,12 +14,19 @@ use janus_model::pending::{LoggedPause, PauseCause};
 use janus_model::record::RecordKind;
 use janus_model::record::status::AfterRestart;
 use janus_model::run::critique::Critiques;
-use janus_model::run::event_data::AfterAttempt;
+use janus_model::run::event_data::{AfterAttempt, LeadNext};
+use janus_model::session::delivery::PromptChannel;
+use janus_model::session::status::MemberStatus;
 use janus_session::history::held_when_stopped;
+use janus_session::messages::HandedBy;
 
 /// How long the worktree of a run whose result is all on a branch stays after the run last did
 /// anything (`done_with_worktree`): dependencies and build outputs in it are at hand meanwhile.
 const WORKTREE_KEPT_MS: i64 = 7 * 24 * 3600 * 1000;
+
+/// How far back a turn a restart cut off is still told (`say_rounds_cut_off`): an earlier one, from before
+/// Janus told them, is nothing anybody waits for any more.
+const TOLD_WITHIN_MS: i64 = 7 * 24 * 3600 * 1000;
 
 impl Runs {
     /// Open run `run_id` again for the person (`resume_run_by`).
@@ -263,6 +270,7 @@ impl Runs {
             janus_base::config::logged(self.recover_run(&run_id), &format!("recovering run {run_id}"));
         }
         self.recover_cut_off_turns()?;
+        self.say_rounds_cut_off()?;
         for row in self.k.db.worktree_runs()? {
             let id = row.id.as_str();
             let snapshot = janus_base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"));
@@ -279,6 +287,24 @@ impl Runs {
             if let Err(err) = janus_model::worktrees::remove(repo, &worktree, &kept, id, "HEAD") {
                 janus_base::config::log(format!("could not remove the worktree of merged run {id}: {err:#}"));
             }
+        }
+        Ok(())
+    }
+
+    /// The delivered runs a restart cut off in a turn of the lead's: that is on record as a turn that broke off
+    /// (`conversation_broke_off`), so whoever asked for it hears of it. They stay delivered, and what is said
+    /// to them next goes on.
+    fn say_rounds_cut_off(&self) -> Result<()> {
+        for run_id in self.k.db.delivered_told_since(now_ms() - TOLD_WITHIN_MS)? {
+            let said = self.k.db.events_of_kinds(&run_id, &TURNS).and_then(|events| {
+                if !left_in_a_turn(&events) {
+                    return Ok(());
+                }
+                let data = json!({ "next": LeadNext::Person, "after": AfterRestart::Person });
+                let text = AfterRestart::Person.text(Lang::Zh, "");
+                self.sessions.record(&run_id, ev(EventKind::LeadFailed, Actor::Janus, text).data(data)).map(drop)
+            });
+            janus_base::config::logged(said, &format!("saying that a restart cut off run {run_id}'s turn"));
         }
         Ok(())
     }
@@ -318,6 +344,41 @@ impl Runs {
         }
         Ok(())
     }
+}
+
+/// The events `left_in_a_turn` reads.
+const TURNS: [EventKind; 9] = [
+    EventKind::UserMessage,
+    EventKind::SessionPrompt,
+    EventKind::SessionInterrupted,
+    EventKind::MemberStatus,
+    EventKind::RunDelivered,
+    EventKind::RunRoundStopped,
+    EventKind::RunCancelled,
+    EventKind::LeadFailed,
+    EventKind::QuotaRanOut,
+];
+
+/// Whether `events` (`TURNS`) end in a turn of the lead's, or with something said to it that has yet to begin
+/// one. A note of Janus's own waits for the next turn and begins none.
+fn left_in_a_turn(events: &[Event]) -> bool {
+    events.iter().fold(false, |going, e| {
+        let d = e.data.as_ref().unwrap_or(&Value::Null);
+        match e.kind() {
+            EventKind::RunDelivered
+            | EventKind::RunRoundStopped
+            | EventKind::RunCancelled
+            | EventKind::LeadFailed
+            | EventKind::QuotaRanOut => false,
+            _ if !e.in_lead_session() => going,
+            EventKind::UserMessage => going || e.actor() == Actor::User || HandedBy::of(d).is_some(),
+            EventKind::SessionPrompt => going || PromptChannel::of(d).is_some_and(PromptChannel::opens_turn),
+            // Stopped by the person, who has it now.
+            EventKind::SessionInterrupted => false,
+            EventKind::MemberStatus => going && d["status"] != MemberStatus::WaitingForInput.as_str(),
+            _ => going,
+        }
+    })
 }
 
 /// The board as run `events` left it: the subtasks of every orchestration the lead got accepted, and

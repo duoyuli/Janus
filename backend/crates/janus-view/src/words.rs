@@ -364,7 +364,7 @@ impl Words {
             RecordKind::Goal => st.run.status == Some(RecordStatus::Delivered),
             RecordKind::Solo(_) => st.run.status != Some(RecordStatus::Cancelled),
         };
-        if (failed || open) && !st.run.error.is_empty() {
+        if (failed || open) && st.run.broke_off() {
             // One person's session ends with it: what they write next, or the Loop's next wake, opens it again.
             let context = match st.run.kind {
                 _ if !failed => Some(self.lang.pick("上一轮没有成功", "The Last Turn Failed")),
@@ -374,7 +374,7 @@ impl Words {
                 }
                 RecordKind::Solo(_) => Some(self.lang.pick("会话已结束", "Session Ended")),
             };
-            let failure = self.failure(&st.run.error, "");
+            let failure = if st.run.cut_off { self.cut_off() } else { self.failure(&st.run.error, "") };
             st.run.problem = Some(Problem { context: context.map(Into::into), ..failure });
         }
         for t in &mut st.subtasks {
@@ -383,6 +383,20 @@ impl Words {
                 a.problem = a.error.as_deref().filter(|e| !e.is_empty()).map(|e| self.failure(e, &t.member));
             }
         }
+    }
+
+    /// A turn after the delivery that a restart cut off: nothing went wrong with the Agent, and the next message
+    /// goes on with it.
+    pub fn cut_off(&self) -> Problem {
+        let l = self.lang;
+        Problem::new(
+            Owner::User,
+            l.pick("Janus 重启了，这一轮没做完", "Janus restarted before this turn was over"),
+            l.pick(
+                "再发一条消息，负责人就接着做；之前交付的结果不变。",
+                "Send another message and the lead goes on; what was delivered before stands.",
+            ),
+        )
     }
 
     /// Why Janus paused the run itself (its open item's data, `board::JanusPause`): each session

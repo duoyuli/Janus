@@ -125,7 +125,7 @@ pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End>
             EventKind::RunFailed => end = ended(HandedWhy::Failed, RecordFailure::of(d).text(l, &text("error"))),
             // In a goal still pursued, it goes back to it or the run fails.
             EventKind::LeadFailed if LeadNext::of(d) == Some(LeadNext::Person) => {
-                end = ended(HandedWhy::Failed, RecordFailure::SessionEnded.text(l, &text("error")));
+                end = ended(HandedWhy::Failed, janus_model::record::said::said(e, l));
             }
             EventKind::QuotaRanOut if end.as_ref().is_none_or(|x| x.why != HandedWhy::OutOfQuota) => {
                 let out = RanOut::deserialize(d).map(|o| o.text(l)).unwrap_or_default();
@@ -252,6 +252,11 @@ mod tests {
         assert_eq!((why, until), (HandedWhy::Failed, 5));
         assert!(said.contains("断了") && said.contains("再发一条消息"), "{said}");
         assert_eq!(end(cut().into_iter().chain([told("b")]).collect(), RecordKind::Goal), None);
+
+        let data = json!({ "next": LeadNext::Person, "after": AfterRestart::Person });
+        let restarted = ev(EventKind::LeadFailed, Actor::Janus, "").data(data);
+        let (why, _, said) = end(vec![told("a"), read("a"), restarted], RecordKind::Goal).unwrap();
+        assert!(why == HandedWhy::Failed && said.contains("重启"), "{said}");
     }
 
     /// With its report left to a critique, a turn of the lead's in between is no end, whoever it answers; the

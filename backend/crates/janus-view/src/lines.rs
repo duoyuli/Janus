@@ -23,7 +23,7 @@ use janus_model::record::Actor;
 use janus_model::record::crew::CrewChanged;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
-use janus_model::record::status::RecordStatus;
+use janus_model::record::status::{AfterRestart, RecordStatus};
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::message::MsgView;
@@ -699,7 +699,9 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         // What it means and what to do, as the notice over the composer said while it stood.
         _ if kind == EventKind::RunFailed || broke_off_after_delivery(e, d) => {
             let (icon, tone) = mark(kind);
-            note(format!("{icon} {}", w.failure(&text(&d["error"]), "").line()), tone)
+            let restarted = kind == EventKind::LeadFailed && AfterRestart::of(d).is_some();
+            let why = if restarted { w.cut_off() } else { w.failure(&text(&d["error"]), "") };
+            note(format!("{icon} {}", why.line()), tone)
         }
         EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted if Purpose::of_call(e).is_some() => {
             acts::line(e, st, w, c.own.contains(&e.seq)).or_else(|| Some(Line::Tool(tool(c, e, d))))

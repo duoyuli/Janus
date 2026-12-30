@@ -74,13 +74,6 @@ async fn deliveries(h: &Harness, run: &str, n: usize) {
     wait_until(&h.runs, run, "a delivery", |e| data_of(e, "run.delivered").len() == n).await;
 }
 
-async fn restarted(h: &mut Harness) {
-    stop_runs(&h.runs).await;
-    h.runs = served_runs(&h.dir, |_| {});
-    h.runs.recover().unwrap();
-    h.runs.sessions.recover().unwrap();
-}
-
 /// A clean repository: the run works in the folder with no worktree, its subtasks side by side, and the delivery
 /// adds one commit with all that changed there meanwhile, the person's own changes to other files and to the same
 /// one too, staged or not. The folder is free afterwards.
@@ -206,7 +199,7 @@ async fn what_a_turn_cut_off_after_a_delivery_changed_is_committed() {
 }
 
 /// The turn cut off changed nothing: what the person began before it and goes on with after is theirs, and
-/// nothing is said of it.
+/// nothing is said of the folder.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_turn_cut_off_that_changed_nothing_commits_nothing() {
     let (h, run, before) = cut_off("direct-cut-none", "[stay]").await;

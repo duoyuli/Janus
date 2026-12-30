@@ -201,6 +201,41 @@ async fn a_team_that_breaks_off_after_its_delivery_tells_the_chat() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Janus restarts, as every update does, in the middle of a turn of a team's after its delivery: the chat that
+/// asked for it hears that it broke off, once, instead of waiting for good.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_in_a_turn_after_the_delivery_tells_the_chat() {
+    let mut h = harness("dispatch-restart", &[("lead", false), ("m1", false)], json!({}));
+    let hub = hub_chat(&mut h).await;
+    let run = hand_out(&h, &hub, "crew", "导出\n把导出做完").await;
+    wait_until(&h.app, &run, "its lead works", |e| has(e, "session.prompt")).await;
+    finish_lead(&h);
+    wait_until(&h.app, &hub, "the delivery", |_| heard(&h, &hub, &run).len() == 1).await;
+    lead_idle(&h.app, &run).await;
+
+    call(&h, &hub, "send", json!({ "to": run, "text": "合并吧 [stay]" })).await;
+    wait_logged(&h, "stays").await;
+    for _ in 0..2 {
+        stop(&h.app).await;
+        h.app = served_app(&h.dir, |_| {});
+        h.app.recover().unwrap();
+        h.app.solos.follow_dispatched();
+        wait_until(&h.app, &hub, "that it broke off", |_| heard(&h, &hub, &run).len() == 2).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let told = heard(&h, &hub, &run);
+        assert_eq!((told.len(), &told[1]["handed"]["why"]), (2, &json!("failed")));
+        assert!(told[1]["text"].as_str().unwrap().contains("重启"), "{}", told[1]);
+    }
+    let (_, body) = get(&h.app, &format!("/api/solos/{hub}/view?lang=zh")).await;
+    let page: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(page["page"]["dispatched"]["items"][0]["state"]["text"], "中断了");
+
+    call(&h, &hub, "send", json!({ "to": run, "text": "接着做" })).await;
+    wait_until(&h.app, &hub, "what came of it", |_| heard(&h, &hub, &run).len() == 3).await;
+    assert_eq!(heard(&h, &hub, &run)[2]["handed"]["why"], "done");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A run the chat stops is over and nothing comes back of it; one the person stops is told as their
 /// decision, and neither takes more.
 #[tokio::test(flavor = "multi_thread")]

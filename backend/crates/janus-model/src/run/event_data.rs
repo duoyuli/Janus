@@ -17,8 +17,8 @@ wire_enum! {
         /// Its Agent is out of quota: it goes back once the person says who goes on
         /// (`quota.ran_out`).
         Quota = "quota",
-        /// A turn after the delivery broke off, or its session did not open for one: what was delivered
-        /// stands, and the person's next message opens the session again.
+        /// A turn after the delivery broke off, a restart cut it off (`AfterRestart`), or its session did not
+        /// open for one: what was delivered stands, and the person's next message opens the session again.
         Person = "person",
     }
 }
