@@ -5,7 +5,7 @@ namespace Janus.Wire;
 /// <summary>What a wake came to (`WakeState`, `backend/crates/janus-solos/src/loops/log.rs`): it handed nothing out, it did, it could not look, or it is at it now.</summary>
 public enum WakeState { Quiet, Dispatched, Failed, Awake }
 
-/// <summary>Someone who looks at a project on a schedule, as the server words it (`GET /api/loops`, `backend/crates/janus-model/src/schedule/words.rs`). Its times are written
+/// <summary>A look at a project on a schedule, which 接口人 takes, as the server words it (`GET /api/loops`, `backend/crates/janus-model/src/schedule/words.rs`). Its times are written
 /// there, in Janus's time zone; the app converts none of them.</summary>
 public sealed class Loop(Json j) : Served(j)
 {
@@ -17,20 +17,12 @@ public sealed class Loop(Json j) : Served(j)
     public string Prompt { get; } = j["prompt"].Str;
     /// <summary>Its own session, a solo's id: the same one from wake to wake.</summary>
     public string Solo { get; } = j["solo"].Str;
-    public One? By { get; } = One.Of(j["by"]);
-    public string ByName { get; } = j["byName"].Str;
-    /// <summary>Who watches. The server leaves out the id a face is drawn from.</summary>
-    public Person Person { get; } = Person.Of(j["byPerson"]) with { Id = One.Of(j["by"])?.Id ?? "" };
-    /// <summary>Who gets what it finds; null for only the person.</summary>
-    public Who? To { get; } = Who.Of(j["to"]);
     public Pill Pill { get; } = Pill.Of(j["pill"]);
     public bool Paused { get; } = j["state"].Str == "paused";
     /// <summary>It can be told to look now: it is not at it.</summary>
     public bool CanWake { get; } = j["canWake"].Truthy;
     /// <summary>Why it cannot; null when it can.</summary>
     public string? WakeNote { get; } = j["wakeNote"].String;
-    /// <summary>The time it asked for itself and why, when that is what wakes it next.</summary>
-    public string? Asked { get; } = j["asked"]["text"].String;
     /// <summary>Janus sees what it changes in the project's files: false where the folder is no Git repository.</summary>
     public bool WatchesFiles { get; } = j["status"]["watchesFiles"].Bool != false;
     /// <summary>Its cron expression; null for one that looks only when called.</summary>
@@ -41,9 +33,6 @@ public sealed class Loop(Json j) : Served(j)
 
     /// <summary>When it looks, and when it does next, or what it is doing instead: 「每小时，今天 05:00 开工」, 「每小时，已暂停」.</summary>
     public string When { get; } = j["whenText"].Str;
-
-    /// <summary>Who gets what it finds, in words: only the person, whoever watches, or 「交给 …」.</summary>
-    public string Gives { get; } = j["toText"].Str;
 }
 
 /// <summary>A Loop's day around the time it was read: when it looked, when it does, and the hours to mark along it.</summary>
