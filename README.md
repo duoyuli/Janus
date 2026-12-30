@@ -7,7 +7,8 @@
 **One person, a whole team of agents**
 
 Say what you want. Janus puts coding agents like Codex and Claude Code to work on it together,<br>
-and has someone else pick the result apart before it reaches you.
+and has someone else pick the result apart before it reaches you.<br>
+However much there is to do, you only have to talk to one person: the Liaison.
 
 <sub>Born from vision, proven by challenge</sub>
 
@@ -17,7 +18,7 @@ and has someone else pick the result apart before it reaches you.
 
 [English](README.md) · [中文](README.zh-CN.md)
 
-**[Download for macOS or Windows](https://github.com/duoyuli/Janus/releases/latest)** · [Website](https://janus.liduoyu.site/) · [Get started](#get-started) · [One job, start to finish](#one-job-start-to-finish) · [The Steward](#the-steward) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
+**[Download for macOS or Windows](https://github.com/duoyuli/Janus/releases/latest)** · [Website](https://janus.liduoyu.site/) · [Get started](#get-started) · [One job, start to finish](#one-job-start-to-finish) · [The Liaison](#the-liaison) · [The Steward](#the-steward) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -38,6 +39,7 @@ Agents have no ego. They don't fight for credit or defend their work, and they w
 
 So Janus gives them an organization that doesn't depend on good behavior:
 
+- **You have one person to talk to.** When there's a lot going on, you talk only to the Liaison, who hands out the work, checks it and sends it back when it isn't right. Managing them is no longer your job.
 - **Someone owns the result.** A lead breaks the goal down, hands out the work, keeps it moving, and answers for the delivery. People working at the same time each have their own files.
 - **Nobody grades their own work.** Someone else critiques it first, and whatever is left unresolved is put in front of you. Nobody can take it off the list.
 - **What was learned stays.** Decisions and pitfalls are kept with the project, where whoever works on it next can look them up.
@@ -70,9 +72,7 @@ You have a bookkeeping project called ledger, and a customer is waiting for a fe
 
 ### Say it, then say who
 
-No need to work out what to create first. Write what needs doing and choose who does it in the heading. One person makes it a chat, several make it a team task, and the box you type in is the same.
-
-When there is a lot to do, talk to just one person, the liaison, first in the list behind the + next to a project: they work out what you need, hand the work to an Agent, or to a team when it is big, and bring the results back to the same chat.
+No need to work out what to create first. Write what needs doing and choose who does it in the heading. One person makes it a chat, several make it a team task, and the box you type in is the same. When several things come up at once, let the [Liaison](#the-liaison) sort out who does what.
 
 <p align="center">
   <picture>
@@ -83,10 +83,10 @@ When there is a lot to do, talk to just one person, the liaison, first in the li
 <p align="center"><sub>Which project and who does it are both in the heading. Click either one to change it.</sub></p>
 
 **Give it to one · you steer**<br>
-It works in the folder, with everything it can do natively. If you have uncommitted work, it works in a copy that has that work too, and brings it back when you say to merge. The plan, the thinking and every tool call are in plain view, screenshots paste straight in, and you can switch the model or permissions at any time.
+It works in the folder, with everything it can do natively. If you have uncommitted work, or something else is changing the folder, it works in a copy that includes what you haven't committed, and brings it back when you say to merge. The plan, the thinking and every tool call are in plain view, screenshots paste straight in, and you can switch the model or permissions at any time.
 
 **Give it to several · you just set the goal**<br>
-Choose a saved team, or put one together on the spot. If you have uncommitted work, the team works in a copy and doesn't touch your files. Go and do something else; you're called in only when a decision is yours.
+Choose a saved team, or put one together on the spot. If you have uncommitted work, or something else is changing the folder, the team works in a copy and doesn't touch your files. Go and do something else; you're called in only when a decision is yours.
 
 **Halfway in and one isn't enough · bring in more**<br>
 When a chat grows into something bigger, click Bring In and it becomes a team task. The agent you were talking to stays on as the lead, so you don't have to repeat a word. People can also join or leave while a task is under way.
@@ -125,7 +125,7 @@ This time they found a real one: the export for October left out the invoices fr
 
 ### What lands on your desk is a conclusion
 
-"Invoices can now be exported as CSV, with tests and API docs." The delivery card opens with the conclusion, then lists what changed. If nothing is left unresolved, it is already merged into your branch. Want another change, or want it pushed? Say so in the conversation.
+"Invoices can now be exported as CSV, with tests and API docs." The delivery card opens with the conclusion, then lists what changed. If nothing is left unresolved, it is already on your branch. Want another change, or want it pushed? Say so in the conversation.
 
 <p align="center">
   <picture>
@@ -159,9 +159,30 @@ Have someone check new issues every hour, or CI every morning. If all is well, t
 
 ### Different line of work, different team
 
-A **digital employee** is an agent with a name, a job and a way of working: the same Claude Code can be a product manager or a test engineer. Janus comes with a product development team of five and three who are always there: the Old Friend to think things through with, the Recruiter and the Liaison. For any other field, talk to the Recruiter, who designs a team for you. When you have too many people, it can also suggest whom to merge or archive, and nothing happens until you agree.
+A **digital employee** is an agent with a name, a job and a way of working: the same Claude Code can be a product manager or a test engineer. Janus comes with a product development team of five and three who are always there: the Old Friend to think things through with, the Recruiter and the [Liaison](#the-liaison). For any other field, talk to the Recruiter, who designs a team for you. When you have too many people, it can also suggest whom to merge or archive, and nothing happens until you agree.
 
 Save a team that works well as a **team preset** and use it in any project. If you'd rather not create digital employees, agents can join a team directly, with a line on what each is there to do. Skills and MCP servers go into the Library, shared by everyone.
+
+## The Liaison
+
+**However much there is to do, you talk to one person.**
+
+The export has shipped, and three more things have piled up in ledger: the home page takes five seconds to open, search can't find customers with brackets in their names, and the customer now wants invoices emailed automatically. You don't have to parcel them out. Click the + next to the project, choose the Liaison at the top, and say all of it.
+
+The Liaison reads the code first and comes back with a single question: "Should invoices go out on their own, or wait for you to confirm each one? I'd start with confirming." You answer. The home page goes to Claude Code, search goes to Codex, and the emails, a bigger job, go to a team, all three at once. While they work, you can go on talking to the Liaison about something else.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/liaison-en-dark.png">
+    <img src="docs/assets/screenshots/liaison-en-light.png" width="880" alt="A chat with the Liaison in Janus: each piece of work handed out is a card that says who has it and how far along it is, with Open and Stop; a line at the top says how many are under way and which one is waiting for you">
+  </picture>
+</p>
+<p align="center"><sub>Everything handed out is listed in the chat: who has it, how far along it is, and what is waiting for you.</sub></p>
+
+- **The Liaison checks the work for you.** "Done" isn't taken at its word. The Liaison looks at the changes, runs the checks, and sends back whatever is wrong, saying what is wrong with it. What holds up is merged into your branch, and you hear the outcome in the same chat. A team's work still goes through its own critique first.
+- **You're asked only what the Liaison can't settle.** A team's questions go to the Liaison first, and come to you only when the Liaison can't answer. Commands that need approval are still yours to approve, right in this chat.
+- **You can step in at any time.** Open any piece of work next to the chat and watch, or stop it if you've changed your mind. Say something in it and it's yours: the Liaison leaves it alone unless you hand it back.
+- **You can be away from your desk.** The Steward can pass work on to the Liaison. When any of it needs your answer or your approval, that comes to the WeChat account connected to the Steward, and a short reply is all it takes.
 
 ## The Steward
 
@@ -179,7 +200,7 @@ The invoice export could just as well have started as small talk. Tell the Stewa
 - **It knows you.** What you're working on and the people you deal with become pages of Markdown, each entry with its source, for you to edit or undo. Your preferences and ways of working also go to every agent as it starts, so you don't have to ask for the same thing twice.
 - **It keeps track of your promises.** It reminds you when something is due. When it sees that a thing is done, it closes the follow-up itself and says how it knows. Every morning, you get a brief.
 - **Ask once, and it keeps doing it.** Say "every Friday, draft my weekly report" or "when an issue mentions signing in, draft a reply", and once you agree, that holds from then on. When the time comes it puts a draft into the conversation, and sends nothing.
-- **It watches over every project.** Ask "how are things?" and it tells you where each project stands. Say the word and it passes on a message, stops a task or retries one. New work comes to you as a draft and starts when you click Dispatch; in a project you trust, turn on "Let the steward start work directly" and it starts as soon as you ask. You can also have it give the work to the liaison, who comes to you with what they cannot decide. Chats you opened yourself, it only watches. It also tells you when an agent's sign-in expired or its quota is almost used up, and where to deal with it.
+- **It watches over every project.** Ask "how are things?" and it tells you where each project stands. Say the word and it passes on a message, stops a task or retries one. New work comes to you as a draft and starts when you click Dispatch; in a project you trust, turn on "Let the steward start work directly" and it starts as soon as you ask. Chats you opened yourself, it only watches. It also tells you when an agent's sign-in expired or its quota is almost used up, and where to deal with it.
 - **It's on WeChat too.** Scan a code to connect your own WeChat ClawBot. Questions and deliveries come to your phone, and you reply in your own words.
 - **It can do things itself.** It follows Skills and runs terminal commands, with every step on record. When it tidies your Downloads folder, it shows you a plan, moves nothing until you confirm, and can undo it afterwards.
 
@@ -231,6 +252,7 @@ Yes, and where you can see it.
 
 - **One agent**: when nothing in the folder is uncommitted and nothing else is working there, it changes the folder directly, just as it would in your terminal, and commits when you say so. Otherwise it works in a copy (a worktree). What you haven't committed is brought in as a commit of its own, and your folder stays as it is. Above the box you type in it says how many files aren't on your branch yet, and they're merged only when you say so. A folder that isn't a Git repository has no copy and is changed directly.
 - **A team, in a Git repository**: when nothing in the folder is uncommitted and nothing else is working there, it changes the folder itself, and on delivery Janus commits everything not yet committed there, including edits you made along the way. Otherwise it works in a copy, merged on delivery into the branch it started from. You're told which one and why before it starts. The result may reach your branch before you've looked at it. If you don't like it, ask for changes or `git revert` it yourself; you can also choose beforehand to have it put on a new branch. A result with something unresolved, including fixes nobody has confirmed yet, is committed or merged only when you say so. Your branch is never left half merged, your uncommitted changes aren't lost, and Janus never pushes on its own.
+- **The Liaison, in a Git repository**: everything handed out is done in a copy, by default without what you haven't committed. When one agent did the work, the Liaison checks it and merges it straight into your local branch without asking you again; a team's work is delivered just as above when it works in a copy. In a folder that isn't a Git repository, the folder is changed directly, one piece of work at a time.
 - **A team, in a folder that isn't a Git repository**: there is no copy. The folder is changed directly, with no diff to look at and no way back through Git. If you want isolation, run `git init` and make a commit first.
 
 ### Is it safe? Where does my data go?
