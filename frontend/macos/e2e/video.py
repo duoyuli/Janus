@@ -140,7 +140,7 @@ def record(s):
     say(f"  {s.lang}：critique")
 
     # The lead's question, answered on the run page.
-    s.lead(run, "ask_user", t["ask"])
+    s.lead(run, "ask", t["ask"])
 
     def card(st):
         return next((c for c in (st.get("run") or {}).get("cards", []) if c["kind"] == "decision"), None)
@@ -180,7 +180,7 @@ def record(s):
     wait(lambda: s.said(chat, guide["said"]), "接口人把活派出去", 90)
     time.sleep(2)
     reel.take("liaison", 2.0, "reload", f"open solo:{chat}")
-    s.taken_back(chat, "handbook", "guide", guide["title"], guide["report"])
+    s.taken_back(chat, "handbook", "guide", guide, guide["report"])
     time.sleep(2)
     reel.take("liaison", 3.0)
     say(f"  {s.lang}：liaison")
