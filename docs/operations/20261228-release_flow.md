@@ -37,7 +37,7 @@ just mark-tested <Mac 的 summary.json> <Windows 的 summary.json>
 
 - **凭报告打，不能空口打**（[`mark_tested.py`](../../.github/scripts/mark_tested.py)）：报告测的就是检出的提交，测之前和之后工作区都干净，每一步都通过；Mac 的要带 `--packaged` 和 `--real`。提交要先推送到任意分支。
 - **[发版要跑的](20261229-release_scope.md)一个不能少**：打标记时重新算一遍，和报告里真正跑过的比，少了就拒绝，写明缺哪些场景或步骤。跑了全套的当然也算。
-- **CI 也要在这个提交上真的整套跑过并通过**，Windows 的验收不重跑它查的东西。没跑完、红了、被跳过或 GitHub 查不到，都不打，也没有跳过的参数。只有[没排到 Mac](20261101-ci_release.md#ci_mac) 可以打，会说明这次 CI 没在 Mac 上测。真要绕过，由维护者自己在 GitHub 上打状态。
+- **CI 也要在这个提交上通过**，验收不重跑它查的东西；[只差文档时可以沿用](20261101-ci_release.md#carried)前面的提交。没跑完、红了或 GitHub 查不到，都不打，也没有跳过的参数。真要绕过，由维护者自己在 GitHub 上打状态。
 - Windows [还过不了的](20261227-windows.md#known_failures)不算没通过，打标记时会逐项列出来，看过再发。
 - 报告在系统的临时目录里，Mac 的过一天会被下一次运行清掉，测完就打。
 - 要哪些系统的报告、各要带什么参数，写在 `mark_tested.py` 的 `SYSTEMS` 里。
@@ -88,7 +88,7 @@ just mark-tested <Mac 的 summary.json> <Windows 的 summary.json>
 
 **排满 15 分钟还没分到机器，GitHub 就取消那个任务**，注明「not acquired by Runner」，工作流里改不了，`timeout-minutes` 只管跑起来之后。
 
-- **Mac 排不到**：[`no-mac.yml`](../../.github/workflows/no-mac.yml) 只对这一种原因自动重新排队，最多排 10 次，约两个半小时。急着发就[在本机发](20261229-release_local.md#release_mac)，Windows 版会自己接上。
+- **Mac 排不到**：[在本机发](20261229-release_local.md#release_mac)，Windows 版会自己接上。不自动重新排队，想再排一次用 `gh run rerun <run id> --failed`。
 - **没有标记**：打上[标记](#tested)后，两次运行都 `gh run rerun <run id> --failed`。
 - **测试真的没通过**：在分支上修好，用下一个序号重发，把没发出去的一节并进新的一节。旧标签确认没有 Release、用户同意后再删。
 - **Windows 的任务没通过**：Mac 的已经发出去，不受影响。偶发的用同一条命令重跑 Release for Windows 那次运行；打好的包留 7 天，过后要用 `--job` 从打包重跑。托管的机器一直用不了，就[在本机发](20261229-release_local.md#release_windows)。真的有问题就等下一版。

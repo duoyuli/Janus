@@ -87,17 +87,17 @@ Janus 从外面取来、在用户或维护者的机器上运行的东西：从�
 
 维护者的 Mac 上有签名的证书和私钥。仓库是公开的，那里有一个运行器，能让任务跑上去的人就能执行任意代码。所以**不给仓库登记自己的运行器**，工作流只用托管的机器，由 Windows 应用的源码测试检查。
 
-- 工作流只由推送、手动运行和另一个工作流的结束触发，能推送的只有维护者。Pull Request 不触发，Dependabot 的也一样；合并前由维护者在本机验证，运行之前先看它改了什么。
+- 工作流只由推送、手动运行和定时触发，能推送的只有维护者。Pull Request 不触发，Dependabot 的也一样；合并前由维护者在本机验证，运行之前先看它改了什么。
 - Pull Request 能自己给工作流加上触发，挡住它的是仓库设置「外部贡献者的工作流先审批」。**不批准，也不放松这项设置。**
 
 <a id="hosted_runner"></a>
 ## GitHub 托管的机器
 
-[`release.yml`](../../.github/workflows/release.yml) 和 [`release-windows.yml`](../../.github/workflows/release-windows.yml) 在 GitHub 的机器上打包、签名和发布，推送后的检查（[`ci.yml`](../../.github/workflows/ci.yml)、[`ci-mac.yml`](../../.github/workflows/ci-mac.yml)）也在那里。那些机器不归我们管：
+[`release.yml`](../../.github/workflows/release.yml) 和 [`release-windows.yml`](../../.github/workflows/release-windows.yml) 在 GitHub 的机器上打包、签名和发布，推送后的检查（[`ci.yml`](../../.github/workflows/ci.yml)）也在那里。那些机器不归我们管：
 
 - **能签名、能发布的任务都在 `release` 环境里。** 环境只让 `v*` 标签进，分支和手动运行拿不到里面的密钥。这些任务只运行仓库自己的脚本和 GitHub 官方的 action，不编译，也不用第三方的 action；签名的密钥只给签名那一步。
 - **编译的任务只读仓库。** 它们会运行第三方依赖的构建脚本，所以只在编译正式包的那一步拿到管家登录 GitHub 用的密钥，它本来就随安装包公开，[为什么](../decisions/20261228-release_machines.md#windows_secret)。编译的机器被攻破时，偷不走签名的密钥，也写不了仓库，但能让我们给它改过的程序签名。
-- **别的工作流没有密钥，也不能写仓库**，只有[没排到机器时重跑](20261228-release_flow.md#queueing)的任务能重跑工作流，[查提交测过没有](20261101-ci_release.md#ci)的任务另外能读运行记录和缓存的名字。测试只用替身。再加密钥先写决策。
+- **别的工作流没有密钥，也不能写仓库**，[查提交测过没有](20261101-ci_release.md#carried)的任务另外能读运行记录和缓存的名字。测试只用替身。再加密钥先写决策。
 - 签名和发布只收同一次运行打的包。附件任何人都能下载，里面只有公开的代码编出来的程序和测试编的内容。
 - **缓存只放依赖，发布不用。** 第三方 crate 的源码包和编译结果下一轮 CI 直接用，不重新核对；写进去的只有推到 `main` 的运行。发布的工作流不读缓存，也不取别的运行的附件，由源码测试检查。
 - **Pull Request 不触发任何工作流**，也同样不批准外部贡献者的工作流。

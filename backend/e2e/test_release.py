@@ -1026,24 +1026,6 @@ class InWindows(unittest.TestCase):
         self.assertFalse(Path(given[0][2]).exists())
 
 
-class Retrying(Release):
-    NO_MACHINE = (0, "The job was not acquired by Runner of type hosted even after multiple attempts")
-
-    def retry(self, *stopped, attempt=1):
-        (self.home / "run").write_text(json.dumps({"attempt": attempt, "stopped": stopped}))
-        return [SCRIPTS / "rerun-unmet.sh", "7"]
-
-    def test_only_a_run_that_got_no_machine_is_queued_again(self):
-        self.passes(*self.retry((9, "Process completed with exit code 1.")))
-        self.passes(*self.retry((0, "The run was canceled by a person.")))
-        self.passes(*self.retry((9, "The job has exceeded the maximum execution time of 1h0m0s")))
-        self.passes(*self.retry(self.NO_MACHINE, (9, "Process completed with exit code 1.")))
-        self.refused("just release-mac", *self.retry(self.NO_MACHINE, attempt=10))
-        self.assertEqual(self.asked("rerun-failed-jobs"), [])
-        self.passes(*self.retry(self.NO_MACHINE, attempt=9))
-        self.assertEqual(len(self.asked("runs/7/rerun-failed-jobs")), 1)
-
-
 @unittest.skipUnless(sys.platform == "darwin", "signs with macOS's own programs")
 class Certificate(Release):
     def test_the_command_has_it_and_the_mac_is_as_before(self):
