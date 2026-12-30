@@ -4,6 +4,7 @@
 use super::*;
 use crate::store::RunsDb;
 use janus_base::paths::Written;
+use janus_base::tr;
 use std::collections::BTreeSet;
 
 /// The most paths a subtask's diff names on git's command line; past it the diff covers the whole
@@ -71,12 +72,25 @@ impl Runs {
         }
         let stat = run.tree.stat("HEAD", &scope);
         let new_files = run.tree.untracked(&scope).len();
+        let l = run.hub.lang;
         let desc = [
-            Some(janus_model::run::traces::diff_summary(&stat, new_files)).filter(|s| !s.is_empty()),
+            Some(janus_model::run::traces::diff_summary(&stat, new_files, l)).filter(|s| !s.is_empty()),
             Some(match covers {
-                Covers::Own => format!("{id} 负责和改过的文件相对 HEAD 的改动，未提交"),
-                Covers::Unclaimed => "工作目录里不属于其他子任务和负责人的改动（没有它改了哪些文件的记录，可能含别人用命令写的文件），相对 HEAD，未提交".to_string(),
-                Covers::WholeTree => "工作目录相对 HEAD 的全部改动（没有它改了哪些文件的记录，可能含其他子任务的改动），未提交".to_string(),
+                Covers::Own => tr!(
+                    l,
+                    "{id} 负责和改过的文件相对 HEAD 的改动，未提交",
+                    "{id}'s changes against HEAD, not committed"
+                ),
+                Covers::Unclaimed => tr!(
+                    l,
+                    "工作目录里不属于其他子任务和负责人的改动（没有它改了哪些文件的记录，可能含别人用命令写的文件），相对 HEAD，未提交",
+                    "Changes in the working directory that are no other subtask's or the lead's (which files it edited is not on record, so some may be others', written by commands), against HEAD, not committed"
+                ),
+                Covers::WholeTree => tr!(
+                    l,
+                    "工作目录相对 HEAD 的全部改动（没有它改了哪些文件的记录，可能含其他子任务的改动），未提交",
+                    "All changes in the working directory against HEAD (which files it edited is not on record, so some may be other subtasks'), not committed"
+                ),
             }),
         ]
         .into_iter()
@@ -134,11 +148,18 @@ impl Runs {
         }
         let stat = run.tree.stat(&from, &[]);
         let new_files = run.tree.untracked(&[]).len();
+        let l = run.hub.lang;
         let what = match run.direct {
-            Some(_) => "这个任务上次提交之后的改动，交付时提交的就是这些",
-            None => "这个任务上次合并之后的改动，合并回分支的就是这些",
+            Some(_) => l.pick(
+                "这个任务上次提交之后的改动，交付时提交的就是这些",
+                "Changes since this run's last commit: what the delivery commits",
+            ),
+            None => l.pick(
+                "这个任务上次合并之后的改动，合并回分支的就是这些",
+                "Changes since this run's last merge: what goes back to the branch",
+            ),
         };
-        let desc = [janus_model::run::traces::diff_summary(&stat, new_files), what.into()]
+        let desc = [janus_model::run::traces::diff_summary(&stat, new_files, l), what.into()]
             .into_iter()
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()

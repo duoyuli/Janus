@@ -87,6 +87,20 @@ async fn what_a_collaborator_calls_is_on_record_as_the_members() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What a kept diff covers is said in the language the run was started in: its page lists it so.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_diff_says_what_it_covers_in_the_runs_language() {
+    let h = harness("diff-words", &[("lead", false), ("m1", true)], json!({ "T1": ["edit:a.txt"] }));
+    h.app.k.save_language(&json!({ "language": "en" })).unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let evs = events(&h.app, &run);
+    let kept = evs.iter().find(|e| e.kind.as_str() == "output.created" && e.text.contains("T1-a1.diff")).unwrap();
+    let said = kept.data.as_ref().unwrap()["desc"].as_str().unwrap();
+    assert!(said.ends_with("T1's changes against HEAD, not committed"), "{said}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A subtask that also writes a file outside the working directory (a scratch script in the temp
 /// directory): its diff still comes out and holds only the files in the working directory, and the
 /// file outside is reported on a line of its own, never as a mismatch or a conflict.

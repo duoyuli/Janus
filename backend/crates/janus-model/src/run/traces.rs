@@ -238,8 +238,8 @@ pub fn unclaimed(
     changed.iter().filter(|p| !others_edited.contains(*p) && !others.iter().any(|o| tree.owns(o, p))).cloned().collect()
 }
 
-/// `git diff --shortstat` and the count of new files in words: "2 个文件 · +10 −3 · 1 个新文件".
-pub fn diff_summary(shortstat: &str, new_files: usize) -> String {
+/// `git diff --shortstat` and the count of new files in words of `l`: "2 个文件 · +10 −3 · 1 个新文件".
+pub fn diff_summary(shortstat: &str, new_files: usize, l: Lang) -> String {
     let num = |word: &str| -> usize {
         shortstat
             .split(',')
@@ -250,11 +250,11 @@ pub fn diff_summary(shortstat: &str, new_files: usize) -> String {
     let (files, plus, minus) = (num("changed"), num("insertion"), num("deletion"));
     let mut out = vec![];
     if files > 0 {
-        out.push(format!("{files} 个文件"));
+        out.push(tr!(l, "{files} 个文件", "Files changed: {files}"));
         out.push(format!("+{plus} −{minus}"));
     }
     if new_files > 0 {
-        out.push(format!("{new_files} 个新文件"));
+        out.push(tr!(l, "{new_files} 个新文件", "New files: {new_files}"));
     }
     out.join(" · ")
 }
@@ -472,11 +472,10 @@ mod tests {
             [file("src"), file("README.md")]
         );
         assert!(scope(&tree(), &def(&[]), &files(&[])).is_empty(), "no record: the whole tree");
-        assert_eq!(
-            diff_summary(" 2 files changed, 10 insertions(+), 3 deletions(-)\n", 1),
-            "2 个文件 · +10 −3 · 1 个新文件"
-        );
-        assert_eq!(diff_summary(" 1 file changed, 1 deletion(-)\n", 0), "1 个文件 · +0 −1");
-        assert_eq!(diff_summary("", 2), "2 个新文件");
+        let two = " 2 files changed, 10 insertions(+), 3 deletions(-)\n";
+        assert_eq!(diff_summary(two, 1, Lang::Zh), "2 个文件 · +10 −3 · 1 个新文件");
+        assert_eq!(diff_summary(two, 1, Lang::En), "Files changed: 2 · +10 −3 · New files: 1");
+        assert_eq!(diff_summary(" 1 file changed, 1 deletion(-)\n", 0, Lang::Zh), "1 个文件 · +0 −1");
+        assert_eq!(diff_summary("", 2, Lang::Zh), "2 个新文件");
     }
 }
