@@ -340,7 +340,7 @@ pub struct Asked {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Brought {
-    /// 「接口人合并到了 main」.
+    /// 「接口人合并到了 main」, or 「Janus 提交到了 main」 for what was done in the folder itself.
     pub title: String,
     /// 「改了 14 个文件」; empty when nobody counted.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -359,15 +359,18 @@ pub struct Brought {
 
 impl Brought {
     /// `there`, brought by `who` (as the person knows them; the person themselves for
-    /// `MergedBy::Person`), who is also asked to take it back.
-    pub fn of(there: &Merged, who: &str, work: Vec<Span>, l: Lang) -> Brought {
+    /// `MergedBy::Person`), who is also asked to take it back. `in_folder`: the work changed the folder
+    /// itself, and was committed there instead of merged.
+    pub fn of(there: &Merged, who: &str, work: Vec<Span>, in_folder: bool, l: Lang) -> Brought {
         let branch = &there.branch;
-        let title = match there.by {
-            Some(_) => match l {
-                Lang::Zh => joined_zh(&[who, "合并到了", branch]),
-                Lang::En => format!("{who} merged it into {branch}"),
-            },
-            None => l.pick(&joined_zh(&["合并到了", branch]), &format!("Merged into {branch}")).to_string(),
+        let who_did = if there.by.is_some() { who } else { "" };
+        let title = match (l, in_folder) {
+            (Lang::Zh, false) => joined_zh(&[who_did, "合并到了", branch]),
+            (Lang::Zh, true) => joined_zh(&[who_did, "提交到了", branch]),
+            (Lang::En, false) if who_did.is_empty() => format!("Merged into {branch}"),
+            (Lang::En, true) if who_did.is_empty() => format!("Committed to {branch}"),
+            (Lang::En, false) => format!("{who_did} merged it into {branch}"),
+            (Lang::En, true) => format!("{who_did} committed it to {branch}"),
         };
         let files = match (there.files, l) {
             (None, _) => String::new(),
@@ -528,14 +531,14 @@ mod tests {
             by: Some(MergedBy::Chat),
             ..Merged::default()
         };
-        let card = Brought::of(&there, "接口人", vec![], Lang::Zh);
+        let card = Brought::of(&there, "接口人", vec![], false, Lang::Zh);
         assert_eq!((card.title.as_str(), card.files.as_str()), ("接口人合并到了 main", "改了 14 个文件"));
         assert_eq!(
             (card.undo_line.as_str(), card.undo.as_str()),
             ("想撤回，对接口人说一声，或者自己运行", "git revert a1b2c3d4")
         );
         let mixed = Merged { mixed: true, by: None, files: None, ..there };
-        let card = Brought::of(&mixed, "", vec![], Lang::En);
+        let card = Brought::of(&mixed, "", vec![], false, Lang::En);
         assert_eq!((card.title.as_str(), card.files.as_str(), card.undo.as_str()), ("Merged into main", "", ""));
         assert!(card.undo_line.starts_with("Other commits lie in between"), "{}", card.undo_line);
     }

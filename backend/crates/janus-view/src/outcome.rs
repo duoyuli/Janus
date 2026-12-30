@@ -150,8 +150,8 @@ fn title(n: usize, gaps: usize, w: &Words) -> (String, Tone) {
 }
 
 /// The card of what `e` (`run.merged`, or a chat's `work.merged` of `work`) brought to a branch; none
-/// when it names no branch.
-pub(super) fn brought(e: &Event, d: &Value, work: Vec<Span>, w: &Words) -> Option<Brought> {
+/// when it names no branch. `in_folder`: the work changed the folder itself.
+pub(super) fn brought(e: &Event, d: &Value, work: Vec<Span>, in_folder: bool, w: &Words) -> Option<Brought> {
     let mut there = Merged::deserialize(d).ok().filter(|m| !m.branch.is_empty())?;
     // From before it said who: Janus did it at a delivery, the lead when it was asked to.
     if there.by.is_none() && work.is_empty() {
@@ -166,5 +166,5 @@ pub(super) fn brought(e: &Event, d: &Value, work: Vec<Span>, w: &Words) -> Optio
         Some(MergedBy::Person) => l.pick("你", "you").into(),
         None => String::new(),
     };
-    Some(Brought::of(&there, &who, work, l))
+    Some(Brought::of(&there, &who, work, in_folder, l))
 }

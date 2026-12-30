@@ -743,7 +743,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
             p.kind = PostKind::Merged;
             p.subtask = None;
             p.group = true;
-            p.brought = Some(super::outcome::brought(e, d, vec![], w)?);
+            p.brought = Some(super::outcome::brought(e, d, vec![], !st.run.direct.is_empty(), w)?);
             p.tone = Some(Tone::Green);
         }
         EventKind::RunDelivered => {
