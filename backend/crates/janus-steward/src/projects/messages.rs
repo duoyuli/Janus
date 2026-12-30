@@ -41,6 +41,7 @@ use janus_model::run::event_data::LeadNext;
 use janus_model::session::first_asked::{FirstAsked, Returned};
 use janus_model::session::status::StatusNote;
 use janus_session::history::{TURNS, left_in_a_turn};
+use janus_session::messages::goes_on_with;
 use janus_session::row_title;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -546,16 +547,26 @@ impl Steward {
         Ok(Some(Note { head, body, team, via }))
     }
 
-    /// Whether event `e` of a chat, which broke off, leaves its turn undone: a session that closed
-    /// with nothing going on keeps nobody waiting. Out of quota, the failure and what it waits for
-    /// are one, told by the latter; without a failure before it, it went on on the stand-in Agent.
+    /// Whether event `e` of a chat, which broke off, leaves its turn undone until somebody says more: a
+    /// session that closed with nothing going on keeps nobody waiting, and one cut off going over what came
+    /// back to it goes on by itself. Out of quota, the failure and what it waits for are one, told by the
+    /// latter; without a failure before it, it went on on the stand-in Agent.
     fn waits_on(&self, e: &Event) -> Result<bool> {
-        let mut before = self.k.db.events_of_kinds(&e.record_id, &TURNS)?;
-        before.retain(|b| b.seq < e.seq);
+        let mut log = self.k.db.events(&e.record_id, 0)?;
+        log.retain(|b| b.seq < e.seq);
+        let goes_on = |upto: usize| goes_on_with(&log[..upto]).is_some();
         Ok(match e.kind() {
-            EventKind::QuotaRanOut => before.last().is_some_and(|b| b.kind() == EventKind::RunFailed),
+            EventKind::QuotaRanOut => {
+                log.iter().rfind(|b| TURNS.contains(&b.kind())).is_some_and(|b| b.kind() == EventKind::RunFailed)
+            }
             EventKind::RunFailed if e.data.as_ref().is_some_and(|d| out_of_quota(&text(&d["error"]))) => false,
-            _ => left_in_a_turn(&before),
+            EventKind::RunInterrupted if goes_on(log.len()) => false,
+            _ => {
+                // A restart it goes on after ended no turn: should it break off before it is through, that is told.
+                let ended = |i: usize, b: &Event| b.kind() != EventKind::RunInterrupted || !goes_on(i);
+                let turns = log.iter().enumerate().filter(|(i, b)| TURNS.contains(&b.kind()) && ended(*i, b));
+                left_in_a_turn(&turns.map(|(_, b)| b.clone()).collect::<Vec<_>>())
+            }
         })
     }
 

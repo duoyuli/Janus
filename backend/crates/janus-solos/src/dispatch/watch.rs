@@ -19,12 +19,10 @@ use janus_model::loops::WakeReason;
 use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Event, ev};
-use janus_model::record::quota::open;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 use janus_model::seats::Asker;
-use janus_model::session::status::{MemberStatus, StatusNote};
-use janus_session::history::reached_at;
+use janus_session::messages::{CameBack, goes_on_with};
 use janus_session::quota::go_on_words;
 use janus_session::{SendTo, Steer, row_title};
 use serde_json::json;
@@ -185,31 +183,17 @@ impl Solos {
     }
 
     /// Chat `row` was cut off by a restart while it went over work that came back, or before it read of it:
-    /// it opens again and goes on. What it was doing for the person waits for them, as in any chat.
+    /// it opens again and goes on (`goes_on_with`).
     async fn goes_on_with_what_came_back(&self, row: &RecordRow) -> Result<()> {
         let Some(solos) = self.me.upgrade() else { return Ok(()) };
         if row.status != RecordStatus::Interrupted {
             return Ok(());
         }
-        let events = self.k.db.events(&row.id, 0)?;
-        let Some(i) = events.iter().rposition(|e| e.kind() == EventKind::UserMessage) else { return Ok(()) };
-        let Some(d) = events[i].data.as_ref().filter(|d| d["handed"].is_object()) else { return Ok(()) };
-        if !open(&events).is_empty() {
-            return Ok(());
-        }
-        let later = &events[i + 1..];
-        let read = reached_at(d["id"].as_str().unwrap_or_default(), later);
-        let over = |e: &Event| {
-            e.kind() == EventKind::MemberStatus
-                && e.data.as_ref().is_some_and(|d| {
-                    d["status"] == MemberStatus::WaitingForInput.as_str() && d["note"] == StatusNote::TurnOver.as_str()
-                })
-        };
-        match read {
-            Some(at) if later[at..].iter().any(over) => Ok(()),
+        match goes_on_with(&self.k.db.events(&row.id, 0)?) {
+            None => Ok(()),
             // The next session takes it from the record.
-            None => solos.resume_solo_by(&row.id, Asker::Schedule).await.map(drop),
-            Some(_) => {
+            Some(CameBack::Unread) => solos.resume_solo_by(&row.id, Asker::Schedule).await.map(drop),
+            Some(CameBack::Halfway) => {
                 let solo = solos.resume_solo_by(&row.id, Asker::Schedule).await?;
                 let m = self.sessions.post_go_on(&*solo, go_on_words(solo.hub.lang));
                 self.sessions.send_steer(&*solo, SendTo::LEAD, Steer::Message(m))

@@ -597,6 +597,70 @@ async fn why_a_chats_turn_broke_off_is_written_back_once() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The liaison goes over what came of the work it handed out when Janus restarts: it goes on by itself, so the
+/// steward's conversation says nothing of the restart, only what it says then. Cut off again before it is
+/// through, or its session not opening, it waits for the person, who is told once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_the_liaison_goes_on_after_is_no_failure() {
+    let mut h = super::steward_named::notes("steward-chat-goes-on");
+    h.app.solos.follow_dispatched();
+    let content = json!({ "chats": [
+        { "when": "（Janus 送来的", "hold": "gone-over", "say": "核对过了" },
+        { "when": "[Janus] 你上一轮没做完就停了", "hold": "went-on", "say": "接着核对完了" },
+    ] });
+    std::fs::write(h.dir.join("fake/content.json"), content.to_string()).unwrap();
+    say(&h.app, &format!("理一理\ncall dispatch {}", json!({ "project": "笔记", "goal": "理一理" }))).await;
+    let desk = super::steward_named::last(&h);
+    let first = wait_replies(&h.app, 1).await;
+    assert!(first[0].text.contains("接口人"), "{}", first[0].text);
+    let broke = |app: &App| -> Vec<String> {
+        let kind = |m: &janus_steward::store::Message| app.k.db.team_message(&m.id).unwrap().unwrap().kind;
+        let all = app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team);
+        all.filter(|m| kind(m) == TeamMessageKind::Failed).map(|m| m.text).collect()
+    };
+    let prompts = |app: &App| data_of(&events(app, &desk), "session.prompt").len();
+
+    // One piece of work, whose result it is in the middle of when Janus restarts.
+    let hand_out = async |app: &Arc<App>| {
+        let had = prompts(app);
+        let (told, err) = tool(app, &desk, "lead", "dispatch", json!({ "goal": "写说明", "to": "fake" })).await;
+        assert!(!err, "{told}");
+        wait_until(app, &desk, "it goes over what came back", |_| prompts(app) > had).await;
+    };
+    hand_out(&h.app).await;
+    let had = prompts(&h.app);
+    restarted(&mut h).await;
+    h.app.solos.follow_dispatched();
+    wait_until(&h.app, &desk, "it goes on by itself", |_| prompts(&h.app) > had).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(broke(&h.app).is_empty(), "{:?}", broke(&h.app));
+
+    // Cut off again there, nothing takes it further.
+    restarted(&mut h).await;
+    h.app.solos.follow_dispatched();
+    settle(&h.app, Duration::from_secs(20), || broke(&h.app).len() == 1).await;
+    let told = broke(&h.app);
+    assert!(told.len() == 1 && told[0].contains("Janus 重启了，这一轮没做完"), "{told:?}");
+    std::fs::write(h.dir.join("fake/went-on"), "").unwrap();
+    std::fs::write(h.dir.join("fake/gone-over"), "").unwrap();
+    say(&h.app, &format!("接着做\ncall send {}", json!({ "to": desk, "text": "接着做" }))).await;
+    wait_replies(&h.app, 2).await;
+
+    // Going on by itself, its session does not open: that is told.
+    let _ = std::fs::remove_file(h.dir.join("fake/gone-over"));
+    hand_out(&h.app).await;
+    for file in ["fail-load", "new-fail"] {
+        std::fs::write(h.dir.join("fake").join(file), "").unwrap();
+    }
+    restarted(&mut h).await;
+    h.app.solos.follow_dispatched();
+    settle(&h.app, Duration::from_secs(20), || broke(&h.app).len() == 2).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let told = broke(&h.app);
+    assert!(told.len() == 2 && told[1].contains("没有登录，或凭据失效了"), "{told:?}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Janus stops at once and starts again, the steward's conversation listening.
 async fn restarted(h: &mut Harness) {
     stop(&h.app).await;
