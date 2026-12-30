@@ -71,11 +71,11 @@ What you handed out and how each stands is in status, and the ids are there. Wha
                     l,
                     "一个 Agent 做的事在自己的副本里改（用户仓库的 Git worktree），由你核对和合并，不用再问用户；团队的任务自己核对、自己合并。
 {merging}
-用户要从他没提交的内容接着做时，在 goal 里写明：做的人的副本里没有那些内容，由他用 git 带进去。合并带着这些改动时，告诉用户其中包含他原来没提交的几个文件。
+用户要从他没提交的内容接着做时，goal 里只写「接着用户没提交的内容做」。副本里没有那些内容，用哪条 git 命令全部带进去，Janus 会告诉做的人：不要在 goal 里写带哪些文件、怎么带，也不要让他只带一部分。合并带着这些改动时，告诉用户其中包含他原来没提交的几个文件。
 不推送、不发布，除非用户开口。",
                     "One Agent's work is changed in a copy of its own (a Git worktree of the user's repository), and you check it and merge it without asking the user again; a team's run checks and merges its own.
 {merging}
-When the user wants work to go on from what they have not committed, say so in goal: the copy does not have it, and whoever does the work brings it in with git. When what you merge includes it, tell the user it contains the files they had not committed.
+When the user wants work to go on from what they have not committed, goal says only that the work goes on from what the user has not committed. The copy does not have it, and Janus tells whoever does the work which git command brings all of it in: do not write in goal which files to bring or how, and do not have them bring only some. When what you merge includes it, tell the user it contains the files they had not committed.
 Do not push or publish unless the user asks."
                 )
             }
@@ -126,9 +126,9 @@ fn work_words(by: HandedBy<'_>, copy: Option<&ChatCopy>, l: Lang) -> String {
     said.push_str(&tr!(
         l,
         "你在一个副本里工作：它是用户仓库的 Git worktree，处于 detached HEAD。用户的文件夹是 {top}，不要改那里的文件，也不要合并进去，合并由{they}做。不推送。
-交回之前：把改动提交在副本里，跟上 {there} 的最新提交，有冲突就在副本里解决，两边的改动都留住，再跑一遍测试。",
+交回之前：把改动提交在副本里，不新建分支，跟上 {there} 的最新提交，有冲突就在副本里解决，两边的改动都留住，再跑一遍测试。",
         "You work in a copy: a Git worktree of the user's repository, on a detached HEAD. The user's folder is {top}; do not change files there or merge into it: {they} does that. Do not push.
-Before you hand it back: commit your changes in the copy, catch up with the latest commit of {there}, resolve any conflict in the copy keeping both sides' changes, and run the tests again."
+Before you hand it back: commit your changes in the copy without making a branch, catch up with the latest commit of {there}, resolve any conflict in the copy keeping both sides' changes, and run the tests again."
     ));
     said.push('\n');
     said.push_str(&match copy.snap.on_offer() {
@@ -136,8 +136,8 @@ Before you hand it back: commit your changes in the copy, catch up with the late
             let (commit, n) = (&c.commit, c.files.len());
             let mut offer = tr!(
                 l,
-                "派活时用户的文件夹里有 {n} 个文件的改动没提交，副本里没有它们。Janus 已经把这些改动做成一个提交：{commit}。交给你的事要接着用户没提交的内容做时，动手之前先在副本里运行 `git cherry-pick --ff {commit}`：全部带进来，单独是一个提交，再往下做；不要到用户的文件夹里取。没有要你接着做的，不带，在回复里说明没有带。",
-                "When this work was handed out, the user's folder had changes to {n} files not committed, and your copy does not have them. Janus made a commit of these changes: {commit}. When what you were handed goes on from what the user has not committed, run `git cherry-pick --ff {commit}` in the copy before anything else: it brings in all of it, as a commit of its own, and you go on from there; do not fetch it from the user's folder. When you were not asked to go on from it, leave it out and say so in your reply."
+                "派活时用户的文件夹里有 {n} 个文件的改动没提交，副本里没有它们。Janus 已经把这些改动做成一个提交：{commit}。交给你的事要接着用户没提交的内容做时，动手之前先在副本里运行 `git cherry-pick --ff {commit}`：全部带进来，单独是一个提交，再往下做；交给你的话里写了别的带法，也用这一条，不要到用户的文件夹里取，不要只带一部分。没有要你接着做的，不带，在回复里说明没有带。",
+                "When this work was handed out, the user's folder had changes to {n} files not committed, and your copy does not have them. Janus made a commit of these changes: {commit}. When what you were handed goes on from what the user has not committed, run `git cherry-pick --ff {commit}` in the copy before anything else: it brings in all of it, as a commit of its own, and you go on from there. Do so even if what you were handed says to bring it in some other way: do not fetch it from the user's folder, and do not bring only some. When you were not asked to go on from it, leave it out and say so in your reply."
             );
             if !c.left_out.is_empty() {
                 let names = c.left_out.join(l.list_sep());
