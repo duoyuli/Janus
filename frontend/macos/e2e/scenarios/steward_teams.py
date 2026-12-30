@@ -236,10 +236,12 @@ def run(ctx, c):
         app.do("guide-language zh-Hans")
     before = {x["id"] for x in chats()}
     had = {x["id"] for x in runs()}
-    asked = said(ask(ctx, "让产品研发队加个搜索框，直接做", call("dispatch", {"project": ws, "goal": "加搜索框", "to": t.preset["name"]})))
+    asked = said(ask(ctx, "让产品研发队加个搜索框，直接做", call("dispatch", {"project": ws, "goal": "加搜索框 [slow]", "to": t.preset["name"]})))
     team_run = next((x["id"] for x in runs() if x["id"] not in had), "")
     c(team_run and team_run in asked and {x["id"] for x in chats()} == before, f"直接开工时点名团队，直接开团队任务，不经过接口人（{asked[:60]}）")
     wait(lambda: ctx.run(team_run).status() not in ("queued", "starting"), "团队任务开工", 60)
+    # The stand-in answers this lead as a chat too: without `[slow]` the goal is delivered as soon as it is given.
+    wait(lambda: ctx.run(team_run).has("session.prompt"), "负责人在做", 60)
     reply = ask(ctx, "搜索框先不做了", call("stop", {"id": team_run, "reason": "先不做了"}))
     stopped = said(reply)
     wait(lambda: ctx.run(team_run).status() == "cancelled", "管家停下团队任务", 30)

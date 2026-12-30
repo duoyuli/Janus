@@ -94,7 +94,7 @@ pub trait GoalRuns: Send + Sync {
     fn tell_from_dispatcher<'a>(&'a self, run_id: &'a str, from: HandedBy<'a>, words: &'a str)
     -> Boxed<'a, Result<()>>;
 
-    /// Stop run `run_id` as the person would, for the chat that dispatched it.
+    /// Stop run `run_id` as the person would, for the chat that dispatched it; one being set up, once it is.
     fn stop<'a>(&'a self, run_id: &'a str) -> Boxed<'a, Result<()>>;
 
     /// The title of the run that changes the repository folder `top` itself, `None` when none does.
