@@ -7,7 +7,30 @@ import JanusBase
 /// decodes and draws them; it groups and words nothing itself.
 package struct Post: Equatable, Identifiable {
     package enum Kind: String {
-        case dispatch, start, result, failed, rework, lead, conflict, stuck, note, question, message, ask, delivery
+        case dispatch, start, result, failed, rework, lead, conflict, stuck, note, question, message, ask, delivery, merged
+    }
+
+    /// One of a dispatch's subtasks: how it reads now is on the task (`SubtaskState`).
+    package struct Dispatched: Equatable, Identifiable {
+        package let id: String
+        /// What it covers.
+        package let scope: String
+        /// How one done again goes on: 「接着原来的会话」, 「新开会话 · 换给 Ada」.
+        package let again: String
+        /// Left out of the card until the person asks for all of them.
+        package let folded: Bool
+
+        init(_ j: JSON) {
+            id = j["id"].str
+            scope = j["scope"].str
+            again = j["again"].str
+            folded = j["folded"].truthy
+        }
+    }
+
+    /// What it is drawn as, when it has a line or a card of its own: all of it then.
+    package enum Drawn {
+        case act(Shown.Act), asked(Shown.Asked), submitted(Shown.Submitted), found(Shown.Found), brought(Shown.Brought)
     }
 
     package let seq: Int
@@ -24,12 +47,10 @@ package struct Post: Equatable, Identifiable {
     /// A result in one line; empty when it says nothing beyond its title.
     package let brief: String
     package let lines: [String]
-    /// A dispatch's subtasks, each with what it covers.
-    package let subtasks: [(id: String, scope: String)]
-    /// The request an ask is: its card while it is open (`RequestCard.key`).
-    package let key: String
-    /// How an ask was settled once it is not open.
-    package let settled: String
+    package let drawn: Drawn?
+    /// A dispatch's subtasks, and how many of them are done: 「做完 2/5」.
+    package let subtasks: [Dispatched]
+    package let progress: String
     /// A delivery's number.
     package let n: Int
     /// Waits on the person now: drawn as a mention.
@@ -50,18 +71,23 @@ package struct Post: Equatable, Identifiable {
         text = j["text"].str
         brief = j["brief"].str
         lines = j["lines"].strings
-        subtasks = j["subtasks"].array.map { (id: $0["id"].str, scope: $0["scope"].str) }
-        key = j["key"].str
-        settled = j["settled"].str
+        drawn = !j["act"].isNull ? .act(Shown.Act(j["act"]))
+            : !j["asked"].isNull ? .asked(Shown.Asked(j["asked"]))
+            : !j["submitted"].isNull ? .submitted(Shown.Submitted(j["submitted"]))
+            : !j["found"].isNull ? .found(Shown.Found(j["found"]))
+            : !j["brought"].isNull ? .brought(Shown.Brought(j["brought"])) : nil
+        subtasks = j["subtasks"].array.map(Dispatched.init)
+        progress = j["progress"].str
+        json = j
         n = j["n"].int ?? 0
         you = j["you"].bool ?? false
         tone = j["tone"].string.flatMap(Tone.init(rawValue:))
     }
 
-    package static func == (a: Post, b: Post) -> Bool {
-        a.seq == b.seq && a.kind == b.kind && a.title == b.title && a.text == b.text && a.lines == b.lines
-            && a.settled == b.settled && a.you == b.you && a.subtasks.map(\.id) == b.subtasks.map(\.id) && a.subtasks.map(\.scope) == b.subtasks.map(\.scope)
-    }
+    /// As the server sent it: two are alike when that is.
+    private let json: JSON
+
+    package static func == (a: Post, b: Post) -> Bool { a.json == b.json }
 }
 
 /// What sits beside the lead's conversation: each subtask's topic, and the posts waiting on the person (their row

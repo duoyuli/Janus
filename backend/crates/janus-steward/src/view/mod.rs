@@ -715,11 +715,20 @@ mod tests {
                 "Replied to the team Crew in the Site project #2 for you: yes",
             ),
             (
-                ActivityData::Stopped(StoppedLog { run: s("r"), to: team(), reason: None }),
+                ActivityData::Stopped(StoppedLog { run: s("r"), to: team(), reason: None, rework: false }),
                 "Stopped the run of the team Crew in the Site project",
             ),
             (
-                ActivityData::Stopped(StoppedLog { run: s("r"), to: chat(), reason: Some(s("not now")) }),
+                ActivityData::Stopped(StoppedLog { run: s("r"), to: team(), reason: None, rework: true }),
+                "Stopped the rework of the team Crew in the Site project",
+            ),
+            (
+                ActivityData::Stopped(StoppedLog {
+                    run: s("r"),
+                    to: chat(),
+                    reason: Some(s("not now")),
+                    rework: false,
+                }),
                 "Stopped the turn of the temporary chat with Codex: not now",
             ),
             (

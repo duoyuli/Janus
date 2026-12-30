@@ -19,23 +19,35 @@ package struct PostRow: View {
     var toggle: () -> Void = {}
     /// Whether the row above already says who this is.
     var named = false
+    /// The requests answered over the composer, by key.
+    var docked: [String] = []
+    /// Every subtask of a long dispatch shows.
+    @Local private var all = false
 
-    package init(run: RecordModel, st: Served.Record, post: Post, inTopic: Bool = false, named: Bool = false, folded: Served.Session.Folded? = nil, toggle: @escaping () -> Void = {}) {
+    package init(run: RecordModel, st: Served.Record, post: Post, inTopic: Bool = false, named: Bool = false, docked: [String] = [], folded: Served.Session.Folded? = nil, toggle: @escaping () -> Void = {}) {
         self.run = run
         self.st = st
         self.post = post
         self.inTopic = inTopic
         self.named = named
+        self.docked = docked
         self.folded = folded
         self.toggle = toggle
     }
 
     package var body: some View {
-        switch post.kind {
-        case .start: startLine
-        case .result: result
-        case .ask: ask
-        case .delivery: delivery
+        switch (post.drawn, post.kind) {
+        case (.act(let act)?, _):
+            // The lead's own stands under its name; anyone else's says whose it is, and on which subtask.
+            ActLine(act: act, doors: run.doors, who: inTopic || post.by == "lead" ? nil : run.who(post.by), subtask: inTopic || post.by == "lead" ? nil : post.subtask)
+                .help(L.clock(post.ts))
+        case (.asked(let asked)?, _): AskedRow(run: run, st: st, asked: asked, docked: docked)
+        case (.submitted(let s)?, _): line(whole: { SubmittedText(submitted: s) }, title: [s.title, s.again].filter { !$0.isEmpty }.joined(separator: " · "), brief: post.brief)
+        case (.found(let f)?, _): line(whole: { FoundIssues(found: f, doors: run.doors) }, title: f.title, brief: "", loud: f.tone.needsPerson)
+        case (.brought(let b)?, _):
+            BroughtCard(brought: b, doors: run.doors, changes: run.owner == .run && !b.files.isEmpty ? { run.showChanges() } : nil)
+        case (nil, .start): startLine
+        case (nil, .delivery): delivery
         default:
             VStack(alignment: .leading, spacing: 6) {
                 if !named { head }
@@ -89,34 +101,41 @@ package struct PostRow: View {
         }
     }
 
-    /// The subtasks the lead put on the board, each as it stands now; a click opens it.
+    /// The subtasks the lead handed out, each as it stands now; a click opens it. Of a long list the server
+    /// leaves some out until the person asks for all.
     @ViewBuilder private var dispatch: some View {
-        Text(post.title)
+        let shown = all ? post.subtasks : post.subtasks.filter { !$0.folded }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(post.title).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if !post.progress.isEmpty { Text(verbatim: post.progress).font(.note).foregroundStyle(Color.faint).fixedSize() }
+        }
         VStack(spacing: 0) {
-            ForEach(post.subtasks, id: \.id) { SubtaskRow(run: run, st: st, id: $0.id, scope: $0.scope) }
+            ForEach(shown) { SubtaskRow(run: run, st: st, id: $0.id, scope: $0.scope, again: $0.again) }
             Color.line.frame(height: 1)
         }
         .padding(.top, 6)
+        if shown.count < post.subtasks.count {
+            Button(L.text("还有 \(post.subtasks.count - shown.count) 个")) { all = true }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
+        }
     }
 
     /// A result, or what a critique found, in a line: whose it is and what they say; all of it
     /// once opened.
-    private var result: some View {
+    private func line(@ViewBuilder whole content: () -> some View, title: String, brief: String, loud: Bool = false) -> some View {
         let w = run.who(post.by)
-        // Nothing folded: whole where there is more to it than the line says.
-        let more = post.text.contains("\n") || !post.lines.isEmpty
-        let whole = inTopic || (folded?.open ?? more)
+        let whole = inTopic || folded?.open ?? true
         return VStack(alignment: .leading, spacing: 6) {
             FoldLine(open: whole, action: folded == nil ? { run.showSubtask(post.subtask) } : toggle) {
                 if !inTopic, let subtask = post.subtask { SubtaskId(subtask) }
                 Face(w.person, size: 16)
-                Text(verbatim: L.text("\(w.name)：\(whole || post.brief.isEmpty ? post.title : post.brief)"))
-                    .foregroundStyle(post.tone == .red || post.tone == .amber ? Color.you : Color.faint).lineLimit(1)
+                Text(verbatim: L.text("\(w.name)：\(whole || brief.isEmpty ? title : brief)"))
+                    .foregroundStyle(loud ? Color.you : Color.faint).lineLimit(1)
             }
             .help(L.clock(post.ts))
             if whole {
                 VStack(alignment: .leading, spacing: 8) {
-                    if !post.text.isEmpty { MarkdownText(text: post.text) }
+                    content()
                     lines
                     if !inTopic, let subtask = post.subtask {
                         Button(L.text("打开 \(subtask)")) { run.showSubtask(subtask) }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
@@ -126,21 +145,6 @@ package struct PostRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// What waits on the person: its card while open (a question left with the delivery has it there),
-    /// else how it was settled.
-    @ViewBuilder private var ask: some View {
-        if post.you, let card = st.cards.first(where: { $0.key == post.key && !post.key.isEmpty }), !st.deliveryAsks(card) {
-            RequestCard(run: run, st: st, card: card)
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
-                head
-                if !post.text.isEmpty { MarkdownLine(post.text).font(.strong).selectable().fixedSize(horizontal: false, vertical: true) }
-                if !post.settled.isEmpty { Text(verbatim: post.settled).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true) }
-            }
-            .slab(waits: false)
-        }
     }
 
     /// The latest delivery is the review itself; one a later delivery took up is a line.
@@ -161,12 +165,15 @@ package struct SubtaskRow: View {
     let st: Served.Record
     let id: String
     var scope = ""
+    /// How one done again goes on.
+    var again = ""
 
-    package init(run: RecordModel, st: Served.Record, id: String, scope: String = "") {
+    package init(run: RecordModel, st: Served.Record, id: String, scope: String = "", again: String = "") {
         self.run = run
         self.st = st
         self.id = id
         self.scope = scope
+        self.again = again
     }
 
     package var body: some View {
@@ -174,15 +181,18 @@ package struct SubtaskRow: View {
         let (label, tone) = t?.pill ?? ("", .gray)
         let w = run.who(t?.member ?? "")
         Button { run.showSubtask(id) } label: {
-            HStack(spacing: 8) {
-                SubtaskId(id).frame(minWidth: 34, alignment: .leading)
-                Face(w.person, size: 20)
-                HStack(spacing: 14) {
-                    Text(t?.title ?? id).truncationMode(.tail)
-                    Text(w.name).foregroundStyle(Color.faint).layoutPriority(1)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    SubtaskId(id).frame(minWidth: 34, alignment: .leading)
+                    Face(w.person, size: 20)
+                    HStack(spacing: 14) {
+                        Text(t?.title ?? id).truncationMode(.tail)
+                        Text(w.name).foregroundStyle(Color.faint).layoutPriority(1)
+                    }
+                    Spacer(minLength: 8)
+                    Text(label).font(.note).foregroundStyle(tone.needsPerson ? Color.you : Color.faint).fixedSize()
                 }
-                Spacer(minLength: 8)
-                Text(label).font(.note).foregroundStyle(tone.needsPerson ? Color.you : Color.faint).fixedSize()
+                if !again.isEmpty { Text(verbatim: again).font(.note).foregroundStyle(Color.dim).padding(.leading, 70) }
             }
             .lineLimit(1)
             .padding(.horizontal, 4).padding(.vertical, 7)
@@ -192,7 +202,7 @@ package struct SubtaskRow: View {
         .buttonStyle(.plain)
         .hoverable(0)
         .help(scope)
-        .accessibilityLabel("\(id) \(t?.title ?? "") · \(w.name) · \(label)")
+        .accessibilityLabel(["\(id) \(t?.title ?? "")", w.name, label, again].filter { !$0.isEmpty }.joined(separator: " · "))
     }
 }
 

@@ -9,11 +9,11 @@ import SwiftUI
 package struct WhoList: View {
     let store: AppStore
     let who: Who?
-    /// Teams are offered: not where only one person will do (a loose chat, who watches).
+    /// Teams are offered: not where only one person will do (a loose chat).
     let teams: Bool
     /// Starts a team put together for this once; nil where that is not offered.
     var gather: (() -> Void)?
-    /// A first choice of its own, such as 「只告诉我」, and whether it is the one now.
+    /// A first choice of its own, such as 「跟着项目默认的 Agent」, and whether it is the one now.
     var none: (title: String, detail: String, pick: () -> Void)?
     let pick: (Who) -> Void
     package init(store: AppStore, who: Who?, teams: Bool = true, gather: (() -> Void)? = nil,
@@ -55,7 +55,7 @@ package struct WhoField: View {
     let store: AppStore
     @Binding var who: Who?
     var teams = true
-    /// What nobody is called, where that may be chosen (「只告诉我」).
+    /// What nobody is called, where that may be chosen.
     var none: (title: String, detail: String)?
     let label: String
     @Local private var open = false

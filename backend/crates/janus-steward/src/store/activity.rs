@@ -306,7 +306,8 @@ pub struct AnsweredLog {
     pub answer: String,
 }
 
-/// The steward stopped a team's run, or a chat's turn, the person asked it to.
+/// The steward stopped a team's run, or what it did since its delivery, or a chat's turn, the person asked
+/// it to.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StoppedLog {
     pub run: String,
@@ -314,6 +315,8 @@ pub struct StoppedLog {
     pub to: PassedTo,
     /// Why, when the steward said.
     pub reason: Option<String>,
+    /// A run delivered before: only what it did since stopped, and what it delivered stands.
+    pub rework: bool,
 }
 
 /// The steward had a team's run that failed or stopped half way go on from where it was, as the
@@ -616,13 +619,14 @@ mod tests {
                 run: "r".into(),
                 to: PassedTo::Liaison { project: "T".into() },
                 reason: Some("w".into()),
+                rework: false,
             }),
             None,
             0,
         );
         assert_eq!(
             serde_json::from_str::<Value>(&gone.stored().unwrap()).unwrap(),
-            serde_json::json!({ "run": "r", "to": "liaison", "project": "T", "reason": "w" })
+            serde_json::json!({ "run": "r", "to": "liaison", "project": "T", "reason": "w", "rework": false })
         );
     }
 

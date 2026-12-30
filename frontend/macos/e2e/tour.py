@@ -136,7 +136,7 @@ def record(s, out):
     wait(lambda: s.done(run, "C2", "T3"), "T2 改好，T3 完成", 180)
 
     # The lead's question, waiting on the person.
-    s.lead(run, "ask_user", t["ask"])
+    s.lead(run, "ask", t["ask"])
 
     def card(st):
         return next((c for c in (st.get("run") or {}).get("cards", []) if c["kind"] == "decision"), None)

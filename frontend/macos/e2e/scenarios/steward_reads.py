@@ -33,7 +33,7 @@ def steward_reads(ctx, c):
         ending = "密钥在第二页，" + "细节" * 1500 + "尾巴在这里"
         alone = start({"agent": t.agent()}, "汇率怎么取的，" + ending)
         other = ctx.api("POST", "/api/start", {"who": {"agent": t.agent()}, "project": t.project["id"], "text": "别的项目的事"})["id"]
-        work = handed_out(ctx, t, hub, goal="把对账拆开做", title="拆开对账", to=t.preset["id"])
+        work = handed_out(ctx, t, hub, goal="拆开对账\n把对账拆开做", to=t.preset["id"])
         work.finish("结论：对账拆成了三步。")
         wait(lambda: [e for e in hub.has("user.message") if (e["data"].get("handed") or {}).get("id") == work.id], "做完的交回接口人", 60)
 

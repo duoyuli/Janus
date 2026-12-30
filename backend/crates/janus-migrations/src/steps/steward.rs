@@ -1583,7 +1583,8 @@ pub fn background_goes_in_the_goal(tx: &Transaction) -> Result<usize> {
 
 /// Data version 169: the activity rows that name who a piece of work is with tell 接口人 of a project
 /// (`liaison`), a team in one (`team`, by name; empty where nothing says) and a chat, with the project it
-/// is in (`project`, null for a temporary one) apart; and one stopped keeps why, which none was. By what
+/// is in (`project`, null for a temporary one) apart; and one stopped keeps why, which none was,
+/// and whether it was rework, which could not be stopped then. By what
 /// the steward dispatched as that run or chat, or as the chat that dispatched it.
 pub fn activity_says_who_does_it(tx: &Transaction) -> Result<usize> {
     let employees = super::projects::configs(tx, "employee")?;
@@ -1639,6 +1640,7 @@ pub fn activity_says_who_does_it(tx: &Transaction) -> Result<usize> {
         }
         if kind == "stopped" && !o.contains_key("reason") {
             o.insert("reason".into(), serde_json::Value::Null);
+            o.insert("rework".into(), false.into());
         }
         let now = data.to_string();
         if serde_json::from_str::<serde_json::Value>(&was)? != data {

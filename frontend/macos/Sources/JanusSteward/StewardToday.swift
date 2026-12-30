@@ -36,7 +36,7 @@ struct StewardToday: View {
         }
         .padding(.top, 26).padding(.bottom, 6)
         .help(projects["dispatchedNote"].str)
-        if dispatched.isEmpty { quiet(L.text("最近没有。对它说一件要做的事，它写好要什么，交给项目的接口人，或开一个临时对话。")) }
+        if dispatched.isEmpty { quiet(L.text("最近没有。对它说一件要做的事，它写好要什么，交给接口人，或你点名的 Agent、团队。")) }
         ForEach(Array(dispatched.enumerated()), id: \.offset) { _, r in
             Line { store.openHandedOff(r) } content: {
                 TwoLines(r["title"].str, "\(r["to"].str) · \(r["via"].str) · \(r["at"].str)")
@@ -51,10 +51,10 @@ struct StewardToday: View {
         let choice = steward.draftChoice(d)
         let place = choice.project.map { store.project($0)?.name ?? d["projectName"].str } ?? view["projects"]["temporary"].str
         return Line {
-            TwoLines(d["title"].str, L.text("\(place)，\(choice.who.map(store.name) ?? d["whoName"].str)"))
+            TwoLines(d["title"].str, L.text("\(place)，\(choice.who.map(store.name) ?? L.text("还没选交给谁"))"))
         } trail: {
             Button(L.text("看看")) { steward.stewardPanels.draftSought = id }.buttonStyle(.line).controlSize(.small)
-            AsyncButton(L.text("派出")) { await steward.dispatchStewardDraft(id) }.buttonStyle(.primary).controlSize(.small)
+            AsyncButton(L.text("派出")) { await steward.dispatchStewardDraft(id) }.buttonStyle(.primary).controlSize(.small).disabled(choice.who == nil)
         }
     }
 

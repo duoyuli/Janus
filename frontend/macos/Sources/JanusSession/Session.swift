@@ -55,7 +55,7 @@ package struct SessionCard: View {
             SessionScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, working: info.working,
                           last: info.evs.last?.seq ?? 0, sent: sent, density: density, quiet: info.quiet,
                           inset: EdgeInsets(top: place.narrow ? 14 : 22, leading: side, bottom: 14, trailing: side),
-                          docked: run.canAct, jump: run.jump.flatMap { $0.target == target ? $0 : nil }) { id, open in
+                          docked: run.canAct ? info.requests.map(\.key) : [], jump: run.jump.flatMap { $0.target == target ? $0 : nil }) { id, open in
                 run.sessionOpen[target, default: [:]][id] = open
             }
                 // Each conversation keeps its own place; another subtask's session opens at its newest.

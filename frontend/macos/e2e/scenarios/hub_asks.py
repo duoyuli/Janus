@@ -5,6 +5,7 @@ import json
 import re
 
 from app import drawn
+import lib
 from lib import git_repo, wait
 from scenarios import scenario
 from scenarios.steward import ask, call, call_unnamed, same_view
@@ -21,17 +22,14 @@ def desk_team(ctx, name):
     return t, desk, pid
 
 
-def dispatch(t, chat, **args):
-    """The chat's agent calls `dispatch`: what it reads back."""
-    text, err = t.fake.board(chat.id, "lead").call("dispatch", args)
-    return (text if err else json.loads(text)), err
+def send(t, chat, to, text):
+    """The chat's agent calls `send`: what it reads back."""
+    return t.fake.board(chat.id, "lead").call("send", {"to": to, "text": text})
 
 
 def handed_out(ctx, t, chat, **args):
-    got, err = dispatch(t, chat, **args)
-    if err:
-        raise AssertionError(f"没派出去：{got}")
-    work = ctx.run(got["id"])
+    """The work the chat's agent hands out, called what the first line of `goal` says."""
+    work = ctx.run(lib.handed_out(t.fake.board(chat.id, "lead"), **args))
     work.fake = t.fake
     return work
 
@@ -54,12 +52,12 @@ def cards_of(ctx, chat, work):
 
 @scenario("hub-asks", own=True, budget=150)
 def hub_asks(ctx, c):
-    """接口人派出的任务里，负责人要问用户的先问接口人：接口人在自己的对话里读到，用 dispatch 答回去，收件箱始终不出现；它没答就回到用户，收件箱只有一条，写着为什么，点开是接口人的对话，用户在那里答，任务收到、两处都收、再答一次说已经答过；审批也先问接口人：编号不存在、写的不是选项都被拒，写明选项就批准，记下是它批的；它没定的审批回到用户；用户自己去那件活里说了话，审批的卡片还在接口人的对话里；服务重启时还没答的问题回到用户，写着重启过；接口人停了以后，问题直接问用户"""
+    """接口人派出的任务里，负责人要问用户的先问接口人：接口人在自己的对话里读到，用 send 答回去，收件箱始终不出现；它没答就回到用户，收件箱只有一条，写着为什么，点开是接口人的对话，用户在那里答，任务收到、两处都收、再答一次说已经答过；审批也先问接口人：编号不存在、写的不是选项都被拒，写明选项就批准，记下是它批的；它没定的审批回到用户；用户自己去那件活里说了话，审批的卡片还在接口人的对话里；服务重启时还没答的问题回到用户，写着重启过；接口人停了以后，问题直接问用户"""
     with ctx.private("hub-asks") as ctx:
         t, desk, pid = desk_team(ctx, "hub-asks")
         chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "把对账理一理"})["id"])
         wait(lambda: ctx.replied(chat.id, "把对账理一理"), "接口人回复", 60)
-        run = handed_out(ctx, t, chat, goal="把对账拆开做", title="对账", to=t.preset["id"])
+        run = handed_out(ctx, t, chat, goal="对账\n把对账拆开做", to=t.preset["id"])
         lead = run.lead()
 
         def lead_asks(question):
@@ -71,8 +69,8 @@ def hub_asks(ctx, c):
         # The chat answers: the person never hears of it. `[hold]` keeps its turn going meanwhile.
         key, named = lead_asks("[hold] 按月还是按周对？")
         c(not pending(ctx, run) and not cards_of(ctx, chat, run), "接口人在处理时，收件箱和对话里都没有等用户的卡片")
-        got, err = dispatch(t, chat, question=named, goal="按月，用户说过")
-        c(not err, f"接口人用 dispatch 答回去（{got}）")
+        got, err = send(t, chat, named, "按月，用户说过")
+        c(not err, f"接口人用 send 答回去（{got}）")
         answered = run.wait_event("question.answered", data__key=key)
         c("按月" in str(answered["data"]), "任务收到接口人的回答")
         t.fake.touch("chat-go")
@@ -102,14 +100,14 @@ def hub_asks(ctx, c):
         # keeps it from reading and leaving it meanwhile.
         chat.act("message", member="lead", text="[hold] 等一下")
         wait(lambda: chat.has("message.routed", data__delivery="prompt")[-1]["seq"] > [e for e in chat.has("user.message") if "等一下" in e["text"]][-1]["seq"], "接口人在忙", 30)
-        work = handed_out(ctx, t, chat, goal="[ask-diff] 写说明", title="写说明", to=t.agent())
+        work = handed_out(ctx, t, chat, goal="写说明\n[ask-diff]", to=t.agent())
         work.wait_event("approval.requested")
         named = number_in(chat, "「写说明」")
         for number, words in (("#99", "允许一次"), (named, "看着办")):
-            got, err = dispatch(t, chat, question=number, goal=words)
+            got, err = send(t, chat, number, words)
             c(err and not work.has("approval.granted"), f"答 {number}「{words}」被拒（{got}）")
         c(not pending(ctx, work), "接口人还没定时，收件箱里没有这次审批")
-        got, err = dispatch(t, chat, question=named, goal="允许一次")
+        got, err = send(t, chat, named, "允许一次")
         granted = work.wait_event("approval.granted")
         c(not err and granted["data"]["by"] == "chat" and "接口人" in granted["text"] and not work.has("question.returned"), f"接口人批准了，记录里写着是它（{granted['text']}）")
         t.fake.touch("chat-go")
@@ -118,7 +116,7 @@ def hub_asks(ctx, c):
         wait(lambda: [e for e in chat.has("member.message") if "「写说明」" in e["data"].get("text", "") and "停下来了" in e["data"]["text"]], "接口人听到「写说明」做完了", 30)
 
         # The person goes into the work and says something: it still waits, so its card stays where they were writing.
-        taken = handed_out(ctx, t, chat, goal="[ask-diff] 再写说明", title="再写说明", to=t.agent())
+        taken = handed_out(ctx, t, chat, goal="再写说明\n[ask-diff]", to=t.agent())
         taken.wait_event("question.returned")
         card = cards_of(ctx, chat, taken)[0]
         c("留给你" in card["reason"] and len(pending(ctx, taken)) == 1, f"接口人没定的审批回到用户，写着为什么（{card['reason']}）")
@@ -172,7 +170,7 @@ def hub_steward(ctx, c):
         chat = ctx.run(wait(lambda: [r["id"] for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] if p["id"] == pid for r in p["records"]], "开了和接口人的对话", 30)[0])
         wait(lambda: chat.has("member.message"), "接口人回复", 60)
 
-        work = handed_out(ctx, t, chat, goal="[ask-diff] 写说明", title="写说明", to=t.agent())
+        work = handed_out(ctx, t, chat, goal="写说明\n[ask-diff]", to=t.agent())
         work.wait_event("question.returned")
         notes = lambda a: [(m["text"], m["parts"]) for m in a["messages"] if m["kind"] == "team" and "等你审批" in m["text"]]
         st = same_view(ctx, "应用的管家对话里有那件活的审批", notes, "open steward", "steward-tab", "shot hub-steward-asks", want=bool)
@@ -190,7 +188,7 @@ def hub_steward(ctx, c):
 
         chat.act("message", member="lead", text="我自己来说")
         wait(lambda: ctx.replied(chat.id, "我自己来说"), "接口人回复用户", 60)
-        more = handed_out(ctx, t, chat, goal="[ask-diff] 再写一份", title="再写一份", to=t.agent())
+        more = handed_out(ctx, t, chat, goal="再写一份\n[ask-diff]", to=t.agent())
         more.wait_event("approval.requested")
         wait(lambda: len(pending(ctx, more)) == 1, "收件箱里有它", 30)
         c(len(notes(server())) == 1, "用户接手接口人的对话以后，管家不再写，只在收件箱里")

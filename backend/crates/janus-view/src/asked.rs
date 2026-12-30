@@ -66,6 +66,15 @@ pub(super) struct AskedFold {
     all: Vec<Fact>,
 }
 
+/// A question in two: its first line, and why it is asked. `ask` takes both in one text, what is asked first;
+/// `why` is what a question from before that gave apart, and then its text is whole.
+pub(super) fn asks_and_why<'a>(question: &'a str, why: &'a str) -> (&'a str, &'a str) {
+    match question.split_once('\n') {
+        Some((asks, below)) if why.is_empty() => (asks.trim_end(), below.trim()),
+        _ => (question, why),
+    }
+}
+
 impl AskedFold {
     pub(super) fn apply(&mut self, e: &Event) {
         use EventKind as K;
@@ -201,6 +210,8 @@ impl Fact {
             None if self.passed.is_some() || self.subtask.is_some() => String::new(),
             None => text(&self.d["reason"]),
         };
+        let question = text(&self.d["question"]);
+        let (question, why) = asks_and_why(&question, &why);
         Asked {
             kind: self.kind,
             key: self.key.clone(),
@@ -211,7 +222,7 @@ impl Fact {
             text: match &approval {
                 Some(a) => a.title(l),
                 None if self.kind == AskedKind::Form => text(&self.d["message"]),
-                None => text(&self.d["question"]),
+                None => question.into(),
             },
             command: match &approval {
                 Some(_) if self.d["command"] != self.d["title"] => {
@@ -225,7 +236,7 @@ impl Fact {
                 AskedKind::Approval | AskedKind::Form => vec![],
             },
             recommend: text(&self.d["recommend"]),
-            why,
+            why: why.into(),
             came,
             state: self.state(&with, l),
             answer: self.answer(w),
@@ -314,5 +325,17 @@ impl Fact {
             }
             _ => d["answer"].as_str().map_or_else(|| d["answer"].to_string(), str::to_owned),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::asks_and_why;
+
+    #[test]
+    fn a_question_is_its_first_line_and_why() {
+        assert_eq!(asks_and_why("要不要折算？\n\n财务可能要对账。", ""), ("要不要折算？", "财务可能要对账。"));
+        assert_eq!(asks_and_why("要不要折算？", ""), ("要不要折算？", ""));
+        assert_eq!(asks_and_why("两种写法：\nA 或 B", "只有你知道。"), ("两种写法：\nA 或 B", "只有你知道。"));
     }
 }

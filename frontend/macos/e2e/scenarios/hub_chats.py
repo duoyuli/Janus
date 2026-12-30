@@ -4,7 +4,7 @@ does with the repository is in chat_copies.py and worktrees.py."""
 import json
 
 from app import drawn
-from lib import Failure, git_repo, wait
+from lib import git_repo, handed_out, wait
 from scenarios import listed, scenario
 
 # What the settings of a digital employee once held, and nobody's do.
@@ -12,11 +12,8 @@ GONE = {"canDispatch", "proposeEmployees"}
 
 
 def hand_out(desk_board, who, title, text):
-    """The chat's agent hands a piece of work out to Agent `who` with its own tool; the record it became."""
-    said, refused = desk_board.call("dispatch", {"to": who, "title": title, "goal": text})
-    if refused:
-        raise Failure(f"没派出去：{said}")
-    return json.loads(said)["id"]
+    """The chat's agent hands a piece of work out to Agent `who`, called `title`; the record it became."""
+    return handed_out(desk_board, to=who, goal=f"{title}\n{text}")
 
 
 def desk_project(ctx, name, agent):
@@ -44,7 +41,7 @@ def hub_chats(ctx, c):
         theirs = ctx.api("POST", "/api/start", {"who": {"employee": other}, "project": pid, "text": "你来派"})["id"]
         wait(lambda: ctx.replied(theirs, "你来派"), "别的数字员工回复", 60)
         for tool in ("dispatch", "propose_employees"):
-            said, refused = t.fake.board(theirs, "lead").call(tool, {"to": worker, "title": "x", "goal": "x"})
+            said, refused = t.fake.board(theirs, "lead").call(tool, {"to": worker, "goal": "x"})
             c(refused and "没有这个工具" in said, f"别的数字员工没有 {tool}（{said}）")
         ctx.api("DELETE", ctx.at(theirs))
 
@@ -73,8 +70,8 @@ def hub_chats(ctx, c):
         ctx.ui(c, chat.id, lambda r, s: r["allowed"]["crew"] is False, "右上角没有拉人，只有头像", pages=("talk",))
 
         # Two at once: one waits for the person's word before it writes, one keeps going.
-        asks = hand_out(board, worker, "写团队说明", "[ask-diff] 写团队说明")
-        goes = hand_out(board, worker, "改 CSV 导出", "[slow] 改 CSV 导出")
+        asks = hand_out(board, worker, "写团队说明", "[ask-diff]")
+        goes = hand_out(board, worker, "改 CSV 导出", "[slow]")
         wait(lambda: (item(asks) or {}).get("waiting") and item(goes), "两件都派出去了，一件在等审批", 60)
         wait(lambda: ctx.run(goes).has("message.routed", data__delivery="prompt"), "另一件开始做了", 60)
         # What tells the agent whose words these are is not shown to the person.
@@ -82,7 +79,7 @@ def hub_chats(ctx, c):
         at_work = seen["sessions"]["member:lead"]
         told, box = [seen["lines"][str(r["seq"])] for r in at_work["rows"] if str(r.get("seq")) in seen["lines"]], at_work["mode"]["placeholder"]
         bubbles = [b for line in told if line["kind"] == "bubbles" for b in line["items"]]
-        c([b["text"] for b in bubbles] == ["[slow] 改 CSV 导出"] and [b["by"] and b["by"]["line"] for b in bubbles] == ["接口人派给 hub-chats fake"], f"那件活的气泡里只有接口人说的话，上面写着谁派给谁（{bubbles}）")
+        c([b["text"] for b in bubbles] == ["改 CSV 导出\n[slow]"] and [b["by"] and b["by"]["line"] for b in bubbles] == ["接口人派给 hub-chats fake"], f"那件活的气泡里只有接口人说的话，上面写着谁派给谁（{bubbles}）")
         c(box == "直接和 hub-chats fake 说，说了就由你接手", f"它自己的页面，输入框里写着在和哪个 Agent 说话（{box}）")
         now = page()
         c([i["id"] for i in now["dispatched"]["items"]] == [asks, goes] and now["dispatched"]["running"] == 1 and now["dispatched"]["waiting"] == 1,
@@ -184,7 +181,7 @@ def hub_english(ctx, c):
         pid = desk_project(ctx, "hub-english", t.member_agent["id"])
         chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "Two things"})["id"])
         wait(lambda: ctx.replied(chat.id, "Two things"), "接口人回复", 60)
-        work = hand_out(t.fake.board(chat.id, "lead"), worker, "Write the team page", "[ask-diff] Write the team page")
+        work = hand_out(t.fake.board(chat.id, "lead"), worker, "Write the team page", "[ask-diff]")
         st = ctx.app.until(lambda s: s["run"]["loaded"] and s["run"]["dispatched"] and s["run"]["dispatched"]["waiting"], "派出的活", f"open solo:{chat.id}",
                            "size 820x700", "shot hub-en", "click Open Write the team page", "shot hub-en-beside", "reload", f"employee {desk}", "shot hub-en-employee")
         d = st["run"]["dispatched"]

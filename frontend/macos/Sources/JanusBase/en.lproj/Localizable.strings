@@ -182,7 +182,6 @@
 "回到最新的消息，之后的新消息会继续显示在底部" = "Jump to the latest message and follow new messages";
 "回放位置" = "Replay Position";
 "回放到这里" = "Replay to Here";
-"回答 %@ 的提问" = "Answered %@’s question";
 "团队" = "Team";
 "图片 %@" = "Image %@";
 "在 %@ 没有找到 %@ 的配置。" = "Could not find settings for %2$@ at %1$@.";

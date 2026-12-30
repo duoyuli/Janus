@@ -9,7 +9,6 @@
 use crate::Steward;
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData, DispatchedLog, PassedTo, RoutineChangedLog, TidiedLog};
-use crate::store::projects::DispatchTarget;
 use anyhow::{Context, Result, bail};
 use janus_base::util::now_ms;
 use janus_kernel::records::RecordsDb;
@@ -97,7 +96,7 @@ impl<'a> Undo<'a> {
                     Some("对话不能撤销：要停下这一轮就在对话里停".into())
                 }
                 (PassedTo::Team { .. }, None) => Some("这个任务已经删了".into()),
-                (PassedTo::Team { .. }, Some(row)) => app.stop_blocked(DispatchTarget::Team, &row),
+                (PassedTo::Team { .. }, Some(row)) => app.recall_blocked(&row)?,
             },
             Undo::Tidied(t) => app.tidied_undo_blocked(t)?,
         })
@@ -111,7 +110,10 @@ impl<'a> Undo<'a> {
             Undo::Routine(r) => app.undo_routine_change(r.routine, r.from, r.to)?,
             Undo::Dispatched(d) => {
                 let row = app.k.db.record(&d.run)?.context("这个任务已经删了")?;
-                app.stop_run_or_turn(DispatchTarget::Team, &row).await?;
+                if let Some(why) = app.recall_blocked(&row)? {
+                    bail!(why);
+                }
+                app.ports.runs.stop(&row.id).await?;
             }
             Undo::Tidied(t) => {
                 let rest = app.undo_tidied(t)?;

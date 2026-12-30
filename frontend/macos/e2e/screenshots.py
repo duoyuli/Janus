@@ -230,11 +230,9 @@ TEXTS = {
         "store_subtask": {"id": "S1", "title": "Feature flag and rollout config", "member": "qiu-bojun-1",
                        "description": "Add the checkout_v2 flag at 5% and push the branch for review.",
                        "accept": ["config/flags.yaml has checkout_v2 at 5%"]},
-        "ask": {"question": "Exports are capped at 10,000 rows per request. Keep the cap, or add paging for larger ranges?",
-                "why": "It decides how big an export can get; only you know how the reports are used.",
+        "ask": {"question": "Exports are capped at 10,000 rows per request. Keep the cap, or add paging for larger ranges?\nIt decides how big an export can get; only you know how the reports are used.",
                 "options": ["Keep the cap", "Add paging"]},
-        "store_ask": {"question": "Roll out to 5% of all shoppers, or only to signed-in ones?",
-                      "why": "It decides who sees the new checkout first, and only you know the launch plan.",
+        "store_ask": {"question": "Roll out to 5% of all shoppers, or only to signed-in ones?\nIt decides who sees the new checkout first, and only you know the launch plan.",
                       "options": ["All shoppers", "Signed-in only"], "recommend": "Signed-in only"},
         "hand_goal": "Fix the broken links in the onboarding guide",
         "hand_report": "## Conclusion\nAll 6 broken links in the onboarding guide are fixed, and the link checker finds none left.",
@@ -368,11 +366,9 @@ TEXTS = {
         "store_subtask": {"id": "S1", "title": "功能开关和放量配置", "member": "qiu-bojun-1",
                        "description": "加上 checkout_v2 开关，放量 5%，推送分支等待评审。",
                        "accept": ["config/flags.yaml 里 checkout_v2 是 5%"]},
-        "ask": {"question": "导出每次最多 10,000 行。保留这个上限，还是给更大的范围加分页？",
-                "why": "这决定一次能导出多大的范围，只有你知道报表怎么用。",
+        "ask": {"question": "导出每次最多 10,000 行。保留这个上限，还是给更大的范围加分页？\n这决定一次能导出多大的范围，只有你知道报表怎么用。",
                 "options": ["保留上限", "加分页"]},
-        "store_ask": {"question": "放量给全部顾客的 5%，还是只给已登录顾客？",
-                      "why": "这决定谁先看到新结账页，只有你知道上线计划。",
+        "store_ask": {"question": "放量给全部顾客的 5%，还是只给已登录顾客？\n这决定谁先看到新结账页，只有你知道上线计划。",
                       "options": ["全部顾客", "只给已登录顾客"], "recommend": "只给已登录顾客"},
         "hand_goal": "修好入职指南里的失效链接",
         "hand_report": "## 结论\n入职指南里 6 个失效链接都修好了，链接检查没有再报错。",
@@ -445,6 +441,11 @@ TEXTS = {
 }
 
 
+def goal_of(work):
+    """What `dispatch` hands out: the title first, then what is wanted."""
+    return f"{work['title']}\n{work['goal']}"
+
+
 def content(t):
     """What the scripted agent says and writes (`content.json`, backend/testdata/fake_acp.py)."""
     subtasks = {}
@@ -470,7 +471,7 @@ def content(t):
     subtasks["M2"] = {"files": FILES["M2"], "commands": [{"title": "uv run pytest -q"}], "hold": "hold-M2", "tokens": TOKENS["M2"], "context": CONTEXT["M2"], "cost": COST["M2"]}
 
     def out(work, to):
-        return ["dispatch", {"to": to, "title": a[work]["title"], "goal": a[work]["goal"]}]
+        return ["dispatch", {"to": to, "goal": goal_of(work)}]
 
     def quoted(title):
         return f"“{title}”" if t["language"] == "en" else f"「{title}」"
@@ -481,13 +482,13 @@ def content(t):
         # What came back names the work by its title, and the report on it follows once the stage has merged it.
         {"when": quoted(paging["title"]), "thought": check["thought"], "commands": ran, "hold": "merged-paging", "say": a["report"], "context": 31000, "seconds": 8},
         {"when": a["ask"], "thought": a["thought"], "commands": [{"title": a["look"][0], "output": a["look"][1]}],
-         "calls": [out("paging", "claude"), out("search", "codex"), out("currency", "dev")], "say": a["said"], "context": 24000, "seconds": 6},
+         "calls": [out(paging, "claude"), out(search, "codex"), out(a["currency"], "dev")], "say": a["said"], "context": 24000, "seconds": 6},
         {"when": paging["goal"], "thought": paging["thought"], "files": {"ledger/paging.py": PAGING_NEW, "tests/test_paging.py": TEST_PAGING_PY},
          "commands": [{"title": "uv run pytest -q", "output": "43 passed in 3.4s"}], "commit": paging["title"], "say": paging["say"], "context": 19000, "hold": "go-paging", "seconds": 16},
         {"when": search["goal"], "thought": search["thought"], "files": {"ledger/customers.py": '"""Finding customers by name."""\n'},
          "commands": [{"title": "uv run pytest -q tests/test_customers.py"}], "hold": "hold-search", "say": search["title"], "context": 17000},
         {"when": quoted(guide["title"]), "commands": [links, ran[1]], "hold": "merged-guide", "say": guide["report"], "context": 21000, "seconds": 4},
-        {"when": asked, "commands": [links], "calls": [["dispatch", {"to": "claude", "title": guide["title"], "goal": guide["goal"]}]],
+        {"when": asked, "commands": [links], "calls": [out(guide, "claude")],
          "say": guide["said"], "context": 18000, "seconds": 4},
         {"when": guide["goal"], "files": FILES["guide"], "commands": [links], "commit": guide["title"], "say": guide["say"], "context": 15000,
          "hold": "go-guide", "seconds": 6},
@@ -500,7 +501,7 @@ def content(t):
             t["old_goal"]: {"key": "old", "report": t["old_report"], "tokens": 14200, "cost": 0.08},
             t["goal"]: {"key": "main", "report": t["report"], "tokens": 23800, "cost": 0.14, "context": 37000},
             t["hand_goal"]: {"key": "hand", "report": t["hand_report"], "tokens": 8600, "cost": 0.05},
-            a["currency"]["goal"]: {"key": "currency", "report": "", "tokens": 12000, "cost": 0.07},
+            a["currency"]["title"]: {"key": "currency", "report": "", "tokens": 12000, "cost": 0.07},
         },
         "loops": {prompt.splitlines()[0]: reply for _, prompt, _, reply in t["loops"]},
         "loop_title": "Loop",
@@ -648,16 +649,15 @@ class Stage:
         self.deliver(hand, "hand")
         self.store = self.start("storefront", t["store_goal"])
         self.lead(self.store, "orchestrate", {"subtasks": [t["store_subtask"]]})
-        self.lead(self.store, "ask_user", t["store_ask"])
+        self.lead(self.store, "ask", t["store_ask"])
         wait(lambda: any(e["type"] == "approval.requested" for e in self.events(self.store)), "storefront 的审批请求", 90)
 
     def loops(self):
         """Two Loops in the ledger project; the first has dispatched a run that is at work."""
         for i, (name, prompt, cron, _) in enumerate(self.t["loops"]):
-            made = self.api("POST", "/api/projects/ledger/loops", {"name": name, "prompt": prompt, "schedule": {"cron": cron}, "wakeNow": True,
-                                                                   "by": {"employee": "zhang-yiming"}, "to": {"preset": "dev"}})
+            made = self.api("POST", "/api/projects/ledger/loops", {"name": name, "prompt": prompt, "schedule": {"cron": cron}, "wakeNow": True})
             if i == 0:
-                self.lead(made["solo"], "dispatch", {"goal": self.t["dispatch"], "key": "github:acme/ledger#415", "source_url": "https://github.com/acme/ledger/issues/415"})
+                self.lead(made["solo"], "dispatch", {"goal": self.t["dispatch"], "to": "dev"})
 
     def liaison(self):
         """A chat with the liaison in the ledger: three pieces of work handed out, one checked and
@@ -667,11 +667,11 @@ class Stage:
 
         wait(lambda: self.handed(chat, a["currency"]["title"]), "三件活都派出去", 90)
         team = self.handed(chat, a["currency"]["title"])["id"]
-        self.fake.wait_call("goal " + a["currency"]["goal"], 90)
+        self.fake.wait_call("goal " + a["currency"]["title"], 90)
         self.lead(team, "orchestrate", {"subtasks": a["currency"]["subtasks"]})
         wait(lambda: self.working(team, "M2"), "团队在做第二个子任务", 120)
         wait(lambda: self.said(chat, a["said"]), "接口人说派出去了", 60)
-        return chat, self.taken_back(chat, "ledger", "paging", a["paging"]["title"], a["report"])
+        return chat, self.taken_back(chat, "ledger", "paging", a["paging"], a["report"])
 
     def handed(self, chat, title):
         """The work called `title` that `chat` has handed out, as its page lists it."""
@@ -681,17 +681,16 @@ class Stage:
     def said(self, chat, text):
         return any(e["type"] == "member.message" and text in e["data"].get("text", "") for e in self.api("GET", f"/api/solos/{chat}")["events"])
 
-    def taken_back(self, chat, project, key, title, report):
-        """The work called `title`, held at `go-<key>`, done, merged into `project` as the liaison in
+    def taken_back(self, chat, project, key, work, report):
+        """The Agent's piece `work`, held at `go-<key>`, done, merged into `project` as the liaison in
         `chat` does, forward to the copy's commit once it has looked, and reported on. Its id."""
-        done = self.handed(chat, title)["id"]
+        done = self.handed(chat, work["title"])["id"]
         self.fake.touch("go-" + key)
-        board = self.fake.board(chat, "lead")
-
-        def committed():
-            now = json.loads(board.call("dispatched", {"id": done})[0])
-            return now["copy"]["commit"] if now["state"] == "done" and now["copy"]["onTopOfBranch"] and not now["copy"]["notCommitted"] else None
-        run(["git", "-C", os.path.join(BASE, project), "merge", "-q", "--ff-only", wait(committed, "派出的活做完并提交", 60)])
+        # It commits before it says it is done.
+        wait(lambda: self.said(done, work["say"]), "派出的活做完并提交", 60)
+        copy = self.api("GET", f"/api/solos/{done}/view?lang={self.lang}")["run"]["workdir"]
+        made = run(["git", "-C", copy, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        run(["git", "-C", os.path.join(BASE, project), "merge", "-q", "--ff-only", made])
         self.fake.touch("merged-" + key)
         wait(lambda: self.said(chat, report), "接口人汇报做完的活", 60)
         return done
@@ -742,7 +741,7 @@ def stage(lang, server_bin, app_bin, node, raw):
         s.fake.touch("hold-C1")
         wait(lambda: s.done(main_run, "C2", "T3"), "T2 改好，T3 完成", 180)
         # A decision the lead hands the person, still open at delivery: the review lists it first.
-        s.lead(main_run, "ask_user", t["ask"])
+        s.lead(main_run, "ask", t["ask"])
         s.deliver(main_run, "main")
 
         s.loops()

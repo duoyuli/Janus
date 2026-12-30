@@ -516,7 +516,7 @@ package final class Snapshots {
         // below the fold (the last cards of Settings › 管家).
         case "scroll-end":
             if let v = longestScroll(), let d = v.documentView {
-                v.contentView.scroll(to: NSPoint(x: 0, y: d.isFlipped ? max(0, d.frame.height - v.contentView.bounds.height) : 0))
+                v.contentView.scroll(to: NSPoint(x: v.contentView.bounds.minX, y: d.isFlipped ? max(0, d.frame.height - v.contentView.bounds.height) : 0))
                 v.reflectScrolledClipView(v.contentView)
             }
         // 「显示更早的」 above the conversation on screen: a batch more of its older rows built.

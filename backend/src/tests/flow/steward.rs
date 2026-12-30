@@ -57,7 +57,7 @@ fn to_team<T: serde::de::DeserializeOwned>(goal: &str) -> T {
 }
 
 /// `goal` as the person has the project's team do it: named, it goes straight there, once they say so.
-async fn handed_to_team(app: &Arc<App>, goal: &str) -> String {
+pub(super) async fn handed_to_team(app: &Arc<App>, goal: &str) -> String {
     let ask = json!({ "project": "ws", "to": "ws-team", "goal": goal });
     let drafted = say(app, &format!("让团队做：{goal}\ncall dispatch {ask}")).await;
     let code = app.k.db.drafts().unwrap().pop().unwrap_or_else(|| panic!("no draft: {drafted}")).code.unwrap();

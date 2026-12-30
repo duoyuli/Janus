@@ -1,0 +1,57 @@
+@testable import JanusBase
+@testable import JanusSession
+@testable import JanusWire
+import Testing
+
+/// What was done with the collaboration tools, as the server words it.
+struct ShownTests {
+    /// A line is pieces, those that lead somewhere among them; what it opens to is one of three kinds.
+    @Test func aLineReadsWithItsPlaces() {
+        let act = Shown.Act(["icon": "arrow.turn.up.right", "spans": [["text": "告诉「"], ["text": "改导出", "open": ["kind": "record", "id": "w1", "owner": "solo"]], ["text": "」："]],
+                             "said": "表头也要", "tail": "排在它这一轮后面", "tone": "amber", "body": ["kind": "text", "text": "表头也要，旧文件不改"]])
+        #expect(act.line == "告诉「改导出」：表头也要 · 排在它这一轮后面" && act.tone == .amber)
+        #expect(act.spans.map(\.open) == [nil, .record(id: "w1", owner: .solo), nil])
+        guard case .text("表头也要，旧文件不改")? = act.body else { Issue.record("its text"); return }
+        #expect(Shown.Span(["text": "T2", "open": ["kind": "subtask", "id": "T2"]]).open == .subtask("T2"))
+        #expect(Shown.Span(["text": "x", "open": ["kind": "later", "id": "x"]]).open == nil, "a place this app does not know is text")
+        #expect(Shown.Act([:]).body == nil && Shown.Act([:]).tone == nil)
+    }
+
+    /// Work left going when what handed it out stops, each piece with its own Stop.
+    @Test func whatGoesOnIsListed() {
+        let act = Shown.Act(["icon": "stop", "spans": [["text": "停了「值班」"]], "body": ["kind": "work", "title": "还有 2 件在做", "items": [
+            ["id": "w1", "owner": "solo", "title": "改导出", "state": ["text": "进行中", "tone": "blue"], "canStop": true],
+            ["id": "w2", "owner": "run", "title": "对账", "state": ["text": "等你审批", "tone": "amber"]]]]])
+        guard case .work(let title, let items)? = act.body else { Issue.record("the work"); return }
+        #expect(title == "还有 2 件在做" && items.map(\.id) == ["w1", "w2"] && items.map(\.canStop) == [true, false])
+        #expect(items[1].ref.owner == .run && items[1].state == ("等你审批", .amber))
+    }
+
+    /// A question is answered with its own card, or with the card of the work it is of: never with another
+    /// request that happens to have its key.
+    @Test func aQuestionFindsTheCardThatAnswersIt() {
+        let asked = Shown.Asked(["key": "q1", "code": "#4", "by": "lead", "you": true])
+        let own = ServedCard(["key": "q1", "kind": "question"])
+        let ofWork = ServedCard(["key": "w1/q1", "kind": "question", "of": ["id": "w1", "owner": "solo", "title": "改导出"]])
+        let other = ServedCard(["key": "w1/q2", "kind": "question", "of": ["id": "w1", "owner": "solo", "title": "改导出"]])
+        #expect(asked.asks(own) && asked.asks(ofWork) && !asked.asks(other))
+        #expect(!Shown.Asked(["code": "#4"]).asks(ServedCard(["key": "", "kind": "question"])), "one without a key has no card")
+    }
+
+    /// In a line, a question is its words and an approval without any the command.
+    @Test func aLineSaysWhatIsAsked() {
+        #expect(Shown.Asked(["text": "推到远端", "command": "git push"]).what == "推到远端")
+        #expect(Shown.Asked(["command": "git push"]).what == "git push")
+    }
+
+    /// A post is drawn as what it says it is; a card's subtasks past the first few wait for a click.
+    @Test func aPostIsDrawnAsWhatItIs() {
+        let merged = Post(["seq": 1, "kind": "merged", "by": "janus", "brought": ["title": "合并到了 main", "files": "改了 2 个文件", "undoLine": "想撤回，运行", "undo": "git revert a1"]])
+        guard case .brought(let b)? = merged.drawn else { Issue.record("what was brought"); return }
+        #expect(merged.kind == .merged && b.title == "合并到了 main" && b.undo == "git revert a1")
+        let old = Post(["seq": 2, "kind": "result", "by": "dev", "title": "做完了 T1", "text": "好了"])
+        #expect(old.drawn == nil && old.text == "好了", "one from before is its text")
+        let many = Post(["seq": 3, "kind": "dispatch", "progress": "做完 1/6", "subtasks": [["id": "T1"], ["id": "T6", "folded": true, "again": "接着原来的会话"]]])
+        #expect(many.progress == "做完 1/6" && many.subtasks.map(\.folded) == [false, true] && many.subtasks[1].again == "接着原来的会话")
+    }
+}

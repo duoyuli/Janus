@@ -18,7 +18,7 @@ struct LoadingTests {
         let stores = self.stores()
         let s = stores.root
         let loops = stores.loops
-        loops.loops = [["id": "l1"]]
+        loops.read = .init(loops: [["id": "l1"]])
         await loops.loadLoops()
         #expect(loops.loops == [["id": "l1"]])
         let p = try #require(s.problems.last)

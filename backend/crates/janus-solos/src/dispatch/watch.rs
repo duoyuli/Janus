@@ -77,6 +77,9 @@ impl Solos {
                         });
                         let Some(from) = found.clone() else { continue };
                         changed.insert(from);
+                        if e.kind() == EventKind::RunMerged {
+                            janus_base::config::logged(solos.run_merged(&e), "telling where a team's result went");
+                        }
                         if READ.contains(&e.kind()) {
                             tokio::spawn(async move { solos.tell_if_ended(&e.record_id).await });
                         }

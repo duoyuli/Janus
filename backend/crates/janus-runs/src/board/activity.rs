@@ -418,6 +418,9 @@ impl Page<'_> {
             (EventKind::UserMessage, ..) if by_user(x.e) => {
                 return lang.pick("用户对它说", "The user told it").into();
             }
+            (EventKind::UserMessage, ..) if x.e.actor() == Actor::Lead => {
+                return lang.pick("负责人对它说", "The lead told it").into();
+            }
             (EventKind::UserMessage, ..) => return lang.pick("收到的话", "Was told").into(),
             (EventKind::ToolStarted, ..) if x.running => lang.pick("还在运行", "still running").into(),
             (EventKind::ToolStarted, ..) => lang.pick("没有返回", "never came back").into(),
@@ -639,14 +642,14 @@ mod tests {
             to_member("use blue", "user"),
             to_member("taken back", "user").subtask("T1"),
             to_member("elsewhere", "user"),
-            to_member("The lead: go on", "lead").subtask("T1"),
+            to_member("go on", "lead").subtask("T1"),
             ev("message.routed").subtask("T1").data(json!({ "id": "use blue", "delivery": "steer" })),
             ev("message.routed").subtask("T2").data(json!({ "id": "elsewhere", "delivery": "steer" })),
             ev("message.retracted").data(json!({ "id": "taken back" })),
         ]);
         let text = list(&log);
         assert!(
-            text.contains("1 The user told it (6 s ago): use blue\n4 Was told (3 s ago):\n> The lead: go on"),
+            text.contains("1 The user told it (6 s ago): use blue\n4 The lead told it (3 s ago):\n> go on"),
             "{text}"
         );
         assert_eq!(numbers(&text), [1, 4]);

@@ -98,17 +98,11 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     #expect(runLabel([:]).1 == .gray)
 }
 
-/// When a Loop looks, what it asked for and who gets what it finds read as the server words them,
-/// times included: the app writes none of them in this Mac's time zone.
+/// When a Loop looks reads as the server words it, times included: the app writes none of it in this
+/// Mac's time zone.
 @Test func aLoopReadsAsTheServerWordsIt() {
-    let loop: JSON = ["whenText": "每小时，明天 09:00 开工", "toText": "交给 产品研发",
-                      "asked": ["at": 1, "why": "等 CI", "text": "它约了 明天 09:00 再看一次：等 CI"]]
-    #expect(LoopText.when(loop) == "每小时，明天 09:00 开工")
-    #expect(LoopText.asked(loop) == "它约了 明天 09:00 再看一次：等 CI")
-    #expect(LoopText.asked(["asked": .null]) == nil)
-    #expect(LoopText.to(loop) == "交给 产品研发")
+    #expect(LoopText.when(["whenText": "每小时，明天 09:00 开工"]) == "每小时，明天 09:00 开工")
 }
-
 
 @Test func jsonParsesBooleansAndNumbersApart() throws {
     let j = try JSON.parse(Data(#"{"a":true,"b":1,"c":1.5,"d":"x","e":null,"f":[1,"y"]}"#.utf8))

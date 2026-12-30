@@ -19,13 +19,13 @@ async fn page(h: &Harness) -> Value {
 }
 
 /// The newest of the page's messages of `kind`.
-async fn newest(h: &Harness, kind: &str) -> Value {
+pub(super) async fn newest(h: &Harness, kind: &str) -> Value {
     let page = page(h).await;
     page["messages"].as_array().unwrap().iter().rfind(|m| m["kind"] == kind).unwrap().clone()
 }
 
 /// The words of a line, its places as they read.
-fn line(act: &Value) -> String {
+pub(super) fn line(act: &Value) -> String {
     let spans: String = act["spans"].as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap()).collect();
     spans + act["said"].as_str().unwrap_or_default()
 }
