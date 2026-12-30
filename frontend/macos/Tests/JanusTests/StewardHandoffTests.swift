@@ -12,9 +12,9 @@ import Testing
     private var steward: StewardStore { stores.steward }
     private let draft: JSON = ["id": "d1", "goal": "Filter the list", "project": "ledger", "who": ["preset": "dev"]]
 
-    /// `ledger` goes to the team 「dev」, `notes` to one Agent.
+    /// `ledger` goes to one Agent, `notes` to another.
     private func projects() {
-        stores.root.projects = [Project(["id": "ledger", "name": "ledger", "who": ["preset": "dev"]]),
+        stores.root.projects = [Project(["id": "ledger", "name": "ledger", "who": ["agent": "codex"]]),
                                 Project(["id": "notes", "name": "notes", "who": ["agent": "claude"]])]
     }
 
@@ -58,7 +58,7 @@ import Testing
         #expect(steward.stewardSend == FollowUpSend(id: "f1", project: "ledger", who: .one(.employee("writer")), goal: "Send the report"))
         #expect(stores.root.sheet?.id == "follow-up:f1" && steward.stewardSend?.ready == true)
         steward.prepareFollowUpSend(["id": "f2", "goal": "Send the report", "project": ["id": "ledger"]])
-        #expect(steward.stewardSend?.who == .preset("dev"), "no one suggested: whom the project's work goes to")
+        #expect(steward.stewardSend?.who == .one(.agent("codex")), "no one suggested: whom the project's work goes to")
         #expect(!FollowUpSend(id: "f3", project: "ledger", who: nil, goal: "  ").ready)
         #expect(!FollowUpSend(id: "f3", project: nil, who: nil, goal: "Send").ready)
     }

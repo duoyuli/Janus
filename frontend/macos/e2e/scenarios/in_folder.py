@@ -1,6 +1,7 @@
 """A team's task changes the project's folder itself when nothing there is uncommitted and nothing
 else works in it, and commits what it changed as it delivers. The others, in copies, are in worktrees.py."""
 
+import json
 import os
 import subprocess
 
@@ -31,12 +32,13 @@ def in_folder(ctx, c):
     here = {"project": t.project["id"]}
     folder, branch, start = os.path.realpath(t.repo), _git(t.repo, "branch", "--show-current").strip(), _git(t.repo, "rev-parse", "HEAD").strip()
 
+    team = f'start-who {json.dumps({"preset": t.preset["id"]})}'
     pre = t.draft()
     c(pre["place"]["line"].startswith("直接改这个文件夹") and pre["place"]["copy"] is False and pre.get("uncommitted") is None and pre["warnings"] == [],
       f"开始之前：写明直接改文件夹和为什么（{pre['place']['line']}）")
     if ctx.app:
         ctx.app.until(lambda s: s["start"]["project"] == t.project["id"] and s["start"]["place"] == pre["place"]["line"], "应用的开始页写着同一句",
-                      "open start", f"start-project {t.project['id']}", "shot in-folder-start")
+                      "open start", f"start-project {t.project['id']}", team, "shot in-folder-start")
     first = t.run("第一件事")
     made = first.wait_event("run.created")["data"]
     c(made["place"] == {"why": "clean"} and not made.get("worktree") and os.path.realpath(first.workdir()) == folder, f"第一个任务直接在项目的文件夹里做（{made['place']}）")
@@ -45,7 +47,7 @@ def in_folder(ctx, c):
     c(pre["place"]["copy"] is True and "「第一件事」正在直接改" in pre["place"]["line"], f"它做着的时候，再开始会进副本，写明因为谁（{pre['place']['line']}）")
     if ctx.app:
         ctx.app.until(lambda s: s["start"]["place"] == pre["place"]["line"], "应用的开始页也改成进副本",
-                      "open start", f"start-project {t.project['id']}", "shot in-folder-second")
+                      "open start", f"start-project {t.project['id']}", team, "shot in-folder-second")
     second = other.run("第二件事", **here)
     made = second.wait_event("run.created")["data"]
     c(made["place"] == {"why": "at_work", "other": "第一件事"} and os.path.realpath(second.workdir()) != folder, f"第二个任务在副本里做（{made['place']}）")

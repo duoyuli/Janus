@@ -90,16 +90,16 @@ def run(ctx, c):
     c(len(notes(server())) == 1, "用户在对话里自己说了话，就算接手，这一轮不再写回管家的对话")
 
     # A project may be named, a folder's path is refused; nobody named, the project's own default
-    # does it, one person here. A draft declined in the app opens no chat.
-    folder = ctx.path("steward-chats", "chats", "notes")
-    ctx.api("POST", "/api/setup/projects", {"id": "steward-chats-notes", "name": "笔记", "path": folder, "who": {"employee": m1}})
+    # does it, an Agent. A draft declined in the app opens no chat.
+    folder, agent = ctx.path("steward-chats", "chats", "notes"), t.agent()
+    ctx.api("POST", "/api/setup/projects", {"id": "steward-chats-notes", "name": "笔记", "path": folder, "who": {"agent": agent}})
     ask(ctx, "整理笔记里的待办", call("dispatch", {"goal": "整理待办", "project": ctx.path("steward-chats", "elsewhere")}),
         call("dispatch", {"goal": "整理笔记里的待办", "project": "笔记"}))
     said = server()["messages"][-1]["text"]
     st = same_view(ctx, "应用的对话上方列出在项目里做的草稿", drafts, *page(""), want=bool)
     d = drafts(st["steward"])
-    c("的项目：用 list_projects 看有哪些" in said and [(x["project"], x["target"], x["who"]) for x in d] == [("steward-chats-notes", "chat", {"employee": m1})],
-      f"管家只能写项目的名字，写文件夹的路径被拒；没写谁来做，就和这个项目默认的那个人开对话（{d[0]['projectName']} · {d[0]['to']}）")
+    c("的项目：用 list_projects 看有哪些" in said and [(x["project"], x["target"], x["who"]) for x in d] == [("steward-chats-notes", "chat", {"agent": agent})],
+      f"管家只能写项目的名字，写文件夹的路径被拒；没写谁来做，就和这个项目默认的 Agent 开对话（{d[0]['projectName']} · {d[0]['to']}）")
     press(ctx, f"steward-decline-draft {d[0]['id']}", "POST", f"/api/steward/dispatches/{d[0]['id']}/decline")
     same_view(ctx, "应用里不派这份草稿", drafts, want=lambda x: x == [])
     c([r["id"] for r in chats()] == [chat], "在应用里不派：草稿在应用和服务端都没了，没有开新的对话")

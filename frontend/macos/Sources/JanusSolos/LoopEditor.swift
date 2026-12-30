@@ -20,13 +20,14 @@ struct LoopDraft: Equatable {
     /// When it looks; no schedule for one that looks only when called.
     var when = ScheduleDraft()
 
-    /// The form of Loop `l`; a new one's (no id) starts with `project`'s work: whoever is in charge
-    /// of it watches, and hands what they find to whom it goes to.
-    init(_ l: JSON, project: Project?, lead: One?) {
+    /// The form of Loop `l`; a new one's (no id) starts with the Agent `project`'s work goes to:
+    /// it watches, and does what it finds.
+    init(_ l: JSON, project: Project?) {
+        let usual = project?.agent.map(One.agent)
         if l["id"].str.isEmpty {
-            by = project?.who?.one ?? lead
-            other = project?.who
-            finds = other == nil ? .told : other == by.map(Who.one) ? .own : .other
+            by = usual
+            other = usual.map(Who.one)
+            finds = usual == nil ? .told : .own
             return
         }
         name = l["name"].str
@@ -34,7 +35,7 @@ struct LoopDraft: Equatable {
         by = One(l["by"])
         let to = Who(l["to"])
         finds = to == nil ? .told : to == by.map(Who.one) ? .own : .other
-        other = finds == .other ? to : project?.who
+        other = finds == .other ? to : usual.map(Who.one)
         // The shape the server reads the expression as (`scheduleShape`).
         when = ScheduleDraft(l["schedule"]["cron"].string, shape: l["scheduleShape"])
     }
@@ -77,8 +78,7 @@ package struct LoopEditor: View {
         self.store = store
         self.loops = loops
         self.original = original
-        let project = store.project(original["project"].str)
-        let start = LoopDraft(original, project: project, lead: project?.who.flatMap(store.crew)?.lead)
+        let start = LoopDraft(original, project: store.project(original["project"].str))
         _draft = Local(wrappedValue: start)
         _initial = Local(wrappedValue: start)
     }

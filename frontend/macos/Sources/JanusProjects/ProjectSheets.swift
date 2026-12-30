@@ -6,7 +6,7 @@ import JanusWire
 import SwiftUI
 
 /// A new project: a folder of this Mac, a repository cloned into one, or an empty one made for it,
-/// and who its work goes to unless said otherwise.
+/// and the Agent its work goes to unless said otherwise.
 package struct NewProjectSheet: View {
     enum Source: CaseIterable { case folder, git, empty }
 
@@ -19,7 +19,7 @@ package struct NewProjectSheet: View {
     @Local private var name = ""
     /// Where a clone or an empty folder goes: a folder that is there already.
     @Local private var into = L.tilde(FileManager.default.homeDirectoryForCurrentUser.path)
-    @Local private var who: Who?
+    @Local private var agent: String?
     @Local private var folder: JSON?
     @Local private var saving = false
 
@@ -52,14 +52,14 @@ package struct NewProjectSheet: View {
                     FormField(L.text("名字")) { TextField(L.text("文件夹和项目都用这个名字"), text: $name).field().accessibilityLabel(L.text("名字")) }
                     FolderField(store: store, label: L.text("放在哪个文件夹下"), path: $into, found: $folder, plain: true)
                 }
-                FormField(L.text("默认交给谁"), hint: L.text("每次开始前都能换。")) { WhoField(store: store, who: $who, label: L.text("默认交给谁")) }
+                FormField(L.text("默认交给谁"), hint: L.text("每次开始前都能换。")) { AgentField(store: store, agent: $agent, label: L.text("默认交给谁")) }
             }
         } footer: {
             SheetActions(primary: source == .git ? L.text("开始克隆") : L.text("创建"), dirty: !(path + url + name).isEmpty, busy: saving,
                          disabled: missing != nil, help: missing ?? "") { save() }
         }
         .frame(width: 620).frame(minHeight: 400, idealHeight: 470)
-        .onAppear { who = store.newProjectWho }
+        .onAppear { agent = store.defaultAgent }
     }
 
     /// What is still to fill in; nil when it can be made.
@@ -74,7 +74,7 @@ package struct NewProjectSheet: View {
     }
 
     private func save() {
-        var body: JSON = ["id": "", "name": "", "who": who?.json ?? .null]
+        var body: JSON = ["id": "", "name": "", "who": agent.map { One.agent($0).json } ?? .null]
         switch source {
         case .folder: body["path"] = JSON(path)
         case .git: body["from"] = ["git": ["url": JSON(url), "into": JSON(into)]]
@@ -120,7 +120,7 @@ struct FolderField: View {
     }
 }
 
-/// A project's settings: its name and folder, who its work goes to and who keeps its memory, and
+/// A project's settings: its name and folder, the Agent its work goes to and who keeps its memory, and
 /// what everyone working in it is given.
 package struct ProjectSheet: View {
     let store: AppStore
@@ -128,7 +128,7 @@ package struct ProjectSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Local private var name = ""
     @Local private var path = ""
-    @Local private var who: Who?
+    @Local private var agent: String?
     @Local private var keeper: Who?
     @Local private var context = ""
     @Local private var about = true
@@ -145,7 +145,7 @@ package struct ProjectSheet: View {
         project.body { b in
             b["name"] = JSON(name)
             b["path"] = JSON(path)
-            b["who"] = who?.json ?? .null
+            b["who"] = agent.map { One.agent($0).json } ?? .null
             b["keeper"] = keeper?.one?.json ?? .null
             b["sharedContext"] = JSON(context)
             b["aboutYou"] = JSON(about)
@@ -159,12 +159,12 @@ package struct ProjectSheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 FormField(L.text("名字")) { TextField("", text: $name).field().accessibilityLabel(L.text("名字")) }
                 FolderField(store: store, label: L.text("文件夹"), path: $path, found: $folder, hint: L.text("换了以后，值班和新的事都在新文件夹里做。"))
-                FormField(L.text("默认交给谁")) { WhoField(store: store, who: $who, label: L.text("默认交给谁")) }
+                FormField(L.text("默认交给谁")) { AgentField(store: store, agent: $agent, label: L.text("默认交给谁")) }
                 FormField(L.text("共享资料"), hint: L.text("在这里做事的每个人开工时都会读到。最多 \(store.sharedContextLimit) 字。")) {
                     TextArea(text: $context, placeholder: L.text("写给每个人看的背景：产品是什么、有哪些约定。"), minHeight: 96, maxHeight: 220, invalid: length.long, label: L.text("共享资料"))
                 }
                 FormField(L.text("谁来整理项目记忆")) {
-                    WhoField(store: store, who: $keeper, teams: false, none: (L.text("跟着默认交给的人"), L.text("团队时是负责人")), label: L.text("谁来整理项目记忆"))
+                    WhoField(store: store, who: $keeper, teams: false, none: (L.text("跟着项目默认的 Agent"), ""), label: L.text("谁来整理项目记忆"))
                 }
                 VStack(spacing: 0) {
                     row(L.text("带上「关于你」"), L.text("你做事的方式和偏好，来自管家的 Wiki"), $about)
@@ -180,7 +180,7 @@ package struct ProjectSheet: View {
         .onAppear {
             name = project.name
             path = project.path
-            who = project.who
+            agent = project.agent
             keeper = project.keeper.map(Who.one)
             context = project.sharedContext
             about = project.aboutYou

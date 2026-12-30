@@ -16,7 +16,7 @@ def desk_team(ctx, name):
     t = ctx.team(name, members=("worker",), clean=True)
     desk = t.liaison()
     repo = git_repo(ctx.path(name, "chats", "账本 ledger"))
-    pid = ctx.api("POST", "/api/setup/projects", {"name": f"{name} 账本", "path": repo, "who": {"preset": t.preset["id"]}, "readCommits": False})["id"]
+    pid = ctx.api("POST", "/api/setup/projects", {"name": f"{name} 账本", "path": repo, "who": {"agent": t.member_agent["id"]}, "readCommits": False})["id"]
     return t, desk, pid
 
 

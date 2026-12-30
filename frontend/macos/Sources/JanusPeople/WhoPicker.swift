@@ -59,6 +59,7 @@ package struct WhoField: View {
     var none: (title: String, detail: String)?
     let label: String
     @Local private var open = false
+    @Local private var probe = UUID()
     package init(store: AppStore, who: Binding<Who?>, teams: Bool = true, none: (title: String, detail: String)? = nil, label: String) {
         self.store = store
         _who = who
@@ -77,6 +78,7 @@ package struct WhoField: View {
         .buttonStyle(.fieldChoice)
         .accessibilityLabel(label)
         .accessibilityValue(who.map(store.name) ?? none?.title ?? "")
+        .probedButton(label, id: probe) { open.toggle() }
         .picker(isPresented: $open, width: 330) {
             WhoList(store: store, who: who, teams: teams, none: none.map { n in (n.title, n.detail, { set(nil) }) }, pick: { set($0) })
         }
@@ -85,5 +87,43 @@ package struct WhoField: View {
     private func set(_ w: Who?) {
         who = w
         open = false
+    }
+}
+
+/// The Agent a project's work goes to, as a form's field: the Agents alone, with nobody to look for
+/// and no part to name.
+package struct AgentField: View {
+    let store: AppStore
+    @Binding var agent: String?
+    let label: String
+    @Local private var open = false
+    @Local private var probe = UUID()
+    package init(store: AppStore, agent: Binding<String?>, label: String) {
+        self.store = store
+        _agent = agent
+        self.label = label
+    }
+
+    package var body: some View {
+        let person = agent.map { store.person(.agent($0)) }
+        Button { open.toggle() } label: {
+            HStack(spacing: 8) {
+                if let person { Face(person, size: 20) }
+                Text(person?.name ?? L.text("选一个"))
+            }
+        }
+        .buttonStyle(.fieldChoice)
+        .accessibilityLabel(label)
+        .accessibilityValue(person?.name ?? "")
+        .probedButton(label, id: probe) { open.toggle() }
+        .picker(isPresented: $open, width: 330) {
+            ForEach(store.everyAgent, id: \.self) { one in
+                OneRow(store: store, one: one, on: one.id == agent) {
+                    agent = one.id
+                    open = false
+                }
+            }
+            if store.everyAgent.isEmpty { EmptyNote(L.text("还没有能选的人，先在设置里接入一个 Agent。")).padding(9) }
+        }
     }
 }

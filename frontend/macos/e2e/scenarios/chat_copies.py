@@ -29,7 +29,7 @@ def chat_copies(ctx, c):
         t = ctx.team("chat-copies", members=("m1",))
         who = {"employee": t.member("m1")}
         repo = git_repo(ctx.path("chat-copies", "chats", "账本 ledger"), {"README.md": "ledger\n", "pay.ts": "const tax = 1\n"})
-        pid = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": repo, "who": who, "readCommits": False})["id"]
+        pid = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": repo, "who": {"agent": t.member_agent["id"]}, "readCommits": False})["id"]
         _write(f"{repo}/pay.ts", "const tax = 2\n")
         _git(repo, "add", "pay.ts")
         _write(f"{repo}/笔记/草稿.md", "写到一半\n")
@@ -46,7 +46,7 @@ def chat_copies(ctx, c):
         text = "[write total.ts] 加一个合计"
         if ctx.app:
             ctx.app.until(lambda s: s["start"]["project"] == pid and s["start"]["place"] == pre["place"]["line"] and s["start"]["uncommitted"] == pre["uncommitted"]["line"],
-                          "应用的开始页写着同一句", "open start", f"start-project {pid}", "shot chat-copy-start")
+                          "应用的开始页写着同一句", "open start", f"start-project {pid}", f"start-who {json.dumps(who)}", "shot chat-copy-start")
             c(drawn(ctx.app.picture("chat-copy-start")), "应用：开始页画出来了（chat-copy-start.png）")
         chat = ctx.run(ctx.api("POST", "/api/start", {"who": who, "project": pid, "text": text})["id"])
         wait(lambda: ctx.replied(chat.id, text), "Agent 回复并改了文件", 60)
@@ -124,7 +124,7 @@ def hub_work(ctx, c):
         os.makedirs(plain, exist_ok=True)
 
         def project(name, path):
-            return ctx.api("POST", "/api/setup/projects", {"name": name, "path": path, "who": {"employee": worker}, "readCommits": False})["id"]
+            return ctx.api("POST", "/api/setup/projects", {"name": name, "path": path, "who": {"agent": agent}, "readCommits": False})["id"]
 
         def hub(pid):
             chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "有几件事"})["id"])

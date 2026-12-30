@@ -69,7 +69,7 @@ def bring_in(ctx, c):
     # The stand-in agent answers as in a chat in a folder whose path has `/chats/` in it.
     folder = git_repo(ctx.path("bring-in", "chats", "ledger"), {"README.md": "ledger\n"})
     lead, helper = {"employee": "bring-in-lead"}, {"agent": t.member_agent["id"]}
-    pid = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": lead, "readCommits": False})["id"]
+    pid = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": helper, "readCommits": False})["id"]
     team = {"lead": lead, "seats": [lead, helper]}
 
     r = ctx.open_chat(lead["employee"])

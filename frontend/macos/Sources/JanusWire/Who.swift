@@ -113,19 +113,20 @@ package enum Who: Hashable {
     package var one: One? { if case .one(let one) = self { one } else { nil } }
 }
 
-/// A project: a folder, who its work goes to by default, and what everyone working in it is given
+/// A project: a folder, the Agent its work goes to by default, and what everyone working in it is given
 /// (`backend/crates/janus-library/src/project.rs`).
 package struct Project: Hashable, Identifiable {
     package let id: String
     package let name: String
     package let path: String
-    package let who: Who?
-    /// Who `who` is, in words.
+    /// The Agent its work goes to where nobody else is picked (`who`); nil while it has none.
+    package let agent: String?
+    /// That Agent's name.
     package let whoName: String
     package let sharedContext: String
     package let aboutYou: Bool
     package let readCommits: Bool
-    /// Who tidies its memory; nil follows `who`.
+    /// Who tidies its memory; nil follows `agent`.
     package let keeper: One?
     /// What keeps its work from starting, with what fixes each.
     package let problems: [Fix]
@@ -137,7 +138,7 @@ package struct Project: Hashable, Identifiable {
         id = j["id"].str
         name = j["name"].str
         path = j["path"].str
-        who = Who(j["who"])
+        agent = j["who"]["agent"].string
         whoName = j["whoName"].str
         sharedContext = j["sharedContext"].str
         aboutYou = j["aboutYou"].truthy

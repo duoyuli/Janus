@@ -1572,8 +1572,7 @@
 "在这里做事的每个人开工时都会读到。最多 %lld 字。" = "Everyone working here reads it before starting. Up to %lld characters.";
 "写给每个人看的背景：产品是什么、有哪些约定。" = "Background for everyone: what the product is, what the conventions are.";
 "谁来整理项目记忆" = "Who Tidies the Project Memory";
-"跟着默认交给的人" = "Whoever work goes to";
-"团队时是负责人" = "For a team, its lead";
+"跟着项目默认的 Agent" = "The Project's Default Agent";
 "带上「关于你」" = "Include “About You”";
 "你做事的方式和偏好，来自管家的 Wiki" = "How you like to work, from the steward's wiki";
 "整理记忆时读提交记录" = "Read commits when tidying the memory";

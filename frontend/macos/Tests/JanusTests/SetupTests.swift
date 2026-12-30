@@ -1,4 +1,5 @@
 import Foundation
+@testable import JanusBase
 @testable import JanusShell
 @testable import JanusState
 @testable import JanusWire
@@ -16,6 +17,18 @@ struct SetupTests {
         #expect(s.maxClones == 8 && s.sharedContextLimit == 8000)
         s.setupLimits = ["clones": 3]
         #expect(s.maxClones == 3, "the limit is the one served, not one the app keeps")
+    }
+
+    /// A new project and a temporary chat start with the one Agent the server names; a project's own is an
+    /// Agent too, and saving it says so.
+    @Test func workGoesToAnAgentByDefault() async {
+        let s = AppStores.forTests(API(replay: SetupReply(["defaultWho": ["agent": "a"], "projects": [["id": "p", "who": ["agent": "b"]], ["id": "q", "who": .null]]]))).root
+        await s.loadSetup()
+        #expect(s.defaultAgent == "a" && s.projects.map(\.agent) == ["b", nil])
+        #expect(s.project("p")?.body { _ in }["who"] == ["agent": "b"])
+        let none = AppStores.forTests(API(replay: SetupReply(["defaultWho": .null]))).root
+        await none.loadSetup()
+        #expect(none.defaultAgent == nil, "no Agent can work yet")
     }
 
     /// Shared context that is over the limit already (put together from several teams) can be saved
@@ -51,4 +64,13 @@ struct SetupTests {
         #expect(reading?.check == false && reading?.tone == .amber)
         #expect(CheckHint(.null) == nil, "the check read them: nothing to say")
     }
+}
+
+/// A server that answers `GET /api/setup` with one reply.
+private final class SetupReply: ServedReplay {
+    let setup: JSON
+    init(_ setup: JSON) { self.setup = setup }
+    func answer(_ path: String) -> JSON { path.hasPrefix("/api/setup") ? setup : [:] }
+    func wrote(_ method: String, _ path: String, _ body: JSON) {}
+    func stream(ready: Bool) -> AsyncThrowingStream<API.StreamItem, Error> { AsyncThrowingStream { $0.finish() } }
 }

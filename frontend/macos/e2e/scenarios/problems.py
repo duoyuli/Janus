@@ -79,7 +79,7 @@ def problems(ctx, c):
     # What fails in a sheet is said in that sheet: a card behind it could be neither read nor closed.
     # The project's folder is moved away, so saving its shared context is refused.
     folder = ctx.path("problems-sheet")
-    own = ctx.api("POST", "/api/setup/projects", {"name": "表单里出错", "path": folder, "who": {"preset": t.preset["id"]}})
+    own = ctx.api("POST", "/api/setup/projects", {"name": "表单里出错", "path": folder, "who": {"agent": t.member_agent["id"]}})
     app.until(lambda s: any(p["id"] == own["id"] for p in s["projects"]), "应用读到新项目")
     os.rename(folder, folder + "-away")
     here = lambda s: s["sheet"] == f"shared-context:{own['id']}"

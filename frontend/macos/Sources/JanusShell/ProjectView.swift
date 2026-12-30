@@ -49,11 +49,10 @@ struct ProjectView: View {
 
     /// Looks like the box to write in, and goes to it.
     private var quick: some View {
-        let who = project.who
-        return Button { store.open(.start(.project(project.id))) } label: {
+        Button { store.open(.start(.project(project.id))) } label: {
             HStack(spacing: 10) {
-                if let who { Faces(store.people(who), size: 22, most: 5) }
-                Text(who == nil ? L.text("在 \(project.name) 里做点什么") : L.text("在 \(project.name) 里做点什么，默认交给 \(project.whoName)"))
+                if let agent = project.agent { Face(store.person(.agent(agent)), size: 22) }
+                Text(project.agent == nil ? L.text("在 \(project.name) 里做点什么") : L.text("在 \(project.name) 里做点什么，默认交给 \(project.whoName)"))
                     .foregroundStyle(Color.faint).lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: "arrow.up").foregroundStyle(Color.faint)

@@ -32,7 +32,7 @@ def _inside(ctx, t, name, folder):
     """Team `t` works in a project at `folder` of its repository (or at that path, when absolute)."""
     if folder:
         t.project = ctx.api("POST", "/api/setup/projects", {
-            "id": f"{name}-in", "name": f"{name}-in", "path": os.path.join(t.repo, folder), "who": {"preset": t.preset["id"]},
+            "id": f"{name}-in", "name": f"{name}-in", "path": os.path.join(t.repo, folder), "who": {"agent": t.member_agent["id"]},
             "sharedContext": "", "readCommits": False})
 
 

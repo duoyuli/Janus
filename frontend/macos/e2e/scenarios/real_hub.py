@@ -76,12 +76,12 @@ def team_of(api, employees, kind, agent):
     return desk, team
 
 
-def calc(ctx, api, name, who):
+def calc(ctx, api, name, agent):
     """A project of a copy of examples/calc: its repository and its id."""
     src = os.path.join(ROOT, "examples", "calc")
     files = {n: open(os.path.join(src, n)).read() for n in ("calc.py", "test_calc.py", "README.md", ".gitignore")}
     repo = git_repo(ctx.path("real-hub", name), files)
-    return repo, api("POST", "/api/setup/projects", {"name": name, "path": repo, "who": who, "readCommits": False})["id"]
+    return repo, api("POST", "/api/setup/projects", {"name": name, "path": repo, "who": {"agent": agent}, "readCommits": False})["id"]
 
 
 def by_size(ctx, api, c, employees, kind, agent):
@@ -90,7 +90,7 @@ def by_size(ctx, api, c, employees, kind, agent):
     desk, team = team_of(api, employees, kind, agent)
     chats = {}
     for size, ask in (("small", SMALL), ("big", BIG)):
-        _, pid = calc(ctx, api, f"calc-{size}-{kind}", {"employee": desk})
+        _, pid = calc(ctx, api, f"calc-{size}-{kind}", agent)
         chats[size] = api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": ask})["id"]
 
     def handed(size):
@@ -110,7 +110,7 @@ def hand_out(ctx, api, c, employees, kind, agent):
     """`ASK` of a liaison on `agent`, and what is on the branch in the end."""
     name = LABELS[kind]
     desk, _ = team_of(api, employees, kind, agent)
-    repo, pid = calc(ctx, api, f"calc-{kind}", {"employee": desk})
+    repo, pid = calc(ctx, api, f"calc-{kind}", agent)
     with open(os.path.join(repo, "notes.md"), "w") as f:
         f.write("mine\n")
 

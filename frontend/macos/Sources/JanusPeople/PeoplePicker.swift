@@ -78,12 +78,20 @@ package struct PeopleList: View {
         }
     }
 
-    private func row(_ one: One) -> some View {
-        let why = store.unavailable(one)
-        return PickRow(title: store.person(one).name, detail: why ?? store.duty(one), on: picked(one)) { pick(one) } lead: {
-            Face(store.person(one), size: 24)
-        }
-        .disabled(why != nil && !picked(one))
+    private func row(_ one: One) -> some View { OneRow(store: store, one: one, on: picked(one)) { pick(one) } }
+}
+
+/// One person in a list to pick from: who can't work now says why, and is only there to be taken out.
+struct OneRow: View {
+    let store: AppStore
+    let one: One
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let why = store.unavailable(one), person = store.person(one)
+        PickRow(title: person.name, detail: why ?? store.duty(one), on: on, action: action) { Face(person, size: 24) }
+            .disabled(why != nil && !on)
     }
 }
 
@@ -95,6 +103,8 @@ package struct PickRow<Lead: View>: View {
     let on: Bool
     let action: () -> Void
     @ViewBuilder var lead: Lead
+    @Environment(\.isEnabled) private var enabled
+    @Local private var probe = UUID()
     package init(title: String, detail: String = "", on: Bool = false, action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
         self.title = title
         self.detail = detail
@@ -120,6 +130,7 @@ package struct PickRow<Lead: View>: View {
         .hoverable(Radius.control)
         .help(detail)
         .accessibilityAddTraits(on ? .isSelected : [])
+        .probedButton(title, id: probe, enabled: enabled, action: action)
     }
 }
 
