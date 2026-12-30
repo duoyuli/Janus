@@ -288,10 +288,10 @@ package final class StewardStore {
     }
 
     /// Who does a piece of work once it moves to `project` (nil: a temporary chat, which only one
-    /// person can do): whom the project's work goes to; in a chat whoever it was, when one person,
+    /// person can do): the Agent the project's work goes to; in a chat whoever it was, when one person,
     /// else the Agent the person last chatted with.
     package func whoIn(_ project: String?, was who: Who?) -> Who? {
-        if let project { return root.project(project)?.who ?? who }
+        if let project { return root.project(project)?.agent.map { .one(.agent($0)) } ?? who }
         if let who, who.one != nil { return who }
         return view.flatMap { Who($0["followUps"]["temporaryWho"]) }
     }

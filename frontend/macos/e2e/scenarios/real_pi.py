@@ -182,7 +182,7 @@ def real_pi(ctx, c):
             member = ctx.api("POST", "/api/setup/employees", {"id": "real-pi-m1", "name": "Pi 协作者", "duty": "写笔记", "agent": agent["id"]})["id"]
             seat = {"employee": lead["id"]}
             preset = ctx.api("POST", "/api/setup/presets", {"id": "real-pi", "name": "real-pi", "lead": seat, "seats": [seat, {"employee": member}]})
-            project = ctx.api("POST", "/api/setup/projects", {"id": "real-pi", "name": "real-pi", "path": repo, "who": {"preset": preset["id"]}, "readCommits": False})
+            project = ctx.api("POST", "/api/setup/projects", {"id": "real-pi", "name": "real-pi", "path": repo, "who": {"agent": agent["id"]}, "readCommits": False})
             team = Team(ctx, "real-pi", fake, repo, project, preset, {"m1": member}, lead_agent, agent)
             run = team.run("Pi 交一份结果")
             run.orchestrate(subtask("T1", member, accept=[CRITERION]))

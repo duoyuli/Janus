@@ -19,11 +19,11 @@ def hand_out(desk_board, who, title, text):
     return json.loads(said)["id"]
 
 
-def desk_project(ctx, name, desk):
+def desk_project(ctx, name, agent):
     """A project of a repository with nothing uncommitted, whose chats are the stand-in agent's to
     answer (it knows one by its folder)."""
     repo = git_repo(ctx.path(name, "chats", "ledger"), {"README.md": "ledger\n"})
-    return ctx.api("POST", "/api/setup/projects", {"name": "ledger", "path": repo, "who": {"employee": desk}, "readCommits": False})["id"]
+    return ctx.api("POST", "/api/setup/projects", {"name": "ledger", "path": repo, "who": {"agent": agent}, "readCommits": False})["id"]
 
 
 @scenario("hub-chats", own=True, budget=120)
@@ -35,7 +35,7 @@ def hub_chats(ctx, c):
         if ctx.app:
             st = ctx.app.until(lambda s: s["employeeEdit"] and s["employeeEdit"]["id"] == desk, "数字员工的设置", "reload", "size 1280x1060", f"employee {desk}", "shot hub-employee", "size 1280x860")
             c(not GONE & set(st["employeeEdit"]["draft"]) and drawn(ctx.app.picture("hub-employee")), "应用：接口人的设置里没有派活和提议的开关（hub-employee.png）")
-        pid = desk_project(ctx, "hub-chats", desk)
+        pid = desk_project(ctx, "hub-chats", t.member_agent["id"])
 
         # Anyone else, whatever the settings are told of them.
         other = t.member("m1")
@@ -178,7 +178,7 @@ def hub_english(ctx, c):
     with ctx.private("hub-english", settings={"janus.language": "en"}) as ctx:
         t = ctx.team("hub-english")
         desk, worker = t.liaison(), t.agent()
-        pid = desk_project(ctx, "hub-english", desk)
+        pid = desk_project(ctx, "hub-english", t.member_agent["id"])
         chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "Two things"})["id"])
         wait(lambda: ctx.replied(chat.id, "Two things"), "接口人回复", 60)
         work = hand_out(t.fake.board(chat.id, "lead"), worker, "Write the team page", "[ask-diff] Write the team page")

@@ -76,19 +76,23 @@ package struct CrewRows: View {
     private func job(_ who: One) -> Binding<String> { seat(who, \.job, or: "") }
 }
 
-/// The button that adds people to a team, with everyone to tick in a popover under it.
+/// The button that adds people to a team, with everyone who may join to tick in a popover under it.
 package struct AddPeople: View {
     let store: AppStore
     let title: String
     @Binding var crew: Crew
     @Binding var open: Bool
     var link = false
-    package init(store: AppStore, title: String, crew: Binding<Crew>, open: Binding<Bool>, link: Bool = false) {
+    /// Whoever leads can't be taken out here, as in `CrewRows`.
+    var leadStays = false
+    @Local private var probe = UUID()
+    package init(store: AppStore, title: String, crew: Binding<Crew>, open: Binding<Bool>, link: Bool = false, leadStays: Bool = false) {
         self.store = store
         self.title = title
         _crew = crew
         _open = open
         self.link = link
+        self.leadStays = leadStays
     }
 
     package var body: some View {
@@ -99,11 +103,7 @@ package struct AddPeople: View {
                 Button { open.toggle() } label: { Label(title, systemImage: "plus") }.buttonStyle(.line).controlSize(.small)
             }
         }
-        .picker(isPresented: $open, width: 320) {
-            PeopleList(store: store, picked: { crew.has($0) }) { one in
-                // At least one stays.
-                if !(crew.seats.count == 1 && crew.has(one)) { crew = store.toggled(one, in: crew) }
-            }
-        }
+        .probedButton(title, id: probe) { open.toggle() }
+        .picker(isPresented: $open, width: 320) { TeamList(store: store, crew: $crew, leadStays: leadStays) }
     }
 }

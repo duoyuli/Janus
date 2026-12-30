@@ -18,9 +18,9 @@ struct RepliesTests {
 
     @Test func whatIsSetUpAndTheSidebar() {
         let projects = replies["setup"]["projects"].array.map(Project.init)
-        #expect(Set(projects.map(\.whoName)) == ["Fake", "临时队伍"])
-        #expect(projects.first { $0.id == "notes" }?.who == .one(.agent("fake")))
-        #expect(One(replies["setup"]["defaultWho"]["temporary"]) == .agent("fake"))
+        #expect(Set(projects.map(\.whoName)) == ["Fake"])
+        #expect(projects.first { $0.id == "notes" }?.agent == "fake")
+        #expect(One(replies["setup"]["defaultWho"]) == .agent("fake"))
 
         let sidebar = SidebarView(replies["sidebar"])
         #expect(sidebar.projects.map(\.name) == ["笔记", "ws"])

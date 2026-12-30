@@ -664,10 +664,10 @@ package final class Snapshots {
                 w.setFrame(NSRect(x: w.frame.minX, y: w.frame.minY + by, width: w.frame.width, height: w.frame.height - by), display: true)
             }
         case "shot":
-            // A sheet is its own window, and so is an open popover; picture the frontmost one.
+            // A sheet is its own window, and so is an open popover, over the sheet when both are; picture the frontmost one.
             let wins = NSApp.windows.filter { $0.isVisible && $0.contentView != nil }
             let named = target.flatMap { t in wins.first { $0.title.hasPrefix(t) } }
-            guard let w = named ?? wins.first(where: { $0.isSheet }) ?? DriverProbes.popover ?? wins.first(where: { $0.isKeyWindow })
+            guard let w = named ?? DriverProbes.popover ?? wins.first(where: { $0.isSheet }) ?? wins.first(where: { $0.isKeyWindow })
                 ?? wins.first(where: { $0.canBecomeMain }) ?? wins.first, let v = w.contentView else { return }
             let url = URL(fileURLWithPath: dir).appendingPathComponent("\(arg.isEmpty ? "shot" : arg).png")
             // The window server's picture of our own window is what is really on screen;

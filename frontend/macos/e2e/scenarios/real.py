@@ -157,7 +157,7 @@ def real_team(ctx, c, name):
         # No first consolidation from the commits beside the run: it would take a real agent too.
         api("POST", "/api/setup/presets", {"id": "calc", "name": "calc", "lead": {"employee": "zhang-yiming"},
                                            "seats": [{"employee": e} for e in ("zhang-yiming", *MEMBERS)]})
-        api("POST", "/api/setup/projects", {"id": "calc", "name": "calc", "path": repo, "who": {"preset": "calc"}, "readCommits": False})
+        api("POST", "/api/setup/projects", {"id": "calc", "name": "calc", "path": repo, "who": {"agent": ids["codex"]}, "readCommits": False})
         yield api, repo, ids
     finally:
         server.stop()

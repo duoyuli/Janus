@@ -287,10 +287,9 @@ package final class AppStore {
     package var liaison: Liaison?
     /// Who can lead a team (`leads`), in the order they take over one that has no lead.
     package var leads: [One] = []
-    /// Who work goes to where nothing says otherwise (`defaultWho`): a temporary chat's one person,
-    /// and what a new project starts with. Nil while no Agent can work.
-    package var temporaryWho: One?
-    package var newProjectWho: Who?
+    /// The Agent work goes to where nothing says otherwise (`defaultWho`): a temporary chat's, and
+    /// what a new project starts with. Nil while no Agent can work.
+    package var defaultAgent: String?
     /// The server's limits on a team (`GET /api/setup` `limits`): how many of one digital
     /// employee work at once, and how long a project's shared context may be.
     var setupLimits: JSON = .null
@@ -317,8 +316,7 @@ package final class AppStore {
             servedEmployeeGroups = s["employeeGroups"].array
             liaison = Liaison(s["liaison"])
             leads = s["leads"].array.compactMap { One($0) }
-            temporaryWho = One(s["defaultWho"]["temporary"])
-            newProjectWho = Who(s["defaultWho"]["project"])
+            defaultAgent = s["defaultWho"]["agent"].string
             setupLimits = s["limits"]
             byAgent = s["byAgent"]
         } catch { if !readOrder.superseded("setup", n) { fail(error, context: L.text("读取设置失败"), reading: "setup") } }

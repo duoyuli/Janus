@@ -88,7 +88,7 @@ def stopped(ctx, c):
         ctx.api("POST", f"/api/agents/{t.lead_agent['id']}/check")
         # The stand-in talks as in a chat only in a folder under chats/.
         folder = ctx.path("get-started-stopped", "chats", "账本")
-        project = ctx.api("POST", "/api/setup/projects", {"path": folder, "who": {"employee": t.member("m1")}})["id"]
+        project = ctx.api("POST", "/api/setup/projects", {"path": folder, "who": {"agent": t.member_agent["id"]}})["id"]
         result = lambda s: s["getStarted"] and s["getStarted"]["steps"][3]  # noqa: E731
         chat = ctx.api("POST", "/api/start", {"project": project, "who": {"employee": t.member("m1")}, "text": "[stream] 说说这个项目"})["id"]
         kinds = lambda: [e["type"] for e in ctx.api("GET", ctx.at(chat))["events"]]  # noqa: E731

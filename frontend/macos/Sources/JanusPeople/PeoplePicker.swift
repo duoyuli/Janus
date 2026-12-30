@@ -11,14 +11,10 @@ package struct PeopleList: View {
     let store: AppStore
     let picked: (One) -> Bool
     let pick: (One) -> Void
-    /// Only those who can lead.
-    var leads = false
     @Local private var query = ""
     @Local private var all = false
-    @FocusState private var searching: Bool
-    package init(store: AppStore, leads: Bool = false, picked: @escaping (One) -> Bool, pick: @escaping (One) -> Void) {
+    package init(store: AppStore, picked: @escaping (One) -> Bool, pick: @escaping (One) -> Void) {
         self.store = store
-        self.leads = leads
         self.picked = picked
         self.pick = pick
     }
@@ -30,19 +26,9 @@ package struct PeopleList: View {
         let agents = found(store.everyAgent), employees = found(store.everyEmployee)
         VStack(alignment: .leading, spacing: 0) {
             if store.everyone.count > Self.first {
-                TextField(L.text("找人：名字或职责"), text: $query).field().focused($searching).padding(.horizontal, 3).padding(.bottom, 2)
+                PeopleSearch(query: $query)
             }
-            if store.hasRecruiter {
-                Button(action: recruit) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "person.badge.plus").foregroundStyle(Color.dim).frame(width: 24)
-                        Text(L.text("没有合适的人？找招聘顾问"))
-                    }
-                    .pickRow()
-                }
-                .buttonStyle(.plain).hoverable(Radius.control)
-                .help(L.text("说说你要做的事，它设计好数字员工，你确认后创建"))
-            }
+            RecruiterRow(store: store)
             if !agents.isEmpty {
                 PickSection("Agent")
                 ForEach(agents, id: \.self, content: row)
@@ -59,10 +45,105 @@ package struct PeopleList: View {
                 }
             }
             if agents.isEmpty && employees.isEmpty {
-                EmptyNote(query.isEmpty ? L.text("还没有能选的人，先在设置里接入一个 Agent。") : L.text("没有这样的人。")).padding(9)
+                NobodyNote(searched: !query.isEmpty)
             }
         }
-        .onAppear { searching = true }
+    }
+
+    private func found(_ people: [One]) -> [One] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return people.filter { q.isEmpty || store.found($0, by: q) }
+    }
+
+    private func row(_ one: One) -> some View { OneRow(store: store, one: one, on: picked(one)) { pick(one) } }
+}
+
+/// Who may join a team, to tick: the Agents, then the digital employees group by group, a whole group
+/// at once from its heading.
+struct TeamList: View {
+    let store: AppStore
+    @Binding var crew: Crew
+    /// Whoever leads can't be taken out.
+    let leadStays: Bool
+    @Local private var query = ""
+
+    var body: some View {
+        let choices = store.teamChoices(query)
+        VStack(alignment: .leading, spacing: 0) {
+            PeopleSearch(query: $query)
+            RecruiterRow(store: store)
+            if !choices.agents.isEmpty {
+                PickSection("Agent")
+                ForEach(choices.agents, id: \.self, content: row)
+            }
+            ForEach(choices.groups) { group in
+                HStack(alignment: .lastTextBaseline, spacing: 8) {
+                    PickSection(group.title)
+                    Spacer(minLength: 0)
+                    if group.whole { WholeGroup(store: store, group: group, crew: $crew, leadStays: leadStays) }
+                }
+                ForEach(group.people, id: \.self, content: row)
+            }
+            if choices.isEmpty { NobodyNote(searched: !query.isEmpty) }
+        }
+    }
+
+    private func row(_ one: One) -> some View {
+        OneRow(store: store, one: one, on: crew.has(one)) {
+            // At least one stays.
+            if !(crew.seats.count == 1 && crew.has(one)) { crew = store.toggled(one, in: crew) }
+        }
+    }
+}
+
+/// 「全选」 beside a group's name, 「取消全选」 once everyone in it who can work is in the team.
+private struct WholeGroup: View {
+    let store: AppStore
+    let group: TeamChoices.Group
+    @Binding var crew: Crew
+    let leadStays: Bool
+    @Local private var probe = UUID()
+
+    var body: some View {
+        let all = store.all(group.people, in: crew)
+        let label = all ? L.text("取消全选 \(group.title)") : L.text("全选 \(group.title)")
+        let toggled = store.toggled(all: group.people, in: crew, leadStays: leadStays)
+        let toggle = { crew = toggled }
+        Button(all ? L.text("取消全选") : L.text("全选"), action: toggle)
+            .buttonStyle(.textLink).font(.note).fixedSize().padding(.trailing, 9)
+            .disabled(toggled == crew)
+            .accessibilityLabel(label)
+            .probedButton(label, id: probe, action: toggle)
+    }
+}
+
+/// The box to look for someone in, with the caret in it as the list opens.
+private struct PeopleSearch: View {
+    @Binding var query: String
+    @FocusState private var searching: Bool
+
+    var body: some View {
+        TextField(L.text("找人：名字或职责"), text: $query).field().focused($searching).padding(.horizontal, 3).padding(.bottom, 2)
+            .onAppear { searching = true }
+    }
+}
+
+/// The way to 招聘顾问, who designs whoever is missing.
+private struct RecruiterRow: View {
+    let store: AppStore
+
+    var body: some View {
+        if store.hasRecruiter {
+            Button(action: recruit) {
+                HStack(spacing: 10) {
+                    Image(systemName: "person.badge.plus").foregroundStyle(Color.dim).frame(width: 24)
+                    Text(L.text("没有合适的人？找招聘顾问"))
+                }
+                .pickRow()
+            }
+            .buttonStyle(.plain).hoverable(Radius.control)
+            .help(L.text("说说你要做的事，它设计好数字员工，你确认后创建"))
+        }
     }
 
     /// A form this list is in gives way to the chat.
@@ -70,20 +151,28 @@ package struct PeopleList: View {
         guard store.sheet == nil || confirmDiscard() else { return }
         Task { await store.chatWithRecruiter() }
     }
+}
 
-    private func found(_ people: [One]) -> [One] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        return people.filter { one in
-            (!leads || store.canLead(one)) && (q.isEmpty || store.found(one, by: q))
-        }
+/// What a list with nobody in it says.
+private struct NobodyNote: View {
+    let searched: Bool
+
+    var body: some View {
+        EmptyNote(searched ? L.text("没有这样的人。") : L.text("还没有能选的人，先在设置里接入一个 Agent。")).padding(9)
     }
+}
 
-    private func row(_ one: One) -> some View {
-        let why = store.unavailable(one)
-        return PickRow(title: store.person(one).name, detail: why ?? store.duty(one), on: picked(one)) { pick(one) } lead: {
-            Face(store.person(one), size: 24)
-        }
-        .disabled(why != nil && !picked(one))
+/// One person in a list to pick from: who can't work now says why, and is only there to be taken out.
+struct OneRow: View {
+    let store: AppStore
+    let one: One
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let why = store.unavailable(one), person = store.person(one)
+        PickRow(title: person.name, detail: why ?? store.duty(one), on: on, action: action) { Face(person, size: 24) }
+            .disabled(why != nil && !on)
     }
 }
 
@@ -95,6 +184,8 @@ package struct PickRow<Lead: View>: View {
     let on: Bool
     let action: () -> Void
     @ViewBuilder var lead: Lead
+    @Environment(\.isEnabled) private var enabled
+    @Local private var probe = UUID()
     package init(title: String, detail: String = "", on: Bool = false, action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
         self.title = title
         self.detail = detail
@@ -120,6 +211,7 @@ package struct PickRow<Lead: View>: View {
         .hoverable(Radius.control)
         .help(detail)
         .accessibilityAddTraits(on ? .isSelected : [])
+        .probedButton(title, id: probe, enabled: enabled, action: action)
     }
 }
 

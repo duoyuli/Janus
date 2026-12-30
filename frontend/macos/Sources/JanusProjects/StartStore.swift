@@ -68,10 +68,10 @@ package final class StartStore: StartsWork {
     package var who: Who? {
         if let project {
             if let pickedWho, there(pickedWho) { return pickedWho }
-            return project.who
+            return project.agent.map { .one(.agent($0)) }
         }
         if let one = pickedWho?.one, there(.one(one)) { return .one(one) }
-        return lastChat.map(Who.one).flatMap { there($0) && root.unavailable($0.one!) == nil ? $0 : nil } ?? root.temporaryWho.map(Who.one)
+        return lastChat.map(Who.one).flatMap { there($0) && root.unavailable($0.one!) == nil ? $0 : nil } ?? root.defaultAgent.map { .one(.agent($0)) }
     }
 
     private func there(_ who: Who) -> Bool {

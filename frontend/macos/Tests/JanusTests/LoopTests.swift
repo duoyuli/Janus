@@ -8,26 +8,24 @@ import Testing
 
 /// The Loop form: what a new one starts with, how a Loop reads into it, and what saving sends.
 struct LoopDraftTests {
-    private let project = Project(["id": "p1", "name": "ledger", "who": ["preset": "dev"]])
-    private let lead = One.employee("lead")
+    private let project = Project(["id": "p1", "name": "ledger", "who": ["agent": "claude"]])
 
     @Test func aNewLoopStartsWithWhoTheProjectsWorkGoesTo() {
-        let ofTeam = LoopDraft(["id": "", "project": "p1"], project: project, lead: lead)
-        #expect(ofTeam.by == lead && ofTeam.finds == .other && ofTeam.to == .preset("dev"), "a team's lead watches and hands it to the team")
-        let ofOne = LoopDraft(["id": ""], project: Project(["id": "p2", "who": ["agent": "claude"]]), lead: nil)
-        #expect(ofOne.by == .agent("claude") && ofOne.finds == .own && ofOne.to == .one(.agent("claude")))
-        let ofNobody = LoopDraft(["id": ""], project: Project(["id": "p3"]), lead: nil)
+        let new = LoopDraft(["id": "", "project": "p1"], project: project)
+        #expect(new.by == .agent("claude") && new.finds == .own && new.to == .one(.agent("claude")), "the project's Agent watches, and does what it finds")
+        let ofNobody = LoopDraft(["id": ""], project: Project(["id": "p3"]))
         #expect(ofNobody.by == nil && ofNobody.finds == .told && ofNobody.to == nil)
-        #expect(ofTeam.when.often == .daily && ofTeam.when.schedule?.cron == "0 9 * * *")
+        #expect(new.when.often == .daily && new.when.schedule?.cron == "0 9 * * *")
     }
 
     /// The server refuses a Loop that leaves `to` out, so that none quietly stops handing work out.
     @Test func savingAlwaysSaysWhoGetsWhatItFinds() {
-        var draft = LoopDraft(["id": ""], project: project, lead: lead)
+        var draft = LoopDraft(["id": ""], project: project)
         draft.prompt = "看 CI"
-        #expect(draft.body["to"] == ["preset": "dev"] && draft.body["by"] == ["employee": "lead"])
-        draft.finds = .own
-        #expect(draft.body["to"] == ["employee": "lead"])
+        #expect(draft.body["to"] == ["agent": "claude"] && draft.body["by"] == ["agent": "claude"])
+        draft.finds = .other
+        draft.other = .preset("dev")
+        #expect(draft.body["to"] == ["preset": "dev"])
         draft.finds = .told
         guard case .object(let sent) = draft.body else { Issue.record("not an object"); return }
         #expect(sent["to"] == .null, "only the person is said, not left out")
@@ -38,17 +36,17 @@ struct LoopDraftTests {
     @Test func aLoopReadsIntoItsFormAndBack() {
         let loop: JSON = ["id": "l1", "name": "看 CI", "prompt": "看主分支", "by": ["agent": "claude"], "to": ["agent": "claude"],
                           "schedule": ["cron": "5 20 * * 0"], "scheduleShape": ["kind": "weekly", "day": 0, "hour": 20, "minute": 5]]
-        let draft = LoopDraft(loop, project: project, lead: lead)
+        let draft = LoopDraft(loop, project: project)
         #expect(draft.finds == .own && draft.when.often == .weekly && draft.when.weekday == 0)
         for key in ["name", "prompt", "by", "to", "schedule"] { #expect(draft.body[key] == loop[key], "\(key) goes back as it came") }
-        #expect(LoopDraft(["id": "l2", "schedule": .null], project: project, lead: lead).when.schedule == nil, "one that looks only when called")
+        #expect(LoopDraft(["id": "l2", "schedule": .null], project: project).when.schedule == nil, "one that looks only when called")
         // An expression of no common shape is kept as it was written.
-        let odd = LoopDraft(["id": "l3", "schedule": ["cron": "0 9,17 * * *"], "scheduleShape": ["kind": "cron", "cron": "0 9,17 * * *"]], project: project, lead: lead)
+        let odd = LoopDraft(["id": "l3", "schedule": ["cron": "0 9,17 * * *"], "scheduleShape": ["kind": "cron", "cron": "0 9,17 * * *"]], project: project)
         #expect(odd.when.often == .cron && odd.when.schedule?.cron == "0 9,17 * * *")
     }
 
     @Test func itSaysWhatIsStillToFillIn() {
-        var draft = LoopDraft(["id": ""], project: nil, lead: nil)
+        var draft = LoopDraft(["id": ""], project: nil)
         #expect(draft.missing != nil, "what to look at")
         draft.prompt = "看 CI"
         #expect(draft.missing != nil, "who watches")

@@ -470,8 +470,8 @@ class Stage:
         lead = {"employee": "zhang-yiming"}
         self.api("POST", "/api/setup/presets", {"id": "dev", "name": t["preset"], "lead": lead,
                                                 "seats": [lead, {"employee": "qiu-bojun", "clones": 2}, {"employee": "lei-jun"}]})
-        for name, files, shared_context, who in (("ledger", LEDGER_FILES, t["shared_context"], {"preset": "dev"}),
-                                                 ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, "", {"preset": "dev"}),
+        for name, files, shared_context, who in (("ledger", LEDGER_FILES, t["shared_context"], {"agent": "codex"}),
+                                                 ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, "", {"agent": "codex"}),
                                                  ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n"}, "", {"agent": "claude"})):
             # The pictures show the memories the demo keeps, not a first consolidation from the commits.
             self.api("POST", "/api/setup/projects", {"id": name, "name": name, "path": git_repo(os.path.join(BASE, name), files),
@@ -586,7 +586,7 @@ def stage(lang, server_bin, app_bin, node, raw):
         shoot("delivery", f"open run:{main_run}", "page plan")
         app.do("size 1280x800")
         shoot("project", "open project:ledger")
-        shoot("start", "open start:ledger")
+        shoot("start", "open start:ledger", 'start-who {"preset":"dev"}')
         # Its page was open, so the delivery has been seen: back in the inbox for the picture.
         s.api("POST", "/api/inbox/marks", {"key": f"{main_run}/delivered-1"})
         shoot("inbox", "open inbox")

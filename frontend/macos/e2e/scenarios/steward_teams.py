@@ -52,13 +52,13 @@ def run(ctx, c):
 
     # A draft first, sent once the person replies 「派N」: a goal run from the steward, the
     # person's words apart from its guess.
-    ask(ctx, "把首页改成深色，周四给客户演示", call("dispatch", {"project": ws, "goal": "首页改成深色\n周四演示用", "context": "用户周四要给客户演示"}))
+    ask(ctx, "把首页改成深色，周四给客户演示", call("dispatch", {"project": ws, "goal": "首页改成深色\n周四演示用", "context": "用户周四要给客户演示", "who": t.preset["name"]}))
     st = same_view(ctx, "应用的对话上方列出草稿", drafts, *page(""), want=bool)
     d = drafts(st["steward"])[0]
     c(runs() == [] and d["title"] == "首页改成深色" and "把首页改成深色，周四给客户演示" in d["words"] and "why" not in d,
       "管家先起草，草稿写着原话，没有派出")
     c((d["target"], d["projectName"], d["who"], d["whoName"]) == ("team", "site", {"preset": t.preset["id"]}, t.preset["name"]),
-      f"没写谁来做，草稿交给项目默认的那个团队（{d['to']} · {d['whoName']}）")
+      f"管家写了交给哪个团队，草稿就交给它（{d['to']} · {d['whoName']}）")
     ask(ctx, f"派{d['code']}")
     sent = runs()
     c(len(sent) == 1 and sent[0]["dispatchKey"].startswith("steward:") and drafts(server()) == [],
@@ -113,7 +113,7 @@ def run(ctx, c):
     shot(ctx, c, "steward-teams-delivered", "应用：交付的卡片画出来了（steward-teams-delivered.png）", "open steward", "steward-tab")
 
     # A draft sent from the app with its goal edited.
-    ask(ctx, "再加一个暗色切换", call("dispatch", {"project": ws, "goal": "加一个暗色切换"}))
+    ask(ctx, "再加一个暗色切换", call("dispatch", {"project": ws, "goal": "加一个暗色切换", "who": t.preset["name"]}))
     st = same_view(ctx, "应用的对话上方列出草稿", drafts, *page(""), want=bool)
     d = drafts(st["steward"])[0]
     c(len(runs()) == 1 and d["title"] == "加一个暗色切换" and "再加一个暗色切换" in d["words"],
@@ -142,12 +142,12 @@ def run(ctx, c):
       f"再回复「派{d['code']}」，说它已经派给了哪个任务，不再派（{text[:50]}）")
 
     # A draft answered in the conversation: 「派N」 sends it, 「不派」 lets it go; neither wakes the model.
-    ask(ctx, "顺便把页脚也改了", call("dispatch", {"project": ws, "goal": "页脚也改成深色"}))
+    ask(ctx, "顺便把页脚也改了", call("dispatch", {"project": ws, "goal": "页脚也改成深色", "who": t.preset["name"]}))
     code = drafts(server())[0]["code"]
     before = len(runs())
     ask(ctx, f"派{code}")
     c(len(runs()) == before + 1 and drafts(server()) == [], f"在对话里回复「派{code}」，草稿派出")
-    ask(ctx, "再把登录页改了", call("dispatch", {"project": ws, "goal": "登录页也改成深色"}))
+    ask(ctx, "再把登录页改了", call("dispatch", {"project": ws, "goal": "登录页也改成深色", "who": t.preset["name"]}))
     ask(ctx, "不派")
     c(len(runs()) == before + 1 and drafts(server()) == [], "只有一张草稿时回复「不派」，不派出")
     # A follow-up it noted for this project: the person reads the goal Janus wrote and sends it in one
@@ -159,12 +159,16 @@ def run(ctx, c):
     c(f["project"] == {"id": ws, "name": "site"} and f["sent"] is None and f["goal"].startswith("周五前把首页改版的说明发给客户") and "截止" in f["goal"],
       f"管家记下一条跟进，认出是 site 项目的事；派出前的目标由 Janus 写好（{f['goal'][:40]}）")
     c(ctx.api_error("POST", "/api/steward/follow-ups/" + f["id"] + "/send", {"project": ws, "goal": " "})[0] == 400, "目标是空的派不出去")
+    team = {"preset": t.preset["id"]}
     if app:
-        st = app.do("open steward", "steward-tab followUps", "steward-follow-up-send " + f["id"], "shot steward-follow-up-send")
+        st = app.do("open steward", "steward-tab followUps", "steward-follow-up-send " + f["id"])
+        c(st["stewardSend"]["who"] == {"agent": t.member_agent["id"]} or st["stewardSend"]["who"] == {"agent": t.lead_agent["id"]},
+          f"应用：没说交给谁时，先选好项目默认的 Agent（{st['stewardSend']['who']}）")
+        st = app.do(f"steward-follow-up-to {ws} {json.dumps(team)}", "shot steward-follow-up-send")
         c((st.get("stewardSend") or {}).get("id") == f["id"] and st["stewardSend"]["goal"] == f["goal"] and drawn(app.picture("steward-follow-up-send")),
           "应用：点「派给 site」先看到 Janus 写好的目标（steward-follow-up-send.png）")
     before = len(runs())
-    press(ctx, "steward-follow-up-confirm", "POST", f"/api/steward/follow-ups/{f['id']}/send", {"project": ws, "goal": f["goal"]})
+    press(ctx, "steward-follow-up-confirm", "POST", f"/api/steward/follow-ups/{f['id']}/send", {"project": ws, "who": team, "goal": f["goal"]})
     wait(lambda: len(runs()) == before + 1, "跟进派成目标", 30)
     goal = next(x for x in runs() if x["dispatchKey"] == "follow-up:" + f["id"])
     c(ctx.run(goal["id"]).detail()["run"]["goal"] == f["goal"], "派出的目标就是用户看过的那段，来源是管家，key 是这条跟进")
@@ -190,7 +194,7 @@ def run(ctx, c):
     # The lead keeps at this one, with its go taken away: it is still there to stop.
     t.fake.remove("lead-go")
     before = {x["id"] for x in runs()}
-    goal = {"project": ws, "goal": "页头加一个搜索框"}
+    goal = {"project": ws, "goal": "页头加一个搜索框", "who": t.preset["name"]}
     reply = ask(ctx, "页头加个搜索框，直接做", call("dispatch", goal), call("dispatch", goal))
     new = [x for x in runs() if x["id"] not in before]
     c(len(new) == 1 and drafts(server()) == [], f"管家直接派出，没有草稿；同一句话派两次也只有一个任务（{len(new)} 个）")
@@ -213,7 +217,7 @@ def run(ctx, c):
     ask(ctx, "不派")
     press(ctx, f"steward-auto-dispatch {ws} off", "PUT", "/api/steward/settings", {"autoDispatch": {ws: False}})
     before = len(runs())
-    ask(ctx, "再加个返回顶部", call("dispatch", {"project": ws, "goal": "加返回顶部"}))
+    ask(ctx, "再加个返回顶部", call("dispatch", {"project": ws, "goal": "加返回顶部", "who": t.preset["name"]}))
     c(auto() is False and len(runs()) == before and [d["project"] for d in drafts(server())] == [ws], "关掉后又先起草，等用户确认")
     ask(ctx, "不派")
 

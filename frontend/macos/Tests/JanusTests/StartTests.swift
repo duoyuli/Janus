@@ -15,7 +15,7 @@ struct StartTests {
         let s = stores.root
         s.agents = [["id": "a", "name": "Claude Code"], ["id": "b", "name": "Codex"]]
         s.presets = [Preset(["id": "dev", "name": "研发", "lead": ["agent": "a"], "seats": [["agent": "a"], ["agent": "b"]]])]
-        s.projects = [Project(["id": "p1", "name": "站点", "path": "/p1", "who": ["preset": "dev"]]),
+        s.projects = [Project(["id": "p1", "name": "站点", "path": "/p1", "who": ["agent": "a"]]),
                       Project(["id": "p2", "name": "账本", "path": "/p2", "who": ["agent": "b"]])]
         return stores
     }
@@ -24,9 +24,9 @@ struct StartTests {
     @Test func whoDoesItFollowsTheProject() {
         let start = self.stores().start
         start.enter(.project("p1"))
-        #expect(start.who == .preset("dev") && start.team != nil)
-        start.pick(.one(.agent("a")))
         #expect(start.who == .one(.agent("a")) && start.team == nil)
+        start.pick(.preset("dev"))
+        #expect(start.who == .preset("dev") && start.team != nil)
         start.enter(.project("p2"))
         #expect(start.who == .one(.agent("b")), "another project: its own again")
     }
@@ -52,6 +52,7 @@ struct StartTests {
     @Test func aChangedPresetSaysWhichItIsFrom() throws {
         let start = self.stores().start
         start.enter(.project("p1"))
+        start.pick(.preset("dev"))
         var crew = try #require(start.team)
         #expect(crew.preset == "dev")
         crew.seats[1].job = "写测试"
@@ -67,6 +68,7 @@ struct StartTests {
     @Test func whoStandsInStaysSettledForTheSamePeople() throws {
         let start = self.stores().start
         start.enter(.project("p1"))
+        start.pick(.preset("dev"))
         start.swap = [:]
         var crew = try #require(start.team)
         crew.seats[1].job = "写"
@@ -85,7 +87,7 @@ struct StartTests {
         let start = stores.start
         start.enter(.loose)
         #expect(start.project == nil && start.who == nil && start.body == [:], "the server says why no one can")
-        stores.root.temporaryWho = .agent("a")
+        stores.root.defaultAgent = "a"
         #expect(start.who == .one(.agent("a")), "whom the server says")
         start.pick(.preset("dev"))
         #expect(start.who?.one != nil)
@@ -160,8 +162,9 @@ struct StartTests {
         let start = AppStores.forTests(API(replay: server)).start
         start.root.agents = [["id": "a"], ["id": "b"]]
         start.root.presets = [Preset(["id": "dev", "name": "研发", "lead": ["agent": "a"], "seats": [["agent": "a"], ["agent": "b"]]])]
-        start.root.projects = [Project(["id": "p1", "name": "站点", "path": "/p1", "who": ["preset": "dev"]])]
+        start.root.projects = [Project(["id": "p1", "name": "站点", "path": "/p1", "who": ["agent": "a"]])]
         start.enter(.project("p1"))
+        start.pick(.preset("dev"))
         start.text = "加个除法"
         start.take(["team": true, "uncommitted": ["files": ["a.md"], "line": "带上 1 个没提交的改动", "canCarry": true], "swap": ["b": "a"]], of: start.body)
         #expect(start.draft?.uncommitted?.files == ["a.md"])

@@ -239,7 +239,7 @@ struct CrewPopover: View {
             }
             let edited = Binding(get: { crew }, set: { c in if !leadStays || c.lead == crew.lead { crew = c } })
             CrewRows(store: store, crew: edited, leadStays: leadStays)
-            AddPeople(store: store, title: L.text("加人"), crew: edited, open: $adding)
+            AddPeople(store: store, title: L.text("加人"), crew: edited, open: $adding, leadStays: leadStays)
             if !store.presets.isEmpty, !leadStays {
                 FlowLayout(spacing: 8) {
                     Text(L.text("或直接用")).font(.note).foregroundStyle(Color.faint)

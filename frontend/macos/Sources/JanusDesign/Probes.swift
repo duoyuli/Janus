@@ -127,9 +127,13 @@ private struct ProbedButton: ViewModifier {
     let enabled: Bool
     let action: () -> Void
     @Environment(\.probes) private var probes
+    /// What a click runs as the view stands now, not as it stood when the button was first shown.
+    private final class Latest { var action: () -> Void = {} }
+    @Local private var latest = Latest()
 
     func body(content: Content) -> some View {
         if let probes {
+            let latest = latest, _ = latest.action = action, action = { latest.action() }
             content
                 .onAppear { if enabled { probes.button(label, id: id, action: action) } }
                 .onChange(of: enabled) { probes.button(label, id: id, action: enabled ? action : nil) }

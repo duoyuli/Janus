@@ -100,7 +100,7 @@ extension Snapshots {
             "agents": ids(store.agents), "employees": ids(store.employees.map(\.json)), 
             // The projects and the presets as the settings read gave them.
             "projects": JSON.array(store.projects.map { p in
-                ["id": JSON(p.id), "name": JSON(p.name), "path": JSON(p.path), "who": p.who?.json ?? .null, "whoName": JSON(p.whoName), "sharedContext": JSON(p.sharedContext),
+                ["id": JSON(p.id), "name": JSON(p.name), "path": JSON(p.path), "who": p.agent.map { One.agent($0).json } ?? .null, "whoName": JSON(p.whoName), "sharedContext": JSON(p.sharedContext),
                  "aboutYou": JSON(p.aboutYou), "readCommits": JSON(p.readCommits), "problems": JSON.array(p.problems.map { JSON($0.text) })]
             }),
             "presets": JSON.array(store.presets.map { p in

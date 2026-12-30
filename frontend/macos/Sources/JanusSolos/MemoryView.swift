@@ -96,7 +96,7 @@ private struct MemoryTidying: View {
 
     private var keeper: some View {
         let who = project.keeper.map(Who.one)
-        let usual = (title: L.text("跟着默认交给的人"), detail: L.text("团队时是负责人"))
+        let usual = (title: L.text("跟着项目默认的 Agent"), detail: "")
         return Button { picking.toggle() } label: {
             HStack(spacing: 6) {
                 if let one = project.keeper { Face(store.person(one), size: 18) }

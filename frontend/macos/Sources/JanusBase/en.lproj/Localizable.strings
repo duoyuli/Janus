@@ -1572,8 +1572,7 @@
 "在这里做事的每个人开工时都会读到。最多 %lld 字。" = "Everyone working here reads it before starting. Up to %lld characters.";
 "写给每个人看的背景：产品是什么、有哪些约定。" = "Background for everyone: what the product is, what the conventions are.";
 "谁来整理项目记忆" = "Who Tidies the Project Memory";
-"跟着默认交给的人" = "Whoever work goes to";
-"团队时是负责人" = "For a team, its lead";
+"跟着项目默认的 Agent" = "The Project's Default Agent";
 "带上「关于你」" = "Include “About You”";
 "你做事的方式和偏好，来自管家的 Wiki" = "How you like to work, from the steward's wiki";
 "整理记忆时读提交记录" = "Read commits when tidying the memory";
@@ -1600,6 +1599,9 @@
 "找人：名字或职责" = "Find by name or duty";
 "常用的数字员工" = "Digital Employees You Use";
 "其余 %lld 位" = "%lld More";
+"取消全选" = "Deselect All";
+"全选 %@" = "Select All in %@";
+"取消全选 %@" = "Deselect All in %@";
 "还没有能选的人，先在设置里接入一个 Agent。" = "No one to choose yet. Connect an agent in Settings first.";
 "没有这样的人。" = "No one matches.";
 "已删除的 Agent" = "Deleted agent";

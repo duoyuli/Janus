@@ -291,12 +291,13 @@ def employees(ctx, c):
 
 @scenario("employees-delete", app=True)
 def employees_delete(ctx, c):
-    """应用里从名单一行的菜单删除：没选中的数字员工删掉后选中不变；还在预设里的直接说明在哪里用；正被项目使用的预设能删"""
+    """应用里从名单一行的菜单删除：没选中的数字员工删掉后选中不变；还在预设里的直接说明在哪里用；正被值班使用的预设能删"""
     t = ctx.team("employees-delete", members=("m1",))
     shown = t.member("m1")
     temp = employee(ctx, name="临时工", duty="帮几天忙", agent=t.member_agent["id"])["id"]
     squad = ctx.api("POST", "/api/setup/presets", {"name": "要删的小队", "lead": t.preset["lead"], "seats": t.preset["seats"]})
-    shop = ctx.api("POST", "/api/setup/projects", {"name": "用着小队的项目", "path": ctx.path("employees-delete-squad"), "who": {"preset": squad["id"]}, "readCommits": False})
+    loops = f"/api/projects/{t.project['id']}/loops"
+    watch = ctx.api("POST", loops, {"name": "用着小队的值班", "by": {"agent": t.member_agent["id"]}, "prompt": "看看", "schedule": None, "to": {"preset": squad["id"]}})
 
     def served(kind):
         return {x["id"]: x for x in ctx.api("GET", "/api/setup?lang=zh")[kind]}
@@ -331,8 +332,8 @@ def employees_delete(ctx, c):
     st = ctx.app.do("open settings:presets", f"row-menu preset:{squad['id']}")
     c(st["rightClicked"] == ["修改…", "用它开始", "", "删除…"], f"应用：团队预设一行的菜单（{st['rightClicked']}）")
     ctx.app.do("answer yes", f"row-menu preset:{squad['id']} 删除…")
-    st = ctx.app.until(lambda s: all(p["id"] != squad["id"] for p in s["presets"]), "应用：从一行的菜单删掉正被项目使用的预设")
-    c("「用着小队的项目」" in st["asked"]["text"], f"应用：确认框写明谁在用它（{st['asked']}）")
-    kept = served("projects")[shop["id"]]["who"]
-    c(squad["id"] not in served("presets") and kept == {"team": {"lead": t.preset["lead"], "seats": t.preset["seats"]}}, f"项目改成直接记下这几个人（{kept}）")
-    ctx.api("DELETE", f"/api/setup/projects/{shop['id']}")
+    st = ctx.app.until(lambda s: all(p["id"] != squad["id"] for p in s["presets"]), "应用：从一行的菜单删掉正被值班使用的预设")
+    c("「用着小队的值班」" in st["asked"]["text"], f"应用：确认框写明谁在用它（{st['asked']}）")
+    kept = next(x for x in ctx.api("GET", f"/api/loops?project={t.project['id']}")["loops"] if x["id"] == watch["id"])["to"]
+    c(squad["id"] not in served("presets") and kept == {"team": {"lead": t.preset["lead"], "seats": t.preset["seats"]}}, f"值班改成直接记下这几个人（{kept}）")
+    ctx.api("DELETE", f"/api/loops/{watch['id']}")
