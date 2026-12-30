@@ -4,6 +4,16 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.25.1
+
+- 改进：Agent 的回复、管家的简报、交付报告和文档更好读了。你的话和 Agent 的回复用同一种字体和字号，行距更宽；标题紧跟它下面的内容，和上一段拉开；一行文字不再太长，表格、代码和图片仍然用满宽度。正在写的回复和写完后的排版一致，写完那一刻不会跳。
+- 改进：界面里的字号和图标大小统一成几档。浅色外观下，次要的文字和更次要的文字现在分得清了。
+- 新增：团队任务里，负责人和协作者能看到别人的子任务正在怎样做：最近说了什么、跑了什么命令、哪些失败了，再展开看某一条。方向偏了能早点发现，也能用上别人做到一半的发现，不用等他交结果。交付前挑错的人看不到这些，判断不受影响。
+
+- Improved: replies, the Steward's briefs, delivery reports and documents are easier to read. Your words and the agent's share one typeface and size, with more space between lines; a heading stays close to what it heads and apart from what came before; lines of text no longer run too long, while tables, code and pictures still use the full width. A reply looks the same while it is being written and once it is done, so nothing jumps at the end.
+- Improved: text and symbols across the app now come in a few set sizes, and in the light appearance the two shades of secondary text can be told apart.
+- New: in a team task, the lead and the collaborators can see how someone else's subtask is being done: what was said lately, which commands ran and which failed, with any one of them opened in full. Work going the wrong way is noticed sooner, and something found midway can be used without waiting for the result. Whoever looks for problems before delivery does not see any of this, so their judgment stays their own.
+
 ## 2026.12.25
 
 - 修复：发给管家的话里带有一种特殊的换行（从微信粘贴的文字里常有）时，管家 5 分钟没有反应，然后提示模型没有回应，之后的每一句也都失败。现在能正常回答，以前卡住的对话不用清空，再发一句就行。
