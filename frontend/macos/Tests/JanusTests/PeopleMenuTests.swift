@@ -64,7 +64,7 @@ struct PeopleMenuTests {
     @Test func oneInUseSaysWhereBeforeAnythingIsAsked() async throws {
         let why: JSON = ["title": "「a」还在用，删不了", "fix": "团队预设「P」里有它。", "owner": "user", "actions": [
             ["label": "修改预设「P」", "to": ["kind": "open", "place": "preset", "item": "p"]],
-            ["label": "去值班「看 CI」", "to": ["kind": "open", "place": "loops", "item": "w"]]]]
+            ["label": "修改项目「W」", "to": ["kind": "open", "place": "project", "item": "w"]]]]
         let server = SetupServer(["employees": [employee("a", ["inUse": why])], "presets": [["id": "p", "name": "P"]], "projects": [["id": "w", "name": "W"]]])
         let stores = AppStores.forTests(API(replay: server))
         let s = stores.root
@@ -76,7 +76,7 @@ struct PeopleMenuTests {
         s.closeSheet()
         s.openSettings(.employees)
         await s.perform(shown.actions[1], of: shown)
-        #expect(s.screen == .loops("w") && !s.showingSettings)
+        #expect(s.sheet?.id == "project:w")
     }
 }
 

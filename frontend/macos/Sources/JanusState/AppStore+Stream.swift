@@ -62,7 +62,9 @@ extension AppStore {
         case .library: libraryChanges += 1
         // Its check may be the first step of 「开始使用 Janus」 done.
         case .agent(let id): note { $0.agents.insert(id); $0.sidebar = true }
-        case .employees, .presets: note { $0.setup = true }
+        // Whether Loops work, said in the sidebar, hangs on 接口人.
+        case .employees: note { ($0.setup, $0.sidebar) = (true, true) }
+        case .presets: note { $0.setup = true }
         case .projects: note { ($0.setup, $0.lists) = (true, true) }
         case .runtimes: if runtimes != .null { await loadRuntimes(quiet: true) }
         case .inbox:

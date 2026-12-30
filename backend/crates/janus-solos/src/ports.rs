@@ -41,7 +41,9 @@ impl SoloStarts for Solos {
     }
 
     fn loops(&self) -> Result<Vec<LoopGlance>> {
-        Ok(self.k.db.list::<LoopDef>()?.into_iter().map(|d| self.glance(d)).collect())
+        let loops = self.k.db.list::<LoopDef>()?;
+        let stopped = !loops.is_empty() && self.loops_stopped(Lang::Zh).is_some();
+        Ok(loops.into_iter().map(|d| self.glance(d, stopped)).collect())
     }
 
     fn folder_taken(&self, project: &str, but: &str) -> Result<Option<String>> {
@@ -70,14 +72,15 @@ impl SoloStarts for Solos {
     }
 
     fn loop_of(&self, solo: &str) -> Option<LoopGlance> {
-        Solos::loop_of(self, solo).map(|d| self.glance(d))
+        Solos::loop_of(self, solo).map(|d| self.glance(d, self.loops_stopped(Lang::Zh).is_some()))
     }
 }
 
 impl Solos {
-    /// Loop `d` as another part sees it.
-    fn glance(&self, d: LoopDef) -> LoopGlance {
+    /// Loop `d` as another part sees it, with whether all are `stopped`.
+    fn glance(&self, d: LoopDef, stopped: bool) -> LoopGlance {
         LoopGlance {
+            stopped,
             awake: self.loop_awake(&d),
             paused: d.state == LoopState::Paused,
             next: self.next_wake_at(&d),

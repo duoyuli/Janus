@@ -122,10 +122,9 @@ package struct ChoiceLabel: View {
     }
 }
 
-/// A collaborator's question to the person, or a decision the lead handed to them
-/// (`janus.ask_user`): a click on an option answers with it, and with what is written under it as a
-/// note; without an option, what is written is the answer (the server's reply says where the text
-/// goes either way).
+/// A question for the person: asked of them with `ask`, or left undecided by whoever handed the work
+/// out. A click on an option answers with it, and with what is written under it as a note; without an
+/// option, what is written is the answer (the server's reply says where the text goes either way).
 struct QuestionAsk: View {
     let run: RecordModel
     let card: ServedCard
@@ -143,7 +142,7 @@ struct QuestionAsk: View {
                         Button { answer(o) } label: {
                             HStack(spacing: 7) {
                                 Text(o)
-                                if o == card.recommend { Text(L.text("负责人建议")).font(.fine).foregroundStyle(Color.dim) }
+                                if o == card.recommend { Text(L.text("建议")).font(.fine).foregroundStyle(Color.dim) }
                             }
                         }
                         .help(o)

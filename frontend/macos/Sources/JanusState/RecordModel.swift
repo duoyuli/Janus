@@ -881,8 +881,8 @@ package final class RecordModel {
         if id == "janus" { return other("Janus") }
         guard let m = members.first(where: { $0["id"].str == id }) else { return other(id) }
         let name = m["name"].str, employee = m["employee"].str
-        // A chat's one member holds the main session but leads nobody.
-        let lead = m["lead"].truthy && !isChat
+        // The one member of a chat or a Loop holds the main session but leads nobody.
+        let lead = m["lead"].truthy && !isChat && !isLoop
         let line = state.members.first { $0.id == id }
         let person = employee.isEmpty ? Person(id: m["agent"].str, name: name, agentKind: m["kind"].str)
             : Person(id: employee, name: name, hue: line?.hue ?? .grey, picture: true)

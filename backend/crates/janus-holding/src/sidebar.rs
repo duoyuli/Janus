@@ -297,6 +297,8 @@ fn loops_row(loops: &[&LoopGlance], waiting: usize, clock: &Clock, l: Lang) -> O
     let on = || loops.iter().filter(|x| !x.paused);
     let line = if loops.iter().any(|x| x.awake) {
         in_progress(l).to_string()
+    } else if on().any(|x| x.stopped) {
+        l.pick("停了", "Stopped").into()
     } else if let Some(at) = on().filter_map(|x| x.next).min() {
         clock.brief(at, l)
     } else if on().next().is_some() {
@@ -353,7 +355,7 @@ mod tests {
     }
 
     /// A project's Loops say the most of what there is to say: one at work, else the first to wake,
-    /// else that they wait to be called, else that they are all paused.
+    /// else that they wait to be called, else that they are all paused. Stopped, none wakes when its time comes.
     #[test]
     fn a_projects_loops_are_one_row() {
         let clock = Clock { now: 0, zone: jiff::tz::TimeZone::UTC };
@@ -363,6 +365,7 @@ mod tests {
             solo: "s".into(),
             title: "t".into(),
             paused,
+            stopped: false,
             awake,
             next,
         };
@@ -375,5 +378,8 @@ mod tests {
         let two = [l(false, false, Some(7_200_000)), l(false, false, Some(3_600_000))];
         assert_eq!(line(&two), Some((2, "01:00".into())));
         assert_eq!(line(&[l(false, false, Some(1)), l(false, true, None)]), Some((2, "进行中".into())));
+        let stopped = |paused| LoopGlance { stopped: true, ..l(paused, false, Some(3_600_000)) };
+        assert_eq!(line(&[stopped(true), stopped(false)]), Some((2, "停了".into())));
+        assert_eq!(line(&[stopped(true)]), Some((1, "已暂停".into())));
     }
 }

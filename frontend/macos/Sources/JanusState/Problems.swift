@@ -91,7 +91,7 @@ extension AppStore: ProblemHost {
                 closeSheet()
             }
             // Gone where it is put right: what was in the way is looked at anew when asked again.
-            if [.preset, .project, .loops].contains(place) { drop(problem.id) }
+            if [.preset, .project].contains(place) { drop(problem.id) }
             open(place: place, item: item)
         case .retry, .resume:
             let again = retry ?? raised[problem.id]?.retry
@@ -128,7 +128,6 @@ extension AppStore: ProblemHost {
             stewardTab = .wiki
         case .preset: if let preset = preset(item ?? "") { show(.preset(PresetDraft(preset))) }
         case .project: if let project = project(item ?? "") { show(.project(project)) }
-        case .loops: open(.loops(item ?? ""))
         }
     }
 }

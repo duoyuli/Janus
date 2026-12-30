@@ -48,13 +48,11 @@ struct StewardToday: View {
 
     private func draft(_ d: JSON) -> some View {
         let id = d["id"].str
-        let choice = steward.draftChoice(d)
-        let place = choice.project.map { store.project($0)?.name ?? d["projectName"].str } ?? view["projects"]["temporary"].str
         return Line {
-            TwoLines(d["title"].str, L.text("\(place)，\(choice.who.map(store.name) ?? L.text("还没选交给谁"))"))
+            TwoLines(d["title"].str, steward.draftGoes(d))
         } trail: {
             Button(L.text("看看")) { steward.stewardPanels.draftSought = id }.buttonStyle(.line).controlSize(.small)
-            AsyncButton(L.text("派出")) { await steward.dispatchStewardDraft(id) }.buttonStyle(.primary).controlSize(.small).disabled(choice.who == nil)
+            AsyncButton(L.text("派出")) { await steward.dispatchStewardDraft(id) }.buttonStyle(.primary).controlSize(.small).disabled(steward.draftChoice(d).who == nil)
         }
     }
 

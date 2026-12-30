@@ -52,14 +52,25 @@ import Testing
         steward.moveDraft(draft, to: "ledger")
         #expect(steward.stewardPanels.drafts.isEmpty, "back where it was")
 
-        let named: JSON = ["id": "d2", "goal": "Filter the list", "project": "ledger", "who": ["agent": "codex"], "how": "直接在你的文件夹里改"]
+        let named: JSON = ["id": "d2", "goal": "Filter the list", "project": "ledger", "who": ["agent": "codex"], "how": "直接在你的文件夹里改", "to": "在 ledger 里交给 Codex"]
+        #expect(steward.draftGoes(named) == "在 ledger 里交给 Codex", "as the server says it")
         #expect(steward.draftNote(named)?.text == "直接在你的文件夹里改" && steward.draftNote(named)?.waits == false)
         steward.moveDraft(named, to: "notes")
         #expect(steward.draftChoice(named).who == nil && steward.draftNote(named)?.waits == true)
+        #expect(steward.draftGoes(named).hasPrefix("notes"))
         steward.changeDraft(named) { $0.who = .preset("dev") }
+        stores.root.presets = [Preset(["id": "dev", "name": "产品研发"])]
+        #expect(steward.draftGoes(named).contains("notes") && steward.draftGoes(named).hasSuffix("产品研发"), "as its card says it")
         #expect(steward.draftNote(named) == nil, "what happens there was said of whom the steward named")
         steward.moveDraft(named, to: "ledger")
         #expect(steward.draftChoice(named).who == .one(.agent("codex")))
+    }
+
+    /// A name goes into the line as it reads in its language.
+    @Test func whereADraftGoesReadsAsALine() {
+        #expect(StewardStore.fill("交给 <p> 的 <w>", ["<p>": "ledger", "<w>": "接口人"]) == "交给 ledger 的接口人")
+        #expect(StewardStore.fill("在 <p> 里交给 <w>", ["<p>": "账本", "<w>": "Codex"]) == "在账本里交给 Codex")
+        #expect(StewardStore.fill("In <p>, to <w>", ["<p>": "账本", "<w>": "Codex"]) == "In 账本, to Codex")
     }
 
     /// A question is answered with the card of that request of that work, though another work's has the same

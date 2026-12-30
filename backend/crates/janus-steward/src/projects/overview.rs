@@ -247,8 +247,12 @@ fn project_words(name: String, l: Lang) -> String {
 
 /// A Loop in a line, by its id and what it is called.
 pub(super) fn loop_line(d: &LoopGlance, l: Lang) -> String {
-    let paused = if d.paused { tr!(l, "（暂停了）", " (paused)") } else { String::new() };
-    tr!(l, "- 值班 {} · {}{paused}", "- Loop {} · {}{paused}", d.id, d.title)
+    let resting = match (d.paused, d.stopped) {
+        (true, _) => l.pick("（暂停了）", " (paused)"),
+        (_, true) => l.pick("（停了，接口人现在用不了）", " (stopped: the liaison cannot work now)"),
+        _ => "",
+    };
+    tr!(l, "- 值班 {} · {}{resting}", "- Loop {} · {}{resting}", d.id, d.title)
 }
 
 #[cfg(test)]

@@ -487,6 +487,8 @@ extension Snapshots {
                         "resources": r.janusPanel[target].flatMap { c in r.sessionResources[target].map { $0[c.rawValue] } } ?? .null,
                         // Where that panel and the composer are on the screen.
                         "panelLayout": r.janusPanel[target] == nil ? .null : probes.panelLayout(target.label),
+                        // The messages that wait above the composer to be read.
+                        "pending": JSON.array(info.pending.map { ["text": JSON($0.text), "label": JSON($0.label)] }),
                         // The message Esc takes back, and the label under each message bubble shown.
                         "retract": info.retract.map { JSON($0.id) } ?? .null,
                         "bubbles": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in

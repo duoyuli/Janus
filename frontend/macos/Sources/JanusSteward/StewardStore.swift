@@ -317,6 +317,36 @@ package final class StewardStore {
         }
     }
 
+    /// Where draft `d` goes, by name: the project, or 「临时对话」.
+    func draftPlace(_ d: JSON) -> String {
+        draftChoice(d).project.map { root.project($0)?.name ?? d["projectName"].str } ?? view?["projects"]["temporary"].str ?? ""
+    }
+
+    /// Whom `choice` goes to and where, those two called `who` and `place`.
+    func sentence(_ choice: DraftChoice, place: String, who: String) -> String {
+        choice.project == nil ? L.text("和 \(who) 的 \(place)") : toLiaison(choice) ? L.text("交给 \(place) 的 \(who)") : L.text("在 \(place) 里交给 \(who)")
+    }
+
+    /// Where draft `d` goes, in a line: the server's words, or its card's once the person chose otherwise.
+    func draftGoes(_ d: JSON) -> String {
+        let to = draftChoice(d), was = DraftChoice(d)
+        if to.who == was.who, to.project == was.project { return d["to"].str }
+        guard let who = to.who else { return L.text("\(draftPlace(d))，\(L.text("还没选交给谁"))") }
+        return Self.fill(sentence(to, place: "\u{FFFC}", who: "\u{FFFD}"), ["\u{FFFC}": draftPlace(d), "\u{FFFD}": root.name(who)])
+    }
+
+    /// `line` with each mark as its name, less the space a Chinese line has beside a card's token where the
+    /// name is Chinese too.
+    static func fill(_ line: String, _ names: [String: String]) -> String {
+        let chinese = line.first?.isCJK == true
+        return names.reduce(line) { line, name in
+            var line = line
+            if chinese, name.value.first?.isCJK == true { line = line.replacingOccurrences(of: " " + name.key, with: name.key) }
+            if chinese, name.value.last?.isCJK == true { line = line.replacingOccurrences(of: name.key + " ", with: name.key) }
+            return line.replacingOccurrences(of: name.key, with: name.value)
+        }
+    }
+
     /// Under where draft `d` goes: what happens there, as the server says it of the draft as written, or what
     /// the person has to put right first (`waits`).
     func draftNote(_ d: JSON) -> (text: String, waits: Bool)? {
