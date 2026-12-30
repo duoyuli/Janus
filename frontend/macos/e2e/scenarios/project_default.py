@@ -42,11 +42,18 @@ def project_default_agent(ctx, c):
         app.do("appearance system")
 
         # The keeper may still be a digital employee; left empty, it goes with the project's Agent.
-        st = app.do(f"project {pid}", f"click {KEEPER}", "shot project-default-keeper")
-        c("跟着项目默认的 Agent" in st["clickable"] and f"{t.name} m1" in st["clickable"] and "跟着默认交给的人" not in st["clickable"],
+        rest = lambda s: next((x for x in s["clickable"] if x.startswith("其余 ")), None)  # noqa: E731
+        m1 = f"{t.name} m1"
+        app.do(f"project {pid}")
+        st = app.until(rest, "整理记忆的人先列 6 位，别的收在「其余 N 位」里", f"click {KEEPER}")
+        st = app.until(lambda s: m1 in s["clickable"] and not rest(s), "点开「其余 N 位」，都列出来", f"click {rest(st)}", "shot project-default-keeper")
+        c("跟着项目默认的 Agent" in st["clickable"] and "跟着默认交给的人" not in st["clickable"],
           "应用：整理记忆的人空着时跟着项目默认的 Agent，也能选数字员工（project-default-keeper.png）")
-        app.do(f"click {t.name} m1", "click 保存")
-        app.until(lambda s: s["sheet"] is None and project().get("keeper") == {"employee": t.member("m1")}, "整理记忆的人存成数字员工")
+        keeps = lambda: project().get("keeper") == {"employee": t.member("m1")}  # noqa: E731
+        app.do(f"click {m1}", "click 保存")
+        app.until(lambda s: s["sheet"] is None and keeps(), "整理记忆的人存成数字员工")
+        app.do("reload", f"project {pid}", "shot project-default-kept", "close-sheet")
+        c(drawn(app.picture("project-default-kept")), "应用：重开项目设置，写着选好的那位（project-default-kept.png）")
 
         # Another Agent, from the settings: the start page follows, and a team is for this once.
         lead = t.lead_agent
@@ -55,5 +62,6 @@ def project_default_agent(ctx, c):
         app.do(f"project {pid}", f"click {DEFAULT}", f"click {lead['name']}", "click 保存")
         app.until(lambda s: s["start"]["who"] == {"agent": lead["id"]} and project()["who"] == {"agent": lead["id"]}, "换了默认的 Agent，开始页跟着换", f"open start:{pid}",
                   show=lambda s: s["start"])
+        c(keeps(), "重开的设置里换了默认的 Agent 再存，整理记忆的人还是选好的那位")
         app.until(lambda s: (s["start"]["team"] or {}).get("seats"), "这一次换成团队", 'start-who {"preset": "%s"}' % t.preset["id"], show=lambda s: s["start"])
         c(project()["who"] == {"agent": lead["id"]}, "为这一次换人，项目默认的不变")

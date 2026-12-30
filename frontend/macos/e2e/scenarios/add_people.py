@@ -52,7 +52,8 @@ def add_people(ctx, c):
         listed = set(st["clickable"])
         c(not {names[x] for x in fixed} & listed, f"应用：列表里没有「对话」分组的人（{[names[x] for x in fixed]}）")
         can = {e["name"] for e in setup["employees"] if e["id"] not in fixed and not e["archived"] and not e["unavailable"]}
-        c(len(can) > 6 and can <= listed, f"应用：别的人超过 6 位也都直接列出，没有收起来（{len(can)} 位，没列出的：{sorted(can - listed)}）")
+        rest = lambda s: next((x for x in s["clickable"] if x.startswith("其余 ")), None)  # noqa: E731
+        c(len(can) > 6 and can <= listed and not rest(st), f"应用：别的人超过 6 位也都直接列出，没有「其余 N 位」（{len(can)} 位，没列出的：{sorted(can - listed)}）")
         c("全选 未分组" not in listed and "全选 Agent" not in listed, "应用：未分组和 Agent 没有「全选」")
         for look in ("light", "dark"):
             app.do(f"appearance {look}", f"shot add-people-{look}")
@@ -71,6 +72,14 @@ def add_people(ctx, c):
         app.do("open inbox", f"open start:{pid}", only, "click 加人")
         app.until(lambda s: s["start"]["who"] == {"employee": lead}, "队伍全是这一组的人时，取消全选留下负责人", f"click {none}", show=lambda s: s["start"])
 
+        # The list that picks one person is as it was: six first, and those of the built-in group in it.
+        three = {names[x] for x in fixed}
+        app.do("open inbox", f"project {pid}")
+        st = app.until(rest, "选一个人的列表先列 6 位", "click 谁来整理项目记忆")
+        app.until(lambda s: three <= set(s["clickable"]) and not rest(s), "点开「其余 N 位」，「对话」分组的三位都在", f"click {rest(st)}", "shot add-people-one",
+                  show=lambda s: sorted(three - set(s["clickable"])))
+        app.do("close-sheet")
+
         # A task under way: its lead stays, whatever is taken out.
         r = t.run("慢慢做")
         r.lead()
@@ -83,16 +92,4 @@ def add_people(ctx, c):
 
         app.do("guide-language en", f"open start:{pid}", start, "click Bring People In", "shot add-people-en")
         c(drawn(app.picture("add-people-en")), "应用：英文的列表画出来了（add-people-en.png）")
-        app.do("guide-language zh-Hans", "open inbox")
-
-        # The list that picks one person still has those of the built-in group. It folds after six, behind a
-        # button the driver cannot click, so everyone else is archived first.
-        ctx.api("DELETE", f"/api/setup/presets/{t.preset['id']}")
-        for id_ in names:
-            if id_ not in fixed:
-                ctx.api("POST", f"/api/employees/{id_}/archive")
-        three = {names[x] for x in fixed}
-        app.do("reload", f"project {pid}")
-        app.until(lambda s: three <= set(s["clickable"]), "选一个人的列表里「对话」分组的三位都在", "click 谁来整理项目记忆", "shot add-people-one",
-                  show=lambda s: sorted(three - set(s["clickable"])))
-        app.do("close-sheet")
+        app.do("guide-language zh-Hans")
