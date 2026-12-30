@@ -91,6 +91,11 @@ fn read<T: serde::de::DeserializeOwned>(args: &Value, l: Lang) -> Result<T> {
     serde_json::from_value(args).with_context(|| l.pick("参数不对", "Bad arguments"))
 }
 
+/// `row` by its title and id.
+fn named(row: &RecordRow, l: Lang) -> String {
+    tr!(l, "「{}」（{}）", "“{}” ({})", row_title(row, l), row.id)
+}
+
 impl Solos {
     /// `dispatch`: a new piece of work, or more for one handed out already (`id`).
     // @project-doc docs/domains/20261120-chats.md#dispatching
@@ -328,10 +333,26 @@ impl Solos {
         let l = self.k.language();
         for row in self.k.db.handed_out_in(project, usize::MAX)? {
             if row.id != but && self.state_of(&row, l)?.goes_on() {
-                return Ok(Some(tr!(l, "「{}」（{}）", "“{}” ({})", row_title(&row, l), row.id)));
+                return Ok(Some(named(&row, l)));
             }
         }
         Ok(None)
+    }
+
+    /// `SoloStarts::still_out`.
+    pub(crate) fn still_out_of(&self, place: &str) -> Result<Vec<String>> {
+        let l = self.k.language();
+        let rows = match self.loop_of(place) {
+            Some(def) => self.k.db.dispatched_by(&def.id, 0, usize::MAX)?,
+            None => self.k.db.dispatched_by_chat(place)?,
+        };
+        let mut out = vec![];
+        for row in rows {
+            if self.state_of(&row, l)?.goes_on() && !self.k.db.taken_over(&row.id)? {
+                out.push(named(&row, l));
+            }
+        }
+        Ok(out)
     }
 
     /// What else changes the folder of the chat's repository itself now, by its title.
