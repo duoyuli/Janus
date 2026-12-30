@@ -604,7 +604,7 @@ def git_repo(path, files=None):
         with open(p, "w") as f:
             f.write(text)
     g = ["git", "-C", path, "-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid"]
-    run(g[:3] + ["init", "-q"])
+    run(g[:3] + ["init", "-q", "-b", "main"])
     # Accepting a run commits its result as the repository's own identity.
     run(g[:3] + ["config", "user.name", "e2e"])
     run(g[:3] + ["config", "user.email", "e2e@example.invalid"])
