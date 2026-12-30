@@ -182,13 +182,13 @@ The Liaison reads the code, then gives the paging to Claude Code and the search 
 - **The Liaison checks the work for you.** "Done" isn't taken at its word. The Liaison looks at the changes, runs the checks, and sends back whatever is wrong, saying what is wrong with it. What holds up is merged into your branch, and you hear the outcome in the same chat. A team's work still goes through its own critique first.
 - **You're asked only what the Liaison can't settle.** When a decision is yours, the Liaison asks and says what it would do: "Should the exchange rate be the one on the invoice date or the payment date? I'd go with the invoice date." A team's questions also go to the Liaison first, and come to you only when the Liaison can't answer. Commands that need approval are still yours to approve, right in this chat.
 - **You can step in at any time.** Open any piece of work next to the chat and watch, or stop it if you've changed your mind. Say something in it and it's yours: the Liaison leaves it alone unless you hand it back.
-- **You can be away from your desk.** The Steward can pass work on to the Liaison. When any of it needs your answer or your approval, that comes to the WeChat account connected to the Steward, and a short reply is all it takes.
+- **You can be away from your desk.** Mention something in a project to the Steward, and it goes to the Liaison there. When any of it needs your answer or your approval, that comes to the WeChat account connected to the Steward, and a short reply is all it takes.
 
 ## The Steward
 
 **Mention it in passing. It gets written down, and it gets done.**
 
-The invoice export could just as well have started as small talk. Tell the Steward "the customer is waiting for the export, and I promised it by Friday", and it notes a follow-up. You look over the goal, click Dispatch, and the team in ledger gets going.
+The invoice export could just as well have started as small talk. Tell the Steward "the customer is waiting for the export, and I promised it by Friday", and it notes a follow-up. You look over the goal, click Dispatch, and the Liaison in ledger takes it from there: asking what needs asking, handing out the work and checking it. The outcome comes back to your conversation with the Steward.
 
 <p align="center">
   <picture>
@@ -200,7 +200,7 @@ The invoice export could just as well have started as small talk. Tell the Stewa
 - **It knows you.** What you're working on and the people you deal with become pages of Markdown, each entry with its source, for you to edit or undo. Your preferences and ways of working also go to every agent as it starts, so you don't have to ask for the same thing twice.
 - **It keeps track of your promises.** It reminds you when something is due. When it sees that a thing is done, it closes the follow-up itself and says how it knows. Every morning, you get a brief.
 - **Ask once, and it keeps doing it.** Say "every Friday, draft my weekly report" or "when an issue mentions signing in, draft a reply", and once you agree, that holds from then on. When the time comes it puts a draft into the conversation, and sends nothing.
-- **It watches over every project.** Ask "how are things?" and it tells you where each project stands. Say the word and it passes on a message, stops a task or retries one. New work comes to you as a draft and starts when you click Dispatch; in a project you trust, turn on "Let the steward start work directly" and it starts as soon as you ask. Chats you opened yourself, it only watches. It also tells you when an agent's sign-in expired or its quota is almost used up, and where to deal with it.
+- **It watches over every project.** Ask "how are things?" and it tells you where each project stands. Say the word and it passes on a message, stops a task or retries one. Work in a project always goes to the [Liaison](#the-liaison): it comes to you as a draft and starts when you click Dispatch; in a project you trust, turn on "Let the steward start work directly" and it starts as soon as you ask. Anything that belongs to no project goes to an agent in a Temporary Chat. Chats you opened yourself, it only watches. It also tells you when an agent's sign-in expired or its quota is almost used up, and where to deal with it.
 - **It's on WeChat too.** Scan a code to connect your own WeChat ClawBot. Questions and deliveries come to your phone, and you reply in your own words.
 - **It can do things itself.** It follows Skills and runs terminal commands, with every step on record. When it tidies your Downloads folder, it shows you a plan, moves nothing until you confirm, and can undo it afterwards.
 
