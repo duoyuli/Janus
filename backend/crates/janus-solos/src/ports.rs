@@ -44,6 +44,10 @@ impl SoloStarts for Solos {
         Ok(self.k.db.list::<LoopDef>()?.into_iter().map(|d| self.glance(d)).collect())
     }
 
+    fn folder_taken(&self, project: &str, but: &str) -> Result<Option<String>> {
+        self.folder_taken_by(project, but)
+    }
+
     fn wake_loop_now(&self, id: &str) -> Result<()> {
         Solos::wake_loop_now(self, id).map(drop)
     }

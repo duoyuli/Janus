@@ -217,8 +217,15 @@ async fn work_goes_to_an_agent_or_a_team_and_to_no_employee() {
     put("same", "m2", json!({}));
     let team = json!({ "id": "p1", "name": "小队", "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] });
     db.put_config(ConfigKind::Preset, "p1", &team, now_ms()).unwrap();
+    // An Agent and a team of one name, and two teams of another: none of them is meant by it.
+    put("twin", "重名", json!({}));
+    for (id, name) in [("p2", "重名"), ("p3", "同名队"), ("p4", "同名队")] {
+        let mut twin = team.clone();
+        (twin["id"], twin["name"]) = (json!(id), json!(name));
+        db.put_config(ConfigKind::Preset, id, &twin, now_ms()).unwrap();
+    }
     let hub = chat_with(&h, "lead").await;
-    let there = "- Fake（fake）：Agent\n- 没额度的（empty）：Agent，额度用完了\n- m2（same）：Agent\n- 小队（p1）：团队\n- ws（ws-team）：团队";
+    let there = "- Fake（fake）：Agent\n- 没额度的（empty）：Agent，额度用完了\n- m2（same）：Agent\n- 重名（twin）：Agent\n- 小队（p1）：团队\n- 重名（p2）：团队\n- 同名队（p3）：团队\n- 同名队（p4）：团队\n- ws（ws-team）：团队";
     let guide = {
         let solo = h.solos.solo(&hub).unwrap();
         h.solos.kinds.of(SoloKind::Chat).collaboration(&h.solos, &solo)
@@ -235,6 +242,8 @@ async fn work_goes_to_an_agent_or_a_team_and_to_no_employee() {
         (json!({ "goal": "修", "to": "小王" }), "「小王」是数字员工"),
         (json!({ "goal": "修", "to": "lead" }), "「lead」是数字员工"),
         (json!({ "goal": "修" }), "要用 to 写明交给谁"),
+        (json!({ "goal": "修", "to": "重名" }), "叫「重名」的不止一个，写编号：Agent twin、团队 p2"),
+        (json!({ "goal": "修", "to": "同名队" }), "叫「同名队」的不止一个，写编号：团队 p3、团队 p4"),
         (json!({ "goal": "修", "to": "没有的" }), "没有叫「没有的」的 Agent 或团队"),
         (json!({ "goal": "修", "to": "expired" }), "「expired」现在用不了：登录失效"),
         (json!({ "goal": "修", "to": "没查过的" }), "「没查过的」现在用不了：未检查"),
@@ -245,12 +254,12 @@ async fn work_goes_to_an_agent_or_a_team_and_to_no_employee() {
     assert_eq!(records(), before, "nothing was begun");
     assert!(h.solos.k.db.dispatched_by_chat(&hub).unwrap().is_empty());
 
-    for to in ["Fake", "m2"] {
+    for (to, who) in [("Fake", "Fake"), ("m2", "m2"), ("twin", "重名")] {
         let made = call(&h, &hub, "dispatch", json!({ "goal": "看一下", "to": to })).await.unwrap();
-        assert_eq!(made["who"], to);
+        assert_eq!(made["who"], who);
         heard_is(&h, &hub, made["id"].as_str().unwrap(), &["done"]).await;
     }
-    for id in ["fake", "same", "empty"] {
+    for id in ["fake", "same", "empty", "twin"] {
         put(id, id, json!({ "signedOutAt": 1 }));
     }
     let none = call(&h, &hub, "dispatch", json!({ "goal": "修", "to": "没有的" })).await.unwrap_err();
@@ -364,6 +373,22 @@ async fn outside_git_one_piece_goes_out_at_a_time() {
     heard_is(&h, &hub, &first, &["done"]).await;
     let second = handed(&h, &hub, "乙").await;
     heard_is(&h, &hub, &second, &["done"]).await;
+
+    // What the steward handed to an Agent there counts; its own chat with the liaison does not.
+    let ports: &dyn SoloStarts = &*h.solos;
+    let start = |who: One, text: &str| {
+        let c = NewChat { who, project: "ws".into(), text: text.into(), ..NewChat::default() };
+        ports.start_chat(c, janus_model::record::status::RunOrigin::Steward).unwrap()
+    };
+    let desk = start(One::Employee("lead".into()), "[slow] 问问");
+    wait_until(&h.solos, &desk, "at work", |e| has(e, "session.prompt")).await;
+    assert_eq!(ports.folder_taken("ws", "").unwrap(), None);
+    let theirs = start(One::Agent("fake".into()), "[slow] 丙");
+    let taken = ports.folder_taken("ws", "").unwrap().unwrap();
+    assert!(taken.contains(&theirs), "{taken}");
+    assert_eq!(ports.folder_taken("ws", &theirs).unwrap(), None, "but itself");
+    let refused = call(&h, &hub, "dispatch", json!({ "goal": "丁", "to": "fake" })).await.unwrap_err();
+    assert!(refused.contains(&theirs), "{refused}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

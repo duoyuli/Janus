@@ -7,7 +7,6 @@ use crate::Solos;
 use crate::solo::Solo;
 use crate::solo::copy::ChatCopy;
 use anyhow::{Context, Result, bail};
-use janus_agents::AgentView;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::text::{clip, joined_zh};
@@ -22,12 +21,12 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, LogOwner, RecordKind};
 use janus_model::run::origin::{NewGoal, Origin};
 use janus_model::session::number;
-use janus_model::who::Who;
 use janus_model::worktrees::{self, Checkout};
 use janus_session::watch::LOOP_REPEAT;
 use janus_session::{RecordSnapshot, SendTo, Steer, row_title};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::path::Path;
 
 /// How much of a piece of work's own words the chat that dispatched it is told.
 pub(super) const SAID_SHOWN: usize = 6000;
@@ -122,7 +121,8 @@ impl Solos {
             bail!(l.pick("回答问题时 id 也要写", "Give the id too when you answer a question"));
         }
         let project = self.library.project(solo.project.as_deref().unwrap_or_default())?;
-        let who = self.who_named(order.to.trim(), l)?;
+        let named = self.library.who_for_work(&order.to, l);
+        let who = named.context(l.pick("没有派出去", "Not handed out"))?;
         self.folder_free(solo, "")?;
         let goal = order.goal.trim();
         let title = if order.title.trim().is_empty() { goal } else { order.title.trim() };
@@ -306,66 +306,32 @@ impl Solos {
         })
     }
 
-    /// Who `named` is, by id or name, of those work can go to (`roster`): an Agent that can work now, or
-    /// a team.
-    fn who_named(&self, named: &str, l: Lang) -> Result<Who> {
-        let agents = self.agents.agents()?;
-        let called: Vec<&AgentView> = match agents.iter().find(|a| a.agent.id == named) {
-            Some(a) => vec![a],
-            None => agents.iter().filter(|a| a.agent.name == named).collect(),
-        };
-        let ready: Vec<&&AgentView> = called.iter().filter(|a| a.ready()).collect();
-        if let [a] = ready[..] {
-            return Ok(Who::Agent(a.agent.id.clone()));
-        }
-        let presets = self.library.presets()?;
-        let team = presets.iter().find(|p| p.id == named).or_else(|| presets.iter().find(|p| p.name == named));
-        if let Some(p) = team.filter(|_| called.is_empty()) {
-            return Ok(Who::Preset(p.id.clone()));
-        }
-        let why = if named.is_empty() {
-            l.pick("派新的事要用 to 写明交给谁。", "Say in `to` who new work goes to.").to_string()
-        } else if ready.len() > 1 {
-            tr!(l, "不止一个 Agent 叫「{named}」，写 id。", "More than one Agent is called “{named}”: give the id.")
-        } else if let Some(a) = called.first() {
-            let how = a.pill(l).text;
-            tr!(l, "Agent「{named}」现在用不了：{how}。", "Agent “{named}” cannot work now: {how}.")
-        } else if self.library.employee_named(named).is_ok() {
-            tr!(
-                l,
-                "「{named}」是数字员工，活只能派给 Agent 或团队。",
-                "“{named}” is a digital employee; work goes only to an Agent or a team."
-            )
-        } else {
-            tr!(l, "没有叫「{named}」的 Agent 或团队。", "No Agent or team is called “{named}”.")
-        };
-        let roster = self.roster(l);
-        bail!(tr!(l, "没有派出去：{why}可以派给：\n{roster}", "Not handed out. {why} Who there is:\n{roster}"))
-    }
-
-    /// Outside a Git repository work is done in the folder itself, so one piece at a time: refused while
-    /// another a chat of the project handed out, `but` this one, may still change it.
+    /// `SoloStarts::folder_taken` for the chat's project: refused while another piece may still change
+    /// its folder.
     fn folder_free(&self, solo: &Solo, but: &str) -> Result<()> {
-        if Checkout::of(&solo.hub.workdir)?.is_some() {
-            return Ok(());
-        }
-        let l = solo.hub.lang;
-        for head in self.k.db.record_heads()? {
-            if head.project != solo.project || head.chat_id.is_none() || head.id == but {
-                continue;
-            }
-            let Some(row) = self.k.db.record(&head.id)? else { continue };
-            if self.state_of(&row, l)?.goes_on() {
-                let title = row_title(&row, l);
-                bail!(tr!(
-                    l,
-                    "没有派出去：这个文件夹不是 Git 仓库，派出的人直接改里面的文件，一次只能派一件。「{title}」（{}）还没结束，等它结束再派。",
-                    "Not handed out: this folder is not a Git repository, so whoever works changes its files directly, one piece at a time. “{title}” ({}) is not over yet; wait for it to end.",
-                    row.id
-                ));
-            }
+        let Some(project) = &solo.project else { return Ok(()) };
+        if let Some(there) = self.folder_taken_by(project, but)? {
+            bail!(tr!(
+                solo.hub.lang,
+                "没有派出去：这个文件夹不是 Git 仓库，派出的人直接改里面的文件，一次只能派一件。{there} 还没结束，等它结束再派。",
+                "Not handed out: this folder is not a Git repository, so whoever works changes its files directly, one piece at a time. {there} is not over yet; wait for it to end."
+            ));
         }
         Ok(())
+    }
+
+    /// `SoloStarts::folder_taken`.
+    pub(crate) fn folder_taken_by(&self, project: &str, but: &str) -> Result<Option<String>> {
+        if Checkout::of(Path::new(&self.library.project(project)?.path))?.is_some() {
+            return Ok(None);
+        }
+        let l = self.k.language();
+        for row in self.k.db.handed_out_in(project, usize::MAX)? {
+            if row.id != but && self.state_of(&row, l)?.goes_on() {
+                return Ok(Some(tr!(l, "「{}」（{}）", "“{}” ({})", row_title(&row, l), row.id)));
+            }
+        }
+        Ok(None)
     }
 
     /// What else changes the folder of the chat's repository itself now, by its title.

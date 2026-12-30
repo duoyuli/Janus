@@ -169,6 +169,11 @@ pub trait SoloStarts: Send + Sync {
     /// picked for it.
     fn start_chat(&self, c: NewChat, origin: RunOrigin) -> Result<String>;
 
+    /// Outside a Git repository work is done in the folder itself, so one piece at a time: what someone
+    /// else handed out in `project`, but `but`, that may still change its folder, as its title and id.
+    /// `None` when there is none, or in a repository, where each has a copy.
+    fn folder_taken(&self, project: &str, but: &str) -> Result<Option<String>>;
+
     /// Every project's Loops, each with whether it is awake now.
     fn loops(&self) -> Result<Vec<LoopGlance>>;
 
