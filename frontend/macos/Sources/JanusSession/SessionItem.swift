@@ -12,8 +12,8 @@ struct SessionItem: View {
     let e: Event
     /// Further pieces of the same agent message, streamed after `e`.
     var more: [Event] = []
-    /// A waiting request is answered above the composer: here it is one line.
-    var docked = false
+    /// The waiting requests answered above the composer, by key: here each is one line.
+    var docked: [String] = []
 
     var body: some View {
         let d = e.data
@@ -24,7 +24,7 @@ struct SessionItem: View {
         // conversation is a line across it.
         case .divider(let text, let sub, let git, let images)?:
             if e.type == .runCreated, st.run.kind == .goal {
-                Asked(run: run, st: st, text: st.run.goal, images: images, by: st.page.from?.by)
+                Said(run: run, st: st, text: st.run.goal, images: images, by: st.page.from?.by)
                     .help([text, sub, git].compactMap { $0 }.joined(separator: "\n"))
             } else {
                 VStack(spacing: 4) {
@@ -52,21 +52,18 @@ struct SessionItem: View {
             .help(hint)
         case .bubbles(let items)?:
             VStack(alignment: .trailing, spacing: 8) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, b in Asked(run: run, st: st, text: b.text, images: b.images, via: b.via, by: b.by) }
+                ForEach(Array(items.enumerated()), id: \.offset) { _, b in Said(run: run, st: st, text: b.text, images: b.images, via: b.via, by: b.by) }
             }
-        // What was handed in, folded to a line; what it says is missing is said beside it.
-        case .result(let title, let unresolved)?:
-            VStack(alignment: .leading, spacing: 6) {
-                Fold { MarkdownText(text: d["summary"].str) } label: { Text(verbatim: title).lineLimit(2).multilineTextAlignment(.leading) }
-                ForEach(Array(unresolved.enumerated()), id: \.offset) { _, u in note(u, nil) }
-            }
-        // A request still waiting is answered right here, with the same card as the inbox.
-        case .request(_, let open, let text, let tone, let docked)?:
-            if open, let card = st.cards.first(where: { $0.seq == e.seq && $0.of == nil }) {
-                if self.docked { note(docked, .amber) } else { RequestCard(run: run, st: st, card: card) }
-            } else {
-                note(text, tone)
-            }
+        case .act(let act)?:
+            ActLine(act: act, doors: run.doors)
+        case .asked(let asked)?:
+            AskedRow(run: run, st: st, asked: asked, docked: docked)
+        case .submitted(let s)?:
+            SubmittedCard(submitted: s, who: run.who(e.actor))
+        case .found(let f)?:
+            FoundCard(found: f, who: run.who(e.actor), doors: run.doors)
+        case .merged(let b)?:
+            BroughtCard(brought: b, doors: run.doors)
         case .tool?:
             ToolRow(run: run, st: st, e: e)
         case .thought(let label)?:
@@ -76,9 +73,13 @@ struct SessionItem: View {
         case .artifact(let a)?:
             ArtifactCard(run: run, card: a)
         case .dispatched(let id)?:
-            if let item = st.page.dispatched?.item(id) { DispatchedCard(run: run, item: item) }
+            if let item = st.page.dispatched?.item(id) { DispatchedCard(item: item, doors: run.doors) }
         case .handedBack(let back)?:
-            HandedBackRow(run: run, st: st, back: back)
+            if let asked = back.asked {
+                AskedRow(run: run, st: st, asked: asked, person: back.people.first, docked: docked)
+            } else {
+                HandedBackRow(run: run, st: st, back: back)
+            }
         }
     }
 
@@ -95,7 +96,7 @@ struct SessionItem: View {
 }
 
 /// One row per tool call, readable at a glance as the server words it, with the full input and
-/// output a click away. A running call shows its newest frame (`RecordModel.preview`); one that
+/// output a click away; one of Janus's own says only what it did. A running call shows its newest frame (`RecordModel.preview`); one that
 /// failed says so in the color of what went wrong.
 struct ToolRow: View {
     let run: RecordModel
@@ -116,7 +117,19 @@ struct ToolRow: View {
     }
 
     var body: some View {
-        if case .tool(let t)? = st.lines[e.seq] { row(t) }
+        if case .tool(let t)? = st.lines[e.seq] { if t.board { board(t) } else { row(t) } }
+    }
+
+    /// One of Janus's own: what it was given and gave back is for the agent.
+    private func board(_ t: ServedLine.Tool) -> some View {
+        let color = t.state == .failed ? Color.you : Color.faint
+        return HStack(spacing: 7) {
+            Color.clear.frame(width: 10, height: 1).accessibilityHidden(true)
+            if !t.icon.isEmpty { Image(systemName: t.icon).font(.icon(.small)).frame(width: 14).accessibilityHidden(true) }
+            if t.state.running { Shimmer(text: t.what) } else { Text(verbatim: t.what).truncationMode(.tail) }
+        }
+        .font(.note).foregroundStyle(color).lineLimit(1)
+        .help(t.what)
     }
 
     @ViewBuilder private func row(_ t: ServedLine.Tool) -> some View {
@@ -129,12 +142,10 @@ struct ToolRow: View {
             // The whole input and output only once opened: a call's output runs to many kilobytes,
             // and working it out for every call on every update of a busy run is the page's cost.
             Fold {
-                ToolDetail(st: st, e: e, board: t.board, input: live == nil ? nil : input, output: live?.output, cut: t.cut, files: t.open)
+                ToolDetail(st: st, e: e, input: live == nil ? nil : input, output: live?.output, cut: t.cut, files: t.open)
             } label: {
                 HStack(spacing: 6) {
-                    if t.board {
-                        Text(t.what).truncationMode(.tail)
-                    } else if t.state.running {
+                    if t.state.running {
                         Shimmer(text: Self.words(run, t, e))
                     } else {
                         if !verb.isEmpty { Text(verb).fixedSize() }
@@ -177,12 +188,11 @@ struct ToolRow: View {
     }
 }
 
-/// An opened tool call: its whole input (a board call's arguments as JSON), its whole output as
+/// An opened tool call: its whole input, its whole output as
 /// far as it is kept, what was left out, and the changes it made.
 struct ToolDetail: View {
     let st: Served.Record
     let e: Event
-    let board: Bool
     /// The running call's input and output so far; the record's own otherwise.
     let input: String?
     let output: String?
@@ -195,7 +205,7 @@ struct ToolDetail: View {
     var body: some View {
         let d = e.data
         let output = L.inTeam(output ?? d["full"]["output"].string ?? d["output"].str, st.run.workdir)
-        let whole = board ? d["args"].or(d["input"]).pretty() : input ?? d["full"]["input"].string ?? (d["input"].truthy ? d["input"].str : e.text)
+        let whole = input ?? d["full"]["input"].string ?? (d["input"].truthy ? d["input"].str : e.text)
         CodeBlock(text: whole + (output.isEmpty ? "" : "\n\n→ \(output)"), maxHeight: 300)
         ForEach(cut, id: \.self) { Text(verbatim: $0).font(.fine).foregroundStyle(Color.faint) }
         if !files.isEmpty {

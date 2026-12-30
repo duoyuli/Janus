@@ -67,11 +67,27 @@ extension RecordModel {
 
 /// Stops a piece of work handed out, once the person said so: a chat's turn, or a team's whole task.
 @MainActor
-func stopWork(_ item: DispatchedItem, from run: RecordModel) {
-    let team = item.ref.owner == .run
-    let said = team ? L.text("所有会话都会结束，已有改动保留。停了就不能再继续。") : L.text("改到一半的内容留着，\(run.who("lead").name)会知道它停了。")
-    guard run.store.services.effects.ask(question(L.text("停下「\(item.ref.title)」？"), said, ok: L.text("停止"))) else { return }
-    Task { await run.act(team ? .cancel : .interrupt(.member("lead")), to: item.ref) }
+func stopWork(_ ref: RecordRef, from run: RecordModel) {
+    guard let action = run.store.stopping(ref, told: run.who("lead").name) else { return }
+    Task { await run.act(action, to: ref) }
+}
+
+extension AppStore {
+    /// What stops `ref`, once the person said so; `who` handed it out and hears of it.
+    func stopping(_ ref: RecordRef, told who: String) -> RunAction? {
+        let team = ref.owner == .run
+        let said = team ? L.text("所有会话都会结束，已有改动保留。停了就不能再继续。") : L.text("改到一半的内容留着，\(who)会知道它停了。")
+        guard services.effects.ask(question(L.text("停下「\(ref.title)」？"), said, ok: L.text("停止"))) else { return nil }
+        return team ? .cancel : .interrupt(.member("lead"))
+    }
+
+    /// Stops `ref` from a page that is no record's: `then` reads that page again.
+    package func stopWork(_ ref: RecordRef, told who: String, then: @escaping @MainActor () async -> Void) {
+        guard let action = stopping(ref, told: who) else { return }
+        var body = action.body
+        body["commandId"] = JSON(UUID().uuidString)
+        Task { await mutate(.post, "\(ref.owner.path(ref.id))/actions", body, then: then) }
+    }
 }
 
 /// 「停止」, once the person said so.

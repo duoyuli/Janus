@@ -506,7 +506,7 @@ package final class RecordModel {
     @ObservationIgnored private var logTask: Task<Void, Never>?
     @ObservationIgnored private var usageTask: Task<Void, Never>?
 
-    init(id: String, owner: Owner, store: AppStore) {
+    package init(id: String, owner: Owner, store: AppStore) {
         self.owner = owner
         self.id = id
         self.store = store
@@ -610,7 +610,7 @@ package final class RecordModel {
         loadServed()
     }
 
-    func close() {
+    package func close() {
         work?.close()
         streamTask?.cancel()
         logTask?.cancel()

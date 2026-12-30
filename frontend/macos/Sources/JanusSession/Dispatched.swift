@@ -8,13 +8,18 @@ import SwiftUI
 // out, a line where it came back, and over all of it how much is under way.
 
 /// A piece of work handed out, where it was: what it is, who does it, how it stands now.
-struct DispatchedCard: View {
-    let run: RecordModel
+package struct DispatchedCard: View {
     let item: DispatchedItem
+    let doors: WorkDoors
     @Local private var openId = UUID()
     @Local private var stopId = UUID()
 
-    var body: some View {
+    package init(item: DispatchedItem, doors: WorkDoors) {
+        self.item = item
+        self.doors = doors
+    }
+
+    package var body: some View {
         let ref = item.ref
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -37,11 +42,12 @@ struct DispatchedCard: View {
         }
         .slab(waits: false)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(ref.title) · \(item.who) · \(item.state.0)")
+        .accessibilityLabel("\(ref.title) · \(item.to) · \(item.state.0)")
     }
 
+    /// Where it went, where it changes files when not in a copy of its own, and what it is at.
     private var about: some View {
-        Text(verbatim: [item.who, item.detail].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(Color.dim)
+        Text(verbatim: [item.to, item.place, item.detail].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(Color.dim)
     }
 
     private var links: some View {
@@ -56,8 +62,8 @@ struct DispatchedCard: View {
         .buttonStyle(.textLink).foregroundStyle(Color.dim).fixedSize()
     }
 
-    private func open() { run.openWork(item.ref) }
-    private func stop() { stopWork(item, from: run) }
+    private func open() { doors.open(item.ref) }
+    private func stop() { doors.stop(item.ref) }
 }
 
 /// How a piece of work stands, as the server words it: what waits on the person stands out.
@@ -72,7 +78,7 @@ private struct WorkState: View {
 
 /// What an agent was asked: said by the person, or handed over by the conversation that handed the work
 /// out, which is never drawn as the person's words.
-struct Asked: View {
+struct Said: View {
     let run: RecordModel
     let st: Served.Record
     let text: String

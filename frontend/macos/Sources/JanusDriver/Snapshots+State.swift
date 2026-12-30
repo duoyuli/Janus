@@ -134,8 +134,9 @@ extension Snapshots {
             // Every project's Loops as the app shows them: what each is doing and how it reads.
             "loops": JSON.array(loops.loops.map {
                 ["id": $0["id"], "solo": $0["solo"], "project": $0["project"], "title": $0["title"], "phase": $0["status"]["phase"], "label": $0["pill"]["text"],
-                 "wakes": $0["status"]["wakes"], "when": JSON(LoopText.when($0)), "to": JSON(LoopText.to($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
+                 "wakes": $0["status"]["wakes"], "when": JSON(LoopText.when($0))]
             }),
+            "loopsStopped": loops.stopped?.json ?? .null,
             // What the Loop on its project's page did, wake by wake (null while no page shows one).
             "loopLog": loops.log.map { ["loop": JSON($0.loop), "wakes": JSON.array($0.wakes)] } ?? .null,
             // The steward's page as the app last read it, and the tab shown.
@@ -596,7 +597,7 @@ extension Snapshots {
     func dispatched(_ st: Served.Record) -> JSON {
         guard let work = st.page.dispatched else { return .null }
         return ["line": JSON(work.line), "waitingLine": JSON(work.waitingLine), "waiting": JSON(work.waiting), "items": JSON.array(work.items.map {
-            ["id": JSON($0.id), "owner": JSON($0.ref.owner.rawValue), "title": JSON($0.ref.title), "who": JSON($0.who), "state": JSON($0.state.0), "detail": JSON($0.detail),
+            ["id": JSON($0.id), "owner": JSON($0.ref.owner.rawValue), "title": JSON($0.ref.title), "who": JSON($0.who), "to": JSON($0.to), "place": JSON($0.place), "state": JSON($0.state.0), "detail": JSON($0.detail),
              "waiting": .bool($0.waiting), "canStop": .bool($0.canStop)]
         }), "cards": lines(st) { if case .dispatched(let id) = $0 { JSON(id) } else { nil } },
         "handedBack": lines(st) { if case .handedBack(let b) = $0 { ["id": JSON(b.id), "line": JSON(b.line), "text": JSON(b.text)] } else { nil } }]
@@ -619,7 +620,19 @@ extension Snapshots {
     /// A post as the end-to-end test compares it with the server's.
     func post(_ p: Post) -> JSON {
         ["seq": JSON(p.seq), "kind": JSON(p.kind.rawValue), "by": JSON(p.by), "subtask": JSON(p.subtask), "title": JSON(p.title),
-         "text": JSON(p.text), "brief": JSON(p.brief), "you": .bool(p.you), "settled": JSON(p.settled)]
+         "text": JSON(p.text), "brief": JSON(p.brief), "you": .bool(p.you), "drawn": drawn(p.drawn), "progress": JSON(p.progress)]
+    }
+
+    /// What a post is drawn as, in words: its line or its card's title, and who settled a question with what.
+    private func drawn(_ d: Post.Drawn?) -> JSON {
+        switch d {
+        case .act(let a)?: ["act": JSON(a.line)]
+        case .asked(let a)?: ["asked": JSON(a.line), "code": JSON(a.code), "state": JSON(a.state.0), "answer": JSON(a.answer), "you": .bool(a.you)]
+        case .submitted(let s)?: ["submitted": JSON(s.title), "text": JSON(s.text)]
+        case .found(let f)?: ["found": JSON(f.title), "issues": JSON.array(f.issues.map { JSON($0.text) })]
+        case .brought(let b)?: ["merged": JSON(b.title), "undo": JSON(b.undo)]
+        case nil: .null
+        }
     }
 
     /// One conversation row as the test reads it: its kind, and what it shows in words.

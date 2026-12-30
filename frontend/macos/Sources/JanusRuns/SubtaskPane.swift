@@ -144,20 +144,7 @@ struct SubtaskResult: View {
             if !t.summary.isEmpty { MarkdownText(text: t.summary) }
             if !issues.isEmpty {
                 PartTitle(L.text("问题"))
-                ForEach(issues) { i in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        SubtaskId(i.id)
-                        VStack(alignment: .leading, spacing: 2) {
-                            MarkdownLine(i.text).fixedSize(horizontal: false, vertical: true)
-                            if !i.detail.isEmpty {
-                                MarkdownLine(i.detail).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .selectable()
-                        Spacer(minLength: 4)
-                        Text(verbatim: i.pill.0).font(.note).foregroundStyle(i.pill.1.needsPerson ? Color.you : .faint)
-                    }
-                }
+                ForEach(issues) { IssueRow(issue: $0) }
             }
             if !t.outputs.isEmpty {
                 PartTitle(L.text("产出"))

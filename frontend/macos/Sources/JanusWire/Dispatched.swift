@@ -10,7 +10,7 @@ package struct RecordRef: Equatable {
     package let title: String
     package let people: [Person]
 
-    init(id: String, owner: Owner, title: String, people: [Person]) {
+    package init(id: String, owner: Owner, title: String, people: [Person]) {
         self.id = id
         self.owner = owner
         self.title = title
@@ -52,6 +52,10 @@ package struct DispatchedItem: Identifiable {
     package let ref: RecordRef
     /// Who does it, in a word: a person's or a team's name.
     package let who: String
+    /// Where it went, in a sentence: 「派给 Codex」, 「交给 Janus 的接口人」.
+    package let to: String
+    /// Where it changes files, when that is not a copy of its own.
+    package let place: String
     package let state: (String, Tone)
     /// What it is doing, or what came of it.
     package let detail: String
@@ -60,10 +64,12 @@ package struct DispatchedItem: Identifiable {
     package let canStop: Bool
     package var id: String { ref.id }
 
-    init?(_ j: JSON) {
+    package init?(_ j: JSON) {
         guard let ref = RecordRef(j) else { return nil }
         self.ref = ref
         who = j["who"].string ?? ref.people.first?.name ?? ""
+        to = j["to"].string ?? who
+        place = j["place"].str
         state = servedPill(j["state"])
         detail = j["detail"].str
         waiting = j["waiting"].truthy
@@ -108,9 +114,12 @@ package struct HandedBack {
     package let title: String
     package let line: String
     package let text: String
+    /// What it asked instead: its card then, not the line.
+    package let asked: Shown.Asked?
 
     init(_ j: JSON) {
         id = j["id"].str
+        asked = j["asked"].isNull ? nil : Shown.Asked(j["asked"])
         people = j["people"].array.map(Person.init)
         who = j["who"].str
         title = j["title"].str

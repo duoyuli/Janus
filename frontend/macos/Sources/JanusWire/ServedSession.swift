@@ -505,7 +505,7 @@ package struct LivePreview: Equatable {
 package enum ServedLine {
     /// What a served line is (`Line` in `backend/crates/janus-view/src/lines.rs`, its `kind`).
     enum Kind: String, CaseIterable {
-        case divider, attempt, note, prompt, bubbles, result, request, tool, thought, proposal, artifact, dispatched, handedBack
+        case divider, attempt, note, prompt, bubbles, tool, thought, proposal, artifact, dispatched, handedBack, act, asked, submitted, found, merged
     }
 
     /// `by`: handed over by the conversation that handed the work out, not said by the person.
@@ -516,8 +516,8 @@ package enum ServedLine {
             case waiting, running, done, failed, cancelled
             package var running: Bool { self == .waiting || self == .running }
         }
+        /// Janus's own: only what it did, with nothing to open.
         package let board: Bool
-        package let tag: String
         package let verb: String
         package let what: String
         package let mono: Bool
@@ -530,7 +530,7 @@ package enum ServedLine {
         package let asks: String
         /// What the opened call leaves out of its whole input or output.
         package let cut: [String]
-        /// The SF Symbol before the line; none for Janus's own tools.
+        /// The SF Symbol before the line.
         package let icon: String
         /// `用时 42 秒`, for a long call.
         package let took: String
@@ -548,8 +548,6 @@ package enum ServedLine {
     case note(String, Tone?)
     case prompt(label: String, hint: String)
     case bubbles([Bubble])
-    case result(title: String, unresolved: [String])
-    case request(key: String, open: Bool, text: String, tone: Tone?, docked: String)
     case tool(Tool)
     /// A thought folded to how long the agent thought.
     case thought(label: String)
@@ -558,6 +556,12 @@ package enum ServedLine {
     /// Work handed out to others, by its record's id: `ServedPage.dispatched` has how it stands.
     case dispatched(id: String)
     case handedBack(HandedBack)
+    /// Something done to work, a question or an issue that is there already.
+    case act(Shown.Act)
+    case asked(Shown.Asked)
+    case submitted(Shown.Submitted)
+    case found(Shown.Found)
+    case merged(Shown.Brought)
 
     init?(_ j: JSON) {
         let tone = Tone(rawValue: j["tone"].str)
@@ -567,12 +571,9 @@ package enum ServedLine {
         case .note: self = .note(j["text"].str, tone)
         case .prompt: self = .prompt(label: j["label"].str, hint: j["hint"].str)
         case .bubbles: self = .bubbles(j["items"].array.map { Bubble(text: $0["text"].str, images: $0["images"].strings, via: $0["via"].str, insert: $0["insert"].bool ?? false, by: HandedOut($0["by"])) })
-        case .result:
-            self = .result(title: j["title"].str, unresolved: j["unresolved"].strings)
-        case .request: self = .request(key: j["key"].str, open: j["open"].bool ?? false, text: j["text"].str, tone: tone, docked: j["docked"].str)
         case .thought: self = .thought(label: j["label"].str)
         case .tool:
-            self = .tool(Tool(board: j["board"].bool ?? false, tag: j["tag"].str, verb: j["verb"].str, what: j["what"].str, mono: j["mono"].bool ?? false,
+            self = .tool(Tool(board: j["board"].bool ?? false, verb: j["verb"].str, what: j["what"].str, mono: j["mono"].bool ?? false,
                               state: Tool.State(rawValue: j["state"].str) ?? .done,
                               badge: j["badge"].isNull ? nil : (j["badge"]["text"].str, j["badge"].tone()),
                               summary: j["summary"].str, files: j["files"].str, asks: j["asks"].str, cut: j["cut"].strings,
@@ -583,6 +584,11 @@ package enum ServedLine {
         case .artifact: self = .artifact(ArtifactLine(j))
         case .dispatched: self = .dispatched(id: j["id"].str)
         case .handedBack: self = .handedBack(HandedBack(j))
+        case .act: self = .act(Shown.Act(j))
+        case .asked: self = .asked(Shown.Asked(j))
+        case .submitted: self = .submitted(Shown.Submitted(j))
+        case .found: self = .found(Shown.Found(j))
+        case .merged: self = .merged(Shown.Brought(j))
         case nil: return nil
         }
     }
@@ -682,6 +688,8 @@ package struct ServedCard {
 
     package let kind: Kind
     package let key: String
+    /// 「#4」, what the person and the agents call it by; empty for one from before requests had numbers.
+    package let code: String
     package let seq: Int
     package let ts: Double
     package let pill: (String, Tone)
@@ -713,9 +721,10 @@ package struct ServedCard {
     /// The changes an approval of `of` is about; one of this record's own has them by its event (`Served.Record.diffs`).
     package let diffs: [ServedDiff]
 
-    init(_ j: JSON) {
+    package init(_ j: JSON) {
         kind = Kind(rawValue: j["kind"].str) ?? .session
         key = j["key"].str
+        code = j["code"].str
         seq = j["seq"].int ?? 0
         ts = j["ts"].double ?? 0
         pill = (j["pill"]["text"].str, j["pill"].tone(.amber))
