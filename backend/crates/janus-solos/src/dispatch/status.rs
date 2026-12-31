@@ -2,7 +2,6 @@
 //! and git as it is asked, and kept nowhere else. A Loop's wake lists it the same way (`project_work`).
 
 use super::Hands;
-use super::ends::{End, READ, end_of};
 use super::work::named;
 use crate::Solos;
 use crate::solo::Solo;
@@ -26,6 +25,7 @@ use janus_model::run::status::MergeState;
 use janus_model::run::unfinished::NotDone;
 use janus_model::tools::common::StatusArgs;
 use janus_model::worktrees::{self, Checkout};
+use janus_session::ends::{End, READ, end_of};
 use janus_session::{RecordSnapshot, row_title};
 use serde::Deserialize;
 
@@ -409,7 +409,7 @@ impl Solos {
     fn stopped_by_dispatcher(&self, row: &RecordRow) -> Result<bool> {
         let Some(place) = self.place_of(row)? else { return Ok(false) };
         let events = self.k.db.events_of_kinds(&row.id, &READ)?;
-        let asked = super::ends::last_told(&events).map_or(0, |i| events[i].seq);
+        let asked = janus_session::ends::last_told(&events).map_or(0, |i| events[i].seq);
         let stops = self.k.db.events_of_kinds(&place, &[EventKind::WorkStopped])?;
         let mut stops = stops.into_iter().filter_map(|e| WorkStopped::deserialize(e.data?).ok());
         Ok(stops.any(|s| s.id == row.id && s.until >= asked))

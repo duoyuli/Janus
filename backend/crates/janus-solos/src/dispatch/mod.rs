@@ -4,7 +4,6 @@
 //! the person's (`told`), to a Loop as a wake (`crate::loops`). What of it got to its branch is in its log
 //! (`merged`).
 
-mod ends;
 mod guide;
 mod liaison;
 mod merged;

@@ -3,7 +3,6 @@
 //! comes to an end, a chat by a message, a Loop by a wake. After a restart, what ended while nobody
 //! followed is told then, and a chat that was cut off going over what came back goes on.
 
-use super::ends::{READ, end_of, last_told};
 use super::status::SAID_SHOWN;
 use crate::Solos;
 use anyhow::Result;
@@ -22,6 +21,7 @@ use janus_model::record::log::{Event, ev};
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 use janus_model::seats::Asker;
+use janus_session::ends::{READ, end_of, last_told};
 use janus_session::messages::goes_on_with;
 use janus_session::{SendTo, Steer, row_title};
 use serde_json::json;

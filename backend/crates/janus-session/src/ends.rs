@@ -1,6 +1,9 @@
-//! Where a piece of dispatched work stands, read off its own log: whether it has come to an end since
-//! whoever dispatched it last said something there, and what that end is.
+//! Where a record stands with what it was told, read off its own log: whether it has come to an end since
+//! a message there, and what that end is: for whoever dispatched it (`end_of`), and for the comments the
+//! person sent from an artifact's page (`end_since`).
 
+use crate::history::reached_at;
+use crate::messages::HandedBy;
 use janus_base::lang::Lang;
 use janus_base::problem::agent::out_of_quota;
 use janus_model::dispatch::HandedWhy;
@@ -12,13 +15,11 @@ use janus_model::record::{Actor, RecordKind};
 use janus_model::run::event_data::LeadNext;
 use janus_model::run::merge::delivery_text;
 use janus_model::session::status::{MemberStatus, StatusNote};
-use janus_session::history::reached_at;
-use janus_session::messages::HandedBy;
 use serde::Deserialize;
 use serde_json::Value;
 
 /// The events an end is read off (`end_of`).
-pub(super) const READ: [EventKind; 16] = [
+pub const READ: [EventKind; 16] = [
     EventKind::UserMessage,
     EventKind::MessageRouted,
     EventKind::MessageDelivered,
@@ -39,7 +40,7 @@ pub(super) const READ: [EventKind; 16] = [
 
 /// How a piece of work ended.
 #[derive(Debug, PartialEq)]
-pub(super) struct End {
+pub struct End {
     pub why: HandedWhy,
     /// Where in its log.
     pub until: i64,
@@ -48,7 +49,7 @@ pub(super) struct End {
 }
 
 /// Where in `events` (`READ`) what whoever dispatched it last said there is.
-pub(super) fn last_told(events: &[Event]) -> Option<usize> {
+pub fn last_told(events: &[Event]) -> Option<usize> {
     let theirs = |e: &Event| e.data.as_ref().is_some_and(|d| HandedBy::of(d).is_some());
     events.iter().rposition(|e| e.kind() == EventKind::UserMessage && e.actor() == Actor::Janus && theirs(e))
 }
@@ -66,8 +67,13 @@ fn report_waits(waits: bool, e: &Event) -> bool {
 
 /// The end record of `kind` with `events` (`READ`) has come to since they last said something there; `None`
 /// while it is at work, or has yet to read that. A goal run was told its goal when it was made.
-pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End> {
-    let asked = last_told(events);
+pub fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End> {
+    end_since(events, last_told(events), kind, l)
+}
+
+/// The end record of `kind` with `events` (`READ`) has come to since the message at `asked` there, or since it
+/// was made; `None` while it is at work, or has yet to read that message.
+pub fn end_since(events: &[Event], asked: Option<usize>, kind: RecordKind, l: Lang) -> Option<End> {
     let later = &events[asked.map_or(0, |i| i + 1)..];
     let id = asked.and_then(|i| events[i].data.as_ref()?["id"].as_str());
     // Until it is read, a turn that ends or a delivery is of what came before.
@@ -182,7 +188,7 @@ mod tests {
     }
 
     fn over() -> Ev {
-        janus_session::status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0)
+        crate::status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0)
     }
 
     fn end(evs: Vec<Ev>, kind: RecordKind) -> Option<(HandedWhy, i64, String)> {
@@ -285,7 +291,7 @@ mod tests {
     fn a_word_while_the_report_waits_for_a_critique_is_no_end() {
         let delivered =
             |headline: &str| ev(EventKind::RunDelivered, Actor::Janus, "").data(json!({ "headline": headline }));
-        let ready = || janus_session::status_ev("lead", MemberStatus::WaitingForInput, StatusNote::ReportReady, 0);
+        let ready = || crate::status_ev("lead", MemberStatus::WaitingForInput, StatusNote::ReportReady, 0);
         let waits = || vec![delivered("做好了"), told("a"), read("a"), reply("补好了"), ready()];
         let word = || waits().into_iter().chain([reply("在等挑错"), over()]);
         assert_eq!(end(word().collect(), RecordKind::Goal), None);

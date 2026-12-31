@@ -22,6 +22,7 @@ mod checks;
 mod computer_use;
 pub mod config;
 pub mod converse;
+pub mod ends;
 pub mod crew;
 mod ctx;
 pub mod delete;

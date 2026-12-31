@@ -1,7 +1,6 @@
 //! What the liaison does with the work it hands out, in a chat or as a Loop: hands it out, says more or
 //! sends it back, stops it. How it stands is in `status`.
 
-use super::ends::last_told;
 use super::{Hands, Passed};
 use crate::Solos;
 use crate::solo::Solo;
@@ -23,6 +22,7 @@ use janus_model::session::number;
 use janus_model::tools::common::{Addressee, DispatchArgs, SendArgs, StopArgs};
 use janus_model::who::Who;
 use janus_model::worktrees::Checkout;
+use janus_session::ends::last_told;
 use janus_session::watch::LOOP_REPEAT;
 use janus_session::{SendTo, Steer, row_title};
 use serde_json::json;
