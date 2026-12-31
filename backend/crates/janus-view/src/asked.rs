@@ -14,7 +14,7 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::session::first_asked::{FirstAsked, Returned};
-use janus_model::session::permission;
+use janus_model::session::permission::{self, PermissionKind};
 use janus_model::session::withdrawal::Withdrawal;
 use janus_model::shown::{Asked, AskedKind};
 use janus_session::action::By;
@@ -305,6 +305,10 @@ impl Fact {
         let chosen = self.chosen(l);
         match kind {
             EventKind::ApprovalGranted => said("批准了", "approved it", &chosen),
+            // The plain refusal is said already; one for good, or in the agent's own words, says more.
+            EventKind::ApprovalDenied if chosen == PermissionKind::RejectOnce.word(l) => {
+                said("拒绝了", "denied it", "")
+            }
             EventKind::ApprovalDenied => said("拒绝了", "denied it", &chosen),
             EventKind::InputAnswered if d["action"] == "accept" => said("填好了", "filled it in", ""),
             EventKind::InputAnswered => said("没有填", "did not fill it in", ""),

@@ -226,6 +226,7 @@ async fn an_approval_the_chat_gives_never_reaches_the_person() {
     let granted = evs.iter().find(|e| e.kind.as_str() == "approval.granted").unwrap();
     let d = granted.data.as_ref().unwrap();
     assert_eq!((&d["by"], &d["option"]), (&json!("chat"), &json!("a1")), "{granted:?}");
+    assert_eq!(d["note"], "写短一点", "{granted:?}");
     assert!(granted.actor != "user" && granted.text.contains("接口人"), "{granted:?}");
     wait_until(&h.app, &work, "what it added", |e| e.iter().any(|e| e.text.contains("写短一点"))).await;
     // Answered already: a second answer changes nothing.

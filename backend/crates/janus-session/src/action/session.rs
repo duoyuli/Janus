@@ -89,6 +89,9 @@ impl Sessions {
                 let kind = if *allow { EventKind::ApprovalGranted } else { EventKind::ApprovalDenied };
                 let mut data = json!({ "key": key, "option": option, "label": label });
                 decided.by.mark(&mut data);
+                if !decided.more.is_empty() {
+                    data["note"] = json!(decided.more);
+                }
                 let to = decided_by(assignee, member);
                 self.decide(
                     h,

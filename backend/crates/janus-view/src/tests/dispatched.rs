@@ -181,3 +181,36 @@ fn only_the_first_word_hands_the_work_out() {
     assert_eq!(by(chat), ["接口人派给小林", "接口人告诉小林", "接口人告诉小林"]);
     assert_eq!(by(goal_run()), ["接口人告诉小林"; 3]);
 }
+
+/// A refusal is said once, with what whoever refused added; how an approval was given or refused for good says
+/// more than that.
+#[test]
+fn a_decision_says_what_was_picked_only_when_that_says_more() {
+    let settled = |kind: &str, option: &str, note: Option<&str>, l: Lang| {
+        let mut log = Log::default();
+        log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "写说明" })));
+        let options: Vec<_> = ["allow_once", "reject_once", "reject_always"]
+            .map(|k| json!({ "optionId": k, "name": k, "kind": k }))
+            .into();
+        log.add(ev("approval.requested").actor("lead").data(json!({
+            "key": "a1", "title": "rm -rf build", "options": options, "firstAsked": { "chat": "hub", "name": "接口人" },
+        })));
+        let mut d = json!({ "key": "a1", "option": option, "label": option, "by": "chat" });
+        if let Some(note) = note {
+            d["note"] = json!(note);
+        }
+        log.add(ev(kind).actor("janus").data(d));
+        let v = log.view_in(l, true, &members());
+        let asked =
+            v.lines.into_values().find_map(|line| if let Line::Asked(asked) = line { Some(asked) } else { None });
+        let asked = asked.expect("the approval's card");
+        (asked.answer, asked.note)
+    };
+    let (yes, no) = ("approval.granted", "approval.denied");
+    let kept = "旧的导出先留着";
+    let of = |answer: &str, note: &str| (answer.to_string(), note.to_string());
+    assert_eq!(settled(no, "reject_once", Some(kept), Lang::Zh), of("接口人拒绝了", kept));
+    assert_eq!(settled(no, "reject_once", None, Lang::En), of("接口人 denied it", ""));
+    assert_eq!(settled(no, "reject_always", None, Lang::Zh), of("接口人拒绝了：始终拒绝", ""));
+    assert_eq!(settled(yes, "allow_once", Some(kept), Lang::Zh), of("接口人批准了：允许一次", kept));
+}
