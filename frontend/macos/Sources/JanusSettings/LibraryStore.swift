@@ -207,8 +207,8 @@ package final class LibraryStore {
 
 /// The library as the global stream changes it: read again once a page has shown it.
 extension LibraryStore: StreamListener {
-    package func heard(_ notice: StreamNotice) async {
-        if notice == .library, library != nil { await loadLibrary() }
+    package func heard(_ notices: [StreamNotice]) async {
+        if notices.contains(.library), library != nil { await loadLibrary() }
     }
 
     package func readAll() async {

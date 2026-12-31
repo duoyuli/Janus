@@ -96,12 +96,12 @@ public sealed class MemoryStore(AppStore root) : Observable, IStreamListener
     private static string ChangesOf(string solo) => "/api/memories/consolidations/" + Api.Q(solo);
 
     /// <summary>A project's memory changed, or a consolidation shown got further: what has shown of it is read again.</summary>
-    public Task Heard(StreamNotice notice) => notice switch
+    public Task Heard(IReadOnlyList<StreamNotice> notices)
     {
-        StreamNotice.Memory { Project: var project } => Task.WhenAll([.. Known.Where(p => p == project).Select(Load), .. OnScreen.Select(LoadChanges)]),
-        StreamNotice.Run { Id: var id } when OnScreen.Contains(id) => LoadChanges(id),
-        _ => Task.CompletedTask,
-    };
+        var projects = notices.OfType<StreamNotice.Memory>().Select(n => n.Project).ToHashSet();
+        var shown = projects.Count > 0 ? OnScreen : OnScreen.Where(id => notices.Any(n => n is StreamNotice.Run run && run.Id == id));
+        return Task.WhenAll([.. Known.Where(projects.Contains).Select(Load), .. shown.Select(LoadChanges)]);
+    }
 
     /// <summary>The projects whose memory has shown and that are still there.</summary>
     private List<string> Known => [.. read.Keys.Where(p => root.Project(p) is not null)];

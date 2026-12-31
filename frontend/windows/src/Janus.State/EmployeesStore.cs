@@ -203,9 +203,9 @@ public sealed partial class EmployeesStore : Observable, IStreamListener
 
     // MARK: The stream
 
-    async Task IStreamListener.Heard(StreamNotice notice)
+    async Task IStreamListener.Heard(IReadOnlyList<StreamNotice> notices)
     {
-        if (notice is StreamNotice.Thing { What: StreamNotice.Things.Employees } && Tidy.Asked) await LoadTidy();
+        if (notices.Any(n => n is StreamNotice.Thing { What: StreamNotice.Things.Employees }) && Tidy.Asked) await LoadTidy();
     }
 
     async Task IStreamListener.ReadAll()

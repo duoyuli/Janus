@@ -88,9 +88,10 @@ package final class MemoryStore {
 extension MemoryStore: StreamListener {
     /// A project's memory changed: read it again if it has shown, and what the consolidation on
     /// screen changed.
-    package func heard(_ notice: StreamNotice) async {
-        guard case .memory(let project) = notice else { return }
-        if known.contains(project) { await loadMemories(project) }
+    package func heard(_ notices: [StreamNotice]) async {
+        let changed = Set(notices.compactMap { if case .memory(let project) = $0 { project } else { nil } })
+        guard !changed.isEmpty else { return }
+        for project in known where changed.contains(project) { await loadMemories(project) }
         await readShownConsolidation()
     }
 

@@ -563,12 +563,15 @@ package final class StewardStore {
 }
 
 extension StewardStore: StreamListener {
-    package func heard(_ notice: StreamNotice) async {
-        switch notice {
-        // Whether 接口人 can take work, and the Agent of a temporary chat, come from the other two.
-        case .steward, .employees, .agent: await readAll()
-        default: break
+    package func heard(_ notices: [StreamNotice]) async {
+        let mine = notices.contains {
+            switch $0 {
+            // Whether 接口人 can take work, and the Agent of a temporary chat, come from the other two.
+            case .steward, .employees, .agent: true
+            default: false
+            }
         }
+        if mine { await readAll() }
     }
 
     package func readAll() async {

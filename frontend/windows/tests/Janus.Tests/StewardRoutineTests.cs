@@ -116,7 +116,7 @@ public sealed class StewardRoutineTests
         service.Says(runs, """{"empty":"还没做过","runs":[{"id":"a1","at":"今天 09:00","how":"自动","text":"写了草稿","ok":true,"draft":"草稿"}]}""");
         await store.SeeRoutine(4);
         Assert.Equal((StewardTab.Routines, new RoutineHistory.Run("a1", "今天 09:00 · 自动 · 写了草稿", true, "草稿")), (store.Tab, store.Histories[4].Runs.Single()));
-        await store.Heard(new StreamNotice.Thing(StreamNotice.Things.Steward));
+        await store.Heard([new StreamNotice.Thing(StreamNotice.Things.Steward)]);
         Assert.Equal(2, service.Count($"GET {runs}"));
         // Out of reach, what was read stays; gone, it closes.
         service.Gone = true;

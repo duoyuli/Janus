@@ -327,8 +327,8 @@ package final class AgentsStore {
 
 /// 招聘顾问's suggestions as the global stream changes them, once the page showed them.
 extension AgentsStore: StreamListener {
-    package func heard(_ notice: StreamNotice) async {
-        if notice == .employees, tidy.exists { await loadTidy() }
+    package func heard(_ notices: [StreamNotice]) async {
+        if notices.contains(.employees), tidy.exists { await loadTidy() }
     }
 
     package func readAll() async {

@@ -114,12 +114,12 @@ public sealed class MemoryTests
         var change = memory.Changes("s1")!.All.Single();
         Assert.Equal(("合并", ("旧", "b"), true), (change.Why, change.Before, change.After is null));
         // Another client's change to the memory is read, too, while the consolidation is on screen: elsewhere it may be deleted by now.
-        await memory.Heard(new StreamNotice.Memory("site"));
-        await memory.Heard(new StreamNotice.Run("s1"));
+        await memory.Heard([new StreamNotice.Memory("site")]);
+        await memory.Heard([new StreamNotice.Run("s1")]);
         await memory.ReadAll();
         Assert.Equal(1, service.Count("GET /api/memories/consolidations/s1"));
         store.Open(new Screen.Record("s1", Owner.Solo));
-        await memory.Heard(new StreamNotice.Memory("site"));
+        await memory.Heard([new StreamNotice.Memory("site")]);
         await memory.ReadAll();
         Assert.Equal(3, service.Count("GET /api/memories/consolidations/s1"));
         service.Effects.Yes = false;
@@ -141,12 +141,12 @@ public sealed class MemoryTests
         await store.ReadAll();
         await memory.Load("site");
         await memory.ReadAll();
-        await memory.Heard(new StreamNotice.Memory("site"));
+        await memory.Heard([new StreamNotice.Memory("site")]);
         Assert.Equal(3, service.Count("GET /api/projects/site/memories"));
         service.Says("/api/setup", """{"agents":[],"employees":[],"projects":[],"presets":[]}""");
         await store.ReadAll();
         await memory.ReadAll();
-        await memory.Heard(new StreamNotice.Memory("site"));
+        await memory.Heard([new StreamNotice.Memory("site")]);
         Assert.Equal(3, service.Count("GET /api/projects/site/memories"));
     });
 

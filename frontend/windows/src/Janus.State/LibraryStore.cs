@@ -196,9 +196,9 @@ public sealed class LibraryStore : Observable, IStreamListener
 
     // MARK: The stream
 
-    async Task IStreamListener.Heard(StreamNotice notice)
+    async Task IStreamListener.Heard(IReadOnlyList<StreamNotice> notices)
     {
-        if (notice is StreamNotice.Thing { What: StreamNotice.Things.Library } && Library.Asked) await Load();
+        if (notices.Any(n => n is StreamNotice.Thing { What: StreamNotice.Things.Library }) && Library.Asked) await Load();
     }
 
     async Task IStreamListener.ReadAll()

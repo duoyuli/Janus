@@ -132,11 +132,14 @@ package final class LoopsStore {
 extension LoopsStore: StreamListener {
     /// A Loop changed, or something one dispatched did: its counts, its place in the list and its log did too.
     /// So did, with 接口人 or its Agent, whether any works (`stopped`).
-    package func heard(_ notice: StreamNotice) async {
-        switch notice {
-        case .loop, .run(_, .some), .employees, .agent: await readAll()
-        default: break
+    package func heard(_ notices: [StreamNotice]) async {
+        let mine = notices.contains {
+            switch $0 {
+            case .loop, .run(_, .some), .employees, .agent: true
+            default: false
+            }
         }
+        if mine { await readAll() }
     }
 
     package func readAll() async {

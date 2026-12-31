@@ -7,7 +7,8 @@ import JanusWire
 extension AppStore {
     /// Follows every run through the server's global stream (`GET /api/stream`) instead of polling:
     /// each notice goes to the root's own reads (`heard`), then to every store registered with
-    /// `listen`, each of which reads again what it shows of what changed. When the stream opens
+    /// `listen`, each of which reads again what it shows of what changed, at its own pace: no
+    /// notice waits for what the ones before it had read. When the stream opens
     /// or lags, everything is read once (`readAll`); when it ends, it reconnects. The inbox asks again
     /// when the next entry put off comes back (`InboxModel.refresh`).
     // @project-doc docs/architecture/20261031-frontend.md#server_sync
@@ -34,7 +35,7 @@ extension AppStore {
                         case .named(let name, let content):
                             guard let notice = StreamNotice(name, content) else { break }
                             await self.heard(notice)
-                            await self.tell(notice)
+                            self.tell(notice)
                         default: break
                         }
                     }
@@ -71,9 +72,7 @@ extension AppStore {
         case .presets: note { $0.setup = true }
         case .projects: note { ($0.setup, $0.lists) = (true, true) }
         case .runtimes: if runtimes != .null { await loadRuntimes(quiet: true) }
-        case .inbox:
-            await loadSidebar(told: false)
-            await inbox.refresh(self)
+        case .inbox: note { $0.sidebar = true }
         case .timeZone: await timeZoneChanged()
         case .event(let n):
             services.updater.runNews()

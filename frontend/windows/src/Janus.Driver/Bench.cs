@@ -80,7 +80,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
         }
     }
 
-    public Task Heard(StreamNotice notice) => notice is StreamNotice.Event { RecordId: var a } && a == id || notice is StreamNotice.Run { Id: var b } && b == id ? Read() : Task.CompletedTask;
+    public Task Heard(IReadOnlyList<StreamNotice> notices) => notices.Any(n => n is StreamNotice.Event { RecordId: var a } && a == id || n is StreamNotice.Run { Id: var b } && b == id) ? Read() : Task.CompletedTask;
 
     public Task ReadAll() => Read();
 

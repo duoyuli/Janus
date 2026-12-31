@@ -6,7 +6,7 @@ namespace Janus.State;
 /// <summary>The server's global stream and what is read again once news comes.</summary>
 public sealed partial class AppStore
 {
-    private readonly List<IStreamListener> listeners = [];
+    private readonly List<Listening> listeners = [];
     private Task? following;
     private News news;
     private Task? reading;
@@ -20,9 +20,13 @@ public sealed partial class AppStore
     public DateTime? ServiceLostAt { get; private set => Set(ref field, value); }
 
     /// <summary>Register the stores that follow the stream along with the root: the composition root does it once.</summary>
-    public void Listen(params ReadOnlySpan<IStreamListener> stores) => listeners.AddRange(stores);
+    public void Listen(params ReadOnlySpan<IStreamListener> stores)
+    {
+        foreach (var store in stores) listeners.Add(new(store, Gather));
+    }
 
-    /// <summary>Follow every record through the server's stream instead of polling: each notice goes to the root's own reads, then to every store registered.
+    /// <summary>Follow every record through the server's stream instead of polling: each notice goes to the root's own reads, then to every store registered,
+    /// which reads at its own pace: no notice waits for what the ones before it had read.
     /// When the stream opens or lags, everything is read once; when it ends, it is opened again.</summary>
     private async Task Follow()
     {
@@ -44,7 +48,7 @@ public sealed partial class AppStore
                     else if (StreamNotice.Of(item) is { } notice)
                     {
                         Heard(notice);
-                        foreach (var listener in listeners.ToArray()) await listener.Heard(notice);
+                        foreach (var listener in listeners.ToArray()) listener.Take(notice, closed.Token);
                     }
                 }
             }
@@ -100,7 +104,7 @@ public sealed partial class AppStore
     public async Task ReadAll()
     {
         await Task.WhenAll(LoadSetup(), LoadSidebar());
-        foreach (var listener in listeners.ToArray()) await listener.ReadAll();
+        foreach (var listener in listeners.ToArray()) await listener.Store.ReadAll();
     }
 
     [Flags]

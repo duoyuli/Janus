@@ -19,10 +19,10 @@ public sealed class ProjectAsideTests
         await loops.ReadAll();
         Assert.Equal(("看报错", "每小时，今天 05:00 开工"), loops.Of("site").Select(l => (l.Title, l.When)).Single());
         Assert.Equal("每天，已暂停", loops.Of("ledger").Single().When);
-        await loops.Heard(new StreamNotice.Run("r1"));
+        await loops.Heard([new StreamNotice.Run("r1")]);
         Assert.Equal(1, service.Count("GET /api/loops"));
-        await loops.Heard(new StreamNotice.Run("r1", "l1"));
-        await loops.Heard(new StreamNotice.Thing(StreamNotice.Things.Loop));
+        await loops.Heard([new StreamNotice.Run("r1", "l1")]);
+        await loops.Heard([new StreamNotice.Thing(StreamNotice.Things.Loop)]);
         Assert.Equal(3, service.Count("GET /api/loops"));
     });
 
@@ -35,13 +35,13 @@ public sealed class ProjectAsideTests
         var store = service.Store();
         await store.ReadAll();
         var memory = new MemoryStore(store);
-        await memory.Heard(new StreamNotice.Memory("site"));
+        await memory.Heard([new StreamNotice.Memory("site")]);
         await memory.ReadAll();
         Assert.Equal(0, service.Count("GET /api/projects/site/memories"));
         await memory.Load("site");
         Assert.Equal(("用 pnpm", "约定"), memory.Of("site")!.All.Select(m => (m.Title, m.Kind)).Single());
-        await memory.Heard(new StreamNotice.Memory("site"));
-        await memory.Heard(new StreamNotice.Memory("ledger"));
+        await memory.Heard([new StreamNotice.Memory("site")]);
+        await memory.Heard([new StreamNotice.Memory("ledger")]);
         Assert.Equal(2, service.Count("GET /api/projects/site/memories"));
     });
 }

@@ -30,9 +30,9 @@ struct LoadingTests {
     @Test(arguments: [StreamNotice.employees, .agent("codex")])
     func loopsAreReadAgainWithTheLiaison(notice: StreamNotice) async throws {
         let stores = self.stores()
-        await stores.loops.heard(.presets)
+        await stores.loops.heard([.presets])
         #expect(stores.root.problems.isEmpty)
-        await stores.loops.heard(notice)
+        await stores.loops.heard([notice])
         #expect(try #require(stores.root.problems.last).context == L.text("读取值班失败"))
     }
 

@@ -53,6 +53,39 @@ public sealed class StoreTests
         Assert.Equal("没有", Assert.Single(store.Problems).Problem.Title);
     });
 
+    /// <summary>One store reading slowly held up every notice behind it, for the others too.</summary>
+    [Fact]
+    public void A_store_that_reads_slowly_holds_up_no_notice() => Run(async () =>
+    {
+        var service = new FakeService();
+        var store = service.Store();
+        Slow slow = new(), other = new();
+        other.Go.SetResult();
+        store.Listen(slow, other);
+        await store.Boot();
+        await Until(() => service.Streams.Count == 1, "the stream");
+        await service.Streams[0].Say("ready", "{}");
+        for (var n = 0; n < 20; n++) await service.Streams[0].Say("agents", $$"""{"agent":"a{{n}}"}""");
+        await Until(() => other.Heard.Sum() == 20, "the other store hears them all");
+        Assert.Equal([1], slow.Heard);
+        slow.Go.SetResult();
+        await Until(() => slow.Heard.Sum() == 20, "the slow one hears the rest");
+        Assert.Equal([1, 19], slow.Heard);
+        store.Close();
+    });
+
+    private sealed class Slow : IStreamListener
+    {
+        public TaskCompletionSource Go { get; } = new();
+        public List<int> Heard { get; } = [];
+
+        Task IStreamListener.Heard(IReadOnlyList<Janus.Wire.StreamNotice> notices)
+        {
+            Heard.Add(notices.Count);
+            return Go.Task;
+        }
+    }
+
     [Fact]
     public void Many_notices_at_once_are_read_once() => Run(async () =>
     {

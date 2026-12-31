@@ -86,7 +86,7 @@ package final class SidebarModel: StreamListener {
         whole[group] = pager
     }
 
-    package func heard(_ notice: StreamNotice) async {}
+    package func heard(_ notices: [StreamNotice]) async {}
     package func readAll() async {}
     package func listsRead() async { for pager in whole.values { await pager.refresh() } }
 }

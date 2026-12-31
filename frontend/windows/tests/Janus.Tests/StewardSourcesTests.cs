@@ -220,7 +220,7 @@ public sealed class StewardSourcesTests
         Assert.Equal(ConnectStep.Login, c.At);
         // The browser came back: the stream says the steward changed.
         service.Says(Connect + "/c1", Flow("done"));
-        await store.Heard(new StreamNotice.Thing(StreamNotice.Things.Steward));
+        await store.Heard([new StreamNotice.Thing(StreamNotice.Things.Steward)]);
         Assert.Equal((true, "get_me"), (c.Ready, Assert.Single(c.Tools)));
         await c.Next();
         c.Want = "只要提到我的";

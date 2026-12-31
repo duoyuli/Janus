@@ -84,7 +84,7 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
             Read("sidebar", "/api/sidebar", L.Text("读取侧栏失败"), j => Sidebar = new(j)),
             Inbox.Refresh());
         ListsReads++;
-        foreach (var listener in listeners.ToArray()) await listener.ListsRead();
+        foreach (var listener in listeners.ToArray()) await listener.Store.ListsRead();
     }
 
     /// <summary>Read <paramref name="path"/> and <paramref name="take"/> what it answers, unless a newer read of <paramref name="key"/> already put its own in. A failure shows as a problem under

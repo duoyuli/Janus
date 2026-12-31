@@ -66,7 +66,7 @@ public sealed class WikiStore(StewardStore steward) : Observable, IStreamListene
         }
     }
 
-    public Task Heard(StreamNotice notice) => notice is StreamNotice.Thing(StreamNotice.Things.Steward) ? ReadAll() : Task.CompletedTask;
+    public Task Heard(IReadOnlyList<StreamNotice> notices) => notices.Any(n => n is StreamNotice.Thing(StreamNotice.Things.Steward)) ? ReadAll() : Task.CompletedTask;
 
     public Task ReadAll() => Load();
 

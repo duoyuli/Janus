@@ -175,22 +175,22 @@ package final class AppStore {
     @ObservationIgnored var batch: Task<Void, Never>?
     /// The stores that follow the global stream along with the root, registered once by the
     /// composition root (`listen`).
-    @ObservationIgnored private var listeners: [any StreamListener] = []
+    @ObservationIgnored private var listeners: [Listening] = []
 
     /// Register the stores that follow the global stream along with the root: the composition
     /// root does it once, with every feature's store.
     package func listen(_ stores: [any StreamListener]) {
-        listeners += stores
+        listeners += stores.map(Listening.init)
     }
 
     /// Hand notice `notice` to every store registered.
-    func tell(_ notice: StreamNotice) async {
-        for listener in listeners { await listener.heard(notice) }
+    func tell(_ notice: StreamNotice) {
+        for listener in listeners { listener.take(notice) }
     }
 
     /// Have every store registered read again all it keeps up to date.
     func tellReadAll() async {
-        for listener in listeners { await listener.readAll() }
+        for listener in listeners { await listener.store.readAll() }
     }
 
     /// Do `work` once at `ms` (epoch milliseconds), replacing what was set for `key`; nil sets nothing.
@@ -214,6 +214,7 @@ package final class AppStore {
         batch = nil
         run?.close()
         // The stores registered keep the root; they go with it.
+        listeners.forEach { $0.close() }
         listeners = []
     }
 
@@ -255,7 +256,7 @@ package final class AppStore {
         // writes nothing to its own log: read its place again.
         for r in [run, run?.work].compactMap({ $0 }) where r.state.run.status == .queued { await r.read() }
         listsReads += 1
-        for listener in listeners { await listener.listsRead() }
+        for listener in listeners { await listener.store.listsRead() }
     }
 
     /// Whether an app update has to wait: a run is at work, or the steward is (`stewardAtWork`).

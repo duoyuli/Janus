@@ -106,11 +106,11 @@ public sealed class StewardTests
         var service = new FakeService();
         service.Says(At, View());
         var store = new StewardStore(service.Store());
-        await store.Heard(new StreamNotice.Thing(StreamNotice.Things.Steward));
+        await store.Heard([new StreamNotice.Thing(StreamNotice.Things.Steward)]);
         Assert.Equal((0, "管家"), (service.Count("GET /api/steward"), store.Name));
         await store.Load();
-        await store.Heard(new StreamNotice.Thing(StreamNotice.Things.Steward));
-        await store.Heard(new StreamNotice.Thing(StreamNotice.Things.Library));
+        await store.Heard([new StreamNotice.Thing(StreamNotice.Things.Steward)]);
+        await store.Heard([new StreamNotice.Thing(StreamNotice.Things.Library)]);
         Assert.Equal((2, "小管"), (service.Count("GET /api/steward"), store.Name));
     });
 
@@ -462,11 +462,11 @@ public sealed class StewardTests
         foreach (var notice in new StreamNotice[] { new StreamNotice.Thing(StreamNotice.Things.Employees), new StreamNotice.Agent("a1") })
         {
             var asked = service.Asked.Count;
-            await store.Heard(notice);
+            await store.Heard([notice]);
             Assert.True(service.Asked.Count > asked);
         }
         var before = service.Asked.Count;
-        await store.Heard(new StreamNotice.Thing(StreamNotice.Things.Library));
+        await store.Heard([new StreamNotice.Thing(StreamNotice.Things.Library)]);
         Assert.Equal(before, service.Asked.Count);
     });
 

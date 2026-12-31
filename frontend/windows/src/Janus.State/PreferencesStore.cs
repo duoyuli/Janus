@@ -85,7 +85,7 @@ public sealed class PreferencesStore(AppStore root) : Observable, IStreamListene
         return done;
     }
 
-    public Task Heard(StreamNotice notice) => notice is StreamNotice.Thing { What: StreamNotice.Things.TimeZone } ? LoadTimeZone() : Task.CompletedTask;
+    public Task Heard(IReadOnlyList<StreamNotice> notices) => notices.Any(n => n is StreamNotice.Thing { What: StreamNotice.Things.TimeZone }) ? LoadTimeZone() : Task.CompletedTask;
 
     public async Task ReadAll()
     {

@@ -92,10 +92,10 @@ public sealed class LoopTests
         Assert.Equal(("l2", "正在看…", "看 CI"), (loops.Log!.Loop, loops.Log.Wakes.Single().Said, loops.Shown("site")!.Title));
         Assert.Equal(new Screen.Loops("site"), root.Screen);
         var before = service.Count("GET /api/loops/l2/log");
-        await loops.Heard(new StreamNotice.Thing(StreamNotice.Things.Loop));
+        await loops.Heard([new StreamNotice.Thing(StreamNotice.Things.Loop)]);
         Assert.Equal(before + 1, service.Count("GET /api/loops/l2/log"));
         loops.CloseLog();
-        await loops.Heard(new StreamNotice.Thing(StreamNotice.Things.Loop));
+        await loops.Heard([new StreamNotice.Thing(StreamNotice.Things.Loop)]);
         Assert.Equal((before + 1, null), (service.Count("GET /api/loops/l2/log"), loops.Log));
     });
 
@@ -108,14 +108,14 @@ public sealed class LoopTests
         await loops.Load();
         Assert.Equal((2, "值班都停了", "去设置"), (loops.All.Count, loops.Stopped!.Title, loops.Stopped.Actions.Single().Label));
         var stopped = service.Count("GET /api/loops");
-        await loops.Heard(new StreamNotice.Thing(StreamNotice.Things.Library));
+        await loops.Heard([new StreamNotice.Thing(StreamNotice.Things.Library)]);
         Assert.Equal(stopped, service.Count("GET /api/loops"));
         // 接口人 is on another Agent, and then that Agent is of use no more: both are heard of as what they are, not as a Loop.
         service.Says("/api/loops", Two);
-        await loops.Heard(new StreamNotice.Thing(StreamNotice.Things.Employees));
+        await loops.Heard([new StreamNotice.Thing(StreamNotice.Things.Employees)]);
         Assert.Null(loops.Stopped);
         service.Says("/api/loops", Two.TrimEnd()[..^1] + ""","stopped":{"title":"值班都停了"}}""");
-        await loops.Heard(new StreamNotice.Agent("claude"));
+        await loops.Heard([new StreamNotice.Agent("claude")]);
         Assert.Equal("值班都停了", loops.Stopped!.Title);
     });
 
@@ -141,7 +141,7 @@ public sealed class LoopTests
         {
             var read = service.Count($"GET {Session}/view");
             Says(state);
-            await ((IStreamListener)records).Heard(notice);
+            await ((IStreamListener)records).Heard([notice]);
             if (again) await Until(() => shown.Lead.Session.Mode.State == state, state);
             else await Task.Delay(500);
             Assert.Equal(again, service.Count($"GET {Session}/view") > read);

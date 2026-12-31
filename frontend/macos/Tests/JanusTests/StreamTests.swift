@@ -51,22 +51,29 @@ struct StreamTests {
 
     /// Many changes at once are read again together, and what the features' stores follow does not
     /// wait behind them: a team saved one by one read the whole setup again for each, one after
-    /// another, and a Loop's news came up to 40 seconds late.
+    /// another, and a Loop's news came up to 40 seconds late; the inbox, the steward and the Loops were read
+    /// for each notice of theirs, and a report opened half a minute after it was published.
     @Test func manyChangesAtOnceAreReadAgainTogether() async throws {
         let server = CountingServer(notices: (0..<50).flatMap { n -> [API.StreamItem] in
-            [.named("employees", [:]), .named("projects", [:]), .named("agents", ["agent": JSON("a\(n)")])]
-        } + [.named("loop", ["loop": "l1"])])
-        let s = AppStores.forTests(API(replay: server)).root
+            [.named("employees", [:]), .named("projects", [:]), .named("inbox", [:]), .named("agents", ["agent": JSON("a\(n)")])]
+        } + [.named("loop", ["loop": "l1"]), .named("event", ["type": "artifact.published", "run": "r1", "owner": "run", "artifact": "a1", "version": 1])])
+        let stores = AppStores.forTests(API(replay: server))
+        let s = stores.root
+        await stores.steward.loadSteward()
+        let before = server.count("/api/steward")
         // A read gathers for 0.3 seconds, so this many at most: none while the notices are heard and one
         // for all of them, unless a busy machine takes longer than that to hear them.
         let began = ContinuousClock.now
         func atMost() -> Int { Int((ContinuousClock.now - began) / .milliseconds(300)) }
         s.followEvents()
-        for _ in 0..<1000 where server.count("/api/loops") == 0 { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(server.count("/api/loops") > 0, "the last notice was heard")
+        for _ in 0..<1000 where server.count("/api/runs/r1/artifacts/a1/link") == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(server.count("/api/runs/r1/artifacts/a1/link") == 1, "the last notice was heard: the page opens")
+        for _ in 0..<1000 where server.count("/api/loops") == 0 || server.count("/api/steward") == before { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(1...(atMost() + 1) ~= server.count("/api/loops"), "the Loops are not read once for each")
+        #expect(1...(atMost() + 1) ~= server.count("/api/steward") - before, "nor is the steward")
         #expect(server.count("/api/setup") <= atMost(), "without waiting for the setup")
         for _ in 0..<1000 where s.batch != nil { try await Task.sleep(for: .milliseconds(10)) }
-        for path in ["/api/setup", "/api/sidebar"] {
+        for path in ["/api/setup", "/api/sidebar", "/api/inbox"] {
             #expect(1...max(1, atMost()) ~= server.count(path), "one read for all of them")
         }
         s.close()

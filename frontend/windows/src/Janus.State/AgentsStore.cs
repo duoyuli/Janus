@@ -111,7 +111,7 @@ public sealed class AgentsStore : Observable, IStreamListener
 
     // MARK: The stream
 
-    public Task Heard(StreamNotice notice) => notice is StreamNotice.Thing { What: StreamNotice.Things.Runtimes } && Runtimes.Asked ? LoadRuntimes() : Task.CompletedTask;
+    public Task Heard(IReadOnlyList<StreamNotice> notices) => notices.Any(n => n is StreamNotice.Thing { What: StreamNotice.Things.Runtimes }) && Runtimes.Asked ? LoadRuntimes() : Task.CompletedTask;
 
     /// <summary>What was said while the stream was away is gone: an install that ended meanwhile is seen here.</summary>
     public Task ReadAll() => Runtimes.Asked ? LoadRuntimes() : Task.CompletedTask;

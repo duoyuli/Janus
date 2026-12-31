@@ -51,8 +51,9 @@ package enum StreamNotice: Equatable {
 /// which notices it reads again on, so the stream names no feature.
 @MainActor
 package protocol StreamListener: AnyObject {
-    /// Read again what notice `notice` changed, of what this store has read.
-    func heard(_ notice: StreamNotice) async
+    /// Read again what `notices` changed, of what this store has read: one read for all of them, which
+    /// came together or while the last read was under way.
+    func heard(_ notices: [StreamNotice]) async
     /// Read again everything this store keeps up to date: the stream was away or lagged (its
     /// notices are gone), or what the server writes changed language or time zone. What only shows
     /// once its page has, only once it has.
@@ -64,4 +65,34 @@ package protocol StreamListener: AnyObject {
 
 extension StreamListener {
     package func listsRead() async {}
+}
+
+/// A store registered, with the notices it has not heard yet. It hears the first at once and the rest in batches,
+/// apart from the stream and the other stores: read one by one in the stream itself, a server busy
+/// with its Agents held up everything behind them, and a report opened in the browser half a minute
+/// after it was published.
+@MainActor
+final class Listening {
+    let store: any StreamListener
+    private var waiting: [StreamNotice] = []
+    private var hearing: Task<Void, Never>?
+
+    init(_ store: any StreamListener) { self.store = store }
+
+    func take(_ notice: StreamNotice) {
+        waiting.append(notice)
+        guard hearing == nil else { return }
+        hearing = Task {
+            while !waiting.isEmpty, !Task.isCancelled {
+                let notices = waiting
+                waiting = []
+                await store.heard(notices)
+                // What comes right behind is read together.
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+            hearing = nil
+        }
+    }
+
+    func close() { hearing?.cancel() }
 }
