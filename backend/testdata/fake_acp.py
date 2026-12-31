@@ -95,7 +95,7 @@ about 16 s whose output streams in; "[computer:works|denied|down]" first calls t
 Codex reports it: answered, turned down by macOS, or not started at all; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
 "propose taken|refused"; "[artifact]" first publishes a page with a stylesheet, a form and a saved count with
-janus.publish_artifact, the next "[artifact]" in the same session a new version of it built on the one before, and logs "artifact taken|refused <artifact> v<n>"; "[answer]" in comments from
+janus.publish_artifact, the next "[artifact]" in the same session a new version of it built on the one before, and logs "artifact taken|refused <artifact> v<n>"; with "[page]" the page is FAKE_DIR/page.html; "[answer]" in comments from
 the page answers each of them there, along with that new version when "[artifact]" is there too, and resolves them with "[done]"; a lead
 whose lead-go report holds "[artifact]" publishes it the same way before replying).
 A Loop's session (its system layer opens "You are the Loop of the project", or 「你是项目…的值班」 in Chinese) answers each wake
@@ -293,11 +293,11 @@ def answer_comments(sid, text):
     log(f"answered {'refused' if err else 'taken'}")
 
 
-def publish_artifact(sid, replies=()):
+def publish_artifact(sid, replies=(), given=False):
     """Publish a page with a stylesheet, or a new version of the one this session published, with
-    `replies` to its comments. The page runs a script, has a form handed in to the frame, keeps a count with
-    janus.save, and draws a chart with a library that comes with Janus. It names no viewport, which the checks
-    tell its agent."""
+    `replies` to its comments: the one `given` in DIR, or its own. That runs a script, has a form handed in to the
+    frame, keeps a count with janus.save, and draws a chart with a library that comes with Janus. It names no
+    viewport, which the checks tell its agent."""
     last = ARTIFACTS.get(sid)
     version = last[1] + 1 if last else 1
     html = (f'<title>季度报告</title><link rel="stylesheet" href="site.css"><h1 id="t">季度报告 v{version}</h1>'
@@ -312,9 +312,11 @@ def publish_artifact(sid, replies=()):
             '<div style="width: 320px"><canvas id="chart"></canvas></div><script src="_lib/chart.js"></script>'
             '<script>new Chart("chart", { type: "bar", data: { labels: ["Q3", "Q4"], datasets: [{ label: "收入", data: [619, 730] }] } })</script>')
     args = {"description": f"第 {version} 版", "html": html, "files": [{"path": "site.css", "text": "h1 { color: #11845a }"}]}
+    if given:
+        with open(os.path.join(DIR, "page.html"), encoding="utf-8") as f:
+            args = {"title": "测试页", "html": f.read()}
     if last:
-        args["artifact"] = last[0]
-        args["base_version"] = last[1]
+        args.update(artifact=last[0], base_version=last[1])
     if replies:
         args["replies"] = list(replies)
     text, err = tool(sid, "publish_artifact", args)
@@ -1126,7 +1128,7 @@ def prompt(msg):
         if changed:
             change(sid, changed.group(1).split(","))
         if "[artifact]" in text:
-            publish_artifact(sid, replies_to(text) if "[answer]" in text else ())
+            publish_artifact(sid, replies_to(text) if "[answer]" in text else (), given="[page]" in text)
         elif "[answer]" in text:
             answer_comments(sid, text)
         pi_failed = re.search(r"\[pi-fail:(\w+)\]", text)

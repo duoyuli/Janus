@@ -16,6 +16,8 @@ export const data = JSON.parse(process.env.JANUS_BROWSER_DATA ?? "{}") as {
   english: Published;
   /** The one whose page is opened on another device. */
   devices: Published;
+  /** The one that publishes the pages a test writes (`publishPage`). */
+  pages: Published;
   /** Where the stand-in agents of those chats look for what a test tells them. */
   fake: string;
   run: string;
@@ -61,10 +63,18 @@ export async function openPage(page: Page, path: string): Promise<FrameLocator> 
   return page.frameLocator("iframe:not([inert])");
 }
 
+/** Has the agent of chat `data.pages` publish `html` as the next version of its artifact, and gives that. */
+export async function publishPage(request: APIRequestContext, html: string): Promise<number> {
+  writeFileSync(join(data.fake, "page.html"), html);
+  const version = Number((await linkOf(request, data.pages)).split(`/${data.pages.artifact}/`)[1]!.split("/")[0]) + 1;
+  await publish(request, data.pages, version, "[page] ");
+  return version;
+}
+
 /** Has the agent of chat `at` publish the next version of its artifact, `version`. */
-export async function publish(request: APIRequestContext, at: Published, version: number) {
+export async function publish(request: APIRequestContext, at: Published, version: number, what = "") {
   const headers = { authorization: `Bearer ${process.env.JANUS_BROWSER_TOKEN}` };
-  const said = { type: "message", member: "lead", text: `[artifact] 改出第 ${version} 版` };
+  const said = { type: "message", member: "lead", text: `[artifact] ${what}改出第 ${version} 版` };
   const res = await request.post(`/api/solos/${at.chat}/actions`, { headers, data: said });
   expect(res.ok(), `${res.status()} ${await res.text()}`).toBeTruthy();
   await expect

@@ -556,6 +556,7 @@
     const msgs = h("div", { class: "msgs" });
     const stage = h("div");
     const top = h("div");
+    const gone = h("div", { class: "gone" }, T.gone);
     const c = composer({
       hint: T.reply,
       keepWord: T.keepReply,
@@ -624,9 +625,22 @@
       }
       fill();
     };
+    // Whether its place is there, which the page says again at every move in it.
+    const mark = () => {
+      const t = thread(id);
+      gone.hidden = !(t && t.here && t.anchor && placedOnce && !placed[id]);
+    };
+    // Drawn anew only when the thread is another: a button being pressed, words selected and the focus stay.
+    let drawn = "";
+    const refresh = () => {
+      mark();
+      if (JSON.stringify(thread(id)) !== drawn) fill();
+    };
     const fill = () => {
       const t = thread(id);
       if (!t) return closePop();
+      drawn = JSON.stringify(t);
+      mark();
       const resolve = async () => {
         try {
           await act({ do: "resolve", thread: id, resolved: !t.resolved });
@@ -648,11 +662,10 @@
         fill();
       };
       const del = sure ? h("button", { class: "icon danger", type: "button", onclick: removeAll }, T.deleteSure) : icon("trash", T.delete, removeAll);
-      const lost = t.here && t.anchor && placedOnce && !placed[id];
       top.replaceChildren(
         head(placeOf(t), h("span", { class: "no" }, `#${id}`), icon(t.resolved ? "reopen" : "check", t.resolved ? T.reopen : T.resolve, resolve), del, icon("close", T.close, () => closePop())),
         ...(t.anchor && t.anchor.quote && t.anchor.quote !== t.anchor.label ? [h("div", { class: "quote" }, t.anchor.quote)] : []),
-        ...(lost ? [h("div", { class: "gone" }, T.gone)] : []),
+        gone,
       );
       const low = msgs.scrollTop + msgs.clientHeight >= msgs.scrollHeight - 4;
       const at = editing && document.activeElement && editing.node.contains(document.activeElement) ? document.activeElement : null;
@@ -664,7 +677,7 @@
         : t.unsent > 0 && h("div", { class: "run", "data-stage": "unsent" }, h("span", { class: "grow" }, T.unsent), h("button", { type: "button", onclick: sendThis }, T.send));
       stage.replaceChildren(...(row ? [row] : []));
     };
-    card = { node, thread: id, fill };
+    card = { node, thread: id, mark, refresh };
     fill();
     sendPins();
     const p = placed[id];
@@ -1095,7 +1108,7 @@
       if (same) same.focus();
     }
     if (drawer) drawDrawer();
-    if (card && card.fill) card.fill();
+    if (card && card.refresh) card.refresh();
     if (opening && known && thread(opening) && thread(opening).here) {
       const id = opening;
       opening = 0;
@@ -1130,7 +1143,7 @@
       placedOnce = true;
       for (const [id, p] of Object.entries(Object(m.map))) placed[id] = { ...rect(p), left: num(p.left), top: num(p.top), tip: text(p.tip, 2) };
       drawPins();
-      if (card && card.fill) card.fill();
+      if (card && card.mark) card.mark();
     },
     found: (m) => finder && (finder.count.textContent = !finder.input.value.trim() ? "" : m.total ? `${num(m.current)} / ${num(m.total)}` : T.noMatch),
     escape: () => escape(),

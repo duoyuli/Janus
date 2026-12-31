@@ -5,7 +5,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { copyFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { comeBack, data, frame, goOn, linkOf, openPage, publish, service, settled, shot, told } from "./helpers.ts";
+import { comeBack, data, frame, goOn, linkOf, openPage, publish, publishPage, service, settled, shot, told } from "./helpers.ts";
 
 const tool = (page: Page, name: string) => page.getByRole("toolbar").getByRole("button", { name });
 const drawer = (page: Page) => page.getByRole("complementary", { name: "评论" });
@@ -611,4 +611,41 @@ test("a published page draws with the libraries that come with Janus, and no net
   await page.locator("#more").click();
   await expect(page.locator("#clicks")).toHaveText("1");
   expect(outside).toEqual([]);
+});
+
+// A page an agent might write, with what it uses of the libraries in the ways it is usually written.
+const HEAD = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>测试页</title><link rel="stylesheet" href="_lib/page.css">';
+
+test("a comment's card stays as it is while its page moves", async ({ page, request }) => {
+  await publishPage(request, `${HEAD}</head><body><h1 id="t">一直在动</h1><script>
+    const t = document.getElementById("t");
+    setInterval(() => { t.style.marginLeft = (Date.now() / 20) % 200 + "px"; }, 30);
+  </script></body></html>`);
+  const inner = await openPage(page, await linkOf(request, data.pages));
+  await tool(page, "添加评论").click();
+  await inner.locator("#t").click({ force: true });
+  await card(page).getByRole("textbox").fill("停下来");
+  await card(page).getByRole("button", { name: "评论", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.locator(".pin").click();
+  await settled(page);
+
+  // Words selected stay so, and a button is pressed for as long as the person presses it, while the pin goes along.
+  const pin = () => page.locator(".pin").evaluate((el) => (el as HTMLElement).style.left);
+  const from = await pin();
+  await card(page).locator(".msg .text").selectText();
+  const button = card(page).getByRole("button", { name: "标为已解决" });
+  const at = (await button.boundingBox())!;
+  await page.waitForTimeout(400);
+  expect(await pin()).not.toBe(from);
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe("停下来");
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(400);
+  await expect(card(page).locator(".gone")).toBeHidden();
+  // Its place going away is said in the card, with the button still held.
+  await inner.locator("#t").evaluate((el) => el.remove());
+  await expect(card(page).locator(".gone")).toBeVisible();
+  await page.mouse.up();
+  await expect.poll(async () => (await frame(page)).threads.at(-1).resolved).toBe(true);
 });
