@@ -131,13 +131,26 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
 
     /// <summary>A word on something done, shown for a moment.</summary>
     public string? Toast { get; private set => Set(ref field, value); }
+    /// <summary>What 「撤销」 of that word does, where what it says was done can be taken back.</summary>
+    public Func<Task>? ToastUndo { get; private set => Set(ref field, value); }
     private int toasts;
 
-    public async void Show(string words)
+    public void Show(string words) => Show(words, null);
+
+    /// <param name="undo">Takes back what was done: the word then has 「撤销」.</param>
+    public async void Show(string words, Func<Task>? undo)
     {
-        Toast = words;
+        (ToastUndo, Toast) = (undo, words);
         var mine = ++toasts;
         await Task.Delay(3400);
-        if (mine == toasts) Toast = null;
+        if (mine == toasts) (Toast, ToastUndo) = (null, null);
+    }
+
+    /// <summary>「撤销」 on the word, which goes at once: a second click finds nothing to take back.</summary>
+    public Task UndoToast()
+    {
+        if (ToastUndo is not { } undo) return Task.CompletedTask;
+        (Toast, ToastUndo) = (null, null);
+        return undo();
     }
 }

@@ -54,16 +54,37 @@ extension Snapshots {
         if let (window, at) = aimed(arg) { send(.leftMouseUp, window, at) }
     }
 
-    /// A key pressed in the main window, through the app as the keyboard's are: `option-up`, `option-down`, `escape`.
-    func key(_ name: String) {
+    /// Presses and lets go at `x,y` with ⇧ held. Through the app's own queue: what a click does with a
+    /// key held is read off the event the app is at (`NSApp.currentEvent`).
+    func shiftClick(at arg: String) async {
+        guard let (window, at) = aimed(arg) else { return }
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: .shift, timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+            NSApp.postEvent(e, atStart: false)
+        }
+        try? await Task.sleep(for: .milliseconds(200))
+    }
+
+    /// A key pressed in the main window, no text having the cursor (`keys` names them), as the keyboard's come:
+    /// first to what the page has a shortcut for, then through the app. The window's own undoing stands in for
+    /// the Edit menu, which acts on the key window, and a driven app has none.
+    func key(_ name: String, dragging: Bool) {
         let keys: [String: (code: UInt16, text: String, with: NSEvent.ModifierFlags)] = [
             "option-up": (126, "\u{F700}", [.option, .function, .numericPad]), "option-down": (125, "\u{F701}", [.option, .function, .numericPad]),
             "up": (126, "\u{F700}", [.function, .numericPad]), "escape": (53, "\u{1b}", []),
+            "command-a": (0, "a", .command), "command-z": (6, "z", .command), "command-shift-z": (6, "z", [.command, .shift]),
         ]
         guard let key = keys[name], let main = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !$0.isSheet }),
               let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: key.with, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: main.windowNumber,
                                        context: nil, characters: key.text, charactersIgnoringModifiers: key.text, isARepeat: false, keyCode: key.code) else { return }
-        NSApp.sendEvent(e)
+        // While a project is dragged Esc is the drag's, which hears of it from the app.
+        if key.with.contains(.command) || (name == "escape" && !dragging), main.performKeyEquivalent(with: e) { return }
+        switch name {
+        case "command-z": if main.undoManager?.canUndo == true { main.undoManager?.undo() }
+        case "command-shift-z": if main.undoManager?.canRedo == true { main.undoManager?.redo() }
+        default: NSApp.sendEvent(e)
+        }
     }
 
     /// Presses with two fingers at `x,y`: the titles of the menu the view there answers with (a

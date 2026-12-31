@@ -173,7 +173,11 @@ extension Snapshots {
         case "steward-follow-up":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 2 {
-                if p[1] == "delete" { await steward.dropFollowUp(p[0]) } else if let state = FollowUpState(rawValue: p[1]) { await steward.markFollowUp(p[0], state) }
+                if let how = p[1] == "delete" ? .deleted : SettleAs(rawValue: p[1]) {
+                    let all = steward.view?["followUps"] ?? .null
+                    let rows = all["open"].array + all["settled"].array + (steward.view?["brief"]["send"].array ?? [])
+                    if let row = rows.first(where: { $0["id"].str == p[0] }) { await steward.settleFollowUps([row], as: how) }
+                } else if let state = FollowUpState(rawValue: p[1]) { await steward.markFollowUp(p[0], state) }
             }
         // A follow-up's goal opened before it goes, as its button does (`steward-follow-up-send
         // <id>`): in the project it is about, to whom the server suggests. Changed as the sheet's

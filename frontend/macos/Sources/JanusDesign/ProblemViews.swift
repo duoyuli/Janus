@@ -15,6 +15,9 @@ package protocol ProblemHost: AnyObject {
     /// The notice of something done, while it shows.
     var toast: String? { get }
     func hideToast()
+    /// What it says was done can be taken back.
+    var toastUndoes: Bool { get }
+    func undoToast() async
     /// Since when the service has not answered; nil while it does, and once the person closed it.
     var serviceLostShown: Date? { get }
     func closeServiceLost()
@@ -25,7 +28,11 @@ package protocol ProblemHost: AnyObject {
     func reportProblem(_ problem: Problem) async
     func dismissProblem(_ id: UUID)
     /// A notice of something done (「已复制」).
-    func show(_ msg: String)
+    func show(_ msg: String, undo: (@MainActor () async -> Void)?)
+}
+
+extension ProblemHost {
+    package func show(_ msg: String) { show(msg, undo: nil) }
 }
 
 /// What went wrong, laid out the same wherever it shows (a card at the top right, a sheet, under a run, on an
@@ -184,7 +191,7 @@ package struct WindowNotices: View {
         VStack(alignment: .trailing, spacing: 8) {
             if !store.covered {
                 if let t = store.toast {
-                    Toast(text: t) { store.hideToast() }.transition(coming)
+                    Toast(text: t, store: store).transition(coming)
                 }
                 NoticeCards(store: store, problems: store.problems).frame(width: 380).transition(coming)
             }

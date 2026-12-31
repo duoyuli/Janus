@@ -64,8 +64,8 @@ def project_order(ctx, c):
         c(st["screen"] == "inbox" and st["sidebar"]["drag"] is None, "应用：放弃之后没有打开项目")
         st = comes(["bot", "notes", "site", "ledger", first], "拖到第二个，松手换位置", f"drag {at(st, 'notes')} {at(st, 'notes', -90)}")
         c(st["screen"] == "inbox" and st["sidebar"]["undo"] == "移动项目", f"应用：拖动不会顺便打开项目，能撤销（{st['sidebar']['undo']}）")
-        comes(["bot", "site", "ledger", "notes", first], "⌘Z 撤销", "undo")
-        st = comes(["bot", "notes", "site", "ledger", first], "⇧⌘Z 重做", "redo")
+        comes(["bot", "site", "ledger", "notes", first], "⌘Z 撤销", "key command-z")
+        st = comes(["bot", "notes", "site", "ledger", first], "⇧⌘Z 重做", "key command-shift-z")
         # Pressed and let go in place it opens the project, and has the keyboard.
         st = app.until(lambda s: s["screen"] == "project:site", "单击照旧打开项目", f"click-at {at(st, 'site')}")
         comes(["bot", "site", "notes", "ledger", first], "点过的项目上按 ⌥↑，上移一位", "key option-up")
@@ -95,7 +95,7 @@ def project_order(ctx, c):
             app.do("key option-down")
         comes(["fresh", "notes", "ledger", "site", "bot", first], "连按三次 ⌥↓，一次不少", "state")
         for _ in range(3):
-            app.do("undo")
+            app.do("key command-z")
         st = comes(["fresh", "bot", "notes", "ledger", "site", first], "连着撤销三次，回到原处", "state")
 
         # With no server there is nothing to move it for: said so, and it is back where it was.

@@ -4,11 +4,14 @@ using Janus.People;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace Janus.Steward;
 
-/// <summary>跟进: the open follow-ups, the due ones first, then those settled lately.</summary>
+/// <summary>跟进: the open follow-ups, the due ones first, then those settled lately. 「选择」 turns the rows into ones to pick, to ignore or delete together (<see cref="PickBar"/>).</summary>
 internal sealed partial class StewardFollowUps : View
 {
     private readonly StewardStore store;
@@ -18,28 +21,59 @@ internal sealed partial class StewardFollowUps : View
     {
         this.store = store;
         Content = rows;
-        Watch(store, Draw, nameof(StewardStore.Read));
+        Watch(store, Draw, nameof(StewardStore.Read), nameof(StewardStore.Picking));
     }
+
+    private const string PickPart = "pick";
+    private bool picking;
 
     private void Draw()
     {
-        if (store.View?.FollowUps is { } view) rows.Show(Rows(view));
+        if (store.View?.FollowUps is not { } view) return;
+        rows.Show(Rows(view));
+        if (picking == store.Picking is not null) return;
+        picking = !picking;
+        rows.UpdateLayout();
+        // From the button just gone the keyboard goes to the first row, not into a field where Ctrl+A is for its text; and back once they are picked, unless the person writes meanwhile.
+        if (picking)
+        {
+            if (view.Open.Concat(view.Settled).FirstOrDefault() is { } first) FollowUpPick.Box(rows.Of(FollowUpPick.Key(first)))?.Focus(FocusState.Programmatic);
+        }
+        else if (XamlRoot is { } at && FocusManager.GetFocusedElement(at) is not TextBox && rows.Of("open") is { } title)
+            (title.Descendant<Button>(b => AutomationProperties.GetAutomationId(b) == PickPart) ?? title.Descendant<Button>(_ => true))?.Focus(FocusState.Programmatic);
+    }
+
+    private Button? PickAll(Many<FollowUp> part)
+    {
+        if (part.Count == 0) return null;
+        return KeyedPanel.Renamed(Parts.Link(store.Picking?.All([.. part.Select(f => f.Id)]) is true ? L.Text("取消全选") : L.Text($"全选 {part.Count} 条"), () => store.TurnAll(part)), "pick-all");
+    }
+
+    private Button? Pick(FollowUps view)
+    {
+        if (view.Open.Count + view.Settled.Count == 0) return null;
+        var pick = KeyedPanel.Renamed(Parts.Plain(L.Text("选择"), store.Pick), PickPart);
+        (pick.FontSize, pick.Padding) = (Face.Note.Size, new(10, 2, 10, 3));
+        ToolTipService.SetToolTip(pick, L.Text("选几条，一起忽略或删除"));
+        return pick;
     }
 
     private IEnumerable<Keyed> Rows(FollowUps view)
     {
-        yield return new("open", view.Note, () => Lines.Title(L.Text("要跟进的"), action: Parts.HowItWorks(L.Text("跟进"), view.Note)));
+        var picks = store.Picking;
+        yield return new("open", (view.Note, view.Open.Count, view.Settled.Count, picks is null, picks?.All([.. view.Open.Select(f => f.Id)])), () =>
+            Lines.Title(L.Text("要跟进的"), action: Parts.Line(6, Parts.HowItWorks(L.Text("跟进"), view.Note), picks is null ? Pick(view) : PickAll(view.Open))));
         if (view.Open.Count == 0) yield return new("none", view.Line, () => Parts.Empty(view.Line));
-        foreach (var f in view.Open) yield return Row(store, f);
+        foreach (var f in view.Open) yield return picks is null ? Row(store, f) : FollowUpPick.Row(store, f, picks.Ids.Contains(f.Id));
         if (view.Settled.Count == 0) yield break;
-        yield return new("settled", null, () =>
+        yield return new("settled", (view.Settled.Count, picks is null, picks?.All([.. view.Settled.Select(f => f.Id)])), () =>
         {
-            var title = Lines.Title(L.Text("处理过的"));
+            var title = Lines.Title(L.Text("处理过的"), action: picks is null ? null : PickAll(view.Settled));
             title.Margin = new(0, 26, 0, 6);
-            ToolTipService.SetToolTip(title, L.Text("最近 30 天完成、撤销的，和管家关掉的"));
+            ToolTipService.SetToolTip(title, L.Text("最近 30 天完成、忽略的，和管家关掉的"));
             return title;
         });
-        foreach (var f in view.Settled) yield return Row(store, f);
+        foreach (var f in view.Settled) yield return picks is null ? Row(store, f) : FollowUpPick.Row(store, f, picks.Ids.Contains(f.Id));
     }
 
     /// <summary>One follow-up: a box to tick it off, what it is and when it is due; until it went out a way to pass it on, after that how that stands. A settled one says how it was settled, and can
@@ -65,21 +99,24 @@ internal sealed partial class StewardFollowUps : View
         return Menus.Row(Lines.Line(box, Parts.Column(2, words, About(store, f)), end), L.Text($"{f.Text} 的更多操作"), () => Menu(store, f));
     });
 
-    private static UIElement? About(StewardStore store, FollowUp f)
+    /// <summary>How it was settled, or when it is due and what it hangs on. Without <paramref name="store"/> nothing in it can be pressed.</summary>
+    /// <param name="quiet">What it is written in.</param>
+    internal static UIElement? About(StewardStore? store, FollowUp f, Brush? quiet = null)
     {
-        if (f.Closed is { } closed) return Parts.Text(closed, Face.Note, Theme.Faint, wrap: true);
+        quiet ??= Theme.Faint;
+        if (f.Closed is { } closed) return Parts.Text(closed, Face.Note, quiet, wrap: true);
         if (f.Due is null && f.About.Count == 0 && f.Page is null) return null;
         var facts = new Flow { Down = 2 };
-        if (f.Due is { } due) facts.Children.Add(Parts.Text(due, Face.Note, f.Overdue ? Theme.You : Theme.Faint));
-        foreach (var fact in f.About) facts.Children.Add(Parts.Text(fact, Face.Note, Theme.Faint));
-        if (f.Page is { } page) facts.Children.Add(StewardParts.Page(store.Wiki, new(page, page)));
+        if (f.Due is { } due) facts.Children.Add(Parts.Text(due, Face.Note, f.Overdue ? Theme.You : quiet));
+        foreach (var fact in f.About) facts.Children.Add(Parts.Text(fact, Face.Note, quiet));
+        if (f.Page is { } page) facts.Children.Add(store is null ? Parts.Text(page, Face.Note, quiet) : StewardParts.Page(store.Wiki, new(page, page)));
         return facts;
     }
 
     private static IEnumerable<MenuFlyoutItemBase> Menu(StewardStore store, FollowUp f)
     {
-        if (f.State == FollowUpState.Open) yield return Menus.Item(L.Text("不算跟进，以后不再记"), () => _ = store.Mark(f, FollowUpState.Dismissed));
-        yield return Menus.Item(L.Text("删除"), () => _ = store.Drop(f), destroys: true);
+        if (f.State == FollowUpState.Open) yield return Menus.Item(L.Text("忽略"), () => _ = store.Settle([f], SettleAs.Dismissed));
+        yield return Menus.Item(L.Text("删除"), () => _ = store.Settle([f], SettleAs.Deleted), destroys: true);
     }
 }
 

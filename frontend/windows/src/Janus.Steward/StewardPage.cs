@@ -34,10 +34,27 @@ public sealed partial class StewardPage : View
         var leave = new KeyboardAccelerator { Key = VirtualKey.Escape };
         leave.Invoked += (_, e) => e.Handled = StepBack();
         KeyboardAccelerators.Add(leave);
+        Key(VirtualKey.A, () =>
+        {
+            if (store.Picking is null) return false;
+            store.PickAll();
+            return true;
+        });
+        Key(VirtualKey.Z, store.UndoLastSettled);
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         Watch(store, Draw, nameof(StewardStore.Read), nameof(StewardStore.Tab), nameof(StewardStore.Full), nameof(StewardStore.Written), nameof(StewardStore.Seeks));
         Watch(store.Root, Taken, nameof(AppStore.StewardAt));
+        Unloaded += (_, _) => { if (!IsLoaded) store.LeaveFollowUps(); };
         _ = store.Load();
+    }
+
+    /// <summary>Ctrl and <paramref name="key"/> do <paramref name="act"/>, which says whether they did anything. In a field they are the field's. Anywhere else they do, as Esc does: the button that
+    /// deleted, or took back, is gone, and Windows may have given the keyboard to one outside the page.</summary>
+    private void Key(VirtualKey key, Func<bool> act)
+    {
+        var press = new KeyboardAccelerator { Key = key, Modifiers = VirtualKeyModifiers.Control };
+        press.Invoked += (_, e) => e.Handled = store.Root.Sheet is null && FocusManager.GetFocusedElement(XamlRoot) is not (TextBox or PasswordBox or RichEditBox) && act();
+        KeyboardAccelerators.Add(press);
     }
 
     /// <summary>The person was taken to a tab from elsewhere in the app.</summary>
@@ -106,11 +123,12 @@ public sealed partial class StewardPage : View
         return row;
     }
 
-    /// <summary>Esc: a panel with the whole page goes back beside the conversation, one over the conversation closes.</summary>
+    /// <summary>Esc: picking follow-ups ends first; then a panel with the whole page goes back beside the conversation, one over the conversation closes.</summary>
     private bool StepBack()
     {
         if (store.Tab is null || desk is null) return false;
-        if (store.Full) store.Full = false;
+        if (store.Picking is not null) store.StopPicking();
+        else if (store.Full) store.Full = false;
         else if (desk.Narrow) store.Tab = null;
         else return false;
         return true;

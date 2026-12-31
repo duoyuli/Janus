@@ -7,7 +7,7 @@ namespace Janus.State;
 /// <summary>「交给谁做」: a follow-up to pass on.</summary>
 public sealed record FollowUpSheet(FollowUpSend Send) : Sheet("follow-up");
 
-/// <summary>Handing work off: the goals the steward drafted, and the follow-ups, which the person passes on or settles.</summary>
+/// <summary>Handing work off: the goals the steward drafted, and the follow-ups, which the person passes on.</summary>
 public sealed partial class StewardStore
 {
     /// <summary>The drafts the person changed and has not sent, by id.</summary>
@@ -123,12 +123,6 @@ public sealed partial class StewardStore
     }
 
     private void Left(string draft) => (Changes, Writing) = (Changes.Remove(draft), Writing.Remove(draft));
-
-    /// <summary>Tick a follow-up off, say it is none, or open it again; whether the server took it.</summary>
-    public async Task<bool> Mark(FollowUp followUp, FollowUpState state) =>
-        await Change(api => api.Put($"/api/steward/follow-ups/{Api.Q(followUp.Id)}", Json.Of(("state", state.ToString().ToLowerInvariant()))), L.Text("没存上")) is not null;
-
-    public Task Drop(FollowUp followUp) => Change(api => api.Delete($"/api/steward/follow-ups/{Api.Q(followUp.Id)}"), L.Text("没删掉"));
 
     /// <summary>Open a follow-up to pass on: to whom Janus suggests, else to 项目主控 in its project.</summary>
     public void PassOn(FollowUp followUp)

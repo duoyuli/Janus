@@ -121,6 +121,8 @@ package final class AppStore {
     /// The run the window shows, if it shows one.
     package var shownRun: String? { screen?.record?.id }
     package var toast: String?
+    /// What 「撤销」 of that notice does, where what it says was done can be taken back.
+    package private(set) var toastUndo: (@MainActor () async -> Void)?
     /// Why the server is not on its configured address (a taken port), if it is not.
     package var serverNotice: String?
     /// The goal run or chat whose title is edited in place in a list (right click › 重命名), by id.
@@ -523,13 +525,27 @@ package final class AppStore {
 
     // MARK: Toast
 
-    package func show(_ msg: String) {
+    /// Tells what was done for a moment. `undo` takes it back: the notice then has 「撤销」.
+    package func show(_ msg: String, undo: (@MainActor () async -> Void)? = nil) {
         toast = msg
+        toastUndo = undo
         toastTask?.cancel()
         toastTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 3_400_000_000)
-            if !Task.isCancelled { self?.toast = nil }
+            if !Task.isCancelled { self?.hideToast() }
         }
+    }
+
+    package func hideToast() {
+        toast = nil
+        toastUndo = nil
+    }
+
+    /// 「撤销」 on the notice, which goes at once: a second click finds nothing to take back.
+    package func undoToast() async {
+        guard let undo = toastUndo else { return }
+        hideToast()
+        await undo()
     }
 }
 

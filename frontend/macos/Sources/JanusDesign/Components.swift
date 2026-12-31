@@ -308,21 +308,24 @@ package struct HowItWorks: View {
 
 /// A transient notice at the top right of the window, shaped like the system's notifications: a
 /// card of the system material, so it reads in both appearances, and VoiceOver announces it. It goes
-/// by itself; its ×, or a click anywhere on it, puts it away sooner.
-package struct Toast: View {
+/// by itself; its ×, or a click anywhere on it, puts it away sooner. 「撤销」 is on it where what it says
+/// was done can be taken back.
+struct Toast: View {
     let text: String
-    let dismiss: () -> Void
-    package init(text: String, dismiss: @escaping () -> Void) {
-        self.text = text
-        self.dismiss = dismiss
-    }
-    package var body: some View {
+    let store: any ProblemHost
+    @Local private var undoId = UUID()
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.pane)
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "bell.fill").foregroundStyle(Color.ink).accessibilityHidden(true)
             Text(text).font(.note).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isStaticText)
             Spacer(minLength: 0)
-            CloseNotice(action: dismiss).padding(.vertical, -4).padding(.trailing, -6)
+            if store.toastUndoes {
+                Button(L.text("撤销"), action: undo).buttonStyle(.textLink).font(.note)
+                    .probedButton(L.text("撤销"), id: undoId, action: undo)
+            }
+            CloseNotice(action: store.hideToast).padding(.vertical, -4).padding(.trailing, -6)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .frame(width: 320, alignment: .leading)
@@ -330,9 +333,16 @@ package struct Toast: View {
         .overlay(shape.strokeBorder(Color.line2))
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
         .contentShape(shape)
-        .onTapGesture(perform: dismiss)
-        .onAppear { AccessibilityNotification.Announcement(text).post() }
-        .onChange(of: text) { AccessibilityNotification.Announcement(text).post() }
+        .onTapGesture(perform: store.hideToast)
+        .onAppear(perform: announce)
+        .onChange(of: text, announce)
+    }
+
+    private func undo() { Task { await store.undoToast() } }
+
+    /// The notice is gone before VoiceOver gets to its button, so the key that does the same is said.
+    private func announce() {
+        AccessibilityNotification.Announcement(store.toastUndoes ? L.text("\(text)，按 ⌘Z 撤销") : text).post()
     }
 }
 

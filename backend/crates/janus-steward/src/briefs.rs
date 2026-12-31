@@ -252,7 +252,7 @@ impl Steward {
 
     /// What Janus gathers for the brief since `since` (the last brief): how the follow-ups
     /// changed, those due within two days or overdue, the wiki's changed pages and the latest
-    /// journal pages. A follow-up the person settled (done, taken back, deleted) is left out: it
+    /// journal pages. A follow-up the person settled (done, ignored, deleted) is left out: it
     /// is not brought up again.
     pub(super) fn brief_materials(&self, since: i64, l: Lang) -> Result<String> {
         let c = self.k.clock();
@@ -413,7 +413,7 @@ impl Steward {
         // From the brief on, with what its own run did just before it was written.
         let since: Vec<&Activity> = after.iter().filter(alive).filter(|e| e.at >= b.at || by_it(e)).collect();
         let mut lines = vec![];
-        // Those the person took back or deleted were not follow-ups.
+        // Those the person ignored or deleted were not follow-ups.
         let noted: Vec<crate::store::wiki::FollowUp> = since
             .iter()
             .filter_map(|e| match &e.data {
