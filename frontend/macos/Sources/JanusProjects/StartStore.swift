@@ -61,7 +61,7 @@ package final class StartStore: StartsWork {
         switch place {
         case .project(let id): root.project(id)
         case .loose: nil
-        case .anywhere: pickedLoose ? nil : picked.flatMap(root.project) ?? root.projects.first
+        case .anywhere: pickedLoose ? nil : picked.flatMap(root.project) ?? root.defaultProject.flatMap(root.project)
         }
     }
 

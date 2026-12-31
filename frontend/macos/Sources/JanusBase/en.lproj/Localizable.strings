@@ -1624,6 +1624,13 @@
 "在这个项目里新建" = "New in This Project";
 "项目设置…" = "Project Settings…";
 "项目记忆" = "Project Memory";
+"上移" = "Move Up";
+"下移" = "Move Down";
+"移动项目" = "Move Project";
+"移动项目失败" = "Could not move the project";
+"「%@」移到了第 %lld 个，共 %lld 个" = "Moved “%@” to place %lld of %lld";
+"原来旁边的项目已经不在了，没有移动" = "The projects it was next to are gone, so it was not moved";
+"%@\n拖动可以调整顺序，也可以按 ⌥↑ 或 ⌥↓" = "%@\nDrag to reorder, or press ⌥↑ or ⌥↓";
 "没有事等你" = "Nothing waits for you";
 "%lld 件事等你" = "Waiting for you: %lld";
 "要你批准、回答的，和刚交付的，都会出现在这里。" = "Whatever needs your approval or answer, and what was just delivered, shows up here.";

@@ -17,6 +17,7 @@ struct StartTests {
         s.presets = [Preset(["id": "dev", "name": "研发", "lead": ["agent": "a"], "seats": [["agent": "a"], ["agent": "b"]]])]
         s.projects = [Project(["id": "p1", "name": "站点", "path": "/p1", "who": ["agent": "a"]]),
                       Project(["id": "p2", "name": "账本", "path": "/p2", "who": ["agent": "b"]])]
+        s.defaultProject = "p1"
         return stores
     }
 
@@ -141,6 +142,17 @@ struct StartTests {
         start.enter(.project("p1"))
         start.started()
         #expect(!start.recruits("c1"))
+    }
+
+    /// Until one is picked it starts in the project the server names, wherever the person put that in their list.
+    @Test func sortingTheProjectsDoesNotChangeWhereItStarts() {
+        let start = self.stores().start
+        start.enter(.anywhere)
+        #expect(start.project?.id == "p1")
+        start.root.projects.reverse()
+        #expect(start.root.projects.first?.id == "p2" && start.project?.id == "p1")
+        start.pick(project: "p2")
+        #expect(start.project?.id == "p2")
     }
 
     /// A team picked in the settings goes to a project, also when a loose chat was picked last.

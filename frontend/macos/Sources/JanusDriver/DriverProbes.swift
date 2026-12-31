@@ -63,6 +63,9 @@ package final class DriverProbes: Probes {
 
     package func page(_ part: PagePart, at frame: CGRect) { frames[part] = frame }
 
+    /// Where the sidebar's list is, in the window.
+    var list: CGRect { frames[.list] ?? .zero }
+
     /// The main window's layout for `state` (`mainLayout`), with the window's content size.
     var mainLayout: JSON {
         func rect(_ r: CGRect?) -> JSON {
