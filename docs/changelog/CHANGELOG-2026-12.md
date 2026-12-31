@@ -4,6 +4,34 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.27
+
+- 修复：文件名里有中文、空格或引号时，交付记录和改动页显示原来的名字，以前是一串 `\351\242\204` 这样的编码；`@` 菜单也能搜到它们。
+- 修复：你有没提交的改动、任务又改了同一个中文名的文件时，两边改的地方不重叠就能照常合并，以前会被拦下。真有冲突时，列出的是原来的文件名。
+- 修复：项目是 Git 仓库里的一个子文件夹时，团队任务里的几处错误：
+  - 协作者改了自己负责的文件，不再被提醒「没有改动」。
+  - 每个子任务的改动都会存下来，不再缺失或混进别人的文件；整个任务的改动里，也不再漏掉项目文件夹以外新建的文件。
+  - 改到项目文件夹以外的文件，不再说成「不会随交付合并」，其实一直会合并。
+  - 交付的文档会列在「产出」里，以前是空的；升级前的任务也能看到。
+  - 你在改动页写的审阅意见，发给 Agent 时文件路径是对的，它不用再猜是哪个文件。
+  - 整理项目记忆时，能把提交里改过的文件记成依据。
+- 修复：在改动页展开一个文件后，它后面的文件有几个不显示。现在全部列出。
+- 改进：管家认识 Claude Opus 5.6 和 Claude Sonnet 5.6 了，知道它们一次能读多长的对话、有哪些思考级别。
+- 安全：用浏览器登录自己添加的 MCP 服务器时，检查更严。如果登录页和签发登录的服务不在同一个网址（域名）下，登录完成后又没有说明是谁签发的，Janus 会拒绝这次登录，因为这时分不清登录结果是不是别的网站冒充的。遇到这种情况，可以改用令牌连接，或者请服务器的维护者在登录结果里带上签发方（`iss`）。GitHub 和 Notion 不受影响。
+
+- Fixed: files with Chinese characters, spaces or quotes in their names show under those names in deliveries and on the Changes page, instead of codes such as `\351\242\204`. The `@` menu finds them too.
+- Fixed: when you have uncommitted changes in a file with a Chinese name and a task changed the same file, the two are merged as usual if they don't overlap; the merge used to be stopped. If they do conflict, the files are listed under their own names.
+- Fixed: several things that went wrong in team tasks when the project is a folder inside a Git repository:
+  - A collaborator who changed the file it is responsible for is no longer told that it has no changes.
+  - What each subtask changed is always kept, and no longer missing or mixed with someone else's files. The changes of the whole task no longer leave out new files outside the project's folder.
+  - Changed files outside the project's folder are no longer said to be left out of the merge. They were always merged.
+  - Delivered documents are listed under Files, which used to be empty. This includes tasks from before the upgrade.
+  - Review comments you write on the Changes page reach the agent with the right file paths, so it no longer has to guess which file you mean.
+  - The tidying of project memory can cite the files a commit changed.
+- Fixed: with a file unfolded on the Changes page, some of the files after it were missing. All of them are listed now.
+- Improved: the Steward knows Claude Opus 5.6 and Claude Sonnet 5.6: how long a conversation they can read, and which thinking levels they have.
+- Security: signing in through the browser to an MCP server you added yourself is checked more strictly. If the sign-in page is at a different web address (domain) from the service that issues the sign-in, and the result does not say who issued it, Janus refuses it, because it cannot tell whether another site is posing as that service. If this happens, connect with a token instead, or ask whoever runs the server to include the issuer (`iss`) in the result. GitHub and Notion are not affected.
+
 ## 2026.12.26
 
 - 新增：Janus 的数据文件夹 `~/.janus` 里多了一份 `README.md`，写明每个文件夹放什么、能不能删、怎样备份和恢复，语言跟着应用走。你自己放在那里的 `README.md` 不会被覆盖。

@@ -4,6 +4,38 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.31.1
+
+**Mac 和 Windows**
+
+- 新功能：Artifact 的评论有来有回。在页面上点一处、框一块，或者对整个页面写，可以立刻发，也可以攒着一起发；Agent 在每条下面回答，改好的能标为已解决，你再回复就重新打开。哪条在等、正在处理、没处理成，页面上都写着；没处理成或没得到回答的，可以再发一次。
+- 新功能：Artifact 页面占满整个窗口，操作都在右下角的工具条里，挡住内容时可以收起；评论在右侧的抽屉里，能搜索，也能翻看已解决的和其他版本的。
+- 新功能：在工具条的「更多」里，可以切换浅色和深色、换窗口宽度看效果、看源代码、逐行对比两个版本、在页面里查找、打印，也可以导出 HTML 或 ZIP。
+- 新功能：图表、流程图、公式、代码高亮等常用的库随 Janus 带着，用它们做的页面不联网也能显示；导出时一起带走，断网也能打开。以前发布的页面不变。
+- 新功能：Agent 写页面时有指南可以查，也可以从报告、幻灯片、看板、对比、图解和表单的模板起步。发布后，Janus 把检查出的问题告诉它，例如缺了图片、标签没有闭合，由它改好再发一版。
+- 改进：评论存在 Janus 里，在这台电脑上换个浏览器也看得到；删除任务或对话时一起删掉。升级前写了没发的，用原来的浏览器打开那个页面时会自动搬过来。
+- 改进：Agent 发布新版时，正开着的最新一版在原地更新，不再另开标签页；滚动到的位置、没写完的评论和填了一半的表单都留着。你在看旧版时不会跳走，只提示有新版。
+- 修复：Agent 忙的时候，应用里的变化越来越晚才显示，刚发布的页面有时要过半分钟才打开。
+
+**Windows**
+
+- 修复：Agent 发布页面后，浏览器没有自动打开，要自己点卡片上的按钮。现在和 Mac 版一样自动打开。
+
+**Mac and Windows**
+
+- New: comments on an Artifact get answers. Click a spot, drag out an area or write about the whole page, and send each comment right away or several together. The agent answers under each one and can mark it as resolved; reply, and it is open again. The page shows which comments are waiting, being worked on or could not be done, and you can send again one that failed or got no answer.
+- New: an Artifact's page fills the whole window. Everything you can do with it is in a small bar at the bottom right, which you can hide when it is in the way. Comments are in a drawer on the right, where you can search them and look through the resolved ones and those of other versions.
+- New: under More in the bar, switch between light and dark, try the page at other window widths, view its source, compare two versions line by line, find words in the page, print it, or export it as HTML or a ZIP.
+- New: common libraries for charts, diagrams, formulas and code highlighting come with Janus, so pages made with them show without a network. They go along when you export a page, which then opens offline too. Pages published before stay as they are.
+- New: agents have a guide to writing pages, and templates to start from: a report, slides, a dashboard, a comparison, a diagram and a form. After a page is published, Janus tells the agent what it found wrong, such as a missing picture or a tag that is not closed, so that it can publish a corrected version.
+- Improved: comments are kept in Janus, so you see them in any browser on this computer; they are deleted together with the task or chat. Comments you wrote before the update and did not send are brought over when you open the page in the browser you wrote them in.
+- Improved: when an agent publishes a new version, the newest version you have open is updated in place instead of opening another tab. Your place on the page, a comment you are writing and a half-filled form all stay. If you are looking at an older version, it stays, and only says that there is a newer one.
+- Fixed: while agents were busy, changes showed up in the app later and later, and a page just published sometimes took half a minute to open.
+
+**Windows**
+
+- Fixed: the browser did not open when an agent published a page, and you had to press the button on its card. It now opens by itself, as in the Mac version.
+
 ## 2026.12.31
 
 **Mac 和 Windows**
@@ -376,37 +408,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: when the Steward's process ends unexpectedly, the error gives the real reason. It could be put down to the network.
 - Fixed: changed lines are counted as Git counts them; there was often one too many.
 
-## 2026.12.27
-
-- 修复：文件名里有中文、空格或引号时，交付记录和改动页显示原来的名字，以前是一串 `\351\242\204` 这样的编码；`@` 菜单也能搜到它们。
-- 修复：你有没提交的改动、任务又改了同一个中文名的文件时，两边改的地方不重叠就能照常合并，以前会被拦下。真有冲突时，列出的是原来的文件名。
-- 修复：项目是 Git 仓库里的一个子文件夹时，团队任务里的几处错误：
-  - 协作者改了自己负责的文件，不再被提醒「没有改动」。
-  - 每个子任务的改动都会存下来，不再缺失或混进别人的文件；整个任务的改动里，也不再漏掉项目文件夹以外新建的文件。
-  - 改到项目文件夹以外的文件，不再说成「不会随交付合并」，其实一直会合并。
-  - 交付的文档会列在「产出」里，以前是空的；升级前的任务也能看到。
-  - 你在改动页写的审阅意见，发给 Agent 时文件路径是对的，它不用再猜是哪个文件。
-  - 整理项目记忆时，能把提交里改过的文件记成依据。
-- 修复：在改动页展开一个文件后，它后面的文件有几个不显示。现在全部列出。
-- 改进：管家认识 Claude Opus 5.6 和 Claude Sonnet 5.6 了，知道它们一次能读多长的对话、有哪些思考级别。
-- 安全：用浏览器登录自己添加的 MCP 服务器时，检查更严。如果登录页和签发登录的服务不在同一个网址（域名）下，登录完成后又没有说明是谁签发的，Janus 会拒绝这次登录，因为这时分不清登录结果是不是别的网站冒充的。遇到这种情况，可以改用令牌连接，或者请服务器的维护者在登录结果里带上签发方（`iss`）。GitHub 和 Notion 不受影响。
-
-- Fixed: files with Chinese characters, spaces or quotes in their names show under those names in deliveries and on the Changes page, instead of codes such as `\351\242\204`. The `@` menu finds them too.
-- Fixed: when you have uncommitted changes in a file with a Chinese name and a task changed the same file, the two are merged as usual if they don't overlap; the merge used to be stopped. If they do conflict, the files are listed under their own names.
-- Fixed: several things that went wrong in team tasks when the project is a folder inside a Git repository:
-  - A collaborator who changed the file it is responsible for is no longer told that it has no changes.
-  - What each subtask changed is always kept, and no longer missing or mixed with someone else's files. The changes of the whole task no longer leave out new files outside the project's folder.
-  - Changed files outside the project's folder are no longer said to be left out of the merge. They were always merged.
-  - Delivered documents are listed under Files, which used to be empty. This includes tasks from before the upgrade.
-  - Review comments you write on the Changes page reach the agent with the right file paths, so it no longer has to guess which file you mean.
-  - The tidying of project memory can cite the files a commit changed.
-- Fixed: with a file unfolded on the Changes page, some of the files after it were missing. All of them are listed now.
-- Improved: the Steward knows Claude Opus 5.6 and Claude Sonnet 5.6: how long a conversation they can read, and which thinking levels they have.
-- Security: signing in through the browser to an MCP server you added yourself is checked more strictly. If the sign-in page is at a different web address (domain) from the service that issues the sign-in, and the result does not say who issued it, Janus refuses it, because it cannot tell whether another site is posing as that service. If this happens, connect with a token instead, or ask whoever runs the server to include the issuer (`iss`) in the result. GitHub and Notion are not affected.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.26 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.27 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。在 Git 仓库里用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么，负责人和协作者也能看到彼此的子任务做到哪了；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -422,7 +426,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份，数据文件夹里有一份说明，写明每个文件夹放什么、怎样备份和恢复；用完的东西自动清掉。
 
-What 2026.12.26 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.27 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository the work happens in a copy and is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what, and the lead and the collaborators can see how each other's subtasks are going. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
