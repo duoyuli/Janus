@@ -492,8 +492,8 @@ def check_old_settings(home, seeded, lead, project, folder):
         view = api("GET", "/api/steward")
         s = view["setup"]
         check((s["name"], s["api"], s["baseUrl"], s["model"]) == (want["name"], want["api"], want["baseUrl"], want["model"])
-              and s["consented"] and s["briefAt"] == "",
-              f"管家的名字、模型、接口和同意升级后不变（{s['name']}，{s['model']}，同意于 {s['consented']}）")
+              and s["consented"] and s["briefOn"] is False,
+              f"管家的名字、模型、接口、同意和关着的每日简报升级后不变（{s['name']}，{s['model']}，同意于 {s['consented']}）")
         db = sqlite3.connect(home_db(home))
         row = json.loads(db.execute("SELECT data FROM configs WHERE kind = 'steward'").fetchone()[0])
         db.close()

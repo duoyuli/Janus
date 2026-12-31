@@ -13,7 +13,7 @@ def steward_reads(ctx, c):
     """用户问起时，管家按 id 看任何一个对话或任务，不用加「Agent 会话」信息源：用户自己和项目主控的对话列出说过的话、每轮的结论和派出去的活，能接着看进那个团队任务；单个 Agent 的对话能按编号展开某一条的全文；问一个项目怎样，一次列出主控、团队任务和单人对话，不混进别的项目；用户自己开的对话只能看，管家替用户说话被拒"""
     with ctx.private("steward-reads") as ctx:
         stand_in_sidecar(ctx.home, ctx.python)
-        ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "key": "sk-e2e-steward-reads-0123"})
+        ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "key": "sk-e2e-steward-reads-0123"})
         ctx.api("POST", "/api/steward/consent", {"agree": True})
         view = lambda: ctx.api("GET", "/api/steward?lang=zh")
 

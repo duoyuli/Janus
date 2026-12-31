@@ -25,7 +25,7 @@ DAY = 24 * 3600 * 1000
 
 @scenario("steward-told", own=True, budget=120)
 def steward_told(ctx, c):
-    """管家把 Janus 自身的事告诉用户，对话里和微信里都收到同样的字：GitHub 在服务器那边撤了授权（真实的 401）后说一次，写明去哪里重新登录，重启后不重说，问起来概况照实写着要重新登录；Wiki 的仓库历史被改写时说一次要用户决定；过了 24 小时，任务的提问、自身的问题、升级说明和例行草稿都先等着，等着时已经好了的不发，用户再说话时按顺序发出；清空对话后，等着发的一条都不发"""
+    """管家把 Janus 自身的事告诉用户，对话里和微信里都收到同样的字：GitHub 在服务器那边撤了授权（真实的 401）后说一次，写明去哪里重新登录，重启后不重说，问起来概况照实写着要重新登录；Wiki 的仓库历史被改写时说一次要用户决定；过了 24 小时，任务的提问、自身的问题、升级说明和定期写的草稿都先等着，等着时已经好了的不发，用户再说话时按顺序发出；清空对话后，等着发的一条都不发"""
     ilink = ILink()
     d = ctx.path("steward-told")
     proc = subprocess.Popen([ctx.python, FAKE, os.path.join(d, "servers.log")], stdout=subprocess.PIPE, text=True)
@@ -76,7 +76,7 @@ def collected_long_ago(ctx):
 def run(ctx, c, ilink, base):
     stand_in_sidecar(ctx.home, ctx.python)
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")  # noqa: E731
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-told-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
     bind(ctx, ilink)
@@ -145,7 +145,7 @@ def run(ctx, c, ilink, base):
 
     # A routine asked for from WeChat: its drafts go there.
     write(call("propose_routine", {"name": "周报", "cron": "0 17 * * 5", "look": "这周的事", "deliver": "一份周报草稿"}))
-    wait(lambda: len(sent()) == 4, "例行的提议回到微信", 60)
+    wait(lambda: len(sent()) == 4, "定期写周报的提议回到微信", 60)
     n = server()["routines"]["proposals"][0]["n"]
     ctx.api("POST", f"/api/steward/routines/{n}/agree")
 
@@ -181,7 +181,7 @@ def run(ctx, c, ilink, base):
         drafts = lambda: [m for m in server()["messages"] if m["kind"] == "routine"]  # noqa: E731
         had = len(drafts())
         ctx.api("POST", f"/api/steward/routines/{n}/run")
-        wait(lambda: len(drafts()) == had + 1, "例行写好了草稿", 60)
+        wait(lambda: len(drafts()) == had + 1, "周报写好了草稿", 60)
         # An upgrade from before whole sessions were kept: what it says of that waits as well.
         ctx.server.stop()
         with sqlite3.connect(home_db(ctx.home)) as db:
@@ -204,8 +204,8 @@ def run(ctx, c, ilink, base):
     write("我回来了")
     wait(lambda: len(sent()) == before + 5, "等着的四样发出，再回答", 60)
     got = sent()[before:]
-    c("首页要不要改成深色" in got[0] and got[1] == line and "会话" in got[2] and got[3].startswith("例行「周报」的草稿") and got[4] == "收到",
-      f"微信里依次是提问、自身的问题、升级说明、例行草稿，最后是回答（{[x[:24] for x in got]}）")
+    c("首页要不要改成深色" in got[0] and got[1] == line and "会话" in got[2] and got[3].startswith("周报 · ") and got[4] == "收到",
+      f"微信里依次是提问、自身的问题、升级说明、周报草稿，最后是回答（{[x[:24] for x in got]}）")
 
     # Put right while it waited, it is no news by the time it could go.
     os.remove(expired)
