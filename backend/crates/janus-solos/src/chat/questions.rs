@@ -67,7 +67,7 @@ impl Solos {
         let first = match row.origin.loop_id() {
             Some(id) => self.loop_hears(&row, id)?,
             None => match self.k.db.heard_by(&row)? {
-                Some(chat) => Some(FirstAsked { name: lead_name(&chat)?, chat: Some(chat.id) }),
+                Some(chat) => Some(FirstAsked { name: lead_name(&chat)?, chat: Some(chat.id), of_loop: None }),
                 None => None,
             },
         };
@@ -84,7 +84,8 @@ impl Solos {
             && self.loops_stopped(self.k.language()).is_none()
             && resumes_after(SoloKind::Loop, solo.status).is_ok()
             && !self.k.db.taken_over(&row.id)?;
-        Ok(hears.then(|| FirstAsked { name: def.title(), chat: Some(def.solo) }))
+        let name = lead_name(&solo)?;
+        Ok(hears.then(|| FirstAsked { name, of_loop: Some(def.title()), chat: Some(def.solo) }))
     }
 
     /// Put request `key` of record `record` to the chat or the Loop it goes to first; `None` when it is

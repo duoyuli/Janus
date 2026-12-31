@@ -310,10 +310,17 @@ async fn a_loop_answers_what_its_work_asks_before_the_person() {
         assert!(refused.contains(why), "{refused}");
     }
     assert!(!has(&events(&h.app, &chat), "approval.granted"));
-    let told = answer(&named, "允许一次").await.unwrap();
+    let told = answer(&named, "允许一次，只写这一份").await.unwrap();
     assert!(told.contains("已经答给对方"), "{told}");
     let granted = data_of(&events(&h.app, &chat), "approval.granted").pop().unwrap();
     assert_eq!((&granted["by"], &granted["option"]), (&json!("loop"), &json!("a1")), "{granted}");
+    // The Loop is a digital employee to the person, by whose name its own page is signed too; what it says to
+    // the work it handed out is from the Loop.
+    let asked = data_of(&events(&h.app, &chat), "approval.requested").pop().unwrap()["firstAsked"].clone();
+    let watcher = h.app.k.db.record(&solo).unwrap().unwrap().snapshot["members"][0]["name"].clone();
+    assert_eq!((&asked["name"], &asked["loop"]), (&watcher, &json!("盯 CI")), "{asked}");
+    let more = data_of(&events(&h.app, &chat), "user.message").pop().unwrap();
+    assert_eq!((&more["text"], &more["byName"]), (&json!("只写这一份"), &json!("盯 CI")), "{more}");
     assert_eq!(h.app.k.db.dispatched_by(&id, 0, 10).unwrap().len(), 1, "an answer hands nothing out");
 
     // A team's question.

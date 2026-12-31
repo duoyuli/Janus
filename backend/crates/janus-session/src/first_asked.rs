@@ -112,7 +112,7 @@ impl HeardFirst {
             allow: option.allows(),
             option: Some(option.id.clone()).filter(|id| !id.is_empty()),
             label: Some(option.name.clone()),
-            decided: Decided { by, name: self.first.name.clone(), more: more.to_string() },
+            decided: Decided { by, name: self.first.dispatcher().into(), more: more.to_string() },
         }))
     }
 }
@@ -242,7 +242,7 @@ mod tests {
     /// and what is said back lists them.
     #[test]
     fn an_answer_that_fits_two_options_picks_neither() {
-        let first = FirstAsked { chat: Some("c1".into()), name: "接口人".into() };
+        let first = FirstAsked { chat: Some("c1".into()), name: "接口人".into(), of_loop: None };
         let always = |id: &str, name: &str| json!({ "optionId": id, "name": name, "kind": "allow_always" });
         let options = json!([always("auto", "use auto mode"), always("edits", "auto-accept edits")]);
         let mut log = Log::default();
@@ -262,7 +262,7 @@ mod tests {
     /// What an approval was answered with is the option as its card has it, whatever the agent named it.
     #[test]
     fn an_answered_approval_is_read_as_its_card_has_it() {
-        let first = FirstAsked { chat: Some("c1".into()), name: "接口人".into() };
+        let first = FirstAsked { chat: Some("c1".into()), name: "接口人".into(), of_loop: None };
         let options = json!([{ "optionId": "once", "name": "Allow once", "kind": "allow_once" }]);
         let answered = |decided: serde_json::Value, l: Lang| {
             let mut log = Log::default();

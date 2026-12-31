@@ -17,7 +17,7 @@ struct Chat(Mutex<Vec<String>>, Mutex<Vec<String>>);
 
 impl HearsFirst for Chat {
     fn first_asked(&self, _: &str) -> Option<FirstAsked> {
-        Some(FirstAsked { chat: Some("c1".into()), name: "小林".into() })
+        Some(FirstAsked { chat: Some("c1".into()), name: "小林".into(), of_loop: None })
     }
 
     fn ask(&self, _: &str, key: &str) {

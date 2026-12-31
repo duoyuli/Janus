@@ -62,7 +62,7 @@ impl Runs {
                 return None;
             }
             if self.lead_decides(run) {
-                return Some(FirstAsked { chat: None, name: run.hub.member_name("lead").to_string() });
+                return Some(FirstAsked { chat: None, name: run.hub.member_name("lead").to_string(), of_loop: None });
             }
         }
         self.first_asked(&run.hub.id)

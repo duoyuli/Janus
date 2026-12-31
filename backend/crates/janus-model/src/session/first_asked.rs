@@ -18,8 +18,11 @@ pub struct FirstAsked {
     /// The chat, or the Loop's session; none for the run's own lead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat: Option<String>,
-    /// Who that is, as the person knows them.
+    /// Who that is, as the person knows them: the digital employee, a Loop's too.
     pub name: String,
+    /// The Loop, by name.
+    #[serde(default, rename = "loop", skip_serializing_if = "Option::is_none")]
+    pub of_loop: Option<String>,
 }
 
 impl FirstAsked {
@@ -27,6 +30,11 @@ impl FirstAsked {
     /// the person.
     pub fn of(d: &Value) -> Option<FirstAsked> {
         FirstAsked::deserialize(&d["firstAsked"]).ok()
+    }
+
+    /// What the record that asks calls whoever dispatched it: a Loop goes by its own name there.
+    pub fn dispatcher(&self) -> &str {
+        self.of_loop.as_deref().unwrap_or(&self.name)
     }
 
     /// Whether it is `chat` (a chat, or a Loop's session) that heard it.
