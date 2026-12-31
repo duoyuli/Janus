@@ -37,8 +37,14 @@
   };
   let count = 0;
   let last = Promise.resolve();
+  // What is written in it, with the line breaks in its labels, which the page reads as elements.
+  const written = (el) => {
+    const copy = el.cloneNode(true);
+    for (const br of copy.querySelectorAll("br")) br.replaceWith("<br/>");
+    return copy.textContent;
+  };
   const draw = async (el) => {
-    el.dataset.source ??= el.textContent;
+    el.dataset.source ??= written(el);
     el.dataset.processed = "true";
     try {
       const room = el.clientWidth - 42;
