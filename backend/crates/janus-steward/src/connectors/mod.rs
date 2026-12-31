@@ -990,8 +990,9 @@ impl Steward {
 
     /// Collect an app on this Mac, source `id`, when it is due: read it by its fixed rules from
     /// where the last collection got to. None when it was not collected (not due, collecting
-    /// already, paused, consent withdrawn); how many items are new or changed otherwise.
-    pub(crate) async fn collect_apple(self: &Arc<Self>, id: &str, pace: Pace) -> Result<Option<usize>> {
+    /// already, paused, consent withdrawn); otherwise how it went, noted before the source is let
+    /// go (`note_collected`), as `collect_accounts` does.
+    pub(crate) async fn collect_apple(self: &Arc<Self>, id: &str, pace: Pace) -> Result<Option<(usize, bool)>> {
         let Some(source) = self.k.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
         let Some(c) = source.connector().cloned().filter(|c| c.uses == Use::Collect && c.way == Way::Apple) else {
             return Ok(None);
@@ -1002,10 +1003,13 @@ impl Steward {
         let Some(due) = self.connector_due(id, &c, pace)? else { return Ok(None) };
         let Some(_busy) = self.state.sources.try_hold(id) else { return Ok(None) };
         self.note_collecting(id, pace, &due)?;
-        let now = janus_base::util::now_ms();
-        let since = self.k.db.latest_item_at(id)?.map_or(now - FIRST_MS, |t| t.max(now - FIRST_MS));
-        let items = apple::gather(self, id, c.preset, since).await?;
-        Ok(Some(self.k.db.keep_items(id, &items, &[])?))
+        let read = async {
+            let now = janus_base::util::now_ms();
+            let since = self.k.db.latest_item_at(id)?.map_or(now - FIRST_MS, |t| t.max(now - FIRST_MS));
+            let items = apple::gather(self, id, c.preset, since).await?;
+            self.k.db.keep_items(id, &items, &[])
+        };
+        self.note_collected(id, read.await.map(Some))
     }
 }
 
