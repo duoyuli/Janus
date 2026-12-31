@@ -475,7 +475,7 @@ def team_said(ctx, c):
 
 @scenario("team-lines")
 def team_lines(ctx, c):
-    """群聊里的一行话：编号和后面的字之间有空；点字、点右边的空白都能展开，点名字只打开它；中文、英文"""
+    """群聊里的一行话：编号和后面的字之间有空；点字、点右边的空白都能展开，点名字只打开它；长的结论展开以后只在「原来 / 改成」里再写一次；中文、英文，浅色和深色"""
     t = team(ctx, {"T1": ["ok"], "T2": ["hold:pages"] * 6, "C1": ["ok"]})
     run = t.run("做一个账本，能导出")
     app = ctx.open()
@@ -527,6 +527,14 @@ def team_lines(ctx, c):
     c(times(st, "改成") == 0, "那一行没有跟着展开")
     app.do("page talk")
 
+    long = "导出接口改成按开票日期排序，不再按发票号排序；没有日期的单独列在最后，标成「没有日期」；金额一律保留两位小数，税额另起一列，合计写在最后一行，币种写在表头里。"
+    amend(long)
+    app.until(lambda s: any(x["cut"] for x in laid(s) if x["text"] == long), "长的结论在一行里截短", show=laid)
+    app.do("mouse-on 导出接口改成")
+    st = app.until(lambda s: times(s, "改成") == 1, "点那段话，展开了", show=laid)
+    c(times(st, long[:12]) == 2 and sum(x["text"] == long and not x["cut"] for x in laid(st)) == 1, f"新结论除了那一行只写一次，写全（{[x for x in laid(st) if x['text'].startswith(long[:12])]}）")
+    app.do("shot lines-long", "appearance dark", "shot lines-long-dark", "appearance light")
+
     settings = host_windows.kept_settings(app.home, app.suite)
     app.quit()
     app = ctx.open(**{**settings, "janus.language": "en"})
@@ -539,7 +547,7 @@ def team_lines(ctx, c):
 
     t.fake.touch("pages")
     run.finish("账本能用了，能导出。")
-    c(all(drawn(app.picture(f"lines-{x}")) for x in ("posted", "opened", "en")), "截图都画出来了")
+    c(all(drawn(app.picture(f"lines-{x}")) for x in ("posted", "opened", "long", "long-dark", "en")), "截图都画出来了")
     st = app.do()
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 

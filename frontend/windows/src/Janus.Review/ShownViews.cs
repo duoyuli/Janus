@@ -69,7 +69,8 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
             row.Background = Theme.Clear;
             row.Tapped += (_, _) => Turn();
             column.Children.Add(row);
-            if (open && cut && act.Body is not Shown.Act.Under.Text)
+            // What the line opens to has all that was said.
+            if (open && cut && !behind)
             {
                 var whole = Quoted(Read(act.Said, Theme.Dim));
                 whole.Margin = new(Inset, 0, 0, 0);
