@@ -69,7 +69,7 @@ def start_team(ctx, c):
     st = app.do("click 加人", "fill 找人 林舟", "click 林舟", "key escape", "click 设为负责人", "click 移除秦越")
     c(crew(st)[0] == LIN and set(crew(st)[1]) == {x["employee"] for x in (LIN, HAN, SU)}, "林舟带韩松和苏禾")
 
-    st = app.do("click 苏禾加一个分身", "click 加人", f"fill 找人 {t.member_agent['name']}", f"click {t.member_agent['name']}", "key escape", f"fill {t.member_agent['name']}这次负责什么 对账")
+    st = app.do("click 苏禾加一个分身", "click 加人", f"fill 找人 {t.member_agent['name']}", f"click {t.member_agent['name']}", "key escape", f"fill {t.member_agent['name']} 这次负责什么 对账")
     seats = crew(st)[1]
     c(seats[SU["employee"]].get("clones") == 2 and "×2" in st["texts"] and seats[t.member_agent["id"]].get("job") == "对账", f"苏禾两个分身，Agent 这次负责对账（{seats}）")
     before = st["start"]["who"]
