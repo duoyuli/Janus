@@ -246,9 +246,9 @@ impl Steward {
     }
 
     /// The drafts of routine `n`, newest first, and the one the page shows whole: `picked`, else the newest;
-    /// null before the first.
-    pub fn routine_drafts_view(&self, n: i64, picked: Option<&str>, l: Lang) -> Result<Value> {
-        let r = self.kept_routine(n)?;
+    /// null before the first. None once the routine is gone.
+    pub fn routine_drafts_view(&self, n: i64, picked: Option<&str>, l: Lang) -> Result<Option<Value>> {
+        let Some(r) = self.k.db.routine(n)?.filter(|r| r.state.kept()) else { return Ok(None) };
         let c = self.k.clock();
         let drafts = self.k.db.routine_drafts(n, DRAFTS)?;
         let day = |at: i64| c.day(at, l);
@@ -273,7 +273,7 @@ impl Steward {
             None => drafts.first().map(|(id, _)| of(id)).transpose()?.flatten(),
         };
         let draft = shown.map(|run| self.draft_view(&r, &run, &c, l)).transpose()?;
-        Ok(json!({ "days": days, "draft": draft }))
+        Ok(Some(json!({ "days": days, "draft": draft })))
     }
 
     fn draft_view(&self, r: &Routine, run: &RoutineRun, c: &Clock, l: Lang) -> Result<Value> {

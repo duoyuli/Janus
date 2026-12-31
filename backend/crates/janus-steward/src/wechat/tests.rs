@@ -584,7 +584,8 @@ async fn a_routine_asked_in_wechat_is_agreed_to_there_and_drafts_there() {
     until("drafted there", || last(3).is_some()).await;
     let draft = last(3).unwrap();
     assert!(draft.starts_with("周报 · ") && draft.ends_with("本周做完了登录"), "{draft}");
-    let shown = app.routine_drafts_view(n, None, Lang::Zh).unwrap()["draft"]["meta"].as_str().unwrap().to_string();
+    let shown =
+        app.routine_drafts_view(n, None, Lang::Zh).unwrap().unwrap()["draft"]["meta"].as_str().unwrap().to_string();
     assert!(shown.contains("你让它写的，也放进了对话"), "{shown}");
 
     app.wechat_disconnect().unwrap();

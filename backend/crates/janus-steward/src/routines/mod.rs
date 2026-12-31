@@ -53,7 +53,7 @@ wire_enum! {
 }
 
 /// What the person or the steward asked for cannot be done: the routine is not there.
-fn gone(n: i64) -> String {
+pub(crate) fn gone(n: i64) -> String {
     format!("没有编号 {n} 的这一份")
 }
 
