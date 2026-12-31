@@ -390,7 +390,7 @@ package final class StewardStore {
     package func undoSteward(_ id: String) async {
         guard let r = await root.mutate(.post, "/api/steward/activity/\(API.q(id))/undo", failed: L.text("没撤销成"), then: loadSteward) else { return }
         let left = r["left"].array.map(\.str)
-        root.show(left.isEmpty ? L.text("已撤销") : L.text("已撤销，有几项没能放回：\(left.joined(separator: "；"))"))
+        root.show(left.isEmpty ? L.text("已撤销") : L.text("已撤销，有几项没能放回：\(left.joined(separator: L.text("；")))"))
     }
 
     /// Look at a folder now for a tidying plan, not at its next turn; it goes on its own.
@@ -406,7 +406,7 @@ package final class StewardStore {
                                       failed: L.text("没收拾成"), then: loadSteward) else { return }
         stewardPanels.changesLeft[id] = nil
         let skipped = r["skipped"].array.map(\.str)
-        root.show(skipped.isEmpty ? r["line"].str : "\(r["line"].str)：\(skipped.joined(separator: "；"))")
+        root.show(skipped.isEmpty ? r["line"].str : L.text("\(r["line"].str)：\(skipped.joined(separator: L.text("；")))"))
     }
 
     /// Set a waiting plan aside, nothing done.

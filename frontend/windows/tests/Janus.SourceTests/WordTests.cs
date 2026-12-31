@@ -37,6 +37,24 @@ public sealed partial class WordTests
     [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Mac|Finder|Trash)(?![A-Za-z0-9])|macOS|访达|钥匙串|系统设置|System Settings|废纸篓|[Kk]eychain|⌘|⌥")]
     private static partial Regex OfAMac();
 
+    /// <summary>Punctuation between values is words too: 「甲：乙」 is "A: B" in English.</summary>
+    [Fact]
+    public void Punctuation_between_values_is_translated() =>
+        Assert.Empty(from file in Sources.Files("src", ".cs")
+                     from line in Sources.Code(file.Text)
+                     where Untranslated().IsMatch(line.Text)
+                     select $"{file.Name}:{line.Number} {line.Text.Trim()}");
+
+    [GeneratedRegex("""(?<!L\.Text\()\$"(?:[^"{]|\{[^}"]*\})*[：，；。]""")]
+    private static partial Regex Untranslated();
+
+    [Theory]
+    [InlineData("""$"{label}：{shown}" """, true)]
+    [InlineData("""$"{Clock(at)} · {name}：{line}" """, true)]
+    [InlineData("""L.Text($"{label}：{shown}")""", false)]
+    [InlineData("""$"{Clock(at)} · {L.Text($"{name}：{line}")}" """, false)]
+    public void Only_punctuation_outside_the_table_counts(string line, bool counts) => Assert.Equal(counts, Untranslated().IsMatch(line));
+
     [Fact]
     public void A_word_is_read_as_the_compiler_reads_it()
     {

@@ -104,7 +104,7 @@ package struct Problem: Equatable, Identifiable {
     }
 
     /// The title and what to do, as one line, for where only text goes.
-    package var line: String { fix.isEmpty ? title : "\(title)：\(fix)" }
+    package var line: String { fix.isEmpty ? title : L.text("\(title)：\(fix)") }
 
     /// The problem in the server's shape, with the place's `context`: what the end-to-end state
     /// shows, and read back whole by `init?(JSON)`.
@@ -156,7 +156,7 @@ package struct Problem: Equatable, Identifiable {
 
     /// What 「反馈这个问题」 writes in the issue, above the version and the logs.
     package var report: String {
-        var lines = [context.map { "\($0)：\(title)" } ?? title]
+        var lines = [context.map { L.text("\($0)：\(title)") } ?? title]
         if !fix.isEmpty { lines.append(fix) }
         if hasDetail { lines.append(""); lines.append(L.text("详细信息：")); lines.append(detail) }
         return lines.joined(separator: "\n")

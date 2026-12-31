@@ -31,6 +31,16 @@ import Testing
     #expect(unused.isEmpty, "no source uses: \(unused)")
 }
 
+/// Punctuation between values is text too: 「甲：乙」 is "A: B" in English.
+@Test func punctuationBetweenValuesIsTranslated() throws {
+    let bare = try NSRegularExpression(pattern: #"(?<!text\()"\\\((?:[^："]|\["\w+"\])*\)：\\\("#)
+    let counts = { (line: String) in bare.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil }
+    #expect(counts(#""\(title)：\(fix)""#) && counts(#""\(clock) · \(row["who"]["name"].str)：\(said)""#))
+    #expect(!counts(#"L.text("\(title)：\(fix)")"#) && !counts(#""\(clock) · \(L.text("\(name)：\(said)"))""#))
+    let found = try sources().flatMap { file in file.code.enumerated().filter { counts($0.element) }.map { "\(file.path):\($0.offset + 1)" } }
+    #expect(found.isEmpty, "put it through L.text: \(found)")
+}
+
 /// The words for Windows count only while the backend still has the Mac's.
 @Test func aKeyForWindowsIsUsedWhileTheBackendSaysTheSameOfAMac() throws {
     let strings = """

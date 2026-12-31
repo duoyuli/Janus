@@ -50,7 +50,7 @@ public sealed partial class ReplayBar : View
         placing = false;
         AutomationProperties.SetItemStatus(place, L.Text($"第 {at} 条，共 {last} 条"));
         count.Text = $"{at} / {last}";
-        what.Text = at <= log.Events.Count && log.Events[at - 1] is var e ? $"{Format.Clock(e.At)} · {run.Who(e.Actor).Name}：{e.Line}" : "";
+        what.Text = at <= log.Events.Count && log.Events[at - 1] is var e ? $"{Format.Clock(e.At)} · {L.Text($"{run.Who(e.Actor).Name}：{e.Line}")}" : "";
         (back.IsEnabled, on.IsEnabled) = (at > 1, at < last);
     }
 
