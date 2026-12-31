@@ -173,6 +173,7 @@ def keyboard(ctx, c):
     app.do("key enter")
     st = app.until(lambda s: replies(s) == ["回复：记一笔午饭"], "对话打开了，看到回复")
     c(st["typing"], f"打开对话后键盘就在输入框里（{st['focused']}）")
+    c("小周" in st["whole"] and "lead" not in st["whole"], "第一次打开，读屏就把对话区域读成对方的名字")
     app.do("letters [ask-diff] 写个长文件", "key enter")
     app.until(lambda s: lead(s).get("requests"), "等你审批")
     c(app.do()["typing"], "审批出现时键盘还在输入框里")
