@@ -158,7 +158,9 @@ private struct StewardThread: View {
                 }
                 if !adding, now.wantsMore, start > 0 {
                     adding = true
-                    from = StewardWindow.earlier(messages, from: from)
+                    // Once what is there is drawn: the page opens on its newest without waiting for these.
+                    let next = StewardWindow.earlier(messages, from: from)
+                    DispatchQueue.main.async { from = next }
                 }
             }
             // Back at the end after reading far up, the messages up there are let go.
