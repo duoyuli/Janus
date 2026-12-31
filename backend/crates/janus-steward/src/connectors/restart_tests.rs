@@ -3,7 +3,7 @@
 
 use super::connect_tests::{Servers, card, connect_gmail, over, ready, titles};
 #[cfg(target_os = "macos")]
-use super::connect_tests::{connect_on_this_mac, ready_on_this_mac};
+use super::connect_tests::{connect_on_this_mac, first_collected, ready_on_this_mac};
 use crate::Steward;
 use crate::agent::work::CONNECTOR_SOURCES;
 use crate::sources::Pace;
@@ -130,10 +130,7 @@ async fn when_an_account_was_collected_goes_with_it() {
 async fn an_app_on_this_mac_goes_by_the_same_rule() {
     let (app, _file, log) = ready_on_this_mac("restart", &json!({ "calendar": { "events": [], "allowed": true } }));
     let id = connect_on_this_mac(&app, "calendar").await;
-    janus_base::testkit::until("the first collection", || {
-        app.k.db.checks().unwrap().get(&id).is_some_and(|c| c.went.is_some())
-    })
-    .await;
+    first_collected(&app, &id).await;
     let reads = || std::fs::read_to_string(&log).unwrap().lines().count();
     let before = reads();
     // As after a restart: only what is on record is known.
