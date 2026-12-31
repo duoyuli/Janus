@@ -6,6 +6,7 @@ use crate::{Ask, Holder, Owner, Sessions};
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::zh;
+use janus_kernel::records::RecordsDb;
 use janus_kernel::records::numbers::NumbersDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -16,6 +17,7 @@ use janus_model::session::number;
 use janus_model::session::withdrawal::Withdrawal;
 use janus_model::tools::common::AskArgs;
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
 impl Sessions {
     /// What request `key` of record `id` is called there: its number (`#4`).
@@ -67,8 +69,17 @@ impl Sessions {
         Ok(key)
     }
 
+    /// The questions of record `id` that a message of the person's carried while they were open (`Sessions::message`).
+    fn replied_to(&self, id: &str) -> HashSet<String> {
+        let sent = self.k.db.events_of(id, EventKind::UserMessage, 0);
+        let sent =
+            janus_base::config::logged(sent, "reading which questions the person replied to").unwrap_or_default();
+        let carried = sent.iter().filter_map(|e| e.data.as_ref()?["questions"].as_array());
+        carried.flatten().filter_map(|key| key.as_str().map(str::to_owned)).collect()
+    }
+
     /// The lead's (or a Loop's) `settle_questions`: the person answered these questions it handed
-    /// them (`keys`, each the number it was told, `#4`) in its conversation, so they leave the inbox (`Withdrawal::Replied`). Only its
+    /// them (`keys`, each the number it was told, `#4`) in its conversation, or it no longer asks them, so they leave the inbox (`Withdrawal`). Only its
     /// own questions still open are withdrawn (`Pending::outlives_session`); a number that names none
     /// (answered meanwhile, already withdrawn, or someone else's request) is left as it is and said
     /// so.
@@ -77,7 +88,7 @@ impl Sessions {
         let id = run.hub().id.as_str();
         let mut keys: Vec<(Option<String>, String)> =
             strings(&args["keys"]).into_iter().map(|said| (self.key_named(id, &said), said)).collect();
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         keys.retain(|(k, said)| seen.insert(k.clone().unwrap_or_else(|| said.clone())));
         if keys.is_empty() {
             return Err(tr!(
@@ -95,8 +106,10 @@ impl Sessions {
             st.pending.retain(|k, _| !settled.iter().any(|(s, _)| s.as_ref() == Some(k)));
             (settled, not_open)
         };
+        let replied = self.replied_to(id);
         for key in settled.iter().filter_map(|(key, _)| key.as_ref()) {
-            self.emit(run, Withdrawal::Replied.event(key));
+            let why = if replied.contains(key) { Withdrawal::Replied } else { Withdrawal::TakenBack };
+            self.emit(run, why.event(key));
         }
         // Told as they were given.
         let said = |keys: Vec<(Option<String>, String)>| keys.into_iter().map(|(_, said)| said).collect::<Vec<_>>();

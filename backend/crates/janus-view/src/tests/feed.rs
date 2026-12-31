@@ -471,6 +471,17 @@ fn what_the_lead_answers_and_takes_back_is_a_line() {
     let v = view(&log);
     let lines: Vec<String> = posts(&v).iter().filter(|p| p.act.is_some()).map(|p| act_of(p)).collect();
     assert_eq!(lines, ["回答 T1：三次", "收回了 2 个提问 · 你刚才在对话里答过了"]);
+
+    // One it drops by itself is a line of its own, and nobody answered it.
+    log.add(ev("question.escalated").actor("lead").data(json!({ "key": "d3", "question": "改名吗？" })));
+    log.add(ev("question.escalated").actor("lead").data(json!({ "key": "d4", "question": "发公告吗？" })));
+    withdraw(&mut log, "d3", "replied");
+    withdraw(&mut log, "d4", "taken_back");
+    let v = view(&log);
+    let lines: Vec<String> = posts(&v).iter().filter(|p| p.act.is_some()).map(|p| act_of(p)).collect();
+    assert_eq!(lines[2..], ["收回了 1 个提问 · 你刚才在对话里答过了", "收回了 1 个提问"]);
+    let asked = asked_of(posts(&v).into_iter().rfind(|p| p.kind == PostKind::Ask).unwrap());
+    assert_eq!((asked.state.text.as_str(), asked.answer.as_str()), ("已撤回", "提问的 Agent 自己收回了，不用再回答"));
 }
 
 /// A result is handed in with what it lacks and leaves, and says which time it is.
