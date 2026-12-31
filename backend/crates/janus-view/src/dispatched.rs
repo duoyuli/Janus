@@ -14,6 +14,7 @@ use janus_base::tr;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::employee::Face;
 use janus_library::employee::looks::Looks;
+use janus_library::loops::LoopDef;
 use janus_model::pending::{PendingFact, PendingKind};
 use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
@@ -67,7 +68,7 @@ pub struct Item {
     at: At,
 }
 
-/// The chat that dispatched the record a page is of (`Page::from`).
+/// The chat or the Loop that dispatched the record a page is of (`Page::from`).
 #[derive(Clone, Debug, Serialize)]
 pub struct DispatchedFrom {
     pub id: String,
@@ -166,13 +167,21 @@ impl Pages {
         }
     }
 
-    /// The chat that dispatched `row`, while there is one.
+    /// The chat or the Loop that dispatched `row`, while there is one.
     pub(super) fn dispatched_from(&self, row: &RecordRow, lang: Lang) -> Result<Option<DispatchedFrom>> {
-        let Some(chat) = row.origin.chat_id().map(|id| self.k.db.record(id)).transpose()?.flatten() else {
+        let of_loop = row.origin.loop_id().map(|id| self.k.db.get::<LoopDef>(id)).transpose()?.flatten();
+        let id = of_loop.as_ref().map(|of| of.solo.as_str()).or(row.origin.chat_id());
+        let Some(chat) = id.map(|id| self.k.db.record(id)).transpose()?.flatten() else {
             return Ok(None);
         };
         let snapshot = RecordSnapshot::of(&chat.snapshot)?;
         let who = snapshot.members().iter().find(|m| m.lead).map(|m| m.name.clone()).unwrap_or_default();
+        let owner = chat.kind.owner();
+        if let Some(of) = of_loop {
+            let by = SentBy::of_loop(&of.title(), lang);
+            let (sent_by, told_by) = (by.clone(), by);
+            return Ok(Some(DispatchedFrom { title: of.title(), who, id: chat.id, owner, sent_by, told_by }));
+        }
         let to = self.library.who_does(row, lang)?;
         let people = self.library.people_of(&chat.snapshot, &self.library.looks()?);
         let over = |zh: &str, en: &str| SentBy {
@@ -183,7 +192,6 @@ impl Pages {
             people: people.clone(),
         };
         let (sent_by, told_by) = (over("派给", "to"), over("告诉", "told"));
-        let owner = chat.kind.owner();
         Ok(Some(DispatchedFrom { title: row_title(&chat, lang), who, id: chat.id, owner, sent_by, told_by }))
     }
 

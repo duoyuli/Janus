@@ -107,6 +107,19 @@ async fn a_loop_wakes_hands_out_a_run_and_sleeps() {
     let queued = events(&h.app, &goal_run).into_iter().find(|e| e.kind.as_str() == "run.queued").unwrap();
     assert_eq!(queued.data.unwrap()["origin"]["loop"], id.as_str());
     assert_eq!(data_of(&events(&h.app, &run), "work.dispatched"), [json!({ "id": goal_run, "owner": "run" })]);
+    // The goal is over the run's page as the Loop's, not as the person's own words, and leads back to it.
+    let from = |lang: &'static str| {
+        let (h, goal_run) = (&h, &goal_run);
+        async move {
+            let (_, body) = get(&h.app, &format!("/api/runs/{goal_run}/view?lang={lang}")).await;
+            serde_json::from_str::<Value>(&body).unwrap()["page"]["from"].clone()
+        }
+    };
+    let zh = from("zh").await;
+    let title = h.app.solos.loop_def(&id).unwrap().title();
+    assert_eq!((&zh["id"], &zh["owner"], &zh["title"]), (&json!(run), &json!("solo"), &json!(title)), "{zh}");
+    assert_eq!((&zh["line"], &zh["people"]), (&json!(format!("来自值班「{title}」")), &json!([])));
+    assert_eq!(from("en").await["line"], format!("From the Loop “{title}”"));
     // A question to the person does not hold the Loop; the answer wakes it.
     let asks = json!({ "question": "先修哪个？只有你知道优先级", "options": ["导出", "导入"] });
     call(&h, &run, "ask", asks).await.unwrap();

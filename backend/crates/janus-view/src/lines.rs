@@ -1161,23 +1161,30 @@ fn bubble(t: &str, images: Vec<String>, via: String, insert: bool) -> Bubble {
     Bubble { text, images, via, insert, by: None }
 }
 
-/// `b`, which holds message `m`, with who said it when that is not the person. The chat that dispatched a
-/// chat handed the work out with the first thing it said there; a team's goal is in no message.
-fn said_by(b: Bubble, m: &MsgView, c: &Ctx<'_>) -> Bubble {
-    let w = c.words;
-    let hands_out = || {
-        let first = c.st.msgs.iter().find(|x| x.of_chat);
-        c.st.run.kind != RecordKind::Goal && first.is_some_and(|x| x.id == m.id)
-    };
-    let by = match &m.of_loop {
-        Some(title) => {
-            let line = tr!(w.lang, "来自值班「{title}」", "From the Loop “{title}”");
-            Some(SentBy { line, people: vec![] })
+impl SentBy {
+    /// Over what the Loop called `title` says, first and later.
+    pub(super) fn of_loop(title: &str, l: Lang) -> SentBy {
+        SentBy { line: tr!(l, "来自值班「{title}」", "From the Loop “{title}”"), people: vec![] }
+    }
+
+    /// Over message `m`, when the person did not say it. The chat that dispatched a chat handed the work out
+    /// with the first thing it said there; a team's goal is in no message.
+    pub(super) fn of(m: &MsgView, st: &RunState, w: &Words) -> Option<SentBy> {
+        let hands_out = || {
+            let first = st.msgs.iter().find(|x| x.of_chat);
+            st.run.kind != RecordKind::Goal && first.is_some_and(|x| x.id == m.id)
+        };
+        match &m.of_loop {
+            Some(title) => Some(SentBy::of_loop(title, w.lang)),
+            None if !m.of_chat => None,
+            None => if hands_out() { &w.sent_by } else { &w.told_by }.clone(),
         }
-        None if !m.of_chat => None,
-        None => if hands_out() { &w.sent_by } else { &w.told_by }.clone(),
-    };
-    Bubble { by, ..b }
+    }
+}
+
+/// `b`, which holds message `m`, with who said it when that is not the person.
+fn said_by(b: Bubble, m: &MsgView, c: &Ctx<'_>) -> Bubble {
+    Bubble { by: SentBy::of(m, c.st, c.words), ..b }
 }
 
 /// A tool call in one line. Janus's own tools read as what they did on the board.
