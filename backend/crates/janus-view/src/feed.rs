@@ -21,6 +21,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::event_data::ReopenReason;
 use janus_model::run::issues::IssueKind;
+use janus_model::session::delivery::PromptChannel;
 use janus_model::session::withdrawal::Withdrawal;
 use janus_model::shown::{self, Act, Asked, Body, Brought, Labelled, Span};
 use janus_session::watch::StallReason;
@@ -670,6 +671,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
         }
         EventKind::BoardPosted => {
             subtask.as_ref()?;
+            p.group = true;
             p.act(super::acts::posted(&if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() }, l));
         }
         // Passed on, the card of who has it now says all of it.
@@ -735,7 +737,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
             // The lead's own requests are in its conversation already.
             subtask.as_ref()?;
             p.kind = PostKind::Ask;
-            p.group = true;
+            p.group = e.actor() != Actor::Lead;
             p.key = text(&d["key"]);
             p.asked = asked.at(e.seq, st, w);
         }
@@ -806,15 +808,33 @@ fn stalled(who: &str, d: &Value, w: &Words) -> String {
     }
 }
 
+/// The events the lead's conversation leaves out because the posts say the same: the board's pushes into its
+/// turn, and what the lead did on a subtask of its own (a critique, when nobody else can do it) that has a post:
+/// the result or the findings it handed in, once the subtask is over, and its progress.
+pub(super) fn said_by_posts<'a>(shown: impl Iterator<Item = &'a Event>, posts: &[Post]) -> Vec<i64> {
+    let handed_in = |e: &Event, id: &str| {
+        let over = |p: &Post| (p.submitted.is_some() || p.found.is_some()) && p.subtask.as_deref() == Some(id);
+        let hands_in = e.kind() == EventKind::ResultSubmitted || Found::reported(e).is_some();
+        hands_in && posts.iter().any(|p| p.group && p.seq > e.seq && over(p))
+    };
+    let told = |e: &&Event| match e.subtask.as_deref() {
+        None => {
+            e.kind() == EventKind::SessionPrompt
+                && e.data.as_ref().and_then(PromptChannel::of) == Some(PromptChannel::Board)
+        }
+        Some(id) => e.actor() == Actor::Lead && (handed_in(e, id) || posts.iter().any(|p| p.group && p.seq == e.seq)),
+    };
+    shown.filter(told).map(|e| e.seq).collect()
+}
+
 /// The rows of the lead's conversation with the team's posts put in at their place: before the
 /// first row that starts after them. A post stands apart like a turn, and so does the row after it.
-/// The board's pushes into the lead's turn say again what the posts say, so the conversation leaves them
-/// out (`pushes`: their seqs).
-pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], pushes: &[i64]) {
+/// `said`: the events the posts say already (`said_by_posts`).
+pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], said: &[i64]) {
     if posts.iter().all(|p| !p.group) {
         return;
     }
-    rows.retain(|r| !matches!(r, Row::Item { seq, .. } if pushes.contains(seq)));
+    rows.retain(|r| !matches!(r, Row::Item { seq, .. } if said.contains(seq)));
     let start = |r: &Row| -> i64 {
         match r {
             Row::Section { seq, .. } | Row::Item { seq, .. } => *seq,

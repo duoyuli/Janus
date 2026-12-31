@@ -45,6 +45,43 @@ fn found(log: &mut Log) {
     })));
 }
 
+/// The lead critiques when nobody else can: what it found is one card in the group, the post's, once the
+/// round is over, and stays a card in the critique's own conversation. Until then its own is the one there is.
+#[test]
+fn what_the_lead_found_is_one_card_in_the_group() {
+    let mut log = goal_run();
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "列好了" })));
+    log.add(ev("critique.opened").data(json!({ "subtasks": [
+        { "id": "C1", "title": "T1 第 1 轮挑错", "member": "lead", "critique": { "round": 1, "target": "T1" } },
+    ]})));
+    log.add(ev("attempt.started").to("lead").subtask("C1").attempt(1).data(json!({ "session": "s2" })));
+    let args = json!({ "earlier": [], "found": [{ "what": "漏了一处", "basis": "grep" }] });
+    log.add(
+        ev("tool.completed")
+            .actor("lead")
+            .subtask("C1")
+            .data(json!({ "tool": "janus.report_issues", "callId": "c1", "args": args, "status": "completed" })),
+    );
+    let call = log.events.last().unwrap().seq;
+    let cards = |v: &RecordView, key: &str| {
+        let own = |r: &Row| match r {
+            Row::Item { seq, .. } => *seq == call,
+            Row::Post { post, .. } => post.found.is_some(),
+            _ => false,
+        };
+        v.sessions[key].rows.iter().filter(|r| own(r)).count()
+    };
+    let (group, critique) = (member_key("lead"), crate::sessions::subtask_key("C1"));
+    assert_eq!(cards(&log.view(), &group), 1, "handed in, the round not over");
+    let d =
+        json!({ "id": "I1", "kind": "fault", "what": "漏了一处", "basis": "grep", "critique": "C1", "subtask": "T1" });
+    log.add(ev("issue.raised").actor("lead").data(d));
+    let d = json!({ "critique": { "round": 1, "target": "T1" }, "skipped": false, "summary": "发现 1 个问题" });
+    log.add(ev("subtask.succeeded").subtask("C1").attempt(1).data(d));
+    let v = log.view();
+    assert_eq!((cards(&v, &group), cards(&v, &critique)), (1, 1));
+}
+
 #[test]
 fn a_round_reads_as_who_looks_what_they_found_and_where_it_went() {
     let mut log = critiqued();

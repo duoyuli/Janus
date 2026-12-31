@@ -16,6 +16,7 @@ use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::critique::{Critique, Critiques};
 use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
+use janus_model::session::delivery::PromptChannel;
 use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::message::{MsgView, Retraction};
 use janus_model::session::status::StatusNote;

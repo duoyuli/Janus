@@ -60,12 +60,13 @@ fn the_group_is_the_leads_conversation_with_the_posts_in_their_place() {
         ev("board.posted")
             .actor("researcher")
             .subtask("T1")
+            .to("lead")
             .data(json!({ "kind": "progress", "text": "读完了调用方" })),
     );
     log.add(ev("session.prompt").to("lead").data(json!({ "channel": "board", "prompt": "[Janus 看板推送] …" })));
     let v = view(&log);
     // run.created, then the dispatch and the start at their seqs, then the lead's words.
-    assert_eq!(group(&v), ["event:1", "post:dispatch", "post:start", "head", "text"]);
+    assert_eq!(group(&v), ["event:1", "post:dispatch", "post:start", "head", "text", "post:note"]);
     let p = posts(&v);
     assert_eq!(p[0].title, "派了 2 件事");
     assert_eq!(
@@ -73,7 +74,8 @@ fn the_group_is_the_leads_conversation_with_the_posts_in_their_place() {
         [("T1", ""), ("T2", "依赖 T1")]
     );
     assert_eq!(p[1].text, "researcher 开始 T1");
-    // Progress stays in the subtask's topic; the push is left out of the group.
+    // Progress is a line of whoever wrote it, no part of the lead's turn; the push is left out of the group.
+    assert_eq!((p[2].by.as_str(), p[2].subtask.as_deref()), ("researcher", Some("T1")));
     assert_eq!(topic(&v, "T1"), ["start", "note"]);
     assert!(!group(&v).contains(&"event:7".to_string()), "the board push is not in the group");
 }
@@ -85,10 +87,16 @@ fn a_question_says_who_has_it_and_moves_to_whom_the_lead_passes_it_on() {
         ev("question.asked")
             .actor("researcher")
             .subtask("T1")
+            .to("lead")
             .data(json!({ "key": "q1", "question": "上限多少？", "options": ["1 万", "不限"] })),
     );
     let v = view(&log);
     assert_eq!(topic(&v, "T1"), ["start", "question"]);
+    assert_eq!(
+        group(&v),
+        ["event:1", "post:dispatch", "post:start", "post:question"],
+        "one card, no row of the lead's"
+    );
     let asked = posts(&v).into_iter().find(|p| p.kind == PostKind::Question).unwrap().asked.clone().unwrap();
     assert_eq!(
         (asked.line.as_str(), asked.state.text.as_str(), asked.you),
