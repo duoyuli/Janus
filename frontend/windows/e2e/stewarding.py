@@ -431,7 +431,7 @@ def steward_follow_ups(ctx, c):
 
 @scenario("undo-order")
 def undo_order(ctx, c):
-    """Ctrl+Z 按做的先后撤销，不管是在侧栏移动项目还是删除跟进，也不管焦点在哪边：最近做的先撤，再按一次撤前一件；倒过来做也一样；菜单写着会撤哪一件；换了栏、离开管家页，跟进就不再撤，移动过的项目还能撤；收起侧栏，移动也不再撤；在输入框里归输入框"""
+    """Ctrl+Z 按做的先后撤销，不管是在侧栏移动项目还是删除跟进，也不管焦点在哪边：最近做的先撤，再按一次撤前一件；倒过来做也一样；菜单写着会撤哪一件；换了栏、离开管家页，跟进就不再撤，移动过的项目还能撤；收起侧栏、按状态分组，移动也不再撤；打开设置，两件都不再撤；在输入框里归输入框"""
     server = begin(ctx)
     set_up(ctx)
     ctx.hire()
@@ -441,9 +441,13 @@ def undo_order(ctx, c):
     app.ready()
     app.until(lambda s: s["screen"] == "steward", "管家页", "appearance light", "open steward")
     texts = ["续订域名", "看抽奖活动结果"]
-    for text in texts:
-        tell(app, call("add_follow_up", {"text": text}))
-        app.until(lambda s: any(f["text"] == text for f in s["steward"]["followUps"]["open"]) and not s["stewardWorking"], f"记下「{text}」")
+
+    def note():
+        for text in texts:
+            tell(app, call("add_follow_up", {"text": text}))
+            app.until(lambda s: any(f["text"] == text for f in s["steward"]["followUps"]["open"]) and not s["stewardWorking"], f"记下「{text}」")
+
+    note()
     left = lambda: sorted(f["text"] for f in server.view()["followUps"]["open"])  # noqa: E731
     order = lambda: [p["id"] for p in ctx.api("GET", "/api/sidebar")["projects"]]  # noqa: E731
     start, moved = ["notes", "site", "ledger"], ["ledger", "notes", "site"]
@@ -505,8 +509,29 @@ def undo_order(ctx, c):
     comes(start, [], None, "没有能撤的时，按了也没有变化")
     drag()
     comes(moved, [], "移动项目", "又移了一次")
+    st = app.do("sidebar group state", "key ctrl-z")
+    c(st["sidebar"]["undo"] is None and order() == moved, "按状态分组时，Ctrl+Z 不动看不见的顺序")
+    app.do("sidebar group project", "key ctrl-z")
+    comes(moved, [], None, "分回项目以后也不再撤")
+    app.do("drag 150 账本", "mouse-up")
+    comes(start, [], "移动项目", "再移一次，又能撤了")
     app.do("sidebar closed", "key ctrl-z")
-    comes(moved, [], None, "收起侧栏，Ctrl+Z 不动看不见的项目")
+    comes(start, [], None, "收起侧栏，Ctrl+Z 不动看不见的项目")
+
+    # Others: the steward does not note again what the person deleted.
+    texts = ["回物业的通知", "交房租"]
+    app.until(lambda s: s["screen"] == "steward", "回到管家页", "sidebar open", "open steward", "steward-tab followUps")
+    note()
+    drag()
+    comes(moved, texts, "移动项目", "打开设置之前，先移动")
+    delete()
+    comes(moved, [], "删除跟进", "再删除，两件都能撤")
+    st = app.do("open settings:general", "key ctrl-z")
+    c(st["settings"], "设置打开了")
+    comes(moved, [], None, "在设置里按 Ctrl+Z，两件都没有动")
+    app.until(lambda s: not s["settings"], "关上设置", "back")
+    app.do("key ctrl-z")
+    comes(moved, [], None, "关上设置以后也不再撤")
     wrong = app.do()["unknown"]
     c(not wrong, f"没有不认的命令，执行中没有出错（{wrong}）")
 
