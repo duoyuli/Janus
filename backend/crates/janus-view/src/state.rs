@@ -1275,8 +1275,10 @@ impl RunState {
         if still_asking(d) {
             // The answer may have come while that turn was ending: then it is at work on it.
             let Some(x) = t.and_then(|id| self.subtask_mut(id)) else { return };
-            if x.question.as_ref().is_none_or(|q| q.answer.is_some()) {
-                return;
+            let Some(q) = x.question.as_ref().filter(|q| q.answer.is_none()) else { return };
+            // The lead passed it on: it is the person's to answer still.
+            if q.escalated {
+                phase = MemberStatus::WaitingForInput;
             }
             x.session = x.session.map(|s| s.after(e, d));
             self.sessions.follow(e, d);
