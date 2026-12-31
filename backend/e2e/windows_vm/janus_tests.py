@@ -168,14 +168,26 @@ def vm(*arguments):
 
 @contextlib.contextmanager
 def machine(memory, *stop, holder="Janus 的 Windows 测试"):
-    """开着的虚拟机，怎样结束都停掉。"""
+    """开着的虚拟机，怎样结束都停掉；停不掉就说出来，它开着别人都用不了。"""
     vm("start", "--wait", "--for", holder, "--memory", str(memory), "--cpus", str(CPUS))
     try:
         yield
     except BaseException:
-        vm("stop", "--force", "--reset")
+        # 停不掉也接着抛原来的：测试是因为它结束的。
+        with contextlib.suppress(SystemExit):
+            stopped("--force", "--reset")
         raise
-    vm("stop", *stop)
+    stopped(*stop)
+
+
+def stopped(*how):
+    try:
+        vm("stop", *how)
+    except SystemExit:
+        machine = winvm.running()
+        if machine and machine["copy"] == COPY:
+            print(f"✗ Windows 虚拟机还开着，没能停掉，别人都用不了：运行 python3 -I {HERE / 'winvm.py'} --copy {COPY} stop --force --reset", file=sys.stderr, flush=True)
+        raise
 
 
 def put_checkout(commit):

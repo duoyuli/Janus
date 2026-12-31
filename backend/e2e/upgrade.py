@@ -76,6 +76,8 @@ ONLY_TELLS = "只告诉我的早报"
 RETURNS_REQUESTS = 164
 # The data version from which a release works in the folder itself when it is clean; before, always in a copy.
 IN_FOLDER = 160
+# From this data version on the daily brief is turned off with a switch of its own; before, by a time left empty.
+BRIEF_SWITCH = 174
 # A snooze still on whenever the test runs (2100-01-01).
 SNOOZED_UNTIL = 4102444800000
 
@@ -601,7 +603,8 @@ def write_projects(ws, fake, old_version):
     for name, to in (("早报", {"preset": "p-e2e"}), (ONLY_TELLS, None)):
         who = {"by": lead, "to": to} if old_version < HUB_WATCHES else {}
         api("POST", "/api/projects/e2e/loops", {"name": name, "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "wakeNow": False, **who})
-    api("PUT", "/api/steward/settings", {"api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "briefAt": ""})
+    no_brief = {"briefAt": ""} if old_version < BRIEF_SWITCH else {"briefOn": False}
+    api("PUT", "/api/steward/settings", dict({"api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in"}, **no_brief))
     api("POST", "/api/steward/consent", {"agree": True})
     api("POST", "/api/steward/sources", {"kind": "sessions", "records": [{"of": "claude", "path": write_session(fake)}]})
     reads = api("GET", "/api/steward")["sources"]

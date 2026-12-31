@@ -5,13 +5,16 @@
 
 import argparse
 import contextlib
+import fcntl
 import io
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+import warnings
 from pathlib import Path
 from unittest import mock
 from xml.etree import ElementTree
@@ -80,6 +83,33 @@ class WinVm(unittest.TestCase):
                         winvm.main()
         halted.assert_not_called()
         reached.assert_not_called()
+
+    def held(self):
+        """别人占着的锁：关掉它就放开了。"""
+        lock = open(self.home / "lock", "w")
+        self.addCleanup(lock.close)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return lock
+
+    def stop(self):
+        with mock.patch.object(sys, "argv", ["winvm.py", "stop", "--force"]), mock.patch.object(winvm, "running", return_value=None), \
+                mock.patch.object(winvm, "halt") as halted, contextlib.redirect_stdout(io.StringIO()), \
+                warnings.catch_warnings(action="ignore", category=ResourceWarning):  # 锁开着到进程结束。
+            try:
+                winvm.main()
+            finally:
+                self.halted = halted.called
+
+    def test_a_stop_outlasts_someone_in_the_queue_taking_a_look(self):
+        threading.Timer(0.3, self.held().close).start()
+        self.stop()
+        self.assertTrue(self.halted)
+
+    def test_a_stop_gives_up_when_someone_is_really_at_it(self):
+        self.held()
+        with mock.patch.object(winvm, "LOCK_SECONDS", 0.3), self.assertRaisesRegex(SystemExit, "正在启动、停止或改动"):
+            self.stop()
+        self.assertFalse(self.halted)
 
     @unittest.skipUnless(shutil.which("qemu-img"), "要有 qemu-img")
     def test_a_copy_goes_back_to_what_was_saved_and_leaves_the_rest_alone(self):

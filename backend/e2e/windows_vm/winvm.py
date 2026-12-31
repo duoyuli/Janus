@@ -52,6 +52,8 @@ SSH_PORT, VNC_PORT = 52222, 5977
 MEMORY_GB, CPUS, DISK_GB = 8, 6, 80
 # 启动后至少给本机留这么多，免得挤掉正在跑的测试。
 SPARE_GB = 6
+# 不排队的命令等锁的上限，秒。排队的每两秒看一次有没有空出来，看的时候也拿着锁，不到一秒就放开。
+LOCK_SECONDS = 15
 ADMIN, USER = "vmadmin", "tester"
 
 
@@ -763,8 +765,9 @@ def take_back(_):
 
 
 def take_lock(wait):
-    """改动虚拟机的命令一次一条；`wait` 时等到没有虚拟机在运行，锁也拿到了。"""
-    said = False
+    """改动虚拟机的命令一次一条；`wait` 时等到没有虚拟机在运行，锁也拿到了。不排队的只等 `LOCK_SECONDS`：锁多半是排队的人
+    看一眼时占着的，这时就放弃，停机的命令停不掉虚拟机，排队的也永远等不到。"""
+    said, end = False, time.monotonic() + LOCK_SECONDS
     while True:
         lock = open(HOME / "lock", "w")
         try:
@@ -774,7 +777,11 @@ def take_lock(wait):
             busy = described(running() or {"copy": None, "for": ""})
         except BlockingIOError:
             if not wait:
-                fail("另一个 winvm.py 正在启动、停止或改动这台虚拟机")
+                lock.close()
+                if time.monotonic() > end:
+                    fail("另一个 winvm.py 正在启动、停止或改动这台虚拟机")
+                time.sleep(0.2)
+                continue
             busy = "另一个 winvm.py 正在启动、停止或改动它"
         lock.close()
         if not said:
