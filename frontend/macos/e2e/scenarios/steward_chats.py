@@ -232,3 +232,19 @@ def run(ctx, c):
         ask(ctx, "好了", call("send", {"to": cut, "text": "好了，接着查"}))
         wait(lambda: "回复：" in of_cut(server())[-1]["text"], "处理好以后再说一句就接着做", 60)
     same_view(ctx, "应用的对话里也写着这两条", lambda a: [m["text"] for m in of_cut(a)], *page(""), want=bool)
+
+    # The person brings another in: what they do from here on is the person's goal, below what the steward began with.
+    said_by = lambda view: [b["by"]["line"] for line in view["lines"].values() if line["kind"] == "bubbles" for b in line["items"] if b["by"]]
+    alone = said_by(ctx.api("GET", f"/api/solos/{cut}/view?lang=zh"))
+    crew = {"lead": {"agent": agent}, "seats": [{"agent": agent}, {"employee": m1}]}
+    chat_act = lambda **body: ctx.api_error("POST", f"/api/solos/{cut}/actions", body)[0] == 200
+    wait(lambda: chat_act(type="project", project="steward-chats-notes"), "管家开的对话放进项目", 30)
+    wait(lambda: chat_act(type="crew", team=crew), "拉一名数字员工进来", 30)
+    ctx.owners.pop(cut, None)
+    view = ctx.api("GET", f"/api/runs/{cut}/view?lang=zh")
+    c(alone[0].startswith("管家派给") and said_by(view) == alone and view["page"].get("goalBy") is None and "把前面聊的这件事做完" in view["run"]["goal"],
+      f"拉人以后，目标是用户自己的，不写管家派的；前面管家说的话照旧（{alone[0]}；{view['run']['goal'][:30]}）")
+    if app:
+        app.until(lambda s: (s.get("run") or {}).get("id") == cut and s["screen"] == f"run:{cut}", "应用打开变成任务的对话", f"open run:{cut}", "page talk",
+                  "shot steward-chats-crew")
+        c(drawn(app.picture("steward-chats-crew")), "应用：变成任务的对话画出来了（steward-chats-crew.png）")

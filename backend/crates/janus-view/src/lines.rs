@@ -23,7 +23,7 @@ use janus_model::record::Actor;
 use janus_model::record::crew::CrewChanged;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
-use janus_model::record::status::{AfterRestart, RecordStatus};
+use janus_model::record::status::{AfterRestart, RecordStatus, RunOrigin};
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::message::{MsgView, UpstreamChange};
@@ -211,6 +211,36 @@ pub struct SentBy {
     pub words: String,
     /// It is the chat the page goes back to (`Page::from`).
     pub back: bool,
+}
+
+/// Who dispatched a record, or speaks there for the person.
+#[derive(Clone, Debug)]
+pub enum Speaker {
+    /// A chat's digital employee or the steward, whose words are said to someone; `back`: `SentBy::back`.
+    Named { name: String, people: Vec<Face>, back: bool },
+    /// A Loop, or one that is deleted: the same is over whatever they said.
+    Line(SentBy),
+}
+
+impl Speaker {
+    fn steward(l: Lang) -> Speaker {
+        Speaker::Named { name: l.pick("管家", "Your steward").into(), people: vec![], back: false }
+    }
+
+    /// Over what they say to `to`: as they hand the work out (「接口人派给求伯君」), else since
+    /// (「接口人告诉求伯君」).
+    fn says(&self, hands_out: bool, to: &str, l: Lang) -> SentBy {
+        let (name, people, back) = match self {
+            Speaker::Line(by) => return by.clone(),
+            Speaker::Named { name, people, back } => (name, people.clone(), *back),
+        };
+        let (zh, en) = if hands_out { ("派给", "to") } else { ("告诉", "told") };
+        let line = match l {
+            Lang::Zh => joined_zh(&[name, zh, to]),
+            Lang::En => format!("{name} {en} {to}"),
+        };
+        SentBy { line, people, back, ..SentBy::default() }
+    }
 }
 
 /// A tool call in one line.
@@ -1249,23 +1279,40 @@ impl SentBy {
         SentBy { line, ..SentBy::default() }
     }
 
+    /// Over the goal of a run, when the person is not who put it on the queue: a chat dispatched to an Agent goes
+    /// on for a goal of the person's own once they bring others in.
+    pub(super) fn of_goal(st: &RunState, w: &Words) -> Option<SentBy> {
+        let to = w.works.as_ref()?;
+        match st.run.goal_from? {
+            RunOrigin::User => None,
+            RunOrigin::Steward => {
+                let words = st.run.passed.as_ref().map(|p| p.words.clone()).unwrap_or_default();
+                Some(SentBy { words, ..Speaker::steward(w.lang).says(true, to, w.lang) })
+            }
+            RunOrigin::Loop | RunOrigin::Chat => Some(w.sender.as_ref()?.says(true, to, w.lang)),
+        }
+    }
+
     /// Over message `m`, when the person did not say it. The chat or the steward that dispatched a
-    /// chat handed the work out with the first thing it said there; a team's goal is in no message.
+    /// chat handed the work out with the first thing it said there, to the one it was with until others came in;
+    /// a team's goal is in no message.
     pub(super) fn of(m: &MsgView, st: &RunState, w: &Words) -> Option<SentBy> {
-        let hands_out = || {
+        let alone = st.run.brought_in.as_ref().filter(|b| m.seq < b.seq);
+        let says = |by: &Speaker| {
             let first = st.msgs.iter().find(|x| x.of_chat || x.of_steward);
-            st.run.kind != RecordKind::Goal && first.is_some_and(|x| x.id == m.id)
+            let chat = st.run.kind != RecordKind::Goal || alone.is_some();
+            let to = alone.map(|b| &b.was).or(w.works.as_ref())?;
+            Some(by.says(chat && first.is_some_and(|x| x.id == m.id), to, w.lang))
         };
         match &m.of_loop {
             Some(title) if w.sender_deleted => Some(SentBy::deleted(Sender::Loop, Some(title), w.lang)),
             Some(title) => Some(SentBy::of_loop(title, w.lang)),
             None if m.of_steward => {
                 let words = m.passed.as_ref().map(|p| p.words.clone()).unwrap_or_default();
-                let by = if hands_out() { &w.steward_sent } else { &w.steward_told };
-                by.clone().map(|by| SentBy { words, ..by })
+                says(&Speaker::steward(w.lang)).map(|by| SentBy { words, ..by })
             }
             None if !m.of_chat => None,
-            None => if hands_out() { &w.sent_by } else { &w.told_by }.clone(),
+            None => w.sender.as_ref().and_then(says),
         }
     }
 }

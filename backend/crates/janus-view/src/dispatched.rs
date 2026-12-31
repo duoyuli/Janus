@@ -3,7 +3,7 @@
 //! work, which chat dispatched it. A record keeps nothing of this itself: its state is its own log's.
 
 use super::board::request_fact;
-use super::lines::{Sender, SentBy, Stage, label};
+use super::lines::{Sender, SentBy, Speaker, Stage, label};
 use super::pages::Pages;
 use super::turns::{Role, role};
 use super::words::approver;
@@ -75,10 +75,8 @@ pub struct Item {
 pub struct DispatchedFrom {
     /// Where it is read (`Page::from`); none once it is deleted.
     pub record: Option<FromRecord>,
-    /// Over the goal, or what it first said in a chat, which handed the work out (`Words::sent_by`).
-    pub sent_by: SentBy,
-    /// Over what it said there since (`Words::told_by`).
-    pub told_by: SentBy,
+    /// It, as what it said there names it (`Words::sender`).
+    pub by: Speaker,
 }
 
 /// The record a chat is, or a Loop's own.
@@ -90,19 +88,6 @@ pub struct FromRecord {
     pub title: String,
     /// Its digital employee's name.
     pub who: String,
-}
-
-/// Over what `who` says to `to`: as they hand the work out (「接口人派给求伯君」), and since
-/// (「接口人告诉求伯君」).
-fn says_to(who: &str, to: &str, lang: Lang) -> (SentBy, SentBy) {
-    let over = |zh: &str, en: &str| SentBy {
-        line: match lang {
-            Lang::Zh => joined_zh(&[who, zh, to]),
-            Lang::En => format!("{who} {en} {to}"),
-        },
-        ..SentBy::default()
-    };
-    (over("派给", "to"), over("告诉", "told"))
 }
 
 /// How far a piece of work is, in the order the page lists them.
@@ -198,29 +183,21 @@ impl Pages {
         let of_loop = row.origin.loop_id().map(|id| self.k.db.get::<LoopDef>(id)).transpose()?.flatten();
         let id = of_loop.as_ref().map(|of| of.solo.as_str()).or(row.origin.chat_id());
         let Some(chat) = id.map(|id| self.k.db.record(id)).transpose()?.flatten() else {
-            let by = SentBy::deleted(sender, None, lang);
-            return Ok(Some(DispatchedFrom { record: None, sent_by: by.clone(), told_by: by }));
+            let by = Speaker::Line(SentBy::deleted(sender, None, lang));
+            return Ok(Some(DispatchedFrom { record: None, by }));
         };
         let snapshot = RecordSnapshot::of(&chat.snapshot)?;
         let who = snapshot.members().iter().find(|m| m.lead).map(|m| m.name.clone()).unwrap_or_default();
         let owner = chat.kind.owner();
         if let Some(of) = of_loop {
-            let by = SentBy::of_loop(&of.title(), lang);
+            let by = Speaker::Line(SentBy::of_loop(&of.title(), lang));
             let record = Some(FromRecord { id: chat.id, owner, title: of.title(), who });
-            return Ok(Some(DispatchedFrom { record, sent_by: by.clone(), told_by: by }));
+            return Ok(Some(DispatchedFrom { record, by }));
         }
-        let to = self.library.who_does(row, lang)?;
         let people = self.library.people_of(&chat.snapshot, &self.library.looks()?);
-        let (sent_by, told_by) = says_to(&who, &to, lang);
-        let with = |by: SentBy| SentBy { people: people.clone(), back: true, ..by };
-        let (sent_by, told_by) = (with(sent_by), with(told_by));
+        let by = Speaker::Named { name: who.clone(), people, back: true };
         let title = row_title(&chat, lang);
-        Ok(Some(DispatchedFrom { record: Some(FromRecord { id: chat.id, owner, title, who }), sent_by, told_by }))
-    }
-
-    /// Over what the steward says in `row`: as it hands the work out, and since.
-    pub(super) fn steward_in(&self, row: &RecordRow, lang: Lang) -> Result<(SentBy, SentBy)> {
-        Ok(says_to(lang.pick("管家", "Your steward"), &self.library.who_does(row, lang)?, lang))
+        Ok(Some(DispatchedFrom { record: Some(FromRecord { id: chat.id, owner, title, who }), by }))
     }
 
     /// How `row`, dispatched by `by`, stands now.

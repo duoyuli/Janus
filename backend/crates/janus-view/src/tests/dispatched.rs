@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::dispatched::goal_standing;
-use crate::lines::Line;
+use crate::lines::{Line, Speaker};
 use janus_kernel::records::{RecordOrigin, RecordRow};
 use janus_model::dispatch::{HandedBack, HandedWhy};
 use janus_model::record::LogOwner;
@@ -234,8 +234,8 @@ fn only_the_first_word_hands_the_work_out() {
             log.add(ev("message.routed").to("lead").data(json!({ "id": id, "delivery": "prompt" })));
         }
         let mut words = Words::of(Lang::Zh, &members(), jiff::tz::TimeZone::UTC);
-        let over = |line: &str| Some(crate::lines::SentBy { line: line.into(), ..Default::default() });
-        (words.sent_by, words.told_by) = (over("接口人派给小林"), over("接口人告诉小林"));
+        words.sender = Some(Speaker::Named { name: "接口人".into(), people: vec![], back: true });
+        words.works = Some("小林".into());
         let v = fold(&log.events).view(true, false, &words, Layout::default());
         let said = v.lines.into_values().filter_map(|line| match line {
             Line::Bubbles { items } => Some(items.into_iter().filter_map(|b| b.by).map(|by| by.line)),
@@ -271,8 +271,7 @@ fn what_the_steward_passes_on_is_not_said_by_the_person() {
     say(steward("m5", "来自用户的管家：再快点", json!({ "text": "再快点", "words": "快" })), false);
     log.add(ev("message.routed").to("lead").data(json!({ "id": "m5", "delivery": "queued" })));
     let mut words = Words::of(Lang::Zh, &members(), jiff::tz::TimeZone::UTC);
-    let over = |line: &str| Some(crate::lines::SentBy { line: line.into(), ..Default::default() });
-    (words.steward_sent, words.steward_told) = (over("管家派给小林"), over("管家告诉小林"));
+    words.works = Some("小林".into());
     let v = fold(&log.events).view(true, false, &words, Layout::default());
     let said: Vec<_> = v
         .lines

@@ -13,7 +13,7 @@ use janus_model::dispatch::{HandedWhy, Passed};
 use janus_model::record::Actor;
 use janus_model::record::crew::CrewChanged;
 use janus_model::record::quota::RanOut;
-use janus_model::record::status::AfterRestart;
+use janus_model::record::status::{AfterRestart, RunOrigin};
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::critique::{Critique, Critiques};
 use janus_model::run::event_data::ReopenReason;
@@ -192,6 +192,13 @@ pub struct LastMerge {
     pub result: String,
 }
 
+/// Where others came into a chat (`run.crew`), and what the one it was with until then is called.
+#[derive(Clone, Debug)]
+pub struct BroughtIn {
+    pub seq: i64,
+    pub was: String,
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunInfo {
@@ -201,6 +208,12 @@ pub struct RunInfo {
     /// What the steward passed on with the goal it dispatched, from when it was queued.
     #[serde(skip)]
     pub passed: Option<Passed>,
+    /// Who put the goal on the queue.
+    #[serde(skip)]
+    pub goal_from: Option<RunOrigin>,
+    /// It was a chat others were brought into.
+    #[serde(skip)]
+    pub brought_in: Option<BroughtIn>,
     /// The goal the lead works toward now, when the person has given it a new one since
     /// (the `goal` action, a `/goal` message to the lead): the newest, without the command.
     pub goal_now: Option<String>,
@@ -890,6 +903,7 @@ impl RunState {
             EventKind::RunQueued => {
                 self.run.move_to(RecordStatus::Queued);
                 self.run.passed = Passed::of(d);
+                self.run.goal_from = d["origin"]["kind"].as_str().and_then(RunOrigin::parse);
                 self.goal_is(d);
                 self.run.images = image_paths(d);
                 self.run.start = e.ts;
@@ -1193,6 +1207,7 @@ impl RunState {
             // what it delivers.
             EventKind::RunCrew => {
                 self.run.kind = RecordKind::Goal;
+                self.run.brought_in = Some(BroughtIn { seq: e.seq, was: text(&d["was"]) });
                 self.run.left = None;
                 self.outputs.retain(|o| o.kind != OutputKind::RunChanges);
             }
