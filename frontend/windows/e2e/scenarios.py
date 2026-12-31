@@ -544,7 +544,10 @@ def library(ctx, c):
     st = app.do("appearance light", "open settings:library", "shot library-empty")
     c({"Skill 0", "MCP 0"} <= set(st["clickable"]) and "还没有 Skill。粘贴一个 GitHub 链接，或者从下面的推荐里挑。" in st["texts"], "空的资源库说清楚从哪开始（library-empty.png）")
     st = app.until(lambda s: "推荐" in s["texts"], "推荐列出来")
-    c(sum(b.startswith("添加 ") for b in st["clickable"]) == 6, "推荐先列 6 个")
+    # A space comes before a name only where it does not start in Chinese.
+    names = [r["title"] for r in ctx.api("GET", "/api/library/recommended?lang=zh")["skills"]]
+    listed = [n for n in names if {f"添加 {n}", f"添加{n}"} & set(st["clickable"])]
+    c(len(names) > 6 and listed == names[:6], f"推荐先列 6 个（{listed}）")
     st = app.do("fill GitHub 链接 https://example.com/x", "click 导入")
     st = app.until(lambda s: s["problems"], "说明链接为什么不行")
     c(field(st, "GitHub 链接") == "https://example.com/x", f"不行的链接说明原因，留着给人改（{st['problems'][0]['title']}）")
