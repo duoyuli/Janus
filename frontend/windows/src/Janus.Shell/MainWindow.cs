@@ -225,16 +225,12 @@ public sealed class MainWindow : Window
     /// <summary>What a line of the menu by the clock does.</summary>
     public void Do(TrayDoes what)
     {
-        if (what is not (TrayDoes.Logs or TrayDoes.Quit)) Come();
+        if (what is not TrayDoes.Quit) Come();
         var root = model.Stores?.Root;
         switch (what)
         {
             case TrayDoes.Inbox: root?.Open(new Screen.Inbox()); break;
-            case TrayDoes.New: root?.Open(new Screen.Start(StartPlace.Anywhere)); break;
-            case TrayDoes.NewLoose: root?.Open(new Screen.Start(StartPlace.InNone)); break;
-            case TrayDoes.Settings: root?.OpenSettings(); break;
             case TrayDoes.Updates: _ = root?.CheckForUpdates(); break;
-            case TrayDoes.Logs: model.Services.Effects.Reveal(model.Backend.Home.Logs); break;
             case TrayDoes.Quit: _ = Quit(); break;
         }
     }

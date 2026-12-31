@@ -12,7 +12,7 @@ public sealed class TrayTests
     public void Without_a_service_only_what_needs_none_can_be_chosen() => Run(() =>
     {
         Assert.Equal((false, "Janus"), (Tray.Waits(null), Tray.Hint(null)));
-        Assert.Equal([TrayDoes.Window, TrayDoes.Logs, TrayDoes.Quit], Tray.Menu(null).Where(i => i.On && i.Does is not null).Select(i => i.Does!.Value));
+        Assert.Equal([TrayDoes.Window, TrayDoes.Quit], Tray.Menu(null).Where(i => i.On && i.Does is not null).Select(i => i.Does!.Value));
         return Task.CompletedTask;
     });
 
@@ -29,7 +29,7 @@ public sealed class TrayTests
         await stores.Root.LoadSidebar();
         Assert.Equal((true, "Janus，2 件待处理"), (Tray.Waits(stores), Tray.Hint(stores)));
         var menu = Tray.Menu(stores);
-        Assert.Equal(["收件箱：2 件待处理", "打开 Janus", "1 件事在干活", "", "新建", "新建临时对话", "设置…", "检查更新…", "打开日志", "", "退出 Janus"], menu.Select(i => i.Text));
+        Assert.Equal(["收件箱：2 件待处理", "打开 Janus", "1 件事在干活", "", "检查更新…", "退出 Janus"], menu.Select(i => i.Text));
         Assert.False(menu[2].On);
         stores.Close();
     });
