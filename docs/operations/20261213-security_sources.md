@@ -26,6 +26,16 @@ Janus 从外面取来、在用户或维护者的机器上运行的东西：从�
 - **OpenCode 默认不经确认就能用全部工具**，只有读 `.env` 一类的文件会问，也没有会询问的模式；要每次都问，在项目的 `opencode.json` 里设 `permission`。它的系统层写在 Agent 的临时目录里，不进配置目录。
 - Antigravity 会询问的模式下，Janus 只替用户放行自己的看板工具和 `find_tools`。
 
+<a id="page_libraries"></a>
+## 页面用的库
+
+Agent 发布的页面能加载 Janus 带着的库和字体（[为什么带](../decisions/20261223-artifacts.md#page_kit)）。编在程序里，用户的电脑不下载。
+
+- 由维护者运行 [`build.mjs`](../../backend/crates/janus-artifact-kit/libs/build.mjs) 从 npm 取，每个包写死版本和 SHA-512，对不上就停；不运行包里的脚本。换版本前先看改动，发布满两周再换。
+- 只在页面的沙箱里运行，最坏和 Agent 写的脚本一样：能改这一页、能联网，碰不到 Janus。
+- **Markdown 按不可信的文字处理**：Marked 本身放过 HTML 标签和 `javascript:` 链接，带着的这份都拦下，测试在 [`marked.test.mjs`](../../backend/crates/janus-artifact-kit/libs/marked.test.mjs)。页面自己写渲染函数时，由页面负责。
+- 许可证都在 [`LICENSES.txt`](../../backend/crates/janus-artifact-kit/libs/LICENSES.txt)，由同一脚本生成。
+
 <a id="computer_use"></a>
 ## Codex 操作电脑
 

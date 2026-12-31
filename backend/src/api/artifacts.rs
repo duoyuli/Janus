@@ -15,6 +15,7 @@ use axum::routing::get;
 use axum::{Extension, Router};
 use janus_access::guard::same_secret;
 use janus_access::other_devices::{CameFrom, Switch};
+use janus_artifact_kit::libs;
 use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -245,15 +246,36 @@ fn with_bridge(html: &[u8], bridge: &str) -> Vec<u8> {
     out.into_bytes()
 }
 
+/// A file of the libraries that come with Janus, which every page finds in `_lib/` unless it has its
+/// own there: compressed for a browser that takes it so. It is the same for every page, and is kept for an hour.
+fn library(lib: &libs::Lib, asked: &HeaderMap) -> Response {
+    let takes = asked.get(header::ACCEPT_ENCODING).and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("gzip"));
+    let headers = [
+        (header::CONTENT_TYPE, janus_kernel::http::content_type(lib.name.as_ref())),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+        (header::CACHE_CONTROL, "private, max-age=3600"),
+        (header::VARY, "accept-encoding"),
+    ];
+    match lib.gzipped().filter(|_| takes) {
+        Some(gz) => (headers, [(header::CONTENT_ENCODING, "gzip")], gz).into_response(),
+        None => (headers, lib.bytes()).into_response(),
+    }
+}
+
 /// One file of a version's page, to whoever holds its address; an HTML file with the frame's
 /// script put in.
 pub(super) async fn page(
     State(app): State<Arc<App>>,
     UrlPath((_, id, artifact, version, token, path)): UrlPath<(LogOwner, String, String, u32, String, String)>,
+    headers: HeaderMap,
 ) -> ApiResult {
     let row = opened(&app, &id, &artifact, version, &token)?;
     let root = row.kind.dirs(&app.k.cfg.layout, &row.id).artifacts();
-    let real = store::file(&root, &artifact, version, &path).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
+    let Some(real) = store::file(&root, &artifact, version, &path) else {
+        let lib = path.strip_prefix(libs::DIR).and_then(|p| libs::find(p.strip_prefix('/')?));
+        return Ok(library(lib.ok_or_else(|| ApiError::not_found("没有这个页面"))?, &headers));
+    };
     let mut bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
     let kind = janus_kernel::http::content_type(&real);
     if kind.starts_with("text/html") {

@@ -1,0 +1,17 @@
+[package]
+name = "janus-artifact-kit"
+description = "What a page an agent writes is made with: libraries that need no network, the page's own look, starting pages, the guide to them, and the checks of a finished page. It knows nothing of who publishes it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+flate2.workspace = true
+janus-base.workspace = true

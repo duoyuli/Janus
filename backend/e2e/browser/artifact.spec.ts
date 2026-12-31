@@ -329,3 +329,26 @@ test("answer the unresolved issues of a delivery one by one on the page Janus li
   expect(message).toContain(name);
   expect(message).toContain("要改");
 });
+
+test("a published page draws with the libraries that come with Janus, and no network", async ({ page, request }) => {
+  const { path } = await service(request, `/api/solos/${data.artifactChat}/artifacts/${data.artifact}/link`);
+  const outside: string[] = [];
+  await page.route(/./, (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === "127.0.0.1" || url.protocol === "data:") return route.continue();
+    outside.push(url.href);
+    return route.abort();
+  });
+  await page.goto(path);
+  const chart = page.frameLocator("iframe").locator("#chart");
+  await expect(chart).toBeVisible();
+  // Something is drawn on it, in the page's own series color.
+  await expect
+    .poll(() => chart.evaluate((el) => {
+      const canvas = el as HTMLCanvasElement;
+      const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      return new Set(new Uint32Array(data.buffer)).size;
+    }))
+    .toBeGreaterThan(3);
+  expect(outside).toEqual([]);
+});

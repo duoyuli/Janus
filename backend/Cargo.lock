@@ -1277,6 +1277,7 @@ dependencies = [
  "base64 0.23.1",
  "janus-access",
  "janus-agents",
+ "janus-artifact-kit",
  "janus-assets",
  "janus-base",
  "janus-code-mode",
@@ -1345,6 +1346,14 @@ dependencies = [
 name = "janus-architecture"
 version = "0.1.0"
 dependencies = [
+ "janus-base",
+]
+
+[[package]]
+name = "janus-artifact-kit"
+version = "0.1.0"
+dependencies = [
+ "flate2",
  "janus-base",
 ]
 

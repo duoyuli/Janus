@@ -40,6 +40,7 @@ agent-client-protocol = "5.3"
 # tree through rmcp.
 unicode-normalization = "0.1"
 janus-agents = { path = "crates/janus-agents" }
+janus-artifact-kit = { path = "crates/janus-artifact-kit" }
 janus-assets = { path = "crates/janus-assets" }
 janus-code-mode = { path = "crates/janus-code-mode" }
 janus-access = { path = "crates/janus-access" }
@@ -92,6 +93,7 @@ rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 janus-agents.workspace = true
+janus-artifact-kit.workspace = true
 janus-assets.workspace = true
 janus-base.workspace = true
 janus-access.workspace = true

@@ -1,0 +1,77 @@
+// What a page made with `page.css` does by itself: `<nav class="toc">` is filled from the headings and
+// follows the reading, a table of class `sort` is sorted by the heading clicked, and the arrow keys move
+// through `<main class="deck">`. A page without one of these is left as it is.
+addEventListener("DOMContentLoaded", () => {
+  const toc = document.querySelector(".toc");
+  const heads = [...document.querySelectorAll("main h2, article h2")];
+  if (toc && heads.length) {
+    const list = document.createElement("ol");
+    const links = heads.map((h, i) => {
+      h.id ||= `part-${i + 1}`;
+      const a = document.createElement("a");
+      a.href = `#${h.id}`;
+      a.textContent = h.textContent;
+      const item = document.createElement("li");
+      item.append(a);
+      list.append(item);
+      return a;
+    });
+    const fold = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = toc.getAttribute("aria-label") || (document.documentElement.lang.startsWith("zh") ? "目录" : "Contents");
+    fold.append(summary, list);
+    toc.replaceChildren(fold);
+    // Beside the text the list is always open.
+    const beside = matchMedia("(min-width: 1100px)");
+    const place = () => (fold.open = beside.matches);
+    beside.addEventListener("change", place);
+    place();
+    const follow = () => {
+      const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+      const at = end ? heads.length - 1 : heads.findLastIndex((h) => h.getBoundingClientRect().top < innerHeight * 0.3);
+      links.forEach((a, i) => (i === Math.max(at, 0) ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+    };
+    addEventListener("scroll", follow, { passive: true });
+    follow();
+  }
+
+  const number = (text) => {
+    const n = parseFloat(text.replace(/[,，\s¥$€+]/g, "").replace(/^[−–]/, "-"));
+    return Number.isNaN(n) ? null : n;
+  };
+  for (const table of document.querySelectorAll("table.sort")) {
+    const heads = [...table.querySelectorAll("thead th")];
+    const sort = (th, i) => {
+      const down = th.getAttribute("aria-sort") !== "descending";
+      heads.forEach((h) => h.removeAttribute("aria-sort"));
+      th.setAttribute("aria-sort", down ? "descending" : "ascending");
+      const body = table.tBodies[0];
+      const key = (row) => row.cells[i]?.dataset.value ?? row.cells[i]?.textContent.trim() ?? "";
+      const rows = [...body.rows].sort((a, b) => {
+        const [x, y] = [key(a), key(b)];
+        const [m, n] = [number(x), number(y)];
+        const order = m !== null && n !== null ? m - n : x.localeCompare(y, document.documentElement.lang || undefined);
+        return down ? -order : order;
+      });
+      body.append(...rows);
+    };
+    heads.forEach((th, i) => {
+      th.tabIndex = 0;
+      th.addEventListener("click", () => sort(th, i));
+      th.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), sort(th, i)));
+    });
+  }
+
+  const slides = [...document.querySelectorAll(".deck > section")];
+  if (slides.length) {
+    addEventListener("keydown", (e) => {
+      if (e.target.closest?.("input, textarea, select, button, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
+      const step = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, " ": e.shiftKey ? -1 : 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key];
+      const at = slides.findLastIndex((s) => s.getBoundingClientRect().top < innerHeight / 2);
+      const to = e.key === "Home" ? 0 : e.key === "End" ? slides.length - 1 : step && Math.min(Math.max(at + step, 0), slides.length - 1);
+      if (to === undefined) return;
+      e.preventDefault();
+      slides[to].scrollIntoView();
+    });
+  }
+});

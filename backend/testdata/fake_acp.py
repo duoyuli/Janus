@@ -281,7 +281,8 @@ ARTIFACTS = {}
 
 def publish_artifact(sid):
     """Publish a page with a stylesheet, or a new version of the one this session published. The
-    page runs a script, has a form handed in to the frame, and keeps a count with janus.save."""
+    page runs a script, has a form handed in to the frame, keeps a count with janus.save, and draws a
+    chart with a library that comes with Janus."""
     last = ARTIFACTS.get(sid)
     version = last[1] + 1 if last else 1
     html = (f'<title>季度报告</title><link rel="stylesheet" href="site.css"><h1 id="t">季度报告 v{version}</h1>'
@@ -292,7 +293,9 @@ def publish_artifact(sid):
             'let n = 0; const show = () => { document.getElementById("clicks").textContent = String(n) };'
             'janus.load().then(v => { n = (v && v.clicks) || 0; show() });'
             'document.getElementById("more").onclick = () => { n++; show(); janus.save({ clicks: n }) };'
-            'addEventListener("janus:sent", () => { document.getElementById("sent").textContent = "已发送" });</script>')
+            'addEventListener("janus:sent", () => { document.getElementById("sent").textContent = "已发送" });</script>'
+            '<div style="width: 320px"><canvas id="chart"></canvas></div><script src="_lib/chart.js"></script>'
+            '<script>new Chart("chart", { type: "bar", data: { labels: ["Q3", "Q4"], datasets: [{ label: "收入", data: [619, 730] }] } })</script>')
     args = {"description": f"第 {version} 版", "html": html, "files": [{"path": "site.css", "text": "h1 { color: #11845a }"}]}
     if last:
         args["artifact"] = last[0]

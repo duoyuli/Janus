@@ -317,6 +317,55 @@ async fn a_frame_switches_between_the_versions_of_its_artifact_alone() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A page finds the libraries in `_lib/` at every version's address, on another device too, compressed
+/// for a browser that takes it; a file of the page's own there comes first, and there is nothing else in it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_loads_the_libraries_that_come_with_janus() {
+    let h = harness_with("chat-artifact-libs", &[("lead", false), ("m1", true)], json!({}), |c| {
+        c.shared.features.other_devices = true;
+    });
+    let c = tool_chat(&h, false).await;
+    let page = json!({ "html": "<title>t</title><script src=_lib/chart.js></script>", "files": [{ "path": "_lib/mine.js", "text": "1" }, { "path": "_lib/page.css", "text": "p{}" }] });
+    let (text, _) = c.call("publish_artifact", page).await;
+    let artifact = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap();
+    let v1 = opens(&h.app, &format!("solos/{}", c.id), artifact).await;
+    // Asked for, the listener for other devices is there.
+    let switch = format!("http://{}/api/other-devices", h.app.k.cfg.addr);
+    assert_eq!(crate::api::as_this_mac(&h.app.k.cfg.layout).get(switch).send().await.unwrap().status(), 200);
+    let port = h.app.other_devices.reach(Default::default()).await.port;
+    let browser = reqwest::Client::builder().no_proxy().build().unwrap();
+    for host in [h.app.k.cfg.addr.to_string(), format!("[::1]:{port}")] {
+        let get = |path: &str| browser.get(format!("http://{host}{v1}{path}"));
+        let r = get("_lib/chart.js").send().await.unwrap();
+        assert_eq!((r.status().as_u16(), r.headers().get("content-encoding")), (200, None), "{host}");
+        let header = |name: &str| r.headers()[name].to_str().unwrap().to_string();
+        assert_eq!(header("content-type"), "text/javascript; charset=utf-8");
+        assert_eq!(
+            (header("x-content-type-options"), header("access-control-allow-origin")),
+            ("nosniff".into(), "*".into())
+        );
+        let lib = janus_artifact_kit::libs::find("chart.js").unwrap();
+        assert_eq!(r.bytes().await.unwrap(), lib.bytes().as_ref());
+        let r = get("_lib/chart.js").header("accept-encoding", "br, gzip").send().await.unwrap();
+        assert_eq!(r.headers()["content-encoding"], "gzip");
+        assert_eq!(r.bytes().await.unwrap(), lib.gzipped().unwrap());
+        let font = get("_lib/fonts/Inter.woff2").header("accept-encoding", "gzip").send().await.unwrap();
+        assert_eq!(
+            (font.headers()["content-type"].to_str().unwrap(), font.headers().get("content-encoding")),
+            ("font/woff2", None)
+        );
+        assert_eq!(get("_lib/page.css").send().await.unwrap().text().await.unwrap(), "p{}", "the page's own first");
+        assert_eq!(get("_lib/mine.js").send().await.unwrap().text().await.unwrap(), "1");
+        for none in ["_lib/", "_lib/d3.js", "_lib/chart.js.gz", "_lib/..%2Fchart.js", "sub/_lib/chart.js", "chart.js"] {
+            assert_eq!(get(none).send().await.unwrap().status(), 404, "{none}");
+        }
+        let token = v1.trim_end_matches('/').rsplit('/').next().unwrap();
+        let forged = format!("http://{host}{}_lib/chart.js", v1.replace(token, &"0".repeat(token.len())));
+        assert_eq!(browser.get(forged).send().await.unwrap().status(), 404, "only at a page's address");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Another device opens an artifact with its link and goes through its versions, and that is all it
 /// gets: on the listener for it there is nothing else of Janus's, whatever the request carries, and
 /// what is left on a page there does not reach the agent. Turned off, nothing connects any more.
