@@ -624,6 +624,72 @@ const PARTS = (app: string) => `${HEAD}${LIBS}</head><body><main class="page"><h
 <pre class="mermaid">flowchart LR
   a["第一行<br/>第二行"] --&gt; b["a &lt; b"]</pre>
 <div id="root"></div></main><script type="text/babel">${app}</script></body></html>`;
+const FORM = `
+import React, { useEffect, useRef, useState } from "react";
+import { Chart, registerables } from "chart.js";
+import Auto from "chart.js/auto";
+Chart.register(...registerables);
+export default function App() {
+  const [f, set] = useState({ name: "", note: "", plan: "A", agree: false, size: "小" });
+  const [n, again] = useState(0);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const chart = new Chart(canvas.current!, { type: "bar", data: { labels: ["一", "二"], datasets: [{ data: [1, 2] }] } });
+    return () => chart.destroy();
+  }, []);
+  return <div>
+    <input name="name" value={f.name} onChange={(e) => set({ ...f, name: e.target.value })} />
+    <textarea name="note" value={f.note} onChange={(e) => set({ ...f, note: e.target.value })} />
+    <select name="plan" value={f.plan} onChange={(e) => set({ ...f, plan: e.target.value })}><option>A</option><option>B</option></select>
+    <input type="checkbox" name="agree" checked={f.agree} onChange={(e) => set({ ...f, agree: e.target.checked })} />
+    {["小", "中", "大"].map((s) => <input key={s} type="radio" name="size" value={s} checked={f.size === s} onChange={() => set({ ...f, size: s })} />)}
+    <button onClick={() => again(n + 1)}>再画一次 {n}</button>
+    <p id="state">{JSON.stringify(f)}</p><p id="same">{String(Auto === Chart)}</p>
+    <div style={{ width: 300 }}><canvas id="chart" ref={canvas} /></div>
+  </div>;
+}`;
+
+test("a page's table, diagram and React component work as they are usually written, and a new version keeps what was filled in", async ({ page, request }) => {
+  await publishPage(request, PARTS(FORM));
+  const inner = await openPage(page, await linkOf(request, data.pages));
+  await expect(inner.locator("#same"), "both names of Chart.js are the one that is loaded").toHaveText("true");
+  await expect.poll(() => inner.locator("#chart").evaluate((el) => Object.keys((window as any).Chart.getChart(el)?.scales ?? {}))).toEqual(["x", "y"]);
+
+  // A label in two lines, and `<` as it is written.
+  const lines = inner.locator(".mermaid svg .nodeLabel").first();
+  await expect(lines).toBeVisible();
+  expect((await lines.innerText()).split("\n").map((l) => l.trim()).filter(Boolean)).toEqual(["第一行", "第二行"]);
+  await expect(inner.locator(".mermaid svg .nodeLabel").last()).toHaveText("a < b");
+
+  // Down first, then up: dates and times in their order, amounts and shares by their size.
+  const sorts = async (heading: string, column: number, cells: string[]) => {
+    await inner.getByRole("columnheader", { name: heading }).click();
+    await expect(inner.locator(`.sort tbody td:nth-child(${column})`)).toHaveText(cells);
+  };
+  await sorts("日期", 1, ["2026-11-20", "2026-03-18", "2026-03-05"]);
+  await sorts("日期", 1, ["2026-03-05", "2026-03-18", "2026-11-20"]);
+  await sorts("时间", 2, ["10:45", "10:05", "9:30"]);
+  await sorts("金额", 3, ["¥1,200 万元", "¥980 万元", "-¥30 万元"]);
+  await sorts("占比", 4, ["12%", "9.5%", "—"]);
+  await shot(page, "page-parts");
+
+  // Filled in, and gone on from: the component on the new version has it too, not just its fields.
+  await inner.locator("[name=name]").fill("王五");
+  await inner.locator("[name=note]").fill("两行\n字");
+  // By a key, as only what the person does is kept: `selectOption` is a script's doing.
+  await inner.locator("[name=plan]").press("b");
+  await inner.locator("[name=agree]").check();
+  for (const size of ["大", "中", "大"]) await inner.locator(`[name=size][value=${size}]`).check();
+  const next = await publishPage(request, PARTS(`${FORM}\n// 改了一处`));
+  await expect(page).toHaveTitle(`测试页 · v${next}`);
+  const filled = JSON.stringify({ name: "王五", note: "两行\n字", plan: "B", agree: true, size: "大" });
+  await expect(inner.locator("#state")).toHaveText(filled);
+  await inner.getByRole("button", { name: "再画一次" }).click();
+  await expect(inner.getByRole("button", { name: "再画一次" })).toHaveText("再画一次 1");
+  await expect(inner.locator("[name=name]")).toHaveValue("王五");
+  await expect(inner.locator("[name=agree]")).toBeChecked();
+  await expect(inner.locator("#state")).toHaveText(filled);
+});
 
 test("a React component that cannot be drawn says so in its place", async ({ page, request }) => {
   const broken: [string, RegExp][] = [

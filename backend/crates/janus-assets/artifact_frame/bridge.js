@@ -394,32 +394,51 @@
   // -- the frame's word -----------------------------------------------------
   let themed = false;
   // A new version comes in place of the one being read: it starts where the person was, with what
-  // they had typed in the fields that are still there. `typed` goes by the field's path.
+  // they had typed in the fields that are still there. `typed` goes by the field's path; `missing` are
+  // those of it a script has yet to draw, looked for until the person does something on the page.
   let back = null;
   let typed = new Map();
+  let missing = new Map();
   const ticks = (e) => e.type === "checkbox" || e.type === "radio";
+  // As the person would: React puts a setter of its own on a field, and takes what is written through that for what
+  // it wrote itself, so the page never hears of it.
+  const fill = (e, value) => {
+    if (ticks(e)) {
+      // A radio button is only ever turned on.
+      if (e.checked !== value && (value || e.type === "checkbox")) e.click();
+      return;
+    }
+    if (e.value === value) return;
+    const kind = { input: HTMLInputElement, textarea: HTMLTextAreaElement, select: HTMLSelectElement }[e.localName];
+    Object.getOwnPropertyDescriptor(kind.prototype, "value").set.call(e, value);
+    for (const kind of ["input", "change"]) e.dispatchEvent(new Event(kind, { bubbles: true }));
+  };
+  const refill = (fields) => {
+    for (const [path, was] of [...fields]) {
+      const e = find(path);
+      if (e && e.localName === was.tag && (e.name || "") === was.name) {
+        missing.delete(path);
+        fill(e, was.value);
+      } else missing.set(path, was);
+    }
+  };
   const resume = () => {
     if (back) scrollTo({ left: back.x, top: back.y, behavior: "instant" });
-    for (const [path, was] of typed) {
-      const e = find(path);
-      if (!e || e.localName !== was.tag || (e.name || "") !== was.name) continue;
-      if (ticks(e) ? e.checked === was.value : e.value === was.value) continue;
-      if (ticks(e)) e.checked = was.value;
-      else e.value = was.value;
-      for (const kind of ["input", "change"]) e.dispatchEvent(new Event(kind, { bubbles: true }));
-    }
+    refill(typed);
   };
   addEventListener(
     "input",
     (e) => {
       const t = e.target;
       if (!e.isTrusted || !(t instanceof Element) || !t.matches("input:not([type=password], [type=file]), textarea, select")) return;
+      // The last one typed in comes last: of radio buttons it is the one that is on.
+      typed.delete(pathOf(t));
       typed.set(pathOf(t), { tag: t.localName, name: t.name || "", value: ticks(t) ? t.checked : t.value });
       send({ type: "typed", typed: [...typed] });
     },
     true,
   );
-  for (const kind of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(kind, () => (back = null), { capture: true, passive: true });
+  for (const kind of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(kind, () => ((back = null), missing.clear()), { capture: true, passive: true });
   const heard = {
     mode: (m) => mode(!!m.on),
     pins: (m) => {
@@ -496,6 +515,9 @@
   document.addEventListener("DOMContentLoaded", () => {
     resume();
     moved();
-    new MutationObserver(moved).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    new MutationObserver(() => {
+      if (missing.size) refill(missing);
+      moved();
+    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   });
 })();
