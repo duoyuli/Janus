@@ -593,7 +593,7 @@ impl Steward {
             Tool::ProposeRoutine | Tool::SetRoutine => self.routine_tool(wake, tool, args, l),
             Tool::WriteDraft | Tool::NothingToDraft => match &mut wake.task {
                 Task::Routine(d) => d.take(tool, args, l),
-                _ => bail!("这次唤醒不是在做例行"),
+                _ => bail!("这次唤醒不是在写草稿"),
             },
             Tool::UpdateFollowUp => self.update_follow_up(args, wake, l),
             Tool::CloseFollowUp => self.close_follow_up(args, wake, l),

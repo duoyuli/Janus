@@ -64,6 +64,86 @@ pub(super) fn brief_list(briefs: &[Message], c: &Clock, l: Lang) -> Vec<Value> {
         .collect()
 }
 
+/// `text` without a heading at its top that only says it is the brief, and of what day: a model may write
+/// one though it is told not to.
+fn untitled(text: &str) -> &str {
+    let Some((first, rest)) = text.trim_start().split_once('\n') else { return text };
+    let (first, rest) = (first.trim(), rest.trim_start());
+    let heading = first.starts_with('#') || (first.starts_with("**") && first.ends_with("**"));
+    let mut left = first.to_lowercase();
+    let names = left.contains("简报") || left.contains("brief") || left.contains(|c: char| c.is_ascii_digit());
+    for word in TITLE_WORDS {
+        left = left.replace(word, "");
+    }
+    if heading && names && !rest.is_empty() && !left.contains(char::is_alphabetic) { rest } else { text }
+}
+
+/// The words such a heading is made of, a longer one before one it holds.
+const TITLE_WORDS: &[&str] = &[
+    "简报",
+    "今天的",
+    "今日",
+    "今天",
+    "每日",
+    "星期",
+    "周",
+    "年",
+    "月",
+    "日",
+    "一",
+    "二",
+    "三",
+    "四",
+    "五",
+    "六",
+    "today's",
+    "today’s",
+    "briefing",
+    "brief",
+    "daily",
+    "the",
+    "for",
+    "of",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+    "mon",
+    "tue",
+    "wed",
+    "thu",
+    "fri",
+    "sat",
+    "sun",
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "jun",
+    "jul",
+    "aug",
+    "sept",
+    "sep",
+    "oct",
+    "nov",
+    "dec",
+];
+
 /// How far ahead a follow-up counts as due soon for the brief.
 const DUE_SOON_MS: i64 = 2 * DAY_MS;
 
@@ -80,7 +160,10 @@ impl Steward {
 
     /// The time of today's brief, once it has come and while none was written today.
     pub(super) fn brief_slot(&self, s: &crate::Settings) -> Result<Option<i64>> {
-        let Some(at) = s.brief_at.map(crate::DayMinute::get) else { return Ok(None) };
+        if !s.brief_on {
+            return Ok(None);
+        }
+        let at = s.brief_at.get();
         let (midnight, minute) = self.k.clock().today();
         // Written today, before its time too: the person asked for it early.
         let written = self.k.db.latest_activity(ActivityKind::Brief)?.is_some_and(|e| e.at >= midnight);
@@ -237,7 +320,8 @@ impl Steward {
                 SourceCount { source, name, count: count as usize }
             })
             .collect();
-        self.k.db.add_message(m)?;
+        // The page and WeChat name it over its words, so a title of its own would say it twice.
+        self.k.db.add_message(&Message { text: untitled(&m.text).to_string(), ..m.clone() })?;
         self.k.db.add_activity(&Activity::new(
             ActivityData::Brief(BriefLog { brief: m.id.clone(), collected }),
             None,
@@ -277,6 +361,7 @@ impl Steward {
             let name = names.get(c.source.as_str()).cloned().unwrap_or(c.name);
             read.push((name, c.count));
         }
+        let total: usize = read.iter().map(|(_, n)| n).sum();
         let read = (!read.is_empty()).then(|| {
             let parts: Vec<String> = read.iter().map(|(name, n)| tr!(l, "{name} {n} 条", "{n} from {name}")).collect();
             tr!(l, "收进了 {}", "Took in {}", parts.join(&tr!(l, "、", ", ")))
@@ -326,25 +411,59 @@ impl Steward {
         }
 
         let when = format!("{} {}", c.weekday(b.at, l), c.time(b.at));
-        let meta = match read {
-            Some(r) => format!("{when} · {r}"),
-            None => when,
+        let mut facts = vec![];
+        if total > 0 {
+            facts.push(tr!(l, "收进 {total} 条新内容", "{total} new items came in"));
+        }
+        if let Some((d, _)) = self.k.db.outbox(&b.id)? {
+            facts.push(crate::view::brief_delivery(d, l));
+        }
+        let meta = match facts.is_empty() {
+            true => when,
+            false => format!("{when} · {}", facts.join(l.pick("，", ", "))),
         };
+        let (changes, changed) = self.wiki_changes(start, end, c, l);
         Ok(json!({
             "id": b.id,
             "title": title(b.at, c, l),
             "at": c.time(b.at),
+            // When it was written, how much came in for it and how it went to WeChat; where that came from.
             "meta": meta,
+            "metaDetail": read,
             "text": b.text,
-            // Whether it went to WeChat; none when it was not to go there.
-            "sent": self.k.db.outbox(&b.id)?.map(|(d, _)| crate::view::brief_delivery(d, l)),
             "result": result,
             "after": lines,
             // What changed in the wiki in its time, and, under the latest brief, what waits on
             // the person: follow-ups a project can take, suggestions on what they wrote.
-            "changes": self.wiki_changes(start, end, c, l),
+            "changes": changes,
+            "changesLine": (changed > 0).then(|| tr!(l, "Wiki 改了 {changed} 处", "{changed} changes in the wiki")),
             "send": if newer.is_none() { self.sendable_follow_ups(c, l)? } else { vec![] },
             "review": if newer.is_none() { self.suggestion_rows(None, l)? } else { vec![] },
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::untitled;
+
+    /// A heading that only says it is the brief and of what day goes; any other stays, and so does a brief
+    /// of nothing but its title.
+    #[test]
+    fn a_title_that_says_only_the_day_goes() {
+        for title in [
+            "# 简报 · 2026-12-31",
+            "## 今天的简报（12 月 31 日，周四）",
+            "**每日简报**",
+            "# Daily Brief — Thursday, December 31",
+            "# 12/31",
+        ] {
+            assert_eq!(untitled(&format!("{title}\n\n- 回复接口文档")), "- 回复接口文档", "{title}");
+        }
+        for kept in
+            ["## 今天要做的\n- 一", "简报：今天没有新东西\n再说", "# 简报的改版\n- 一", "# 简报", "- 12-31 交稿\n- 二"]
+        {
+            assert_eq!(untitled(kept), kept);
+        }
     }
 }

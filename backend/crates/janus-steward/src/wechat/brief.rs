@@ -275,14 +275,13 @@ impl Steward {
         })
     }
 
-    /// A routine's draft as WeChat gets it: which routine wrote it, then the draft.
+    /// A routine's draft as WeChat gets it: its name and when it was written, then its words.
     fn routine_for_wechat(&self, m: &Message) -> Result<String> {
         let l = self.k.language();
-        let names = self.k.db.routine_names(&[&m.id])?;
-        Ok(match names.get(&m.id) {
-            Some((_, name)) => {
-                tr!(l, "例行「{name}」的草稿\n\n{}", "Draft from the routine \"{name}\"\n\n{}", m.text)
-            }
+        let c = self.k.clock();
+        let when = format!("{} {}", c.weekday(m.at, l), c.time(m.at));
+        Ok(match self.k.db.drafted_by(&[&m.id])?.get(&m.id) {
+            Some(d) => format!("{} · {when}\n\n{}", d.name, m.text),
             None => m.text.clone(),
         })
     }

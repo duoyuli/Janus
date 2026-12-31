@@ -1,8 +1,9 @@
 //! What the app shows of the steward, written here in the person's language: where setting it up
-//! stands, today (the brief, follow-ups with the project each can go to, what it did), the routines, the conversation, the sources, the wiki
+//! stands, today (the brief, follow-ups with the project each can go to, what it did), what it writes for the person, the conversation, the sources, the wiki
 //! and the activity. The app only lays it out.
 
 mod activity;
+mod briefs;
 mod calls;
 mod handed;
 mod wechat;
@@ -147,7 +148,7 @@ impl Steward {
             self.k.db.messages(since)?.into_iter().filter(|m| m.kind != MessageKind::Brief || m.at >= begun).collect();
         let parts = self.team_message_parts_of(&rows, l)?;
         let drafts: Vec<&str> = rows.iter().filter(|m| m.kind == MessageKind::Routine).map(|m| m.id.as_str()).collect();
-        let routines = self.k.db.routine_names(&drafts)?;
+        let drafters = self.k.db.drafted_by(&drafts)?;
         let mut handed = self.handed_view(&week, l)?;
         let asks = self.asks_view(&parts, l)?;
         let mut messages: Vec<Value> = rows
@@ -195,8 +196,13 @@ impl Steward {
                     "parts": match m.kind {
                         MessageKind::Team => self.team_message_parts(m, &parts, asks.of.contains_key(&m.id), l),
                         MessageKind::Brief => json!({ "brief": m.id, "open": tr!(l, "查看", "Open") }),
-                        MessageKind::Routine => routines.get(&m.id).map_or(Value::Null, |(n, name)| {
-                            json!({ "routine": n, "title": tr!(l, "例行「{name}」的草稿", "Draft from the routine \"{name}\"") })
+                        // Named by the routine that wrote it, which it opens while that is there.
+                        MessageKind::Routine => drafters.get(&m.id).map_or(Value::Null, |d| {
+                            json!({
+                                "routine": d.kept.then_some(d.n),
+                                "title": d.name,
+                                "when": format!("{} {}", c.weekday(m.at, l), c.time(m.at)),
+                            })
                         }),
                         _ => Value::Null,
                     },
@@ -233,7 +239,8 @@ impl Steward {
 
         let plans = self.tidy_plans_view(&sources, &c, l)?;
         let projects = self.projects_view(&s, &c, l)?;
-        let routines = self.routines_view(&sources, &c, l)?;
+        let kept = self.k.db.routines()?;
+        let routines = self.routines_view(&kept, &sources, &c, l)?;
         let count = |v: &Value| v.as_array().map_or(0, Vec::len);
         let waiting = count(&projects["drafts"]) + count(&routines["proposals"]) + plans.len();
         let counts = self.k.db.item_counts(0, i64::MAX)?;
@@ -310,10 +317,11 @@ impl Steward {
             })
             .collect::<Result<_>>()?;
         let briefs = self.k.db.briefs()?;
-        let brief_at = s.brief_at.map(crate::DayMinute::text);
-        let no_brief = match &brief_at {
-            None => tr!(l, "还没有简报", "No brief yet"),
-            Some(at) => tr!(l, "还没有简报，每天 {at} 写一份", "No brief yet; one is written daily at {at}"),
+        let no_brief = match s.brief_on {
+            false => tr!(l, "还没有简报", "No brief yet"),
+            true => {
+                tr!(l, "还没有简报，每天 {} 写一份", "No brief yet; one is written daily at {}", s.brief_at.text())
+            }
         };
         // Briefs in WeChat are turned on only while connected; off, always.
         let brief_wechat_enabled = s.brief_wechat || self.k.db.wechat_link()?.is_some();
@@ -346,15 +354,9 @@ impl Steward {
                 "thinkingNote": thinking.note,
                 "keySet": key_set,
                 "consented": s.consented_at.map(|t| c.date_time_within(t, l)),
-                // `HH:MM`, empty for no brief.
-                "briefAt": brief_at.clone().unwrap_or_default(),
-                // The time the daily brief takes when it is turned back on.
-                "briefDefault": crate::Settings::default().brief_at.map(crate::DayMinute::text),
-                // The briefs page's button that opens the daily brief's settings.
-                "briefLine": match &brief_at {
-                    None => tr!(l, "每日简报已关闭", "Daily brief off"),
-                    Some(at) => tr!(l, "每天 {at}", "Daily at {at}"),
-                },
+                // Whether the daily brief is written, and its time, `HH:MM`, kept while it is off.
+                "briefOn": s.brief_on,
+                "briefAt": s.brief_at.text(),
                 // Where else each brief goes, one row per channel, with the field that saves it.
                 "briefTo": [{
                     "field": "briefWechat",
@@ -377,8 +379,8 @@ impl Steward {
                 // new that widens what it may do is said here, rather than put behind a switch.
                 "actsNote": here!(
                     l,
-                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话把事交给里面的接口人，由它派出去；你点名 Agent 或团队时直接交给它，它做的改动没有接口人核对；它也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。你问起某个项目、任务或对话时，和每天写简报时，它能读里面的内容，包括 Agent 的回答和工具记录，不管是谁开的，里面的密钥也不遮，读到的发给你选的模型；你自己开的对话它只能看，不能在里面说话。你同意的例行，它到时候自己读信息源和连接的账号来写草稿，读到的内容会发给模型；这时它不能运行命令、派活或发送。你加上「Agent 会话」后，它把选中的整个会话存在这台 Mac 上，包括 Agent 的回答和工具记录，里面的密钥也不遮；你问起以前的事时它从里面查，查到的内容发给你选的模型。它也看得到 Janus 自己的状况：各 Agent 的登录、检查和额度，运行组件，信息源，Wiki 同步和微信；你问到时会发给模型。出了要你处理的事，或额度快用完时，Janus 会写进对话。它没有专门改这些的工具，但你让它做时，它能用命令改 Janus 的设置。",
-                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it passes work to the liaison there, who has it done, or straight to the Agent or the team you name, whose changes no liaison checks, and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away. When you ask about a project, a run or a chat, and when it writes the daily brief, it can read what is in it, agents' answers and tool records included, whoever started it, keys in it not masked, and what it reads goes to your model; the chats you started it only looks at and cannot speak in. A routine you agreed to it does on its own when the time comes: it reads the sources and connected accounts to write a draft, and what it reads goes to the model; it cannot run commands, dispatch or send then. Once you add Agent sessions, it keeps the whole of each session you pick on this Mac, agents' answers and tool records included, keys in them not masked; when you ask about earlier work it looks there, and what it finds goes to your model. It also sees how Janus itself is: each Agent's sign-in, check and quota, the runtimes, sources, wiki sync and WeChat; this goes to the model when you ask. When something needs you, or a quota is almost used up, Janus writes it in the conversation. It has no tool made for changing these, but when you ask it to, it can change Janus's settings with commands."
+                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话把事交给里面的接口人，由它派出去；你点名 Agent 或团队时直接交给它，它做的改动没有接口人核对；它也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。你问起某个项目、任务或对话时，和每天写简报时，它能读里面的内容，包括 Agent 的回答和工具记录，不管是谁开的，里面的密钥也不遮，读到的发给你选的模型；你自己开的对话它只能看，不能在里面说话。你同意让它定期写的，它到时候自己读信息源和连接的账号来写草稿，读到的内容会发给模型；这时它不能运行命令、派活或发送。你加上「Agent 会话」后，它把选中的整个会话存在这台 Mac 上，包括 Agent 的回答和工具记录，里面的密钥也不遮；你问起以前的事时它从里面查，查到的内容发给你选的模型。它也看得到 Janus 自己的状况：各 Agent 的登录、检查和额度，运行组件，信息源，Wiki 同步和微信；你问到时会发给模型。出了要你处理的事，或额度快用完时，Janus 会写进对话。它没有专门改这些的工具，但你让它做时，它能用命令改 Janus 的设置。",
+                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it passes work to the liaison there, who has it done, or straight to the Agent or the team you name, whose changes no liaison checks, and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away. When you ask about a project, a run or a chat, and when it writes the daily brief, it can read what is in it, agents' answers and tool records included, whoever started it, keys in it not masked, and what it reads goes to your model; the chats you started it only looks at and cannot speak in. What you agreed to have written regularly it writes on its own when the time comes: it reads the sources and connected accounts to write a draft, and what it reads goes to the model; it cannot run commands, dispatch or send then. Once you add Agent sessions, it keeps the whole of each session you pick on this Mac, agents' answers and tool records included, keys in them not masked; when you ask about earlier work it looks there, and what it finds goes to your model. It also sees how Janus itself is: each Agent's sign-in, check and quota, the runtimes, sources, wiki sync and WeChat; this goes to the model when you ask. When something needs you, or a quota is almost used up, Janus writes it in the conversation. It has no tool made for changing these, but when you ask it to, it can change Janus's settings with commands."
                 ),
                 // Whether chats and runs get 「关于你」, and what they get now.
                 "aboutYou": {
@@ -415,7 +417,8 @@ impl Steward {
                 "tidyPlans": plans,
             },
             "followUps": self.follow_ups_view(&c, l)?,
-            // The routines page, and the routines proposed that wait for the person.
+            // The list of the briefs page; what opens its routines and the proposals that wait for the person.
+            "briefRows": self.brief_rows(&s, &kept, !sources.is_empty(), &c, l)?,
             "routines": routines,
             "brief": self.brief_detail(&briefs, brief, &names, &c, l)?,
             "noBrief": no_brief,
@@ -426,7 +429,7 @@ impl Steward {
             "sources": source_rows,
             "sessions": crate::sources::sessions_words(&self.k.cfg.host_home, l),
             "wiki": wiki,
-            "activity": self.activity_page(&entries, &briefs, &c, l)?,
+            "activity": self.activity_page(&entries, &briefs, &kept, &c, l)?,
             "talkable": step.is_none() || step == Some("sources"),
             "wechat": self.wechat_view(&c, l)?,
         }))
@@ -440,7 +443,7 @@ fn look_button(collecting: bool, back: Option<Job>, l: Lang) -> Value {
         _ if collecting => Some(tr!(l, "正在收…", "Collecting…")),
         Some(Job::Collect) => Some(tr!(l, "正在收…", "Collecting…")),
         Some(Job::Organize | Job::Revisit | Job::Merge) => Some(tr!(l, "归纳中", "Organizing")),
-        Some(Job::Routine) => Some(tr!(l, "正在做例行…", "Doing a routine…")),
+        Some(Job::Routine) => Some(tr!(l, "正在写草稿…", "Writing a draft…")),
         Some(Job::Reply | Job::Brief) | None => None,
     };
     json!({
@@ -461,7 +464,7 @@ impl Steward {
             Job::Organize => tr!(l, "归纳新内容", "Organizing what came in"),
             Job::Revisit => tr!(l, "回看 Wiki", "Revisiting the wiki"),
             Job::Collect => tr!(l, "收集连接的账号", "Collecting the connected accounts"),
-            Job::Routine => tr!(l, "做例行", "Doing a routine"),
+            Job::Routine => tr!(l, "写草稿", "Writing a draft"),
             Job::Merge => tr!(l, "合并 Wiki 的冲突", "Merging the wiki's conflicts"),
         };
         let when = c.date_time_within(f.at, l);
@@ -493,16 +496,14 @@ impl Steward {
         Some(match (what, once_more) {
             (Timed::Brief, true) => here!(
                 l,
-                "下次打开 Janus，或 Mac 从睡眠中醒来时，会补写一次；也可以现在点「现在写」。",
+                "下次打开 Janus，或 Mac 从睡眠中醒来时，会补写一次；也可以点「现在写一份」。",
                 "It is written once more the next time you open Janus or the Mac wakes; or click Write Now."
             ),
-            (Timed::Brief, false) => match s.brief_at {
-                Some(at) => {
-                    let at = next(at);
-                    tr!(l, "{at} 照常写；也可以现在点「现在写」。", "The next is written {at}; or click Write Now.")
-                }
-                None => tr!(l, "可以点「现在写」再写一次。", "Click Write Now to write it again."),
-            },
+            (Timed::Brief, false) if s.brief_on => {
+                let at = next(s.brief_at);
+                tr!(l, "{at} 照常写；也可以点「现在写一份」。", "The next is written {at}; or click Write Now.")
+            }
+            (Timed::Brief, false) => tr!(l, "可以点「现在写一份」再写一次。", "Click Write Now to write it again."),
             (Timed::Revisit, true) => here!(
                 l,
                 "下次打开 Janus，或 Mac 从睡眠中醒来时，会补看一次。",
@@ -685,12 +686,9 @@ mod tests {
                     from: RoutineState::Active,
                     to: RoutineState::Paused,
                 }),
-                "Paused the routine \"Weekly\"",
+                "Paused Weekly",
             ),
-            (
-                ActivityData::RoutineDrafted(RoutineDraftedLog { routine: 3, name: s("Weekly") }),
-                "Did the routine \"Weekly\" and wrote a draft",
-            ),
+            (ActivityData::RoutineDrafted(RoutineDraftedLog { routine: 3, name: s("Weekly") }), "Wrote Weekly"),
             (ActivityData::Brief(BriefLog { brief: s("b"), collected: vec![] }), ""),
             (
                 ActivityData::Dispatched(DispatchedLog {

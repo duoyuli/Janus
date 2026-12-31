@@ -56,7 +56,7 @@ async fn restarted(h: &Harness) -> Arc<App> {
 async fn what_is_due_when_janus_opens_is_done_a_few_at_a_time() {
     let h = harness("auto-many", &[("lead", false), ("m1", false)], json!({}));
     with_steward(&h);
-    h.app.steward.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
+    h.app.steward.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
     let projects: Vec<String> = (1..=6).map(|n| format!("p{n}")).collect();
     for p in &projects {
         git_project(&h, p);

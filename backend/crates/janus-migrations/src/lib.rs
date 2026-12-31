@@ -1072,6 +1072,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家替用户说的话写明是它说的（user.message 的 data.by），并把它写的和用户的原话分开记下（data.passed，派给团队的记在 run.queued 上），界面不再把写给 Agent 的说明画成用户的话；以前的按固定格式和派活记录补上，认不准的不动。管家对话里去掉「全文在电脑上的对话里」这类话：应用里直接打开",
         steps: &[Step::Custom(steps::steward_words::what_the_steward_passed_on)],
     },
+    Migration {
+        version: 174,
+        name: "管家定期写的都放在简报页：记下每日简报和另外让它写的草稿看过没有（seen），以前的都算看过；草稿记下是因为哪些条目写的（items），以前的没有记；每日简报的开关（briefOn）和时间（briefAt）分开存，关着的留着默认的时间；以前的简报开头只写「简报」和日期的标题去掉，页面上已经有了",
+        steps: &[Step::Custom(steps::steward_briefs::all_on_the_briefs_page)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

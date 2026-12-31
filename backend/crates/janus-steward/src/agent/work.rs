@@ -508,6 +508,14 @@ impl Steward {
         Ok(dropped)
     }
 
+    /// The person looked at brief or draft `id`: it and those before it are not new any more.
+    pub fn see_brief(&self, id: &str) -> Result<()> {
+        if crate::store::routines::RoutineDb::brief_seen(&self.k.db, id)? {
+            self.steward_changed();
+        }
+        Ok(())
+    }
+
     /// Clear the conversation: its messages are deleted and no later answer is given them as
     /// history. What the steward kept from it (the wiki, follow-ups, routines and their drafts) and the briefs stay. Not while it
     /// is answering, or the answer would come back to a cleared conversation.

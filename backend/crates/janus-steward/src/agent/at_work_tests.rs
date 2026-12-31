@@ -35,7 +35,7 @@ async fn a_look_is_at_work_until_it_ends() {
     std::fs::create_dir_all(&inbox).unwrap();
     std::fs::write(inbox.join("a.md"), format!("wait {}", go.display())).unwrap();
     folder(&app, &inbox);
-    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
     let project = app.k.queue_auto(janus_kernel::auto::Work::Consolidation { project: "p1".into() }).unwrap();
     let _place = project.turn().await.unwrap();
     assert!(!app.at_work());

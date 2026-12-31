@@ -610,7 +610,7 @@ async fn the_first_look_goes_a_month_back() {
     let old = std::fs::File::create(f.join("old.md")).unwrap();
     old.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(10 * 24 * 3600)).unwrap();
     app.add_steward_source(typed(json!({ "kind": "folder", "path": f }))).unwrap();
-    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
     app.steward_tick_done().await.unwrap();
     let start = app.k.cfg.layout.steward_tmp().join("start.json");
     let prompt: Value = serde_json::from_str(&std::fs::read_to_string(&start).unwrap()).unwrap();
@@ -1484,7 +1484,7 @@ async fn what_names_a_page_opens_it() {
         store.commit(&[&format!("{name}.md")], Author::Steward, name).unwrap();
     }
     app.delete_wiki_page("人/李四").unwrap();
-    let changes = app.wiki_changes(0, janus_base::util::now_ms() + 60_000, &app.k.clock(), Lang::Zh);
+    let (changes, _) = app.wiki_changes(0, janus_base::util::now_ms() + 60_000, &app.k.clock(), Lang::Zh);
     let page = |line: &str| changes.iter().find(|c| c["line"] == line).unwrap()["page"].clone();
     assert_eq!((page("人/张三"), page("人/李四")), ("人/张三".into(), Value::Null));
 
