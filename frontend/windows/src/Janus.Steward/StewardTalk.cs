@@ -16,6 +16,8 @@ internal sealed partial class StewardTalk : View
     private const double Wide = 720;
     /// <summary>How near the end still counts as being there.</summary>
     private const double Slack = 24;
+    /// <summary>Messages made at a time, the newest first. The page opens with the last few, which fill its screen; the rest of the first batch comes a few at a time once those are seen: each takes about 10 ms to lay out, and the window waits for it.</summary>
+    private const int Batch = 30, First = 4, Few = 4;
 
     private readonly StewardStore store;
     private readonly StewardMessages paint;
@@ -24,23 +26,37 @@ internal sealed partial class StewardTalk : View
     private readonly ScrollViewer scroll;
     private readonly Composer composer;
     private readonly Button send;
+    private readonly Stretch<StewardMessage, string> made = new(First, m => m.Id);
+    private readonly Drawing drawing;
     private int messages, written;
     /// <summary>The newest is in view, and stays so as the page grows.</summary>
     private bool atEnd = true;
     /// <summary>How tall the page was, and the room for it, when the view was last put or moved: a move while these change is the layout's, not the person's.</summary>
     private (double Page, double Room) laid;
+    /// <summary>The view still moves from the wheel, and whether older messages were asked for meanwhile.</summary>
+    private bool moving, older;
+    /// <summary>More of the first batch comes in a moment.</summary>
+    private bool filling;
 
     public StewardTalk(StewardStore store, Beside beside)
     {
         (this.store, written) = (store, store.Written);
-        paint = new(store, beside);
+        (paint, drawing) = (new(store, beside), new(this));
         var column = Parts.Column(0, rows);
         column.Padding = new(24, 22, 24, 14);
         scroll = new() { Content = Parts.Middle(column, Wide + 48), HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Parts.Named(scroll, L.Text("对话"));
         column.SizeChanged += (_, _) => Settle();
         scroll.SizeChanged += (_, _) => Settle();
-        scroll.ViewChanged += (_, _) => { if (laid == (scroll.ExtentHeight, scroll.ViewportHeight)) atEnd = scroll.ScrollableHeight - scroll.VerticalOffset < Slack; };
+        scroll.ViewChanged += (_, e) =>
+        {
+            if (laid == (scroll.ExtentHeight, scroll.ViewportHeight)) atEnd = scroll.ScrollableHeight - scroll.VerticalOffset < Slack;
+            moving = e.IsIntermediate;
+            // It may be told while the page is laid out, when that takes no other children.
+            if (moving) return;
+            if (older) DispatcherQueue.TryEnqueue(() => drawing.Do(Earlier));
+            Fill();
+        };
 
         foreach (var example in new[] { L.Text("这周我答应过谁什么？"), L.Text("有什么在等我处理？"), L.Text("记一下：周五下午不安排会"), L.Text("以后每周五帮我写一份周报草稿") })
             examples.Children.Add(Parts.Plain(example, () => store.Write(example)));
@@ -66,6 +82,7 @@ internal sealed partial class StewardTalk : View
         // A draft the person was taken to comes into view, wherever it is.
         Watch(store, () => { if (store.Sought is not null) atEnd = false; }, nameof(StewardStore.Sought));
         composer.Loaded += (_, _) => composer.TakeFocus();
+        Loaded += (_, _) => Fill();
     }
 
     private void Send() => _ = store.Send();
@@ -77,7 +94,9 @@ internal sealed partial class StewardTalk : View
         var said = view.Messages.Count + view.Handoffs.Drafts.Count + view.Routines.Proposals.Count;
         if (messages != said) atEnd = true;
         messages = said;
-        rows.Show(Rows(view));
+        // Back at the end, what was read further up need not be there.
+        if (atEnd) made.Release();
+        Show(view);
         examples.Visibility = view.Messages.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var working = view.Working is not null;
         left.Show(view.Messages.Count == 0 ? [] : [new("clear", working, () => Clear(working))]);
@@ -91,12 +110,54 @@ internal sealed partial class StewardTalk : View
         send.IsEnabled = composer.Takes && !store.Empty;
     }
 
+    /// <summary>Shows what is made of <paramref name="view"/>; what is read stays where it is, whatever came over it.</summary>
+    private void Show(StewardView view)
+    {
+        List<(FrameworkElement Row, double Top)> seen = atEnd ? [] : [.. rows.Children.OfType<FrameworkElement>().Select(row => (Row: row, Top: Top(row))).Where(r => r.Top + r.Row.ActualHeight > 0 && r.Top < scroll.ViewportHeight)];
+        rows.Show(Rows(view));
+        if (seen.Find(r => rows.Children.Contains(r.Row)) is not ({ } row, var was)) return;
+        scroll.UpdateLayout();
+        if (Top(row) - was is var moved && Math.Abs(moved) > 0.5) scroll.ChangeView(null, scroll.VerticalOffset + moved, null, disableAnimation: true);
+    }
+
+    private double Top(FrameworkElement row) => row.TransformToVisual(scroll).TransformPoint(default).Y;
+
+    /// <summary>The rest of the first batch, a few at a time whenever the window has nothing else to do, while the view is still and at the end: nothing seen moves.</summary>
+    private void Fill()
+    {
+        if (filling || !atEnd || made.Batch >= Batch) return;
+        filling = true;
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => drawing.Do(() =>
+        {
+            filling = false;
+            if (moving || !atEnd || !IsLoaded || store.View is not { } view) return;
+            made.Batch = Math.Min(Batch, made.Batch + Few);
+            Show(view);
+            // Now, or the next few would be laid out along with these.
+            UpdateLayout();
+            Fill();
+        }));
+    }
+
+    /// <summary>A batch more of what was said before, over what is read.</summary>
+    private void Earlier()
+    {
+        // Rows put over a view that still moves would have it jump.
+        older = moving;
+        if (older || store.View is not { } view) return;
+        made.Batch = Batch;
+        atEnd = false;
+        made.Earlier(view.Messages);
+        Show(view);
+    }
+
     private IEnumerable<Keyed> Rows(StewardView view)
     {
-        var day = "";
+        var (day, start) = ("", made.Start(view.Messages));
         // Set up, and nowhere to read yet: that comes before the first thing said.
         if (view.Messages.Count == 0 && view.Setup.Step == StewardStep.Sources) yield return new("no sources", null, NoSources);
-        foreach (var m in view.Messages)
+        if (start > 0) yield return new("earlier", start, () => Parts.Link(L.Text($"显示更早的 {Math.Min(Batch, start)} 条（还有 {start} 条）"), Earlier));
+        foreach (var m in view.Messages.Skip(start))
         {
             if (m.Day != day) yield return new("day " + m.Id, day = m.Day, () => Across(m.Day));
             foreach (var row in paint.Rows(m, view)) yield return row;

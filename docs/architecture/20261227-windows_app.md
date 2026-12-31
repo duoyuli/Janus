@@ -65,7 +65,7 @@
 查明过的坑，都有测试守住：
 
 - 清单要声明支持 Windows 10（`supportedOS`）。漏掉时，微软拼音打不进中文。
-- 会话（[`Transcript`](../../frontend/windows/src/Janus.Session/Transcript.cs)）只建最新的一段行，往上翻再补，不用 `ItemsRepeater`：各行的高度相差几百倍，它估不准，滚动时会跳。
+- 会话（[`Transcript`](../../frontend/windows/src/Janus.Session/Transcript.cs)）和管家的对话只建最新的一段（[`Stretch`](../../frontend/windows/src/Janus.State/Stretch.cs)），往上翻再补，几百条一次建完界面会停住几秒。不用 `ItemsRepeater`：各行的高度相差几百倍，它估不准，滚动时会跳。
 - 输入法组合时不把草稿写回输入框，也不把 Enter 当作发送。输入框都用 [`Composer`](../../frontend/windows/src/Janus.Design/Composer.cs) 或 [`TextField`](../../frontend/windows/src/Janus.Design/Fields.cs)，判断在 [`Typing`](../../frontend/windows/src/Janus.Base/Typing.cs)。
 - 请求在别处了结时卡片跟着消失，用户没发出的字移到输入框（[`Asks`](../../frontend/windows/src/Janus.State/Asks.cs)）。卡片消失时先收走键盘焦点，否则 Windows 把它交给下一张，正在打的字也跟过去。
 - 代码块和表格不用横向的 `ScrollViewer`：它会吃掉滚轮，指针停在上面就翻不动页面。

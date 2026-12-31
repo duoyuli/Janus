@@ -2,6 +2,7 @@
 
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -9,7 +10,7 @@ import urllib.request
 
 from app import drawn
 from delivering import png
-from lib import ROOT, git_repo, wait
+from lib import ROOT, git_repo, home_db, wait
 from scenarios import fits, scenario
 from stand_in_ilink import ILink, message
 from stand_in_steward import stand_in_sidecar
@@ -225,6 +226,48 @@ def steward(ctx, c):
     leaks = [name for name, text in everything_written(ctx) if KEY.encode() in text]
     c(not leaks, f"密钥没有出现在应用和服务的日志、驱动写的状态里（{leaks}）")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("steward-long")
+def steward_long(ctx, c):
+    """一周说了很多：打开停在最新一条，只画最近的一段；往上翻，「显示更早的」一段段补上，正看着的那条留在原处；发一条就回到最新"""
+    begin(ctx)
+    set_up(ctx)
+    now, words = int(time.time() * 1000), "登录页换了新的校验，旧链接还能用；要你决定的是下周停不停旧接口。"
+    db = sqlite3.connect(home_db(ctx.home), timeout=30)
+    for i in range(100):
+        text = f"第 {i} 句" if i % 2 == 0 else f"第 {i} 句\n\n- **先说结论**：{words}\n- 见 `print.ts`\n\n" + words * (2 + i % 9)
+        db.execute("INSERT INTO steward_messages (id, kind, text, at) VALUES (?, ?, ?, ?)", (f"long-{i:03}", "reply" if i % 2 else "user", text, now - (100 - i) * 3600_000))
+    db.commit()
+    db.close()
+    app = ctx.open()
+    app.ready()
+    # The last few first, and the rest of the batch right after.
+    st = app.until(lambda s: any("还有 70 条" in b for b in s["clickable"]), "打开了管家页，画好了最近的一段", "open steward", show=lambda s: s["stewardPage"])
+    page = st["stewardPage"]
+    c(len(st["steward"]["messages"]) == 100 and page["made"] < 45 and page["below"] < 24 and "第 98 句" in st["texts"] and "第 60 句" not in st["texts"], f"100 条里只画最近的一段，停在最新一条（{page}）")
+
+    def older(state):
+        return next((b for b in state["clickable"] if b.startswith("显示更早的")), None)
+
+    for left in (70, 40):
+        name = older(st)
+        c(name and f"还有 {left} 条" in name, f"最上面写着还有多少（{name}）")
+        before = app.do(f"bring {name}")["stewardPage"]
+        st = app.do(f"mouse {name}")
+        page = st["stewardPage"]
+        c(before["top"] < before["below"] and page["made"] > before["made"] and abs(page["below"] - before["below"]) < 40 and page["top"] > before["top"] + 300, f"补上了更早的，正看着的留在原处（{before} 到 {page}）")
+    app.do("shot steward-long")
+    c(drawn(app.picture("steward-long")), "往上翻了两段（steward-long.png）")
+    while name := older(st):
+        app.do(f"bring {name}")
+        st = app.do(f"click {name}")
+    c("第 0 句" in st["texts"] and "第 98 句" in st["texts"], "一直翻到了第一句")
+
+    tell(app, "你好")
+    st = app.until(lambda s: len(s["steward"]["messages"]) == 102 and s["stewardPage"]["below"] < 24, "它回了，画面到了最新一条", timeout=40, show=lambda s: s["stewardPage"])
+    c("收到" in st["texts"] and older(st) and st["stewardPage"]["made"] < 45, f"又只画最近的一段（{st['stewardPage']}）")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 
 @scenario("steward-settings")
