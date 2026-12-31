@@ -1446,8 +1446,8 @@ def prompt(msg):
                     "rawInput": {"file_path": path},
                     "content": [{"type": "diff", "path": path, "oldText": "# 笔记\n", "newText": "# 笔记\n\n新加的一行\n"}]}
         if outcome == "permission-marks":
-            command = "rm -f *_old*.csv && wc -l `ls *.tmp`"
-            call = {"toolCallId": "t1", "title": command, "kind": "execute", "rawInput": {"command": command}}
+            marks = "rm -f *_old*.csv && wc -l `ls *.tmp`"
+            call = {"toolCallId": "t1", "title": marks, "kind": "execute", "rawInput": {"command": marks}}
         if outcome == "permission-janus":
             call = {"toolCallId": "t1", "title": "MCP Tool submit", "kind": "execute",
                     "rawInput": {"ServerName": "janus", "ToolName": "submit", "Arguments": {}}}
