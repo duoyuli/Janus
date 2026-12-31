@@ -585,6 +585,17 @@ impl Words {
         .into()
     }
 
+    /// That whoever the person talks to in record `st` asks them `question`: a team's lead, or the one digital
+    /// employee of a conversation, by name.
+    pub(super) fn your_call(&self, st: &RunState, question: &str) -> String {
+        let l = self.lang;
+        if st.run.kind == RecordKind::Goal {
+            return tr!(l, "负责人等你拍板：{question}", "The lead needs your call: {question}");
+        }
+        let name = self.name("lead");
+        tr!(l, "{}：{question}", "{} needs your call: {question}", l.pick(&joined_zh(&[&name, "等你拍板"]), &name))
+    }
+
     /// An open item's title, the line below it, its badge and its one-click answers.
     pub fn pending_fact(&self, o: &mut PendingFact, st: &RunState) {
         let l = self.lang;
@@ -599,12 +610,7 @@ impl Words {
                 o.actions = self.answers(o, &subtask, false);
             }
             PendingKind::Question => {
-                o.title = tr!(
-                    l,
-                    "负责人等你拍板：{}",
-                    "The lead needs your call: {}",
-                    janus_base::text::clip(&o.question, 160)
-                );
+                o.title = self.your_call(st, &janus_base::text::clip(&o.question, 160));
                 o.actions = self.answers(o, "", true);
             }
             PendingKind::Approval => {

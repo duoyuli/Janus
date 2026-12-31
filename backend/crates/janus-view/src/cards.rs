@@ -328,7 +328,7 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             let why = text(&d["reason"]);
             let whole = text(&d["question"]);
             let (q, below) = super::asked::asks_and_why(&whole, &why);
-            c.title = tr!(l, "负责人等你拍板：{q}", "The lead needs your call: {q}");
+            c.title = w.your_call(st, &q);
             c.reason = if why.is_empty() {
                 below.into()
             } else {
@@ -338,12 +338,15 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             c.recommend = text(&d["recommend"]);
             c.facts.extend(whence("lead"));
             c.reply = Some(answer_body());
-            c.footnote = l
-                .pick(
+            c.footnote = match st.run.kind {
+                RecordKind::Goal => l.pick(
                     "负责人在等这个决定期间，会继续做不依赖它的工作。",
                     "The lead will continue work that does not depend on this decision.",
-                )
-                .into();
+                ),
+                // It asked and ended its turn: the answer is what it goes on with.
+                RecordKind::Solo(_) => l.pick("你回答以后它接着做。", "It goes on once you answer."),
+            }
+            .into();
         }
         RequestKind::Question => {
             c.kind = CardKind::Question;

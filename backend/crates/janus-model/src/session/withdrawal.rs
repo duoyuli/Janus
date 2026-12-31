@@ -25,8 +25,8 @@ impl Withdrawal {
     pub fn text(self, l: Lang) -> &'static str {
         match self {
             Withdrawal::Replied => l.pick(
-                "你在对话里回复了负责人，这个问题不再等你回答",
-                "You replied to the lead in the conversation, so this question no longer waits for you",
+                "你在对话里回复了，这个问题不再等你回答",
+                "You replied in the conversation, so this question no longer waits for you",
             ),
         }
     }

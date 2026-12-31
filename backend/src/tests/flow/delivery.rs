@@ -415,7 +415,7 @@ async fn the_lead_settles_the_questions_a_reply_answers() {
     assert!(gone.iter().all(|e| e.seq > shown.seq), "withdrawn after the message, never before it");
     assert_eq!(
         janus_model::record::said::said(&gone[0], Lang::En),
-        "You replied to the lead in the conversation, so this question no longer waits for you"
+        "You replied in the conversation, so this question no longer waits for you"
     );
     // One that is no longer open withdraws nothing; with one that is, only that one goes.
     let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [named[0], "#99"] })).await;

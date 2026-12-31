@@ -381,3 +381,31 @@ fn what_came_back_to_a_loop_says_which_work_and_what_came_of_it() {
     let head = rows.as_array().unwrap().iter().find(|r| r["kind"] == "head").expect("the turn's own line").clone();
     assert!(head["end"].as_i64().unwrap() - head["start"].as_i64().unwrap() < hour, "{head}");
 }
+
+/// What a Loop asks the person is its digital employee's to ask: no lead, and nothing goes on meanwhile. A
+/// team's lead asks as it did.
+#[test]
+fn a_loops_question_is_its_digital_employees() {
+    let ask = |kind: &str| {
+        let mut log = Log::default();
+        log.add(ev("run.created").actor("user").data(json!({ "kind": kind, "goal": "对账" })));
+        log.add(ev("question.escalated").actor("lead").to("user").data(json!({
+            "key": "q-lead-1", "question": "直接改，还是只列出来？", "options": ["列出来", "直接改"],
+        })));
+        log
+    };
+    let by = json!({ "members": [{ "id": "lead", "name": "接口人", "lead": true }] });
+    let said = |log: &Log, l: Lang| {
+        let v = log.view_in(l, true, &by);
+        let open = v.board.pending.iter().find(|o| o.you).expect("it waits for the person");
+        assert_eq!(open.title, v.cards[0].title, "the inbox says it as the card does");
+        (v.cards[0].title.clone(), v.cards[0].footnote.clone())
+    };
+    let told = |a: &str, b: &str| (a.to_string(), b.to_string());
+    let log = ask("loop");
+    assert_eq!(said(&log, Lang::Zh), told("接口人等你拍板：直接改，还是只列出来？", "你回答以后它接着做。"));
+    let en = told("接口人 needs your call: 直接改，还是只列出来？", "It goes on once you answer.");
+    assert_eq!(said(&log, Lang::En), en);
+    let team = said(&ask("goal"), Lang::Zh);
+    assert!(team.0.starts_with("负责人等你拍板：") && team.1.starts_with("负责人在等这个决定期间"), "{team:?}");
+}

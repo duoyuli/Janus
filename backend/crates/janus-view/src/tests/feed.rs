@@ -143,9 +143,9 @@ fn the_leads_own_decision_waits_in_the_group() {
     };
     let v = view(&log);
     assert!(v.feed.mentions.is_empty());
-    assert_eq!(settled(&v), ("已撤回".into(), "你在对话里回复了负责人，这个问题不再等你回答".into()));
+    assert_eq!(settled(&v), ("已撤回".into(), "你在对话里回复了，这个问题不再等你回答".into()));
     let en = log.view_in(Lang::En, true, &json!({}));
-    assert_eq!(settled(&en).1, "You replied to the lead in the conversation, so this question no longer waits for you");
+    assert_eq!(settled(&en).1, "You replied in the conversation, so this question no longer waits for you");
     let mut plain = goal_run();
     plain.add(ev("question.escalated").actor("lead").data(json!({ "key": "d2", "question": "要不要发布？" })));
     plain.add(ev("decision.withdrawn").data(json!({ "key": "d2" })));

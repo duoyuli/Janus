@@ -167,7 +167,7 @@ def replied_in_conversation(ctx, c, t, run, lead):
         text, err = lead.call("ask", {"question": q, "options": ["A", "B"], "recommend": "A"})
         c(not err, f"交付后负责人又交出一个问题：{q}（{text}）")
     keys = [run.wait_event("question.escalated", actor="lead", data__question=q)["data"]["key"] for q in asked]
-    reply, why = "渠道先上 A", "你在对话里回复了负责人，这个问题不再等你回答"
+    reply, why = "渠道先上 A", "你在对话里回复了，这个问题不再等你回答"
 
     def questions(s):
         return [e for e in s["pending"] + s["later"] if e["run"] == run.id and e["kind"] == "question"]
