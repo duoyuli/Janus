@@ -303,7 +303,7 @@ fn stopped_work_says_who_stopped_it_and_why() {
 
 /// An approval of dispatched work, or a question, that comes while the chat that hears it first is at work
 /// shows as its card where it came, once; what the agent will read of it never waits above the composer, where
-/// only the person's own words do.
+/// what the person and whoever handed the work out say does, with whose it is.
 #[test]
 fn what_is_asked_of_a_chat_at_work_shows_as_it_comes() {
     let mut log = Log::default();
@@ -329,7 +329,7 @@ fn what_is_asked_of_a_chat_at_work_shows_as_it_comes() {
     let came = log.events.len() as i64 - 1;
     let told = json!({ "text": "做完了（Janus 送来的）", "handed": handed(HandedWhy::Done, "做完了") });
     send(&mut log, "m2", "janus", told);
-    send(&mut log, "m3", "janus", json!({ "text": "再补一个测试", "by": "chat" }));
+    send(&mut log, "m3", "janus", json!({ "text": "再补一个测试", "by": "loop", "byName": "账本巡检" }));
     send(&mut log, "m4", "user", json!({ "text": "先看表头" }));
     let rows = |v: &RecordView| serde_json::to_value(&v.sessions["member:lead"].rows).unwrap();
     let asks = |v: &RecordView| -> Vec<i64> {
@@ -339,8 +339,14 @@ fn what_is_asked_of_a_chat_at_work_shows_as_it_comes() {
             .collect()
     };
     let v = log.view_in(Lang::Zh, true, &members());
-    let waiting: Vec<_> = v.sessions["member:lead"].pending.iter().map(|p| p.text.clone()).collect();
-    assert_eq!((waiting, asks(&v)), (vec!["先看表头".to_string()], vec![came]));
+    let waiting = |v: &RecordView| -> Vec<String> {
+        v.sessions["member:lead"].pending.iter().map(|p| format!("{} | {}", p.label, p.text)).collect()
+    };
+    let queued =
+        ["来自值班「账本巡检」 · 排队 · 这一轮结束后发送 | 再补一个测试", "排队 · 这一轮结束后发送 | 先看表头"];
+    assert_eq!((waiting(&v), asks(&v)), (queued.map(String::from).to_vec(), vec![came]));
+    let en = waiting(&log.view_in(Lang::En, true, &members()));
+    assert_eq!(en[0], "From the Loop “账本巡检” · Queued · Sends after this turn | 再补一个测试");
 
     log.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input", "note": "turn_over" })));
     log.add(ev("message.delivered").to("lead").data(json!({ "ids": ["m1"] })));

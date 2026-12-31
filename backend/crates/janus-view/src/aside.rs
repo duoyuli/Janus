@@ -4,8 +4,9 @@
 //! their way to it and the requests that wait on the person. Read from the same events the
 //! conversation shows.
 
+use super::lines::SentBy;
 use super::turns::Row;
-use super::{RunState, data, list, text, truthy};
+use super::{RunState, Words, data, list, text, truthy};
 use janus_agents::session_options::AT_OPENING;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
@@ -379,9 +380,11 @@ fn in_session(st: &RunState, m: &MsgView, subtask: Option<&str>, member: Option<
     }
 }
 
-/// The person's messages to a conversation still on their way, oldest first; one they took back is not on its
-/// way any more. What anyone else sends is worded for the agent, and shows once it goes in.
-pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>, l: Lang) -> Vec<Pending> {
+/// The messages to a conversation still on their way, oldest first, with whose they are when not the person's;
+/// one the person took back is not on its way any more. What comes of dispatched work is worded for the agent, and
+/// shows as a line or a card of its own.
+pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>, w: &Words) -> Vec<Pending> {
+    let l = w.lang;
     let label = |d: Delivery| -> Option<(&'static str, Tone)> {
         Some(match d {
             Delivery::Pending => (l.pick("发送中…", "Sending…"), Tone::Blue),
@@ -396,14 +399,16 @@ pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>
     let mut out: Vec<(i64, Pending)> = st
         .msgs
         .iter()
-        .filter(|m| m.delivered_seq.is_none() && m.retracted.is_none() && m.by == Actor::User)
+        .filter(|m| m.delivered_seq.is_none() && m.retracted.is_none() && m.handed.is_none() && !st.left_out(m))
         .filter(|m| in_session(st, m, subtask, member))
         .filter_map(|m| {
-            let (label, tone) = label(m.delivery)?;
-            Some((
-                m.seq,
-                Pending { id: m.id.clone(), text: m.text.clone(), delivery: m.delivery, label: label.into(), tone },
-            ))
+            let (how, tone) = label(m.delivery)?;
+            let lead = || (m.by == Actor::Lead).then(|| l.pick("负责人", "Lead").to_string());
+            let label = match SentBy::of(m, st, w).map(|by| by.line).or_else(lead) {
+                Some(by) => format!("{by} · {how}"),
+                None => how.into(),
+            };
+            Some((m.seq, Pending { id: m.id.clone(), text: m.text.clone(), delivery: m.delivery, label, tone }))
         })
         .collect();
     out.sort_by_key(|(seq, _)| *seq);

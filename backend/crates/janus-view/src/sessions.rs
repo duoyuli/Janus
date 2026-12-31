@@ -6,7 +6,7 @@
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
 use super::rest::LeadRest;
 use super::turns::{self, EditedFile, Row};
-use super::{RunState, SessionTurn, text, turn_over};
+use super::{RunState, SessionTurn, Words, text, turn_over};
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::text::joined_zh;
@@ -356,6 +356,8 @@ pub(super) struct Drawn<'a> {
     pub name: &'a str,
     /// What a member of the record is called (`Words::name`).
     pub member: &'a dyn Fn(&str) -> String,
+    /// Whose a message is that waits to go in (`SentBy::of`).
+    pub words: &'a Words,
     /// `Words::loop_stopped`.
     pub stopped: Option<&'a str>,
     /// The one session laid out in full (`Layout::session`); the others keep their state only.
@@ -487,7 +489,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 git: subtask.and_then(|t| aside::subtask_git(&evs, t, l)),
                 notes,
                 mode,
-                pending: aside::pending(st, subtask, member, l),
+                pending: aside::pending(st, subtask, member, drawn.words),
                 requests,
                 retract,
                 edited: if f.chat { turns::edited_files(&rows) } else { vec![] },

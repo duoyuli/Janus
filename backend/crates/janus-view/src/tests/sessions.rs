@@ -22,6 +22,7 @@ fn sessions(st: &RunState, live: bool, replaying: bool) -> BTreeMap<String, Sess
             reports: false,
             name: "研究员",
             member: &|id| id.to_string(),
+            words: &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC),
             stopped: None,
             only: None,
         },

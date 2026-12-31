@@ -119,8 +119,8 @@ def watch(ctx, c):
             r = s.get("run") or {}
             return r.get("id") == dispatched and r["conversations"]["member:lead"]["pending"]
         s = ctx.app.until(told, "应用：派出的任务里有值班补充的话", f"open run:{dispatched}", "shot loops-told")
-        c([(m["text"], m["label"]) for m in told(s)] == [("文件名里可能有全角空格", "排队 · 这一轮结束后发送")] and drawn(ctx.app.picture("loops-told")),
-          f"应用：值班补充的话排在输入框上方，等负责人这一轮结束，只有它说的原话（{told(s)}；loops-told.png）")
+        c([(m["text"], m["label"]) for m in told(s)] == [("文件名里可能有全角空格", f"来自值班「{v['title']}」 · 排队 · 这一轮结束后发送")] and drawn(ctx.app.picture("loops-told")),
+          f"应用：值班补充的话排在输入框上方，等负责人这一轮结束，写明来自值班，只有它说的原话（{told(s)}；loops-told.png）")
         ctx.app.until(lambda s: listed(s, ws)[dispatched]["origin"] == "loop", "侧栏里派出的任务标出来自值班", f"open project:{ws}")
         ctx.app.until(lambda s: any(l["id"] == loop_id and l["wakes"] == view()["status"]["wakes"] and "每小时" in l["when"] for l in s["loops"])
                       and next(g for g in s["sidebar"]["projects"] if g["id"] == ws)["loops"]["count"] == 1,

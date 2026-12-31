@@ -118,7 +118,7 @@ def hub_asks(ctx, c):
             ctx.app.until(lambda s: s["run"]["id"] == chat.id and s["run"]["loaded"], "接口人的对话", f"open solo:{chat.id}", "shot hub-asks-busy")
             c(drawn(ctx.app.picture("hub-asks-busy")), "应用：接口人忙着时来的审批画出来了（hub-asks-busy.png）")
         seen = own(work)
-        says = [line["asks"] for line in seen["lines"].values() if line["kind"] == "tool" and line.get("asks")]
+        says = [line["state"]["text"] for line in seen["lines"].values() if line["kind"] == "asked"]
         c(not seen["sessions"]["member:lead"]["requests"] and says == ["等接口人审批"], f"那件活自己的对话里也不要用户批，只写着等谁（{says}）")
         got, err = send(t, chat, named, "允许一次，只写这一份")
         granted = work.wait_event("approval.granted")

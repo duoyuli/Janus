@@ -244,6 +244,7 @@ impl Fold {
             reports: words.reports,
             name: &name,
             member: &|id| if id == "lead" { name.clone() } else { words.name(id) },
+            words,
             stopped: words.loop_stopped.as_deref(),
             only,
         };
