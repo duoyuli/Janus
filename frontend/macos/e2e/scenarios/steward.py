@@ -234,7 +234,7 @@ def large_images(ctx, c, sent):
 
 @scenario("steward", own=True, budget=90)
 def steward(ctx, c):
-    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；用户在「跟进」里标成做完、再重新打开，也能撤销这条跟进（不算跟进）后管家不能再记它，删掉后哪里都不再列出；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录各是管家页右边的一栏；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔（最长每 24 小时）和每天几点回看在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
+    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；用户在「跟进」里标成做完、再重新打开，忽略后管家不能再记它，删掉后哪里都不再列出；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录各是管家页右边的一栏；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔（最长每 24 小时）和每天几点回看在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
     # A server of its own: on the shared one, the other scenarios' runs told the steward about
     # themselves (the hub's switch is on by default) and their chats were Janus records it collected,
     # between the messages and counts checked here. Its minute is 2 seconds, as the shared server's.
@@ -478,17 +478,19 @@ def run(ctx, c):
     st = same_view(ctx, "跟进页上重新打开", lists, want=lambda l: (follow_up["id"], "open") in l)
     c(not st["steward"]["followUps"]["settled"], f"重新打开后回到要跟进的里，「处理过的」空了，应用和服务端一致（{lists(st['steward'])}）")
 
-    # On the follow-ups page the person takes it back: not one to follow up. It says so, and the
-    # steward cannot note it again; deleted, it is in no list.
-    mark("dismissed")
+    # On the follow-ups page the person ignores it. It says so, and the steward cannot note it again;
+    # deleted, it is in no list.
+    settle = lambda to, state: press(ctx, ["open steward", "steward-tab followUps", f"steward-follow-up {follow_up['id']} {'delete' if to == 'deleted' else to}"],  # noqa: E731
+                                     "POST", "/api/steward/follow-ups/settle", {"to": to, "followUps": [{"id": follow_up["id"], "state": state}]})
+    settle("dismissed", "open")
     taken = wait(lambda: next((f for f in ctx.api("GET", "/api/steward?lang=zh")["followUps"]["settled"] if f["id"] == follow_up["id"]), None),
-                 "跟进页上撤销这条跟进", 30)
-    c(taken["state"] == "dismissed" and taken["closed"] == "撤销了：不算跟进", f"撤销后列在「处理过的」，写着 {taken['closed']}")
+                 "跟进页上忽略这条跟进", 30)
+    c(taken["state"] == "dismissed" and taken["closed"].startswith("忽略于"), f"忽略后列在「处理过的」，写着 {taken['closed']}")
     ask(ctx, call("add_follow_up", {"text": "周五前把第三季度营收报表发给王总"}))
     view = ctx.api("GET", "/api/steward?lang=zh")
     c(view["followUps"]["open"] == [] and view["followUps"]["line"] == "没有要跟进的", "管家再记同一条被拒绝，没有新的跟进")
     same("应用的跟进页和服务端一致", lambda a: a["followUps"])
-    press(ctx, ["open steward", "steward-tab followUps", f"steward-follow-up {follow_up['id']} delete"], "DELETE", f"/api/steward/follow-ups/{follow_up['id']}")
+    settle("deleted", "dismissed")
     wait(lambda: ctx.api("GET", "/api/steward?lang=zh")["followUps"]["settled"] == [], "删掉的跟进不再列出", 30)
     same("应用的跟进页去掉了删掉的那条", lambda a: a["followUps"])
 

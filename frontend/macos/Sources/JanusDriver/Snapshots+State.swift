@@ -153,6 +153,8 @@ extension Snapshots {
             // routine wrote, as read.
             "stewardBriefPick": steward.stewardPanels.brief == .daily ? "daily" : steward.stewardPanels.brief == .add ? "add" : { if case .item(let n) = steward.stewardPanels.brief { JSON(n) } else { .null } }(),
             "stewardRoutineDrafts": steward.routineDrafts.value ?? .null,
+            // The follow-ups picked to ignore or delete together, in the page's order; null while none are being picked.
+            "stewardPicked": steward.stewardPanels.picking == nil ? .null : .array(steward.pickedFollowUps.map { $0["id"] }),
             "stewardSourcesOpen": JSON.array(steward.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
             "stewardKeptSessions": steward.keptSessions.value ?? .null,
             // The drafts as they go when sent, with what the person changed, and the plans open.

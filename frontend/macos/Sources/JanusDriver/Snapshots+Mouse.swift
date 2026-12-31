@@ -33,6 +33,34 @@ extension Snapshots {
         }
     }
 
+    /// Presses and lets go at `x,y` with ⇧ held. Through the app's own queue: what a click does with a
+    /// key held is read off the event the app is at (`NSApp.currentEvent`).
+    func shiftClick(at arg: String) async {
+        guard let (window, at) = aimed(arg) else { return }
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: .shift, timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+            NSApp.postEvent(e, atStart: false)
+        }
+        try? await Task.sleep(for: .milliseconds(200))
+    }
+
+    /// A key pressed on the page of the main window, no text having the cursor: `escape`, `command-a` or
+    /// `command-z`. The window's own undoing stands in for the Edit menu, which acts on the key window,
+    /// and a driven app has none.
+    func pageKey(_ arg: String) {
+        guard let main = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !$0.isSheet }) else { return }
+        let (key, code): (String, UInt16) = switch arg {
+        case "command-a": ("a", 0)
+        case "command-z": ("z", 6)
+        default: ("\u{1b}", 53)
+        }
+        guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: arg.hasPrefix("command-") ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: main.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code),
+              !main.performKeyEquivalent(with: e) else { return }
+        if arg == "command-z", main.undoManager?.canUndo == true { main.undoManager?.undo() }
+    }
+
     /// Presses with two fingers at `x,y`: the titles of the menu the view there answers with (a
     /// separator is empty), none where there is none. The view is asked for it as AppKit asks before it
     /// shows it; the menu itself never comes up, which would take the person's pointer and keyboard.
