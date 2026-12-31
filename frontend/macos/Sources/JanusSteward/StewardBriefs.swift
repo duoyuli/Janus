@@ -48,16 +48,22 @@ struct StewardBriefs: View {
     private func list(_ rows: [JSON]) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(rows.filter { BriefPick(row: $0) == .daily }, id: \.["name"].str, content: row)
-            Text(L.text("你另外让它写的")).font(.note.weight(.semibold)).foregroundStyle(Color.dim).accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 4)
+            Rectangle().fill(Color.line).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 10)
+            // Quieter than the names under it: it only says what they are.
+            Text(L.text("你另外让它写的")).font(.fine).foregroundStyle(Color.faint).accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 8).padding(.bottom, 4)
             ForEach(rows.filter { BriefPick(row: $0) != .daily }, id: \.["n"].int, content: row)
             let on = steward.stewardPanels.brief == .add
             Button {
                 choosing = false
                 steward.addBrief(over: over)
             } label: {
-                Label(L.text("再加一份"), systemImage: "plus").foregroundStyle(on ? Color.ink : .dim)
-                    .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).pickedRow(on)
+                HStack(spacing: 6) {
+                    Image(systemName: "plus").font(.icon(.mini, .semibold)).accessibilityHidden(true)
+                    Text(L.text("再加一份")).font(.note)
+                }
+                .foregroundStyle(on ? Color.ink : .dim)
+                .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).pickedRow(on)
             }
             .buttonStyle(.plain)
             .hoverable(Radius.control)
@@ -138,13 +144,13 @@ private struct BriefRow: View {
         let name = row["name"].str, line = row["line"].str, fresh = row["fresh"].truthy
         let asks = BriefKind.of(row) == .proposal, on = row["on"].truthy
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(name).font(fresh || asks ? .strong : .text).foregroundStyle(on || picked ? Color.ink : .dim).lineLimit(1)
+                    Text(name).font(.strong).foregroundStyle(on ? Color.ink : .dim).lineLimit(1)
                     Spacer(minLength: 0)
                     if fresh { Text(L.text("新")).font(.fine.weight(.medium)).foregroundStyle(Color.accent).fixedSize() }
                 }
-                Text(line).font(.note).foregroundStyle(asks || row["failed"].truthy ? Color.you : .faint(on: picked))
+                Text(line).font(.fine).foregroundStyle(asks || row["failed"].truthy ? Color.you : .faint(on: picked))
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
