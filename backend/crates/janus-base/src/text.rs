@@ -105,9 +105,23 @@ pub fn tail(s: &str, n: usize) -> String {
     s.chars().skip(count - n).collect()
 }
 
-/// The first line of a reply with any text, for a one-line summary of it.
+/// The first line of a reply with any text, for a one-line summary of it; empty when it has none.
 pub fn first_line(text: &str) -> String {
-    clip(text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("（空回复）"), 120)
+    clip(text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default(), 120)
+}
+
+/// What a Markdown reply says first, for a one-line summary of it: 「## 结论」 above it says nothing
+/// about what came of the work, so a heading stands only when nothing else does.
+pub fn opening(text: &str) -> String {
+    let bold = |l: &str| l.len() > 4 && l.starts_with("**") && l.ends_with("**") && l.matches("**").count() == 2;
+    let heading = |l: &str| l.starts_with('#') && l.trim_start_matches('#').starts_with(' ') || bold(l);
+    let mark = |l: &str| {
+        l.starts_with("```") || l.starts_with('|') || l.chars().all(|c| matches!(c, '-' | '*' | '_' | '=' | ' '))
+    };
+    let lines = || text.lines().map(str::trim).filter(|l| !l.is_empty() && !mark(l));
+    let line = lines().find(|l| !heading(l)).or_else(|| lines().next()).unwrap_or_default();
+    let item = ["- ", "* ", "> "].iter().find_map(|m| line.strip_prefix(m)).unwrap_or(line);
+    first_line(&plain(item))
 }
 
 /// A commit's short form, as people read it in messages.
@@ -461,6 +475,16 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_opens_with_what_it_says_not_with_its_heading() {
+        assert_eq!(opening("## 结论\n\n表头**中文**，金额两位小数。\n\n## 验证"), "表头中文，金额两位小数。");
+        assert_eq!(opening("**结论**\n---\n- 表头中文\n- 金额两位小数"), "表头中文");
+        assert_eq!(opening("**改好了**：表头中文"), "改好了：表头中文");
+        assert_eq!(opening("#42 修好了\n其余"), "#42 修好了", "an issue, not a heading");
+        assert_eq!(opening("## 都做完了\n| 项 | 值 |"), "都做完了", "nothing else but a table");
+        assert_eq!((opening(""), opening("\n---\n")), (String::new(), String::new()));
+    }
+
+    #[test]
     fn tokens_count_wide_characters_one_each() {
         assert_eq!(tokens("回复先给结论"), 6);
         assert_eq!(tokens("abcdefg"), 2, "3.5 characters a token");
@@ -559,7 +583,7 @@ mod tests {
         assert_eq!(clip("ab  cd", 3), "ab…");
         assert_eq!(one_line("a\n  b\tc", 10), "a b c");
         assert_eq!(first_line("\n\n  结论在这\n其余"), "结论在这");
-        assert_eq!(first_line(""), "（空回复）");
+        assert_eq!(first_line(""), "");
         assert_eq!(short_sha("0123456789"), "01234567");
         assert_eq!(short_sha("abc"), "abc");
         assert_eq!(span(59_000, Lang::Zh), "59 秒");

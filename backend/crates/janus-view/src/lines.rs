@@ -13,7 +13,7 @@ use super::{RunState, goal_title, image_paths, list, text, texts, truthy, visibl
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::pill::{Pill, Tone};
-use janus_base::text::{Clock, clip, duration, joined_zh, short_sha};
+use janus_base::text::{Clock, clip, duration, joined_zh, opening, short_sha};
 use janus_base::tr;
 use janus_library::employee::Face;
 use janus_model::dispatch::{HandedBack, HandedWhy};
@@ -1000,14 +1000,15 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
 fn handed_line(w: &Words, back: &HandedBack) -> Line {
     let l = w.lang;
     let (who, title) = (&back.who, &back.title);
-    let said = janus_base::text::first_line(&janus_base::text::plain(&back.said));
-    let me = w.members.iter().find(|(_, lead)| *lead).map(|(id, _)| w.name(id)).unwrap_or_default();
+    let said = opening(&back.said);
     let line = match back.why {
         HandedWhy::Done => {
-            tr!(l, "{}：{said}", "{} handed back to {me}: {said}", l.pick(&joined_zh(&[who, "交回给", &me]), who))
+            let done = tr!(l, "{}「{title}」", "{} handed back “{title}”", l.pick(&joined_zh(&[who, "交回"]), who));
+            if said.is_empty() { done } else { tr!(l, "{done}：{said}", "{done}: {said}") }
         }
         HandedWhy::Asked => tr!(l, "{}：{said}", "{} asks: {said}", l.pick(&joined_zh(&[who, "问"]), who)),
         HandedWhy::Stopped => tr!(l, "「{title}」停下了", "“{title}” was stopped"),
+        HandedWhy::Failed if said.is_empty() => tr!(l, "「{title}」中断了", "“{title}” broke off"),
         HandedWhy::Failed => tr!(l, "「{title}」中断了：{said}", "“{title}” broke off: {said}"),
         HandedWhy::OutOfQuota => tr!(l, "「{title}」的额度用完了", "“{title}” is out of quota"),
     };

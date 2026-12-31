@@ -137,7 +137,8 @@ fn the_inbox_says_what_to_notify_of() {
             .data(json!({ "id": "m1", "text": "看看日志", "delivery": "pending" })),
     );
     talk.add(ev("message.routed").to("lead").data(json!({ "id": "m1", "delivery": "prompt" })));
-    talk.add(ev("member.message").actor("lead").data(json!({ "text": "**日志里**有两处报错\n细节在下面" })));
+    let said = "## 结论\n\n**日志里**有两处报错\n细节在下面";
+    talk.add(ev("member.message").actor("lead").data(json!({ "text": said })));
     talk.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input" })));
     let insert = |e: &Event| {
         db.insert_event(&Event { record_id: "c1".into(), ..e.clone() }).unwrap();
@@ -149,7 +150,7 @@ fn the_inbox_says_what_to_notify_of() {
     assert!(approval.body.starts_with("上线支付页 · "), "{approval:?}");
     let reply = alerts.iter().find(|a| a.run == "c1").expect("the chat's reply");
     assert_eq!(reply.key, "c1/reply-4");
-    assert_eq!((reply.title.as_str(), reply.body.as_str()), ("小林 回复了", "看看日志 · 日志里有两处报错"));
+    assert_eq!((reply.title.as_str(), reply.body.as_str()), ("小林回复了", "看看日志 · 日志里有两处报错"));
     let en = app.holding.inbox(Lang::En, 5_000_000).unwrap().alerts;
     assert_eq!(en.iter().find(|a| a.run == "c1").unwrap().title, "小林 replied");
 

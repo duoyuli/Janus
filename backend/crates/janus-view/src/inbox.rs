@@ -2,10 +2,12 @@
 //! its record view's facts (`Asks`), and what its own record asks of them (a run that stopped, a
 //! consolidation to look at). The inbox gathers them through `janus_ports::RecordViews`.
 
+use crate::dispatched::delivery_opening;
 use crate::{Asks, ReviewStage, Views, Words};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
+use janus_base::text::{joined_zh, opening};
 use janus_base::tr;
 use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
 use janus_model::chat::ChatChanges;
@@ -21,13 +23,17 @@ use serde::Deserialize;
 pub fn reply(row: &RecordRow, asks: &Asks, lang: Lang) -> Option<Alert> {
     let reply = asks.reply.as_ref().filter(|_| row.kind == RecordKind::Solo(SoloKind::Chat))?;
     let name = janus_model::json::text(&row.snapshot["members"][0]["name"]);
-    let said = janus_base::text::first_line(&janus_base::text::plain(&reply.text));
+    let said = opening(&reply.text);
     Some(Alert {
         key: format!("{}/reply-{}", row.id, reply.seq),
         run: row.id.clone(),
         owner: row.kind.owner(),
-        title: tr!(lang, "{name} 回复了", "{name} replied"),
-        body: format!("{} · {said}", janus_session::row_title(row, lang)),
+        title: tr!(lang, "{}", "{} replied", lang.pick(&joined_zh(&[&name, "回复了"]), &name)),
+        body: [janus_session::row_title(row, lang), said]
+            .into_iter()
+            .filter(|x| !x.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · "),
     })
 }
 
@@ -165,11 +171,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
         // not hide the next. Nothing while the lead or its collaborators work on it.
         if let (Some(r), Some(review)) = (&v.result, &v.review) {
             let n = r.n;
-            let first_line = {
-                let headline = janus_model::json::text(&r.d["headline"]);
-                let t = if headline.is_empty() { janus_model::json::text(&r.d["summary"]) } else { headline };
-                janus_base::text::plain(&t).lines().next().unwrap_or("").to_string()
-            };
+            let first_line = delivery_opening(&r.d);
             match review.stage {
                 ReviewStage::Delivered => {
                     let title = if n > 1 {

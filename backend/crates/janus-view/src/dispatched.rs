@@ -8,7 +8,7 @@ use super::{Fold, RunState, Words, text};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
-use janus_base::text::{first_line, joined_zh, plain};
+use janus_base::text::{first_line, joined_zh, opening, plain};
 use janus_base::tr;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::employee::Face;
@@ -23,6 +23,7 @@ use janus_model::tools::CalledTool;
 use janus_model::worktrees::{PlaceWhy, Placed};
 use janus_session::{RecordSnapshot, row_title};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// All a chat dispatched (`Page::dispatched`).
 #[derive(Clone, Debug, Default, Serialize)]
@@ -92,8 +93,8 @@ enum At {
 #[derive(Clone, Debug)]
 pub(super) struct Standing {
     at: At,
-    state: Pill,
-    detail: String,
+    pub(super) state: Pill,
+    pub(super) detail: String,
     can_stop: bool,
     /// `Item::place`.
     place: String,
@@ -318,7 +319,7 @@ fn chat_standing(
                 Standing::new(At::Finished, l.pick("已合并", "Merged"), Tone::Green, detail)
             }
             None => {
-                let said = st.lead_reply.as_ref().map(|r| first_line(&plain(&r.text))).unwrap_or_default();
+                let said = st.lead_reply.as_ref().map(|r| opening(&r.text)).unwrap_or_default();
                 Standing::new(At::Finished, l.pick("做完了", "Done"), Tone::Green, said)
             }
         };
@@ -335,8 +336,14 @@ fn chat_standing(
     Standing::new(At::Resting, l.pick("还没合并", "Not merged"), Tone::Gray, n)
 }
 
+/// What delivery `d` says first: its report has a headline only when the lead wrote that section.
+pub(super) fn delivery_opening(d: &Value) -> String {
+    let said = [&d["headline"], &d["summary"]].into_iter().map(|x| opening(&text(x)));
+    said.into_iter().find(|x| !x.is_empty()).unwrap_or_default()
+}
+
 /// How a team's goal stands; `live`: whether it is in memory.
-fn goal_standing(row: &RecordRow, st: &RunState, live: bool, l: Lang) -> Standing {
+pub(super) fn goal_standing(row: &RecordRow, st: &RunState, live: bool, l: Lang) -> Standing {
     let done = st.subtasks.iter().filter(|t| t.status.is_ended()).count();
     let all = st.subtasks.len();
     let progress = || match all {
@@ -372,7 +379,7 @@ fn goal_standing(row: &RecordRow, st: &RunState, live: bool, l: Lang) -> Standin
             let Some(r) = st.result() else {
                 return Standing::new(At::Finished, l.pick("做完了", "Done"), Tone::Green, String::new());
             };
-            let said = first_line(&plain(&text(&r.d["headline"])));
+            let said = delivery_opening(&r.d);
             match MergeState::of_delivery(&r.d) {
                 Some(MergeState::Merged) => Standing::new(At::Finished, l.pick("已合并", "Merged"), Tone::Green, said),
                 None | Some(MergeState::Nothing | MergeState::InPlace) => {

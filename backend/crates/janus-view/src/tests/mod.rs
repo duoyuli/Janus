@@ -10,6 +10,7 @@ mod board;
 mod card;
 mod chat_copies;
 mod critique;
+mod dispatched;
 mod feed;
 mod inbox;
 mod lines;
