@@ -50,7 +50,7 @@ public sealed partial class RecordModel
         return Task.CompletedTask;
     });
 
-    public Task Stop(Dispatched work) => root.Stop(work, Speaker(SessionTarget.Lead.Id).Person.Name, body => ActOn(work, body));
+    public Task Stop(Dispatched work) => root.Stop(work, work.Told ?? Speaker(SessionTarget.Lead.Id).Person.Name, body => ActOn(work, body));
 
     /// <summary>Another record as `Open` has it; a subtask in the panel, and an issue on the subtask it was found in, whose result lists it.</summary>
     public void Go(Shown.Place to)

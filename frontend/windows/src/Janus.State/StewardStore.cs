@@ -121,7 +121,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
         if (to is IElsewhere other) Open(other.Id, other.Owner);
     }
 
-    public Task Stop(Dispatched work) => Root.Stop(work, Name, body => Root.ActOn(work, body, Load));
+    public Task Stop(Dispatched work) => Root.Stop(work, work.Told ?? Name, body => Root.ActOn(work, body, Load));
 
     /// <summary>A picture of a message; null when it cannot be read.</summary>
     public async Task<byte[]?> Picture(string url)

@@ -67,8 +67,8 @@ extension RecordModel {
 
 /// Stops a piece of work handed out, once the person said so: a chat's turn, or a team's whole task.
 @MainActor
-func stopWork(_ ref: RecordRef, from run: RecordModel) {
-    guard let action = run.store.stopping(ref, told: run.who("lead").name) else { return }
+func stopWork(_ ref: RecordRef, told who: String, from run: RecordModel) {
+    guard let action = run.store.stopping(ref, told: who) else { return }
     Task { await run.act(action, to: ref) }
 }
 

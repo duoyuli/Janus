@@ -38,6 +38,8 @@ package enum Shown {
         package let ref: RecordRef
         package let state: (String, Tone)
         package let canStop: Bool
+        /// Who handed it out, and hears that it stopped.
+        package let told: String?
         package var id: String { ref.id }
 
         init?(_ j: JSON) {
@@ -45,6 +47,7 @@ package enum Shown {
             self.ref = ref
             state = servedPill(j["state"])
             canStop = j["canStop"].truthy
+            told = j["told"].string
         }
     }
 

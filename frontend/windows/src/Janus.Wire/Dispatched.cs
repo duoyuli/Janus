@@ -29,6 +29,8 @@ public sealed class Dispatched(Json j) : Served(j), IElsewhere
     /// <summary>It waits on the person.</summary>
     public bool Waiting { get; } = j["waiting"].Truthy;
     public bool CanStop { get; } = j["canStop"].Truthy;
+    /// <summary>Who handed it out and hears that it stopped, where that is not whose page it is on.</summary>
+    public string? Told { get; } = j["told"].String;
     /// <summary>All there is to say under its title.</summary>
     public string About => string.Join(" · ", new[] { To, Place, Detail }.Where(s => s.Length > 0));
 }

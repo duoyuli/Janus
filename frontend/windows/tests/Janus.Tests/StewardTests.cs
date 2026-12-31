@@ -424,6 +424,16 @@ public sealed class StewardTests
     }
 
     [Fact]
+    public void Stopping_what_a_chat_left_going_names_who_handed_that_out() => Run(async () =>
+    {
+        var (service, store) = await Opened("""{"messages":[]}""");
+        await store.Stop(new(Json.Parse("""{"id":"w1","owner":"solo","title":"修正合计","canStop":true,"told":"接口人"}""")));
+        Assert.Equal("改到一半的内容留着，接口人会知道它停了。", service.Effects.Asked!.Text);
+        await store.Stop(new(Json.Parse("""{"id":"w2","owner":"solo","title":"改首页","canStop":true}""")));
+        Assert.Equal($"改到一半的内容留着，{store.Name}会知道它停了。", service.Effects.Asked!.Text);
+    });
+
+    [Fact]
     public void What_work_asks_is_answered_from_the_conversation_and_goes_to_that_work() => Run(async () =>
     {
         const string message = """{"id":"m1","kind":"team","parts":{"head":"问","src":"小周","title":"改首页","words":""},"asked":[{"key":"q1","code":"#4","you":true,"from":[{"text":"改首页","open":{"kind":"record","id":"s1","owner":"solo"}}]}]}""";

@@ -62,6 +62,7 @@ async fn work_handed_out_stands_under_the_answer_as_it_is_now() {
     let left = &act["body"]["items"];
     assert_eq!((&act["body"]["kind"], left.as_array().unwrap().len()), (&json!("work"), 1), "{act}");
     assert_eq!((&left[0]["id"], &left[0]["canStop"]), (&json!(out), &json!(true)), "{left}");
+    assert_eq!(left[0]["told"], "接口人", "who dispatched it hears of it, not the steward: {left}");
 
     ask(&h, "那个也停", "stop", json!({ "id": out })).await;
     wait_until(&h.app, &out, "stopped", turn_over).await;

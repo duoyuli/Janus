@@ -26,10 +26,10 @@ struct ShownTests {
     /// Work left going when what handed it out stops, each piece with its own Stop.
     @Test func whatGoesOnIsListed() {
         let act = Shown.Act(["icon": "stop", "spans": [["text": "停了「值班」"]], "body": ["kind": "work", "title": "还有 2 件在做", "items": [
-            ["id": "w1", "owner": "solo", "title": "改导出", "state": ["text": "进行中", "tone": "blue"], "canStop": true],
+            ["id": "w1", "owner": "solo", "title": "改导出", "state": ["text": "进行中", "tone": "blue"], "canStop": true, "told": "接口人"],
             ["id": "w2", "owner": "run", "title": "对账", "state": ["text": "等你审批", "tone": "amber"]]]]])
         guard case .work(let title, let items)? = act.body else { Issue.record("the work"); return }
-        #expect(title == "还有 2 件在做" && items.map(\.id) == ["w1", "w2"] && items.map(\.canStop) == [true, false])
+        #expect(title == "还有 2 件在做" && items.map(\.id) == ["w1", "w2"] && items.map(\.canStop) == [true, false] && items[0].told == "接口人")
         #expect(items[1].ref.owner == .run && items[1].state == ("等你审批", .amber))
     }
 
@@ -66,7 +66,7 @@ struct ShownTests {
                              "said": "这个版本先不改导出，等表头定下来再说，免得做两遍", "tail": "之后还能接着做"])
         func arrow(in width: CGFloat) async -> (shown: Bool, taller: Bool) {
             let probes = DriverProbes()
-            let doors = WorkDoors(store: AppStores.forTests().root, open: { _ in }, stop: { _ in })
+            let doors = WorkDoors(store: AppStores.forTests().root, open: { _ in }, stop: { _, _ in })
             var height: CGFloat = 0
             let view = ActLine(act: act, doors: doors).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             let size = CGSize(width: width, height: 300)

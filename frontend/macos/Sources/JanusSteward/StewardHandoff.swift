@@ -210,9 +210,9 @@ extension StewardStore {
     var doors: WorkDoors {
         WorkDoors(store: root) { [weak self] place in
             if case .record(let id, let owner) = place { self?.root.open(.record(id, owner)) }
-        } stop: { [weak self] ref in
+        } stop: { [weak self] ref, told in
             guard let self else { return }
-            root.stopWork(ref, told: stewardName) { await self.loadSteward() }
+            root.stopWork(ref, told: told ?? stewardName) { await self.loadSteward() }
         }
     }
 }

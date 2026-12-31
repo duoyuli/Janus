@@ -13,11 +13,11 @@ import SwiftUI
 @MainActor
 package struct WorkDoors {
     let open: (Shown.Open) -> Void
-    /// Asks the person first.
-    let stop: (RecordRef) -> Void
+    /// Asks the person first; who hears of it, when that is not whose page it is.
+    let stop: (RecordRef, String?) -> Void
     let copy: (String) -> Void
 
-    package init(store: AppStore, open: @escaping (Shown.Open) -> Void, stop: @escaping (RecordRef) -> Void) {
+    package init(store: AppStore, open: @escaping (Shown.Open) -> Void, stop: @escaping (RecordRef, String?) -> Void) {
         self.open = open
         self.stop = stop
         copy = { [weak store] in
@@ -42,8 +42,8 @@ extension RecordModel {
                 let st = shown
                 showSubtask(st.orderedSubtasks.first { st.page.subtasks[$0.id]?.issues.contains { $0.id == id } == true }?.id)
             }
-        } stop: { [weak self] ref in
-            if let self { stopWork(ref, from: self) }
+        } stop: { [weak self] ref, told in
+            if let self { stopWork(ref, told: told ?? who("lead").name, from: self) }
         }
     }
 }
@@ -235,7 +235,7 @@ private struct LeftRow: View {
         .overlay(alignment: .top) { Color.line.frame(height: 1) }
     }
 
-    private func stop() { doors.stop(item.ref) }
+    private func stop() { doors.stop(item.ref, item.told) }
 }
 
 /// A question, an approval or a form to read: who asks whom, what, and who settled it with what. One that waits

@@ -163,6 +163,8 @@ pub struct LeftWork {
     pub title: String,
     pub state: Pill,
     pub can_stop: bool,
+    /// Who dispatched it, by name: they hear that it stopped.
+    pub told: String,
 }
 
 /// What stopping a piece of work leaves of it.
@@ -487,6 +489,7 @@ mod tests {
             title: "导出".into(),
             state: Pill { text: "干活中".into(), tone: Tone::Blue },
             can_stop: true,
+            told: "接口人".into(),
         };
         let act = Act::stopped(work(), AfterStop::GoesOn, "", Lang::Zh);
         assert_eq!(act.clone().leaving(vec![], Lang::Zh), act);

@@ -96,10 +96,16 @@ impl WorkShown for Pages {
                 work.push((r, String::new()));
             }
         }
-        let left = self.handed_items(&work, l)?.into_iter().filter(|i| i.can_stop);
-        Ok(left
-            .map(|i| LeftWork { id: i.id, owner: i.owner, title: i.title, state: i.state, can_stop: i.can_stop })
-            .collect())
+        let left: Vec<_> = self.handed_items(&work, l)?.into_iter().filter(|i| i.can_stop).collect();
+        if left.is_empty() {
+            return Ok(vec![]);
+        }
+        let told = self.library.who_does(row, l)?;
+        let of = |i: Item| {
+            let told = told.clone();
+            LeftWork { id: i.id, owner: i.owner, title: i.title, state: i.state, can_stop: i.can_stop, told }
+        };
+        Ok(left.into_iter().map(of).collect())
     }
 
     fn asked(&self, asks: &[AskNumber], l: Lang) -> Result<AsksShown> {

@@ -63,7 +63,7 @@ package struct DispatchedCard: View {
     }
 
     private func open() { doors.open(item.ref) }
-    private func stop() { doors.stop(item.ref) }
+    private func stop() { doors.stop(item.ref, nil) }
 }
 
 /// How a piece of work stands, as the server words it: what waits on the person stands out.
