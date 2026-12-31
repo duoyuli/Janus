@@ -582,7 +582,7 @@ def steward_briefs(ctx, c):
     app.do("click 什么时候写，还发到哪里")
     st = app.until(lambda s: "每天几点写" in s["texts"] and any("按 Janus 的时区" in t for t in s["texts"]), "打开时间和去向")
     c("也发到微信" in st["texts"] and "也发到微信" not in st["clickable"] and st["steward"]["setup"]["briefTo"][0]["note"] in st["texts"], "没连微信时不能选发到微信，写明去哪里连")
-    st = app.do("shot steward-brief-time")
+    st = app.do("shot-screen steward-brief-time")
     c(st["focused"] == "时", f"打开后键盘就在几点上（{st['focused']}）")
     app.do("key down", "click 保存")
     at = f"{int(was[:2]) + 1:02}{was[2:]}"
