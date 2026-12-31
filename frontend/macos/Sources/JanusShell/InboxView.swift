@@ -113,9 +113,8 @@ private struct EntryView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text(entry.title).font(command ? .text : .strong).fixedSize(horizontal: false, vertical: true)
             if command {
-                Text(entry.text).font(.mono).lineLimit(6).selectable()
-                    .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.pane, in: RoundedRectangle(cornerRadius: Radius.field))
+                // All of it, to the letter: a long one scrolls in its place.
+                CodeBlock(text: entry.text, maxHeight: 120).background(Color.pane, in: RoundedRectangle(cornerRadius: Radius.control))
                 if !entry.sub.isEmpty { Text(entry.sub).font(.note).foregroundStyle(Color.dim) }
             } else if !detail.isEmpty {
                 Text(detail).foregroundStyle(Color.dim).lineLimit(6).fixedSize(horizontal: false, vertical: true)

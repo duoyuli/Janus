@@ -33,7 +33,7 @@ public static class PostView
         {
             if (post.Subtask is { } about) run.Go(new Shown.Place.Subtask(about));
         }
-        MarkdownView? Words() => post.Text.Length == 0 ? null : Markdown(post.Text, effects, beside);
+        FrameworkElement? Words() => post.Text.Length == 0 ? null : post.Markdown ? Markdown(post.Text, effects, beside) : Read(post.Text, Theme.Ink, Face.Text);
         StackPanel? Lines() => post.Lines.Count == 0 ? null : Parts.Column(2, [.. post.Lines.Select(l => Read("· " + l, Theme.Dim))]);
 
         // The lead's own is under their name; anyone else's says whose it is and on which subtask.

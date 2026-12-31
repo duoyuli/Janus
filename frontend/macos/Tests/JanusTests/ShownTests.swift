@@ -96,6 +96,12 @@ struct ShownTests {
         #expect(Shown.Asked(["command": "git push"]).what == "git push")
     }
 
+    /// Only what the server says is Markdown is drawn as it: a command, a path or the person's own words are not.
+    @Test func whatIsNotMarkdownIsSaidToBe() {
+        #expect(Shown.Asked(["text": "重试几次？", "markdown": true]).markdown && !Shown.Asked(["text": "rm *_old*.csv"]).markdown)
+        #expect(Post(["seq": 1, "kind": "rework", "text": "- I1：漏了", "markdown": true]).markdown && !Post(["seq": 2, "kind": "message", "text": "看 __init__.py"]).markdown)
+    }
+
     /// A post is drawn as what it says it is; a card's subtasks past the first few wait for a click.
     @Test func aPostIsDrawnAsWhatItIs() {
         let merged = Post(["seq": 1, "kind": "merged", "by": "janus", "brought": ["title": "合并到了 main", "files": "改了 2 个文件", "undoLine": "想撤回，运行", "undo": "git revert a1"]])

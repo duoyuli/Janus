@@ -54,7 +54,7 @@ internal static class Pages
         EmployeeSheet(var edit) => new EmployeeEditor(stores.Root, stores.Employees, edit),
         GroupSheet(var name) => new GroupEditor(stores.Root, stores.Employees, name),
         PresetSheet preset => new PresetEditor(stores.Root, preset),
-        GoalSheet goal => new GoalForm(goal, stores.Root.Services),
+        GoalSheet goal => new GoalForm(goal),
         NewProjectSheet => new NewProjectForm(stores.Root),
         ProposalSheet(var draft) => new ProposalEditor(stores.Root, draft),
         SkillSheet(var draft) => new SkillEditor(stores.Root, stores.Library, draft),

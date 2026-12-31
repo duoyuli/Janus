@@ -561,6 +561,40 @@ fn a_waiting_request_has_its_card() {
     }
 }
 
+/// A command is shown to the letter wherever it is asked about, however long: nothing in it is a mark, and
+/// the folder in it stays. Its title is said apart only where it says something else.
+#[test]
+fn a_command_to_approve_is_shown_to_the_letter() {
+    let command = format!(r#"rm -rf /tmp/x/ *_old*.csv && python3 -c "print(__name__)" `pwd` {}"#, "a_b ".repeat(80));
+    let read = |title: &str, with: Option<&str>| {
+        let mut log = goal_run();
+        let mut d = json!({
+            "key": "a-1", "title": title, "command": janus_base::text::clip(&command, 240),
+            "rawInput": { "command": command },
+            "options": [{ "optionId": "y", "name": "允许", "kind": "allow_once" }],
+        });
+        if let Some(name) = with {
+            d["firstAsked"] = json!({ "name": name });
+        }
+        log.add(ev("approval.requested").actor("researcher").subtask("T1").data(d));
+        let v = log.view();
+        let card = v.cards.iter().find(|c| c.key == "a-1").map(|c| c.command.clone());
+        match &v.lines[&5] {
+            Line::Asked(a) => (a.text.clone(), a.markdown, a.command.clone(), card),
+            other => panic!("{other:?}"),
+        }
+    };
+    for with in [None, Some("接口人")] {
+        for title in [command.clone(), format!("`{command}`")] {
+            let (text, _, shown, _) = read(&title, with);
+            assert_eq!((text.as_str(), shown.as_str()), ("", command.as_str()), "{with:?}: said once");
+        }
+        let (text, markdown, shown, card) = read("清掉 __old__ 的导出", with);
+        assert_eq!((text.as_str(), markdown, shown.as_str()), ("清掉 __old__ 的导出", false, command.as_str()));
+        assert!(card.is_none_or(|c| c == format!("$ {command}")), "the card it is answered with");
+    }
+}
+
 /// An approval names the call it asks about: that call's line says it waits for the person, and
 /// the composer's request points at its row. What the agent says of the request (AIR's title,
 /// description and default answer) leads the card.

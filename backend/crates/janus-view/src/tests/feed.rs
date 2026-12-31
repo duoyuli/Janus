@@ -200,6 +200,7 @@ fn a_collaborators_approval_waits_in_the_group_and_says_how_it_ended() {
     let v = view(&log);
     let asked = asked_of(&ask(&v)).clone();
     assert_eq!((asked.line.as_str(), asked.text.as_str(), asked.you), ("researcher 请你审批", "pip install x", true));
+    assert!(!asked.markdown, "what it calls the step is no Markdown");
     log.add(ev("approval.granted").actor("user").to("researcher").subtask("T1").data(json!({ "key": "a1" })));
     assert_eq!(asked_of(&ask(&view(&log))).answer, "你批准了");
     // The lead's own approval is in its conversation already.
@@ -215,7 +216,7 @@ fn results_handoffs_rework_and_conflicts_are_posts_everyone_sees() {
             .actor("janus")
             .to("lead")
             .subtask("T1")
-            .data(json!({ "other": "T2", "paths": ["a.py"], "owned": true })),
+            .data(json!({ "other": "T2", "paths": ["__init__.py"], "owned": true })),
     );
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({
         "summary": "列好了", "traceGaps": ["没有看到改动"],
@@ -229,7 +230,8 @@ fn results_handoffs_rework_and_conflicts_are_posts_everyone_sees() {
     let p = posts(&v);
     let kinds: Vec<&str> = p.iter().map(|p| p.kind.as_str()).collect();
     assert_eq!(kinds, ["dispatch", "start", "conflict", "result", "start", "rework"]);
-    assert_eq!(p[2].text, "T1 改了 T2 负责的 a.py，已提醒它别再改");
+    assert_eq!(p[2].text, "T1 改了 T2 负责的 __init__.py，已提醒它别再改");
+    assert!(!p[2].markdown, "a path is written as it is");
     let handed_in = p[3].submitted.as_ref().unwrap();
     assert_eq!((handed_in.title.as_str(), handed_in.text.as_str()), ("交了 T1 的结果", "列好了"));
     assert_eq!(p[3].lines, ["对不上：没有看到改动"]);
@@ -263,7 +265,7 @@ fn a_message_to_a_collaborator_is_the_persons_words_or_a_line_of_the_leads() {
     let v = view(&log);
     let all = posts(&v);
     let msgs: Vec<&&Post> = all.iter().filter(|p| p.kind == PostKind::Message).collect();
-    assert_eq!((msgs[0].by.as_str(), msgs[0].text.as_str()), ("user", "顺便看下 b.py"));
+    assert_eq!((msgs[0].by.as_str(), msgs[0].text.as_str(), msgs[0].markdown), ("user", "顺便看下 b.py", false));
     assert_eq!((msgs[1].by.as_str(), act_of(msgs[1]).as_str()), ("lead", "告诉 T1：先别改文档"));
     assert_eq!(topic(&v, "T1"), ["start", "message", "message"]);
 }

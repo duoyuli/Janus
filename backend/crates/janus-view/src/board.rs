@@ -484,8 +484,9 @@ pub(super) fn request_fact(st: &RunState, r: &Request) -> PendingFact {
         }
         RequestKind::Approval => {
             o.options = r.d["options"].clone();
-            o.text = janus_base::text::show_hidden(&text(&r.d["command"]));
-            o.approval = Some(Approval::of(&r.d));
+            let asks = Approval::of(&r.d);
+            o.text = asks.command.clone();
+            o.approval = Some(asks);
         }
         RequestKind::Input => {
             o.mode = InputMode::of(&r.d);

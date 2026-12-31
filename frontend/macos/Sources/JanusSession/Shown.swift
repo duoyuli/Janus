@@ -263,7 +263,7 @@ package struct AskedCard: View {
             }
             .font(.note)
             if !asked.from.isEmpty { PlaceLine(spans: asked.from, doors: doors).font(.note).foregroundStyle(Color.dim) }
-            if !asked.text.isEmpty { MarkdownText(text: asked.text).fontWeight(.medium) }
+            if !asked.text.isEmpty { Written(text: asked.text, markdown: asked.markdown).fontWeight(.medium) }
             if !asked.command.isEmpty { CodeBlock(text: asked.command, maxHeight: 160) }
             if asked.answer.isEmpty, !asked.options.isEmpty {
                 Text(verbatim: L.text("可选：\(asked.options.map { $0 == asked.recommend ? L.text("\($0)（建议）") : $0 }.joined(separator: " / "))"))
@@ -273,7 +273,7 @@ package struct AskedCard: View {
                 Text(verbatim: $0).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
             }
             if !asked.answer.isEmpty { Text(verbatim: asked.answer).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
-            if !asked.note.isEmpty { MarkdownText(text: asked.note).foregroundStyle(Color.dim) }
+            if !asked.note.isEmpty { Text(verbatim: asked.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
         }
         .selectable()
         .slab(waits: false)

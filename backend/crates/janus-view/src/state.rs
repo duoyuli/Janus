@@ -10,6 +10,7 @@ use janus_base::pill::Pill;
 use janus_base::problem::Problem;
 use janus_model::chat::ChatChanges;
 use janus_model::dispatch::{HandedWhy, Passed};
+use janus_model::pending::Approval;
 use janus_model::record::Actor;
 use janus_model::record::crew::CrewChanged;
 use janus_model::record::quota::RanOut;
@@ -308,6 +309,11 @@ impl RunInfo {
     pub(super) fn relative(&self, t: &str) -> String {
         let all = std::iter::once(&self.workdir).chain(&self.worked_in);
         all.fold(t.to_string(), |t, dir| super::lines::in_workdir(&t, dir))
+    }
+
+    /// What approval `a` would do: a command to the letter, a path relative to where it works.
+    pub(super) fn told(&self, a: &Approval) -> String {
+        if a.runs { a.command.clone() } else { self.relative(&a.command) }
     }
 
     /// A merge-back's record (`run.merged`): whether it brought commits, and

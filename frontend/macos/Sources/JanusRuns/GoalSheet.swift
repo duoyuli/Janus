@@ -35,9 +35,9 @@ package struct GoalSheet: View {
                         .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.field))
                         .overlay(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.line2))
                 } else {
-                    MarkdownText(text: now)
+                    Written(text: now, markdown: false)
                 }
-                if r.goalNow != nil { Fold(L.text("最初的目标")) { MarkdownText(text: r.goal) } }
+                if r.goalNow != nil { Fold(L.text("最初的目标")) { Written(text: r.goal, markdown: false) } }
             }
         } footer: {
             if editable {

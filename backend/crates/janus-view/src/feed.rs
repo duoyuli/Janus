@@ -102,6 +102,10 @@ pub struct Post {
     /// What it says: the agent's own words, or Janus's line.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// `text` is Markdown, an agent's; anything else is drawn as it is written: the person's own words, a path
+    /// or an error in Janus's line. The `lines` under it always are.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub markdown: bool,
     /// A result handed in, in one line, its Markdown marks taken out: how it opens. Empty when it says nothing
     /// beyond its title.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -417,6 +421,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
         group: false,
         title: String::new(),
         text: String::new(),
+        markdown: false,
         brief: String::new(),
         lines: vec![],
         subtasks: vec![],
@@ -533,6 +538,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
                     c => tr!(l, "把 {c} 要求改的发回去改", "Sends back what {c} wants fixed"),
                 };
                 p.text = issue_lines(st, &texts(&d["issues"]), l);
+                p.markdown = true;
             } else if matches!(reason, Some(ReopenReason::LeadRetry | ReopenReason::Reassigned)) {
                 p.kind = PostKind::Rework;
                 p.by = Actor::Lead;
@@ -597,6 +603,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
             p.tone = Some(Tone::Amber);
             p.title = l.pick("交给负责人处理的问题", "Issues for the lead to deal with").into();
             p.text = issue_lines(st, &ids, l);
+            p.markdown = true;
         }
         EventKind::SubtaskSkippedByDecision => {
             subtask.as_ref()?;
@@ -701,6 +708,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
             let n = list(&d["subtasks"]).len();
             p.title = tr!(l, "提议拆成 {n} 件", "Proposes splitting into {n}");
             p.text = d["reason"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
+            p.markdown = true;
         }
         // The card of what was asked says who settled it; what the lead answers is its own doing too.
         EventKind::QuestionAnswered | EventKind::ApprovalGranted | EventKind::ApprovalDenied => {

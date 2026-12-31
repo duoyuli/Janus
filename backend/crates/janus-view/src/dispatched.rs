@@ -252,6 +252,8 @@ impl Fold {
 /// What is asked, in a line: whose it is and that it waits are on the card already.
 fn waits_for(asked: &PendingFact) -> String {
     let said = match asked.kind {
+        // To the letter: what looks like a mark in it is part of the command.
+        PendingKind::Approval if !asked.text.is_empty() => return first_line(&asked.text),
         PendingKind::Approval | PendingKind::Input => &asked.text,
         PendingKind::Question if !asked.question.is_empty() => &asked.question,
         PendingKind::Question => &asked.text,
@@ -443,6 +445,8 @@ mod tests {
             |kind, title: &str| PendingFact { title: title.into(), ..PendingFact::new("k".into(), kind, None, true) };
         let approval = asked(PendingKind::Approval, "「Codex」等你拍板").says("git push origin docs");
         assert_eq!(waits_for(&approval), "git push origin docs");
+        let marks = asked(PendingKind::Approval, "x").says("rm `a` **b** [c](d)\necho");
+        assert_eq!(waits_for(&marks), "rm `a` **b** [c](d)", "a command to the letter");
         let leads = PendingFact {
             question: "先上哪个地区？\n两个地区的税率不同。".into(),
             ..asked(PendingKind::Question, "负责人等你拍板：先上哪个地区？")

@@ -7,7 +7,7 @@ use super::{DiffView, PermissionKind};
 use super::{Request, RequestKind, RunState, list, text, texts, truthy};
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
-use janus_base::text::{joined_zh, show_hidden};
+use janus_base::text::joined_zh;
 use janus_base::tr;
 use janus_library::employee::Face;
 use janus_model::pending::Approval;
@@ -61,7 +61,7 @@ pub struct RequestCard {
     /// Why it came to the person.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub reason: String,
-    /// The command an approval would run, relative to the working directory.
+    /// The command an approval would run, to the letter; a path is relative to the working directory.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub command: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -391,8 +391,8 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             let op = ask.title(l);
             c.title = tr!(l, "「{name}」等你拍板：{op}", "{name} needs your call: {op}");
             c.text = ask.description.clone();
-            if truthy(&d["command"]) && d["command"] != d["title"] {
-                c.command = format!("$ {}", show_hidden(&st.run.relative(&text(&d["command"]))));
+            if !ask.command.is_empty() && ask.command != ask.title {
+                c.command = format!("$ {}", st.run.told(&ask));
             }
             if ask.hidden {
                 c.warning = l

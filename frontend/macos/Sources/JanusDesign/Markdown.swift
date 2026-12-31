@@ -63,6 +63,25 @@ package struct MarkdownText: View {
     }
 }
 
+/// What the server says is Markdown (`MarkdownText`) or is not: a command, a path or the person's own words, which
+/// stand as they are written.
+package struct Written: View {
+    let text: String
+    let markdown: Bool
+    package init(text: String, markdown: Bool) {
+        self.text = text
+        self.markdown = markdown
+    }
+
+    package var body: some View {
+        if markdown {
+            MarkdownText(text: text)
+        } else {
+            Text(verbatim: text).lineSpacing(Reading.lineSpacing).selectable().fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 /// A line or two of agent prose with inline marks (`MD.inline`), its links read as in `MarkdownText`.
 package struct MarkdownLine: View {
     let text: String

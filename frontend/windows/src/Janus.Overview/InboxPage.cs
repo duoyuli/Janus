@@ -90,8 +90,9 @@ public sealed partial class InboxPage : View
         if (entry.Command)
         {
             var command = Parts.Text(entry.Text, Face.MonoText, wrap: true);
-            (command.IsTextSelectionEnabled, command.MaxLines, command.TextTrimming) = (true, Said, TextTrimming.CharacterEllipsis);
-            said.Children.Add(new Border { Child = command, Background = Theme.Pane, CornerRadius = Radius.Field, Padding = new(12, 9, 12, 9) });
+            (command.IsTextSelectionEnabled, command.Margin) = (true, new(12, 9, 12, 9));
+            // All of it, to the letter: a long one scrolls in its place.
+            said.Children.Add(new Border { Child = new ScrollViewer { Content = command, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, Background = Theme.Pane, CornerRadius = Radius.Field, MaxHeight = 130 });
         }
         if ((entry.Command ? entry.Sub : entry.Detail) is { Length: > 0 } more)
         {

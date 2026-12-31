@@ -19,17 +19,18 @@ public sealed partial class GoalForm : SheetFrame
     private readonly string now;
     private readonly Draft draft;
 
-    public GoalForm(GoalSheet sheet, AppServices services) : this(sheet.Run, services, sheet.Run.View.Team, sheet.Run.Lead.Session.Mode, new(sheet.Run.View.Team.Goal)) { }
+    public GoalForm(GoalSheet sheet) : this(sheet.Run, sheet.Run.View.Team, sheet.Run.Lead.Session.Mode, new(sheet.Run.View.Team.Goal)) { }
 
-    private GoalForm(RecordModel run, AppServices services, TeamView team, Mode mode, Draft draft)
+    private GoalForm(RecordModel run, TeamView team, Mode mode, Draft draft)
         : base(run.Root, L.Text("目标"), mode.Enabled ? L.Text("告诉负责人") : L.Text("关闭"), () => Tell(run, mode, draft), mode.Enabled ? L.Text("改完告诉负责人：它把这当作新的目标；正在忙的话，先打断这一轮再交给它。") : mode.Placeholder, width: 620)
     {
         (now, this.draft) = (team.Goal, draft);
-        MarkdownView Whole(string goal)
+        // As it was written, like the message it was given in.
+        static TextBlock Whole(string goal)
         {
-            var view = new MarkdownView(services.Effects);
-            view.Show(goal);
-            return view;
+            var words = Parts.Text(goal, wrap: true);
+            (words.IsTextSelectionEnabled, words.LineHeight) = (true, Reading.LineHeight);
+            return words;
         }
         FrameworkElement goal = mode.Enabled ? new TextField(L.Text("目标"), now, Wrote, lines: 220) : Whole(now);
         Form = Parts.Column(14, goal, team.FirstGoal is { } first ? Parts.Fold(() => Parts.Text(L.Text("最初的目标"), Face.Note, Theme.Dim), L.Text("最初的目标"), false, _ => { }, () => Whole(first)) : null);

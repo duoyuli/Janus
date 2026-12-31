@@ -13,6 +13,7 @@ use janus_base::paths::Written;
 use janus_base::text::clip;
 use janus_base::util::now_ms;
 use janus_base::zh;
+use janus_model::pending::command_text;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
@@ -908,15 +909,6 @@ pub fn edited_paths(entry: &Value, cwd: &Path) -> Vec<String> {
         }
     }
     out
-}
-
-/// The command a call's input ran, as one line: its `command`, a list of words or a string.
-pub(crate) fn command_text(input: &Value) -> Option<String> {
-    match &input["command"] {
-        Value::Array(parts) => Some(parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")),
-        Value::String(s) => Some(s.clone()),
-        _ => None,
-    }
 }
 
 pub fn summarize_input(raw: &Value, title: &str) -> String {

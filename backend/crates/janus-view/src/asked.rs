@@ -7,7 +7,7 @@ use super::words::Words;
 use super::{RunState, data, text, texts};
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
-use janus_base::text::{joined_zh, show_hidden};
+use janus_base::text::joined_zh;
 use janus_base::tr;
 use janus_model::pending::Approval;
 use janus_model::record::Actor;
@@ -226,6 +226,8 @@ impl Fact {
         };
         let question = text(&self.d["question"]);
         let (question, why) = asks_and_why(&question, &why);
+        // An approval's title that says something else than its command, or is all there is.
+        let named = approval.as_ref().filter(|a| !a.titled_by_command());
         Asked {
             kind: self.kind,
             key: self.key.clone(),
@@ -234,14 +236,13 @@ impl Fact {
             line,
             from: vec![],
             text: match &approval {
-                Some(a) => a.title(l),
+                Some(_) => named.map(|a| a.title(l)).unwrap_or_default(),
                 None if self.kind == AskedKind::Form => text(&self.d["message"]),
                 None => question.into(),
             },
+            markdown: approval.is_none(),
             command: match &approval {
-                Some(_) if self.d["command"] != self.d["title"] => {
-                    show_hidden(&st.run.relative(&text(&self.d["command"])))
-                }
+                Some(a) if a.runs || a.command != a.title => st.run.told(a),
                 _ => String::new(),
             },
             // An approval's are on the card the person answers with.

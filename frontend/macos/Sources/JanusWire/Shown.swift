@@ -109,6 +109,9 @@ package enum Shown {
         /// The work it is of, when that is another record.
         package let from: [Span]
         package let text: String
+        /// `text` is Markdown; an approval's names a step, a command or a path as it is written.
+        package let markdown: Bool
+        /// What an approval would run, to the letter.
         package let command: String
         /// What is asked, in a line: a question in words, a command as it is.
         package var what: String { text.isEmpty ? command : text }
@@ -132,6 +135,7 @@ package enum Shown {
             line = j["line"].str
             from = j["from"].array.map(Span.init)
             text = j["text"].str
+            markdown = j["markdown"].truthy
             command = j["command"].str
             options = j["options"].strings
             recommend = j["recommend"].str

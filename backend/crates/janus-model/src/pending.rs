@@ -291,6 +291,15 @@ pub enum LoggedPause {
 const COMMAND_READ: usize = 4000;
 const CHANGE_READ: usize = 2000;
 
+/// The command a call's input ran, as one line: its `command`, a list of words or a string.
+pub fn command_text(input: &Value) -> Option<String> {
+    match &input["command"] {
+        Value::Array(parts) => Some(parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")),
+        Value::String(s) => Some(s.clone()),
+        _ => None,
+    }
+}
+
 /// An approval request as the agent put it (`approval.requested`): the call's title, and what
 /// the agent says of the request itself in AIR's `_meta.jetbrains.air.permission` (a title, a
 /// description, and whether refusing is the answer it suggests). Everything an agent wrote that
@@ -300,6 +309,10 @@ pub struct Approval {
     /// AIR's title, or else the call's.
     pub title: String,
     pub description: String,
+    /// What it would do: the command whole and exactly as the agent wrote it (`runs`), or else what the log
+    /// kept of the call's input, a path say.
+    pub command: String,
+    pub runs: bool,
     pub deny_first: bool,
     /// The command, a path or an edit holds a character that does not show (`text::has_hidden`).
     pub hidden: bool,
@@ -310,12 +323,16 @@ impl Approval {
         let air = &d["meta"]["jetbrains"]["air"]["permission"];
         let title = if truthy(&air["title"]) { text(&air["title"]) } else { text(&d["title"]) };
         let mut seen = vec![text(&d["command"]), text(&d["title"]), title.clone(), d["rawInput"].to_string()];
+        let runs = command_text(&d["rawInput"]);
         for c in list(&d["content"]).iter().filter(|c| c["type"] == "diff") {
             seen.extend([text(&c["path"]), text(&c["oldText"]), text(&c["newText"])]);
         }
         Approval {
             title: show_hidden(&title),
             description: show_hidden(&text(&air["description"])),
+            // The event's own `command` is cut to a line's length.
+            command: show_hidden(&runs.clone().unwrap_or_else(|| text(&d["command"]))),
+            runs: runs.is_some(),
             deny_first: air["defaultToNo"] == true,
             hidden: seen.iter().any(|s| janus_base::text::has_hidden(s)),
         }
@@ -326,7 +343,7 @@ impl Approval {
     pub fn as_read(&self, d: &Value, l: Lang) -> String {
         let mut said = vec![self.title(l)];
         said.extend(Some(self.description.clone()).filter(|s| !s.is_empty()));
-        let command = clip(&show_hidden(&text(&d["command"])), COMMAND_READ);
+        let command = clip(&self.command, COMMAND_READ);
         said.extend(Some(command).filter(|c| !c.is_empty() && !said.contains(c)));
         for c in list(&d["content"]).iter().filter(|c| c["type"] == "diff") {
             let path = show_hidden(&text(&c["path"]));
@@ -344,6 +361,13 @@ impl Approval {
             said.push(l.pick(note, en).into());
         }
         said.join("\n")
+    }
+
+    /// Whether its title is the command itself, which some agents set as code.
+    pub fn titled_by_command(&self) -> bool {
+        let title = self.title.trim();
+        let code = title.strip_prefix('`').and_then(|t| t.strip_suffix('`')).map(str::trim);
+        self.runs && [Some(title), code].contains(&Some(self.command.trim()))
     }
 
     /// Its title, or a plain one when the agent gave none.
