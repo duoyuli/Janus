@@ -165,12 +165,12 @@ async fn an_answer_is_to_what_was_sent() {
     assert_eq!((now.unsent, now.threads[0].unsent, now.threads[1].unsent), (2, 1, 1));
     assert!(now.threads.iter().all(|t| !t.resolved && t.stage.is_none()), "{now:?}");
     let unsent: Vec<_> = now.threads[0].entries.iter().map(|e| e.unsent).collect();
-    assert_eq!(unsent, [false, true, false], "only the one it was not sent");
+    assert_eq!(unsent, [false, false, true], "only the one it was not sent");
 
     s.does(1, json!({ "do": "send" })).await.unwrap();
     let sent: Vec<u32> = Part::sent(&s.friend.got.lock().unwrap()[2].1).iter().map(|s| s.entry).collect();
     assert_eq!(sent, [3, 2]);
-    // It stands before an answer in its thread, and goes the way of any other that was sent.
+    // It goes the way of any other that was sent.
     assert_eq!(s.shown(1).await.threads[0].stage.as_ref().unwrap().kind, Stage::Working);
     s.friend.at(Stage::Failed);
     s.does(1, json!({ "do": "send", "thread": 1 })).await.unwrap();
@@ -185,6 +185,56 @@ async fn an_answer_is_to_what_was_sent() {
     s.does(1, json!({ "do": "resolve", "thread": 1, "resolved": true })).await.unwrap();
     assert_eq!(s.shown(1).await.unsent, 0);
     assert!(s.does(1, json!({ "do": "send" })).await.is_err());
+}
+
+/// An answer stands under what it is to: before the person's words that had yet to reach the agent, kept or on their
+/// way, or changed since they were sent; and after the first comment, whatever became of that.
+#[tokio::test]
+async fn an_answer_stands_before_what_it_is_not_to() {
+    let s = Site::new("comments_order");
+    let texts = async |i: usize| -> Vec<String> {
+        s.shown(1).await.threads[i].entries.iter().map(|e| e.text.clone()).collect()
+    };
+    let reply = |text: &str, send: bool| json!({ "do": "reply", "thread": 1, "text": text, "send": send });
+    let answer = |thread: u32, text: &str| s.answers(json!([{ "thread": thread, "text": text }]), 1).unwrap();
+    s.friend.at(Stage::Working);
+    s.does(1, json!({ "do": "start", "text": "数据是真的吗？", "send": true })).await.unwrap();
+    s.does(1, reply("那就注明", false)).await.unwrap();
+    s.does(1, reply("写在开头", false)).await.unwrap();
+    answer(1, "是示例");
+    assert_eq!(texts(0).await, ["数据是真的吗？", "是示例", "那就注明", "写在开头"]);
+    s.does(1, json!({ "do": "send", "thread": 1 })).await.unwrap();
+    answer(1, "注明了");
+    answer(1, "也写在开头了");
+    let so_far = ["数据是真的吗？", "是示例", "那就注明", "写在开头", "注明了", "也写在开头了"];
+    assert_eq!(texts(0).await, so_far);
+
+    // Changed since it was sent: the answer is to the words it had.
+    s.does(1, reply("字大一点", true)).await.unwrap();
+    s.does(1, json!({ "do": "edit", "thread": 1, "entry": 7, "text": "字小一点" })).await.unwrap();
+    answer(1, "大了");
+    assert_eq!(texts(0).await[6..], ["大了", "字小一点"]);
+    // Sent, and waiting for the turn to end: the agent has not read it.
+    s.does(1, json!({ "do": "send", "thread": 1 })).await.unwrap();
+    s.friend.at(Stage::Waiting);
+    answer(1, "行距也调了");
+    assert_eq!(texts(0).await[6..], ["大了", "行距也调了", "字小一点"]);
+    s.friend.at(Stage::Working);
+    answer(1, "小了");
+    assert_eq!(texts(0).await[7..], ["行距也调了", "字小一点", "小了"]);
+
+    // The first comment is what the thread is about: it stays first when it was never sent, and when it was changed.
+    s.does(1, json!({ "do": "start", "text": "太暗" })).await.unwrap();
+    s.does(1, json!({ "do": "reply", "thread": 2, "text": "标题也是" })).await.unwrap();
+    answer(2, "看到了");
+    assert_eq!(texts(1).await, ["太暗", "看到了", "标题也是"]);
+    s.does(1, json!({ "do": "start", "text": "太亮", "send": true })).await.unwrap();
+    let first = s.shown(1).await.threads[2].entries[0].id;
+    s.does(1, json!({ "do": "edit", "thread": 3, "entry": first, "text": "太花" })).await.unwrap();
+    answer(3, "暗了");
+    assert_eq!(texts(2).await, ["太花", "暗了"]);
+    s.does(1, json!({ "do": "delete", "thread": 3, "entry": first })).await.unwrap();
+    assert_eq!(s.shown(1).await.threads.len(), 2, "with the first one goes the thread");
 }
 
 /// What came to nothing can be sent again, what is under way cannot, and words changed since are sent anew.

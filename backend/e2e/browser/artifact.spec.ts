@@ -190,10 +190,21 @@ test("the agent answers on the page, with a new version, while the person goes o
   await expect(card(page).locator(".msg[data-by=agent] .text")).toHaveText("改好了：#1");
   await expect(page.locator(".pin.resolved")).toHaveText("1");
   await shot(page, "answer-came");
-  // Written on: open again, and answered with no new version.
-  await card(page).getByPlaceholder("回复…").fill("[answer] 再问一句");
+  // Written on: open again, and answered with no new version. What is kept meanwhile comes after that answer, which
+  // is not to it, and before its own.
+  await card(page).getByPlaceholder("回复…").fill("[hold] [answer] 再问一句");
   await card(page).getByRole("button", { name: /^发给/ }).click();
-  await expect(card(page).locator(".msg[data-by=agent] .text")).toHaveText(["改好了：#1", "收到：#1"]);
+  await expect(card(page).locator(".run")).toContainText("正在处理");
+  await card(page).getByPlaceholder("回复…").fill("[answer] 那就注明示例数据");
+  await card(page).getByRole("button", { name: "回复", exact: true }).click();
+  const said = ["[hold] [artifact] [answer] [done] 标题再大一点", "改好了：#1", "[hold] [answer] 再问一句"];
+  await expect(card(page).locator(".msg .text")).toHaveText([...said, "[answer] 那就注明示例数据"]);
+  goOn();
+  await expect(card(page).locator(".msg .text")).toHaveText([...said, "收到：#1", "[answer] 那就注明示例数据"]);
+  await expect(card(page).locator(".msg").last().locator(".tag")).toHaveText("未发送");
+  await shot(page, "answer-before-unsent");
+  await card(page).locator(".run").getByRole("button").click();
+  await expect(card(page).locator(".msg .text")).toHaveText([...said, "收到：#1", "[answer] 那就注明示例数据", "收到：#1"]);
   await expect(card(page).locator(".run")).toBeHidden();
   expect((await told(request, at)).at(-1)).toContain("评论 #1");
   expect((await frame(page)).version).toBe(2);

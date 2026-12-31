@@ -167,11 +167,18 @@ def comments(ctx, c, fake, h, artifact, link):
 
     # Answered with no new version; and one the agent broke off on.
     third = Frame(ctx, ctx.api("GET", f"{ctx.at(chat)}/artifacts/{artifact}/link")["path"])
-    third.act({"do": "reply", "thread": 5, "text": "[answer] 再深一点", "send": True})
+    look = {"do": "resolve", "thread": 1, "resolved": True}
+    third.act({"do": "reply", "thread": 5, "text": "[hold] [answer] 再深一点", "send": True})
     c(not third.threads[5]["resolved"], "用户接着写，已解决的又打开")
-    wait(lambda: (third.act({"do": "resolve", "thread": 1, "resolved": True}), len(third.threads[5]["entries"]) == 4)[1], "Agent 单独回答", 60)
-    c(third.threads[5]["entries"][-1]["text"] == "收到：#5" and not third.threads[5]["resolved"] and len(h.has("artifact.published")) == 3,
-      "Agent 只回答、不出新版本")
+    wait(lambda: (third.act(look), stages(third).get(5) == "working")[1], "Agent 正在处理接着写的那句", 60)
+    # Sent while it works: it reads that once this turn is over, so what it answers until then is not to it.
+    third.act({"do": "reply", "thread": 5, "text": "[answer] 注明示例数据", "send": True})
+    with open(f"{fake.dir}/chat-go", "w"):
+        pass
+    wait(lambda: (third.act(look), len(third.threads[5]["entries"]) == 6)[1], "Agent 单独回答两句", 60)
+    entries = [e["text"] for e in third.threads[5]["entries"]][2:]
+    c(entries == ["[hold] [answer] 再深一点", "收到：#5", "[answer] 注明示例数据", "收到：#5"], f"每个回答紧跟着它答的那句（{entries}）")
+    c(not third.threads[5]["resolved"] and len(h.has("artifact.published")) == 3, "Agent 只回答、不出新版本")
     c([third.threads[n]["here"] for n in (1, 3, 5)] == [False, True, True] and third.threads[1]["home"] == 1,
       f"旧版上的评论：还等着回答的在最新一版上也显示，解决了的留在 v1（{[(n, t['here'], t['home']) for n, t in third.threads.items()]}）")
     third.act({"do": "start", "text": "[fail] 再加一张图", "send": True})

@@ -52,7 +52,7 @@ Agent 从空白写一页又慢又容易难看，从网上加载的库断网就�
 - 评论存在服务端，和这个 Artifact 的版本放在一起（[`Desk`](../../backend/crates/janus-library/src/artifacts/comments.rs)），换个浏览器也在，删除任务或对话时一起删。没写完的字和表单先留在浏览器里，表单发出时才存。
 - 写好的可以立刻发，也可以攒着，再一次发出全部没发的。页面自己发不了：表单先列在评论里等用户发，请求要来自外壳。
 - 发给这条记录的主会话，不看是谁发布的（[`Sessions::artifact_message`](../../backend/crates/janus-session/src/artifact_tool/mod.rs)）。之后和用户在对话里打字一样，会话关着时先恢复。消息写明是哪一版，不是最新一版时同时写明最新的是哪一版。
-- Agent 按编号回答，用 `publish_artifact` 的 `replies`：可以和新版本一起，也可以只回答；回答时能标为已解决。只有发给过它的才算回答了，用户写了还没发的仍然等着发，标为已解决也不会收起。用户再写一句或改了字，已解决的就重新打开。
+- Agent 按编号回答，用 `publish_artifact` 的 `replies`：可以和新版本一起，也可以只回答；回答时能标为已解决。只有发给过它的才算回答了，用户写了还没发的仍然等着发，标为已解决也不会收起。回答排在它还没收到的话前面，读起来就不会像在答那几句（[`Thread::answer_goes`](../../backend/crates/janus-library/src/artifacts/comments.rs)）。用户再写一句或改了字，已解决的就重新打开。
 - 等着、正在处理、没处理成、处理完了没有回答，都从会话的事件推出，不另存（[`Sessions::comments_heard`](../../backend/crates/janus-session/src/artifact_tool/mod.rs)）。后两种可以再发一次。
 - 评论的规则不知道发给谁：怎样送到、进展如何，都经 [`Reader`](../../backend/crates/janus-library/src/artifacts/comments.rs) 这个接口问，Janus 的实现是 [`PageReader`](../../backend/crates/janus-holding/src/page_reader.rs)。
 

@@ -132,7 +132,8 @@ pub struct Entry {
     /// The artifact's newest version when it was written.
     pub newest: u32,
     /// The agent answered the thread after it was sent these words of the person's. Where it stands in the thread does
-    /// not say so: one written but not sent before the answer came is not answered by it.
+    /// not say so: an answer goes before the last words the agent had yet to get (`Thread::answer_goes`), but after a
+    /// first comment that was never sent, and after words changed since that others came after.
     #[serde(default)]
     pub answered: bool,
 }
@@ -244,6 +245,14 @@ impl Thread {
     /// The person's comments its reader has yet to answer.
     fn open(&self) -> impl Iterator<Item = &Entry> {
         self.entries.iter().filter(|e| e.by == Author::Person && !e.answered)
+    }
+
+    /// Where an answer goes: after all its reader got (`heard`), so before the person's last words when those have
+    /// yet to reach it, as it does not speak to them. The first comment is what the thread is about, and stays first.
+    fn answer_goes(&self, heard: &HashMap<Sent, Stage>) -> usize {
+        let got =
+            |e: &Entry| e.by == Author::Agent || heard.get(&e.sent_as()).is_some_and(|stage| *stage != Stage::Waiting);
+        self.entries.iter().enumerate().rposition(|(i, e)| i == 0 || got(e)).map_or(0, |i| i + 1)
     }
 
     /// Those of them not sent, or changed since.
@@ -415,7 +424,7 @@ impl Comments {
 
     /// The agent gives `answers`, already checked (`answers_refused`), with `newest` the newest version. One that
     /// only resolves says nothing. It answers what it was sent (`heard`), and a thread with words of the person's
-    /// that it was not stays open, also when it resolves it: the numbers of those.
+    /// that it was not stays open, also when it resolves it: the numbers of those. Where each goes: `answer_goes`.
     pub fn answer(&mut self, answers: &[Answer], newest: u32, heard: &HashMap<Sent, Stage>) -> Vec<u32> {
         let mut left_open = vec![];
         for a in answers {
@@ -423,7 +432,7 @@ impl Comments {
             let entry = self.entry(Author::Agent, said, newest);
             if let Some(t) = self.threads.iter_mut().find(|t| t.id == a.thread) {
                 t.entries.iter_mut().for_each(|e| e.answered |= heard.contains_key(&e.sent_as()));
-                t.entries.push(entry);
+                t.entries.insert(t.answer_goes(heard), entry);
                 let more = t.open().next().is_some();
                 t.resolved |= a.resolved && !more;
                 if a.resolved && more {

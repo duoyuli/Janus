@@ -363,7 +363,8 @@ async fn the_agent_answers_on_the_page() {
     assert!(!err && text == "已回答评论 #1。#1 没有标为已解决：用户在那里还写了话，没有发给你。", "{text}");
     let open = f.now().await;
     let t = &open["comments"]["threads"][0];
-    assert_eq!((&t["resolved"], &t["unsent"], &t["entries"][2]["unsent"]), (&json!(false), &json!(1), &json!(true)));
+    assert_eq!((&t["resolved"], &t["unsent"], &t["entries"][3]["unsent"]), (&json!(false), &json!(1), &json!(true)));
+    assert_eq!((&t["entries"][2]["text"], &t["entries"][3]["text"]), (&json!("好了"), &json!("再大一点")), "{t}");
 
     // The looks into the versions, for the frame's menu.
     let changed = f.get(".changes?from=1&to=2").await;
