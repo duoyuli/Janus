@@ -11,8 +11,8 @@ wire_enum! {
         Friend = "friend",
         /// 招聘顾问, that designs and tidies up the others.
         Recruiter = "recruiter",
-        /// 接口人, that has work done for the person and answers for it.
-        Liaison = "liaison",
+        /// 项目主控, that has work done for the person and answers for it.
+        ProjectHub = "project-hub",
     }
 }
 
@@ -30,6 +30,6 @@ impl Fixed {
 
     /// Whether its chats in a project hand work out to others (`dispatch`).
     pub fn dispatches(self) -> bool {
-        self == Fixed::Liaison
+        self == Fixed::ProjectHub
     }
 }

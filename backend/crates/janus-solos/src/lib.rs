@@ -1,5 +1,5 @@
 //! `janus-solos`: the Solos, records of a single session with no board. A chat (`chat`) is the
-//! person talking with one digital employee or agent; a project Loop (`loops`) is the liaison
+//! person talking with one digital employee or agent; a project Loop (`loops`) is the project hub
 //! waking on a schedule; a consolidation (`memory::consolidation`) is
 //! the project's keeper tidying the project memory (`memory`), which goal runs and the steward ask through
 //! their port. `solo` is what every Solo shares: its record, its conversation, what it does on an

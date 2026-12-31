@@ -1,4 +1,4 @@
-//! What the liaison does with the work it hands out, in a chat or as a Loop: hands it out, says more or
+//! What the project hub does with the work it hands out, in a chat or as a Loop: hands it out, says more or
 //! sends it back, stops it. How it stands is in `status`.
 
 use super::{Hands, Passed};
@@ -330,7 +330,7 @@ mod tests {
     #[test]
     fn who_stopped_the_work_is_who_did() {
         let by = |by: StoppedBy, reason: Option<&str>| {
-            let s = Stopper { by, by_name: "接口人".into(), reason: reason.map(str::to_string) };
+            let s = Stopper { by, by_name: "项目主控".into(), reason: reason.map(str::to_string) };
             (stopped_for_good(Some(&s), Lang::Zh), stopped_for_good(Some(&s), Lang::En))
         };
         for own in [StoppedBy::Chat, StoppedBy::Loop] {

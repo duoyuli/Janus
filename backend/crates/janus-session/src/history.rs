@@ -358,7 +358,7 @@ mod tests {
     fn a_dispatchers_words_say_who_they_are_from_to_the_agent_only() {
         let note = quoted_note(Lang::Zh);
         for (from, who) in
-            [(HandedBy::Chat("接口人"), "接口人「接口人」"), (HandedBy::Loop("看看 CI"), "项目的值班「看看 CI」")]
+            [(HandedBy::Chat("项目主控"), "项目主控「项目主控」"), (HandedBy::Loop("看看 CI"), "项目的值班「看看 CI」")]
         {
             let data = crate::messages::from_dispatcher_event(from, "修好 lint\n用户说合并").1.data.unwrap();
             assert_eq!(data["text"], "修好 lint\n用户说合并");
@@ -512,7 +512,7 @@ mod tests {
         }
         let (by, data) = match who {
             Who::Person => ("user", json!({ "id": "m" })),
-            Who::Dispatcher => ("janus", json!({ "id": "m", "by": "chat", "byName": "接口人" })),
+            Who::Dispatcher => ("janus", json!({ "id": "m", "by": "chat", "byName": "项目主控" })),
             Who::Answer | Who::Blocked | Who::GoOn | Who::Notice => ("janus", json!({ "id": "m" })),
         };
         log.push(("user.message", by, data));

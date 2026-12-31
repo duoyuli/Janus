@@ -69,8 +69,8 @@ STEWARD_KEY = "sk-e2e-not-a-key"
 WHOLE_SESSIONS = 159
 # The data version from which a project's work goes to an Agent by default, never to a team or an employee.
 AGENT_WORK = 165
-# From this data version on every Loop is the liaison's; one that only told the person has that in its prompt.
-LIAISON_WATCHES = 168
+# From this data version on every Loop is the project hub's (接口人 until 173); one that only told the person has that in its prompt.
+HUB_WATCHES = 168
 ONLY_TELLS = "只告诉我的早报"
 # A release from this data version on tells whose request came back to the person, by name alone before 171.
 RETURNS_REQUESTS = 164
@@ -83,9 +83,10 @@ SNOOZED_UNTIL = 4102444800000
 # Default digital employees whose id changed in data version 17 (`RENAMED`, in
 # backend/crates/janus-migrations/src/steps/employees.rs),
 # the ids the product group took in data version 32 (`NAMED_AFTER_PEOPLE`) and those that took
-# another person's name in data versions 33 (`RENAMED_PEOPLE`) and 143 (`XIAOLONG`).
+# another person's name in data versions 33 (`RENAMED_PEOPLE`) and 143 (`XIAOLONG`), and 接口人, 项目主控 since
+# data version 173 (`LIAISON`).
 RENAMED = {"coordinator": "pmo", "researcher": "marketing", "implementer": "developer", "reviewer": "qa", "inner-grill": "friend"}
-PEOPLE = {"pmo": "zhang-yiming", "marketing": "li-yanhong", "product-manager": "zhang-xiaolong", "developer": "qiu-bojun", "qa": "zhang-ruimin", "zhang-ruimin": "lei-jun", "zhang-xiaolong": "ma-huateng"}
+PEOPLE = {"pmo": "zhang-yiming", "marketing": "li-yanhong", "product-manager": "zhang-xiaolong", "developer": "qiu-bojun", "qa": "zhang-ruimin", "zhang-ruimin": "lei-jun", "zhang-xiaolong": "ma-huateng", "liaison": "project-hub"}
 
 
 def current_id(employee_id):
@@ -542,7 +543,7 @@ def check_old_settings(home, seeded, lead, project, folder):
         loops = {x["id"]: x for x in api("GET", "/api/loops")["loops"]}
         loop = loops.get(seeded["loop"]["id"]) or {}
         check({k: loop.get(k) for k in seeded["loop"]} == seeded["loop"], f"值班升级后名字、提示、时间表和状态不变：{loop.get('scheduleText')}")
-        check(loop.get("project") == project and not {"by", "to"} & set(loop), f"值班归这个项目，由接口人来做，不再记谁来做、交给谁（{sorted(loop)}）")
+        check(loop.get("project") == project and not {"by", "to"} & set(loop), f"值班归这个项目，由项目主控来做，不再记谁来做、交给谁（{sorted(loop)}）")
 
 
 def write_session(fake):
@@ -593,10 +594,10 @@ def write_projects(ws, fake, old_version):
     closed = tried("关掉管家在这个项目里做事", "PUT", "/api/steward/settings", {"projects": {"e2e": False}}) is not None
     if not closed:
         api("PUT", "/api/steward/settings", {"autoDispatch": {"e2e": True}})
-    if old_version >= LIAISON_WATCHES:
-        api("POST", "/api/setup/employees", dict(employees["liaison"], agent="claude"))
+    if old_version >= HUB_WATCHES:
+        api("POST", "/api/setup/employees", dict(employees[release_id("liaison", employees)], agent="claude"))
     for name, to in (("早报", {"preset": "p-e2e"}), (ONLY_TELLS, None)):
-        who = {"by": lead, "to": to} if old_version < LIAISON_WATCHES else {}
+        who = {"by": lead, "to": to} if old_version < HUB_WATCHES else {}
         api("POST", "/api/projects/e2e/loops", {"name": name, "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "wakeNow": False, **who})
     api("PUT", "/api/steward/settings", {"api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "briefAt": ""})
     api("POST", "/api/steward/consent", {"agree": True})
@@ -633,7 +634,7 @@ def renamed_since(wrote, old_version):
     if old_version < AGENT_WORK:
         for project in now["项目"].values():
             project["who"] = {"agent": "claude"}
-    if old_version < LIAISON_WATCHES:
+    if old_version < HUB_WATCHES:
         for loop in now["值班"].values():
             # The packed home was written down with who watched and whom it handed to.
             loop.pop("by", None), loop.pop("to", None)
@@ -956,8 +957,8 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         recruiter = employees.get("recruiter") or {}
         check(recruiter.get("seed", {}).get("id") == "recruiter" and (recruiter.get("duty"), recruiter.get("prompt")) == current_seeds["recruiter"][1:],
               "升级后有默认的数字员工「招聘顾问」，文本是当前版本的")
-        groups = {rid: employees[rid].get("group") for rid in ("zhang-yiming", "lei-jun", "friend", "recruiter", "liaison", tester["id"])}
-        check(groups == {"zhang-yiming": "产品研发", "lei-jun": "产品研发", "friend": "对话", "recruiter": "对话", "liaison": "对话", tester["id"]: ""},
+        groups = {rid: employees[rid].get("group") for rid in ("zhang-yiming", "lei-jun", "friend", "recruiter", "project-hub", tester["id"])}
+        check(groups == {"zhang-yiming": "产品研发", "lei-jun": "产品研发", "friend": "对话", "recruiter": "对话", "project-hub": "对话", tester["id"]: ""},
               f"升级后默认数字员工只在「产品研发」和「对话」两个组，自己建的不分组（{groups}）")
         # The general digital employee left the defaults: gone when nothing used it, else the person's own.
         general = employees.get("generalist")
@@ -966,7 +967,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
               f"通用数字员工不再是默认：没人用就删掉，团队在用的留给用户（{'保留' if general else '删除'}，团队{'在用' if used else '没用'}）")
         switched = [rid for rid, r in employees.items() if {"hires", "proposeEmployees", "canDispatch"} & set(r)]
         check(not switched, f"升级后没有人再带「可以提议」「可以派活」的开关（{switched}）")
-        check((employees.get("liaison") or {}).get("seed", {}).get("id") == "liaison", "升级后有接口人，派活归它")
+        check((employees.get("project-hub") or {}).get("seed", {}).get("id") == "project-hub", "升级后有项目主控，派活归它")
         rv = employees["lei-jun"]
         check(rv["prompt"] == "我自己写的质量要求：先跑全部测试。", "改过指令的 reviewer 保留用户的文本")
         check(rv["duty"] == current_seeds["lei-jun"][1], "reviewer 没改过的职责换成当前默认文本")

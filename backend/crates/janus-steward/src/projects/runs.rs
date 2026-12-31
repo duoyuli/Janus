@@ -333,7 +333,7 @@ impl Steward {
         })
     }
 
-    /// An error unless the steward speaks to `held` itself: what the liaison's chat it started handed out
+    /// An error unless the steward speaks to `held` itself: what the project hub's chat it started handed out
     /// is told by that chat, which goes by what it said and checks what comes of it.
     fn spoken_to(&self, held: &Held) -> Result<()> {
         let Some((d, chat)) = self.started_above(&held.row)? else { return Ok(()) };

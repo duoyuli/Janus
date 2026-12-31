@@ -1,4 +1,4 @@
-//! What the liaison hands out to others (`dispatch`), in a chat or as a Loop, and what comes back of it:
+//! What the project hub hands out to others (`dispatch`), in a chat or as a Loop, and what comes back of it:
 //! the session's log names each piece of work it dispatched (`work.dispatched`). A chat is told what came of
 //! one by a message that says so in its data (`user.message`, `data.handed`); a Loop's log notes it
 //! (`loop.dispatch_ended`), and its next wake tells it.
@@ -115,7 +115,7 @@ impl Stopper {
         }
     }
 
-    /// 「接口人停下了这一轮：先不改了」.
+    /// 「项目主控停下了这一轮：先不改了」.
     pub fn said(&self, what: Stopped, l: Lang) -> String {
         let name = &self.by_name;
         let who = match self.by {

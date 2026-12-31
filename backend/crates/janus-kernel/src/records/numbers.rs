@@ -106,7 +106,7 @@ mod tests {
             db.insert_record(id, RecordKind::Goal, "g", "/tmp", &json!({}), 0).unwrap();
         }
         db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "", "/tmp", &json!({}), 0).unwrap();
-        let first = |key: &str| json!({ "key": key, "firstAsked": { "chat": "c1", "name": "接口人" } });
+        let first = |key: &str| json!({ "key": key, "firstAsked": { "chat": "c1", "name": "项目主控" } });
         asks(&db, "r1", EventKind::QuestionAsked, json!({ "key": "T1#1" }));
         asks(&db, "r2", EventKind::ApprovalRequested, first("req-1"));
         asks(&db, "r1", EventKind::QuestionEscalated, first("T1#1"));
@@ -137,7 +137,7 @@ mod tests {
         for id in ["r1", "r2"] {
             db.insert_record(id, RecordKind::Goal, "g", "/tmp", &json!({}), 0).unwrap();
         }
-        let first = |key: &str| json!({ "key": key, "firstAsked": { "chat": "c1", "name": "接口人" } });
+        let first = |key: &str| json!({ "key": key, "firstAsked": { "chat": "c1", "name": "项目主控" } });
         asks(&db, "r1", EventKind::QuestionEscalated, first("q1"));
         db.delete_record("r1", LogOwner::Run).unwrap();
         assert_eq!(db.numbered("r1", 1).unwrap(), None);

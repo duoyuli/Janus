@@ -10,15 +10,15 @@ use janus_base::here;
 /// What going to `to` means for the person, under a draft.
 fn how(to: &PassedTo, l: Lang) -> String {
     match to {
-        PassedTo::Liaison { .. } => tr!(
+        PassedTo::ProjectHub { .. } => tr!(
             l,
             "它先弄清背景，再决定派给谁，做完由它核对。",
             "It finds out the background, decides who does it, and checks the result."
         ),
         PassedTo::Team { .. } | PassedTo::Chat { project: Some(_), .. } => tr!(
             l,
-            "你点了名，所以不经过接口人，结果由你自己看。",
-            "You named who does it, so it skips the liaison, and the result is yours to judge."
+            "你点了名，所以不经过项目主控，结果由你自己看。",
+            "You named who does it, so it skips the project hub, and the result is yours to judge."
         ),
         PassedTo::Chat { project: None, .. } => {
             tr!(
@@ -103,8 +103,8 @@ impl Steward {
                 )),
                 step(tr!(l, "管家选项目、写诉求", "It picks a project and writes what you want"), tr!(
                     l,
-                    "你没说谁来做，项目里的事就交给接口人：由它弄清背景，再派给 Agent 或团队，做完由它核对。你点名了 Agent 或团队，管家就直接交给它，结果由你自己看。不需要项目文件夹的，开一个临时对话，交给一个 Agent。Janus 把你的原话原样附上，以原话为准。",
-                    "When you do not say who does it, work in a project goes to the liaison, who finds out the background, has an Agent or a team do it and checks the result. Name an Agent or a team and the steward hands it straight to them, and the result is yours to judge. Work that needs no project's folder goes to a temporary chat with one Agent. Janus attaches your own words as they are, and they win."
+                    "你没说谁来做，项目里的事就交给项目主控：由它弄清背景，再派给 Agent 或团队，做完由它核对。你点名了 Agent 或团队，管家就直接交给它，结果由你自己看。不需要项目文件夹的，开一个临时对话，交给一个 Agent。Janus 把你的原话原样附上，以原话为准。",
+                    "When you do not say who does it, work in a project goes to the project hub, who finds out the background, has an Agent or a team do it and checks the result. Name an Agent or a team and the steward hands it straight to them, and the result is yours to judge. Work that needs no project's folder goes to a temporary chat with one Agent. Janus attaches your own words as they are, and they win."
                 )),
                 step(tr!(l, "先写成草稿，等你确认", "Drafted first, for your go"), tr!(
                     l,
@@ -132,7 +132,7 @@ impl Steward {
             "drafts": drafts,
             // What a draft or a follow-up done in no project is called where a project is picked.
             "temporary": self.project_name("", l),
-            "liaison": self.liaison_view(l)?,
+            "projectHub": self.project_hub_view(l)?,
             "dispatched": dispatched,
             "dispatchedNote": tr!(
                 l,
@@ -142,14 +142,14 @@ impl Steward {
         }))
     }
 
-    /// Whom work in a project goes to: 接口人, by what the person calls it, with why it can take none
+    /// Whom work in a project goes to: 项目主控, by what the person calls it, with why it can take none
     /// now; null once deleted, but for that.
-    fn liaison_view(&self, l: Lang) -> Result<Value> {
-        let there = self.library.liaison(l)?;
+    fn project_hub_view(&self, l: Lang) -> Result<Value> {
+        let there = self.library.project_hub(l)?;
         Ok(json!({
             "who": there.as_ref().map(|e| Who::Employee(e.id.clone())),
-            "name": there.map_or_else(|| tr!(l, "接口人", "the liaison"), |e| e.name),
-            "problem": self.liaison_ready().err().map(|e| format!("{e:#}")),
+            "name": there.map_or_else(|| tr!(l, "项目主控", "Project Hub"), |e| e.name),
+            "problem": self.project_hub_ready().err().map(|e| format!("{e:#}")),
         }))
     }
 }

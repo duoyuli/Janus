@@ -19,18 +19,18 @@ use janus_steward::store::wechat::WechatDb;
 use janus_steward::store::{StewardDb, Via};
 use janus_steward::testkit::TestStewardDb;
 
-/// A chat with 接口人 that has said its first words.
+/// A chat with 项目主控 that has said its first words.
 async fn desk(h: &Harness) -> String {
-    liaison(h);
-    let begin = json!({ "project": "notes", "who": { "employee": "liaison" }, "text": "先聊聊" });
+    project_hub(h);
+    let begin = json!({ "project": "notes", "who": { "employee": "project-hub" }, "text": "先聊聊" });
     let desk = post_ok(h, "/api/start?lang=zh", begin).await["id"].as_str().unwrap().to_string();
     wait_until(&h.app, &desk, "the reply", |e| replied(e, "先聊聊")).await;
     desk
 }
 
-/// 接口人, and the project they work in.
-fn liaison(h: &Harness) {
-    super::steward::with_liaison(h);
+/// 项目主控, and the project they work in.
+fn project_hub(h: &Harness) {
+    super::steward::with_project_hub(h);
     // The scripted agent chats in a folder under a `chats` one.
     let folder = h.dir.join("chats").join("notes");
     std::fs::create_dir_all(&folder).unwrap();
@@ -70,7 +70,7 @@ async fn work(h: &Harness, desk: &str) -> String {
     let work = NewChat { who: One::Agent("fake".into()), project: "notes".into(), ..Default::default() };
     let work = h.app.solos.start_chat(work, RecordOrigin::Chat { chat_id: desk.to_string() }).unwrap();
     let solo = h.app.solos.solo(&work).unwrap();
-    let said = h.app.sessions.post_from_dispatcher(&*solo, HandedBy::Chat("接口人"), "写说明 [ask-diff]");
+    let said = h.app.sessions.post_from_dispatcher(&*solo, HandedBy::Chat("项目主控"), "写说明 [ask-diff]");
     h.app.sessions.send_steer(&*solo, janus_session::SendTo::LEAD, janus_session::Steer::Message(said)).unwrap();
     wait_until(&h.app, &work, "the approval", |e| has(e, "approval.requested")).await;
     work
@@ -175,7 +175,7 @@ async fn a_question_the_chat_leaves_waits_for_the_person_once() {
     let card = shown["cards"].as_array().unwrap().iter().find(|c| c["of"]["id"] == run.as_str()).unwrap();
     assert_eq!(card["key"], format!("{run}/{key}"));
     assert_eq!((&card["of"]["owner"], &card["of"]["by"]["id"]), (&json!("run"), &json!("lead")), "{card}");
-    assert!(card["reason"].as_str().unwrap().contains("接口人看过了，留给你回答"), "{card}");
+    assert!(card["reason"].as_str().unwrap().contains("项目主控看过了，留给你回答"), "{card}");
     let above = shown["sessions"]["member:lead"]["requests"].as_array().unwrap();
     assert!(above.iter().any(|r| r["key"] == card["key"] && r["row"].is_null()), "{above:?}");
 
@@ -207,7 +207,7 @@ async fn an_approval_the_chat_gives_never_reaches_the_person() {
     // Its card says who decides, not that the edit is under way.
     let (_, page) = get(&h.app, &format!("/api/solos/{desk}/view?lang=zh")).await;
     let card = serde_json::from_str::<Value>(&page).unwrap()["page"]["dispatched"]["items"][0].clone();
-    assert_eq!(card["state"], json!({ "text": "等接口人审批", "tone": "blue" }), "{card}");
+    assert_eq!(card["state"], json!({ "text": "等项目主控审批", "tone": "blue" }), "{card}");
     assert!(!card["detail"].as_str().unwrap().contains("正在"), "{card}");
     assert_eq!((&card["waiting"], &card["canStop"]), (&json!(false), &json!(true)), "{card}");
 
@@ -216,7 +216,7 @@ async fn an_approval_the_chat_gives_never_reaches_the_person() {
         let (refused, err) = answer(&h, &desk, to, words).await;
         assert!(err && refused.contains(why), "{refused}");
     }
-    let other = json!({ "project": "notes", "who": { "employee": "liaison" }, "text": "别的事" });
+    let other = json!({ "project": "notes", "who": { "employee": "project-hub" }, "text": "别的事" });
     let other = post_ok(&h, "/api/start?lang=zh", other).await["id"].as_str().unwrap().to_string();
     wait_until(&h.app, &other, "the reply", |e| replied(e, "别的事")).await;
     let (refused, err) = answer(&h, &other, &named, "允许一次").await;
@@ -233,7 +233,7 @@ async fn an_approval_the_chat_gives_never_reaches_the_person() {
     let d = granted.data.as_ref().unwrap();
     assert_eq!((&d["by"], &d["option"]), (&json!("chat"), &json!("a1")), "{granted:?}");
     assert_eq!(d["note"], "写短一点", "{granted:?}");
-    assert!(granted.actor != "user" && granted.text.contains("接口人"), "{granted:?}");
+    assert!(granted.actor != "user" && granted.text.contains("项目主控"), "{granted:?}");
     wait_until(&h.app, &work, "what it added", |e| e.iter().any(|e| e.text.contains("写短一点"))).await;
     // Answered already: a second answer changes nothing.
     answer(&h, &desk, &named, "拒绝").await;
@@ -282,7 +282,7 @@ async fn an_approval_the_chat_leaves_is_the_persons_wherever_they_answer_it() {
     let card = shown["cards"].as_array().unwrap().iter().find(|c| c["of"]["id"] == work.as_str()).unwrap().clone();
     assert!(card["diffs"][0]["path"].as_str().unwrap().ends_with("team.md"), "{card}");
     assert!(!card["diffs"][0]["lines"].as_array().unwrap().is_empty());
-    assert!(card["reason"].as_str().unwrap().contains("接口人看过了，留给你决定"), "{card}");
+    assert!(card["reason"].as_str().unwrap().contains("项目主控看过了，留给你决定"), "{card}");
 
     let at = format!("/api/solos/{work}/actions");
     let answer = |n: usize| post(&h.app, &at, card["actions"][n]["body"].clone());
@@ -441,13 +441,13 @@ async fn a_restart_leaves_the_chats_questions_to_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Asked for in WeChat, the steward hands it to 接口人; what the work they dispatch needs of the person
+/// Asked for in WeChat, the steward hands it to 项目主控; what the work they dispatch needs of the person
 /// comes back there by number and is answered by it, the answer going to the record that asked. What
 /// was put to the chat comes only once it left it. Once the person speaks in the chat, no more does.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_steward_hands_work_to_who_dispatches_and_hears_what_it_needs() {
     let h = harness("asks-steward", &[("lead", false), ("m1", true)], json!({}));
-    liaison(&h);
+    project_hub(&h);
     with_steward(&h);
     janus_steward::testkit::link_wechat(&h.app.steward);
     let to = json!({ "project": "notes", "goal": "把说明理一理" });
@@ -461,7 +461,7 @@ async fn the_steward_hands_work_to_who_dispatches_and_hears_what_it_needs() {
 
     let work = work(&h, &desk).await;
     let asked = wait_note(&h.app, TeamMessageKind::Approval).await;
-    assert!(asked.text.starts_with("「笔记」项目的接口人 · 等你审批 #"), "{}", asked.text);
+    assert!(asked.text.starts_with("「笔记」项目的主控 · 等你审批 #"), "{}", asked.text);
     assert!(asked.via == Via::Wechat && h.app.k.db.outbox(&asked.id).unwrap().is_some());
     let n = h.app.k.db.team_message(&asked.id).unwrap().unwrap().n;
     let refused = say(&h.app, &format!("快点\ncall send {}", json!({ "to": work, "text": "快点" }))).await;
@@ -478,7 +478,7 @@ async fn the_steward_hands_work_to_who_dispatches_and_hears_what_it_needs() {
     ask(&h, &run, "先做哪个？").await;
     wait_returned(&h.app, &run, "unanswered").await;
     let question = wait_note(&h.app, TeamMessageKind::Question).await;
-    assert!(question.text.starts_with("「笔记」项目的接口人 · 提问 #"), "{}", question.text);
+    assert!(question.text.starts_with("「笔记」项目的主控 · 提问 #"), "{}", question.text);
     let n = h.app.k.db.team_message(&question.id).unwrap().unwrap().n;
     say(&h.app, &format!("#{n} 选 B\ncall send {}", json!({ "to": format!("#{n}"), "text": "选 B" }))).await;
     wait_until(&h.app, &run, "the answer", |e| has(e, "question.answered")).await;

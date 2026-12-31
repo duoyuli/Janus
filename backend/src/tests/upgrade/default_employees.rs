@@ -109,7 +109,7 @@ fn write(conn: &Connection, rows: &[(&str, Value)]) {
 }
 
 /// What was written, as this version keeps it: a project's work goes to an Agent, the one of the person's last chat,
-/// and the liaison does what each Loop is for.
+/// and the project hub does what each Loop is for.
 fn upgraded(rows: Vec<(&str, Value)>) -> Vec<Value> {
     let agent = json!({ "agent": "claude" });
     let kept = |(at, mut v): (&str, Value)| {
@@ -261,6 +261,12 @@ fn defaults_nobody_named_go_by_their_names() {
     for table in ["configs", "employee_revisions"] {
         conn.execute(&format!("UPDATE {table} SET data = json_remove(data, '$.defaultName')"), []).unwrap();
     }
+    // 接口人 came later.
+    conn.execute_batch(
+        "DELETE FROM configs WHERE kind = 'employee' AND id = 'liaison';
+         DELETE FROM employee_revisions WHERE employee_id = 'liaison';",
+    )
+    .unwrap();
     conn.execute(
         "UPDATE configs SET data = json_set(data, '$.name', '我的质量') WHERE kind = 'employee' AND id = 'lei-jun'",
         [],
@@ -286,7 +292,7 @@ fn defaults_nobody_named_go_by_their_names() {
         .unwrap()
         .flatten()
         .collect();
-    let mut all = [&default[..], &["lei-jun", "liaison"]].concat();
+    let mut all = [&default[..], &["lei-jun", "project-hub"]].concat();
     all.sort();
     assert_eq!(versions, all, "each first version, called by the default's name then");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());

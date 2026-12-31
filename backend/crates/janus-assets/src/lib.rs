@@ -7,7 +7,7 @@
 /// are built into Janus, in this order: the 产品研发 group, a lead and the specialists (research
 /// and market, PRD, engineering, QA) a default project starts with, each named after the Chinese
 /// entrepreneur it stands for; then the 对话 group, who always stay: 老友 to talk something through with in a chat, 招聘顾问, who
-/// designs digital employees in one, and 接口人, who has work done by others.
+/// designs digital employees in one, and 项目主控, who has work done by others.
 ///
 /// Only a first start creates them (`Library::sync_seeds`): one added here, or under another id,
 /// also needs a migration, or whoever has Janus already never gets it.
@@ -19,7 +19,7 @@ pub const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
     ("lei-jun", include_str!("../employees/lei-jun.md"), include_bytes!("../employees/lei-jun.png")),
     ("friend", include_str!("../employees/friend.md"), include_bytes!("../employees/friend.png")),
     ("recruiter", include_str!("../employees/recruiter.md"), include_bytes!("../employees/recruiter.png")),
-    ("liaison", include_str!("../employees/liaison.md"), include_bytes!("../employees/liaison.png")),
+    ("project-hub", include_str!("../employees/project-hub.md"), include_bytes!("../employees/project-hub.png")),
 ];
 
 /// The default faces, `faces/01.png` and on (256×256): what a digital employee without a picture of

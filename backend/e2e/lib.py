@@ -785,10 +785,10 @@ class Team:
         """The member id (and orchestration member) of collaborator `m`."""
         return self.employees[m]
 
-    def liaison(self):
-        """The id of 接口人, the one whose chats hand work out, put on the Agent the collaborators are on as its
+    def project_hub(self):
+        """The id of 项目主控, the one whose chats hand work out, put on the Agent the collaborators are on as its
         page saves it: one to a service, so for a scenario with a service of its own."""
-        now = next(e for e in self.ctx.api("GET", "/api/setup")["employees"] if e["id"] == "liaison")
+        now = next(e for e in self.ctx.api("GET", "/api/setup")["employees"] if e["id"] == "project-hub")
         saved = {k: v for k, v in now.items() if k != "seedUpdates"} | {"agent": self.member_agent["id"]}
         return self.ctx.api("POST", "/api/setup/employees", saved)["id"]
 

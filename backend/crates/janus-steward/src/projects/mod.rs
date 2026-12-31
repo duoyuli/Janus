@@ -1,6 +1,6 @@
 //! The steward sees every project of the person's, their runs and chats, and hands the person's work
 //! on, with the four tools several roles hold (`janus_model::tools::common`): `dispatch`, `send`, `status`
-//! and `stop`. Work goes to a project's 接口人, who finds out what is meant and has others do it; to
+//! and `stop`. Work goes to a project's 项目主控, who finds out what is meant and has others do it; to
 //! the Agent or the team the person named, straight; or with no project to an Agent, in a directory of
 //! its own (`Steward::goes_to`). Only the conversation's agent hands work off (`Job::may_use`), and what
 //! it writes is a draft that goes once the person says so, one for each message, project and whom it
@@ -405,7 +405,7 @@ mod tests {
         assert!(app.k.db.messages(0).is_err());
     }
 
-    /// An app with an Agent, two employees and 接口人, and `project(name, context)` to make a project in a
+    /// An app with an Agent, two employees and 项目主控, and `project(name, context)` to make a project in a
     /// folder of its own.
     pub(super) fn peopled(name: &str) -> (std::path::PathBuf, std::sync::Arc<crate::Steward>) {
         let dir = janus_base::testkit::scratch::dir(name);
@@ -416,10 +416,10 @@ mod tests {
             let body = json!({ "id": id, "name": name, "duty": duty, "agent": "codex-1", "lead": true });
             app.library.save_employee(&janus_base::testkit::input(body)).unwrap();
         }
-        // 接口人, as the person calls it.
-        let desk = json!({ "name": "Desk", "agent": "codex-1", "seed": janus_library::testkit::seed("liaison") });
-        let desk = janus_library::testkit::test_employee("liaison", desk);
-        app.k.db.put_config(janus_store::ConfigKind::Employee, "liaison", &desk, 1).unwrap();
+        // 项目主控, as the person calls it.
+        let desk = json!({ "name": "Desk", "agent": "codex-1", "seed": janus_library::testkit::seed("project-hub") });
+        let desk = janus_library::testkit::test_employee("project-hub", desk);
+        app.k.db.put_config(janus_store::ConfigKind::Employee, "project-hub", &desk, 1).unwrap();
         (dir, app)
     }
 
@@ -467,7 +467,7 @@ mod tests {
     }
 
     /// Where a goal goes: whom the person named, an Agent or a team, straight; with nobody named in a
-    /// project its 接口人, and in none the default Agent. A digital employee is no one to name, and a team
+    /// project its 项目主控, and in none the default Agent. A digital employee is no one to name, and a team
     /// needs a project. Once a message to each of them in each project. Started at once, it goes to the
     /// same.
     #[test]
@@ -494,10 +494,10 @@ mod tests {
         assert!(app.k.db.drafts().unwrap().is_empty(), "nothing drafted");
 
         let at = |project: &str, who: Who| DispatchTo { project: project.into(), who };
-        let desk = at(&site.id, Who::Employee("liaison".into()));
+        let desk = at(&site.id, Who::Employee("project-hub".into()));
         let codex = || Who::Agent("codex-1".into());
         for (project, to, place, is) in [
-            ("Site", "", "in the project Site, to its liaison", desk.clone()),
+            ("Site", "", "in the project Site, to its hub", desk.clone()),
             ("Site", "codex-1", "in the project Site, straight to codex-1", at(&site.id, codex())),
             ("Site", "Crew", "in the project Site, to the team Crew", at(&site.id, Who::Preset(crew.clone()))),
             ("", "codex-1", "a temporary chat, to codex-1", at("", codex())),
@@ -529,7 +529,7 @@ mod tests {
     }
 
     /// The person changes a draft: whom it is for holds in the project it was written for, and one moved to
-    /// another says who again; the liaison's goes to whoever takes work on where it lands. A digital
+    /// another says who again; the project hub's goes to whoever takes work on where it lands. A digital
     /// employee is refused, and a team in no project, whatever the app sends. A pick refused, and a
     /// chat that cannot start, leave the draft waiting.
     #[test]
@@ -552,7 +552,10 @@ mod tests {
             (why, app.k.db.dispatch("d1").unwrap().unwrap())
         };
         let view = app.steward_view(Lang::En, None).unwrap()["projects"].clone();
-        assert_eq!(view["liaison"], json!({ "who": { "employee": "liaison" }, "name": "Desk", "problem": null }));
+        assert_eq!(
+            view["projectHub"],
+            json!({ "who": { "employee": "project-hub" }, "name": "Desk", "problem": null })
+        );
         let row = &view["drafts"][0];
         assert_eq!((&row["project"], &row["projectName"]), (&json!(""), &json!("Temporary chat")));
         assert_eq!(row["to"], "A temporary chat with cc");
@@ -568,23 +571,23 @@ mod tests {
             assert!(why.contains(refused) && d.state == DispatchState::Draft && d.to == to, "{why}: {:?}", d.to);
         }
         // This test's port starts no chat: each waits again, as the person left it.
-        let desk = DispatchTo { project: site.id.clone(), who: Who::Employee("liaison".into()) };
+        let desk = DispatchTo { project: site.id.clone(), who: Who::Employee("project-hub".into()) };
         let named = DispatchTo { project: site.id.clone(), who: Who::Agent("cc".into()) };
         assert_eq!(send(json!({ "project": site.id, "who": { "agent": "cc" } })).1.to, named);
         assert_eq!(send(json!({})).1.to, named, "whom the person named stays");
         let of_team = send(json!({ "project": site.id, "who": team })).1.to;
         assert!(matches!(of_team.who, Who::Team(_)), "{of_team:?}");
-        assert_eq!(send(json!({ "project": site.id, "who": { "employee": "liaison" } })).1.to, desk);
+        assert_eq!(send(json!({ "project": site.id, "who": { "employee": "project-hub" } })).1.to, desk);
         let (_, out) = send(json!({ "project": "" }));
         assert!(out.to.project.is_empty() && matches!(out.to.who, Who::Agent(_)), "{:?}", out.to);
         write(&to);
         assert_eq!(send(json!({})).1.to, to, "as it was written");
-        // 接口人 can take none: the draft says so before it is sent, and stays.
+        // 项目主控 can take none: the draft says so before it is sent, and stays.
         write(&desk);
-        let mut off = app.k.db.get_config(janus_store::ConfigKind::Employee, "liaison").unwrap().unwrap();
+        let mut off = app.k.db.get_config(janus_store::ConfigKind::Employee, "project-hub").unwrap().unwrap();
         off["agent"] = json!("");
-        app.k.db.put_config(janus_store::ConfigKind::Employee, "liaison", &off, 2).unwrap();
-        let problem = app.steward_view(Lang::En, None).unwrap()["projects"]["liaison"]["problem"].clone();
+        app.k.db.put_config(janus_store::ConfigKind::Employee, "project-hub", &off, 2).unwrap();
+        let problem = app.steward_view(Lang::En, None).unwrap()["projects"]["projectHub"]["problem"].clone();
         assert!(problem.as_str().unwrap().contains("还没有绑定 Agent"), "{problem}");
         let (why, d) = send(json!({}));
         assert!(why.contains("还没有绑定 Agent") && (d.state, &d.to) == (DispatchState::Draft, &desk), "{why}");
