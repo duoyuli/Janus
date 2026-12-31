@@ -72,18 +72,30 @@ public static partial class Parts
         return empty;
     }
 
-    /// <summary>One setting: what it is, a quieter line on it, and its control at the end, over a hairline.</summary>
-    public static Border Setting(string title, string detail, UIElement? control, bool mono = false)
+    /// <summary>One setting: what it is, a quieter line on it, and its control at the end, over a hairline unless it is the <paramref name="last"/> of its part.</summary>
+    public static Border Setting(string title, string detail, UIElement? control, bool mono = false, bool last = false)
     {
         var name = Text(title, mono ? Face.MonoText : null, wrap: true);
         var words = Column(1, name, detail.Length == 0 ? null : Text(detail, Face.Note, Theme.Faint, wrap: true));
         (words.MaxWidth, words.HorizontalAlignment, words.VerticalAlignment) = (520, HorizontalAlignment.Left, VerticalAlignment.Center);
         if (control is FrameworkElement at) at.VerticalAlignment = VerticalAlignment.Center;
-        return Lined(Row(20, 0, words, control));
+        return Lined(Row(20, 0, words, control), last);
     }
 
-    /// <summary>The room and the hairline of one row of a page.</summary>
-    public static Border Lined(UIElement row) => new() { Child = row, Padding = new(0, 13, 0, 13), BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
+    /// <summary>The room and the hairline of one row of a page; the <paramref name="last"/> of a part has none.</summary>
+    public static Border Lined(UIElement row, bool last = false) => new() { Child = row, Padding = new(0, 13, 0, 13), BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, last ? 0 : 1) };
+
+    /// <summary>A row that leads somewhere, a button as wide as the page, with <paramref name="arrow"/> at its end. Its ground reaches past the page's line on both sides, so that the words are on it.</summary>
+    public static Border Way(string title, string help, Action click, FontIcon? arrow = null, bool last = false)
+    {
+        var line = Row(20, 0, Text(title), arrow ?? Symbol(Icon.ChevronRight, 12, Theme.Faint));
+        line.Padding = new(8, 13, 8, 13);
+        var button = Bare(line, title, click);
+        (button.HorizontalAlignment, button.Margin) = (HorizontalAlignment.Stretch, new(-8, 0, -8, 0));
+        AutomationProperties.SetHelpText(button, help);
+        ToolTipService.SetToolTip(button, help);
+        return new() { Child = button, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, last ? 0 : 1) };
+    }
 
     /// <summary>What unfolds under a row, or things of a form that belong together.</summary>
     public static Border Inset(UIElement content) => new() { Child = content, Padding = new(12), Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Field };

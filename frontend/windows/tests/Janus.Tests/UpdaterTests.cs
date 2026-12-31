@@ -67,9 +67,12 @@ public sealed class UpdaterTests
         var updater = github.Updater(Now, new(), new Installer());
         await updater.Check();
         Assert.IsType<Updater.Phase.UpToDate>(updater.Now);
+        // In one line, when it was looked for too; a stable app on stable needs no word on its channel.
+        Assert.Matches("^已是最新，.+ 检查过$", updater.Status.Title);
+        Assert.Equal(("", false, ""), (updater.Status.Note, updater.Status.News, updater.ChannelNote));
         github.Files["/2026.12.08.json"] = list;
         await updater.Check();
-        Assert.Equal("2026.12.08", updater.Latest?.Version);
+        Assert.Equal(("2026.12.08", true), (updater.Latest?.Version, updater.Status.News));
     });
 
     private static readonly string[] Kinds = ["full", "delta"];

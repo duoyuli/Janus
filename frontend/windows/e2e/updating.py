@@ -100,9 +100,14 @@ def walk(ctx, c, source, env, keys):
         app.do(*lines, f"shot {name}")
         c(drawn(app.picture(name)), f"画出来了（{name}.png）")
 
-    st = until(lambda u: u["title"] == "已是最新", "查过，已是最新", "check-updates")
-    c(st["settingsTab"] == "about" and OLD in st["texts"] and "检查更新" in st["clickable"] and st["update"]["note"].endswith("检查过"), f"「检查更新…」打开关于页去查，写着什么时候查过（{st['update']['note']}）")
+    st = until(lambda u: u["title"].startswith("已是最新，") and u["title"].endswith(" 检查过"), "查过，已是最新，写着什么时候查的", "check-updates")
+    c(st["settingsTab"] == "about" and OLD in st["texts"] and "检查更新" in st["clickable"] and st["update"]["title"] in st["texts"] and not st["update"]["note"] and not st["update"]["channelNote"], f"「检查更新…」打开关于页去查，结果和时间写在一行（{st['update']['title']}）")
     shot("updates-latest")
+    # Its button goes while it looks, and has the keyboard again when it is back.
+    source.asked.clear()
+    app.do("size 900x600", "mouse-down 检查更新", "mouse-up")
+    app.until(lambda s: source.asked and s["update"]["action"] == "检查更新" and s["focused"] == "检查更新", "查完一次，键盘还在按钮上", show=lambda s: (s["focused"], s["update"]["title"]))
+    app.do("size 1100x720")
     st = app.do("click 更新内容", "shot updates-notes-current")
     c(st["sheet"] == "whats-new" and f"{OLD} 更新了什么" in st["texts"] and {"改进", "修复"} <= set(st["texts"]) and "新版本" not in st["clickable"], "没有新版本时只有现在这一版的")
     app.do("key escape")
@@ -139,7 +144,7 @@ def walk(ctx, c, source, env, keys):
     c(st["settingsTab"] == "about" and st["settings"], "点它打开关于页")
 
     # A channel sees its own releases alone.
-    st = until(lambda u: u["title"] == "还没有比它新的测试版", "换到测试版渠道", "click 测试版")
+    st = until(lambda u: u["title"].startswith("还没有比它新的测试版，"), "换到测试版渠道", "click 测试版")
     c(f"稳定版已经有 {NEW}" in st["update"]["channelNote"] and st["updateChannel"] == "rc", f"测试版渠道不收稳定版，说明怎么换（{st['update']['channelNote']}）")
     shot("updates-rc-none")
     publish(source, CANDIDATE, NEW_NOTES, keys / "in-use.pem")

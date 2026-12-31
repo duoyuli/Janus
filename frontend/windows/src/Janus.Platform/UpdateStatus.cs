@@ -10,6 +10,9 @@ public enum UpdateAction { Check, Download, Restart, Retry }
 /// <param name="Busy">Something goes on that has no measure.</param>
 public sealed record UpdateStatus(string Title, string Note = "", double? Progress = null, bool Busy = false, UpdateAction? Action = null, Problem? Problem = null)
 {
+    /// <summary>There is another version, to download or to restart into.</summary>
+    public bool News => Action is UpdateAction.Download or UpdateAction.Restart;
+
     public static string Label(UpdateAction action) => action switch
     {
         UpdateAction.Check => L.Text("检查更新"),
@@ -34,7 +37,7 @@ public sealed partial class Updater
             return Now switch
             {
                 Phase.Checking => new(L.Text("正在检查更新…"), Busy: true),
-                Phase.UpToDate => new(NothingNewer, CheckedAt is { } at ? L.Text($"{Format.When(at, Format.NowMs())} 检查过") : "", Action: UpdateAction.Check),
+                Phase.UpToDate => new(CheckedAt is { } at ? L.Text($"{NothingNewer}，{Format.When(at, Format.NowMs())} 检查过") : NothingNewer, Action: UpdateAction.Check),
                 Phase.Available => new(L.Text($"有新版本 {next}"), L.Text($"要下载 {Format.Bytes(size)}，下载时照常用"), Action: UpdateAction.Download),
                 Phase.Downloading(var done) => new(L.Text($"正在下载 {next}"), $"{Format.Bytes((long)(size * done))} / {Format.Bytes(size)}", Progress: done),
                 Phase.Verifying => new(L.Text($"正在校验 {next}"), L.Text("下载完了，确认它完整、没被改过"), Busy: true),
@@ -58,11 +61,11 @@ public sealed partial class Updater
         _ => L.Text("还没有比它新的测试版"),
     };
 
-    /// <summary>What following the channel means: which versions come, that an older one never does, and on RC the stable version one gets by switching.</summary>
+    /// <summary>What following the channel means: which versions come, that an older one never does, and on RC the stable version one gets by switching. Nothing for a stable app on stable, as most are.</summary>
     public string ChannelNote => Following switch
     {
         Channel.Stable when Latest is null && !Channel.Stable.Carries(Current) => L.Text($"只收稳定版。现在装的是测试版 {Current}，不会退回旧版本，有比它新的稳定版时才更新"),
-        Channel.Stable => L.Text("只收稳定版"),
+        Channel.Stable => "",
         _ when NewerStable is { } stable => L.Text($"只收测试版，可能不稳定。稳定版已经有 {stable}，想用就换到稳定版"),
         _ when Enabled && Latest is null && !Channel.Rc.Carries(Current) => L.Text($"只收测试版，可能不稳定。现在装的是稳定版 {Current}，有比它新的测试版时才更新"),
         _ => L.Text("只收测试版，可能不稳定"),
