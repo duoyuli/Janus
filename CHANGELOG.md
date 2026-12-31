@@ -18,6 +18,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 改进：设置里的「数字员工和团队」改名叫「团队」。
 - 改进：Janus 图标的菜单（Mac 在菜单栏，Windows 在任务栏右边）只留收件箱、打开 Janus、正在干活的件数、检查更新和退出，别的都在窗口里。
 - 修复：管家刚收完一个信息源时，它的卡片会闪一下「没收成」。
+- 修复：和管家聊得多了以后，点开它要停几秒才进得去。
 - 修复：Mac 上收起一组内容时，字会叠在一起闪一下。
 
 **Mac and Windows**
@@ -32,6 +33,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: People & Teams in Settings is now called Team.
 - Improved: the menu of the Janus icon (in the menu bar on a Mac, at the right of the taskbar on Windows) only has the inbox, Open Janus, how many things are at work, checking for updates and quitting. Everything else is in the window.
 - Fixed: the card of a source could show for a moment that collecting failed, right after it had gone well.
+- Fixed: with a long conversation, the steward took seconds to open.
 - Fixed: on a Mac, folding a group drew its rows over the ones below for a moment.
 
 ## 2026.12.31.1
