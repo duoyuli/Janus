@@ -2,6 +2,8 @@
 //! styles, and what is opened and never closed. Not a browser's parser, but it ends a script, a
 //! comment and an attribute where a browser does.
 
+use std::collections::HashMap;
+
 /// What a page's HTML has in it, in order.
 #[derive(Default)]
 pub struct Page {
@@ -39,6 +41,8 @@ const NO_END: &[&str] = &[
 pub fn read(html: &str) -> Page {
     let mut page = Page::default();
     let mut open: Vec<(String, usize)> = vec![];
+    // How many of each name are open: a page may leave thousands so, and is not to look through them at every tag.
+    let mut names: HashMap<String, usize> = HashMap::new();
     let mut at = 0;
     let mut lines = Lines::of(html);
     while let Some(lt) = html[at..].find('<').map(|i| at + i) {
@@ -64,8 +68,10 @@ pub fn read(html: &str) -> Page {
                 at = to;
             } else if !NO_END.contains(&tag.name.as_str()) {
                 // `<path/>` ends itself in a drawing; `<div/>` in HTML does not.
-                let drawn = open.iter().any(|(n, _)| n == "svg" || n == "math") || tag.name == "svg";
+                let within = |name: &str| names.get(name).is_some_and(|n| *n > 0);
+                let drawn = within("svg") || within("math") || tag.name == "svg";
                 if !(closed && drawn) {
+                    *names.entry(tag.name.clone()).or_default() += 1;
                     open.push((tag.name.clone(), line));
                 }
             }
@@ -73,8 +79,15 @@ pub fn read(html: &str) -> Page {
         } else if let Some(end) = rest.strip_prefix("</") {
             let name = end.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).next().unwrap_or("");
             let name = name.to_ascii_lowercase();
-            if let Some(from) = open.iter().rposition(|(n, _)| *n == name) {
-                page.unclosed.extend(open.drain(from..).skip(1));
+            if names.get(&name).is_some_and(|n| *n > 0)
+                && let Some(from) = open.iter().rposition(|(n, _)| *n == name)
+            {
+                for (i, one) in open.drain(from..).enumerate() {
+                    names.entry(one.0.clone()).and_modify(|n| *n -= 1);
+                    if i > 0 {
+                        page.unclosed.push(one);
+                    }
+                }
             }
             at = html[lt..].find('>').map_or(html.len(), |i| lt + i + 1);
         } else {

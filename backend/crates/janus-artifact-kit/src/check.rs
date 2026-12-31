@@ -71,7 +71,7 @@ enum Problem {
 
 /// What is wrong with the page made of `files`, a sentence each, in `lang`; none when nothing is.
 pub fn check(files: &[File], lang: Lang) -> Vec<String> {
-    let mut found = Found { files, problems: vec![], said: HashSet::new() };
+    let mut found = Found { files, problems: vec![], said: HashSet::new(), storage: HashSet::new() };
     for f in files {
         let Some(text) = f.text else { continue };
         match kind(f.path) {
@@ -93,6 +93,8 @@ struct Found<'a> {
     files: &'a [File<'a>],
     problems: Vec<Problem>,
     said: HashSet<Problem>,
+    /// The storage each file was already said to use.
+    storage: HashSet<(String, &'static str)>,
 }
 
 impl Found<'_> {
@@ -170,8 +172,7 @@ impl Found<'_> {
             for name in ["localStorage", "sessionStorage", "indexedDB", "document.cookie"] {
                 let word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '$');
                 let whole = |i: usize| !line[..i].ends_with(word) && !line[i + name.len()..].starts_with(word);
-                let said = |p: &Problem| matches!(p, Problem::Storage(at, n) if at.file == file && *n == name);
-                if line.match_indices(name).any(|(i, _)| whole(i)) && !self.problems.iter().any(said) {
+                if line.match_indices(name).any(|(i, _)| whole(i)) && self.storage.insert((file.into(), name)) {
                     self.add(Problem::Storage(at.clone(), name));
                 }
             }
@@ -534,9 +535,9 @@ mod tests {
         assert_eq!(found[0], "index.html line 1: 0.png is not among this version's files");
     }
 
-    /// Text that is no page, or half of one, is read to its end; a big page is read in a moment, as a publish waits for it.
+    /// Text that is no page, or half of one, is read to its end.
     #[test]
-    fn anything_is_read_and_a_big_page_soon() {
+    fn anything_is_read() {
         let odd = [
             "<",
             "é<a href='中 文.png",
@@ -556,11 +557,38 @@ mod tests {
                 problems(&[("a.css", &format!("{a}{b}")), ("b.js", &format!("{b}https://unpkg.com/é{a}"))]);
             }
         }
-        let html = format!("{HEAD}{}", "<div><img src=a.png>\n</b><p style='background:url(b.png)'>".repeat(20_000));
-        let css = "a{background:url(c.png)}\n@import 'd.css';".repeat(20_000);
-        let t = std::time::Instant::now();
-        problems(&[(ENTRY, &html), ("a.css", &css)]);
-        assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+    }
+
+    /// A page `TIMES` as big takes about that many times as long to read, whatever is in it: a publish waits for it.
+    /// Two sizes are held against each other on the same machine, so a slow one changes nothing; a check that looks
+    /// through all it has seen at every step takes `TIMES` times as long again, far past what is allowed here.
+    #[test]
+    fn a_big_page_takes_no_longer_than_its_size() {
+        const TIMES: usize = 16;
+        let took = |file: &str, text: &str| {
+            let t = std::time::Instant::now();
+            problems(&[(file, text)]);
+            t.elapsed()
+        };
+        for (file, part) in [
+            (ENTRY, "<div><img src=a.png>\n</b><p style='background:url(b.png)'>"),
+            (ENTRY, "<svg><g><path d=''/></svg></i><section><b>\n"),
+            (ENTRY, "<script>localStorage.a = 'https://unpkg.com/react'</script>\n<img srcset='a.png 1x, b.png 2x'>"),
+            ("a.css", "a{background:url(c.png)}\n@import 'd.css';/* */"),
+            ("a.js", "localStorage.a = 1; fetch('https://unpkg.com/react')\n"),
+        ] {
+            let (one, many) = (part.repeat(1_500), part.repeat(1_500 * TIMES));
+            // The quickest of a few: what else the machine is at only adds to one.
+            let mut small = (0..5).map(|_| took(file, &one)).min().unwrap();
+            let mut big = std::time::Duration::MAX;
+            for _ in 0..8 {
+                (small, big) = (small.min(took(file, &one)), big.min(took(file, &many)));
+                if big < small * TIMES as u32 * 3 {
+                    break;
+                }
+            }
+            assert!(big < small * TIMES as u32 * 3, "{part}: {small:?}, and {TIMES} times as much {big:?}");
+        }
     }
 
     /// The starting pages and the examples have nothing wrong but the sample they are given with.
