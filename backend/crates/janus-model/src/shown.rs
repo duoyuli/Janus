@@ -60,8 +60,8 @@ impl Span {
 }
 
 /// `template` with each `{}` in it one of `places`, in order. Only a name that opens keeps the quotation
-/// marks around its `{}`: a subtask or an issue goes by its id, which in Chinese stands apart, and what
-/// opens nothing is in plain words.
+/// marks around its `{}`: a subtask or an issue goes by its id, which in Chinese stands apart as a number
+/// (`#4`) does, and what opens nothing is in plain words.
 pub fn fill(template: &str, places: &[Span]) -> Vec<Span> {
     let mut out: Vec<Span> = vec![];
     let mut parts = template.split("{}");
@@ -73,7 +73,8 @@ pub fn fill(template: &str, places: &[Span]) -> Vec<Span> {
             && let (Some(b), Some(a)) = (before.strip_suffix(['「', '“']), after.strip_prefix(['」', '”']))
         {
             let (pad_before, pad_after) = (b.ends_with(is_han), a.starts_with(is_han));
-            let (pad_before, pad_after) = (pad_before && place.by_id(), pad_after && place.by_id());
+            let apart = place.by_id() || place.text.starts_with('#');
+            let (pad_before, pad_after) = (pad_before && apart, pad_after && apart);
             (before, after) = (
                 format!("{b}{}", if pad_before { " " } else { "" }),
                 format!("{}{a}", if pad_after { " " } else { "" }),

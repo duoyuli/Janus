@@ -150,7 +150,7 @@ fn a_chats_calls_say_what_they_do_and_did() {
 #[test]
 fn a_leads_calls_are_said_by_their_events() {
     let cases = [
-        ("orchestrate", json!({ "subtasks": [{ "id": "T3", "title": "写测试" }] }), "正在派活", "没有派出这几件事"),
+        ("orchestrate", json!({ "subtasks": [{ "id": "T3", "title": "写测试" }] }), "正在派活", "有活没有派出"),
         ("amend", json!({ "subtask": "T1", "text": "x" }), "正在改 T1 的结论", "没有改 T1 的结论"),
         ("issues", json!({ "raise": [{ "what": "漏了", "basis": "grep" }] }), "正在记问题", "没有记下问题"),
         ("ask", json!({ "question": "发布吗？" }), "正在提问", "没有问出去"),
@@ -167,6 +167,35 @@ fn a_leads_calls_are_said_by_their_events() {
         assert_eq!(shown(&log(Some("failed")), Lang::Zh, false).0, [undone], "{tool} was refused");
         assert_eq!(among(&log(Some("cancelled")), Lang::Zh), undone, "{tool} was cut off");
     }
+}
+
+/// The lead answers a collaborator's question by its number: that is of the subtask it was asked in, while the
+/// call runs and when it is refused. A number or an id there is not says which was meant by what was said.
+#[test]
+fn an_answer_by_number_says_whose_question_it_is() {
+    let asked = || {
+        let mut log = goal_run();
+        let q = json!({ "key": "q1", "question": "要导出吗？" });
+        log.add(ev("question.asked").actor("researcher").subtask("T1").data(q));
+        log
+    };
+    let own = |log: &Log, end: bool| {
+        let mut w = words(Lang::Zh);
+        (w.id, w.numbers) = ("run".into(), HashMap::from([(("run".into(), "q1".into()), 1)]));
+        let v = fold(&log.events).view(!end, false, &w, Layout { detail: true, ..Layout::default() });
+        match &v.lines[&log.events.last().unwrap().seq] {
+            Line::Tool(t) => t.what.clone(),
+            Line::Act(act) => line_of(act),
+            other => panic!("{other:?}"),
+        }
+    };
+    let of = |to: &str, end| one(asked, "send", &json!({ "to": to, "text": "不导出" }), end);
+    assert_eq!(own(&of("#1", None), false), "正在回答 T1");
+    assert_eq!(own(&of("#1", Some("failed")), true), "没有回答 T1");
+    assert_eq!(own(&of("#1", Some("cancelled")), true), "没有回答 T1");
+    assert_eq!(own(&of("#88", None), false), "正在回答 #88");
+    assert_eq!(own(&of("#88", Some("failed")), true), "没有回答 #88：不导出");
+    assert_eq!(own(&of("T9", Some("failed")), true), "话没有带到：不导出");
 }
 
 /// What a critique hands in is its card in its own conversation: the last of those in a turn, from its

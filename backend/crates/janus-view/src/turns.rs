@@ -9,12 +9,13 @@
 //! turn starts folded to its line, a running one too, which then names the step the agent is on;
 //! the detail opens every turn and every group of calls.
 
-use super::acts::{self, Purpose, Said};
+use super::acts::{self, Said, purpose_of};
 use super::board::Conflict;
 use super::{RunState, data, list, text, truthy};
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::tr;
+use janus_model::calls::{Counted, Purpose, counted};
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -262,7 +263,7 @@ impl Stats {
                 continue;
             }
             let tool = text(&d["tool"]);
-            match Purpose::of_call(e) {
+            match purpose_of(e) {
                 Some(_) if acts::refused(e) => s.refused += 1,
                 Some(Purpose::Look) => s.looked += 1,
                 Some(Purpose::LookIssues) => s.issues += 1,
@@ -292,25 +293,19 @@ impl Stats {
 
     /// `运行 3 条命令 · 读 2 个文件 · 改 1 个文件`, only what happened.
     pub(super) fn text(&self, l: Lang) -> String {
-        let mut parts = vec![];
-        // A count and what was counted: `运行 3 条命令`, `Ran 3 commands`.
-        let mut add = |n: usize, zh: [&str; 2], en: [&str; 2]| {
-            if n > 0 {
-                let s = if n == 1 { "" } else { "s" };
-                parts.push(tr!(l, "{} {n} {}", "{}{n} {}{s}", l.pick(zh[0], en[0]), l.pick(zh[1], en[1])));
-            }
-        };
-        add(self.commands, ["运行", "条命令"], ["Ran ", "command"]);
-        add(self.reads, ["读", "个文件"], ["Read ", "file"]);
-        add(self.searches, ["搜索", "次"], ["Searched ", "time"]);
-        add(self.edited, ["改", "个文件"], ["Edited ", "file"]);
-        add(self.waited, ["等协作者进展", "次"], ["Waited for the collaborators ", "time"]);
-        add(self.looked, ["看进展", "次"], ["Checked progress ", "time"]);
-        add(self.issues, ["看问题", "次"], ["Looked at the issues ", "time"]);
-        add(self.published, ["发布 Artifact", "次"], ["Published ", "artifact"]);
-        add(self.other, ["其他操作", "次"], ["", "other action"]);
-        add(self.refused, ["退回", "次"], ["Turned back ", "time"]);
-        parts.join(" · ")
+        let of = |n: usize, zh: [&'static str; 2], en: [&'static str; 2]| Counted { zh, en }.text(n, l);
+        counted([
+            of(self.commands, ["运行", "条命令"], ["Ran ", "command"]),
+            of(self.reads, ["读", "个文件"], ["Read ", "file"]),
+            of(self.searches, ["搜索", "次"], ["Searched ", "time"]),
+            of(self.edited, ["改", "个文件"], ["Edited ", "file"]),
+            of(self.waited, ["等协作者进展", "次"], ["Waited for the collaborators ", "time"]),
+            Counted::LOOKED.text(self.looked, l),
+            of(self.issues, ["看问题", "次"], ["Looked at the issues ", "time"]),
+            of(self.published, ["发布 Artifact", "次"], ["Published ", "artifact"]),
+            of(self.other, ["其他操作", "次"], ["", "other action"]),
+            Counted::REFUSED.text(self.refused, l),
+        ])
     }
 }
 
@@ -732,7 +727,7 @@ fn waits_only(t: &Turn<'_>) -> bool {
         let quiet = match role(e) {
             Role::Tool => {
                 waited = true;
-                Purpose::of_call(e).is_some_and(Purpose::quiet)
+                purpose_of(e).is_some_and(Purpose::quiet)
             }
             Role::Injected => true,
             Role::Opener => e.kind() == EventKind::SessionPrompt,

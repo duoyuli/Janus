@@ -2,7 +2,8 @@
 //! record (a goal run or a Solo), its status, the operations on it and its event log (`record`); a
 //! goal run's parts, issues, subtasks and traces (`run`); a Solo's action rule (`solo`); what a session gives the rest as data
 //! (`session`); the tools a session has on the `janus` server (`tools`); a chat's records (`chat`) and the work it hands out
-//! (`dispatch`); how a conversation shows what was done with them (`shown`);
+//! (`dispatch`); what a call of these tools is to whoever reads (`calls`), and how a conversation shows what
+//! was done with them (`shown`);
 //! a digital employee's file (`employee`); what holds a record's work up until someone acts and
 //! what a record asks of the person (`pending`), how one agent's words are put to another (`quote`), an inbox entry (`inbox`), and JSON fields read the
 //! way the events carry them (`json`); image attachments (`attachments`); worktrees on the
@@ -10,6 +11,7 @@
 //! (`seats`). It stands on `janus-base` alone.
 
 pub mod attachments;
+pub mod calls;
 pub mod chat;
 pub mod dispatch;
 pub mod employee;

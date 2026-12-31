@@ -7,82 +7,25 @@
 use super::lines::Line;
 use super::outcome::Found;
 use super::words::Words;
-use super::{RunState, data, list, text, texts};
+use super::{RunState, data, list, text};
 use janus_base::lang::Lang;
 use janus_base::text::{first_line, plain};
 use janus_base::tr;
+use janus_model::calls::{Acting, Purpose, left_undone, looked, numbered, target, title};
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::{LogOwner, RecordKind};
 use janus_model::session::number;
-use janus_model::shown::{Act, AfterStop, AskedKind, Span, said};
+use janus_model::shown::{Act, AfterStop, AskedKind, Span, fill, said};
 use janus_model::tools::{CallEnd, CalledTool};
 use serde_json::Value;
 use std::collections::HashSet;
 
-/// What a call was for. Tools of an earlier Janus are here for the calls on record.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Purpose {
-    HandOut,
-    /// Says something to work that is there, or answers what it asked.
-    Say,
-    Stop,
-    Ask,
-    Amend,
-    /// Adds an issue, or says why one stays.
-    Issues,
-    Settle,
-    Submit,
-    Post,
-    Report,
-    Merge,
-    Look,
-    LookIssues,
-    Wait,
-    Publish,
-    Other,
-}
-
-impl Purpose {
-    fn of(call: &str, args: &Value) -> Purpose {
-        let given = |k: &str| !list(&args[k]).is_empty();
-        match call {
-            "orchestrate" => Purpose::HandOut,
-            "dispatch" if text(&args["id"]).is_empty() => Purpose::HandOut,
-            "dispatch" | "send" | "reply" | "retry" => Purpose::Say,
-            "stop" | "cancel" => Purpose::Stop,
-            "ask" | "ask_user" => Purpose::Ask,
-            "amend" => Purpose::Amend,
-            "issues" if given("raise") || given("decline") => Purpose::Issues,
-            "issues" => Purpose::LookIssues,
-            "settle_questions" => Purpose::Settle,
-            "submit" => Purpose::Submit,
-            "board_post" => Purpose::Post,
-            "report_issues" => Purpose::Report,
-            "merge" => Purpose::Merge,
-            "status" | "board" | "dispatched" => Purpose::Look,
-            "wait" => Purpose::Wait,
-            "publish_artifact" => Purpose::Publish,
-            _ => Purpose::Other,
-        }
-    }
-
-    /// The purpose of call `e`, when it is of a `janus` tool.
-    pub(super) fn of_call(e: &Event) -> Option<Purpose> {
-        let d = data(e);
-        let tool = text(&d["tool"]);
-        Some(Purpose::of(CalledTool::janus_call(&tool)?, &d["args"]))
-    }
-
-    /// It did something, for the person to know of.
-    fn acts(self) -> bool {
-        !matches!(self, Purpose::Look | Purpose::LookIssues | Purpose::Wait | Purpose::Publish | Purpose::Other)
-    }
-
-    /// It only waited for others, or looked at how things stand.
-    pub(super) fn quiet(self) -> bool {
-        matches!(self, Purpose::Look | Purpose::LookIssues | Purpose::Wait)
-    }
+/// The purpose of call `e`, when it is of a `janus` tool.
+pub(super) fn purpose_of(e: &Event) -> Option<Purpose> {
+    let d = data(e);
+    let tool = text(&d["tool"]);
+    Some(Purpose::of(CalledTool::janus_call(&tool)?, &d["args"]))
 }
 
 /// How a `janus` call ended.
@@ -111,23 +54,26 @@ impl Said {
     pub(super) fn of(items: &[&Event], over: bool, st: &RunState) -> Said {
         let mut out = Said::default();
         let calls: Vec<(&Event, Purpose)> =
-            items.iter().filter_map(|e| Some((*e, Purpose::of_call(e)?))).filter(|(_, p)| p.acts()).collect();
+            items.iter().filter_map(|e| Some((*e, purpose_of(e)?))).filter(|(_, p)| p.acts()).collect();
+        if over {
+            let acting = |(e, purpose): &(&Event, Purpose)| Acting {
+                purpose: *purpose,
+                about: purpose.about(&data(e)["args"]),
+                words: purpose.words(&data(e)["args"]),
+                end: ended(e),
+            };
+            let ends: Vec<Acting> = calls.iter().map(acting).collect();
+            out.here.extend(left_undone(&ends).into_iter().map(|i| calls[i].0.seq));
+        }
         let done = |e: &Event| ended(e) == Some(CallEnd::Completed);
         let mut sent_before = 0;
         for (i, (e, purpose)) in calls.iter().enumerate() {
-            let later = |f: &dyn Fn(&Event) -> bool| calls[i + 1..].iter().any(|(x, p)| p == purpose && f(x));
-            if refused(e) {
-                if over && !later(&done) {
-                    out.here.insert(e.seq);
-                }
-                continue;
-            }
             if !done(e) {
                 continue;
             }
             let here = match purpose {
                 // Handed in again in the same turn, it takes the place of the one before.
-                Purpose::Report => !later(&done),
+                Purpose::Report => !calls[i + 1..].iter().any(|(x, p)| p == purpose && done(x)),
                 // A Loop of an earlier Janus started work with no event of its own.
                 Purpose::HandOut => {
                     let sent = |x: &&&Event| {
@@ -156,12 +102,6 @@ fn solo(st: &RunState) -> bool {
     st.run.kind != RecordKind::Goal
 }
 
-/// Whom a call is about: `to` or `id`, or the subtask an earlier Janus's tools named.
-fn target(args: &Value) -> String {
-    let named = ["to", "id", "subtask"].into_iter().map(|k| text(&args[k])).find(|v| !v.is_empty());
-    named.or_else(|| texts(&args["subtasks"]).into_iter().next()).unwrap_or_default().trim().to_string()
-}
-
 /// Whether a call is about the goal run's own board, whose events say what came of it. A chat others were
 /// brought into still has its calls about the work it had dispatched.
 fn on_board(args: &Value, st: &RunState) -> bool {
@@ -171,6 +111,8 @@ fn on_board(args: &Value, st: &RunState) -> bool {
 
 /// What a call names, to be put in a line: the work by its title, a subtask by its id.
 struct Named {
+    /// None when it is no work this conversation has.
+    known: Option<Span>,
     span: Span,
     owner: LogOwner,
     /// It is a question or an approval of that work.
@@ -183,31 +125,30 @@ fn named(args: &Value, st: &RunState, w: &Words) -> Named {
     let request = number::of(&to).and_then(|n| w.numbered(n));
     let asked =
         number::of(&to).map(|_| request.as_ref().and_then(|r| w.asked.get(r)).map_or(AskedKind::Question, |a| a.kind));
-    let id = request.map_or(to, |(record, _)| record);
-    if let Some(given) = w.dispatched.get(&id) {
-        let span = Span::record(&given.title, &id, given.owner);
-        return Named { span, owner: given.owner, asked, delivered: given.delivered };
-    }
-    let span = match st.subtask(&id) {
-        Some(_) => Span::subtask(&id),
-        None => Span::plain(w.lang.pick("那件活", "that work")),
+    // What was asked in this very record is of a subtask: a question stays on it, an approval while it waits.
+    let subtask = request.as_ref().and_then(|(_, key)| {
+        let asks = st.subtasks.iter().find(|t| t.question.as_ref().is_some_and(|q| q.key == *key)).map(|t| &t.id);
+        asks.or_else(|| st.inbox.iter().find(|r| r.key == *key)?.subtask.as_ref()).cloned()
+    });
+    let id = request.map_or_else(|| to.clone(), |(record, _)| record);
+    let (known, owner, delivered) = match w.dispatched.get(&id) {
+        Some(given) => (Some(Span::record(&given.title, &id, given.owner)), given.owner, given.delivered),
+        None => {
+            let subtask = subtask.or_else(|| st.subtask(&id).map(|_| id));
+            (subtask.map(|t| Span::subtask(&t)), LogOwner::Run, None)
+        }
     };
-    Named { span, owner: LogOwner::Run, asked, delivered: None }
-}
-
-/// The title a call that hands work out gives it.
-fn title(args: &Value) -> String {
-    let title = if text(&args["title"]).is_empty() { text(&args["goal"]) } else { text(&args["title"]) };
-    if title.trim().is_empty() { String::new() } else { plain(&first_line(&title)) }
+    let span = known.clone().unwrap_or_else(|| numbered(&to, w.lang));
+    Named { known, span, owner, asked, delivered }
 }
 
 /// What call `e` reads as when it is not one of the turn's calls to open: a card or a line; none for one
 /// that is counted. `own` when it stands by itself, not among the turn's calls.
 pub(super) fn line(e: &Event, st: &RunState, w: &Words, own: bool) -> Option<Line> {
-    let purpose = Purpose::of_call(e).filter(|p| p.acts())?;
+    let purpose = purpose_of(e).filter(|p| p.acts())?;
     let args = &data(e)["args"];
     if refused(e) {
-        let act = Act::failed(not_done(purpose, args, st, w));
+        let act = purpose.undone(&purpose.about(args), &purpose.words(args), named(args, st, w).known, w.lang);
         return Some(Line::Act(if own { act } else { Act { tone: None, ..act } }));
     }
     if ended(e) != Some(CallEnd::Completed) || !own {
@@ -227,8 +168,7 @@ pub(super) fn line(e: &Event, st: &RunState, w: &Words, own: bool) -> Option<Lin
         }
         Purpose::Say => {
             let to = named(args, st, w);
-            let text = ["text", "goal", "description"].map(|k| text(&args[k])).into_iter().find(|t| !t.is_empty());
-            let text = text.unwrap_or_default();
+            let text = purpose.words(args);
             match to.asked {
                 Some(kind) => Act::answered(to.span, kind == AskedKind::Approval, &text, l),
                 None => Act::told(to.span, &text, l),
@@ -241,7 +181,7 @@ pub(super) fn line(e: &Event, st: &RunState, w: &Words, own: bool) -> Option<Lin
                 LogOwner::Run if to.delivered.is_some_and(|at| at < e.ts) => AfterStop::Delivered,
                 LogOwner::Run => AfterStop::Over,
             };
-            Act::stopped(to.span, then, &text(&args["reason"]), l)
+            Act::stopped(to.span, then, &purpose.words(args), l)
         }
         Purpose::Settle => Act::settled(list(&args["keys"]).len().max(1), l),
         _ => return None,
@@ -249,31 +189,9 @@ pub(super) fn line(e: &Event, st: &RunState, w: &Words, own: bool) -> Option<Lin
     Some(Line::Act(act))
 }
 
-/// What a refused call left undone.
+/// What a call that was cut off, or refused where the line is not `line`'s, left undone.
 fn not_done(purpose: Purpose, args: &Value, st: &RunState, w: &Words) -> String {
-    let l = w.lang;
-    let about = |zh: &str, en: &str| said(&janus_model::shown::fill(l.pick(zh, en), &[named(args, st, w).span]));
-    let plain = |zh: &str, en: &str| l.pick(zh, en).to_string();
-    match purpose {
-        Purpose::HandOut if list(&args["subtasks"]).is_empty() && !title(args).is_empty() => {
-            tr!(l, "没有派出「{}」", "Did not hand out “{}”", title(args))
-        }
-        Purpose::HandOut => plain("没有派出这几件事", "Did not hand these out"),
-        Purpose::Say if number::of(&target(args)).is_some() => about("没有回答「{}」", "Did not answer “{}”"),
-        Purpose::Say => about("没有告诉「{}」", "Did not tell “{}”"),
-        Purpose::Stop => about("没有停下「{}」", "Did not stop “{}”"),
-        Purpose::Ask => plain("没有问出去", "Did not get to ask"),
-        Purpose::Amend => about("没有改「{}」的结论", "Did not revise “{}”"),
-        Purpose::Issues => plain("没有记下问题", "Did not record the issues"),
-        Purpose::Settle => plain("没有收回提问", "Did not take back the questions"),
-        Purpose::Submit => plain("没有交出结果", "Did not hand in the result"),
-        Purpose::Post => plain("没有写下进展", "Did not post"),
-        Purpose::Report => plain("没有交出挑错的结论", "Did not hand in what it found"),
-        Purpose::Merge => plain("没有合并", "Did not merge"),
-        Purpose::Look | Purpose::LookIssues | Purpose::Wait | Purpose::Publish | Purpose::Other => {
-            plain("有一步没做成", "A step did not go through")
-        }
-    }
+    purpose.not_done(&purpose.about(args), named(args, st, w).known, w.lang)
 }
 
 /// Call `e` among the turn's calls: what it does while it runs, or did; and its SF Symbol.
@@ -284,12 +202,12 @@ pub(super) fn label(e: &Event, running: bool, st: &RunState, w: &Words) -> (Stri
     let call = CalledTool::janus_call(&tool).unwrap_or_default();
     let args = &d["args"];
     let purpose = Purpose::of(call, args);
-    let about = |zh: &str, en: &str| said(&janus_model::shown::fill(l.pick(zh, en), &[named(args, st, w).span]));
+    let about = |zh: &str, en: &str| said(&fill(l.pick(zh, en), &[named(args, st, w).span]));
     let plain = |zh: &str, en: &str| l.pick(zh, en).to_string();
     let alone = target(args).is_empty();
     // Cut off with its turn, or refused where the line is not `line`'s.
     if purpose.acts() && !running {
-        return (not_done(purpose, args, st, w), icon(purpose));
+        return (not_done(purpose, args, st, w), purpose.icon());
     }
     let text = match (purpose, running) {
         (Purpose::HandOut, _) if title(args).is_empty() => plain("正在派活", "Handing out work"),
@@ -307,8 +225,7 @@ pub(super) fn label(e: &Event, running: bool, st: &RunState, w: &Words) -> (Stri
         (Purpose::Merge, _) => plain("正在合并", "Merging"),
         (Purpose::Look, true) if alone => plain("正在看进展", "Checking progress"),
         (Purpose::Look, true) => about("正在看「{}」", "Looking at “{}”"),
-        (Purpose::Look, false) if alone => plain("看进展", "Checked progress"),
-        (Purpose::Look, false) => about("看「{}」", "Looked at “{}”"),
+        (Purpose::Look, false) => said(&looked((!alone).then(|| named(args, st, w).span), l)),
         (Purpose::LookIssues, true) => plain("正在看问题", "Looking at the issues"),
         (Purpose::LookIssues, false) => plain("看问题", "Looked at the issues"),
         (Purpose::Wait, true) => plain("正在等协作者进展", "Waiting for the collaborators"),
@@ -316,18 +233,18 @@ pub(super) fn label(e: &Event, running: bool, st: &RunState, w: &Words) -> (Stri
         (Purpose::Publish, _) => published(args, running, l),
         (Purpose::Other, _) => other(call, args, running, l),
     };
-    (text, icon(purpose))
+    (text, purpose.icon())
 }
 
 /// Progress, or anything else a collaborator put on the board.
 pub(super) fn posted(text: &str, l: Lang) -> Act {
-    Act::new(icon(Purpose::Post), vec![Span::plain(l.pick("写下进展", "Posted"))]).saying(text, l)
+    Act::new(Purpose::Post.icon(), vec![Span::plain(l.pick("写下进展", "Posted"))]).saying(text, l)
 }
 
 /// Event `e` in a few words: a call of Janus's own by what it is for, anything else as the log says it.
 pub(super) fn in_a_word(e: &Event, l: Lang) -> String {
     let tool = text(&data(e)["tool"]);
-    if Purpose::of_call(e).is_none() {
+    if purpose_of(e).is_none() {
         return janus_model::record::said::said(e, l);
     }
     let what = known_as(&tool, l);
@@ -390,23 +307,4 @@ fn other(call: &str, args: &Value, running: bool, l: Lang) -> String {
         _ => l.pick("用了 Janus 的一项功能", "Used a feature of Janus").to_string(),
     };
     if running { tr!(l, "正在进行：{line}", "In progress: {line}") } else { line }
-}
-
-fn icon(purpose: Purpose) -> &'static str {
-    match purpose {
-        Purpose::HandOut => "arrow.up.right",
-        Purpose::Say => "arrowshape.turn.up.right",
-        Purpose::Stop => "stop.circle",
-        Purpose::Ask => "questionmark.bubble",
-        Purpose::Amend => "pencil",
-        Purpose::Issues | Purpose::LookIssues | Purpose::Report => "exclamationmark.bubble",
-        Purpose::Settle => "arrow.uturn.backward",
-        Purpose::Submit => "tray.and.arrow.up",
-        Purpose::Post => "text.bubble",
-        Purpose::Merge => "arrow.triangle.merge",
-        Purpose::Look => "eye",
-        Purpose::Wait => "hourglass",
-        Purpose::Publish => "doc.richtext",
-        Purpose::Other => "sparkle",
-    }
 }

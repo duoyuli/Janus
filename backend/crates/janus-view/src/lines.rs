@@ -3,7 +3,7 @@
 //! request, a tool call's verb and what it worked on. The rows (`turns`) say where an event goes;
 //! this says what it reads, so no client words an event itself.
 
-use super::acts::{self, Purpose};
+use super::acts::{self, purpose_of};
 use super::asked::AskedFold;
 use super::outcome::{self, Found, Submitted};
 use super::sessions::broke_off_after_delivery;
@@ -703,7 +703,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             let why = if restarted { w.cut_off() } else { w.failure(&text(&d["error"]), "") };
             note(format!("{icon} {}", why.line()), tone)
         }
-        EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted if Purpose::of_call(e).is_some() => {
+        EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted if purpose_of(e).is_some() => {
             acts::line(e, st, w, c.own.contains(&e.seq)).or_else(|| Some(Line::Tool(tool(c, e, d))))
         }
         EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => Some(Line::Tool(tool(c, e, d))),

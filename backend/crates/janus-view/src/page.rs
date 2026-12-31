@@ -3,7 +3,7 @@
 //! inspector's lists of changes, files and deliverables, each subtask page's trace and setting,
 //! and the project page's notes on where the run works.
 
-use super::acts::Purpose;
+use super::acts::purpose_of;
 use super::aside::SectionNote;
 use super::dispatched::{Dispatched, DispatchedFrom};
 use super::docs::{Doc, Source, tilde};
@@ -844,9 +844,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
     });
     let plain = |kind: &'static str, text: String, tone: Tone| Some(Detail { kind, text, tone });
     let detail = match kind {
-        EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted if Purpose::of_call(e).is_some() => {
-            None
-        }
+        EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted if purpose_of(e).is_some() => None,
         EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => {
             let after = if kind == EventKind::ToolStarted {
                 l.pick("等待返回…", "Waiting for the result…").to_string()
