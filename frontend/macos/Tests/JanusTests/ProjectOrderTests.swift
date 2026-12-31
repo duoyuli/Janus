@@ -3,6 +3,7 @@ import AppKit
 @testable import JanusDriver
 @testable import JanusShell
 @testable import JanusState
+@testable import JanusSteward
 @testable import JanusWire
 import SwiftUI
 import Testing
@@ -239,16 +240,90 @@ extension RealWindow {
     }
 }
 
+extension RealWindow {
+    /// The sidebar and the steward's page undo in one row: ⌘Z takes back what was done last, whichever it was, one at
+    /// a time and nothing that is out of sight. Nothing here comes with an event, as an answer of the server does not.
+    @Test @MainActor func undoingGoesByWhatWasDoneLast() async throws {
+        let server = PlacingServer("abc")
+        let s = ProjectOrderTests.side("abc", API(replay: server)), steward = s.steward
+        s.root.open(.steward)
+        s.root.stewardTab = .followUps
+        let shown = Clicked(HStack(spacing: 0) { Sidebar(stores: s); Color.clear.undoesFollowUps(steward) }, width: 500, height: 520)
+        defer { shown.window.close() }
+        await shown.settle()
+        let undo = try #require(shown.window.undoManager), ids = { ProjectOrderTests.ids(s) }
+        func settle(_ id: String) async { steward.settled(id, as: .deleted, in: steward.shownTab); await shown.settle() }
+        func back() async { undo.undo(); await shown.settle() }
+
+        await settle("b1")
+        s.sidebar.move("a", by: 1)
+        #expect(ids() == "bac" && undo.undoActionName == L.text("移动项目"))
+        await back()
+        #expect(ids() == "abc" && server.undone == [] && undo.undoActionName == L.text("删除跟进"))
+        await back()
+        #expect(server.undone == ["b1"] && !undo.canUndo)
+
+        s.sidebar.move("a", by: 1)
+        await settle("b2")
+        await settle("b3")
+        await back()
+        #expect(ids() == "bac" && server.undone == ["b1", "b3"])
+        await back()
+        #expect(ids() == "bac" && server.undone == ["b1", "b3", "b2"])
+        await back()
+        #expect(ids() == "abc" && !undo.canUndo)
+        undo.redo()
+        #expect(ids() == "bac", "a move can be done again")
+
+        // The notice took it back: ⌘Z goes on to what was done before it.
+        await settle("b4")
+        await steward.undoFollowUps("b4")
+        await shown.settle()
+        await back()
+        #expect(ids() == "abc" && server.undone.filter { $0 == "b4" }.count == 1)
+
+        // Out of sight, it is not taken back; the move still is.
+        s.sidebar.move("a", by: 1)
+        await settle("b5")
+        s.root.stewardTab = .wiki
+        await shown.settle()
+        await back()
+        #expect(ids() == "abc" && !server.undone.contains("b5") && !undo.canUndo)
+        steward.settled("b6", as: .deleted, in: .followUps)
+        await shown.settle()
+        #expect(!undo.canUndo, "the answer came once the tab was left")
+
+        // The same for the order of the projects.
+        s.root.stewardTab = .followUps
+        await shown.settle()
+        await settle("b7")
+        s.sidebar.move("a", by: 1)
+        s.sidebar.grouping = .state
+        await shown.settle()
+        await back()
+        #expect(ids() == "bac" && server.undone.last == "b7")
+        s.sidebar.grouping = .project
+        s.sidebar.move("a", by: 1)
+        await settle("b8")
+        s.root.showingSettings = true
+        await shown.settle()
+        #expect(!undo.canUndo && !undo.canRedo, "under the settings")
+    }
+}
+
 /// A server with these projects that takes every move, and keeps which it was asked.
 final class PlacingServer: ServedReplay, @unchecked Sendable {
     var ids: String
     private(set) var placed: [String] = []
+    /// The batches of follow-ups taken back.
+    private(set) var undone: [String] = []
     init(_ ids: String) { self.ids = ids }
 
     static func json(_ ids: String) -> JSON { ["projects": .array(ids.map { ["id": JSON(String($0)), "name": JSON("项目\($0)"), "records": []] })] }
 
     func answer(_ path: String) -> JSON { path == "/api/sidebar" ? Self.json(ids) : [:] }
     func wrote(_ method: String, _ path: String, _ body: JSON) {
+        if path.hasPrefix("/api/steward/follow-ups/settle/") { undone.append(String(path.split(separator: "/")[4])) }
         guard path.hasSuffix("/place") else { return }
         let id = String(path.split(separator: "/")[2]), spot = ProjectSpot(after: body["after"].string, before: body["before"].string)
         placed.append("\(id) \(spot.after ?? "")-\(spot.before ?? "")")

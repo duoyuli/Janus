@@ -506,6 +506,7 @@ package final class StewardStore {
     /// it takes them back, and so does ⌘Z. Whether the server took it.
     @discardableResult
     package func settleFollowUps(_ rows: [JSON], as how: SettleAs) async -> Bool {
+        let place = shownTab
         let ask: JSON = ["to": JSON(how.rawValue), "followUps": .array(rows.map { ["id": $0["id"], "state": $0["state"]] })]
         guard let r = await root.mutate(.post, "/api/steward/follow-ups/settle", ask,
                                         failed: how == .dismissed ? L.text("没忽略成") : L.text("没删掉"), then: loadSteward) else { return false }
@@ -514,10 +515,18 @@ package final class StewardStore {
             root.show(said)
             return true
         }
-        settledBatches.append(SettledBatch(id: id, how: how))
+        settled(id, as: how, in: place)
         root.show(said) { [weak self] in await self?.undoFollowUps(id) }
         return true
     }
+
+    /// Batch `id` was settled in tab `place`: ⌘Z takes it back, unless that went out of sight before the answer came.
+    func settled(_ id: String, as how: SettleAs, in place: StewardTab?) {
+        if place != nil, place == shownTab { settledBatches.append(SettledBatch(id: id, how: how)) }
+    }
+
+    /// The tab the person sees, if they see the steward's page.
+    var shownTab: StewardTab? { root.screen == .steward && !root.showingSettings ? root.stewardTab : nil }
 
     /// Take back batch `id` of `settleFollowUps`.
     package func undoFollowUps(_ id: String) async {
@@ -532,7 +541,7 @@ package final class StewardStore {
         }
     }
 
-    /// ⌘Z no longer takes back what was settled: the page is left.
+    /// ⌘Z no longer takes back what was settled: the list it was done in is out of sight.
     func forgetSettled() { settledBatches = [] }
 
     /// Every follow-up on the page, top to bottom.

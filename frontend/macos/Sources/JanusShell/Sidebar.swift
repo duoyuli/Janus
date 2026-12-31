@@ -192,6 +192,8 @@ struct Sidebar: View {
         .onChange(of: model.grouping) { if model.drag != nil { model.dropDrag() } }
         .onChange(of: store.sidebar.projects.map(\.id)) { _, ids in if let drag = model.drag, !ids.contains(drag.id) { model.dropDrag() } }
         .onChange(of: undo, initial: true) { model.undo = undo }
+        .onChange(of: store.showingSettings || model.grouping == .state) { _, hidden in if hidden { model.forgetMoves() } }
+        .onDisappear { model.forgetMoves() }
     }
 
     @ViewBuilder private var entries: some View {

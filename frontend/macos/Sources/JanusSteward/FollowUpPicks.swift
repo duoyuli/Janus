@@ -50,7 +50,7 @@ package struct FollowUpPicks: Equatable {
     }
 }
 
-/// A batch the person ignored or deleted that ⌘Z takes back while the steward's page shows.
+/// A batch the person ignored or deleted that ⌘Z takes back while the list it was done in shows.
 package final class SettledBatch: Equatable {
     package let id: String
     let how: SettleAs
@@ -167,8 +167,8 @@ extension View {
         }
     }
 
-    /// ⌘Z takes back what was last ignored or deleted while this page shows, in turn with what else the
-    /// window can undo.
+    /// ⌘Z takes back what was last ignored or deleted while the tab it was done in shows, in turn with what
+    /// else the window can undo.
     func undoesFollowUps(_ steward: StewardStore) -> some View { modifier(UndoesFollowUps(steward: steward)) }
 }
 
@@ -181,12 +181,13 @@ private struct UndoesFollowUps: ViewModifier {
             .onChange(of: steward.settledBatches) { was, now in
                 for gone in was where !now.contains(gone) { undo?.removeAllActions(withTarget: gone) }
                 for batch in now where !was.contains(batch) {
-                    undo?.registerUndo(withTarget: batch) { batch in
-                        MainActor.assumeIsolated { _ = Task { await steward.undoFollowUps(batch.id) } }
+                    undo?.addStep(batch.how == .dismissed ? L.text("忽略跟进") : L.text("删除跟进"), for: batch) { batch in
+                        Task { await steward.undoFollowUps(batch.id) }
                     }
-                    undo?.setActionName(batch.how == .dismissed ? L.text("忽略跟进") : L.text("删除跟进"))
                 }
             }
+            .onChange(of: steward.root.stewardTab) { steward.forgetSettled() }
+            .onChange(of: steward.root.showingSettings) { _, over in if over { steward.forgetSettled() } }
             .onDisappear {
                 for batch in steward.settledBatches { undo?.removeAllActions(withTarget: batch) }
                 steward.forgetSettled()

@@ -170,27 +170,13 @@ extension SidebarModel {
         guard after != ids else { return }
         store.place(project: id, at: spot)
         let back = ProjectSpot(gap: i, of: ids.filter { $0 != id })
-        takeBack { $0.move(id, to: back) }
+        undo?.addStep(L.text("移动项目"), for: self) { $0.move(id, to: back) }
         let name = store.sidebar.projects.first { $0.id == id }?.name ?? ""
         store.services.effects.announce(L.text("「\(name)」移到了第 \((after.firstIndex(of: id) ?? 0) + 1) 个，共 \(after.count) 个"))
     }
 
-    /// ⌘Z does `back`. A step of its own: the system closes one only when the next event comes, and what
-    /// VoiceOver does is none, so two moves would be taken back as one.
-    private func takeBack(_ back: @escaping @MainActor (SidebarModel) -> Void) {
-        guard let undo else { return }
-        let alone = undo.groupingLevel == 0, byEvent = undo.groupsByEvent
-        if alone {
-            undo.groupsByEvent = false
-            undo.beginUndoGrouping()
-        }
-        undo.registerUndo(withTarget: self) { model in MainActor.assumeIsolated { back(model) } }
-        undo.setActionName(L.text("移动项目"))
-        if alone {
-            undo.endUndoGrouping()
-            undo.groupsByEvent = byEvent
-        }
-    }
+    /// The order is out of sight: ⌘Z no longer changes it.
+    func forgetMoves() { undo?.removeAllActions(withTarget: self) }
 }
 
 /// The list of projects as one is dragged through it: the names, a line where it lands, and its name at
@@ -221,10 +207,10 @@ struct DraggedProjects: View {
                 .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.control))
                 .overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.line2) }
                 .shadow(color: .black.opacity(0.14), radius: 8, y: 2)
-                .visualEffect { [at = drag.at] name, all in
+                .visualEffect { [at = drag.at, foot = ProjectHead.gap] name, all in
                     // At the pointer, and all of it in the list's room, over the line at its foot.
                     let room = all.bounds(of: .named(Sidebar.list))?.size ?? .zero
-                    return name.offset(x: max(0, min(at.x + 14, room.width - all.size.width)), y: max(0, min(at.y + 8, room.height - all.size.height - ProjectHead.gap)))
+                    return name.offset(x: max(0, min(at.x + 14, room.width - all.size.width)), y: max(0, min(at.y + 8, room.height - all.size.height - foot)))
                 }
         }
         // The least as well: without it the names, once more than fit, make this higher than the list's room.
