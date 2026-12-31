@@ -23,8 +23,14 @@
     d.datasets.bar.maxBarThickness = 28;
     Object.assign(d.datasets.scatter.elements ??= {}, { point: { radius: 4 } });
     Object.assign(d.scale.border, { display: false });
-    Object.assign(d.scale.ticks, { padding: 8 });
-    Object.assign(d.scale.grid, { color: c.line, drawTicks: false });
+    // A chart keeps a copy of what its axes have by default, so their colors are asked for as they are drawn.
+    const [line, muted] = [() => now.line, () => now.muted];
+    Object.assign(d.scale.ticks, { padding: 8, color: muted });
+    Object.assign(d.scale.title, { color: muted });
+    Object.assign(d.scale.grid, { color: line, drawTicks: false });
+    Object.assign(d.scales.radialLinear.angleLines, { color: line });
+    Object.assign(d.scales.radialLinear.pointLabels, { color: muted });
+    Object.assign(d.scales.radialLinear.ticks, { backdropColor: () => now.surface });
     Object.assign(d.scales.category.grid ??= {}, { display: false });
     Object.assign(d.plugins.legend, { align: "start" });
     Object.assign(d.plugins.legend.labels, { usePointStyle: true, pointStyle: "rectRounded", boxWidth: 8, boxHeight: 8, padding: 16, color: c.muted });
