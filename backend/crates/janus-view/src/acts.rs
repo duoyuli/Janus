@@ -52,16 +52,15 @@ pub(super) struct Said {
 impl Said {
     /// Of the calls among a turn's `items`; `over` once it goes on no more, when what was refused and
     /// not put right is left for the person to know.
-    pub(super) fn of(items: &[&Event], over: bool, st: &RunState) -> Said {
+    pub(super) fn of(items: &[&Event], over: bool, st: &RunState, w: &Words) -> Said {
         let mut out = Said::default();
         let calls: Vec<(&Event, Purpose)> =
             items.iter().filter_map(|e| Some((*e, purpose_of(e)?))).filter(|(_, p)| p.acts()).collect();
         if over {
-            let acting = |(e, purpose): &(&Event, Purpose)| Acting {
-                purpose: *purpose,
-                about: purpose.about(&data(e)["args"]),
-                words: purpose.words(&data(e)["args"]),
-                end: ended(e),
+            let acting = |(e, purpose): &(&Event, Purpose)| {
+                let args = &data(e)["args"];
+                let known = named(args, st, w).known.is_some();
+                Acting::new(*purpose, purpose.things(args), purpose.words(args), known, ended(e))
             };
             let ends: Vec<Acting> = calls.iter().map(acting).collect();
             out.here.extend(left_undone(&ends).into_iter().map(|i| calls[i].0.seq));

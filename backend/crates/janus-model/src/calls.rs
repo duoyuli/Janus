@@ -95,12 +95,33 @@ impl Purpose {
         if self == Purpose::HandOut { title(args) } else { target(args) }
     }
 
+    /// Each thing a call with `args` is to be done to, to tell whether another call does the same: the work it
+    /// names or hands out, the question it asks. None of what a turn has one of, as its result.
+    pub fn things(self, args: &Value) -> Vec<String> {
+        let each = |list: &str, keys: &[&str]| -> Vec<String> {
+            let mut all = vec![];
+            for x in args[list].as_array().into_iter().flatten() {
+                all.extend(keys.iter().map(|k| text(&x[*k])).chain([text(x)]).find(|t| !t.is_empty()));
+            }
+            all.into_iter().map(|t| t.trim().to_string()).collect()
+        };
+        let things = match self {
+            Purpose::HandOut => [each("subtasks", &["id", "title"]), each("redo", &["id"]), vec![title(args)]].concat(),
+            Purpose::Issues => [each("raise", &["what"]), each("decline", &["issue"])].concat(),
+            Purpose::Settle => each("keys", &[]),
+            Purpose::Ask => vec![text(&args["question"]).trim().to_string()],
+            _ => vec![target(args)],
+        };
+        things.into_iter().filter(|t| !t.is_empty()).collect()
+    }
+
     /// What a call with `args` says to whom it is about: its words, or why it stops the work. They tell which
     /// it was where the work it names is none there is (`undone`).
     pub fn words(self, args: &Value) -> String {
         let keys: &[&str] = match self {
             Purpose::Say => &["text", "goal", "description"],
             Purpose::Stop => &["reason"],
+            Purpose::Amend => &["text"],
             _ => &[],
         };
         keys.iter().map(|k| text(&args[*k])).find(|t| !t.trim().is_empty()).unwrap_or_default().into()
@@ -192,26 +213,46 @@ fn text(v: &Value) -> &str {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Acting {
     pub purpose: Purpose,
-    /// What it is about (`Purpose::about`).
-    pub about: String,
-    /// What it says (`Purpose::words`).
+    /// Each thing it is to be done to (`Purpose::things`).
+    pub things: Vec<String>,
+    /// What it says (`Purpose::words`), where what it names is nothing there is: a wrong id or number, so
+    /// only the words tell which was meant. Of one that names something, empty.
+    pub meant: String,
     pub words: String,
     /// How it ended; none while it goes on.
     pub end: Option<CallEnd>,
 }
 
+impl Acting {
+    /// A call that says `words` about `things`; `known` when what it names is there.
+    pub fn new(purpose: Purpose, things: Vec<String>, words: String, known: bool, end: Option<CallEnd>) -> Acting {
+        let meant = if known { String::new() } else { words.clone() };
+        Acting { purpose, things, meant, words, end }
+    }
+
+    /// Whether `later`, of the same purpose, does what this one was to do to `thing`: to the same, or, where
+    /// that is nothing there is, by the same words for another. The same words for another that are both there
+    /// are two things to do.
+    fn again(&self, thing: &str, later: &Acting) -> bool {
+        later.things.iter().any(|t| t == thing) || !self.meant.is_empty() && later.words == self.meant
+    }
+}
+
 /// Of a turn's calls that act, in their order, those refused and left undone, by their places, once the
-/// turn goes on no more. A later one of the same purpose that went through puts a refusal right, and one
-/// about the same thing, or with the same words for another, that was refused as well says it.
+/// turn goes on no more. A refusal is put right once all it was to do went through after it, and refused
+/// again, the last one says it. Where it cannot be told whether a later one does the same, it is said.
 pub fn left_undone(calls: &[Acting]) -> Vec<usize> {
     let settled = |i: usize| {
-        calls[i + 1..].iter().filter(|later| later.purpose == calls[i].purpose).any(|later| match later.end {
-            Some(CallEnd::Completed) => true,
-            Some(CallEnd::Failed) => {
-                later.about == calls[i].about || (!later.words.is_empty() && later.words == calls[i].words)
-            }
-            Some(CallEnd::Cancelled) | None => false,
-        })
+        let call = &calls[i];
+        let later: Vec<&Acting> = calls[i + 1..]
+            .iter()
+            .filter(|c| c.purpose == call.purpose && matches!(c.end, Some(CallEnd::Completed | CallEnd::Failed)))
+            .collect();
+        // One that named nothing is made again with what it left out.
+        if call.things.is_empty() {
+            return !later.is_empty();
+        }
+        call.things.iter().all(|thing| later.iter().any(|c| call.again(thing, c)))
     };
     (0..calls.len()).filter(|&i| calls[i].end == Some(CallEnd::Failed) && !settled(i)).collect()
 }
@@ -249,32 +290,93 @@ mod tests {
     use crate::record::LogOwner;
     use serde_json::json;
 
+    /// A call that names what is there, but for `gone`, `T9` and #9.
     fn call(tool: &str, args: Value, end: CallEnd) -> Acting {
         let purpose = Purpose::of(tool, &args);
-        Acting { purpose, about: purpose.about(&args), words: purpose.words(&args), end: Some(end) }
+        let known = !["gone", "T9", "#9"].contains(&target(&args).as_str());
+        Acting::new(purpose, purpose.things(&args), purpose.words(&args), known, Some(end))
     }
 
-    /// What was refused is left undone unless one of the same purpose went through after it; refused again
-    /// and again, it is said once.
+    /// What was refused is left undone unless the same was done after it; refused again and again, it is
+    /// said once.
     #[test]
     fn a_refusal_put_right_is_not_left_undone() {
         use CallEnd::{Cancelled, Completed, Failed};
-        let send = |to: &str, end| call("send", json!({ "to": to, "text": "x" }), end);
+        let send = |to: &str, end| call("send", json!({ "to": to, "text": "周五要用" }), end);
         let stop = |id: &str, end| call("stop", json!({ "id": id }), end);
-        assert_eq!(left_undone(&[send("a", Failed), send("b", Completed)]), [0; 0]);
+        assert_eq!(left_undone(&[send("a", Failed), send("a", Completed)]), [0; 0]);
         assert_eq!(left_undone(&[send("a", Completed), send("a", Failed)]), [1], "it went through before");
         assert_eq!(left_undone(&[send("a", Failed), stop("a", Completed)]), [0], "something else did");
         assert_eq!(left_undone(&[stop("a", Failed), stop("b", Failed), stop("a", Failed)]), [1, 2]);
         assert_eq!(left_undone(&[stop("a", Failed), stop("a", Cancelled)]), [0]);
-        assert_eq!(left_undone(&[send("a", Failed), send("b", Failed)]), [1], "the same words, tried elsewhere");
         assert_eq!(left_undone(&[]), [0; 0]);
+    }
+
+    /// Done to another, it does not hide what was not done to the first, also in the same words; a wrong id
+    /// or number made right does, told by the words. Where neither tells, it is said.
+    #[test]
+    fn what_went_through_for_another_hides_no_refusal() {
+        use CallEnd::{Completed, Failed};
+        let undone = |tool: &str, was: Value, then: Value| {
+            left_undone(&[call(tool, was, Failed), call(tool, then, Completed)]).len()
+        };
+        let said = |to: &str, text: &str| json!({ "to": to, "text": text });
+        assert_eq!(undone("send", said("a", "周五要用"), said("b", "周五要用")), 1, "two to tell the same");
+        assert_eq!(undone("send", said("gone", "周五要用"), said("b", "周五要用")), 0, "a wrong id");
+        assert_eq!(undone("send", said("#9", "可以"), said("#4", "可以")), 0, "a wrong number");
+        assert_eq!(undone("send", said("gone", "周五要用"), said("b", "别的")), 1);
+        let stop = |id: &str, why: &str| json!({ "id": id, "reason": why });
+        assert_eq!(undone("stop", stop("a", "先不做"), stop("b", "先不做")), 1);
+        assert_eq!(undone("stop", stop("gone", "先不做"), stop("b", "先不做")), 0);
+        assert_eq!(undone("stop", stop("gone", ""), stop("b", "")), 1, "nothing tells which was meant");
+        assert_eq!(undone("stop", json!({}), stop("b", "")), 0, "it left out which");
+        let amend = |id: &str, text: &str| json!({ "subtask": id, "text": text });
+        assert_eq!(undone("amend", amend("T1", "x"), amend("T2", "y")), 1);
+        assert_eq!(undone("amend", amend("T9", "x"), amend("T2", "x")), 0);
+        let out = |to: &str, goal: &str| json!({ "to": to, "goal": goal });
+        assert_eq!(undone("dispatch", out("Codex", "改导出\n带表头"), out("Codex", "改首页")), 1);
+        assert_eq!(undone("dispatch", out("没有的", "改导出\n带表头"), out("Codex", "改导出")), 0);
+        let ask = |q: &str| json!({ "question": q });
+        assert_eq!(
+            [undone("ask", ask("几次？"), ask("要表头吗？")), undone("ask", ask("几次？"), ask("几次？"))],
+            [1, 0]
+        );
+        let raise = |what: &str| json!({ "raise": [{ "what": what, "basis": "grep" }] });
+        assert_eq!(
+            [undone("issues", raise("漏了"), raise("错了")), undone("issues", raise("漏了"), raise("漏了"))],
+            [1, 0]
+        );
+        let keys = |k: &str| json!({ "keys": [k] });
+        assert_eq!(
+            [undone("settle_questions", keys("#4"), keys("#5")), undone("settle_questions", keys("#4"), keys("#4"))],
+            [1, 0]
+        );
+    }
+
+    /// Several in one call are put right when each is, in one call after or in several.
+    #[test]
+    fn all_of_what_was_refused_together_is_to_be_done() {
+        use CallEnd::{Completed, Failed};
+        let plan = |ids: &[&str], end| {
+            let subtasks: Vec<Value> = ids.iter().map(|id| json!({ "id": id, "title": "写测试" })).collect();
+            call("orchestrate", json!({ "subtasks": subtasks }), end)
+        };
+        assert_eq!(left_undone(&[plan(&["T1", "T2"], Failed), plan(&["T1"], Completed)]), [0]);
+        assert_eq!(
+            left_undone(&[plan(&["T1", "T2"], Failed), plan(&["T1"], Completed), plan(&["T2"], Completed)]),
+            [0; 0]
+        );
+        // What a turn has one of, as what a critic found, is the same however it is worded.
+        let found = |what: &str, end| call("report_issues", json!({ "found": [{ "what": what }], "earlier": [] }), end);
+        assert_eq!(left_undone(&[found("漏了", Failed), found("漏了表头", Failed)]), [1], "said once");
+        assert_eq!(left_undone(&[found("漏了", Failed), found("漏了表头", Completed)]), [0; 0]);
     }
 
     #[test]
     fn what_was_not_done_names_the_work() {
         let of = |tool: &str, args: Value, l: Lang| {
-            let c = call(tool, args, CallEnd::Failed);
-            c.purpose.not_done(&c.about, Some(Span::record("登录页扫码", "r1", LogOwner::Solo)), l)
+            let c = call(tool, args.clone(), CallEnd::Failed);
+            c.purpose.not_done(&c.purpose.about(&args), Some(Span::record("登录页扫码", "r1", LogOwner::Solo)), l)
         };
         let goal = json!({ "goal": "## 改导出\n带表头" });
         assert_eq!(of("dispatch", goal.clone(), Lang::Zh), "没有派出「改导出」");
@@ -292,8 +394,8 @@ mod tests {
     #[test]
     fn what_was_not_done_to_no_work_there_is_still_tells_which() {
         let of = |tool: &str, args: Value, l: Lang| {
-            let c = call(tool, args, CallEnd::Failed);
-            let act = c.purpose.undone(&c.about, &c.words, None, l);
+            let c = call(tool, args.clone(), CallEnd::Failed);
+            let act = c.purpose.undone(&c.purpose.about(&args), &c.words, None, l);
             (said(&act.spans) + &act.said, act.body.is_some())
         };
         let zh = |tool: &str, args: Value| of(tool, args, Lang::Zh);

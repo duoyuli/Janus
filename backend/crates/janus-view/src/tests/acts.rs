@@ -244,6 +244,24 @@ fn a_refusal_put_right_is_only_counted() {
     assert_eq!(shown(&log, Lang::En, false).0.last().unwrap(), "Did not stop “登录页扫码”");
 }
 
+/// Two to be told the same: what one was told does not hide that the other was not.
+#[test]
+fn what_was_done_to_another_hides_no_refusal() {
+    let mut log = chat_opened();
+    let send = |to: &str| json!({ "to": to, "text": "周五要用" });
+    call(&mut log, "send", send("r1"), Some("failed"));
+    call(&mut log, "send", send("c1"), Some("completed"));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "都说了。" })));
+    let (own, stats) = shown(&log, Lang::Zh, false);
+    assert_eq!((own, stats), (vec!["没有告诉「导出」".into(), "告诉「登录页扫码」：周五要用".into()], String::new()));
+    let mut log = goal_run();
+    let found = json!({ "found": [{ "what": "漏了表头" }], "earlier": [] });
+    for _ in 0..2 {
+        call(&mut log, "report_issues", found.clone(), Some("failed"));
+    }
+    assert_eq!(shown(&log, Lang::Zh, false), (vec!["没有交出挑错的结论".into()], "退回 1 次".into()));
+}
+
 /// Work dispatched is its card; the call that did it is not said beside it. One message may go to several.
 #[test]
 fn dispatched_work_is_its_card_once() {

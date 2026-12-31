@@ -30,12 +30,12 @@ pub(super) struct Counts {
 impl Steward {
     /// What the calls of reply `m` are counted as, none for nothing to count; and what they left undone.
     pub(super) fn calls_view(&self, m: &Message, l: Lang) -> Result<(Option<Counts>, Vec<Act>)> {
-        let acting: Vec<Acting> = m
-            .calls
-            .iter()
-            .filter(|c| c.purpose().acts())
-            .map(|c| Acting { purpose: c.purpose(), about: c.about.clone(), words: c.words.clone(), end: Some(c.end) })
-            .collect();
+        let mut acting = vec![];
+        for c in m.calls.iter().filter(|c| c.purpose().acts()) {
+            let things = Some(c.about.clone()).filter(|a| !a.is_empty()).into_iter().collect();
+            let known = self.called(c, l)?.is_some();
+            acting.push(Acting::new(c.purpose(), things, c.words.clone(), known, Some(c.end)));
+        }
         let undone = left_undone(&acting);
         let (mut looks, mut refused, mut place) = (0, 0, 0);
         let (mut acts, mut failed) = (vec![], vec![]);

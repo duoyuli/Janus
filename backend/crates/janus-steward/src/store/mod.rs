@@ -171,16 +171,14 @@ pub struct Called {
     pub tool: CommonTool,
     /// What it is about (`Purpose::about`): the title of what it hands out, else what it names.
     pub about: String,
-    /// What it was to say (`Purpose::words`) when it did not go through; empty for the others, whose words
-    /// are in the activity.
+    /// What it says (`Purpose::words`).
     pub words: String,
     pub end: CallEnd,
 }
 
 impl Called {
     pub(crate) fn of(tool: CommonTool, args: &serde_json::Value, end: CallEnd) -> Called {
-        let words = if end == CallEnd::Failed { purpose(tool).words(args) } else { String::new() };
-        Called { tool, about: purpose(tool).about(args), words, end }
+        Called { tool, about: purpose(tool).about(args), words: purpose(tool).words(args), end }
     }
 
     pub(crate) fn purpose(&self) -> Purpose {

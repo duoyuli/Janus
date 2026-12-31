@@ -59,7 +59,17 @@ fn rows_of(log: &Log, detail: bool, busy: bool, workdir: &str) -> Vec<Row> {
     let news: Vec<i64> = vec![];
     turns::rows(
         &evs,
-        &Options { detail, busy, replaying: false, workdir, lang: Lang::Zh, counts: &c, st: &st, news: &news },
+        &Options {
+            detail,
+            busy,
+            replaying: false,
+            workdir,
+            lang: Lang::Zh,
+            counts: &c,
+            st: &st,
+            words: &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC),
+            news: &news,
+        },
     )
 }
 
@@ -516,6 +526,7 @@ fn cut_off_calls_show_only_what_they_gave_back() {
             lang: Lang::Zh,
             counts: &c,
             st: &RunState::default(),
+            words: &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC),
             news: &[],
         },
     );

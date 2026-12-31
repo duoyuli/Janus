@@ -12,6 +12,7 @@
 use super::acts::{self, Said, purpose_of};
 use super::board::Conflict;
 use super::{RunState, data, list, text, truthy};
+use crate::Words;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::tr;
@@ -524,12 +525,12 @@ impl<'a> Turn<'a> {
     }
 
     /// Tell what its calls did from what they looked at (`acts`); `over` once it goes on no more.
-    fn settle(&mut self, over: bool, st: &RunState) {
+    fn settle(&mut self, over: bool, o: &Options<'_>) {
         let by = self.member();
         if !by.is_empty() {
             self.by = by;
         }
-        self.said = Said::of(&self.items, over, st);
+        self.said = Said::of(&self.items, over, o.st, o.words);
         let away = &self.said.away;
         self.items.retain(|e| !away.contains(&e.seq));
     }
@@ -651,6 +652,8 @@ pub(super) struct Options<'a> {
     /// Each changed file's lines by event and change, `(seq, index) → (added, removed)`.
     pub counts: &'a dyn Fn(i64, usize) -> (usize, usize),
     pub st: &'a RunState,
+    /// What the work its calls name is called.
+    pub words: &'a Words,
     /// The seqs of what a waiting lead heard, oldest first (`Post::is_news`).
     pub news: &'a [i64],
 }
@@ -716,7 +719,7 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
             if !running && !(o.replaying && Some(k) == last_turn) {
                 t.items.retain(|e| e.kind() != EventKind::ToolStarted);
             }
-            t.settle(!running && !(o.replaying && Some(k) == last_turn), o.st);
+            t.settle(!running && !(o.replaying && Some(k) == last_turn), o);
             if !running && waits_only(&t) {
                 waits.push(t);
                 continue;

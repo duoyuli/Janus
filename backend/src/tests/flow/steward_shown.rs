@@ -268,6 +268,19 @@ async fn an_answer_says_what_it_looked_at_and_did_not_get_done() {
     assert_eq!(righted["calls"]["line"], "退回 2 次", "{righted}");
     assert!(lines(&righted["calls"]["acts"]).contains(&"没有派出「修白屏」".to_string()), "{righted}");
 
+    // Two to stop: the one that went through does not hide the one that did not.
+    let other = h.app.runs.enqueue(ws_goal("改首页")).await.unwrap();
+    say(&h.app, &call("stop", json!({ "id": run }))).await;
+    let both = [&run, &other].map(|id| call("stop", json!({ "id": id, "reason": "先不做" })));
+    say(&h.app, &format!("两个都停\n{}", both.join("\n"))).await;
+    let both = newest(&h, "reply").await;
+    let said = lines(&both["acts"]);
+    assert!(
+        said.contains(&"没有停下「改导出」".into()) && said.iter().any(|s| s.contains("「改首页」：先不做")),
+        "{both}"
+    );
+    assert!(both["calls"].is_null(), "nothing was put right: {both}");
+
     let (_, english) = get(&h.app, "/api/steward?lang=en").await;
     let english: Value = serde_json::from_str(&english).unwrap();
     let of = |id: &Value| english["messages"].as_array().unwrap().iter().find(|m| m["id"] == *id).unwrap().clone();
@@ -278,7 +291,7 @@ async fn an_answer_says_what_it_looked_at_and_did_not_get_done() {
     h.app.k.db.conn().execute("UPDATE steward_messages SET calls = '[]'", []).unwrap();
     let old = page(&h).await;
     for m in old["messages"].as_array().unwrap() {
-        assert!(m["calls"].is_null() && m["acts"].is_null(), "{m}");
+        assert!(m["calls"].is_null() && (m["id"] != failed["id"] || m["acts"].is_null()), "{m}");
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }

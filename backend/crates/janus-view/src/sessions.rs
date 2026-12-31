@@ -446,6 +446,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             lang: l,
             counts: drawn.counts,
             st,
+            words: drawn.words,
             news: drawn.news,
         };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
