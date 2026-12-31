@@ -84,8 +84,8 @@ package struct ActLine: View {
                         words(" \(who.name) ").layoutPriority(2)
                     }
                     if let subtask { place(subtask, .subtask(subtask)); words(" ") }
-                    ForEach(Array(act.spans.enumerated()), id: \.offset) { _, s in
-                        if let to = s.open { place(s.text, to) } else { words(s.text).lineLimit(act.said.isEmpty && act.spans.count == 1 ? 3 : 1).layoutPriority(2) }
+                    ForEach(Array(act.spans.enumerated()), id: \.offset) { i, s in
+                        if let to = s.open { place(s.text, to) } else { words(s.text).lineLimit(act.said.isEmpty && act.spans.count == 1 ? 3 : 1).layoutPriority(Shown.Span.priority(i)) }
                     }
                     if !act.said.isEmpty { words(act.said).foregroundStyle(color == .you ? color : .dim).lineLimit(1).cutShort(act.said, $cut).layoutPriority(1) }
                     if !act.tail.isEmpty { words(" · \(act.tail)").lineLimit(1).layoutPriority(3) }
@@ -97,7 +97,7 @@ package struct ActLine: View {
             .help(act.line)
             .accessibilityElement(children: .contain)
             .accessibilityLabel([who?.name, subtask, act.line].compactMap { $0 }.joined(separator: " "))
-            if open, cut, !saysAll { Text(verbatim: act.said).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true).quoted().padding(.leading, 38) }
+            if open, cut, !behind { Text(verbatim: act.said).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true).quoted().padding(.leading, 38) }
             if open || !behind, let body = act.body { opened(body).padding(.leading, 38) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -113,9 +113,6 @@ package struct ActLine: View {
         case .work, nil: false
         }
     }
-
-    /// Whether what it opens to has all that was said.
-    private var saysAll: Bool { if case .text = act.body { true } else { false } }
 
     /// Under the whole line, so a click anywhere on it does what the arrow does; its links are above.
     @ViewBuilder private var ground: some View {
@@ -143,7 +140,7 @@ package struct ActLine: View {
     }
 
     private func place(_ text: String, _ to: Shown.Open) -> some View {
-        PlaceLink(text: text.count > Self.name ? text.prefix(Self.name - 1) + "…" : text, whole: text) { doors.open(to) }.layoutPriority(1)
+        PlaceLink(text: text.count > Self.name ? text.prefix(Self.name - 1) + "…" : text, whole: text) { doors.open(to) }.kept(to)
     }
 
     @ViewBuilder private func opened(_ body: Shown.Body) -> some View {
@@ -208,6 +205,20 @@ struct PlaceLink: View {
     }
 }
 
+extension Shown.Span {
+    /// Of the words of one line without room for all of them, the later ones are cut first.
+    fileprivate static func priority(_ i: Int) -> Double { 2 - Double(i) * 0.01 }
+}
+
+extension PlaceLink {
+    /// In a line without room for all of it, a name is cut before the words around it; the number of a subtask or an
+    /// issue is not: what is left of one says nothing.
+    fileprivate func kept(_ to: Shown.Open) -> some View {
+        let number = if case .record = to { false } else { true }
+        return fixedSize(horizontal: number, vertical: false).layoutPriority(1)
+    }
+}
+
 /// The places and the words of a line that wraps, one after another as they are.
 struct PlaceLine: View {
     let spans: [Shown.Span]
@@ -215,8 +226,8 @@ struct PlaceLine: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            ForEach(Array(spans.enumerated()), id: \.offset) { _, s in
-                if let to = s.open { PlaceLink(text: s.text) { doors.open(to) } } else { Text(verbatim: s.text).lineLimit(1).layoutPriority(1) }
+            ForEach(Array(spans.enumerated()), id: \.offset) { i, s in
+                if let to = s.open { PlaceLink(text: s.text) { doors.open(to) }.kept(to) } else { Text(verbatim: s.text).lineLimit(1).layoutPriority(Shown.Span.priority(i)) }
             }
         }
     }
@@ -457,7 +468,7 @@ struct BroughtCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 if !brought.work.isEmpty || changes != nil {
                     HStack(spacing: 14) {
-                        PlaceLine(spans: brought.work, doors: doors)
+                        if !brought.work.isEmpty { PlaceLine(spans: brought.work, doors: doors) }
                         if let changes { Button(L.text("看改动"), action: changes).buttonStyle(.textLink).fixedSize() }
                     }
                 }
