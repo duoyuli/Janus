@@ -391,10 +391,38 @@ fn waits_are_kept_apart_from_the_wall_clock() {
     e.push(ev(5, 60_000, "subtask.succeeded", "m1", Some("T1"), Some(1), json!({ "summary": "完成" })));
     let l = ledger(&e);
     assert_eq!(
-        (l.run.duration_ms, l.run.wait_ms, l.subtask("T1").unwrap().wait_ms),
-        (Some(59_000), Some(30_000), Some(30_000))
+        (l.run.duration_ms, &l.run.waits, &l.subtask("T1").unwrap().waits),
+        (
+            Some(59_000),
+            &vec![Waited { by: Holder::Person, ms: 30_000 }],
+            &vec![Waited { by: Holder::Person, ms: 30_000 }]
+        )
     );
-    assert!(l.subtask_lines("T1", &Names::new(), Lang::Zh)[0].contains("（其中等待用户 30 秒）"));
+    assert!(l.subtask_lines("T1", &Names::new(), Lang::Zh)[0].contains("（其中等用户 30 秒）"));
+}
+
+/// What the lead, or whoever dispatched the run, had is not time waited for the person: each has its own, and a
+/// request that came to the person in the end is theirs from then on.
+#[test]
+fn a_wait_is_counted_for_whoever_had_the_request() {
+    let mut e = vec![];
+    created(&mut e);
+    started(&mut e, 2, 2_000, "m1", "T1", 1, "s1");
+    let mut at =
+        |seq: i64, ts: i64, kind: &str, who: &str, d: Value| e.push(ev(seq, ts, kind, who, Some("T1"), None, d));
+    let first = |key: &str, first: Value| json!({ "key": key, "options": [], "firstAsked": first });
+    at(3, 3_000, "approval.requested", "m1", first("a1", json!({ "name": "林一" })));
+    at(4, 5_000, "approval.granted", "lead", json!({ "key": "a1", "by": "lead" }));
+    at(5, 6_000, "question.asked", "m1", json!({ "key": "q1" }));
+    at(6, 7_000, "question.escalated", "lead", first("q1", json!({ "name": "接口人", "chat": "c1" })));
+    at(7, 17_000, "question.returned", "janus", json!({ "key": "q1", "why": "took_long", "name": "接口人" }));
+    at(8, 22_000, "question.answered", "user", json!({ "key": "q1", "answer": "行" }));
+    let l = ledger(&e);
+    let rows = |lang: Lang| super::words::words(&l, lang).rows.into_iter().map(|r| r.value).collect::<Vec<_>>();
+    let (zh, en) = (rows(Lang::Zh), rows(Lang::En));
+    let said = |rows: &[String], what: &str| rows.iter().any(|v| v.ends_with(what));
+    assert!(said(&zh, "其中等你 5 秒、等接口人 10 秒、等负责人 3 秒"), "{zh:?}");
+    assert!(said(&en, "waiting for you 5 sec, 接口人 10 sec, the lead 3 sec"), "{en:?}");
 }
 
 #[test]

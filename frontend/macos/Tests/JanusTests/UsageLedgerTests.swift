@@ -16,7 +16,7 @@ import Testing
 let serverLedger: JSON = [
     "run": ["id": "run", "tokens": ["total": 16900, "input": 12000, "output": 3400], "turns": 2, "context": ["used": 52000, "peak": 61000, "size": 200000, "reports": 2],
             "cost": ["lines": [["currency": "USD", "amount": 0.25, "sessions": 1]], "reportedSessions": 1, "missingSessions": 2],
-            "durationMs": 59000, "waitMs": 30000, "sessions": 3, "reportedSessions": 2, "missingSessions": 1, "completeness": "partial"],
+            "durationMs": 59000, "waits": [["by": "person", "ms": 30000]], "sessions": 3, "reportedSessions": 2, "missingSessions": 1, "completeness": "partial"],
     "lead": ["id": "lead", "tokens": ["total": 1500], "turns": 1, "context": ["reports": 0], "cost": ["lines": [], "reportedSessions": 1, "missingSessions": 0],
              "sessions": 1, "reportedSessions": 1, "missingSessions": 0, "completeness": "complete"],
     "collaborators": ["id": "collaborators", "tokens": ["total": 15400], "turns": 1, "context": ["reports": 2], "cost": ["lines": [], "reportedSessions": 0, "missingSessions": 2],

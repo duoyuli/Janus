@@ -368,7 +368,10 @@ mod tests {
         for (l, said) in [(Zh, "未知模型"), (En, "Unknown model")] {
             let r = summary(&usage, 0, &TimeZone::UTC, l);
             assert_eq!(r["groups"][0]["models"][0]["model"], said);
-            assert!(r["notes"][1].as_str().unwrap().contains(said) && r["text"].as_str().unwrap().contains(said), "{r}");
+            assert!(
+                r["notes"][1].as_str().unwrap().contains(said) && r["text"].as_str().unwrap().contains(said),
+                "{r}"
+            );
         }
     }
 }

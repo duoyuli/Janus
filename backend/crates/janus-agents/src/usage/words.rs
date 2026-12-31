@@ -3,9 +3,9 @@
 //! here for every client; a missing number is a word, never 0. The `agent` part is the same ledger as
 //! an agent reads it on `status`.
 
-use super::{Completeness, Cost, Ledger, Reminder, Scope, TimeSplit, Tokens};
+use super::{Completeness, Cost, Holder, Ledger, Reminder, Scope, TimeSplit, Tokens, Waited};
 use janus_base::lang::Lang;
-use janus_base::text::{duration, money, num};
+use janus_base::text::{duration, joined_zh, money, num};
 use janus_base::tr;
 use serde::Serialize;
 
@@ -313,8 +313,8 @@ fn row(label: &str, value: String, l: Lang) -> Row {
             "As reported by the Agent; shows Not reported when missing, never estimated from tokens",
         ),
         "耗时" | "Elapsed" => l.pick(
-            "总时长：从任务创建到最后一条事件；等你的时间单独列出",
-            "Total time from run creation to the latest event; time waiting on you is listed separately",
+            "总时长：从任务创建到最后一条事件；等审批和回答的时间按等谁分开列出",
+            "Total time from run creation to the latest event; time waiting for approvals and answers is listed by who was waited for",
         ),
         "上下文" | "Context" => l.pick(
             "上下文快照只看最近值和峰值，不算进 Token 总量",
@@ -339,15 +339,32 @@ fn summary_rows(s: &Scope, l: Lang) -> Vec<Row> {
     }
     rows.push(row(l.pick("费用", "Cost"), cost_detail(&s.cost, l), l));
     let mut time = vec![duration_text(s.duration_ms, l)];
-    if let Some(w) = s.wait_ms {
-        let w = duration(w, l);
-        time.push(tr!(l, "其中等待你 {w}", "Waiting for you: {w}"));
+    if !s.waits.is_empty() {
+        time.push(waits_text(&s.waits, l.pick("你", "you"), l));
     }
     rows.push(row(l.pick("耗时", "Elapsed"), time.join(" · "), l));
     if let Some(c) = context_detail(s, l) {
         rows.push(row(l.pick("上下文", "Context"), c, l));
     }
     rows
+}
+
+/// 「其中等你 2 秒、等负责人 3 秒」; `person`: what the reader calls the person.
+fn waits_text(waits: &[Waited], person: &str, l: Lang) -> String {
+    let of = |w: &Waited| {
+        let took = duration(w.ms, l);
+        let who = match &w.by {
+            Holder::Person => person,
+            Holder::Lead => l.pick("负责人", "the lead"),
+            Holder::Dispatcher(name) => name,
+        };
+        match l {
+            Lang::Zh => joined_zh(&["等", who, &took]),
+            Lang::En => format!("{who} {took}"),
+        }
+    };
+    let each = waits.iter().map(of).collect::<Vec<_>>().join(l.pick("、", ", "));
+    tr!(l, "其中{each}", "waiting for {each}")
 }
 
 /// 「42 分：执行 20 分 · 挑错 15 分 · 返工 7 分」; nothing before any attempt.
@@ -420,13 +437,13 @@ pub(super) mod agent {
                 cost_text(&scope.cost, lang),
                 duration_text(scope.duration_ms, lang),
             );
-            let waited = scope
-                .wait_ms
-                .map(|ms| {
-                    let ms = janus_base::text::duration(ms, lang);
-                    tr!(lang, "（其中等待用户 {ms}）", " (of which waiting for the user {ms})")
-                })
-                .unwrap_or_default();
+            let waited = match scope.waits.as_slice() {
+                [] => String::new(),
+                waits => {
+                    let each = super::waits_text(waits, lang.pick("用户", "the user"), lang);
+                    tr!(lang, "（{each}）", " ({each})")
+                }
+            };
             let mut out = vec![tr!(
                 lang,
                 "用量：{tokens} · {cost} · 耗时 {took}{waited}",
@@ -451,7 +468,13 @@ pub(super) mod agent {
                 let models: Vec<String> = g
                     .models
                     .iter()
-                    .map(|m| format!("{} {}", model_name(&m.model, lang), m.tokens.total.map(num).unwrap_or_else(|| missing.into())))
+                    .map(|m| {
+                        format!(
+                            "{} {}",
+                            model_name(&m.model, lang),
+                            m.tokens.total.map(num).unwrap_or_else(|| missing.into())
+                        )
+                    })
                     .collect();
                 let tokens = g.tokens.total.map(|n| format!("{} tokens", num(n))).unwrap_or_else(|| missing.into());
                 let models = if models.is_empty() {
