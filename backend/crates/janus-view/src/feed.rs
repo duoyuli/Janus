@@ -20,7 +20,7 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::event_data::ReopenReason;
-use janus_model::run::issues::IssueKind;
+use janus_model::run::issues::{Issue, IssueKind};
 use janus_model::session::delivery::PromptChannel;
 use janus_model::session::withdrawal::Withdrawal;
 use janus_model::shown::{self, Act, Asked, Body, Brought, Labelled, Span};
@@ -777,9 +777,16 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
     Some(p)
 }
 
-/// The issues `ids` name, as whoever found them wrote them.
+/// The issues `ids` name, as whoever found them wrote them, a list of one line each: what an issue rests on goes
+/// in brackets, as with a result's gaps (`outcome::gaps`), since Markdown runs plain lines together.
 fn issue_lines(st: &RunState, ids: &[String], l: Lang) -> String {
-    ids.iter().filter_map(|id| st.critiques.issues.get(id)).map(|i| i.line(l)).collect::<Vec<_>>().join("\n")
+    let line = |i: &Issue| {
+        let Issue { id, what, basis, required, .. } = i;
+        let fixed =
+            required.as_ref().map(|r| tr!(l, "；怎样算改好：{}", "; fixed when: {}", r.how)).unwrap_or_default();
+        tr!(l, "- {id}：{what}（依据：{basis}{fixed}）", "- {id}: {what} (basis: {basis}{fixed})")
+    };
+    ids.iter().filter_map(|id| st.critiques.issues.get(id)).map(line).collect::<Vec<_>>().join("\n")
 }
 
 /// What a subtask covers, in a line: the files it owns and the subtasks it waits for, or what it
