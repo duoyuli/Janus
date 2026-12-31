@@ -26,8 +26,9 @@ pub fn ended(call: &Value) -> Option<CallEnd> {
     }
 }
 
-/// The record of call `id` that ended as `status`; `ms` is how long it ran, when Janus saw it start.
-pub fn record(id: &str, call: &Value, status: CallEnd, cwd: &Path, ms: Option<i64>) -> Value {
+/// The record of call `id` that ended as `status`; `ms` is how long it ran, when Janus saw it start, and
+/// `own_server` the name its session has Janus's server by (`whose`).
+pub fn record(id: &str, call: &Value, status: CallEnd, cwd: &Path, ms: Option<i64>, own_server: &str) -> Value {
     let title = call["title"].as_str().unwrap_or("工具调用");
     let input = summarize_input(&call["rawInput"], title);
     let output = summarize_output(call);
@@ -71,7 +72,7 @@ pub fn record(id: &str, call: &Value, status: CallEnd, cwd: &Path, ms: Option<i6
     if let Some(about) = call["_meta"]["jetbrains"]["air"]["commandTitle"].as_str().filter(|s| !s.trim().is_empty()) {
         data["about"] = json!(about.trim());
     }
-    if let Some(m) = mcp(call) {
+    if let Some(m) = whose(call, own_server) {
         data["mcp"] = m;
     }
     data
@@ -199,12 +200,49 @@ pub(crate) fn mcp(call: &Value) -> Option<Value> {
     } else {
         return None;
     };
+    named(&server, &tool, args)
+}
+
+/// Tool `tool` of `server`, called with `args`, as a record names it: one behind the router by the tool it
+/// reached.
+fn named(server: &str, tool: &str, args: &Value) -> Option<Value> {
     if server == janus_library::MCP_ROUTER && tool == "call_tool" {
         let name = args["name"].as_str()?;
         let (s, t) = name.split_once("__").unwrap_or(("", name));
         return Some(json!({ "server": s, "tool": t, "via": "router" }));
     }
     Some(json!({ "server": server, "tool": tool }))
+}
+
+/// The server and tool of a call as the record keeps them (`data.mcp`), by which the readers tell an agent's own
+/// report of a call to Janus from its other work (`janus_model::tools::janus_echo`). Beside what `mcp` reads
+/// it takes the names agents give only as text: Pi's title (`mcp__<server>__<tool>`), Grok's `use_tool`
+/// (`tool_name: <server>__<tool>`), and OpenCode's script once its result says it called nothing but Janus's
+/// server. An agent can write such text itself, so nothing is allowed by it: `janus_own` asks `mcp`.
+pub(crate) fn whose(call: &Value, own_server: &str) -> Option<Value> {
+    let input = &call["rawInput"];
+    let in_title = || {
+        let name = call["title"].as_str().filter(|_| call["kind"] == "other")?.strip_prefix("mcp__")?;
+        let (server, tool) = name.split_once("__").filter(|(_, t)| !t.contains(char::is_whitespace))?;
+        named(server, tool, input)
+    };
+    let used = || {
+        let grok = call["_meta"]["x.ai/tool"]["name"] == "use_tool" || input["variant"] == "UseTool";
+        let (server, tool) = input["tool_name"].as_str().filter(|_| grok)?.split_once("__")?;
+        named(server, tool, &input["tool_input"])
+    };
+    let scripted = || {
+        let called = call["rawOutput"]["metadata"]["toolCalls"].as_array()?;
+        let own = |c: &Value| Some(c["tool"].as_str()?.strip_prefix(own_server)?.strip_prefix('.')?.to_owned());
+        let tools: Vec<String> = called.iter().map(own).collect::<Option<_>>()?;
+        Some(json!({ "server": "janus", "tool": tools.first()? }))
+    };
+    mcp(call).or_else(in_title).or_else(used).or_else(scripted)
+}
+
+/// Whether the record will have `call` as the agent's own report of a call to Janus's tools.
+pub(crate) fn echoes(call: &Value, own_server: &str) -> bool {
+    whose(call, own_server).is_some_and(|mcp| janus_model::tools::janus_echo(&json!({ "mcp": mcp })))
 }
 
 /// A call to one of Janus's own tools: the board's (`janus`), or the router's `find_tools`, which
@@ -265,7 +303,7 @@ mod tests {
         let long: String = (1..=3000).map(|i| format!("line {i}\n")).collect();
         let cmd = "cargo test --workspace -- --nocapture ".repeat(10);
         let call = json!({ "kind": "execute", "title": "cargo test", "rawInput": { "command": cmd }, "status": "completed", "content": text(&long) });
-        let r = record("c1", &call, CallEnd::Completed, Path::new("/w"), Some(12_000));
+        let r = record("c1", &call, CallEnd::Completed, Path::new("/w"), Some(12_000), "janus");
         assert!(r["input"].as_str().unwrap().ends_with('…'), "the summary is clipped");
         assert_eq!(r["full"]["input"], cmd.trim(), "the whole command");
         assert!(r["full"].get("inputChars").is_none());
@@ -276,7 +314,7 @@ mod tests {
         assert_eq!(r["ms"], 12_000);
         // Short ones are their summaries: nothing more is kept.
         let short = json!({ "kind": "read", "title": "Read a.rs", "rawInput": { "path": "/w/a.rs" }, "content": text("fn a() {}") });
-        let r = record("c2", &short, CallEnd::Completed, Path::new("/w"), None);
+        let r = record("c2", &short, CallEnd::Completed, Path::new("/w"), None, "janus");
         assert_eq!(r["full"]["input"], "{\n  \"path\": \"/w/a.rs\"\n}", "a structured input in full");
         assert!(r["full"].get("output").is_none() && r.get("ms").is_none());
     }
@@ -308,7 +346,7 @@ mod tests {
         let file = whole("/w/src/a.rs");
         let call = json!({ "kind": "read", "locations": [{ "path": "src/a.rs", "line": 3 }, { "path": file }],
             "_meta": { "jetbrains": { "air": { "commandTitle": " List files " } } } });
-        let r = record("c", &call, CallEnd::Completed, Path::new(&whole("/w")), None);
+        let r = record("c", &call, CallEnd::Completed, Path::new(&whole("/w")), None, "janus");
         assert_eq!(r["files"], json!([{ "path": file, "line": 3 }]));
         assert_eq!(r["about"], "List files");
         let claude = json!({ "rawInput": { "name": "github__search_issues", "arguments": {} },
@@ -358,6 +396,58 @@ mod tests {
         ));
         // It is no call of one tool: what asks to run one is never answered for the person.
         assert!(!janus_own(&script(&["janus_r1.recall"])));
+    }
+
+    /// A call to Janus's own tools is on record as one however the agent reports it: the updates each real one
+    /// sent for the same `ask` (`testdata/acp_updates.json`), from the first that says whose it is.
+    #[test]
+    fn every_agents_report_of_a_janus_call_says_so() {
+        let sent = include_str!("../../../testdata/acp_updates.json").replace("{janus}", "janus_r1");
+        let sent: Value = serde_json::from_str(&sent).unwrap();
+        for (agent, at_once) in [("codex", true), ("claude", true), ("pi", true), ("grok", true), ("opencode", false)] {
+            let own = if agent == "opencode" { "janus_r1" } else { "janus" };
+            let mut call = json!({});
+            for (i, u) in sent[format!("{agent}-ask")].as_array().unwrap().iter().enumerate() {
+                crate::acp::updates::merge_call(&mut call, u);
+                if i == 0 {
+                    let started = crate::acp::updates::tool_started("c", &call, "", own);
+                    assert_eq!(janus_model::tools::janus_echo(&started), at_once, "{agent}: {started}");
+                }
+            }
+            let ended = record("c", &call, ended(&call).unwrap(), Path::new("/w"), None, own);
+            assert_eq!(ended["mcp"], json!({ "server": "janus", "tool": "ask" }), "{agent}");
+        }
+        let agy = json!({ "title": "MCP Tool ask", "kind": "execute",
+            "rawInput": { "ServerName": "janus", "ToolName": "ask", "Arguments": {} } });
+        assert_eq!(whose(&agy, "janus"), Some(json!({ "server": "janus", "tool": "ask" })));
+        // What a script did beside it is the agent's own work, and stays on record as that.
+        let mut mixed = json!({});
+        sent["opencode-mixed"].as_array().unwrap().iter().for_each(|u| crate::acp::updates::merge_call(&mut mixed, u));
+        assert_eq!(whose(&mixed, "janus_r1"), None);
+    }
+
+    /// Names given as text are kept for the record alone: a command that reads like a call of Janus's is
+    /// none, and nothing is answered for the person by a name in a title.
+    #[test]
+    fn a_name_in_a_title_allows_nothing() {
+        let pi = json!({ "title": "mcp__janus__ask", "kind": "other", "rawInput": {} });
+        assert!(whose(&pi, "janus").is_some() && !janus_own(&pi));
+        let grok = json!({ "title": "use_tool", "rawInput": { "tool_name": "janus__ask", "tool_input": {} },
+            "_meta": { "x.ai/tool": { "name": "use_tool" } } });
+        assert!(whose(&grok, "janus").is_some() && !janus_own(&grok));
+        for other in [
+            json!({ "title": "mcp__janus__ask", "kind": "execute", "rawInput": { "command": "mcp__janus__ask" } }),
+            json!({ "title": "mcp__janus__ask && rm -rf x", "kind": "other" }),
+            json!({ "title": "Read notes", "kind": "other", "rawInput": { "tool_name": "janus__ask" } }),
+        ] {
+            assert_eq!(whose(&other, "janus"), None, "{other}");
+        }
+        // Through the router, by what it reached; another server's by its own name.
+        let routed = json!({ "title": "mcp__janus-tools__call_tool", "kind": "other",
+            "rawInput": { "name": "janus__ask", "arguments": {} } });
+        assert_eq!(whose(&routed, "janus"), Some(json!({ "server": "janus", "tool": "ask", "via": "router" })));
+        let other = json!({ "title": "mcp__notion__search", "kind": "other" });
+        assert_eq!(whose(&other, "janus"), Some(json!({ "server": "notion", "tool": "search" })));
     }
 
     /// Codex's `sleep` as codex-acp reports it, whole or in fractions of a second; not a command

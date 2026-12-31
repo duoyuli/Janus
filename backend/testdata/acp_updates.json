@@ -53,5 +53,30 @@
     {"sessionUpdate": "tool_call", "toolCallId": "call_4", "kind": "other", "title": "execute", "locations": [], "name": "execute", "status": "pending", "rawInput": {}},
     {"sessionUpdate": "tool_call_update", "toolCallId": "call_4", "kind": "other", "title": "execute", "locations": [], "status": "in_progress", "rawInput": {"code": "await tools.{janus}.recall({query:\"ports\"}); return await tools.shell({command:\"ls\",description:\"List\"})"}},
     {"sessionUpdate": "tool_call_update", "toolCallId": "call_4", "status": "completed", "locations": [], "content": [{"type": "content", "content": {"type": "text", "text": "{\"exitCode\":0,\"truncated\":false,\"output\":\"a.rs\\n\"}"}}], "rawOutput": {"metadata": {"toolCalls": [{"tool": "{janus}.recall", "status": "completed", "input": {"query": "ports"}}, {"tool": "shell", "status": "completed", "input": {"command": "ls", "description": "List"}}], "truncated": false}}}
+  ],
+  "codex-ask": [
+    {"sessionUpdate": "tool_call", "toolCallId": "call_1", "kind": "execute", "title": "janus: ask", "status": "in_progress", "rawInput": {"server": "janus", "tool": "ask", "arguments": {"question": "保留旧入口吗？"}}, "_meta": {"is_mcp_tool_call": true}},
+    {"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "status": "completed", "rawOutput": {"result": {"content": [{"type": "text", "text": "#1 送给了接口人"}], "structuredContent": null, "_meta": null}, "error": null}}
+  ],
+  "claude-ask": [
+    {"_meta": {"claudeCode": {"toolName": "mcp__janus__ask"}, "jetbrains": {"air": {"version": 1, "mcp": {"server": "janus", "tool": "ask"}}}, "is_mcp_tool_call": true}, "toolCallId": "toolu_1", "sessionUpdate": "tool_call", "name": "mcp__janus__ask", "status": "pending", "title": "janus: ask", "kind": "other", "content": []},
+    {"toolCallId": "toolu_1", "sessionUpdate": "tool_call_update", "rawInput": {"question": "保留旧入口吗？"}},
+    {"toolCallId": "toolu_1", "sessionUpdate": "tool_call_update", "status": "completed", "content": [{"type": "content", "content": {"type": "text", "text": "#1 送给了接口人"}}]}
+  ],
+  "pi-ask": [
+    {"sessionUpdate": "tool_call", "toolCallId": "call_1", "title": "mcp__janus__ask", "kind": "other", "status": "pending", "rawInput": {"question": "保留旧入口吗？"}},
+    {"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "status": "in_progress", "rawInput": {"question": "保留旧入口吗？"}},
+    {"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "status": "completed", "content": [{"type": "content", "content": {"type": "text", "text": "#1 送给了接口人"}}], "rawOutput": {"content": [{"type": "text", "text": "#1 送给了接口人"}], "details": {"server": "janus", "tool": "ask"}, "structuredContent": {"content": [{"type": "text", "text": "#1 送给了接口人"}]}}}
+  ],
+  "grok-ask": [
+    {"sessionUpdate": "tool_call", "toolCallId": "call_1", "title": "use_tool", "rawInput": {"tool_name": "janus__ask", "tool_input": {"question": "保留旧入口吗？"}}, "_meta": {"x.ai/tool": {"version": 1, "name": "use_tool", "kind": "use_tool", "namespace": "grok_build", "label": "Use Tool", "read_only": false}}},
+    {"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "kind": "other", "title": "janus__ask", "locations": [], "rawInput": {"variant": "UseTool", "tool_name": "janus__ask", "tool_input": {"question": "保留旧入口吗？"}}, "_meta": {"x.ai/tool": {"version": 1, "name": "use_tool", "kind": "use_tool", "namespace": "grok_build", "label": "Use Tool", "read_only": false}}},
+    {"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "status": "completed", "rawOutput": {"type": "MCP", "tool_name": "ask", "server_name": "janus", "output": {"OkayOutput": "#1 送给了接口人"}}}
+  ],
+  "opencode-ask": [
+    {"sessionUpdate": "tool_call", "toolCallId": "call_1", "name": "execute", "title": "execute", "kind": "other", "status": "pending", "locations": [], "rawInput": {}},
+    {"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "status": "in_progress", "kind": "other", "title": "execute", "locations": [], "rawInput": {"code": "return await tools.{janus}.ask({question:\"保留旧入口吗？\"})"}},
+    {"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "status": "in_progress", "kind": "other", "title": "execute", "locations": [], "rawInput": {"code": "return await tools.{janus}.ask({question:\"保留旧入口吗？\"})"}},
+    {"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "status": "completed", "locations": [], "content": [{"type": "content", "content": {"type": "text", "text": "#1 送给了接口人"}}], "rawOutput": {"metadata": {"toolCalls": [{"tool": "{janus}.ask", "status": "completed", "input": {"question": "保留旧入口吗？"}}], "truncated": false}}}
   ]
 }

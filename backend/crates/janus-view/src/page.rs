@@ -23,6 +23,7 @@ use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::event_data::OutputKind;
 use janus_model::run::issues::{Issue, IssueKind};
 use janus_model::run::status::MergeState;
+use janus_model::tools::janus_echo;
 use janus_model::worktrees::PlaceWhy;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -352,6 +353,9 @@ pub(super) struct TraceFold {
 
 impl TraceFold {
     pub(super) fn apply(&mut self, e: &Event, d: &Value) {
+        if matches!(e.kind(), EventKind::ToolStarted | EventKind::ToolCall) && janus_echo(d) {
+            return;
+        }
         let mut named: Vec<String> = e.subtask.iter().cloned().collect();
         let target = text(&d["target"]);
         if !target.is_empty() {

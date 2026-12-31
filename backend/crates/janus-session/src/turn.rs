@@ -620,8 +620,8 @@ impl Sessions {
                 // A call still running is shown at once, like in the agent's own interface; its
                 // finished record (`tool.call`, same `callId`) replaces it.
                 if first && ended.is_none() {
-                    let data =
-                        crate::acp::updates::tool_started(&id, entry, &summarize_input(&entry["rawInput"], &title));
+                    let input = summarize_input(&entry["rawInput"], &title);
+                    let data = crate::acp::updates::tool_started(&id, entry, &input, &own_server(h, ctx));
                     let e = ev(EventKind::ToolStarted, Actor::of(ctx.member), clip(&title, 80))
                         .data(data)
                         .scope(ctx.subtask, ctx.attempt);
@@ -645,13 +645,15 @@ impl Sessions {
                     self.heed_computer_use(h, &entry, status, ctx);
                     h.call_ended(ctx, &entry, &edited, seq);
                 } else {
+                    let own = crate::calls::echoes(entry, &own_server(h, ctx));
                     turn.live_tools.insert(id);
                     h.hub().with_watch(&key, n, |w| {
                         w.phase = phase;
                         w.last_tool = clip(&title, 60);
                     });
                     self.note_calls_out(h, turn, ctx);
-                    if now_ms() - turn.last_status > 1500 {
+                    // Where the agent is in a call to Janus's own tools, Janus's record of it says.
+                    if now_ms() - turn.last_status > 1500 && !own {
                         turn.last_status = now_ms();
                         self.emit(
                             h,
@@ -723,7 +725,7 @@ impl Sessions {
         ctx: &Ctx<'_>,
     ) -> (i64, Vec<String>) {
         let edited = if status == CallEnd::Completed { edited_paths(call, &h.hub().workdir) } else { vec![] };
-        let mut data = crate::calls::record(id, call, status, &h.hub().workdir, ms);
+        let mut data = crate::calls::record(id, call, status, &h.hub().workdir, ms, &own_server(h, ctx));
         if !edited.is_empty() {
             data["paths"] = json!(edited);
         }
@@ -865,6 +867,11 @@ impl Sessions {
         blocks.extend(crate::acp::updates::resource_links(text, &h.hub().workdir));
         blocks
     }
+}
+
+/// The name the session's agent has Janus's own server by (`AgentKind::own_server`).
+fn own_server<H: Holder + ?Sized>(h: &H, ctx: &Ctx<'_>) -> String {
+    h.hub().member(ctx.member).map_or_else(|| "janus".into(), |m| m.kind.own_server(&h.hub().id))
 }
 
 /// The files a finished tool call changed, relative to the working directory: its ACP `locations`, or the

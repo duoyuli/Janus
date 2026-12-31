@@ -19,7 +19,7 @@ use janus_model::run::status::SubtaskStatus;
 use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::message::{MsgView, Retraction};
 use janus_model::session::status::StatusNote;
-use janus_model::tools::{CalledTool, JanusTool};
+use janus_model::tools::{CalledTool, JanusTool, janus_echo};
 use janus_model::worktrees::Placed;
 use janus_session::action::By;
 use serde::Deserialize;
@@ -899,6 +899,8 @@ impl RunState {
             }
             EventKind::AttemptStarted => self.on_attempt_started(e, d, t.as_deref()),
             EventKind::MemberStatus => self.on_member_status(e, d, t.as_deref()),
+            // The agent's own report of a call to Janus's: Janus's record says where it is.
+            EventKind::ToolStarted if janus_echo(d) => {}
             EventKind::ToolStarted => {
                 let a = self.member(&e.actor);
                 a.phase = if CalledTool::of(&text(&d["tool"])).is(JanusTool::Wait) {

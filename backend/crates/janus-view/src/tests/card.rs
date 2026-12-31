@@ -74,6 +74,18 @@ fn each_member_says_what_it_is_on_and_how_its_work_went() {
     assert_eq!(r[2].line, "下一步 T2 · 等待 调度");
 }
 
+/// A member at a tool of Janus's is said to be by Janus's own record of the call, not by the name its agent
+/// reports it under.
+#[test]
+fn a_member_at_a_janus_tool_is_not_named_by_its_agents_report() {
+    let mut log = goal_run();
+    log.add(ev("tool.started").actor("lead").text("等待").data(json!({ "tool": "janus.wait", "callId": "c1" })));
+    let echo = json!({ "tool": "execute", "callId": "c2", "live": true, "mcp": { "server": "janus", "tool": "wait" } });
+    log.add(ev("tool.started").actor("lead").text("janus: wait").data(echo));
+    let lead = &log.view_in(Lang::Zh, true, &snapshot()).members[0];
+    assert_eq!((lead.line.as_str(), lead.phase), ("正在等协作者进展", MemberStatus::WaitingForMember));
+}
+
 /// The lead's line says what Janus noted of it in the reader's language, until something else is
 /// noted.
 #[test]

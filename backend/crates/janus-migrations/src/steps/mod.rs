@@ -5,6 +5,7 @@
 
 pub mod acceptances;
 pub mod agents;
+pub mod calls;
 pub mod employees;
 pub mod issues;
 pub mod library;

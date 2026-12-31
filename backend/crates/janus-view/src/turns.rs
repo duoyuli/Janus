@@ -20,7 +20,7 @@ use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::session::delivery::{Delivery, PromptChannel};
-use janus_model::tools::CalledTool;
+use janus_model::tools::janus_echo;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -152,23 +152,19 @@ fn untold(e: &Event, st: &RunState) -> bool {
     !ids.is_empty() && ids.iter().all(left_out)
 }
 
-/// A tool call the conversation leaves out: an agent's echo of Janus's own board tools (Codex
-/// names them `mcp.janus.*`, Claude Code `mcp__janus__*`; Janus's own record is the one shown), and
-/// a call still marked running once it came back (`done`: `actor:callId`), and one cancelled with
-/// its turn before it gave anything back.
+/// A tool call the conversation leaves out: an agent's own report of a call to one of Janus's tools
+/// (`janus_echo`; Janus's record of it is the one shown), a call still marked running once it came back
+/// (`done`: `actor:callId`), and one cancelled with its turn before it gave anything back.
 fn tool_hidden(e: &Event, done: &HashSet<String>) -> bool {
     let d = data(e);
-    let tool = text(&d["tool"]);
-    let mcp = |s: &str| s.starts_with("mcp.janus.") || s.starts_with("mcp__janus__");
     let kind = e.kind();
-    let echo = matches!(kind, EventKind::ToolCall | EventKind::ToolStarted)
-        && CalledTool::of(&tool) == CalledTool::Agent
-        && (mcp(&e.text) || mcp(&tool) || text(&d["input"]).starts_with("{\"arguments\""));
     let empty = kind == EventKind::ToolCall
         && d["status"] == "cancelled"
         && text(&d["output"]).is_empty()
         && list(&d["diffs"]).is_empty();
-    echo || empty || (kind == EventKind::ToolStarted && done.contains(&format!("{}:{}", e.actor, text(&d["callId"]))))
+    janus_echo(d)
+        || empty
+        || (kind == EventKind::ToolStarted && done.contains(&format!("{}:{}", e.actor, text(&d["callId"]))))
 }
 
 /// The events of a conversation it shows as rows: tool calls not left out, the rest visible.

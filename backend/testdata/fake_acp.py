@@ -1548,7 +1548,7 @@ def prompt(msg):
         call("test", "cargo test -p pay")
         upd({"sessionUpdate": "tool_call_update", "toolCallId": "midway-test", "status": "failed", "rawOutput": "".join(
             f"test case_{i} ... ok\n" for i in range(1000)) + "test pay::refund ... FAILED\n", "_meta": {"terminal_exit": {"exit_code": 101}}})
-        call("status", "mcp.janus.status", rawInput={"server": "janus", "tool": "status", "arguments": {"id": subtask}})
+        call("status", "janus: status", rawInput={"server": "janus", "tool": "status", "arguments": {"id": subtask}}, _meta={"is_mcp_tool_call": True})
         upd({"sessionUpdate": "tool_call_update", "toolCallId": "midway-status", "status": "completed", "rawOutput": f"{subtask} 自己说做得很好"})
         text("agent_message_chunk", f"{subtask} 的发现：" + "长" * 5000 + "发现说完了。")
         call("build", "cargo build")
