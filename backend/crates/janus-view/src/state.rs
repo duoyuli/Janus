@@ -365,6 +365,9 @@ impl RunInfo {
 #[serde(rename_all = "camelCase")]
 pub struct AttemptView {
     pub n: i64,
+    /// Who made it: the subtask may be given to another later.
+    #[serde(skip)]
+    pub member: String,
     pub session: String,
     /// The path it works in, for its subtask's setting; no client reads it.
     #[serde(skip)]
@@ -700,6 +703,14 @@ impl Default for SessionTurn {
 }
 
 impl RunState {
+    /// How many times whoever made attempt `n` at subtask `id` had been at it by then: 1 for one who took it
+    /// over from another, whatever number the attempt is.
+    pub(super) fn own_attempts(&self, id: &str, n: i64) -> i64 {
+        let made: &[AttemptView] = self.subtask(id).map_or(&[], |t| &t.attempts);
+        let Some(this) = made.iter().rfind(|a| a.n == n) else { return n };
+        made.iter().filter(|a| a.n <= n && a.member == this.member).count() as i64
+    }
+
     /// Whether message `m` is Janus's own word to an agent: the conversation leaves it out, as what it is about has
     /// a place of its own (the request's card, the wake; in a team, the group's lines and cards). What came back
     /// or was handed over by another shows as theirs.
@@ -1260,6 +1271,7 @@ impl RunState {
             let n = e.attempt.unwrap_or(x.attempts.len() as i64 + 1);
             x.attempts.push(AttemptView {
                 n,
+                member: e.to.clone().unwrap_or_else(|| x.member.clone()),
                 session: text(&d["session"]),
                 workdir: text(&d["workdir"]),
                 start: e.ts,
