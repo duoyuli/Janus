@@ -314,7 +314,7 @@ impl SoFar {
 #[derive(PartialEq)]
 enum AtOnce {
     Cancelled { why: String },
-    TookBack,
+    TookBack(Withdrawal),
 }
 
 /// How a subtask is done again (`subtask.reopened`): in which session, and by whom when that changes.
@@ -378,8 +378,8 @@ fn joined(posts: Vec<Post>, at_once: &HashMap<i64, AtOnce>, w: &Words) -> Vec<Po
         }
         match what {
             _ if more.is_empty() => {}
-            AtOnce::TookBack => {
-                first.act(Act::settled(more.len() + 1, w.lang));
+            AtOnce::TookBack(why) => {
+                first.act(Act::settled(more.len() + 1, *why, w.lang));
                 more.clear();
             }
             AtOnce::Cancelled { why } => {
@@ -724,12 +724,12 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
             p.act(Act::answered(Span::subtask(&id), approval, &said, l));
         }
         EventKind::DecisionWithdrawn => {
-            d["reason"].as_str().and_then(Withdrawal::parse)?;
+            let why = d["reason"].as_str().and_then(Withdrawal::parse)?;
             p.kind = PostKind::Lead;
             p.by = Actor::Lead;
             p.group = true;
-            p.act(Act::settled(1, l));
-            so_far.at_once.insert(e.seq, AtOnce::TookBack);
+            p.act(Act::settled(1, why, l));
+            so_far.at_once.insert(e.seq, AtOnce::TookBack(why));
         }
         // A message to a collaborator with its own id: the person's or the lead's, once; Janus's
         // notices to it stay in its conversation.

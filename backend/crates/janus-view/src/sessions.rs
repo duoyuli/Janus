@@ -365,8 +365,6 @@ pub(super) struct Drawn<'a> {
     pub detail: bool,
     /// `Words::reports`.
     pub reports: bool,
-    /// What a chat's or a Loop's composer calls the one it talks to: the employee, the Loop.
-    pub name: &'a str,
     /// What a member of the record is called (`Words::name`).
     pub member: &'a dyn Fn(&str) -> String,
     /// Whose a message is that waits to go in (`SentBy::of`).
@@ -681,7 +679,7 @@ pub struct Mode {
 
 /// The composer of a session with facts `f`, whose composer is `c`.
 fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, drawn: &Drawn<'_>) -> Mode {
-    let (name, l) = (drawn.name, drawn.lang);
+    let (name, l) = ((drawn.member)("lead"), drawn.lang);
     let b = |act, zh: &str, en: &str, primary: bool, danger: bool| Button {
         act,
         label: l.pick(zh, en).into(),
@@ -761,7 +759,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, drawn: &Drawn<'_>)
             match f.rest {
                 Some(_) => vec![b(Act::TakeOver, "接管", "Take Over", false, false), send("发送", "Send")],
                 None => vec![
-                    b(Act::Interrupt, "打断并接管", "Interrupt and Take Over", false, true),
+                    b(Act::Interrupt, "打断并接管", "Stop & Take Over", false, true),
                     b(Act::TakeOver, "接管", "Take Over", false, false),
                     send("插话", "Steer"),
                 ],

@@ -375,33 +375,46 @@ impl CallState {
 /// How far a tool call is, as its verb says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
-    /// It waits for someone to approve it, or nobody did: nothing of it has run.
+    /// It waits for someone to approve it: nothing of it has run.
     Asks,
+    /// It was not approved, or the turn was stopped before it was: nothing of it ever ran.
+    Never,
     Running,
     Over,
 }
 
-impl Stage {
-    pub(super) fn of(running: bool) -> Stage {
-        if running { Stage::Running } else { Stage::Over }
-    }
-}
-
 /// What a tool call does, in a word, for its kind.
 fn verb(kind: &str, stage: Stage, l: Lang) -> &'static str {
-    let [asks, now, over] = match kind {
-        "execute" => [("要运行", "Wants to run"), ("正在运行", "Running"), ("运行", "Ran")],
-        "read" => [("要读", "Wants to read"), ("正在读", "Reading"), ("读", "Read")],
-        "edit" => [("要改", "Wants to edit"), ("正在改", "Editing"), ("改", "Edited")],
-        "delete" => [("要删除", "Wants to delete"), ("正在删除", "Deleting"), ("删除", "Delete")],
-        "move" => [("要移动", "Wants to move"), ("正在移动", "Moving"), ("移动", "Moved")],
-        "search" => [("要搜索", "Wants to search"), ("正在搜索", "Searching"), ("搜索", "Searched")],
-        "fetch" => [("要获取", "Wants to fetch"), ("正在获取", "Fetching"), ("获取", "Fetched")],
-        "think" => [("思考", "Think"), ("正在思考", "Thinking"), ("思考", "Thought")],
+    let [asks, never, now, over] = match kind {
+        "execute" => {
+            [("要运行", "Wants to run"), ("没有运行", "Did not run"), ("正在运行", "Running"), ("运行", "Ran")]
+        }
+        "read" => [("要读", "Wants to read"), ("没有读", "Did not read"), ("正在读", "Reading"), ("读", "Read")],
+        "edit" => [("要改", "Wants to edit"), ("没有改", "Did not edit"), ("正在改", "Editing"), ("改", "Edited")],
+        "delete" => [
+            ("要删除", "Wants to delete"),
+            ("没有删除", "Did not delete"),
+            ("正在删除", "Deleting"),
+            ("删除", "Delete"),
+        ],
+        "move" => {
+            [("要移动", "Wants to move"), ("没有移动", "Did not move"), ("正在移动", "Moving"), ("移动", "Moved")]
+        }
+        "search" => [
+            ("要搜索", "Wants to search"),
+            ("没有搜索", "Did not search"),
+            ("正在搜索", "Searching"),
+            ("搜索", "Searched"),
+        ],
+        "fetch" => {
+            [("要获取", "Wants to fetch"), ("没有获取", "Did not fetch"), ("正在获取", "Fetching"), ("获取", "Fetched")]
+        }
+        "think" => [("思考", "Think"), ("思考", "Think"), ("正在思考", "Thinking"), ("思考", "Thought")],
         _ => return "",
     };
     let (zh, en) = match stage {
         Stage::Asks => asks,
+        Stage::Never => never,
         Stage::Running => now,
         Stage::Over => over,
     };
@@ -1338,12 +1351,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let state = CallState::of(e, d);
     let running = state.running();
     let output = c.st.run.relative(&text(&d["output"]));
-    let request = awaits_approval(c.st, e);
-    let input = match request {
-        // The call may have begun before the agent had written all of what it is to do.
-        Some(r) => janus_base::text::show_hidden(&text(&r.d["command"])),
-        None => text(&d["input"]),
-    };
+    let (request, stage, input) = how_far(c.st, c.asked, e, running);
     let input = if input.is_empty() { e.text.clone() } else { input };
     // The first line that says something: not a Markdown fence around the output.
     let first =
@@ -1395,10 +1403,13 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         };
     }
     let mcp = &d["mcp"];
-    let stage = if c.asked.held_back(e) { Stage::Asks } else { Stage::of(running) };
     let (verb, what, mono) = if mcp.is_object() {
         let at = [text(&mcp["server"]), text(&mcp["tool"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>();
-        let used = if stage == Stage::Asks { ("要用", "Wants to use") } else { ("用", "Used") };
+        let used = match stage {
+            Stage::Asks => ("要用", "Wants to use"),
+            Stage::Never => ("没有用", "Did not use"),
+            Stage::Running | Stage::Over => ("用", "Used"),
+        };
         (l.pick(used.0, used.1).to_string(), at.join(" · "), false)
     } else {
         label(&name, &c.st.run.relative(&input), &e.text, stage, workdir, l)
@@ -1419,6 +1430,22 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         about: text(&d["about"]),
         open,
         preview,
+    }
+}
+
+/// The approval call `e` waits for, how far it is (`running`: it has not ended), and what it is to work on.
+pub(super) fn how_far<'a>(
+    st: &'a RunState,
+    asked: &AskedFold,
+    e: &Event,
+    running: bool,
+) -> (Option<&'a super::Request>, Stage, String) {
+    let input = text(&super::data(e)["input"]);
+    match awaits_approval(st, e) {
+        // The call may have begun before the agent had written all of what it is to do.
+        Some(r) => (Some(r), Stage::Asks, janus_base::text::show_hidden(&text(&r.d["command"]))),
+        None if asked.held_back(e) => (None, Stage::Never, input),
+        None => (None, if running { Stage::Running } else { Stage::Over }, input),
     }
 }
 
@@ -1461,7 +1488,10 @@ pub(super) fn artifact(p: &Published, st: &RunState, l: Lang) -> ArtifactLine {
         version,
         title: p.title.clone(),
         description: p.description.clone(),
-        meta: tr!(l, "v{version} · {files} 个文件 · {size}", "v{version} · {files} files · {size}"),
+        meta: match (l, files) {
+            (Lang::En, 1) => format!("v{version} · 1 file · {size}"),
+            _ => tr!(l, "v{version} · {files} 个文件 · {size}", "v{version} · {files} files · {size}"),
+        },
         newest,
         status: if newest > version {
             tr!(l, "最新的是 v{newest}，打开看最新版", "The latest is v{newest}, and Open shows it")
