@@ -37,13 +37,14 @@ internal sealed partial class BriefList : View
             if (r.Kind == BriefKind.Daily) yield return new("asked", null, Asked);
         }
         var more = store.BriefPage is BriefPage.More;
-        yield return new("more", more, () => Line(Parts.Row(8, 1, Parts.Symbol(Icon.Plus, 11), Parts.Text(L.Text("再加一份"), color: Theme.Dim)), L.Text("再加一份"), more, store.AskForBrief, 36));
+        yield return new("more", more, () => Line(Parts.Row(6, 1, Parts.Symbol(Icon.Plus, 9), Parts.Text(L.Text("再加一份"), Face.Note, Theme.Dim)), L.Text("再加一份"), more, store.AskForBrief, 34));
     }
 
-    private static TextBlock Asked()
+    /// <summary>What sets the others apart from the brief of each day: a line, and under it what they are, fainter than any of their names.</summary>
+    private static StackPanel Asked()
     {
-        var over = Parts.Heading(Parts.Text(L.Text("你另外让它写的"), Face.Note, Theme.Faint));
-        over.Margin = new(8, 14, 8, 4);
+        var over = Parts.Column(10, new Border { Height = 1, Background = Theme.Line }, Parts.Heading(Parts.Text(L.Text("你另外让它写的"), Face.Fine, Theme.Faint)));
+        over.Margin = new(8, 10, 8, 4);
         return over;
     }
 
@@ -53,10 +54,10 @@ internal sealed partial class BriefList : View
         return new($"brief {r.N}", (r.Kind, r.Name, r.Line, (r.On, r.Fresh, r.Failed), on), () =>
         {
             var asks = r.Kind == BriefKind.Proposal;
-            var quiet = on ? Theme.Dim : Theme.Faint;
             var fresh = r.Fresh ? Parts.Text(L.Text("新"), Face.Fine, Theme.Accent) : null;
             if (fresh is not null) (fresh.VerticalAlignment, fresh.Margin) = (VerticalAlignment.Top, new(0, 6, 0, 0));
-            var words = Parts.Column(1, Parts.Text(r.Name, Face.Strong, r.On ? Theme.Ink : quiet), Parts.Text(r.Line, Face.Note, asks || r.Failed ? Theme.You : quiet));
+            // The line is as dark as it has to be on the ground of the one that shows.
+            var words = Parts.Column(2, Parts.Text(r.Name, Face.Strong, r.On ? Theme.Ink : Theme.Dim), Parts.Text(r.Line, Face.Fine, asks || r.Failed ? Theme.You : on ? Theme.Dim : Theme.Faint));
             words.VerticalAlignment = VerticalAlignment.Center;
             var line = Parts.Row(6, 0, words, fresh);
             var button = Line(line, r.Name, on, () => _ = store.ShowBrief(r), 48);
