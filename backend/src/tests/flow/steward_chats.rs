@@ -670,6 +670,35 @@ async fn what_was_said_before_the_steward_stopped_it_is_no_reply() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What a chat said is drawn as the Markdown it is; of several told in one message, which is plain words, the marks go.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chats_reply_is_told_as_markdown() {
+    let h = super::steward_named::notes("steward-chat-markdown");
+    let ask = json!({ "project": "笔记", "to": "Fake", "goal": "看看打印预览" });
+    super::steward_named::ask(&h, "让 Fake 看看", "dispatch", ask).await;
+    let id = super::steward_named::last(&h);
+    wait_replies(&h.app, 1).await;
+    let text = "写好\n\n## 打印预览做好了\n\n- **openpyxl** 读 `src/**/*.xlsx`";
+    super::steward_named::ask(&h, "再写", "send", json!({ "to": id, "text": text })).await;
+    let got = wait_replies(&h.app, 2).await;
+    let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
+    let card = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == got[1].id.as_str()).unwrap();
+    assert_eq!(card["parts"]["markdown"], true, "{card}");
+    assert!(card["parts"]["words"].as_str().unwrap().contains("\n\n## 打印预览做好了\n\n- **openpyxl**"), "{card}");
+
+    // Both went by unseen, and are told in one.
+    let conn = h.app.k.db.conn();
+    conn.execute_batch("DELETE FROM steward_messages; DELETE FROM steward_team_messages;").unwrap();
+    drop(conn);
+    h.app.steward.catch_up_team_messages(0).unwrap();
+    let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
+    let told = view["messages"].as_array().unwrap().iter().find(|m| m["kind"] == "team").unwrap();
+    let words = told["parts"]["words"].as_str().unwrap();
+    assert!(words.contains("\n\n打印预览做好了\n\n- openpyxl 读 src/**/*.xlsx"), "{told}");
+    assert!(!told["parts"]["markdown"].as_bool().unwrap_or_default(), "{told}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The liaison goes over what came of the work it handed out when Janus restarts: it goes on by itself, so the
 /// steward's conversation says nothing of the restart, only what it says then. Cut off again before it is
 /// through, or its session not opening, it waits for the person, who is told once.

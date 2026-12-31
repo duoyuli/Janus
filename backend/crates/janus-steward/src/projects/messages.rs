@@ -25,7 +25,7 @@ use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::problem::Owner;
 use janus_base::problem::agent::{Who, failed, out_of_quota, signed_out};
-use janus_base::text::{capitalized, clip, one_line};
+use janus_base::text::{capitalized, clip, one_line, unmarked};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::{RecordRow, RecordsDb};
@@ -41,8 +41,8 @@ use janus_model::record::quota::{self, RanOut};
 use janus_model::record::status::RecordFailure;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 use janus_model::run::event_data::LeadNext;
-use janus_model::session::first_asked::{FirstAsked, Returned};
 use janus_model::session::delivery::PromptChannel;
+use janus_model::session::first_asked::{FirstAsked, Returned};
 use janus_model::session::status::StatusNote;
 use janus_session::history::{TURNS, left_in_a_turn};
 use janus_session::messages::goes_on_with;
@@ -220,7 +220,6 @@ fn turn_ended(e: &Event) -> bool {
         && e.data.as_ref().and_then(|d| d["note"].as_str()).and_then(StatusNote::parse) == Some(StatusNote::TurnOver)
 }
 
-/// Whether event `e` in the `log` of a chat, which broke off, leaves something undone until somebody says more: a
 /// Whether the turn that ended after `before`, a chat's log until then, is one the steward stopped: its own answer
 /// says so, and what the Agent had said by then is no reply.
 fn stopped_by_steward(before: &[Event]) -> bool {
@@ -237,6 +236,7 @@ fn stopped_by_steward(before: &[Event]) -> bool {
     })
 }
 
+/// Whether event `e` in the `log` of a chat, which broke off, leaves something undone until somebody says more: a
 /// session that closed with nothing going on keeps nobody waiting, and what came back to it, it goes on with by
 /// itself after a restart, unless that fails too. Out of quota, the failure and what it waits for are one, told
 /// by the latter; without a failure before it, it went on on the stand-in Agent.
@@ -562,9 +562,9 @@ impl Steward {
                 let decisions = texts(&data["decisions"]);
                 if !decisions.is_empty() {
                     lines.push(tr!(l, "需要你决定：", "Needs your decision:"));
-                    lines.extend(decisions.iter().map(|q| format!("- {q}")));
+                    lines.push(decisions.iter().map(|q| format!("- {q}")).collect::<Vec<_>>().join("\n"));
                 }
-                lines.join("\n")
+                lines.join("\n\n")
             }
             TeamMessageKind::Failed if e.kind() == EventKind::RunInterrupted => tr!(
                 l,
@@ -603,13 +603,13 @@ impl Steward {
                 lines.join("\n")
             }
             TeamMessageKind::Replied => {
-                let Some(said) = self.chat_last_words(&row.id, e.seq)? else { return Ok(None) };
                 let kinds = [EventKind::SessionInterrupted, EventKind::SessionPrompt, EventKind::MemberStatus];
                 let mut before = self.k.db.events_of_kinds(&row.id, &kinds)?;
                 before.retain(|b| b.seq < e.seq);
                 if stopped_by_steward(&before) {
                     return Ok(None);
                 }
+                let Some(said) = self.chat_last_words(&row.id, e.seq)? else { return Ok(None) };
                 opening_of(&said, l)
             }
         };
@@ -676,7 +676,8 @@ impl Steward {
             [] => return Ok(()),
             [one] => format!("{}\n{}", one.head, one.body),
             many => {
-                let each: Vec<String> = many.iter().map(|n| format!("{}\n{}", n.head, n.body)).collect();
+                let body = |n: &Note| if in_markdown(n.team.kind) { unmarked(&n.body) } else { n.body.clone() };
+                let each: Vec<String> = many.iter().map(|n| format!("{}\n{}", n.head, body(n))).collect();
                 format!("{}\n{}", meanwhile(many.len(), l), each.join("\n\n"))
             }
         };
@@ -771,8 +772,11 @@ impl Steward {
     /// Team message `m` as WeChat gets it: its words, then where the rest is (`on_this_computer`).
     pub(crate) fn team_message_for_wechat(&self, m: &Message) -> Result<String> {
         let l = self.k.language();
-        let mut lines = vec![m.text.clone()];
-        for t in self.k.db.team_messages_of(&[&m.id])? {
+        let told = self.k.db.team_messages_of(&[&m.id])?;
+        // Of several, each was written without the marks (`keep_in_one`). WeChat draws none.
+        let marked = matches!(told.as_slice(), [t] if in_markdown(t.kind));
+        let mut lines = vec![if marked { unmarked(&m.text) } else { m.text.clone() }];
+        for t in told {
             let Some(row) = self.k.db.record(&t.run)? else { continue };
             // A lead that broke off after its delivery is told what to say, which needs no computer.
             let said_to = t.kind == TeamMessageKind::Failed
@@ -819,6 +823,7 @@ impl Steward {
                 "src": kind_words(t.kind, t.n, l),
                 "title": goal_title(&title),
                 "words": if carded { "" } else { words },
+                "markdown": in_markdown(t.kind),
                 // The page it opens: a run's, or a chat's or a Loop's.
                 "run": (!solo).then_some(&page),
                 "solo": solo.then_some(&page),
@@ -847,10 +852,22 @@ impl Steward {
     }
 }
 
-/// How much of a reply or a delivery a message tells, saying so when that is not all of it.
+/// Whether the words of a team message of `kind` are what an Agent wrote, in Markdown. The others are Janus's own
+/// lines, or hold a command to read letter for letter.
+fn in_markdown(kind: TeamMessageKind) -> bool {
+    matches!(kind, TeamMessageKind::Replied | TeamMessageKind::Delivered)
+}
+
+/// How much of a reply or a delivery a message tells, in Markdown, saying so when that is not all of it.
 fn opening_of(said: &str, l: Lang) -> String {
     let told = clip(said, 1500);
-    if told == said { told } else { format!("{told}\n{}", l.pick("（没写全）", "(Not all of it)")) }
+    if told == said {
+        return told;
+    }
+    // Cut in the middle of a block of code, the line after it would be code too.
+    let fences = told.lines().filter(|line| line.trim_start().starts_with("```")).count();
+    let close = if fences % 2 == 1 { "\n```" } else { "" };
+    format!("{told}{close}\n\n{}", l.pick("（没写全）", "(Not all of it)"))
 }
 
 /// Where the rest of what a team message tells is, or where it is dealt with, for who reads it away from
@@ -934,7 +951,9 @@ mod tests {
     fn a_part_of_a_reply_says_so() {
         assert_eq!(opening_of("做好了。", Lang::Zh), "做好了。");
         let long = "长".repeat(1501);
-        assert!(opening_of(&long, Lang::Zh).ends_with("…\n（没写全）"));
+        assert!(opening_of(&long, Lang::Zh).ends_with("…\n\n（没写全）"));
+        let code = format!("```\n{long}\n```");
+        assert!(opening_of(&code, Lang::Zh).ends_with("…\n```\n\n（没写全）"), "the line after it is no code");
         let (chat, goal) = (RecordKind::Solo(SoloKind::Chat), RecordKind::Goal);
         let there = |kind, of| on_this_computer(kind, of, Lang::Zh);
         assert_eq!(there(TeamMessageKind::Replied, chat), Some(here!("全文在 Mac 上的对话里。")));
@@ -986,6 +1005,22 @@ mod tests {
         assert!(!other_writes(RecordKind::Solo(SoloKind::Chat), TeamMessageKind::SeatWait));
     }
 
+    /// A turn the steward stopped is that one alone, not one after it or one the person stopped.
+    #[test]
+    fn a_turn_the_steward_stopped_is_told_apart() {
+        for (words, stopped) in [
+            ("user:a read:a", false),
+            ("user:a read:a halt", true),
+            ("user:a halt", true),
+            ("user:a read:a stop", false),
+            ("user:a read:a halt over user:b read:b", false),
+            ("user:a read:a user:b halt read:b", false),
+            ("user:a read:a stop over user:b read:b halt", true),
+        ] {
+            assert_eq!(stopped_by_steward(&log(words)), stopped, "{words}");
+        }
+    }
+
     /// A run stopped is told, but not one the steward stopped: its reply says so.
     #[test]
     fn what_the_steward_stopped_itself_is_not_told() {
@@ -1021,22 +1056,6 @@ mod tests {
                 "read" => vec![
                     routed(id, "prompt"),
                     ev(EventKind::SessionPrompt, Actor::Janus, "")
-    /// A turn the steward stopped is that one alone, not one after it or one the person stopped.
-    #[test]
-    fn a_turn_the_steward_stopped_is_told_apart() {
-        for (words, stopped) in [
-            ("user:a read:a", false),
-            ("user:a read:a halt", true),
-            ("user:a halt", true),
-            ("user:a read:a stop", false),
-            ("user:a read:a halt over user:b read:b", false),
-            ("user:a read:a user:b halt read:b", false),
-            ("user:a read:a stop over user:b read:b halt", true),
-        ] {
-            assert_eq!(stopped_by_steward(&log(words)), stopped, "{words}");
-        }
-    }
-
                         .to(Actor::Lead)
                         .data(json!({ "channel": "followup" })),
                 ],

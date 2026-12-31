@@ -177,6 +177,8 @@ public sealed class StewardNews(Json j) : Served(j)
     public string Source { get; } = j["src"].Str;
     public string Title { get; } = j["title"].Str;
     public string Words { get; } = j["words"].Str;
+    /// <summary>Whether <see cref="Words"/> are an Agent's own, in Markdown.</summary>
+    public bool Markdown { get; } = j["markdown"].Truthy;
     /// <summary>Null where several are told at once.</summary>
     public HandedOff? To { get; } = HandedOff.Of(j);
     public StewardDelivery? Delivery { get; } = StewardDelivery.Of(j["delivery"]);
