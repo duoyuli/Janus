@@ -30,6 +30,8 @@ package final class StewardStore {
     }
     /// What the steward's pages have open.
     package let stewardPanels = StewardPanels()
+    /// The briefs and drafts the server was told the person saw.
+    @ObservationIgnored private var briefsSeen: Set<String> = []
     /// The brief the panel shows; none for the latest.
     var stewardBrief: String?
     /// The wiki's Git repository being connected, while its form shows.
@@ -76,8 +78,9 @@ package final class StewardStore {
     package func loadSteward() async {
         let brief = stewardBrief.map { "?brief=\(API.q($0))" } ?? "", before = view
         await root.load(self, \.read, "/api/steward\(brief)", context: L.text("读取管家失败")) { $0 }
-        if stewardWikiName != nil { await loadWikiPage() }
+        // Before anything else is read: what the briefs page shows may just have gone.
         settleBrief(before)
+        if stewardWikiName != nil { await loadWikiPage() }
         await loadRoutineDrafts()
         if stewardConnect?.flowId != nil { await reloadConnect() }
     }
@@ -460,10 +463,24 @@ package final class StewardStore {
         if !over { stewardPanels.write() }
     }
 
-    /// The person looked at brief or draft `id`: it is not new any more. Said once and not retried: it stays
-    /// new until they look again.
-    func sawBrief(_ id: String) async {
-        _ = try? await api.post("/api/steward/briefs/\(API.q(id))/seen")
+    /// The brief or draft the page shows whole while something of its row is new; none on another page.
+    var briefToSee: String? {
+        guard root.screen == .steward, !root.showingSettings, root.stewardTab == .briefs,
+              let row = view?["briefRows"].array.first(where: { BriefPick(row: $0) == stewardPanels.brief }), row["fresh"].truthy else { return nil }
+        guard case .item(let n) = stewardPanels.brief else { return view?["brief"]["id"].string }
+        return drafts(of: n).value?["draft"]["id"].string
+    }
+
+    /// What is new and shows is seen, once the person has it before them: not while Janus is behind
+    /// another app (`front`). Said once for each.
+    func seeBrief(front: Bool) async {
+        guard front, let id = briefToSee, briefsSeen.insert(id).inserted else { return }
+        do {
+            try await api.post("/api/steward/briefs/\(API.q(id))/seen")
+        } catch {
+            // Nothing the person did: it is said again when they next look.
+            briefsSeen.remove(id)
+        }
     }
 
     /// What the briefs page shows may be gone since `before`: a change agreed to goes on to what it changed,

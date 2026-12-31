@@ -121,16 +121,21 @@ def run(ctx, c):
             app.do("steward-full")
     press(ctx, ["guide-language zh-Hans", "steward-tab briefs"], "GET", "/api/steward")
 
-    # Paused, nothing is written; writing one now still works.
+    # Paused, nothing is written; writing one now still works, and shows though an earlier one was picked.
     press(ctx, f"steward-routine {n} pause", "POST", f"/api/steward/routines/{n}/pause")
     drop("暂停时.md", "登录又坏了")
     take_in()
     checked()
     c(row(n)["state"] == "paused" and len(drafts()) == 1 and len(written(n)["days"]) == 1, "暂停后收进符合的内容也不写")
     c(line(n)["on"] is False and line(n)["line"].endswith("已暂停"), f"左边写着「已暂停」（{line(n)['line']}）")
+    if app:
+        app.do(f"steward-routine {n} open {got[0]['id']}")
     press(ctx, f"steward-routine {n} run", "POST", f"/api/steward/routines/{n}/run")
     wait(lambda: len(drafts()) == 2, "「现在写一份」写了第二份", 60)
     now = written(n)
+    if app:
+        app.until(lambda s: s["stewardRoutineDrafts"]["draft"]["id"] == now["draft"]["id"], "应用：之前点开过旧的一份，写完后显示新的", timeout=30)
+        c(True, "应用：之前点开过旧的一份，写完后显示新的")
     c("你让它写的" in now["draft"]["meta"] and len(now["days"]) == 2, f"写着这一份是你让它写的（{now['draft']['meta']}）")
     c(written(n, f"&draft={got[0]['id']}")["draft"]["id"] == got[0]["id"], "点前一天看得到前一份")
     press(ctx, f"steward-routine {n} resume", "POST", f"/api/steward/routines/{n}/resume")

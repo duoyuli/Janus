@@ -92,6 +92,8 @@ extension StewardStore {
         case .run: L.text("没开始写")
         case .decline, .pause, .resume, .delete: L.text("没存上")
         }
+        // The one it writes now shows once it is there, whichever was picked before.
+        if act == .run, stewardPanels.brief == .item(n) { stewardDraftShown = nil }
         await root.mutate(.post, "/api/steward/routines/\(n)/\(act.rawValue)", failed: failed, then: loadSteward)
     }
 

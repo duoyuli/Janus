@@ -37,6 +37,10 @@ struct StewardBriefs: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+        .task(id: steward.briefToSee) { await steward.seeBrief(front: store.services.notifier.front) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await steward.seeBrief(front: true) }
+        }
     }
 
     // MARK: The list
@@ -292,9 +296,7 @@ private struct DailyBrief: View {
                 write
             } else {
                 BriefDays(days: briefs, shown: b["id"].str) { id in Task { await steward.showStewardBrief(id) } }
-                brief(b).task(id: [b["id"].str, "\(row["fresh"].truthy)"]) {
-                    if row["fresh"].truthy { await steward.sawBrief(b["id"].str) }
-                }
+                brief(b)
             }
         }
     }
@@ -404,9 +406,7 @@ private struct RoutineDrafts: View {
                     let draft = d["draft"], id = draft["id"].str
                     if !draft.isNull {
                         BriefDays(days: d["days"].array, shown: id) { day in Task { await steward.openRoutine(n, draft: day) } }
-                        BriefWords(meta: draft["meta"].str, text: draft["text"].str).task(id: [id, "\(row["fresh"].truthy)"]) {
-                            if row["fresh"].truthy { await steward.sawBrief(id) }
-                        }
+                        BriefWords(meta: draft["meta"].str, text: draft["text"].str)
                     }
                     HStack(spacing: 8) {
                         if !draft.isNull { Button(L.text("就这份问它")) { steward.write(L.text("关于\(draft["title"].str)：")) } }
