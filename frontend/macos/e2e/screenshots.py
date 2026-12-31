@@ -258,7 +258,7 @@ TEXTS = {
                     "2. Customer search should forgive typos\n3. Invoices in more than one currency, from January"),
             "thought": "The first two touch different files, so they can go out at once. Currencies reach the data, the API and the tax totals: that is a team's work.",
             "look": ("rg -n 'sorted|page' ledger", "ledger/paging.py:6: ordered = sorted(invoices, key=lambda i: i.issued, reverse=True)"),
-            "said": "All three are out: one Agent each for the first two, the team for currencies. I'll check what comes back.",
+            "said": "All three are out: an Agent each for the first two, the team for currencies.",
             "paging": {"title": "Stop repeated rows between pages",
                        "goal": "Page 2 of the invoice list repeats rows from page 1. page() in ledger/paging.py sorts by date alone, so invoices of one day have no fixed order. Done when paging through 500 invoices of one day shows each exactly once.",
                        "thought": "Sorting by date alone leaves ties. The invoice number is unique, so it settles them.",
@@ -276,8 +276,8 @@ TEXTS = {
                               "description": "Keep the currency with every amount.", "accept": ["Tax totals round in the invoice's currency"]}]},
             "check": {"thought": "Its own test passes. Try the real list as well before merging.",
                       "commands": [("uv run pytest -q", "43 passed in 3.4s"), ("git merge --ff-only", "Fast-forward")]},
-            "report": ("**The repeated rows are gone, and the fix is merged.** Invoices of the same day had no fixed order, so they moved between pages. "
-                       "I paged through 500 invoices of one day myself: each shows exactly once, and all 43 tests pass.\n\n"
+            "report": ("**The repeated rows are gone, and the fix is merged.** Invoices of one day had no fixed order. "
+                       "I paged through 500 of them: each shows once, and all 43 tests pass.\n\n"
                        "Customer search and currencies are still under way."),
         },
         # The steward: a Downloads folder it reads, what the person said in Claude
@@ -886,10 +886,10 @@ def stage(lang, server_bin, app_bin, node, raw):
         app.do("steward-full")
         say(f"  {lang}：steward-wiki")
 
-        # Taller still than the delivery: from what the person said to the report, none of it cut off at
-        # the top. Its work is listed in the sidebar too, and the finished piece is open beside it.
+        # As tall as the machine's screen lets it: from the start of the conversation to the report, no line
+        # of it cut off at the top. Its work is listed in the sidebar too, and the finished piece is open beside it.
         chat, done = s.project_hub()
-        app.do("size 1280x1070", "reload", f"open solo:{chat}", f"sidebar under {chat}", f"page work:{done}")
+        app.do("size 1280x1080", "reload", f"open solo:{chat}", f"sidebar under {chat}", f"page work:{done}")
         # Its scroll bar shows for a moment after the page took its size.
         time.sleep(3)
         s.picture(f"project-hub-{lang}")
