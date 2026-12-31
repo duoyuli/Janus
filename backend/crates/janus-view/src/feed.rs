@@ -729,8 +729,9 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
             }
             p.kind = PostKind::Message;
             p.group = true;
-            let said = visible_text(&d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone()));
-            if st.msgs.iter().any(|m| d["id"] == m.id.as_str() && m.retracted.is_some()) {
+            let msg = st.msgs.iter().find(|m| d["id"] == m.id.as_str());
+            let said = visible_text(msg.map_or(&e.text, |m| m.shown()));
+            if msg.is_some_and(|m| m.retracted.is_some()) {
                 p.lines = vec![l.pick("已撤回", "Taken back").into()];
             }
             match e.actor() {

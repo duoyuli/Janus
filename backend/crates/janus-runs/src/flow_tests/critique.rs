@@ -215,7 +215,8 @@ async fn what_the_lead_changes_during_a_critique_is_not_the_critics() {
     wait_logged(&h, "C1 hold:c1-go").await;
     let live = h.runs.run(&run).unwrap();
     let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-    let message = RecordAction::Message { text: "顺手补上说明".into(), images: vec![], to, by: By::Person };
+    let message =
+        RecordAction::Message { text: "顺手补上说明".into(), images: vec![], to, by: By::Person, passed: None };
     h.runs.action(&live, &message).unwrap();
     let told = |e: &[Event]| {
         let to_lead = e.iter().filter(|e| e.kind == "session.prompt" && e.subtask.is_none());

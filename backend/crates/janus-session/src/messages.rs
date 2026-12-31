@@ -8,7 +8,7 @@ use anyhow::{Result, bail};
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
-use janus_model::dispatch::{HandedBack, StoppedBy, Stopper};
+use janus_model::dispatch::{HandedBack, Passed, StoppedBy, Stopper};
 use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -102,6 +102,9 @@ impl Sessions {
                 d["replaces"] = json!(taken);
             }
             with.by.mark(d);
+            if let Some(passed) = with.passed {
+                d["passed"] = json!(passed);
+            }
             if !with.questions.is_empty() {
                 d["questions"] = json!(with.questions.iter().map(|q| &q.key).collect::<Vec<_>>());
             }
@@ -123,6 +126,9 @@ impl Sessions {
         let (_, mut e) = message_event(m.by.actor(), "lead", "", &text, &images);
         if let Some(data) = &mut e.data {
             m.by.mark(data);
+            if let Some(passed) = m.passed {
+                data["passed"] = json!(passed);
+            }
         }
         self.record(id, e).map(drop)
     }
@@ -870,6 +876,7 @@ pub(crate) struct ReadWith<'a> {
     /// The questions the agent handed the person that are still open (`Sessions::open_questions`).
     pub questions: &'a [OpenQuestion],
     pub by: By,
+    pub passed: Option<&'a Passed>,
 }
 
 /// The person's message `text` as its agent reads it: after the one they took back that the agent

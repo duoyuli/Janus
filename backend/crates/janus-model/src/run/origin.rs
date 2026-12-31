@@ -2,6 +2,7 @@
 //! `dispatch` of a Loop or of a chat, or the steward. All but the person queue one through
 //! `janus_ports::GoalRuns`.
 
+use crate::dispatch::Passed;
 use crate::record::Actor;
 use crate::record::status::RunOrigin;
 use crate::who::Who;
@@ -16,6 +17,8 @@ pub struct NewGoal {
     /// work is a chat.
     pub who: Who,
     pub goal: String,
+    /// What `goal` passes on for the person, when the steward dispatches it from words of theirs.
+    pub passed: Option<Passed>,
     /// Images that go with it: `[{data (base64), name}]`, see `attachments`.
     pub images: Vec<Value>,
     /// Optional display-only token reference, over the service's own.

@@ -457,3 +457,101 @@ fn replies_of_before_have_no_calls() {
     }
     assert_eq!(kept(&tx).1, calls);
 }
+
+/// Version 173: of what the steward said for the person in old records, whose each part is, is kept apart
+/// from what the agent read, which stays; the person's own messages stay theirs.
+#[test]
+fn what_the_steward_passed_on_is_kept_apart() {
+    let path = temp_path("steward-words");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 170);
+    let solo = |id: &str, origin: &str| {
+        conn.execute(
+            "INSERT INTO solos VALUES (?1, 'chat', '', '', '{}', 'running', 1, ?2, NULL, NULL, NULL, NULL)",
+            [id, origin],
+        )
+        .unwrap();
+    };
+    let event = |id: &str, seq: i64, kind: &str, data: Value| {
+        conn.execute(
+            "INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner)
+             VALUES (?1, ?2, 1, ?3, 'user', '', ?4, 'solo')",
+            rusqlite::params![id, seq, kind, data.to_string()],
+        )
+        .unwrap();
+    };
+    let dispatch = |id: &str, words: &str, goal: &str, source: &str| {
+        conn.execute(
+            "INSERT INTO steward_dispatches (id, said, via, said_at, words, goal, state, run_id, created_at, source)
+             VALUES ('d-' || ?1, 'm', 'app', 1, ?2, ?3, 'dispatched', ?1, 1, ?4)",
+            [id, words, goal, source],
+        )
+        .unwrap();
+    };
+    let now = "修白屏\n\n（以上是用户的管家写的，只说要什么；拿不准的问用户。）\n\n用户的原话，经管家转来；和上面写的冲突时以原话为准：\n（微信，12-29 10:00）「帮我修一下白屏」";
+    let once = "Fix it\n\nThe person's own words, passed on by their steward; where the background below disagrees, these win:\n(the Janus app, 12-06 10:00) \"please fix it\"\n\nBackground the steward added (from its wiki):\nseen last week";
+    let told = "来自用户的管家，转述用户对 #3 的补充：先跑测试\n\n用户的原话：（微信，12-29 11:00）「可以：先跑测试」";
+    // One the table still knows, with the background the goal took in since; one it does not; a follow-up's.
+    solo("c1", "steward");
+    dispatch("c1", "帮我修一下白屏 ", "修白屏\n\n背景（推测）：\n上周改过", "message");
+    event("c1", 2, "user.message", json!({ "id": "a", "text": now }));
+    event("c1", 3, "user.message", json!({ "id": "b", "text": told, "by": "steward" }));
+    event("c1", 4, "user.message", json!({ "id": "c", "text": "我自己说一句" }));
+    solo("c2", "steward");
+    event("c2", 2, "user.message", json!({ "id": "a", "text": once }));
+    solo("c3", "steward");
+    dispatch("c3", "", "发周报\n\n截止：周五", "follow_up");
+    event("c3", 2, "user.message", json!({ "id": "a", "text": "发周报\n\n截止：周五" }));
+    // One whose first message never went: the first there is the person's.
+    solo("c4", "steward");
+    dispatch("c4", "看看", "看看", "message");
+    event("c4", 2, "user.message", json!({ "id": "a", "text": "看看还在吗" }));
+    // The person's own chat, where they quote the form.
+    solo("c5", "user");
+    event("c5", 2, "user.message", json!({ "id": "a", "text": now }));
+    event("c5", 3, "user.message", json!({ "id": "b", "text": "来自用户的管家，转述用户的话：什么意思？" }));
+    conn.execute("INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin) VALUES ('r1', '', '', '{}', 'queued', 1, 'steward')", []).unwrap();
+    event("r1", 1, "run.queued", json!({ "goal": now }));
+    let long = "长".repeat(1500);
+    for (id, text) in [
+        ("t1", "接口人 · 答完了\n做好了。\n全文在 Mac 上的对话里。".to_string()),
+        ("t2", format!("接口人 · 答完了\n{long}…\n全文在电脑上的对话里。")),
+        ("t3", "Team · Failed\nIt broke.\nIt is dealt with on the Mac.".to_string()),
+        ("t4", "用完了\n额度恢复后再说一句，它就接着做；要换一个 Agent，在 Mac 上的对话里选。".to_string()),
+    ] {
+        conn.execute("INSERT INTO steward_messages (id, kind, text, at) VALUES (?1, 'team', ?2, 1)", [id, &text])
+            .unwrap();
+    }
+    drop(conn);
+    open_db(&path).unwrap();
+    let mut conn = Connection::open(&path).unwrap();
+    let data = |id: &str, seq: i64| -> Value {
+        let of = "SELECT data FROM events WHERE record_id = ?1 AND seq = ?2";
+        let data: String = conn.query_row(of, rusqlite::params![id, seq], |r| r.get(0)).unwrap();
+        serde_json::from_str(&data).unwrap()
+    };
+    let kept = |id, seq| (data(id, seq)["by"].clone(), data(id, seq)["passed"].clone());
+    let steward = json!("steward");
+    let goal = "修白屏\n\n背景（推测）：\n上周改过";
+    assert_eq!(kept("c1", 2), (steward.clone(), json!({ "text": goal, "words": "帮我修一下白屏" })));
+    assert_eq!(data("c1", 2)["text"], now, "what the agent read stays");
+    assert_eq!(kept("c1", 3), (steward.clone(), json!({ "text": "先跑测试", "words": "可以：先跑测试" })));
+    assert_eq!(kept("c2", 2), (steward.clone(), json!({ "text": "Fix it", "words": "please fix it" })));
+    assert_eq!(kept("c3", 2), (steward, Value::Null), "a follow-up's is whole");
+    for (id, seq) in [("c1", 4), ("c4", 2), ("c5", 2), ("c5", 3)] {
+        assert_eq!(kept(id, seq), (Value::Null, Value::Null), "{id} {seq}");
+    }
+    assert_eq!(data("r1", 1)["passed"], json!({ "text": "修白屏", "words": "帮我修一下白屏" }));
+    let told = |id: &str| -> String {
+        conn.query_row("SELECT text FROM steward_messages WHERE id = ?1", [id], |r| r.get(0)).unwrap()
+    };
+    assert_eq!(told("t1"), "接口人 · 答完了\n做好了。");
+    assert!(told("t2").ends_with("…\n（没写全）"));
+    assert_eq!(told("t3"), "Team · Failed\nIt broke.");
+    assert_eq!(told("t4"), "用完了\n额度恢复后再说一句，它就接着做；要换一个 Agent，在它的对话里选。");
+    let tx = conn.transaction().unwrap();
+    for step in MIGRATIONS.iter().find(|m| m.version == 173).unwrap().steps {
+        assert_eq!(apply(&tx, step, &given(None)).unwrap(), 0, "a second run changes nothing");
+    }
+}

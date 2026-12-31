@@ -1062,6 +1062,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Agent 自己上报的 Janus 工具调用都写明是哪个工具（data.mcp）：对话只按这一项把它们略去，Janus 自己另有一条记录；以前没写的，按各 Agent 上报的标题和参数认出来补上，认不准的不动",
         steps: &[Step::Custom(steps::calls::reports_of_janus_calls_say_so)],
     },
+    Migration {
+        version: 173,
+        name: "管家替用户说的话写明是它说的（user.message 的 data.by），并把它写的和用户的原话分开记下（data.passed，派给团队的记在 run.queued 上），界面不再把写给 Agent 的说明画成用户的话；以前的按固定格式和派活记录补上，认不准的不动。管家对话里去掉「全文在电脑上的对话里」这类话：应用里直接打开",
+        steps: &[Step::Custom(steps::steward_words::what_the_steward_passed_on)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

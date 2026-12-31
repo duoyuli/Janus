@@ -31,6 +31,11 @@ const ON_A_MAC_ALONE: &[(&str, usize, &str)] = &[
     ("backend/crates/janus-base/src/lang.rs", 5, "the words themselves"),
     ("backend/crates/janus-base/src/sys/unix.rs", 10, "the Mac's side of `sys`"),
     (
+        "backend/crates/janus-migrations/src/steps/steward_words.rs",
+        4,
+        "what the steward's conversation has from before, on either system, to be taken away",
+    ),
+    (
         "backend/crates/janus-setup/src/view/mod.rs",
         1,
         "the English of the catalog's label on a Mac, beside that on Windows",

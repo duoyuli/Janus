@@ -81,28 +81,32 @@ package struct DispatchedItem: Identifiable {
 package struct HandedOut {
     package let line: String
     package let people: [Person]
+    /// The person's own words, when the steward passed them on; empty otherwise.
+    package let words: String
+    /// It is the conversation the page leads back to (`Page.from`).
+    package let back: Bool
 
     init?(_ j: JSON) {
         guard let line = j["line"].string else { return nil }
         self.line = line
         people = j["people"].array.map(Person.init)
+        words = j["words"].str
+        back = j["back"].truthy
     }
 }
 
-/// The conversation that handed out the work a page is of, and how the page says so.
+/// The conversation that handed out the work a page is of.
 package struct DispatchedFrom {
     package let id: String
     /// A conversation others were brought into is a task's from then on.
     package let owner: Owner
     package let title: String
-    package let by: HandedOut?
 
     init?(_ j: JSON) {
         guard let id = j["id"].string else { return nil }
         self.id = id
         owner = Owner(j["owner"].str)
         title = j["title"].str
-        by = HandedOut(j)
     }
 }
 

@@ -408,7 +408,7 @@ pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>
                 Some(by) => format!("{by} · {how}"),
                 None => how.into(),
             };
-            Some((m.seq, Pending { id: m.id.clone(), text: m.text.clone(), delivery: m.delivery, label, tone }))
+            Some((m.seq, Pending { id: m.id.clone(), text: m.shown().to_string(), delivery: m.delivery, label, tone }))
         })
         .collect();
     out.sort_by_key(|(seq, _)| *seq);
@@ -416,9 +416,12 @@ pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>
 }
 
 /// The person's newest message to a conversation, taken back or not: no other message of theirs
-/// came after it.
+/// came after it. What their steward passed on is not theirs to write anew.
 pub fn last_from_person<'a>(st: &'a RunState, subtask: Option<&str>, member: Option<&str>) -> Option<&'a MsgView> {
-    st.msgs.iter().filter(|m| m.by == Actor::User && in_session(st, m, subtask, member)).max_by_key(|m| m.seq)
+    st.msgs
+        .iter()
+        .filter(|m| m.by == Actor::User && !m.of_steward && in_session(st, m, subtask, member))
+        .max_by_key(|m| m.seq)
 }
 
 /// The message the person can take back in a conversation: their newest one there, unless they

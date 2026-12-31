@@ -64,10 +64,11 @@ impl Solos {
             "" => None,
             id => Some(self.library.project(id)?),
         };
-        let NewChat { id, text, images, .. } = c;
+        let NewChat { id, text, images, passed, .. } = c;
         let id = if id.is_empty() { janus_base::util::new_id("r") } else { id };
         let member = self.single_member(&employee)?;
         let lang = self.k.language();
+        let said_by = if matches!(origin, RecordOrigin::Steward { .. }) { By::Steward } else { By::Person };
         let by = match origin {
             RecordOrigin::Loop { .. } | RecordOrigin::Chat { .. } => StartedBy::Dispatch,
             _ => StartedBy::person(member.fixed),
@@ -118,7 +119,7 @@ impl Solos {
         self.open_solo(solo.clone());
         if !text.trim().is_empty() || !images.is_empty() {
             let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-            let first = RecordAction::Message { text: text.clone(), images, to, by: By::Person };
+            let first = RecordAction::Message { text: text.clone(), images, to, by: said_by, passed };
             // The chat is there either way, so its id goes back and the page opens on it; the
             // person reads there why the first message did not go, with what it said.
             if let Err(err) = self.solo_action(&solo, &first) {

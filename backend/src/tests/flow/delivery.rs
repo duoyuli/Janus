@@ -501,6 +501,7 @@ async fn only_the_lead_settles_its_own_questions() {
         images: vec![],
         to: SessionTarget { member: "lead".into(), subtask: String::new() },
         by: By::Page,
+        passed: None,
     };
     h.app.runs.action(&h.app.runs.run(&run).unwrap(), &page).unwrap();
     assert!(carried(&h.app).iter().all(Value::is_null), "none of these is the person's reply to the lead");

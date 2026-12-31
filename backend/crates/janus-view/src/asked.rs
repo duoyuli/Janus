@@ -241,6 +241,8 @@ impl Fact {
             state: self.state(&with, l),
             answer: self.answer(w),
             note: match &self.end {
+                // The steward's tells the agent whose words it passes on: `answer` says so to the person.
+                Some(End::Settled { d, .. }) if By::steward_said(d) => String::new(),
                 Some(End::Settled { d, .. }) => text(&d["note"]),
                 _ => String::new(),
             },

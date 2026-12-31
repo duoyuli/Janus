@@ -68,6 +68,25 @@ impl Stopped {
     }
 }
 
+/// What the steward passed on for the person, by what it says to them: the message its agent reads
+/// (`user.message` `data.text`, a goal) says whose each part is, at length. In the data of the event that
+/// has it, as `passed`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Passed {
+    /// The goal, or what it told a session, in the steward's words.
+    pub text: String,
+    /// The person's own words, as they said them; empty for only pictures.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub words: String,
+}
+
+impl Passed {
+    /// What the event with data `d` keeps of it.
+    pub fn of(d: &Value) -> Option<Passed> {
+        Passed::deserialize(&d["passed"]).ok()
+    }
+}
+
 /// Who stopped a record's work and why, in the data of the event that says it stopped. The person who
 /// stops it there is not named (`By::Person` is not either), so an event with none of this is theirs.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

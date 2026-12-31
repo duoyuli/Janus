@@ -7,7 +7,7 @@ use super::*;
 use crate::store::projects::StewardProjectsDb;
 use janus_base::here;
 use janus_kernel::records::RecordsDb;
-use janus_model::dispatch::{StoppedBy, Stopper};
+use janus_model::dispatch::{Passed, StoppedBy, Stopper};
 use janus_model::loops::LoopGlance;
 use janus_model::record::facts::OpFacts;
 use janus_model::run::ops::GoalFacts;
@@ -298,7 +298,8 @@ impl Steward {
             "From the person's steward, passing on their words: {text}\n\nTheir own words: {words}"
         );
         let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-        let action = RecordAction::Message { text: message, images: vec![], to, by: By::Steward };
+        let passed = Passed { text: text.to_string(), words: said.text.trim().to_string() };
+        let action = RecordAction::Message { text: message, images: vec![], to, by: By::Steward, passed: Some(passed) };
         // One that never started has no session to hear anything: it only starts again.
         let broke_off = matches!(row.status, RecordStatus::Failed | RecordStatus::Interrupted);
         let again =
@@ -407,11 +408,12 @@ impl Steward {
         // What the person said beyond the option, passed on to the session that asked.
         let added = |more: &str| {
             (!more.is_empty()).then(|| {
-                tr!(
+                let text = tr!(
                     l,
-                    "来自用户的管家，转述用户对 #{n} 的补充：{more}\n\n用户的原话：{words}",
-                    "From the person's steward, passing on what they added to #{n}: {more}\n\nTheir own words: {words}"
-                )
+                    "来自用户的管家，转述用户的补充：{more}\n\n用户的原话：{words}",
+                    "From the person's steward, passing on what they added: {more}\n\nTheir own words: {words}"
+                );
+                (text, Passed { text: more.to_string(), words: said.text.trim().to_string() })
             })
         };
         let with = |what: String, more: &str| match more {
@@ -486,8 +488,9 @@ impl Steward {
             _ => SessionTarget::default(),
         };
         self.pass_into(&held, action).await?;
-        if let Some(text) = more {
-            self.pass_into(&held, RecordAction::Message { text, images: vec![], to: session, by: By::Steward }).await?;
+        if let Some((text, passed)) = more {
+            let (to, by, passed) = (session, By::Steward, Some(passed));
+            self.pass_into(&held, RecordAction::Message { text, images: vec![], to, by, passed }).await?;
         }
         let passed = self.held_to(&held);
         let to = passed.words(l);

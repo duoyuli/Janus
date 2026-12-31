@@ -41,7 +41,7 @@ use crate::store::projects::{Asked, Dispatch, DispatchState, DispatchTarget, Dis
 use crate::store::wechat::WechatDelivery;
 use crate::store::{Message, MessageKind, Via};
 use anyhow::{Context, Result, anyhow, bail};
-use drafts::{goal_text, quoted, via_name};
+use drafts::{goal_text, passed_of, quoted, via_name};
 use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::text::{Clock, clip};

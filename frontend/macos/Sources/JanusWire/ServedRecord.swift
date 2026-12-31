@@ -625,6 +625,8 @@ package struct ServedPage {
     package var dispatched: Dispatched?
     /// The conversation that handed this work out; nil for what the person started.
     package var from: DispatchedFrom?
+    /// Who handed a team its goal; none when the person did.
+    package var goalBy: HandedOut?
     /// In the composer, when the server words it: what this conversation may do here (`note`).
     package var note: String?
 
@@ -667,6 +669,7 @@ package struct ServedPage {
         copy = c.isNull ? nil : ChatCopy(note: c["note"].str, left: c["left"].isNull ? nil : .init(text: c["left"]["text"].str, diff: Output(c["left"]["diff"])))
         dispatched = Dispatched(j["dispatched"])
         from = DispatchedFrom(j["from"])
+        goalBy = HandedOut(j["goalBy"])
         note = j["note"].string
         let g = j["git"]
         git = g.isNull ? nil : GitPlace(from: g["from"].str, to: g["to"].str, targets: g["targets"].array.map {

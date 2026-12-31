@@ -156,7 +156,7 @@ package struct QueuedWork: View {
         let st = run.state
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                UserBubble(run: run, text: st.run.goal, images: st.run.images)
+                Said(run: run, st: st, text: st.run.goal, images: st.run.images, by: st.page.goalBy)
                 VStack(alignment: .leading, spacing: 10) {
                     Text(verbatim: runLabel(run.runJSON).0).font(.strong)
                     let waits = st.run.status == .queued

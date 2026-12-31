@@ -77,12 +77,25 @@ pub struct DispatchedFrom {
     pub title: String,
     /// Its digital employee's name.
     pub who: String,
-    /// Over the goal, or what it first said in a chat, which handed the work out.
-    #[serde(flatten)]
+    /// Over the goal, or what it first said in a chat, which handed the work out (`Words::sent_by`).
+    #[serde(skip)]
     pub sent_by: SentBy,
     /// Over what it said there since (`Words::told_by`).
     #[serde(skip)]
     pub told_by: SentBy,
+}
+
+/// Over what `who` says to `to`: as they hand the work out (「接口人派给求伯君」), and since
+/// (「接口人告诉求伯君」).
+fn says_to(who: &str, to: &str, lang: Lang) -> (SentBy, SentBy) {
+    let over = |zh: &str, en: &str| SentBy {
+        line: match lang {
+            Lang::Zh => joined_zh(&[who, zh, to]),
+            Lang::En => format!("{who} {en} {to}"),
+        },
+        ..SentBy::default()
+    };
+    (over("派给", "to"), over("告诉", "told"))
 }
 
 /// How far a piece of work is, in the order the page lists them.
@@ -184,15 +197,15 @@ impl Pages {
         }
         let to = self.library.who_does(row, lang)?;
         let people = self.library.people_of(&chat.snapshot, &self.library.looks()?);
-        let over = |zh: &str, en: &str| SentBy {
-            line: match lang {
-                Lang::Zh => joined_zh(&[&who, zh, &to]),
-                Lang::En => format!("{who} {en} {to}"),
-            },
-            people: people.clone(),
-        };
-        let (sent_by, told_by) = (over("派给", "to"), over("告诉", "told"));
+        let (sent_by, told_by) = says_to(&who, &to, lang);
+        let with = |by: SentBy| SentBy { people: people.clone(), back: true, ..by };
+        let (sent_by, told_by) = (with(sent_by), with(told_by));
         Ok(Some(DispatchedFrom { title: row_title(&chat, lang), who, id: chat.id, owner, sent_by, told_by }))
+    }
+
+    /// Over what the steward says in `row`: as it hands the work out, and since.
+    pub(super) fn steward_in(&self, row: &RecordRow, lang: Lang) -> Result<(SentBy, SentBy)> {
+        Ok(says_to(lang.pick("管家", "Your steward"), &self.library.who_does(row, lang)?, lang))
     }
 
     /// How `row`, dispatched by `by`, stands now.

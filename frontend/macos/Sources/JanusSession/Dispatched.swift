@@ -76,24 +76,33 @@ private struct WorkState: View {
     }
 }
 
-/// What an agent was asked: said by the person, or handed over by the conversation that handed the work
-/// out, which is never drawn as the person's words.
-struct Said: View {
+/// What an agent was asked: said by the person, or handed over by the conversation or the steward that handed
+/// the work out, which is never drawn as the person's words: those it passed on stand apart under it.
+package struct Said: View {
     let run: RecordModel
     let st: Served.Record
     let text: String
-    var images: [String] = []
-    var via = ""
+    let images: [String]
+    let via: String
     let by: HandedOut?
     @Local private var id = UUID()
 
-    var body: some View {
+    package init(run: RecordModel, st: Served.Record, text: String, images: [String] = [], via: String = "", by: HandedOut?) {
+        self.run = run
+        self.st = st
+        self.text = text
+        self.images = images
+        self.via = via
+        self.by = by
+    }
+
+    package var body: some View {
         if let by {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     if let first = by.people.first { Face(first, size: 20) }
                     // On the work's own page it leads back; in the panel that conversation is right beside it.
-                    if let from = st.page.from, run.store.run === run {
+                    if by.back, let from = st.page.from, run.store.run === run {
                         Button(by.line) { back(to: from) }.buttonStyle(.textLink).help(from.title)
                             .probedButton(by.line, id: id) { back(to: from) }
                     } else {
@@ -104,6 +113,12 @@ struct Said: View {
                 VStack(alignment: .leading, spacing: 8) {
                     StoredImages(run: run, paths: images)
                     if !text.isEmpty { Text(text).lineSpacing(Reading.lineSpacing).selectable().fixedSize(horizontal: false, vertical: true) }
+                    if !by.words.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L.text("你的原话")).font(.fine).foregroundStyle(Color.faint)
+                            Text(by.words).lineSpacing(Reading.lineSpacing).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
                 .slab(waits: false)
             }

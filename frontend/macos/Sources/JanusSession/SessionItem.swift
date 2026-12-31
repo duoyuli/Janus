@@ -24,7 +24,7 @@ struct SessionItem: View {
         // conversation is a line across it.
         case .divider(let text, let sub, let git, let images)?:
             if e.type == .runCreated, st.run.kind == .goal {
-                Said(run: run, st: st, text: st.run.goal, images: images, by: st.page.from?.by)
+                Said(run: run, st: st, text: st.run.goal, images: images, by: st.page.goalBy)
                     .help([text, sub, git].compactMap { $0 }.joined(separator: "\n"))
             } else {
                 VStack(spacing: 4) {

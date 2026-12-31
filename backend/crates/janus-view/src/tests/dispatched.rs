@@ -173,7 +173,7 @@ fn only_the_first_word_hands_the_work_out() {
             log.add(ev("message.routed").to("lead").data(json!({ "id": id, "delivery": "prompt" })));
         }
         let mut words = Words::of(Lang::Zh, &members(), jiff::tz::TimeZone::UTC);
-        let over = |line: &str| Some(crate::lines::SentBy { line: line.into(), people: vec![] });
+        let over = |line: &str| Some(crate::lines::SentBy { line: line.into(), ..Default::default() });
         (words.sent_by, words.told_by) = (over("接口人派给小林"), over("接口人告诉小林"));
         let v = fold(&log.events).view(true, false, &words, Layout::default());
         let said = v.lines.into_values().filter_map(|line| match line {
@@ -186,6 +186,75 @@ fn only_the_first_word_hands_the_work_out() {
     chat.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "" })));
     assert_eq!(by(chat), ["接口人派给小林", "接口人告诉小林", "接口人告诉小林"]);
     assert_eq!(by(goal_run()), ["接口人告诉小林"; 3]);
+}
+
+/// What the steward says for the person is under its own name, without what it told the agent of whose words
+/// they are; theirs stand apart. It is not the person's to take back. An answer it passed on says so once.
+#[test]
+fn what_the_steward_passes_on_is_not_said_by_the_person() {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "" })));
+    let steward = |id: &str, text: &str, passed: Value| json!({ "id": id, "text": text, "by": "steward", "passed": passed, "delivery": "pending" });
+    let mut say = |d: Value, routed: bool| {
+        let id = d["id"].clone();
+        log.add(ev("user.message").actor("user").to("lead").data(d));
+        if routed {
+            log.add(ev("message.routed").to("lead").data(json!({ "id": id, "delivery": "prompt" })));
+        }
+    };
+    let full = "改导出\n\n（以上是用户的管家写的）\n\n用户的原话，经管家转来：\n「导出改一下」";
+    say(steward("m1", full, json!({ "text": "改导出", "words": "导出改一下" })), true);
+    say(steward("m2", "来自用户的管家，转述用户的话：列名也改", json!({ "text": "列名也改" })), true);
+    say(json!({ "id": "m3", "text": "我来看看", "delivery": "pending" }), true);
+    say(steward("m4", "发周报", Value::Null), true);
+    say(steward("m5", "来自用户的管家：再快点", json!({ "text": "再快点", "words": "快" })), false);
+    log.add(ev("message.routed").to("lead").data(json!({ "id": "m5", "delivery": "queued" })));
+    let mut words = Words::of(Lang::Zh, &members(), jiff::tz::TimeZone::UTC);
+    let over = |line: &str| Some(crate::lines::SentBy { line: line.into(), ..Default::default() });
+    (words.steward_sent, words.steward_told) = (over("管家派给小林"), over("管家告诉小林"));
+    let v = fold(&log.events).view(true, false, &words, Layout::default());
+    let said: Vec<_> = v
+        .lines
+        .values()
+        .filter_map(|line| if let Line::Bubbles { items } = line { Some(items) } else { None })
+        .flatten()
+        // As they went in: what is only sent has no line of its own in the conversation.
+        .filter(|b| !b.via.is_empty())
+        .map(|b| (b.text.as_str(), b.by.as_ref().map(|by| (by.line.as_str(), by.words.as_str()))))
+        .collect();
+    let of = |line, words| Some((line, words));
+    assert_eq!(
+        said,
+        [
+            ("改导出", of("管家派给小林", "导出改一下")),
+            ("列名也改", of("管家告诉小林", "")),
+            ("我来看看", None),
+            ("发周报", of("管家告诉小林", "")),
+            ("再快点", of("管家告诉小林", "快")),
+        ]
+    );
+    let lead = &v.sessions["member:lead"];
+    assert_eq!(lead.pending.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), ["再快点"]);
+    assert_eq!(last_from_person(&v.state, None, Some("lead")).map(|m| m.id.as_str()), Some("m3"));
+}
+
+/// An answer the steward passed on says that it did, and not what it told the agent of it.
+#[test]
+fn an_answer_the_steward_passed_on_has_no_note_to_the_agent() {
+    let answered = |by: Value| {
+        let mut log = goal_run();
+        let asks = json!({ "key": "q1", "question": "带上附件吗？", "options": [], "reason": "" });
+        log.add(ev("question.escalated").actor("lead").data(asks));
+        let mut d = json!({ "key": "q1", "answer": "带", "note": "用户经管家转述的回答。原话：「带」" });
+        d["by"] = by;
+        log.add(ev("question.answered").actor("user").data(d));
+        let v = log.view_in(Lang::Zh, true, &members());
+        let asked =
+            v.lines.into_values().find_map(|l| if let Line::Asked(a) = l { Some((a.answer, a.note)) } else { None });
+        asked.expect("the question's card")
+    };
+    assert_eq!(answered(json!("steward")), ("你让管家转达，回答：带".into(), String::new()));
+    assert!(!answered(Value::Null).1.is_empty(), "the person's own note is theirs to read");
 }
 
 /// A refusal is said once, with what whoever refused added; how an approval was given or refused for good says

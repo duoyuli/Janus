@@ -17,6 +17,7 @@ pub mod results;
 pub mod runs;
 pub mod settings;
 pub mod steward;
+pub mod steward_words;
 pub mod teams;
 pub mod verifications;
 

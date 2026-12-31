@@ -72,6 +72,9 @@ pub struct Words {
     pub sent_by: Option<SentBy>,
     /// The same, over what it said here since.
     pub told_by: Option<SentBy>,
+    /// Over what the steward said here: to hand it out, and since.
+    pub steward_sent: Option<SentBy>,
+    pub steward_told: Option<SentBy>,
     /// A chat another one dispatched, which hears what comes of it until the person writes here.
     pub reports: bool,
     /// The time zone the reader's times are written in (`Kernel::time_zone`).
@@ -159,6 +162,8 @@ impl Words {
             asked: HashMap::new(),
             sent_by: None,
             told_by: None,
+            steward_sent: None,
+            steward_told: None,
             reports: false,
             zone,
         }

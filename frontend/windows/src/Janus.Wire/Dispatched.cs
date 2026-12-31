@@ -57,15 +57,15 @@ public sealed class DispatchedFrom(Json j) : Served(j), IElsewhere
     /// <summary>A chat, unless the service says others joined it since.</summary>
     public Owner Owner { get; } = j["owner"].String is { } owner ? Owners.Of(owner) : Owner.Solo;
     public string Title { get; } = j["title"].Str;
-    /// <summary>Who told the one who does it what to do; null where the service does not say.</summary>
-    public HandedBy? By { get; } = HandedBy.Of(j);
 }
 
-/// <summary>Who said what the person did not: the digital employee of the chat that handed the work out.</summary>
+/// <summary>Who said what the person did not: the digital employee of the chat that handed the work out, a Loop or the steward.</summary>
 /// <param name="Line">That they did, and to whom.</param>
-public sealed record HandedBy(string Line, Many<Person> People)
+/// <param name="Words">The person's own words, when the steward passed them on; empty otherwise.</param>
+/// <param name="Back">It is the chat the page leads back to.</param>
+public sealed record HandedBy(string Line, Many<Person> People, string Words, bool Back)
 {
-    public static HandedBy? Of(Json j) => j["line"].Str is { Length: > 0 } line ? new(line, [.. j["people"].Array.Select(Person.Of)]) : null;
+    public static HandedBy? Of(Json j) => j["line"].Str is { Length: > 0 } line ? new(line, [.. j["people"].Array.Select(Person.Of)], j["words"].Str, j["back"].Truthy) : null;
 }
 
 /// <summary>The piece of work a request shown in the chat that handed it out comes from.</summary>

@@ -16,7 +16,7 @@ use axum::http::StatusCode;
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_kernel::http::ApiError;
-use janus_model::dispatch::Stopper;
+use janus_model::dispatch::{Passed, Stopper};
 use janus_model::record::Actor;
 use janus_model::record::ops::{self, RecordOp};
 use janus_model::who::Team;
@@ -92,6 +92,11 @@ impl By {
         d["by"] == By::Chat.as_str()
     }
 
+    /// Whether the steward said it for the person, as the data of its event has it.
+    pub fn steward_said(d: &Value) -> bool {
+        d["by"] == By::Steward.as_str()
+    }
+
     /// Whether the Loop that dispatched the record said it, as the data of its event has it.
     pub fn loop_said(d: &Value) -> bool {
         d["by"] == By::Loop.as_str()
@@ -131,6 +136,9 @@ pub enum RecordAction {
         /// Who it is from: Janus says, a request never does.
         #[serde(skip)]
         by: By,
+        /// What `text` passes on for the person, from their steward.
+        #[serde(skip)]
+        passed: Option<Passed>,
     },
     /// A new goal for a goal run's lead, which it works toward from its next turn (`/goal`).
     Goal {

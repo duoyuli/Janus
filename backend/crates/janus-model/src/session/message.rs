@@ -2,7 +2,7 @@
 //! delivery (`MsgView`), and the newest one they said in a conversation, as taking it back reads it
 //! (`LastSaid`, which the record view answers through `janus_session::SaidSource`).
 
-use crate::dispatch::HandedBack;
+use crate::dispatch::{HandedBack, Passed};
 use crate::record::Actor;
 use crate::session::delivery::Delivery;
 use janus_base::wire_enum;
@@ -31,12 +31,25 @@ pub struct MsgView {
     /// What came of work this conversation dispatched, when that is what it tells.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handed: Option<HandedBack>,
+    /// From the steward (`data.by`), for the person.
+    #[serde(skip)]
+    pub of_steward: bool,
+    /// What it passed on, by whose each part is; `text` is what the agent reads.
+    #[serde(skip)]
+    pub passed: Option<Passed>,
     /// From the chat that dispatched this record (`data.by`), not the person.
     #[serde(skip)]
     pub of_chat: bool,
     /// The Loop that dispatched this record and says this, by name (`data.byName`).
     #[serde(skip)]
     pub of_loop: Option<String>,
+}
+
+impl MsgView {
+    /// Its words as the person reads them: of what the steward passed on, only what it says to them.
+    pub fn shown(&self) -> &str {
+        self.passed.as_ref().map_or(&self.text, |p| &p.text)
+    }
 }
 
 wire_enum! {

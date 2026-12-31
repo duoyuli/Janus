@@ -192,13 +192,18 @@ pub struct Bubble {
     pub by: Option<SentBy>,
 }
 
-/// Over what a chat or a Loop said in a record it dispatched, there and on that record's page.
-#[derive(Clone, Debug, Serialize)]
+/// Over what a chat, a Loop or the steward said in a record, there and on that record's page.
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct SentBy {
     /// 「接口人派给求伯君」.
     pub line: String,
-    /// The chat's digital employee; nobody for a Loop.
+    /// The chat's digital employee; nobody for a Loop or the steward.
     pub people: Vec<Face>,
+    /// The person's own words, when the steward passed them on; empty otherwise.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub words: String,
+    /// It is the chat the page goes back to (`Page::from`).
+    pub back: bool,
 }
 
 /// A tool call in one line.
@@ -1004,11 +1009,11 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         } else {
             l.pick("插话 · 已插进这一轮，做完手头这步就会读到", "Steered into this turn · read after the current step")
         };
-        bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{who} · {state}")), true)
+        bubble(m.shown(), m.images.clone(), taken_back(m, l).unwrap_or(format!("{who} · {state}")), true)
     } else {
         let by = if lead { l.pick("负责人 · ", "Lead · ") } else { "" };
         let via = format!("{by}{}", l.pick("作为新一轮发送", "Sent as a new turn"));
-        bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(via), false)
+        bubble(m.shown(), m.images.clone(), taken_back(m, l).unwrap_or(via), false)
     };
     Some(Line::Bubbles { items: vec![said_by(item, m, c)] })
 }
@@ -1065,7 +1070,7 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                 }
                 _ => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
             };
-            let b = bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false);
+            let b = bubble(m.shown(), m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false);
             said_by(b, m, c)
         })
         .collect();
@@ -1164,18 +1169,25 @@ fn bubble(t: &str, images: Vec<String>, via: String, insert: bool) -> Bubble {
 impl SentBy {
     /// Over what the Loop called `title` says, first and later.
     pub(super) fn of_loop(title: &str, l: Lang) -> SentBy {
-        SentBy { line: tr!(l, "来自值班「{title}」", "From the Loop “{title}”"), people: vec![] }
+        SentBy {
+            line: tr!(l, "来自值班「{title}」", "From the Loop “{title}”"), back: true, ..SentBy::default()
+        }
     }
 
-    /// Over message `m`, when the person did not say it. The chat that dispatched a chat handed the work out
-    /// with the first thing it said there; a team's goal is in no message.
+    /// Over message `m`, when the person did not say it. The chat or the steward that dispatched a
+    /// chat handed the work out with the first thing it said there; a team's goal is in no message.
     pub(super) fn of(m: &MsgView, st: &RunState, w: &Words) -> Option<SentBy> {
         let hands_out = || {
-            let first = st.msgs.iter().find(|x| x.of_chat);
+            let first = st.msgs.iter().find(|x| x.of_chat || x.of_steward);
             st.run.kind != RecordKind::Goal && first.is_some_and(|x| x.id == m.id)
         };
         match &m.of_loop {
             Some(title) => Some(SentBy::of_loop(title, w.lang)),
+            None if m.of_steward => {
+                let words = m.passed.as_ref().map(|p| p.words.clone()).unwrap_or_default();
+                let by = if hands_out() { &w.steward_sent } else { &w.steward_told };
+                by.clone().map(|by| SentBy { words, ..by })
+            }
             None if !m.of_chat => None,
             None => if hands_out() { &w.sent_by } else { &w.told_by }.clone(),
         }

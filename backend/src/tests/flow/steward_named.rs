@@ -54,6 +54,18 @@ async fn an_agent_named_works_in_the_project_and_reports_to_the_steward() {
     let members = h.app.k.db.record(&id).unwrap().unwrap().snapshot["members"].to_string();
     assert!(!members.contains("liaison"), "{members}");
     wait_until(&h.app, &id, "at work", |e| has(e, "message.delivered") || has(e, "member.status")).await;
+    let said = async |id: &str, l: &str| -> Vec<Value> {
+        let (_, body) = get(&h.app, &format!("/api/solos/{id}/view?lang={l}")).await;
+        let view: Value = serde_json::from_str(&body).unwrap();
+        let lines = view["lines"].as_object().unwrap().values().filter(|l| l["kind"] == "bubbles");
+        lines.flat_map(|l| l["items"].as_array().unwrap().clone()).filter(|b| b["by"].is_object()).collect()
+    };
+    let first = said(&id, "zh").await.remove(0);
+    let by = &first["by"];
+    assert_eq!((&first["text"], &by["line"]), (&json!("理一理说明 [slow]"), &json!("管家派给 Fake")), "{first}");
+    assert!(by["words"].as_str().unwrap().starts_with("让 Fake 理一理说明"), "the person's own words: {first}");
+    assert_eq!(said(&id, "en").await[0]["by"]["line"], "Your steward to Fake");
+    assert!(!h.app.k.db.taken_over(&id).unwrap(), "the steward's word is not the person taking it over");
 
     let other = json!({ "project": "笔记", "to": "Fake", "goal": "改页脚" });
     let taken = ask(&h, "再让 Fake 改页脚", "dispatch", other).await;
@@ -68,6 +80,8 @@ async fn an_agent_named_works_in_the_project_and_reports_to_the_steward() {
     let more = ask(&h, "接着做，短一点", "send", json!({ "to": id, "text": "接着做，短一点" })).await;
     assert!(more.contains("已转给「笔记」项目里和 Fake 的对话"), "{more}");
     wait_until(&h.app, &id, "it goes on", |e| replied(e, "来自用户的管家，转述用户的话：接着做，短一点")).await;
+    let told = said(&id, "zh").await.pop().unwrap();
+    assert_eq!((&told["text"], &told["by"]["line"]), (&json!("接着做，短一点"), &json!("管家告诉 Fake")), "{told}");
     let back = wait_note(&h.app, TeamMessageKind::Replied).await;
     assert!(back.text.starts_with("「笔记」项目里和 Fake 的对话 · 回复"), "{}", back.text);
     let log = h.app.k.db.activity(50).unwrap();
@@ -76,6 +90,9 @@ async fn an_agent_named_works_in_the_project_and_reports_to_the_steward() {
         _ => None,
     });
     assert_eq!(why.as_deref(), Some("先想想"));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "我自己来" }));
+    wait_until(&h.app, &id, "the person's turn", |e| replied(e, "我自己来")).await;
+    assert!(h.app.k.db.taken_over(&id).unwrap());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -258,6 +275,14 @@ async fn a_team_stopped_while_it_is_set_up_does_not_go_on() {
     });
     assert!(said.contains("已停止。任务结束了"), "{said}");
     assert_eq!(status(&run), RecordStatus::Cancelled);
+    let notes = h.app.k.db.messages(0).unwrap();
+    assert!(notes.iter().all(|m| !m.text.contains("已停止 · ")), "its reply says so already: {notes:?}");
+    let (_, view) = get(&h.app, &format!("/api/runs/{run}/view?lang=zh")).await;
+    let view: Value = serde_json::from_str(&view).unwrap();
+    assert_eq!(view["run"]["goal"], "改页脚 [slow]", "what the steward told the team of it is not the goal");
+    let by = &view["page"]["goalBy"];
+    assert!(by["line"].as_str().unwrap().starts_with("管家派给"), "{by}");
+    assert!(by["words"].as_str().unwrap().starts_with("让团队改页脚"), "{by}");
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(status(&run) == RecordStatus::Cancelled && !has(&events(&h.app, &run), "run.delivered"));
 

@@ -10,7 +10,7 @@ use anyhow::{Result, anyhow, bail};
 use janus_base::text::joined_zh;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
-use janus_model::dispatch::Stopper;
+use janus_model::dispatch::{Passed, Stopper};
 use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -152,7 +152,7 @@ impl Sessions {
         recipient: &str,
         goal: impl FnOnce(&str) -> Result<bool>,
     ) -> Result<()> {
-        let Said { text, images, by } = m;
+        let Said { text, images, by, passed } = m;
         let said = janus_base::text::message(text);
         let said = said.as_str();
         if said.is_empty() && images.is_empty() {
@@ -170,7 +170,7 @@ impl Sessions {
         let main = to.subtask.is_empty() && Actor::of(recipient) == Actor::Lead;
         let questions = if by != By::Page && main && !command { self.open_questions(h) } else { vec![] };
         let taken = taken.as_ref().map(|(id, said)| (id.as_str(), said.as_str()));
-        let with = ReadWith { taken, questions: &questions, by };
+        let with = ReadWith { taken, questions: &questions, by, passed };
         let m = self.post_from_person(h, recipient, &to.subtask, &text, &images, with);
         self.send_steer(h, to.send_to(), if goal { Steer::Goal(m) } else { Steer::Message(m) })
     }
@@ -274,6 +274,7 @@ pub struct Said<'a> {
     pub text: &'a str,
     pub images: &'a [Value],
     pub by: By,
+    pub passed: Option<&'a Passed>,
 }
 
 /// An answer to a question as its holder hands it to `Sessions::answered`.

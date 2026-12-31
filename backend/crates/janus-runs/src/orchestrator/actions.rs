@@ -106,13 +106,14 @@ impl Runs {
                     // One that could not start has no snapshot to continue from: it queues again.
                     RecordAction::ResumeRun if facts.never_started => return Ok(self.start_again(run_id)?),
                     // So does one an Agent tells something for the person, which its lead reads as it starts.
-                    RecordAction::Message { text, images, by, .. }
+                    RecordAction::Message { text, images, by, passed, .. }
                         if facts.never_started
                             && facts.status == RecordStatus::Failed
                             && !matches!(by, By::Person | By::Page) =>
                     {
                         let dirs = RecordKind::Goal.dirs(&self.k.cfg.layout, run_id);
-                        self.sessions.record_from_person(run_id, &dirs, Said { text, images, by: *by })?;
+                        let said = Said { text, images, by: *by, passed: passed.as_ref() };
+                        self.sessions.record_from_person(run_id, &dirs, said)?;
                         return Ok(self.start_again(run_id)?);
                     }
                     RecordAction::ResumeRun => return Ok(self.resume_run(run_id).await.map(|_| ())?),
@@ -201,7 +202,7 @@ impl Runs {
             }
             RecordAction::Pause | RecordAction::Resume => self.pause(run, matches!(action, RecordAction::Pause)),
             RecordAction::Cancel { by } => self.cancel(run, by.as_ref()),
-            RecordAction::Message { text, images, to, by } => {
+            RecordAction::Message { text, images, to, by, passed } => {
                 let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
                 if run.hub.everyone().iter().any(|m| m.left && m.id == recipient) {
                     let name = run.hub.member_name(&recipient);
@@ -211,7 +212,7 @@ impl Runs {
                         "{name} left this run's team and gets no messages; tell the lead instead"
                     ));
                 }
-                let said = Said { text, images, by: *by };
+                let said = Said { text, images, by: *by, passed: passed.as_ref() };
                 self.sessions.message(run, said, to, &recipient, |text| Ok(goal_for_lead(to, text)))
             }
             // The lead's own command for a goal, in a message to it: it stops the lead's running

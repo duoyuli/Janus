@@ -169,6 +169,7 @@ impl App {
             project: s.project,
             who: s.who,
             goal: s.text,
+            passed: None,
             images: s.images,
             token_reference: s.token_reference,
             carry: s.carry,

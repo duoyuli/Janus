@@ -500,6 +500,14 @@ def steward_asks(ctx, c):
     st = app.do("shot steward-calls", "click 看进展 2 次", "appearance dark", "shot steward-calls-dark", "appearance light")
     c("看进展" in st["texts"] and all(drawn(app.picture(p)) for p in ("steward-calls", "steward-calls-dark")), "点开列出看了什么，浅色和深色（steward-calls.png、steward-calls-dark.png）")
     app.until(lambda s: s["screen"] == f"solo:{work['id']}", "点名字打开那个对话", f"click 打开 {work['title']}")
+    st = app.until(lambda s: any(t.startswith("管家派给") for t in s["texts"]) and any(t.startswith("管家告诉") for t in s["texts"]), "派出和补充的话写着是管家说的", show=lambda s: s["texts"])
+    # Its own bubbles only: the stand-in repeats all it was sent.
+    seen = ctx.api("GET", f"/api/solos/{work['id']}/view?lang=zh")
+    drawn_lines = [seen["lines"][str(r["seq"])] for r in seen["sessions"]["member:lead"]["rows"] if str(r.get("seq")) in seen["lines"]]
+    told = [b["text"] for e in drawn_lines if e["kind"] == "bubbles" for b in e["items"] if b["by"]]
+    c("你的原话" in st["texts"] and told == ["[ask-diff] 把依赖升到最新", "写明升级了什么"], f"你的原话另起一段，不露出写给 Agent 的说明（{told}）")
+    app.do("shot steward-said", "appearance dark", "shot steward-said-dark", "appearance light")
+    c(drawn(app.picture("steward-said")) and drawn(app.picture("steward-said-dark")), "管家派出的那段话，浅色和深色（steward-said.png、steward-said-dark.png）")
     st = app.do()
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，执行中没有出错（{st['unknown']} {st['problems']}）")
 

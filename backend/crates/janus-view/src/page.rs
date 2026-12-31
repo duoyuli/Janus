@@ -74,6 +74,9 @@ pub struct Page {
     pub dispatched: Option<Dispatched>,
     /// The chat that dispatched this record, while there is one.
     pub from: Option<DispatchedFrom>,
+    /// Over a team's goal that a chat or the steward handed out: who did, with the person's own words;
+    /// `None` for the person's own, and in a chat, whose messages say it (`Bubble::by`).
+    pub goal_by: Option<super::lines::SentBy>,
 }
 
 /// What the composer of a chat in a copy says.

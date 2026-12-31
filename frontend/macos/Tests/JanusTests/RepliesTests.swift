@@ -91,8 +91,8 @@ struct RepliesTests {
 
         let work = Served.Record(replies["chatDispatched"])
         #expect(work.page.from?.id == replies["rowDispatching"]["id"].string && work.page.from?.title == "对账的两个问题" && work.page.dispatched == nil)
-        #expect(work.page.from?.owner == .solo && work.page.from?.by?.line == "接口人派给 Fake" && work.page.from?.by?.people.map(\.name) == ["接口人"])
-        #expect(work.lines.values.contains { if case .bubbles(let said) = $0 { said.first?.by?.line == "接口人派给 Fake" } else { false } })
+        #expect(work.page.from?.owner == .solo && work.page.goalBy == nil, "a chat's messages say who handed it out")
+        #expect(work.lines.values.contains { if case .bubbles(let said) = $0 { said.first?.by?.line == "接口人派给 Fake" && said.first?.by?.back == true && said.first?.by?.people.map(\.name) == ["接口人"] } else { false } })
         #expect(desk.lines.values.contains { if case .bubbles(let said) = $0 { said.count == 1 && said[0].by == nil } else { false } }, "what the person said is theirs")
         let row = RecordRow(replies["rowDispatching"])
         #expect(row.under?.records.map(\.id) == desk.page.dispatched?.items.map(\.id) && row.under?.label == "等你审批" && row.under?.records.first?.origin == .chat)

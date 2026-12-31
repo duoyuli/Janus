@@ -8,6 +8,7 @@ use super::*;
 use crate::store::StewardDb;
 use crate::store::projects::StewardProjectsDb;
 use janus_kernel::records::RecordsDb;
+use janus_model::dispatch::Passed;
 
 /// Whether `said` may be words to the drafts, which Janus answers, not the model: read in their
 /// turn, after what came before them.
@@ -96,6 +97,12 @@ pub(super) fn goal_text(d: &Dispatch, c: &Clock, l: Lang) -> String {
         "{}\n\n(The person's steward wrote the above. It says only what is wanted; any background in it is its guess, maybe wrong: ask the person when unsure. How to do it, how to split it and how big to make it is yours to judge.)\n\nThe person's own words, passed on by their steward; where the above disagrees, these win:\n{words}",
         d.goal.trim()
     )
+}
+
+/// `goal_text` by whose each part is: of a follow-up's, all of it is the goal.
+pub(super) fn passed_of(d: &Dispatch) -> Option<Passed> {
+    let said = d.asked.said()?;
+    Some(Passed { text: d.goal.trim().to_string(), words: said.words.trim().to_string() })
 }
 
 /// A draft the person dispatches (`POST /api/steward/dispatches/{id}/send`): the goal as they
@@ -267,6 +274,7 @@ impl Steward {
             project: d.to.project.clone(),
             who: d.to.who.clone(),
             goal: goal_text(d, &self.k.clock(), self.k.language()),
+            passed: passed_of(d),
             images: said.map(|m| self.steward_images_of(m)).unwrap_or_default(),
             origin: Origin::Steward { key: d.id.clone() },
             ..NewGoal::default()

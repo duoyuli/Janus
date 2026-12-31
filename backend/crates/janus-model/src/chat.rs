@@ -1,5 +1,6 @@
 //! A chat to start, and what a folder is called.
 
+use crate::dispatch::Passed;
 use crate::who::One;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
@@ -19,6 +20,8 @@ pub struct NewChat {
     pub project: String,
     pub text: String,
     pub images: Vec<Value>,
+    /// What `text` passes on for the person, when the steward starts it from words of theirs.
+    pub passed: Option<Passed>,
     /// The session controls picked for this chat, by control id (the model and the effort by
     /// theirs): its session opens with them, the digital employee keeps its own.
     pub controls: Map<String, Value>,

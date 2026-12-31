@@ -203,6 +203,8 @@ public sealed class RecordView(Json j) : Served(j)
     /// <summary>The delivery to look over, as text to pass on; null while there is none.</summary>
     public string? Summary { get; } = j["page"]["summary"].String;
 
+    /// <summary>Who handed a team its goal; null when the person did.</summary>
+    public HandedBy? GoalBy { get; } = HandedBy.Of(j["page"]["goalBy"]);
     /// <summary>The chat that handed this out; null for what the person began.</summary>
     public DispatchedFrom? From { get; } = j["page"]["from"].IsNull ? null : new(j["page"]["from"]);
     /// <summary>What it handed out.</summary>

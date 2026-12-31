@@ -9,7 +9,7 @@ use janus_base::paths::Written;
 use janus_base::pill::Pill;
 use janus_base::problem::Problem;
 use janus_model::chat::ChatChanges;
-use janus_model::dispatch::HandedWhy;
+use janus_model::dispatch::{HandedWhy, Passed};
 use janus_model::record::Actor;
 use janus_model::record::crew::CrewChanged;
 use janus_model::record::quota::RanOut;
@@ -192,6 +192,9 @@ pub struct RunInfo {
     /// `None` before the run's first event.
     pub status: Option<RecordStatus>,
     pub goal: String,
+    /// What the steward passed on with the goal it dispatched, from when it was queued.
+    #[serde(skip)]
+    pub passed: Option<Passed>,
     /// The goal the lead works toward now, when the person has given it a new one since
     /// (the `goal` action, a `/goal` message to the lead): the newest, without the command.
     pub goal_now: Option<String>,
@@ -856,7 +859,8 @@ impl RunState {
         match e.kind() {
             EventKind::RunQueued => {
                 self.run.move_to(RecordStatus::Queued);
-                self.run.goal = text(&d["goal"]);
+                self.run.passed = Passed::of(d);
+                self.goal_is(d);
                 self.run.images = image_paths(d);
                 self.run.start = e.ts;
             }
@@ -1178,12 +1182,17 @@ impl RunState {
         self.follow_lead(e, d);
     }
 
+    /// The goal the event with data `d` starts the run with, as the person reads it (`Passed`).
+    fn goal_is(&mut self, d: &Value) {
+        self.run.goal = self.run.passed.as_ref().map_or_else(|| text(&d["goal"]), |p| p.text.clone());
+    }
+
     /// The run as it was created: its goal, kind, project and settings.
     fn on_created(&mut self, e: &Event, d: &Value) {
         self.run.move_to(RecordStatus::Running);
         // Whoever was taken out before the start never was in it: the members come from here.
         self.left.clear();
-        self.run.goal = text(&d["goal"]);
+        self.goal_is(d);
         self.run.images = image_paths(d);
         self.run.start = e.ts;
         self.run.works_at(d);
@@ -1309,6 +1318,8 @@ impl RunState {
                 delivered_seq: None,
                 retracted: None,
                 handed: janus_model::dispatch::HandedBack::deserialize(&d["handed"]).ok(),
+                of_steward: By::steward_said(d),
+                passed: Passed::of(d),
                 of_chat: By::chat_said(d),
                 of_loop: By::loop_said(d).then(|| text(&d["byName"])),
             });

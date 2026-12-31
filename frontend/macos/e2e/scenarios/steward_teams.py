@@ -108,6 +108,16 @@ def run(ctx, c):
     text = first(chat.id)
     c([m["employee"] for m in chat.detail()["run"]["snapshot"]["members"]] == ["liaison"] and text.startswith("首页改成深色")
       and 0 < text.find("上周改过一次配色") < text.find("用户的原话") < text.find("把首页改成深色，周四给客户演示"), "对话是和接口人的，管家写的诉求和背景在前，用户的原话分开写在后")
+    def told():
+        seen = ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")
+        rows = [seen["lines"].get(str(r.get("seq"))) for r in seen["sessions"]["member:lead"]["rows"]]
+        return [(b["text"], b["by"]) for e in rows if e and e["kind"] == "bubbles" for b in e["items"] if b["by"]]
+    says, by = wait(told, "第一条消息送到", 60)[0]
+    c(by["line"].startswith("管家派给") and says.startswith("首页改成深色") and "用户的原话" not in says and by["words"].startswith("把首页改成深色，周四给客户演示"),
+      f"对话里第一条是管家派的，用户的原话另起一段（{by['line']}）")
+    if app:
+        app.until(lambda s: s["run"]["id"] == chat.id and s["run"]["loaded"], "应用：打开那个对话", f"open solo:{chat.id}", "appearance light", "shot steward-said", "appearance dark", "shot steward-said-dark", "appearance light")
+        c(drawn(app.picture("steward-said")) and drawn(app.picture("steward-said-dark")), "应用：管家派的那一段和用户的原话，浅色和深色（steward-said.png、steward-said-dark.png）")
     st = same_view(ctx, "「今天」列出交出去的对话", pick, *page("today"), want=lambda p: p["dispatched"])
     out = st["steward"]["projects"]["dispatched"]
     c([(x["solo"], x["run"], x["title"], x["via"]) for x in out] == [(chat.id, None, "首页改成深色", "Janus 应用")], f"「交出去的」列出它（{out[0]['to']}，{out[0]['state']}）")
@@ -156,6 +166,8 @@ def run(ctx, c):
     ask(ctx, "按钮也要深色", call("send", {"to": chat.id, "text": "按钮也要深色"}))
     wait(lambda: [e for e in chat.has("user.message") if "按钮也要深色" in e["data"].get("text", e["text"])], "补充的话进了接口人的对话", 30)
     c(len(chats()) == 1, "补充说给同一个接口人的对话，没有另开")
+    says, by = wait(lambda: next((x for x in told() if x[1]["line"].startswith("管家告诉")), None), "补充的话送到", 60)
+    c(says == "按钮也要深色" and by["words"].startswith("按钮也要深色") and "#" not in says, f"那里写成管家告诉它的，不带管家这边的编号（{by['line']}：{says}）")
 
     r.finish("结论：首页改成了深灰的深色主题。")
     wait(lambda: [e for e in chat.has("user.message") if (e["data"].get("handed") or {}).get("id") == r.id], "做完的交回接口人", 60)

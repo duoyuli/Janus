@@ -75,6 +75,9 @@ public sealed class DispatchedTests
             """)));
         Assert.Equal(["接口人派给 m1", null, null], said.Items.Select(b => b.By?.Line));
         Assert.Equal("接口人", said.Items[0].By!.People.Single().Name);
+        // The steward has no page to lead back to, and the person's own words stand apart from what it wrote.
+        var goal = new RecordView(Json.Parse("""{"page":{"goalBy":{"line":"管家派给团队「产品研发」","people":[],"words":"修一下白屏","back":false}}}""")).GoalBy!;
+        Assert.Equal(("管家派给团队「产品研发」", 0, "修一下白屏", false), (goal.Line, goal.People.Count, goal.Words, goal.Back));
         Assert.Equal(Starter.Chat, new RecordRow(Json.Parse("""{"id":"w1","origin":"chat"}""")).From);
     }
 

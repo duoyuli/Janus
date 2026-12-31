@@ -580,7 +580,7 @@ impl Sessions {
         let whose = whose_page(e, title, artifact, version, newest, lang);
         let text = comments_message(&whose, comments, lang);
         let to = SessionTarget { member: SessionKey::Lead.who().into(), subtask: String::new() };
-        let message = RecordAction::Message { text, images: vec![], to, by: By::Page };
+        let message = RecordAction::Message { text, images: vec![], to, by: By::Page, passed: None };
         Ok(ActionRequest { command_id: None, expected_sequence: None, action: message })
     }
 }

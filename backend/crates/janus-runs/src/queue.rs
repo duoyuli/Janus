@@ -153,12 +153,15 @@ impl Runs {
         if !new.swap.is_empty() {
             config["swap"] = json!(new.swap);
         }
-        let first = ev(EventKind::RunQueued, origin.actor(), format!("排队：{goal}"))
-            .data(json!({
-                "goal": goal, "project": { "id": project.id, "name": project.name }, "images": goal_images,
-                "origin": origin.view(),
-            }))
-            .into_event(id, LogOwner::Run);
+        let mut data = json!({
+            "goal": goal, "project": { "id": project.id, "name": project.name }, "images": goal_images,
+            "origin": origin.view(),
+        });
+        if let Some(passed) = &new.passed {
+            data["passed"] = json!(passed);
+        }
+        let first =
+            ev(EventKind::RunQueued, origin.actor(), format!("排队：{goal}")).data(data).into_event(id, LogOwner::Run);
         if hold {
             self.queue.hold(id);
         }

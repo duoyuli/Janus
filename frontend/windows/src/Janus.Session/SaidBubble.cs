@@ -29,16 +29,24 @@ public static class SaidBubble
     private static StackPanel Handed(RecordModel run, Line.Bubble said, HandedBy by)
     {
         // It leads back to the page of that chat. Beside it already, there is nowhere to go.
-        FrameworkElement line = run.View.From is { } from && run.Panel.Home is null ? Parts.Link(by.Line, () => run.Root.Open(new Screen.Record(from.Id, from.Owner))) : Parts.Text(by.Line, Face.Note, Theme.Dim);
+        FrameworkElement line = by.Back && run.View.From is { } from && run.Panel.Home is null ? Parts.Link(by.Line, () => run.Root.Open(new Screen.Record(from.Id, from.Owner))) : Parts.Text(by.Line, Face.Note, Theme.Dim);
         // A link's own edge goes, so its words begin where a name does.
         if (line is Button) line.Margin = new(-4, 0, 0, 0);
         var words = Parts.Text(said.Text, Face.Note, Theme.Dim, wrap: true);
         words.IsTextSelectionEnabled = true;
         return Parts.Column(6, Parts.Line(8, by.People.Count == 0 ? null : new Avatars(run.Root, by.People, 20, 3), line), new Border
         {
-            Child = Parts.Column(8, said.Images.Count == 0 ? null : Pictures(run, said.Images), said.Text.Length == 0 ? null : words),
+            Child = Parts.Column(8, said.Images.Count == 0 ? null : Pictures(run, said.Images), said.Text.Length == 0 ? null : words, by.Words.Length == 0 ? null : Own(by.Words)),
             Background = Theme.Up, CornerRadius = Radius.Box, Padding = new(14, 9, 14, 9),
         }, said.Via.Length == 0 ? null : Parts.Text(said.Via, Face.Fine, Theme.Faint));
+    }
+
+    /// <summary>What the person said themselves, where the steward passed it on.</summary>
+    private static StackPanel Own(string words)
+    {
+        var said = Parts.Text(words, Face.Note, Theme.Dim, wrap: true);
+        said.IsTextSelectionEnabled = true;
+        return Parts.Column(2, Parts.Text(L.Text("你的原话"), Face.Fine, Theme.Faint), said);
     }
 
     /// <summary>The pictures of a message, as the service keeps them.</summary>
