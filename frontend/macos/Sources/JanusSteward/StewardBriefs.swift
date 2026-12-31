@@ -86,7 +86,7 @@ struct StewardBriefs: View {
         let asking = others.count { BriefKind.of($0) == .proposal }, fresh = others.count { $0["fresh"].truthy }
         return Button { choosing = true } label: {
             HStack(spacing: 8) {
-                TwoLines(current?["name"].str ?? L.text("再加一份"), current?["line"].str ?? "", strong: true)
+                if let current { BriefLines(row: current) } else { Text(L.text("再加一份")).font(.strong) }
                 Spacer(minLength: 6)
                 if asking > 0 {
                     Text(L.text("另有 \(asking) 份等你同意")).foregroundStyle(Color.you).fixedSize()
@@ -142,21 +142,12 @@ private struct BriefRow: View {
 
     var body: some View {
         let name = row["name"].str, line = row["line"].str, fresh = row["fresh"].truthy
-        let asks = BriefKind.of(row) == .proposal, on = row["on"].truthy
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(name).font(.strong).foregroundStyle(on ? Color.ink : .dim).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if fresh { Text(L.text("新")).font(.fine.weight(.medium)).foregroundStyle(Color.accent).fixedSize() }
-                }
-                Text(line).font(.fine).foregroundStyle(asks || row["failed"].truthy ? Color.you : .faint(on: picked))
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 8).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(asks && !picked ? Color.youGround : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
-            .pickedRow(picked)
+            BriefLines(row: row, listed: true, picked: picked)
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(BriefKind.of(row) == .proposal && !picked ? Color.youGround : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+                .pickedRow(picked)
         }
         .buttonStyle(.plain)
         .hoverable(Radius.control)
@@ -164,6 +155,32 @@ private struct BriefRow: View {
         .accessibilityLabel([name, line, fresh ? L.text("新") : ""].filter { !$0.isEmpty }.joined(separator: L.text("，")))
         .accessibilityAddTraits(picked ? .isSelected : [])
         .probedButton(name, id: id, action: open)
+    }
+}
+
+/// What a brief is called, and under it when it is written or how it stands: the person's colour where
+/// it wants them.
+private struct BriefLines: View {
+    /// A row of `briefRows`.
+    let row: JSON
+    /// In the list: the name on one line, with the mark of a new one.
+    var listed = false
+    var picked = false
+
+    var body: some View {
+        let wanted = BriefKind.of(row) == .proposal || row["failed"].truthy
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) {
+                Text(row["name"].str).font(.strong).foregroundStyle(row["on"].truthy ? Color.ink : .dim)
+                    .lineLimit(listed ? 1 : nil).fixedSize(horizontal: false, vertical: true)
+                if listed {
+                    Spacer(minLength: 0)
+                    if row["fresh"].truthy { Text(L.text("新")).font(.fine.weight(.medium)).foregroundStyle(Color.accent).fixedSize() }
+                }
+            }
+            Text(row["line"].str).font(.fine).foregroundStyle(wanted ? Color.you : .faint(on: picked))
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -252,7 +269,9 @@ private struct BriefWords: View {
     let text: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // The line on top is about what follows, not the start of it: further off than the parts of it
+        // are from each other.
+        VStack(alignment: .leading, spacing: 18) {
             Text(meta).font(.note).foregroundStyle(Color.faint).selectable().fixedSize(horizontal: false, vertical: true).help(detail)
             MarkdownText(text: text)
         }
