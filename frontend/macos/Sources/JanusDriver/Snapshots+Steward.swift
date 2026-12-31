@@ -190,17 +190,17 @@ extension Snapshots {
             steward.stewardSend = to
         case "steward-follow-up-confirm": await steward.confirmFollowUpSend()
         // A routine or a proposal as its buttons do (`steward-routine <n>
-        // agree|decline|pause|resume|delete|run`), shown on the briefs page (`steward-routine <n> open`), how to
+        // agree|decline|pause|resume|delete|run`), shown on the briefs page (`steward-routine <n> open [draft]`), how to
         // ask for another shown there (`steward-brief-add`),
         // its form shown (`steward-routine <n> edit`), and saved with some of its fields changed
         // (`steward-routine-save <n> <JSON: name, look, deliver, trigger>`).
         case "steward-routine":
             let p = arg.split(separator: " ").map(String.init)
-            guard p.count == 2, let n = Int(p[0]) else { break }
+            guard p.count >= 2, let n = Int(p[0]) else { break }
             if let act = RoutineAct(rawValue: p[1]) {
                 await steward.actOnRoutine(n, act)
             } else if p[1] == "open" {
-                await steward.openRoutine(n)
+                await steward.openRoutine(n, draft: p.count > 2 ? p[2] : nil)
             } else if p[1] == "edit" {
                 steward.stewardRoutine = steward.view?["routines"]["list"].array.first { $0["n"].int == n }
             }

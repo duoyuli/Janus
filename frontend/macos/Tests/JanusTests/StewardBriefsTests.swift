@@ -38,6 +38,38 @@ import Testing
         #expect(steward.stewardPanels.brief == .daily)
     }
 
+    /// Written now, the new one shows, though an earlier one was picked.
+    @Test func whatIsWrittenNowShows() async {
+        let steward = steward()
+        await steward.loadSteward()
+        await steward.openRoutine(3, draft: "older")
+        await steward.actOnRoutine(3, .run)
+        #expect(steward.drafts(of: 3).value?["draft"]["id"].str == "latest")
+        await steward.openRoutine(3, draft: "older")
+        await steward.actOnRoutine(3, .pause)
+        #expect(steward.drafts(of: 3).value?["draft"]["id"].str == "older", "only writing one leaves the one picked")
+    }
+
+    /// New until the person has it before them: not behind another app, under the settings or on another page.
+    @Test func onlyWhatIsLookedAtIsSeen() async {
+        let steward = steward()
+        server.fresh = true
+        await steward.loadSteward()
+        steward.root.open(.steward)
+        await steward.openBrief(.item(3))
+        await steward.seeBrief(front: false)
+        steward.root.showingSettings = true
+        await steward.seeBrief(front: true)
+        steward.root.showingSettings = false
+        steward.root.stewardTab = .wiki
+        await steward.seeBrief(front: true)
+        #expect(server.seen.isEmpty)
+        steward.root.stewardTab = .briefs
+        await steward.seeBrief(front: true)
+        await steward.seeBrief(front: true)
+        #expect(server.seen == ["/api/steward/briefs/latest/seen"])
+    }
+
     /// Asking for another takes the keyboard to the conversation beside it; over the conversation the page
     /// stays, with a way there.
     @Test func anotherIsAskedForInTheConversation() {
@@ -58,21 +90,25 @@ import Testing
 }
 
 /// A daily brief, a proposal to change routine 3, and routine 3, those of `rows`.
-private final class BriefsServer: ServedReplay {
+private final class BriefsServer: ServedReplay, @unchecked Sendable {
     var rows = [5, 3]
+    /// Whether routine 3 wrote something not looked at.
+    var fresh = false
     private(set) var wrote: [JSON] = []
+    private(set) var seen: [String] = []
 
     func answer(_ path: String) -> JSON {
         if path.hasPrefix("/api/steward/routines/3/drafts") {
             return ["days": [["id": "latest"], ["id": "older"]], "draft": ["id": path.hasSuffix("draft=older") ? "older" : "latest"]]
         }
         guard path.hasPrefix("/api/steward") else { return [:] }
-        let list: [JSON] = [["kind": "daily", "n": nil]] + rows.map { ["kind": $0 == 5 ? "proposal" : "routine", "n": JSON($0)] }
+        let list: [JSON] = [["kind": "daily", "n": nil]] + rows.map { ["kind": $0 == 5 ? "proposal" : "routine", "n": JSON($0), "fresh": .bool($0 == 3 && fresh)] }
         return ["briefRows": .array(list), "routines": ["list": rows.contains(3) ? [["n": 3]] : [], "proposals": rows.contains(5) ? [["n": 5, "replaces": 3]] : []]]
     }
 
     func wrote(_ method: String, _ path: String, _ body: JSON) {
         if path == "/api/steward/settings" { wrote.append(body) }
+        if path.hasSuffix("/seen") { seen.append(path) }
     }
 
     func stream(ready: Bool) -> AsyncThrowingStream<API.StreamItem, Error> { AsyncThrowingStream { $0.finish() } }
