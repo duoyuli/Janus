@@ -328,8 +328,8 @@ TEXTS = {
                     ("Preferences", "Text in an app is one short sentence", ["Text in the app should always be one short sentence"]),
                     ("Preferences", "Commit messages are one line", ["From now on, keep commit messages to one line"])]},
             ],
-            # Where the number of the commit messages' source is on that page, for its click.
-            "source_at": "645,519",
+            # The number of an item's source on that page, as its button is called.
+            "source": "Citation {n}",
             # What handbook's project hub does with it once sent (the demonstration video).
             "guide": {"title": "Fix the links in docs/on-call.md",
                       "goal": "Two links in docs/on-call.md lead nowhere. Point them at the pages that took their place. Done when the link check passes.",
@@ -482,7 +482,7 @@ TEXTS = {
                     ("偏好", "界面上的字要短，一句话说完", ["界面上的字都要短，一句话说完"]),
                     ("偏好", "提交信息用英文", ["以后提交信息用英文"])]},
             ],
-            "source_at": "551,519",
+            "source": "出处 {n}",
             "guide": {"title": "修好 docs/on-call.md 的链接",
                       "goal": "docs/on-call.md 里有两个链接打不开，改成现在的地址。做完的标准：链接检查通过。",
                       "said": "只动一个文件，交给 Claude Code。做完我自己跑一遍链接检查，再告诉你。",
@@ -593,7 +593,8 @@ def steward_setup(api, t, lines):
 def steward_wiki(api, t, lines, home):
     """The steward's wiki, once `steward_setup` ran: the sessions with Codex and Claude Code the
     person had on the days before, collected, and the look that writes the pages from them. What it
-    may cite and where, Janus checks as it does a model's (`edit_page`)."""
+    may cite and where, Janus checks as it does a model's (`edit_page`). What the button of the
+    last source on the person's own page is called."""
     a, host = t["steward"], os.path.join(BASE, "host")
     claude, codex = os.path.join(host, ".claude", "projects"), os.path.join(host, ".codex", "sessions")
     for n, (agent, ago, said) in enumerate(a["sessions"]):
@@ -640,6 +641,8 @@ def steward_wiki(api, t, lines, home):
         page = api("GET", "/api/steward/wiki/page?name=" + urllib.parse.quote(me["page"])) if api("GET", "/api/steward")["wiki"]["me"] else None
         return page and sum(len(i["refs"]) > 0 for s in page["sections"] for i in s["items"]) == len(me["add"])
     wait(written, "管家写好了「我」页，每条都有出处", 60)
+    page = api("GET", "/api/steward/wiki/page?name=" + urllib.parse.quote(me["page"]))
+    return a["source"].format(n=max(r["n"] for s in page["sections"] for i in s["items"] for r in i["refs"]))
 
 
 class Stage:
@@ -813,7 +816,7 @@ class Stage:
 
     def picture(self, name, *commands, settle=1.0, source=None):
         """The window after `commands`, in the dark and the light appearance: `<name>-dark.png`
-        and `<name>-light.png` in `raw`; `source` is where a click then opens a source of a wiki page: `…-source.png` is its popover as it is
+        and `<name>-light.png` in `raw`; `source` is the button a click then opens a source of a wiki page with: `…-source.png` is its popover as it is
         on screen, and `…-over.png` the window with it, in which the app cannot draw the popover's edge;
         `publish` puts them together (`with_source`). With its title bar and toolbar, drawn by the app itself:
         the window server's picture needs Screen Recording, and without it `shot` falls back to the
@@ -823,7 +826,7 @@ class Stage:
             time.sleep(settle)
             self.app.do(f"shot-frame {name}-{look}")
             if source:
-                self.app.do(f"click-at {source}")
+                self.app.do(f"click {source}")
                 time.sleep(settle)
                 self.app.do(f"shot {name}-{look}-source", f"shot-frame {name}-{look}-over")
 
@@ -876,17 +879,17 @@ def stage(lang, server_bin, app_bin, node, raw):
         shoot("steward", "open steward", "steward-tab today")
 
         # The person's own page in its wiki, given the whole page, a source open: where the steward has it from.
-        steward_wiki(s.api, t, s.lines, s.home)
+        source = steward_wiki(s.api, t, s.lines, s.home)
         app.do("size 1120x760", "steward-full")
         s.picture(f"steward-wiki-{lang}", "reload", "open steward", "steward-tab today", "steward-tab wiki",
-                  f"steward-wiki-open {t['steward']['pages'][-1]['page']}", settle=2.0, source=t["steward"]["source_at"])
+                  f"steward-wiki-open {t['steward']['pages'][-1]['page']}", settle=2.0, source=source)
         app.do("steward-full")
         say(f"  {lang}：steward-wiki")
 
-        # Taller, as the delivery is: from what the person said to the report. Its work is listed in the
-        # sidebar too, and the finished piece is open beside it.
+        # Taller still than the delivery: from what the person said to the report, none of it cut off at
+        # the top. Its work is listed in the sidebar too, and the finished piece is open beside it.
         chat, done = s.project_hub()
-        app.do("size 1280x930", "reload", f"open solo:{chat}", f"sidebar under {chat}", f"page work:{done}")
+        app.do("size 1280x1070", "reload", f"open solo:{chat}", f"sidebar under {chat}", f"page work:{done}")
         # Its scroll bar shows for a moment after the page took its size.
         time.sleep(3)
         s.picture(f"project-hub-{lang}")
@@ -908,7 +911,7 @@ def with_source(raw, name):
     wide, tall, x, y = map(int, changed.split())
     if wide != width or tall < height:
         # `shot` takes the whole window when no popover is open.
-        raise Failure(f"{name}：没有点开出处，或者点开时页面别处也变了；先重拍，还不行就看着图改 source_at")
+        raise Failure(f"{name}：没有点开出处，或者点开时页面别处也变了；先重拍；还不行，看 -over.png 和没点开时差在哪")
     magick(f"{name}.png", "(", popover, "(", "+clone", "-background", "black", "-shadow", "28x16+0+8", ")", "+swap",
            "(", "-clone", "1", "-alpha", "extract", "-morphology", "EdgeIn", "Diamond", "-background", "gray50", "-alpha", "shape",
            "-channel", "A", "-evaluate", "multiply", "0.4", "+channel", ")",
