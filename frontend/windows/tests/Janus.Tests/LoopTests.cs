@@ -56,10 +56,19 @@ public sealed class LoopTests
         var day = new LoopDay(Json.Of(
             ("past", Json.List(new[] { -13, -6 }.Select(h => Json.Of(("at", now + h * hour), ("state", "dispatched"))))),
             ("ahead", Json.List(new Json[] { now + 6 * hour, now + 13 * hour })), ("marks", Json.List([Json.Of(("at", now), ("text", "12:00")), Json.Of(("at", now - 11.9 * hour), ("text", "0:00"))]))));
-        Assert.Equal([new(0.25, WakeState.Dispatched), new(0.75, null)], LoopLane.Marks(day, now));
+        Assert.Equal([new(0.75, null), new(0.25, WakeState.Dispatched)], LoopLane.Marks(day, now));
         Assert.Equal([(0.5, "12:00")], LoopLane.Hours(day, now));
         // Its time went by: a wake by now, which the next read has. The next came into the day.
         Assert.Equal([(double?)0.7917], LoopLane.Marks(day, now + 6 * hour).Select(m => (double?)Math.Round(m.At, 4)));
+    }
+
+    [Fact]
+    public void A_wake_that_handed_something_out_is_drawn_over_the_next_that_found_nothing()
+    {
+        const double minute = 60 * 1000, now = 1_767_000_000_000;
+        var states = new[] { "dispatched", "quiet", "failed", "awake", "quiet" };
+        var day = new LoopDay(Json.Of(("past", Json.List(states.Select((s, i) => Json.Of(("at", now - (10 - i) * minute), ("state", s))))), ("ahead", Json.List(new Json[] { now + minute })), ("marks", Json.List([]))));
+        Assert.Equal([null, WakeState.Quiet, WakeState.Quiet, WakeState.Awake, WakeState.Failed, WakeState.Dispatched], LoopLane.Marks(day, now).Select(m => m.State));
     }
 
     [Fact]

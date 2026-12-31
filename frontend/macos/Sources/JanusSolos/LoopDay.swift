@@ -78,15 +78,22 @@ struct LoopDays: View {
 }
 
 /// One Loop's day along its line.
-private struct LoopLane: View {
+struct LoopLane: View {
     let day: JSON
     let now: Double
 
     /// The room at each end for a mark that stands right on it.
     private static let room: CGFloat = 5
 
+    /// The wakes of the twelve hours before `now`, in the order they are drawn: where two are at nearly the same
+    /// time, the one that came to more is over the other.
+    static func past(of day: JSON, now: Double) -> [(at: Double, state: WakeState)] {
+        let wakes = day["past"].array.map { (at: $0["at"].double ?? 0, state: WakeState(rawValue: $0["state"].str) ?? .quiet) }.filter { $0.at > now - LoopDays.half }
+        return [WakeState.quiet, .awake, .failed, .dispatched].flatMap { state in wakes.filter { $0.state == state } }
+    }
+
     var body: some View {
-        let past = day["past"].array.map { (at: $0["at"].double ?? 0, state: WakeState(rawValue: $0["state"].str) ?? .quiet) }
+        let past = LoopLane.past(of: day, now: now)
         // One whose time went by is a wake by now: the next read has it.
         let ahead = day["ahead"].array.compactMap(\.double).filter { $0 > now }
         Canvas { context, size in
@@ -97,7 +104,12 @@ private struct LoopLane: View {
             // A Loop that looks every few minutes has its marks narrower, so they stay apart.
             let side = min(9, max(1.5, width / CGFloat(max(past.count + ahead.count, 1)) * 0.75))
             let box = { (at: Double) in CGRect(x: x(at) - side / 2, y: middle - 4.5, width: side, height: 9) }
-            for wake in past where wake.at > now - LoopDays.half {
+            for at in ahead where at < now + LoopDays.half {
+                let mark = RoundedRectangle(cornerRadius: side / 2).path(in: box(at))
+                context.fill(mark, with: .color(.pane))
+                context.stroke(mark.inset(by: side), with: .color(.line2), lineWidth: 1.5)
+            }
+            for wake in past {
                 let mark = RoundedRectangle(cornerRadius: min(2.5, side / 2)).path(in: box(wake.at))
                 context.fill(mark, with: .color(wake.state == .dispatched ? .dim : .pane))
                 switch wake.state {
@@ -106,11 +118,6 @@ private struct LoopLane: View {
                 case .awake: context.stroke(mark.inset(by: side), with: .color(.dim), lineWidth: 1.5)
                 case .failed: context.stroke(mark.inset(by: side), with: .color(.you), lineWidth: 1.5)
                 }
-            }
-            for at in ahead where at < now + LoopDays.half {
-                let mark = RoundedRectangle(cornerRadius: side / 2).path(in: box(at))
-                context.fill(mark, with: .color(.pane))
-                context.stroke(mark.inset(by: side), with: .color(.line2), lineWidth: 1.5)
             }
         }
         .padding(.horizontal, -Self.room)
