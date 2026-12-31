@@ -617,6 +617,8 @@ def renamed_since(wrote, old_version):
     text = json.dumps(wrote, ensure_ascii=False)
     for then in {**RENAMED, **PEOPLE}:
         text = text.replace(f'"employee": "{then}"', f'"employee": "{current_id(then)}"')
+    # The title of a chat nobody named is worked out as it is shown, and once had spaces around a Chinese name.
+    text = text.replace('"title": "和 测试员 的新对话"', '"title": "和测试员的新对话"')
     now = json.loads(text)
     if old_version < AGENT_WORK:
         for project in now["项目"].values():
