@@ -36,7 +36,7 @@ public abstract class RoutineTerms(Json j) : Served(j)
     public string When { get; } = j["when"].Str;
     public string Look { get; } = j["look"].Str;
     public string Deliver { get; } = j["deliver"].Str;
-    /// <summary>「下次：明天 17:00」, or that it is paused; null for one by items.</summary>
+    /// <summary>「下次：明天 17:00」; null for one by items, and for one that is paused.</summary>
     public string? Next { get; } = j["next"].String;
 }
 
