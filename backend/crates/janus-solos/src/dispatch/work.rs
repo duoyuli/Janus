@@ -13,7 +13,7 @@ use janus_kernel::Change;
 use janus_kernel::records::numbers::NumbersDb;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_model::chat::NewChat;
-use janus_model::dispatch::{WorkDispatched, WorkStopped};
+use janus_model::dispatch::{StoppedBy, Stopper, WorkDispatched, WorkStopped};
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Event, ev};
 use janus_model::record::status::RecordStatus;
@@ -128,10 +128,8 @@ impl Solos {
         let _one = self.dispatching.handing.lock().await;
         let row = self.work_of(by, id)?;
         if row.status == RecordStatus::Cancelled {
-            bail!(l.pick(
-                "没有发：它已经停止，不能接着做。是用户停的，用户没让你接着做就不要再派",
-                "Not sent: it was stopped for good. If the user stopped it, do not hand it out again unless they ask"
-            ));
+            let stopped = self.k.db.events_of(id, EventKind::RunCancelled, 0)?.pop();
+            bail!(stopped_for_good(stopped.and_then(|e| Stopper::of(e.data.as_ref()?)).as_ref(), l));
         }
         if self.goes_in_circles(by, &row)? {
             let tell = match by.of_loop {
@@ -300,5 +298,48 @@ impl Solos {
         let since = evs.iter().rposition(|e: &Event| changed.contains(&e.kind())).map_or(0, |i| i + 1);
         let told = evs[since..].iter().filter(|e| e.ts > word && last_told(std::slice::from_ref(e)).is_some());
         Ok(told.count() >= LOOP_REPEAT as usize)
+    }
+}
+
+/// Why nothing more is sent to work that was stopped for good, to whoever handed it out: `by` is who stopped it,
+/// nobody for the person there. Whether to hand it out anew goes by that.
+fn stopped_for_good(by: Option<&Stopper>, l: Lang) -> String {
+    let own = matches!(by.map(|s| s.by), Some(StoppedBy::Chat | StoppedBy::Loop));
+    let reason = by.and_then(|s| s.reason.as_deref()).filter(|r| !r.is_empty());
+    let why = reason.map(|r| tr!(l, "（{r}）", " ({r})")).unwrap_or_default();
+    match own {
+        true => tr!(
+            l,
+            "没有发：它已经停止，不能接着做。是你自己停的{why}，还要做就用 dispatch 另派一件",
+            "Not sent: it was stopped for good, by you{why}. If it is still to be done, hand it out anew with dispatch"
+        ),
+        false => tr!(
+            l,
+            "没有发：它已经停止，不能接着做。是用户停的{why}，用户没让你接着做就不要再派",
+            "Not sent: it was stopped for good, by the user{why}. Do not hand it out again unless they ask"
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever handed the work out reads who really stopped it: work of its own stopping it may hand out anew,
+    /// what the person or their steward stopped only when they ask.
+    #[test]
+    fn who_stopped_the_work_is_who_did() {
+        let by = |by: StoppedBy, reason: Option<&str>| {
+            let s = Stopper { by, by_name: "接口人".into(), reason: reason.map(str::to_string) };
+            (stopped_for_good(Some(&s), Lang::Zh), stopped_for_good(Some(&s), Lang::En))
+        };
+        for own in [StoppedBy::Chat, StoppedBy::Loop] {
+            let (zh, en) = by(own, Some("换个做法"));
+            assert!(zh.contains("是你自己停的（换个做法）") && !zh.contains("用户"), "{zh}");
+            assert!(en.contains("by you (换个做法)") && !en.contains("user"), "{en}");
+        }
+        let (zh, en) = by(StoppedBy::Steward, None);
+        assert_eq!((zh, en), (stopped_for_good(None, Lang::Zh), stopped_for_good(None, Lang::En)));
+        assert!(stopped_for_good(None, Lang::Zh).contains("是用户停的，用户没让你接着做就不要再派"));
     }
 }
