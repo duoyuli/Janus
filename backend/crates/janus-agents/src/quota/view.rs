@@ -5,7 +5,7 @@ use super::account::{AgentQuota, DAY, QuotaWindow, Standing, WEEK, WindowState};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
-use janus_base::text::Clock;
+use janus_base::text::{Clock, joined_zh};
 use janus_base::tr;
 use janus_kernel::Kernel;
 use serde::Serialize;
@@ -91,9 +91,13 @@ pub fn short(s: &Standing, l: Lang) -> Vec<Short> {
             let gone = w.standing() == WindowState::Exceeded;
             let name = name(w, all, l);
             let left = match w.used {
-                _ if gone => tr!(l, "{name}用完了", "{name}: used up"),
-                Some(p) => tr!(l, "{name}还剩 {}%", "{name}: {}% left", 100 - p),
-                None => tr!(l, "{name}快用完了", "{name}: almost used up"),
+                _ if gone => l.pick("用完了", "used up").into(),
+                Some(p) => tr!(l, "还剩 {}%", "{}% left", 100 - p),
+                None => l.pick("快用完了", "almost used up").to_string(),
+            };
+            let left = match l {
+                Lang::Zh => joined_zh(&[&name, &left]),
+                Lang::En => format!("{name}: {left}"),
             };
             let resets = resets(w, clock, l);
             let words = match resets.is_empty() {

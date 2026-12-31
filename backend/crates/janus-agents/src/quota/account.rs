@@ -405,6 +405,12 @@ mod tests {
             lines(&twins, "plan", NOW, Lang::Zh)[..2],
             ["Weekly limit | 还有 |  | Gray", "Weekly limit (overage included) | 用完了 |  | Amber"]
         );
+        let twins: Value = twins.to_string().replace("\"ok\"", "\"exceeded\"").parse().unwrap();
+        let quota =
+            AgentQuota { id: "a".into(), read_at: NOW, windows: windows(&twins, "plan").unwrap(), refused: None };
+        let at = Standing { quota, clock: Clock { now: NOW, zone: TimeZone::UTC } };
+        let said = |l| crate::quota::view::short(&at, l).remove(0).words;
+        assert_eq!((said(Lang::Zh), said(Lang::En)), ("Weekly limit 用完了".into(), "Weekly limit: used up".into()));
     }
 
     /// A window that reset is not shown as it was; one without a reset time once its length passed.

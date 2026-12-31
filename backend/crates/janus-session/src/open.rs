@@ -103,7 +103,10 @@ impl Sessions {
         };
         let (conn, rx) = tokio::time::timeout(STARTUP_TIMEOUT, AcpConn::spawn(spec, &h.hub().workdir, open))
             .await
-            .map_err(|_| anyhow!("{who}启动超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))??;
+            .map_err(|_| {
+            let late = format!("启动超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60);
+            anyhow!(janus_base::text::joined_zh(&[who, &late]))
+        })??;
         conn.hold(seat);
         let key = &owner.session;
         let (tx, steer_rx) = mpsc::unbounded_channel();
