@@ -57,7 +57,7 @@ struct RoutineTerms: View {
     let routine: JSON
 
     var body: some View {
-        let next = routine["next"].string.map { L.text("\(routine["when"].str)，\($0)") }
+        let next = routine["next"].string.map { "\(routine["when"].str) · \($0)" }
         Labelled(rows: [(L.text("什么时候"), next ?? routine["when"].str),
                         (L.text("看什么"), routine["look"].str),
                         (L.text("写成"), routine["deliver"].str)])

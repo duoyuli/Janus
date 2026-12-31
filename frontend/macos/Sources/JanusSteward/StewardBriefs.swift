@@ -16,6 +16,7 @@ struct StewardBriefs: View {
     let over: Bool
     @Local private var room: CGFloat?
     @Local private var choosing = false
+    @Local private var chooserID = UUID()
 
     /// The list stands beside what is picked from this width on.
     static let beside: CGFloat = 560
@@ -72,14 +73,15 @@ struct StewardBriefs: View {
         let picked = steward.stewardPanels.brief
         let current = rows.first { BriefPick(row: $0) == picked }
         let others = rows.filter { BriefPick(row: $0) != picked }
+        let asking = others.count { BriefKind.of($0) == .proposal }, fresh = others.count { $0["fresh"].truthy }
         return Button { choosing = true } label: {
             HStack(spacing: 8) {
                 TwoLines(current?["name"].str ?? L.text("再加一份"), current?["line"].str ?? "", strong: true)
                 Spacer(minLength: 6)
-                if others.contains(where: { BriefKind.of($0) == .proposal }) {
-                    Text(L.text("等你同意")).foregroundStyle(Color.you).fixedSize()
-                } else if others.contains(where: { $0["fresh"].truthy }) {
-                    Text(L.text("新")).foregroundStyle(Color.accent).fixedSize()
+                if asking > 0 {
+                    Text(L.text("另有 \(asking) 份等你同意")).foregroundStyle(Color.you).fixedSize()
+                } else if fresh > 0 {
+                    Text(L.text("另有 \(fresh) 份新的")).foregroundStyle(Color.accent).fixedSize()
                 }
                 Image(systemName: "chevron.down").font(.icon(.mini, .semibold)).foregroundStyle(Color.faint)
             }
@@ -93,6 +95,7 @@ struct StewardBriefs: View {
         .hoverable(Radius.field)
         .accessibilityLabel(L.text("看哪一份"))
         .accessibilityValue([current?["name"].str ?? L.text("再加一份"), current?["line"].str ?? ""].filter { !$0.isEmpty }.joined(separator: L.text("，")))
+        .probedButton(L.text("看哪一份"), id: chooserID) { choosing = true }
         .popover(isPresented: $choosing, width: min(max(width, 260), 420), height: rows.count > 9 ? 460 : nil) { list(rows) }
     }
 

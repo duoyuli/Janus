@@ -2115,6 +2115,8 @@
 "没开始写" = "Couldn't Start Writing";
 "读取这一份失败" = "Couldn't Read This One";
 "等你同意" = "Waiting for Your OK";
+"另有 %lld 份等你同意" = "%lld more waiting for your OK";
+"另有 %lld 份新的" = "%lld more new";
 "不要" = "No";
 "要改，跟它说" = "Tell it what to change";
 "看什么" = "Looks at";
