@@ -1721,6 +1721,9 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     // The Mac app's open record and its pages of records: a goal run or a Solo.
     ("RunModel", "RecordModel", true),
     ("RunPager", "RecordPager", true),
+    ("liaison", "project-hub / project_hub / projectHub", false),
+    ("Liaison", "ProjectHub, Project Hub", false),
+    ("接口人", "项目主控", false),
 ];
 
 /// Whether `line` has `name`; as a whole word (no letter, digit or `_` on either side) when `whole`.
@@ -1742,6 +1745,7 @@ fn retired_names_stay_retired() {
     for path in files {
         if rel(&path).starts_with("backend/crates/janus-migrations/")
             || rel(&path).starts_with("backend/src/tests/upgrade/")
+            || rel(&path) == "backend/src/tests/flow/project_hub_upgrade.rs"
         {
             continue;
         }
