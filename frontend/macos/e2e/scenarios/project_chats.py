@@ -94,7 +94,7 @@ def project_chats(ctx, c):
                                    if r["people"][0]["id"] == employee), None), "试聊开了和数字员工的对话", 30)
         ctx.wait_open(tried["id"])
         st = ctx.app.until(lambda s: tried["id"] in s["screen"], "应用打开试聊的对话")
-        c(st["settings"] is False, "应用：从设置 › 数字员工试聊，跳到对话时设置浮层关上了")
+        c(st["settings"] is False, "应用：从设置 › 团队试聊，跳到对话时设置浮层关上了")
         c(tried["project"] is None and tried["title"] != text and os.path.join("work", "chats", tried["id"]) in tried["workdir"],
           f"应用：试聊直接开了和数字员工的临时对话，在它自己的目录里，等用户先说（{tried['workdir']}）")
         ctx.api("DELETE", ctx.at(tried['id']))

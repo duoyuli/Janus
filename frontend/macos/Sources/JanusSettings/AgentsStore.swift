@@ -5,7 +5,7 @@ import JanusDesign
 import JanusState
 import JanusWire
 
-/// Settings › Agent, 数字员工和团队 and 用量: configuration checks, account logins, the runtimes'
+/// Settings › Agent, 团队 and 用量: configuration checks, account logins, the runtimes'
 /// actions, the digital employees as they are changed, their pictures and history, who is archived
 /// and 招聘顾问's suggestions, whole groups at once, and usage. The server does the work and says on
 /// the global stream when it moved on; what it changed is the root's setup, read again there.

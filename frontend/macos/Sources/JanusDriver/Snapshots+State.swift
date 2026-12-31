@@ -248,7 +248,7 @@ extension Snapshots {
             "tidy": agents.tidy,
             // What the server allows a team and a shared context.
             "setupLimits": ["clones": JSON(store.maxClones), "sharedContext": JSON(store.sharedContextLimit)],
-            // Settings › 数字员工和团队 as listed: each group's title and its employees, in order.
+            // Settings › 团队 as listed: each group's title and its employees, in order.
             "employeeGroups": JSON.array(store.servedEmployeeGroups.map { g in
                 ["group": g["group"], "title": g["title"], "employees": g["employees"], "fixed": g["fixed"]]
             }),

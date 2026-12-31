@@ -50,7 +50,7 @@ package struct SettingsView<StewardPane: View>: View {
                     nav(.about, L.text("关于"), "info.circle")
                     group(L.text("谁来做"))
                     nav(.agents, L.text("Agent"), "apple.terminal", waiting: agentsWaiting)
-                    nav(.employees, L.text("数字员工和团队"), "square.grid.2x2")
+                    nav(.employees, L.text("团队"), "person.2")
                     nav(.steward, L.text("管家"), "person.crop.circle")
                     group(L.text("共用"))
                     nav(.library, L.text("资源库"), "shippingbox", waiting: library.sourceUpdates.count)

@@ -1771,7 +1771,7 @@
 "正在整理。改了什么会列在这里。" = "Consolidating. What it changes is listed here.";
 "改了 %lld 条" = "%lld changed";
 
-/* Settings, filling the window: people and teams, Agents, library, usage, about */
+/* Settings, filling the window: the team, Agents, library, usage, about */
 "换头像" = "Change Avatar";
 "选张图片，也可以把图片拖到头像上" = "Pick a picture, or drop one on the avatar";
 "告诉它怎么做事，整个会话都有效。" = "How it should work, for the whole session.";
@@ -1810,7 +1810,6 @@
 "读取整理建议失败" = "Couldn't Read the Suggestions";
 "会在这里写一个 .md 文件，有头像图片的再加一张图片" = "Writes a .md file here, and the picture when it has one";
 "返回（Esc）" = "Back (Esc)";
-"数字员工和团队" = "People & Teams";
 "共用" = "Shared";
 "%lld 个要处理" = "%lld to look at";
 "更新失败：%@" = "Couldn't update: %@";
@@ -1922,8 +1921,8 @@
 "明细" = "Details";
 "已允许" = "Allowed";
 "还没检测到" = "Not detected yet";
-"已保存 %lld 位数字员工，在「设置 › 数字员工和团队」里可以改" = "Saved %lld digital employees; edit them in Settings › People & Teams";
-"已创建 %lld 位数字员工，在「设置 › 数字员工和团队」里可以改" = "Created %lld digital employees; edit them in Settings › People & Teams";
+"已保存 %lld 位数字员工，在「设置 › 团队」里可以改" = "Saved %lld digital employees; edit them in Settings › Team";
+"已创建 %lld 位数字员工，在「设置 › 团队」里可以改" = "Created %lld digital employees; edit them in Settings › Team";
 
 /* A task's and a chat's page. */
 "%@ 交付" = "%@ delivered";
@@ -2156,9 +2155,9 @@
 "装不了，查看原因" = "Can't be installed. See why.";
 "派出的活" = "Work handed out";
 "展开派出的活" = "Show the work handed out";
-"%lld 件" = "%lld";
 "收起派出的活" = "Hide the work handed out";
 "还有 %lld 件" = "%lld more";
+"%lld 件" = "%lld";
 "来自：%@" = "From: %@";
 "打开这件活" = "Open This Work";
 "停下「%@」？" = "Stop “%@”?";

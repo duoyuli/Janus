@@ -57,7 +57,7 @@ struct NavigationTests {
     }
 
     /// A section opens the pane it is in: updates and feedback in 关于, a digital
-    /// employee on its own page of 数字员工和团队, a new one in the sheet over it.
+    /// employee on its own page of 团队, a new one in the sheet over it.
     @Test func aSectionOpensItsPane() {
         let stores = self.stores()
         let s = stores.root

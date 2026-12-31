@@ -346,7 +346,7 @@ def setup_editors(ctx, c):
     changed = ctx.api("PUT", "/api/employees/e2e-faced/avatar", {"data": base64.b64encode(png).decode()})
     c(changed["avatar"] == other, "可以换成另一张默认头像，原样保存")
     ctx.api("DELETE", "/api/setup/employees/e2e-faced")
-    # A project's settings, and a team preset's sheet from Settings › 数字员工和团队.
+    # A project's settings, and a team preset's sheet from Settings › 团队.
     st = ctx.app.do("project setup", "shot project-editor")
     c(st["sheet"] == "project:setup" and _drawn(ctx, "project-editor"), "应用：项目的设置画出来了（project-editor.png）")
     ctx.app.do("close-sheet")

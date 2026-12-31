@@ -95,7 +95,7 @@ extension AppStore {
         return ["kind": JSON(kind), "auth": JSON(auth), "name": k?["name"] ?? "", "api": "openai-completions", "prompt": "", "envText": JSON(env)]
     }
 
-    /// The team presets: the second half of Settings › 数字员工和团队.
+    /// The team presets: the second half of Settings › 团队.
     package func openPresets() {
         settingsPeople = .presets
         openSettings(.employees)

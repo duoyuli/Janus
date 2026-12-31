@@ -71,7 +71,7 @@ extension AppStore {
             if showing(sheet) { proposalSheet = nil }
             await loadSetup()
             let n = made.array.count
-            show(sheet.proposal.changes ? L.text("已保存 \(n) 位数字员工，在「设置 › 数字员工和团队」里可以改") : L.text("已创建 \(n) 位数字员工，在「设置 › 数字员工和团队」里可以改"))
+            show(sheet.proposal.changes ? L.text("已保存 \(n) 位数字员工，在「设置 › 团队」里可以改") : L.text("已创建 \(n) 位数字员工，在「设置 › 团队」里可以改"))
         } catch {
             fail(error)
         }

@@ -21,7 +21,7 @@ package struct EmployeeFilter: Equatable {
     }
 }
 
-/// Who is in the list of Settings › 数字员工和团队, in its order, and which of them its page shows.
+/// Who is in the list of Settings › 团队, in its order, and which of them its page shows.
 extension AgentsStore {
     /// The groups with who is listed in each, in the order the server gives (those most at work lately first).
     var listedSections: [(group: String, employees: [Employee])] {

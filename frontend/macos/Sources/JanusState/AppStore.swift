@@ -356,7 +356,7 @@ package final class AppStore {
         package static func of(_ i: JSON) -> LibraryKind? { LibraryKind(rawValue: i["kind"].str) }
     }
 
-    /// What Settings › 数字员工和团队 shows: the digital employees, or the team presets.
+    /// What Settings › 团队 shows: the digital employees, or the team presets.
     package enum PeoplePane: String, CaseIterable { case employees, presets }
     package var settingsPeople = PeoplePane.employees
     /// The digital employee that page shows; nil for the first in the list.

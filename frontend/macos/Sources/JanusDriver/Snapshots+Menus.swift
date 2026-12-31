@@ -7,7 +7,7 @@ import SwiftUI
 /// The menus of a list's rows by whom they belong to, not by where they are (lists change order under a
 /// full run).
 extension Snapshots {
-    /// The menu of a row in Settings › 数字员工和团队, `employee:<id>` or `preset:<id>`: its items'
+    /// The menu of a row in Settings › 团队, `employee:<id>` or `preset:<id>`: its items'
     /// titles, a separator's empty. `choose` runs the item of that title, as a click on it does.
     func rowMenu(_ whose: String, choose: String?, store: AppStore, agents: AgentsStore) -> [String] {
         let of = whose.split(separator: ":", maxSplits: 1).map(String.init)

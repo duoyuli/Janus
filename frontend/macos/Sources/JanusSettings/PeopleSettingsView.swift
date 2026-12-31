@@ -5,7 +5,7 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-/// Settings › 数字员工和团队: who there is to do the work, and the teams kept to be used again. Two
+/// Settings › 团队: who there is to do the work, and the teams kept to be used again. Two
 /// halves of one page, switched at its top.
 struct PeopleSettingsView: View {
     let store: AppStore
@@ -13,7 +13,7 @@ struct PeopleSettingsView: View {
 
     var body: some View {
         let shown = store.settingsPeople == .employees ? agents.shownEmployee : nil
-        SettingsPage(L.text("数字员工和团队"), width: 1000) {
+        SettingsPage(L.text("团队"), width: 1000) {
             switch store.settingsPeople {
             case .employees:
                 if store.hasRecruiter {
@@ -30,7 +30,7 @@ struct PeopleSettingsView: View {
                     .buttonStyle(.fill).controlSize(.small)
             }
         } content: {
-            Segmented(AppStore.PeoplePane.allCases, selection: Bindable(store).settingsPeople, label: L.text("数字员工和团队")) { pane in
+            Segmented(AppStore.PeoplePane.allCases, selection: Bindable(store).settingsPeople, label: L.text("团队")) { pane in
                 switch pane {
                 case .employees: L.text("数字员工 \(store.employees.count { !$0.archived })")
                 case .presets: L.text("团队预设 \(store.presets.count)")

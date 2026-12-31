@@ -43,7 +43,7 @@ import SwiftUI
 ///     other-devices on|off (Settings › 通用 › 在别的设备上看 Artifact)
 ///     report-open [issues] (the first page on the open run's delivery card, or the one that lists what is unresolved, as its 「打开」 opens it in the browser)
 ///     click <label> (a button on screen that is probed) | click-at <x,y> | double-click-at <x,y> | right-click <x,y> [item] (the mouse at a place in the main window, from its right and bottom edges when negative; a right click lists the menu that opens as `rightClicked`, and runs `item`)
-///     row-menu employee:<id>|preset:<id> [item] (the menu of a row in Settings › 数字员工和团队: listed as `rightClicked`, and `item` run)
+///     row-menu employee:<id>|preset:<id> [item] (the menu of a row in Settings › 团队: listed as `rightClicked`, and `item` run)
 ///     tour | tour-next | tour-click | tour-end [setup] | tour-mark | tour-seal | tour-save (the demonstration: Snapshots+Tour.swift)
 @MainActor
 package final class Snapshots {
