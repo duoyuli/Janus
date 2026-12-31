@@ -672,7 +672,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
         EventKind::BoardPosted => {
             subtask.as_ref()?;
             p.group = true;
-            p.act(super::acts::posted(&if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() }, l));
+            p.act(super::acts::posted(e, l));
         }
         // Passed on, the card of who has it now says all of it.
         EventKind::QuestionAsked if asked.escalated(e.seq) => return None,
