@@ -639,10 +639,7 @@ impl Steward {
     /// The connected accounts due at `pace`, collected in one run of their agent and noted: how
     /// many items are new.
     pub(crate) async fn collect_and_note_accounts(self: &Arc<Self>, pace: Pace) -> Result<usize> {
-        let mut went = vec![];
-        for (id, result) in self.collect_accounts(None, pace).await? {
-            went.extend(self.note_collected(&id, result.map(Some))?);
-        }
+        let went = self.collect_accounts(None, pace).await?;
         Ok(self.tell_collected(&went))
     }
 
@@ -661,7 +658,7 @@ impl Steward {
     async fn collect_and_note(self: &Arc<Self>, id: &str, pace: Pace) -> Result<Option<(usize, bool)>> {
         let Some(source) = self.k.db.get::<Source>(id)? else { return Ok(None) };
         let result = match source.connector().map(|c| &c.way) {
-            Some(Way::Apple) => self.collect_apple(id, pace).await,
+            Some(Way::Apple) => return self.collect_apple(id, pace).await,
             Some(Way::Mail | Way::Mcp { .. }) => return Ok(None),
             None => {
                 let app = self.clone();
@@ -674,7 +671,7 @@ impl Steward {
 
     /// Note how collecting source `id` went (`result`: how many items are new, none when it was
     /// not collected): how many are new, and whether the page shows otherwise now.
-    fn note_collected(&self, id: &str, result: Result<Option<usize>>) -> Result<Option<(usize, bool)>> {
+    pub(crate) fn note_collected(&self, id: &str, result: Result<Option<usize>>) -> Result<Option<(usize, bool)>> {
         let now = janus_base::util::now_ms();
         let (n, collected) = match result {
             Ok(None) => return Ok(None),
@@ -744,14 +741,11 @@ impl Steward {
     /// Collect source `id` now, as its first collection once it was connected.
     pub(crate) async fn collect_steward_one(self: &Arc<Self>, id: &str) -> Result<()> {
         let account = self.k.db.get::<Source>(id)?.is_some_and(|s| s.connector().is_some_and(|c| c.way != Way::Apple));
-        let mut news = false;
-        if account {
-            for (id, result) in self.collect_accounts(Some(id), Pace::First).await? {
-                news |= self.note_collected(&id, result.map(Some))?.is_some();
-            }
+        let news = if account {
+            !self.collect_accounts(Some(id), Pace::First).await?.is_empty()
         } else {
-            news = self.collect_and_note(id, Pace::First).await?.is_some();
-        }
+            self.collect_and_note(id, Pace::First).await?.is_some()
+        };
         if news {
             self.steward_changed();
         }

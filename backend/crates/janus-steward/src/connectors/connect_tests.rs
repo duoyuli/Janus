@@ -114,6 +114,13 @@ pub(super) fn card(app: &Steward, id: &str) -> Value {
     view["sources"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["connector"].clone()
 }
 
+/// Source `id`'s first collection, begun as it was connected, is over: noted, and the source let go.
+/// What it keeps is there a moment before.
+pub(super) async fn first_collected(app: &Steward, id: &str) {
+    let noted = || app.k.db.checks().unwrap().get(id).is_some_and(|c| c.went.is_some());
+    until("the first collection", || noted() && !app.state.sources.is_held(id)).await;
+}
+
 /// Sign `flow` in in the browser: open the sign-in page, which approves at once, and come back
 /// with its code and state. The state and code it carried.
 async fn sign_in(app: &Arc<Steward>, flow: &str) -> (String, String) {
@@ -162,7 +169,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     assert!(preview["line"].as_str().unwrap().contains("收进 2，跳过 3"), "{preview}");
 
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
-    until("the first collection", || !titles(&app, &id).is_empty()).await;
+    first_collected(&app, &id).await;
     assert_eq!(titles(&app, &id), ["Add the Gmail connector", "Fix race in session pool"]);
     let pr = app.k.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title.starts_with("Fix")).unwrap();
     // GitHub's notifications give the API's address: kept as the page it stands for.
@@ -204,8 +211,8 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     assert!(c["today"]["skipped"].as_array().unwrap().iter().all(|r| r["title"] != "Release v2.3"), "{c}");
     assert!(app.collect_kind(&id, serde_json::from_value(json!({ "key": key })).unwrap()).is_err(), "once");
     app.forget_collected(Some(&id)).unwrap();
-    let again = app.collect_accounts(Some(&id), Pace::Now).await.unwrap();
-    assert!(again[0].1.is_ok(), "{again:?}");
+    assert_eq!(app.collect_accounts(Some(&id), Pace::Now).await.unwrap().len(), 1);
+    assert_eq!(card(&app, &id)["status"]["kind"], "ok");
     assert!(titles(&app, &id).contains(&"Release v2.3".to_string()));
 
     // What it keeps it must have read this run.
@@ -252,7 +259,7 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
     assert_eq!((view["signed"].as_str(), view["account"].as_str()), (Some("done"), Some("王磊 · Acme")));
 
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
-    until("the first collection", || !titles(&app, &id).is_empty()).await;
+    first_collected(&app, &id).await;
     assert_eq!(titles(&app, &id), ["Q1 路线图", "客户访谈记录"]);
     assert_eq!(skipped(&app, &id), pairs(&[("周会模板", "空白的模板页")]));
     let roadmap = app.k.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title == "Q1 路线图").unwrap();
@@ -381,7 +388,7 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
     assert_eq!(preview["skipped"][0]["reason"], "促销邮件", "{preview}");
 
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
-    until("the first collection", || !titles(&app, &id).is_empty()).await;
+    first_collected(&app, &id).await;
     assert_eq!(titles(&app, &id), ["周五评审改到下午", "回复：季度计划"]);
     let review = app.k.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title.starts_with("周五")).unwrap();
     assert!(review.body.contains("三点见"), "the newest message's text: {}", review.body);
@@ -428,7 +435,7 @@ async fn an_account_is_collected_as_often_as_its_card_says() {
     let preview = app.connect_preview(&flow, choice(json!({}))).await.unwrap();
     assert!(preview["note"].as_str().unwrap().contains("连上之后每 5 分钟收一次新的"), "{preview}");
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
-    until("the first collection", || !titles(&app, &id).is_empty()).await;
+    first_collected(&app, &id).await;
     let accounts = || {
         let view = app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
         let parts = view["setup"]["parts"].as_array().unwrap();
@@ -529,7 +536,7 @@ async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_on
     assert_eq!((c["use"]["collect"].as_bool(), c["want"].is_null()), (Some(false), true), "{c}");
     assert!(c["use"]["line"].as_str().unwrap().starts_with("只查不收") && c["collects"].is_null(), "{c}");
     app.update_steward_source(&id, typed(json!({ "uses": "collect", "want": "团队知识库里的发布流程" }))).unwrap();
-    until("the first collection", || !titles(&app, &id).is_empty()).await;
+    first_collected(&app, &id).await;
     assert_eq!(titles(&app, &id), ["发布流程"]);
     let c = card(&app, &id);
     assert_eq!(
@@ -720,7 +727,7 @@ pub(super) async fn connect_gmail(app: &Arc<Steward>) -> String {
     let signed = json!({ "address": "me@example.com", "password": "abcd efgh ijkl mnop" });
     app.connect_update(&flow, ask(signed)).await.unwrap();
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
-    until("the first collection", || app.k.db.checks().unwrap().get(&id).is_some_and(|c| c.went.is_some())).await;
+    first_collected(app, &id).await;
     id
 }
 
@@ -771,7 +778,7 @@ async fn calendar_is_read_once_macos_allows_it() {
     assert_eq!(preview["line"], "过去一天和之后两周：收进 2", "{preview}");
     assert!(!preview["note"].as_str().unwrap().contains("模型"), "{preview}");
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
-    until("the first collection", || !titles(&app, &id).is_empty()).await;
+    first_collected(&app, &id).await;
     assert_eq!(titles(&app, &id), ["产品周会", "产品周会"], "each occurrence, none a month on");
     let c = card(&app, &id);
     assert!(c["want"].is_null() && c["collects"].as_str().unwrap().contains("不收拒绝了的邀请"), "{c}");
@@ -838,7 +845,7 @@ async fn reminders_and_notes_are_read_once_macos_allows_them() {
     let (app, file, log) = ready_on_this_mac("reminders-notes", &data);
 
     let id = connect_on_this_mac(&app, "reminders").await;
-    until("the first collection", || titles(&app, &id).len() == 2).await;
+    first_collected(&app, &id).await;
     let open = app.k.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title == "给小王回合同意见").unwrap();
     assert!(open.body.starts_with("工作 · 截止 "), "{}", open.body);
     assert!(open.body.contains("优先级高"));
@@ -859,9 +866,51 @@ async fn reminders_and_notes_are_read_once_macos_allows_them() {
     assert_eq!(view["signed"], "done", "{view}");
     assert!(view["allow"]["settings"].is_null());
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
-    until("the first collection", || !titles(&app, &id).is_empty()).await;
+    first_collected(&app, &id).await;
     assert_eq!(titles(&app, &id), ["2027 年计划"]);
     assert_eq!(app.k.db.latest_items(&id, 10).unwrap()[0].body, "个人\n\n1. 跑一次半马");
     let calls = std::fs::read_to_string(&log).unwrap();
     assert!(calls.lines().any(|l| l.starts_with("notes read ") && l.ends_with(" 50")), "{calls}");
+}
+
+/// Collect source `id` again as if for the first time: whether it is on record that it went well by
+/// the time the source is let go.
+async fn noted_once_let_go(app: &Arc<Steward>, id: &str) -> bool {
+    app.forget_collected(Some(id)).unwrap();
+    let collecting = tokio::spawn({
+        let (app, id) = (app.clone(), id.to_string());
+        async move { app.collect_steward_one(&id).await }
+    });
+    until("the collection to begin", || app.k.db.checks().unwrap().contains_key(id)).await;
+    let noted = tokio::task::spawn_blocking({
+        let (app, id) = (app.clone(), id.to_string());
+        move || {
+            let _held = app.state.sources.hold(&id);
+            app.k.db.checks().unwrap()[&id].went.is_some()
+        }
+    });
+    let noted = noted.await.unwrap();
+    collecting.await.unwrap().unwrap();
+    noted
+}
+
+/// A collection that went well is on record before its source is let go: begun, neither under way
+/// nor noted, it would show as one that came to nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_collection_is_noted_before_its_source_is_let_go() {
+    let (app, _servers) = ready("noted");
+    let id = connect_gmail(&app).await;
+    assert!(noted_once_let_go(&app, &id).await);
+    assert_eq!(card(&app, &id)["status"]["kind"], "ok");
+}
+
+/// The same for an app on this Mac.
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_on_this_mac_is_noted_before_it_is_let_go() {
+    let (app, _file, _log) = ready_on_this_mac("noted", &json!({ "calendar": { "events": [], "allowed": true } }));
+    let id = connect_on_this_mac(&app, "calendar").await;
+    first_collected(&app, &id).await;
+    assert!(noted_once_let_go(&app, &id).await);
+    assert_eq!(card(&app, &id)["status"]["kind"], "ok");
 }

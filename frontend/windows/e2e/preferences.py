@@ -337,7 +337,7 @@ def preferences(ctx, c):
 
     st = app.do("open settings:about", "shot about-folded")
     c("反馈问题" in st["clickable"] and "反馈问题" not in [f["name"] for f in st["fields"]] and "会附上" not in texts(st), "反馈收成一行，没点开时没有输入框（about-folded.png）")
-    app.do("click 反馈问题", "type 点开就能写")
+    app.do("click 反馈问题", "letters 点开就能写")
     st = app.do()
     c(st["feedback"] == "点开就能写", f"点开以后键盘就在输入框里（{st['feedback']}）")
     st = app.do("open settings:general", "open settings:about")

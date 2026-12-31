@@ -15,6 +15,7 @@ mod agents;
 mod default_employees;
 mod employees;
 mod loops;
+mod project_hub;
 mod projects;
 mod runs;
 mod steward;

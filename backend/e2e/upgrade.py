@@ -595,7 +595,9 @@ def write_projects(ws, fake, old_version):
     if not closed:
         api("PUT", "/api/steward/settings", {"autoDispatch": {"e2e": True}})
     if old_version >= HUB_WATCHES:
-        api("POST", "/api/setup/employees", dict(employees[release_id("liaison", employees)], agent="claude"))
+        hub = release_id("liaison", employees)
+        api("POST", "/api/setup/employees", dict(employees[hub], agent="claude"))
+        api("POST", "/api/start", {"who": {"employee": hub}, "project": "e2e"})
     for name, to in (("早报", {"preset": "p-e2e"}), (ONLY_TELLS, None)):
         who = {"by": lead, "to": to} if old_version < HUB_WATCHES else {}
         api("POST", "/api/projects/e2e/loops", {"name": name, "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "wakeNow": False, **who})
@@ -630,6 +632,8 @@ def renamed_since(wrote, old_version):
         text = text.replace(f'"employee": "{then}"', f'"employee": "{current_id(then)}"')
     # The title of a chat nobody named is worked out as it is shown, and once had spaces around a Chinese name.
     text = text.replace('"title": "和 测试员 的新对话"', '"title": "和测试员的新对话"')
+    # Nobody named 接口人, 项目主控 since data version 173, whose chat goes by its name.
+    text = text.replace("接口人的新对话", "项目主控的新对话")
     now = json.loads(text)
     if old_version < AGENT_WORK:
         for project in now["项目"].values():

@@ -469,20 +469,20 @@ impl Steward {
 
     /// Collect the accounts that are due at `pace` (`accounts_due`; only
     /// source `only` when given) in one run of the collection agent, and keep what it kept and
-    /// left. Each account's outcome comes back: how many items are new or changed, or what went
-    /// wrong reaching it or running the agent. None are collected while the steward is not set
-    /// up, and one being collected already is not collected twice.
+    /// left. How each account went is noted before it is let go (`note_collected`, whose answers
+    /// come back): between the two, one just collected would look like one cut off. None are
+    /// collected while the steward is not set up, and one being collected already is not collected
+    /// twice.
     // @project-doc docs/domains/20261206-steward_sources.md#collect
     pub(crate) async fn collect_accounts(
         self: &Arc<Self>,
         only: Option<&str>,
         pace: Pace,
-    ) -> Result<Vec<(String, Result<usize>)>> {
+    ) -> Result<Vec<(usize, bool)>> {
         let settings = self.steward_settings()?;
         if !self.steward_ready(&settings) {
             return Ok(vec![]);
         }
-        let l = self.k.language();
         let mut held = vec![];
         let mut due = vec![];
         for (s, c, t) in self.accounts_due(only, pace)? {
@@ -492,6 +492,19 @@ impl Steward {
                 due.push((s, c));
             }
         }
+        let mut went = vec![];
+        for (id, result) in self.collect_held(due).await? {
+            went.extend(self.note_collected(&id, result.map(Some))?);
+        }
+        drop(held);
+        Ok(went)
+    }
+
+    /// Collect the accounts `due`, held by the caller, in one run of the collection agent. Each
+    /// one's outcome: how many items are new or changed, or what went wrong reaching it or running
+    /// the agent.
+    async fn collect_held(self: &Arc<Self>, due: Vec<(Source, Connector)>) -> Result<Vec<(String, Result<usize>)>> {
+        let l = self.k.language();
         let mut out: Vec<(String, Result<usize>)> = vec![];
         let mut reading = vec![];
         for (s, c) in due {
@@ -528,7 +541,6 @@ impl Steward {
             out.push((id, result));
         }
         self.k.db.expire_skipped(now_ms() - SKIPPED_MS)?;
-        drop(held);
         Ok(out)
     }
 
