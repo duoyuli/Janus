@@ -1,7 +1,7 @@
 //! Data version 132: a team was a folder and its people at once; now the folder is a project and
 //! the people are a preset any project may use. Everything that named a team by id names the
 //! project; the steward's own tables are in `projects_steward`. Data version 165: a project's work
-//! goes to an Agent by default, to nobody else.
+//! goes to an Agent by default, to nobody else. Data version 175: the person puts them in an order.
 
 use super::super::left_alone;
 use super::projects_steward::{self, Moved};
@@ -446,6 +446,18 @@ fn waiting_runs_name_their_team(tx: &Transaction) -> Result<usize> {
         s.insert("who".into(), team.clone());
         true
     })
+}
+
+/// The order of the projects is kept: the one the sidebar had them in, the newest first.
+pub fn the_order_they_show_in(tx: &Transaction) -> Result<usize> {
+    let ids: Vec<String> = configs(tx, "project")?.into_iter().rev().map(|(id, _)| id).collect();
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    Ok(tx.execute(
+        "INSERT OR IGNORE INTO configs (kind, id, data, updated_at) VALUES ('project_order', 'app', ?1, 0)",
+        [json!({ "ids": ids }).to_string()],
+    )?)
 }
 
 /// The setup objects of `kind`, by id, those first that were made first; one that does not read is

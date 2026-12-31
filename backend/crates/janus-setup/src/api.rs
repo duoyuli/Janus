@@ -24,10 +24,14 @@ pub fn routes() -> Router<Arc<Library>> {
 
 /// Everything the setup screens need in one request (`view::setup`).
 async fn setup(State(library): State<Arc<Library>>, Wording(lang): Wording) -> ApiResult {
+    let projects = library.projects()?;
+    // Where something new starts until the person picks a project: the order they put them in, which
+    // is for reading, does not change it.
+    let first = projects.first().map(|p| p.id.clone());
     let projects = library
-        .projects()?
+        .in_order(&projects)
         .into_iter()
-        .map(|project| Ok(ProjectWho { name: library.who_name(&project.who.clone().into(), lang)?, project }))
+        .map(|p| Ok(ProjectWho { name: library.who_name(&p.who.clone().into(), lang)?, project: p.clone() }))
         .collect::<anyhow::Result<_>>()?;
     let (usages, in_use) = (library.employee_usages(lang)?, library.employees_in_use(lang)?);
     let mut view = crate::view::setup(
@@ -39,6 +43,7 @@ async fn setup(State(library): State<Arc<Library>>, Wording(lang): Wording) -> A
         lang,
     );
     view["defaultWho"] = json!(library.default_agent()?);
+    view["defaultProject"] = json!(first);
     view["byAgent"] = crate::view::status::by_agent(lang);
     reply(view)
 }

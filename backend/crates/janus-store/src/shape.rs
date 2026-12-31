@@ -36,6 +36,8 @@ pub const SHAPES: &[Shape] = &[
         // Who consolidates its memory; none is the Agent its work goes to by default.
         optional: &["keeper"],
     },
+    // The order the person put the projects in, one row; none means the newest first.
+    Shape { kind: ConfigKind::ProjectOrder, required: &["ids"], optional: &[] },
     Shape { kind: ConfigKind::Preset, required: &["id", "name", "lead", "seats"], optional: &[] },
     // How the person changed which paths of their home are hidden from agents (`host_env`), one row;
     // none means the defaults.

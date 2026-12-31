@@ -97,6 +97,7 @@ pub enum ProjectFrom {
 }
 
 impl Library {
+    /// Every project, the oldest first. A list the person sees has them as `in_order` does.
     pub fn projects(&self) -> Result<Vec<Project>> {
         self.k.db.list::<Project>()
     }

@@ -33,6 +33,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         }
         ConfigKind::Loop => round_trip::<LoopDef>(data),
         ConfigKind::Employee
+        | ConfigKind::ProjectOrder
         | ConfigKind::HostEnv
         | ConfigKind::Language
         | ConfigKind::TimeZone

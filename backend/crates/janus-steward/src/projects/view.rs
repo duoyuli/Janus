@@ -37,10 +37,11 @@ impl Steward {
     /// it started this week; with the goals waiting for the person's go (shown over the conversation), each with its
     /// project and who it goes to; and whom work in a project goes to, for one the person moves there.
     pub(crate) fn projects_view(&self, s: &Settings, c: &Clock, l: Lang) -> Result<Value> {
+        let projects = self.library.projects()?;
         let rows: Vec<Value> = self
             .library
-            .projects()?
-            .iter()
+            .in_order(&projects)
+            .into_iter()
             .map(|p| json!({ "id": p.id, "name": p.name, "autoDispatch": s.auto_dispatches(&p.id) }))
             .collect();
         let step = |title: String, detail: String| json!({ "title": title, "detail": detail });

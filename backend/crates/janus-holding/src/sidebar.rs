@@ -36,7 +36,7 @@ pub struct Sidebar {
     pub cloning: Vec<CloneRow>,
     /// What deleting projects kept, until the person has seen where it is.
     pub kept: Vec<KeptRow>,
-    /// The projects, the newest first.
+    /// The projects, in the order the person put them (`Library::in_order`).
     pub projects: Vec<ProjectRow>,
     /// The temporary chats, and how many more there are.
     pub loose: Vec<ListedRecord>,
@@ -173,7 +173,8 @@ impl Holding {
                 .flatten();
         let loops = self.loops.loops()?;
         let picked_of = |id: &str, most: usize| of_project.get(id).map(|h| pick(h, most, waits)).unwrap_or_default();
-        let projects: Vec<_> = current.iter().rev().map(|p| (p, picked_of(&p.id, OF_PROJECT))).collect();
+        let ordered = self.library.in_order(&current);
+        let projects: Vec<_> = ordered.into_iter().map(|p| (p, picked_of(&p.id, OF_PROJECT))).collect();
         let loose = pick(&loose, OF_LIST, waits);
         let left_picked = pick(&left, OF_LIST, waits);
         let by_standing: Vec<_> = by_standing
