@@ -53,6 +53,16 @@ public sealed class SidebarView(Json j) : Served(j)
 {
     public static readonly SidebarView Empty = new(Json.Null);
 
+    /// <summary>The same with the projects as <paramref name="ids"/> has them; those it does not name, which came since, on top.</summary>
+    public SidebarView Ordered(IReadOnlyList<string> ids)
+    {
+        if (Projects.Count == 0) return this;
+        var at = ids.Index().ToDictionary(i => i.Item, i => i.Index);
+        return new(Json.With("projects", Json.List(Projects.OrderBy(p => at.GetValueOrDefault(p.Id, -1)).Select(p => p.Json))));
+    }
+
+    public IReadOnlyList<string> ProjectIds => [.. Projects.Select(p => p.Id)];
+
     /// <summary>A project's Loops as one row.</summary>
     public sealed record LoopsLine(int Count, int Waiting, string Line);
 

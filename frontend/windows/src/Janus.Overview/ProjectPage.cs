@@ -51,7 +51,7 @@ public sealed partial class ProjectPage : View
             return;
         }
         if (looked != project.Path) Look(project.Path);
-        Show("project", project.Name, body, Menus.More(L.Text("项目操作"), () => Store.Project(id) is { } now ? ProjectMenu.Of(Store, now) : []), 1040);
+        Show("project", project.Name, body, Menus.More(L.Text("项目操作"), () => Store.Project(id) is { } now ? ProjectMenu.Of(stores, now) : []), 1040);
         head.Show([
             new("name", project.Name, () => Parts.Heading(Parts.Text(project.Name, Face.Display))),
             new("folder", (project.Path, folder), () => Where(project.Path)),

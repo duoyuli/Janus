@@ -81,7 +81,7 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
     public async Task LoadSidebar()
     {
         await Task.WhenAll(
-            Read("sidebar", "/api/sidebar", L.Text("读取侧栏失败"), j => Sidebar = new(j)),
+            Read("sidebar", "/api/sidebar", L.Text("读取侧栏失败"), j => Sidebar = moves.On(new(j))),
             Inbox.Refresh());
         ListsReads++;
         foreach (var listener in listeners.ToArray()) await listener.Store.ListsRead();

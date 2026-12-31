@@ -64,7 +64,7 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
 
     /// <summary>Where it starts; null for a loose chat.</summary>
     public Project? Project => place.Loose ? null : place.ProjectId is { } set ? root.Project(set) : loose ? null
-        : (project is { } last ? root.Project(last) : null) ?? (root.Setup?.Projects is [var first, ..] ? first : null);
+        : (project is { } last ? root.Project(last) : null) ?? (root.Setup?.DefaultProject is { } first ? root.Project(first) : null);
 
     /// <summary>Who it goes to: who was picked while they are still there, else the project's Agent; a loose chat's, whoever the last was with.</summary>
     public Who? Who
