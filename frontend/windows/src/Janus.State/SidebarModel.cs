@@ -31,7 +31,8 @@ public sealed class SidebarModel(Defaults defaults) : Observable
         defaults.Set("janus.sidebarUnfolded", Json.List(Unfolded.Select(f => (Json)f)));
     }
 
-    private static Many<string> Turned(Many<string> had, string id) => had.Contains(id) ? [.. had.Where(f => f != id)] : [.. had.Append(id).Order(StringComparer.Ordinal)];
+    /// <summary><paramref name="had"/> without <paramref name="id"/>, or with it when it was not there.</summary>
+    internal static Many<string> Turned(Many<string> had, string id) => had.Contains(id) ? [.. had.Where(f => f != id)] : [.. had.Append(id).Order(StringComparer.Ordinal)];
 
     /// <summary>Fold group <paramref name="id"/>, or unfold it.</summary>
     public void Fold(string id)

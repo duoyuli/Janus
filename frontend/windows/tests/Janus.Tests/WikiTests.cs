@@ -12,8 +12,8 @@ public sealed class WikiTests
     private const string At = "/api/steward/wiki/page";
 
     private const string List = """
-        {"name":"小管","wiki":{"path":"C:\\wiki","me":{"name":"我","title":"我"},
-          "groups":[{"kind":"person","label":"人","count":3,"top":[{"name":"人/张三","title":"张三","unseen":true}],"rest":[{"name":"人/Lee","title":"Lee","private":true},{"name":"人/李四","title":"李四"}],"more":"还有 2 个"}],
+        {"name":"小管","wiki":{"me":{"name":"我","title":"我"},
+          "groups":[{"kind":"person","label":"人","count":3,"fresh":"1 新","top":[{"name":"人/张三","title":"张三","unseen":true}],"rest":[{"name":"人/Lee","title":"Lee","private":true},{"name":"人/李四","title":"李四"}],"more":"还有 2 个"}],
           "status":{"line":"今天归纳过","action":"现在归纳","busy":true,"failure":null},"empty":null,
           "suggestions":[{"id":"g1","page":"人/张三","line":"改写你写的一条"}],"kinds":[{"kind":"person","label":"人"}]},
          "messages":[{"id":"r","kind":"reply","text":"好","pages":{"line":"参考了","help":"","pages":[{"page":"人/张三","title":"张三"}]}}],
@@ -41,13 +41,36 @@ public sealed class WikiTests
     {
         var wiki = new StewardView(Json.Parse(List)).Wiki;
         var people = Assert.Single(wiki.Groups);
-        string[] Titles(string query, bool unfolded = false) => [.. people.Listed(query, unfolded).Select(r => r.Title)];
+        string[] Titles(string query, bool folded = false, bool whole = false, string? open = null) => [.. people.Listed(query, folded, whole, open).Select(r => r.Title)];
         Assert.Equal(["张三"], Titles(""));
-        Assert.Equal(["张三", "Lee", "李四"], Titles(" ", unfolded: true));
+        Assert.Equal(["张三", "Lee", "李四"], Titles(" ", whole: true));
+        Assert.Empty(Titles("", folded: true, whole: true));
+        // The page that is open is always among them, wherever it is.
+        Assert.Equal(["张三", "李四"], Titles("", open: "人/李四"));
+        Assert.Equal(["李四"], Titles("", folded: true, open: "人/李四"));
+        Assert.Equal(["张三"], Titles("", folded: true, open: "人/张三"));
+        Assert.Equal(["Lee"], Titles("lee", folded: true, open: "人/李四"));
+        Assert.Equal(["张三", "Lee", "李四"], Titles("", whole: true, open: "人/李四"));
         Assert.Equal(["Lee"], Titles(" lee "));
         Assert.Empty(Titles("王五"));
-        Assert.Equal((("现在归纳", true), true, "我"), (wiki.Organize, people.Listed("", false)[0].Unseen, wiki.Me?.Title));
+        Assert.Equal((("现在归纳", true), true, "我"), (wiki.Organize, people.Listed("")[0].Unseen, wiki.Me?.Title));
+        Assert.Equal("1 新", people.Fresh);
         Assert.Null(new StewardView(Json.Parse("{}")).Wiki.Organize);
+    }
+
+    [Fact]
+    public void The_journal_starts_folded_and_what_the_person_folds_is_kept()
+    {
+        var (service, defaults) = (new FakeService(), new Defaults());
+        WikiStore Opened() => new StewardStore(service.Store(defaults)).Wiki;
+        var wiki = Opened();
+        Assert.Equal(["journal"], wiki.Folded);
+        wiki.Fold("person");
+        Assert.Equal(["journal", "person"], Opened().Folded);
+        wiki.Fold("person");
+        wiki.Fold("journal");
+        // None folded is kept too, and is not the first time again.
+        Assert.Empty(Opened().Folded);
     }
 
     [Fact]
@@ -154,7 +177,7 @@ public sealed class WikiTests
 
     private const string Off = """{"connected":false,"line":"Wiki 只在这台电脑上","action":"同步到 Git 仓库…","note":"填一个","placeholder":"git@h:x.git","test":"测试并连接"}""";
 
-    private static string With(string remote) => List.Replace("\"path\":\"C:\\\\wiki\",", $"\"path\":\"C:\\\\wiki\",\"remote\":{remote},", StringComparison.Ordinal);
+    private static string With(string remote) => List.Replace("\"wiki\":{", $"\"wiki\":{{\"remote\":{remote},", StringComparison.Ordinal);
 
     [Fact]
     public void How_the_sync_goes_is_the_servers_to_say()

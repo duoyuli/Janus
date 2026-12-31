@@ -6,9 +6,10 @@ import time
 from contextlib import contextmanager
 from urllib.parse import quote
 
+import host_windows
 from app import drawn
 from lib import wait
-from scenarios import fits, scenario
+from scenarios import fits, leave, scenario
 from stewarding import begin, call, set_up
 
 MARKDOWN = "这一页的 Markdown"
@@ -84,7 +85,7 @@ def organized(ctx, app, server):
 
 @scenario("wiki")
 def wiki(ctx, c):
-    """管家的 Wiki：新建页、改 Markdown、点链接和反向链接、按名字找；管家写的页标着没看，打开后去掉，出处能点开；历史里撤销；管家对你写的话提建议，采纳和不用；从对话、跟进里点开提到的页；用 Obsidian 打开、在文件夹里看；删除前先问"""
+    """管家的 Wiki：新建页、改 Markdown、点链接和反向链接、按名字找；管家写的页标着没看，打开后去掉，出处能点开；目录按种类收起，打开着的那一页总在；历史里撤销；管家对你写的话提建议，采纳和不用；从对话、跟进里点开提到的页；用 Obsidian 打开、在文件夹里看；删除前先问"""
     server = begin(ctx)
     set_up(ctx)
     app = ctx.open()
@@ -129,9 +130,12 @@ def wiki(ctx, c):
     # One the steward wrote: marked until it is opened, its sources by number.
     st = organized(ctx, app, server)
     row = next(r for g in st["steward"]["wiki"]["groups"] for r in g["top"] if r["title"] == "看过的新内容")
-    c(row["unseen"] and st["steward"]["wiki"]["status"]["line"] in st["texts"], f"管家写的这一页标着没看，下面写着什么时候归纳过（{st['steward']['wiki']['status']['line']}）")
+    kind = next(g for g in st["steward"]["wiki"]["groups"] if row in g["top"])
+    c(row["unseen"] and kind["fresh"] == "1 新" and "1 新" in st["texts"], f"管家写的这一页标着没看，它那一组写着有几页新的（{kind['label']}：{kind['fresh']}）")
+    c(not any(st["steward"]["wiki"]["status"]["line"] in t for t in st["texts"]) and "在设置里改" not in st["clickable"], "目录和页面下面没有别的")
     app.do("shot steward-wiki-list", "click 看过的新内容")
     st = app.until(lambda s: opened(s, row["name"]) and not any(r["unseen"] for g in s["steward"]["wiki"]["groups"] for r in g["top"]), "打开后不再标着")
+    c("1 新" not in st["texts"], "那一组也不再写有新的")
     mine = items(st["stewardWikiPage"])
     c(mine and not any(m for _, m in mine) and "出处 1" in st["clickable"], f"这一页是管家写的，出处是编号（{mine}）")
     source = st["stewardWikiPage"]["sections"][0]["items"][0]["refs"][0]
@@ -145,6 +149,7 @@ def wiki(ctx, c):
     st = app.do("fill 在 Wiki 里找 没有的")
     c("没有这样的页" in st["texts"], "找不到时说一声")
     app.do("fill 在 Wiki 里找 ")
+    folds(app, c, st["steward"]["wiki"]["groups"])
 
     # Its history: the last change is undone, and that is a change too.
     app.do("click 官网改版")
@@ -188,19 +193,56 @@ def wiki(ctx, c):
     app.until(lambda s: any("没找到 Obsidian" in t for t in s["toasts"]), "没装 Obsidian 时说怎么办")
     st = app.do("obsidian yes", "click Obsidian")
     c(st["opened"][-1].startswith("obsidian://open") and quote("官网改版.md") in st["opened"][-1], f"装了就在 Obsidian 里打开这个文件（{st['opened'][-1]}）")
-    st = app.do("click 在文件资源管理器中显示 Wiki 的文件夹")
-    c(st["revealed"][-1] == pages.dir, "打开 Wiki 的文件夹")
-    st = app.do("click 在设置里改")
-    c(st["settings"] and st["settingsTab"] == "steward", "「在设置里改」打开管家的设置")
+    st = app.do("click 这一页的操作", "click 在文件资源管理器中显示")
+    c(st["revealed"][-1] == pages.file(SITE), "在文件夹里看这一页的文件")
+    app.do("open settings:steward")
+    line = server.view()["wiki"]["status"]["line"]
+    st = app.until(lambda s: any(t.startswith(line) for t in s["texts"]), f"设置里「多久归纳一次」写着上次和下次（{line}）")
+    app.do("bring 多久归纳一次", "shot steward-wiki-settings")
     app.do("open steward", "steward-tab wiki", "click 这一页的操作")
     app.do("answer no", "click 删除这一页…")
     c(app.do()["asked"]["title"] == "删除「官网改版」？" and os.path.exists(pages.file(SITE)), "删除之前先问，不同意就不删")
     app.do("click 这一页的操作", "answer yes", "click 删除这一页…")
     app.until(lambda s: s["stewardWikiPage"] is None and "在左边选一页看" in s["texts"], "删掉了")
     c(not os.path.exists(pages.file(SITE)) and SITE.split("/")[1] not in str(server.view()["wiki"]["groups"]), "文件也没有了")
-    shots = ("steward-wiki-empty", "steward-wiki-new", "steward-wiki-edit", "steward-wiki-list", "steward-wiki-source", "steward-wiki-dark", "steward-wiki-history", "steward-wiki-suggestions")
+    shots = ("steward-wiki-empty", "steward-wiki-new", "steward-wiki-edit", "steward-wiki-list", "steward-wiki-source", "steward-wiki-dark", "steward-wiki-history", "steward-wiki-suggestions", "steward-wiki-folded", "steward-wiki-settings")
     c(all(drawn(app.picture(s)) for s in shots), f"Wiki 的各个样子（{'、'.join(s + '.png' for s in shots)}）")
+    app.do("click 折叠 人")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+    leave(app)
+
+    app = ctx.open(**{**host_windows.kept_settings(app.home, app.suite), "janus.language": "en"})
+    app.ready("英文界面连上服务")
+    app.until(lambda s: "Wiki" in s["clickable"], "管家页", "open steward")
+    st = app.until(lambda s: "Expand People" in s["clickable"], "重新打开后，收起的还收着", "steward-tab wiki", "shot steward-wiki-english")
+    c(drawn(app.picture("steward-wiki-english")) and "张三" not in st["texts"] and not st["unknown"], "英文的目录（steward-wiki-english.png）")
+
+
+def folds(app, c, groups):
+    """Each kind of the list folds, by a pointer and by the keyboard; the page that is open and what is looked for show all the same."""
+    kind = {r["title"]: g["label"] for g in groups for r in g["top"]}
+    site, person = kind["官网改版"], kind["张三"]
+    app.do("click 张三")
+    st = app.until(lambda s: opened(s, "人/张三"), "张三")
+    # The page itself names 官网改版 once, as what mentions it, and 张三 once, as its title; each once more is its row.
+    rows = lambda s: tuple(s["texts"].count(t) - 1 for t in ("官网改版", "张三"))
+    c(rows(st) == (1, 1), f"两组都列着（{rows(st)}）")
+    app.do("size 900x600", f"mouse-down 折叠 {site}")
+    st = app.until(lambda s: f"展开 {site}" in s["clickable"], f"收起「{site}」", "mouse-up")
+    c(rows(st) == (0, 1) and st["focused"] == f"展开 {site}", f"它的页不列了，键盘还在组名上（{rows(st)}，{st['focused']}）")
+    st = app.do("key enter")
+    c(rows(st) == (1, 1) and st["focused"] == f"折叠 {site}", f"按 Enter 又列出来（{rows(st)}，{st['focused']}）")
+    st = app.do("key enter", f"click 折叠 {person}", "size 1100x720", "shot steward-wiki-folded")
+    c(rows(st) == (0, 1), f"收起的组里，打开着的那一页还在（{rows(st)}）")
+    st = app.do("fill 在 Wiki 里找 官网")
+    c(rows(st) == (1, 0) and site in st["texts"] and not {f"展开 {site}", f"折叠 {site}"} & set(st["clickable"]), f"找的时候收起的组也列出找到的，组名不能点（{rows(st)}）")
+    st = app.do("fill 在 Wiki 里找 ")
+    c(rows(st) == (0, 1) and f"展开 {site}" in st["clickable"], f"不找了，还是收起的（{rows(st)}）")
+    # A link leads into the folded kind.
+    app.do("click 官网改版")
+    st = app.until(lambda s: opened(s, SITE), "从「提到这一页的」打开收起的组里的一页")
+    c(rows(st)[0] == 1 and f"展开 {site}" in st["clickable"], f"目录里看得到它，那一组还收着（{rows(st)}）")
+    app.do(f"click 展开 {site}", f"click 展开 {person}")
 
 
 @scenario("wiki-files", beside=True)
@@ -325,13 +367,11 @@ def wiki_sync(ctx, c):
     remote = lambda: server.view()["wiki"]["remote"]
     shown = lambda s: s["steward"]["wiki"]["remote"]
 
-    # Not connected: the wiki says so, and the settings connect it.
-    app.until(lambda s: "Wiki" in s["clickable"], "管家页", "open steward")
-    st = app.do("appearance light", "click Wiki")
-    c(remote()["line"] in st["texts"] and "这台电脑" in remote()["line"], f"Wiki 页写着它只在这台电脑上（{remote()['line']}）")
-    app.do("click 在设置里改")
+    # Not connected: the settings say so, and connect it.
     connect = remote()["action"]
-    app.until(lambda s: s["settingsTab"] == "steward" and connect in s["clickable"], "设置里能连接")
+    app.do("appearance light")
+    st = app.until(lambda s: s["settingsTab"] == "steward" and connect in s["clickable"], "设置里能连接", "open settings:steward")
+    c(remote()["line"] in st["texts"] and "这台电脑" in remote()["line"], f"写着它只在这台电脑上（{remote()['line']}）")
     app.do(f"click {connect}")
     st = app.until(lambda s: connect in [f["name"] for f in s["fields"]], "填地址")
     c(remote()["note"] in st["texts"] and remote()["test"] not in st["clickable"], "写明填什么样的仓库，没填时不能测试")
@@ -397,7 +437,7 @@ def wiki_sync(ctx, c):
     app.do("shot steward-wiki-sync-problem")
     app.do("open steward", "steward-tab wiki")
     st = app.until(lambda s: shown(s)["problem"]["title"] in s["texts"], "Wiki 页上也写着")
-    app.do("shot steward-wiki-sync-problem-page", "click 在设置里改")
+    app.do("shot steward-wiki-sync-problem-page", "open settings:steward")
     git(phone.dir, "-c", "core.protectNTFS=false", "rm", "-q", "--cached", "吃什么?.md")
     phone.push("改名")
     sync(lambda s: shown(s)["tone"] == "green" and pushed() == head(), "改好后接着同步")

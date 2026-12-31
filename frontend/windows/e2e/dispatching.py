@@ -109,8 +109,16 @@ def dispatch(ctx, c):
     title = rows[hub]["title"]
     st = app.do()
     c(f"展开派出的活「{title}」" in st["clickable"] and "升级依赖" not in st["clickable"], "侧栏里默认收起")
-    st = app.until(lambda s: f"收起派出的活「{title}」" in s["clickable"] and "升级依赖" in s["clickable"], "点箭头展开", f"click 展开派出的活「{title}」", show=lambda s: s["sidebar"])
-    app.do("shot dispatch-sidebar")
+    given = rows[hub]["under"]
+    count = f"{len(given['records']) + given['more']} 件"
+    c(count in st["texts"] and rows[hub]["time"] in st["texts"] and not {count, rows[hub]["time"]} & set(st["beyond"]), f"行尾写着派出了几件，时间也在（{count}，{rows[hub]['time']}）")
+    # A real pointer and the keyboard: the count is in the row, which opens the chat.
+    app.do("size 900x600", "open inbox", f"mouse-down 展开派出的活「{title}」")
+    st = app.until(lambda s: f"收起派出的活「{title}」" in s["clickable"] and "升级依赖" in s["clickable"], "点「几件」展开", "mouse-up", show=lambda s: s["sidebar"])
+    c(st["screen"] == "inbox" and st["focused"] == f"收起派出的活「{title}」", f"只展开，没有打开那个对话，键盘还在这个标签上（{st['screen']}，{st['focused']}）")
+    st = app.do("key enter")
+    c(f"展开派出的活「{title}」" in st["clickable"] and st["screen"] == "inbox" and st["focused"] == f"展开派出的活「{title}」", f"按 Enter 收起，键盘还在（{st['focused']}）")
+    app.do("key enter", "size 1100x720", "shot dispatch-sidebar", "appearance dark", "shot dispatch-sidebar-dark", "appearance light")
     app.until(lambda s: s["screen"] == f"solo:{up}", "点一件就打开它自己的页面", "click 升级依赖", show=lambda s: s["screen"])
     st = app.until(lambda s: s["run"]["loaded"] and s["run"]["dispatched"]["from"] == hub, "它自己的页面写着是谁派的", "shot dispatch-own-page", show=lambda s: s["run"]["dispatched"])
     told = lead(st)["bubbles"][0]
@@ -120,7 +128,7 @@ def dispatch(ctx, c):
     c(drawn(app.picture("dispatch-folded")), "收起以后，接口人那一行亮着（dispatch-folded.png）")
     app.do(f"click 展开派出的活「{title}」")
     st = app.until(lambda s: s["screen"] == f"solo:{hub}", "回到接口人的对话", f"click {told['by']}", show=lambda s: s["screen"])
-    c(all(drawn(app.picture(p)) for p in ("dispatch-sidebar", "dispatch-own-page")), "展开的侧栏和它自己的页面（dispatch-sidebar.png、dispatch-own-page.png）")
+    c(all(drawn(app.picture(p)) for p in ("dispatch-sidebar", "dispatch-sidebar-dark", "dispatch-own-page")), "展开的侧栏和它自己的页面（dispatch-sidebar.png、dispatch-sidebar-dark.png、dispatch-own-page.png）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，也没出错（{st['unknown']}，{st['problems']}）")
     leave(app)
 

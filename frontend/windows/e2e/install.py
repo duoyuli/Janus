@@ -365,7 +365,7 @@ def updates(ctx, c):
     c(said(st)["current"] == meta["version"] == ctx.next_version, f"应用和服务都是新版本 {meta['version']}（{time.time() - began:.0f} 秒后可用）")
     c(entry().get("DisplayVersion") == ctx.next_version and os.path.exists(SHORTCUT), "「已安装的应用」里是新版本，快捷方式还在")
     c(any(a["id"] == "pi-e2e" for a in ctx.api("GET", "/api/setup")["agents"]), "更新前添加的 Agent 还在")
-    st = ctx.app.until(lambda s: said(s)["title"] == "已是最新", "再检查一次", "check-updates")
+    st = ctx.app.until(lambda s: said(s)["title"].startswith("已是最新"), "再检查一次", "check-updates")
     c(not st["autoUpdate"], "关掉的自动更新仍然关着，没有更新的版本了")
     ctx.app.do("shot updated")
     c(drawn(ctx.app.picture("updated")), "新版本的窗口（updated.png）")

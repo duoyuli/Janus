@@ -297,7 +297,7 @@ def settings(ctx, c):
     app = ctx.open()
     app.ready()
     st = app.do("open project:ledger", "click 设置", "shot settings")
-    kinds = {"通用", "关于", "Agent", "数字员工和团队", "管家", "资源库", "用量"}
+    kinds = {"通用", "关于", "Agent", "团队", "管家", "资源库", "用量"}
     c(st["settings"] and st["settingsTab"] == "general" and kinds <= set(st["clickable"]) and "账本" not in st["clickable"], "设置占满窗口，左侧是七个分类，侧栏让开")
     c({"应用", "谁来做", "共用"} <= set(st["texts"]), "分类按「应用」「谁来做」「共用」分组")
     c(drawn(app.picture("settings")), "设置（settings.png）")

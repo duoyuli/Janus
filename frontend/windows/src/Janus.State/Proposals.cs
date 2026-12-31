@@ -121,7 +121,7 @@ public sealed partial class AppStore
         Forget(draft.Chat, draft.Proposal["proposal"]);
         if (Sheet is ProposalSheet open && open.Draft == draft) CloseSheet();
         var n = made.Array.Count;
-        Show(draft.AnyChange ? L.Text($"已保存 {n} 位数字员工，在「设置 › 数字员工和团队」里可以改") : L.Text($"已创建 {n} 位数字员工，在「设置 › 数字员工和团队」里可以改"));
+        Show(draft.AnyChange ? L.Text($"已保存 {n} 位数字员工，在「设置 › 团队」里可以改") : L.Text($"已创建 {n} 位数字员工，在「设置 › 团队」里可以改"));
     }
 
     /// <summary>Create none of proposal <paramref name="proposal"/> of a chat.</summary>

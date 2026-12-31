@@ -9,7 +9,7 @@ using static Janus.State.AppStore;
 
 namespace Janus.Employees;
 
-/// <summary>Settings › 数字员工和团队: who there is to do the work, and the teams kept to be used again. Two halves of one page, switched at its top.</summary>
+/// <summary>Settings › 团队: who there is to do the work, and the teams kept to be used again. Two halves of one page, switched at its top.</summary>
 public sealed partial class PeoplePage : View
 {
     private readonly AppStore root;
@@ -21,7 +21,7 @@ public sealed partial class PeoplePage : View
     public PeoplePage(AppStore root, EmployeesStore store)
     {
         (this.root, this.store) = (root, store);
-        Content = new Grid { Children = { Parts.Page(L.Text("数字员工和团队"), body, trail, width: 1000), unsaved } };
+        Content = new Grid { Children = { Parts.Page(L.Text("团队"), body, trail, width: 1000), unsaved } };
         Watch(root, Draw, nameof(AppStore.Setup), nameof(AppStore.SettingsPeople), nameof(AppStore.SettingsEmployee));
         _ = store.Opened();
     }
@@ -37,7 +37,7 @@ public sealed partial class PeoplePage : View
 
         var counts = (root.Employees.Count(e => !e.Archived), root.Presets.Count);
         body.Show([
-            new("panes", (counts, pane), () => new Segmented<PeoplePane>(L.Text("数字员工和团队"),
+            new("panes", (counts, pane), () => new Segmented<PeoplePane>(L.Text("团队"),
                 [(PeoplePane.Employees, L.Text($"数字员工 {counts.Item1}")), (PeoplePane.Presets, L.Text($"团队预设 {counts.Count}"))], pane, p => root.SettingsPeople = p) { Margin = new(0, 0, 0, 22) }),
             pane == PeoplePane.Presets ? new("presets", null, () => new PresetList(root))
                 : root.Employees.Count == 0 ? new("nobody", null, () => Parts.Empty(L.Text("还没有数字员工。先建一位能当负责人的，再加几位帮手。")))

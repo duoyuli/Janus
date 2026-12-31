@@ -5,7 +5,7 @@ using static Janus.Tests.OneThread;
 
 namespace Janus.Tests;
 
-/// <summary>Settings › 数字员工和团队: who is listed, and what is changed of one.</summary>
+/// <summary>Settings › 团队: who is listed, and what is changed of one.</summary>
 public sealed class EmployeesTests
 {
     private const string Lin = """{"id":"lin","name":"林舟","duty":"写代码","agent":"claude","model":"big","effort":"high","session":{},"group":"研发","avatar":"h1","usage":{"idle":false},"presets":[{"id":"duo","name":"两人组"}]}""";

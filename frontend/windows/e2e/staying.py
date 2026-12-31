@@ -55,11 +55,11 @@ def takes_icons():
 
 @scenario("tray")
 def tray(ctx, c):
-    """关掉窗口后留在任务栏：第一次先说明，服务继续；有事等着时发通知、图标说几件；点通知打开那条；正看着的不发；菜单能开设置、能退出，有活在做先问"""
+    """关掉窗口后留在任务栏：第一次先说明，服务继续；有事等着时发通知、图标说几件；点通知打开那条；正看着的不发；菜单只有收件箱、打开窗口、检查更新和退出，有活在做时退出先问"""
     app = ctx.open()
     st = app.ready()
     service = ctx.holder()
-    c(st["owned"] and st["tray"]["shown"] and st["tray"]["hint"] == "Janus" and "收件箱：没有待处理" in lines(st), f"图标在任务栏里，菜单和 Mac 的一样（{lines(st)}）")
+    c(st["owned"] and st["tray"]["shown"] and st["tray"]["hint"] == "Janus" and lines(st) == ["收件箱：没有待处理", "打开 Janus", "检查更新…", "退出 Janus"], f"图标在任务栏里，菜单只有这几项（{lines(st)}）")
     t = ctx.team("asks", lead="claude", members=("m1",), script={"T1": ["permission"]})
     app.until(lambda s: names(s) == ["asks"], "项目出现")
 
@@ -100,16 +100,18 @@ def tray(ctx, c):
     c(st["tray"]["windowShown"] and st["screen"] == f"run:{run.id}", "点图标，窗口回来，还在原来的页面")
     app.do("close-window")
     app.until(lambda s: not s["tray"]["windowShown"], "又收起")
-    st = app.do("tray 设置…")
-    c(st["settings"] and st["tray"]["windowShown"], "菜单里的「设置…」打开窗口和设置")
-    st = app.do("close-window", "tray 检查更新…")
+    st = app.do("tray 检查更新…")
     c(st["settings"] and st["settingsTab"] == "about" and st["tray"]["windowShown"], "菜单里的「检查更新…」打开窗口和更新那一页")
-    st = app.do("tray 新建")
-    c(st["screen"] == "start" and not st["settings"], "菜单里的「新建」打开新建页")
+    app.do("close-window")
+    app.until(lambda s: not s["tray"]["windowShown"], "从设置里收起")
+    st = app.do("tray 收件箱")
+    c(st["screen"] == "inbox" and not st["settings"] and st["tray"]["windowShown"], "菜单里的「收件箱」打开窗口和收件箱")
 
     t.fake.remove("lead-go")
     busy = t.run("再清一遍")
     busy.lead()
+    st = app.until(lambda s: len(lines(s)) == 5, "有活在做", show=lines)
+    c(lines(st) == ["收件箱：没有待处理", "打开 Janus", "1 件事在干活", "检查更新…", "退出 Janus"], f"有活在做时多一行（{lines(st)}）")
     app.do("close-window")
     app.until(lambda s: not s["tray"]["windowShown"], "收起")
     app.do("answer no", "tray 退出 Janus")

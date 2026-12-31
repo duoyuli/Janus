@@ -48,7 +48,7 @@ public sealed partial class SettingsView : View
             Entry(SettingsTab.About, L.Text("关于"), Icon.Info),
             Head(L.Text("谁来做")),
             Entry(SettingsTab.Agents, L.Text("Agent"), Icon.Terminal, stores.Root.AgentsWaiting),
-            Entry(SettingsTab.Employees, L.Text("数字员工和团队"), Icon.People),
+            Entry(SettingsTab.Employees, L.Text("团队"), Icon.People),
             Entry(SettingsTab.Steward, L.Text("管家"), Icon.Steward),
             Head(L.Text("共用")),
             Entry(SettingsTab.Library, L.Text("资源库"), Icon.Library),

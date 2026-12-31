@@ -36,7 +36,7 @@ public sealed class GroupName(string group) : Observable
     public bool Dirty => Now.Trim() != Group;
 }
 
-/// <summary>Settings › 数字员工和团队: which of it shows, and the ways to it from other pages.</summary>
+/// <summary>Settings › 团队: which of it shows, and the ways to it from other pages.</summary>
 public sealed partial class AppStore
 {
     public enum PeoplePane { Employees, Presets }

@@ -5,17 +5,16 @@ using Janus.Wire;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Shapes;
 
 namespace Janus.Steward;
 
-/// <summary>Wiki: a field to find a page, a new page, a look over what came in now; the pages at the left (the person's own first, the others by kind) and the open one beside them; under them where the
-/// files are. A suggestion on what the person wrote is on its page, with a line here until that is open.</summary>
+/// <summary>Wiki: a field to find a page, a new page, a look over what came in now; the pages at the left (the person's own first, the others by kind) and the open one beside them.
+/// A suggestion on what the person wrote is on its page, with a line here until that is open.</summary>
 internal sealed partial class StewardWiki : View
 {
     private readonly StewardStore store;
     private readonly WikiStore wiki;
-    private readonly KeyedPanel organize = new(), notes = new(), pages = new() { Spacing = 1 }, foot = new() { Margin = new(0, 20, 0, 0) };
+    private readonly KeyedPanel organize = new(), notes = new(), pages = new() { Spacing = 1 };
     private readonly TextBlock empty = Parts.Empty("");
     private readonly Grid body;
     /// <summary>The kinds whose rest the person opened past the first few.</summary>
@@ -35,13 +34,13 @@ internal sealed partial class StewardWiki : View
         foreach (var button in new FrameworkElement[] { add, organize }) button.VerticalAlignment = VerticalAlignment.Center;
         var page = new StewardWikiPage(store);
         Grid.SetColumn(page, 1);
-        body = new() { ColumnSpacing = 18, ColumnDefinitions = { new() { Width = new(128) }, new() }, Children = { pages, page } };
+        body = new() { ColumnSpacing = 18, ColumnDefinitions = { new() { Width = new(184) }, new() }, Children = { pages, page } };
         pages.VerticalAlignment = VerticalAlignment.Top;
         var bar = Parts.Row(8, 0, find, add, organize);
         bar.Margin = new(0, 0, 0, 12);
-        Content = Parts.Column(0, bar, notes, empty, body, foot);
+        Content = Parts.Column(0, bar, notes, empty, body);
         Watch(store, Draw, nameof(StewardStore.Read));
-        Watch(wiki, Draw, nameof(WikiStore.Name));
+        Watch(wiki, Draw, nameof(WikiStore.Name), nameof(WikiStore.Folded));
     }
 
     private void Draw()
@@ -61,7 +60,6 @@ internal sealed partial class StewardWiki : View
         (empty.Text, empty.Visibility) = (view.Empty ?? "", view.Empty is null ? Visibility.Collapsed : Visibility.Visible);
         body.Visibility = view.Empty is null ? Visibility.Visible : Visibility.Collapsed;
         pages.Show(Pages(view));
-        foot.Show([new("foot", (view.Line, view.Remote?.Line, view.Path), () => Foot(view))]);
     }
 
     private IEnumerable<Keyed> Notes(WikiView view)
@@ -82,49 +80,64 @@ internal sealed partial class StewardWiki : View
 
     private IEnumerable<Keyed> Pages(WikiView view)
     {
-        var none = true;
+        var (none, seeks) = (true, query.Trim().Length > 0);
         if (view.Me is { } me && WikiView.Matches(me, query))
         {
             none = false;
-            yield return Row(me);
+            yield return Row(me, own: true);
         }
         foreach (var g in view.Groups)
         {
-            var whole = unfolded.Contains(g.Kind);
-            var listed = g.Listed(query, whole);
-            if (listed.Count == 0) continue;
+            var (folded, whole) = (wiki.Folded.Contains(g.Kind), unfolded.Contains(g.Kind));
+            var listed = g.Listed(query, folded, whole, wiki.Name);
+            if (seeks && listed.Count == 0) continue;
             none = false;
-            yield return new("kind " + g.Kind, (g.Label, g.Count), () =>
-            {
-                var head = Parts.Heading(Parts.Text($"{g.Label} {g.Count}", Face.Note, Theme.Faint));
-                head.Margin = new(8, 10, 8, 2);
-                return head;
-            });
+            yield return new("kind " + g.Kind, (g.Label, g.Count, g.Fresh, folded, seeks), () => Kind(g, folded, seeks));
             foreach (var row in listed) yield return Row(row);
-            if (whole || g.More is not { } more || query.Trim().Length > 0) continue;
-            yield return new("more " + g.Kind, more, () => Parts.Named(Parts.Link(more, () =>
+            if (seeks || folded || whole || g.More is not { } more) continue;
+            yield return new("more " + g.Kind, more, () => Line(Parts.Text(more, Face.Note, Theme.Faint), L.Text($"{g.Label}：{more}"), on: false, () =>
             {
                 unfolded.Add(g.Kind);
                 Draw();
                 // The first of those that came has the keyboard, in the place of the button.
-                (pages.Of("page " + g.Listed("", true)[listed.Count].Name) as Button)?.Focus(FocusState.Programmatic);
-            }), L.Text($"{g.Label}：{more}")));
+                (pages.Of("page " + g.Listed("", whole: true).First(r => !listed.Contains(r)).Name) as Button)?.Focus(FocusState.Programmatic);
+            }));
         }
         if (none && view.Empty is null) yield return new("none", null, () => Parts.Text(L.Text("没有这样的页"), Face.Note, Theme.Faint, wrap: true));
     }
 
-    /// <summary>A page: its name, a dot when the steward changed it since the person last opened it.</summary>
-    private Keyed Row(WikiRow row)
+    /// <summary>The name of a kind over its pages, with how many are new to the person and how many there are: a click folds them. While something is looked for all that is found shows, and there is nothing to fold.</summary>
+    private FrameworkElement Kind(WikiGroup g, bool folded, bool seeks)
+    {
+        var line = Parts.Row(6, 1, new Border { Width = 12, Child = seeks ? null : Parts.Symbol(folded ? Icon.ChevronRight : Icon.ChevronDown, 9, Theme.Faint) }, Parts.Text(g.Label, Face.NoteStrong),
+            g.Fresh is { } fresh ? Parts.Text(fresh, Face.Fine, Theme.Accent) : null, Parts.Text($"{g.Count}", Face.Fine, Theme.Faint));
+        (line.Padding, line.MinHeight) = (new(8, 0, 8, 0), 30);
+        FrameworkElement head = line;
+        if (!seeks)
+        {
+            var label = folded ? L.Text($"展开 {g.Label}") : L.Text($"折叠 {g.Label}");
+            var button = KeyedPanel.Renamed(Parts.Bare(line, label, () => wiki.Fold(g.Kind)), "fold");
+            AutomationProperties.SetItemStatus(button, folded ? L.Text("已收起") : L.Text("已展开"));
+            AutomationProperties.SetHelpText(button, string.Join(L.Text("，"), new[] { g.Fresh ?? "", $"{g.Count}" }.Where(s => s.Length > 0)));
+            ToolTipService.SetToolTip(button, label);
+            (button.HorizontalAlignment, head) = (HorizontalAlignment.Stretch, button);
+        }
+        head.Margin = new(0, 8, 0, 0);
+        return Parts.Heading(head);
+    }
+
+    /// <summary>A page: its name, which stands out while the steward changed it since the person last opened it. The person's <paramref name="own"/>, over the kinds, has a mark and always stands
+    /// out, so a word at its end says so there.</summary>
+    private Keyed Row(WikiRow row, bool own = false)
     {
         var on = wiki.Name == row.Name;
         return new("page " + row.Name, (row, on), () =>
         {
             FontIcon? locked = null;
             if (row.Private) ToolTipService.SetToolTip(locked = Parts.Symbol(Icon.Lock, 11, Theme.Faint), L.Text("私有页"));
-            var dot = row.Unseen ? new Ellipse { Width = 6, Height = 6, Fill = Theme.Accent, VerticalAlignment = VerticalAlignment.Center } : null;
-            var line = Parts.Row(5, 0, Parts.Text(row.Title), locked, dot);
-            var button = Parts.Entry(line, row.Title, on, () => _ = wiki.Open(row.Name));
-            (line.Padding, line.MinHeight) = (new(8, 0, 8, 0), 28);
+            var stands = row.Unseen || own;
+            var line = Parts.Row(5, 0, Parts.Text(row.Title, stands ? Face.Strong : null, stands || on ? Theme.Ink : Theme.Dim), locked, own && row.Unseen ? Parts.Text(L.Text("新"), Face.Fine, Theme.Accent) : null);
+            var button = Line(line, row.Title, on, () => _ = wiki.Open(row.Name), own ? Parts.Symbol(Icon.Person, 12, on ? Theme.Dim : Theme.Faint) : null);
             var says = string.Join(L.Text("，"), new[] { row.Private ? L.Text("私有页") : "", row.Unseen ? L.Text("管家改过，你还没看") : "" }.Where(s => s.Length > 0));
             AutomationProperties.SetHelpText(button, says);
             ToolTipService.SetToolTip(button, says.Length == 0 ? row.Title : L.Text($"{row.Title}，{says}"));
@@ -132,16 +145,13 @@ internal sealed partial class StewardWiki : View
         });
     }
 
-    private StackPanel Foot(WikiView view)
+    /// <summary>A line of the list: its words start under the name of their kind, with <paramref name="mark"/> where that one has its arrow.</summary>
+    private static Button Line(FrameworkElement words, string label, bool on, Action click, FrameworkElement? mark = null)
     {
-        var settings = Parts.Link(L.Text("在设置里改"), () => store.Root.OpenSettings(SettingsSection.StewardWiki));
-        ToolTipService.SetToolTip(settings, L.Text("多久归纳一次、几点回看、同步到哪个仓库"));
-        TextBlock? Said(string? line) => string.IsNullOrEmpty(line) ? null : Parts.Text(line, Face.Note, Theme.Faint, wrap: true);
-        return Parts.Column(4, Said(view.Line), Said(view.Remote?.Line), new Flow
-        {
-            Margin = new(-4, 0, 0, 0),
-            Children = { Parts.Named(Parts.Link(L.Text("在文件资源管理器中显示"), () => store.Root.Services.Effects.Reveal(view.Path)), L.Text("在文件资源管理器中显示 Wiki 的文件夹")), settings },
-        });
+        var line = Parts.Row(6, 1, new Border { Width = 12, Child = mark }, words);
+        var button = Parts.Entry(line, label, on, click);
+        (line.Padding, line.MinHeight) = (new(8, 0, 8, 0), 28);
+        return button;
     }
 
     private static T Over<T>(T part) where T : FrameworkElement

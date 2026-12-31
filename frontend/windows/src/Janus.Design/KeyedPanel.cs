@@ -13,13 +13,23 @@ public sealed record Keyed(string Key, object? Content, Func<UIElement> Make);
 
 /// <summary>A column of things read again and again: one that says the same as before keeps its element (its place, its focus, what is open in it), and only
 /// those that changed, came or moved are touched. The row in use is not moved, and a control in
-/// use whose element is made anew gives the focus to the one of its name there.</summary>
+/// use whose element is made anew gives the focus to the one of its name there, or of its part where its name says how things stand (<see cref="Renamed"/>).</summary>
 public sealed partial class KeyedPanel : StackPanel
 {
     private List<Keyed> shown = [];
 
     /// <summary>When the row in use goes, nothing takes the keyboard in its place, whatever was used in it: the next one may hold a button that approves something. Elsewhere only a field leaves it so.</summary>
     public bool Rests { get; init; }
+
+    /// <summary>Mark <paramref name="control"/> as the <paramref name="part"/> of its row: its name changes with what it does (「展开」, 「折叠」), and it keeps the focus all the same.</summary>
+    public static T Renamed<T>(T control, string part) where T : Control
+    {
+        AutomationProperties.SetAutomationId(control, part);
+        return control;
+    }
+
+    /// <summary>What finds a control again in the row made anew.</summary>
+    private static (string Part, string Name) Goes(DependencyObject control) => AutomationProperties.GetAutomationId(control) is { Length: > 0 } part ? (part, "") : ("", AutomationProperties.GetName(control));
 
     public void Show(IEnumerable<Keyed> next)
     {
@@ -33,7 +43,7 @@ public sealed partial class KeyedPanel : StackPanel
         if (goes && (Rests || used!.Value.Control is TextBox or PasswordBox)) Rest();
         Order.Put(Children, elements, used?.In);
         shown = wanted;
-        if (goes && used is { Key: var key, Control: var control } && AutomationProperties.GetName(control) is { Length: > 0 } name && Of(key) is { } there) Named(there, name)?.Focus(FocusState.Programmatic);
+        if (goes && used is { Key: var key, Control: var control } && Goes(control) is var which && which != ("", "") && Of(key) is { } there) Named(there, which)?.Focus(FocusState.Programmatic);
     }
 
     /// <summary>The keyboard is with the part of the window this is in, which does nothing with it, until the person goes on somewhere.</summary>
@@ -70,10 +80,10 @@ public sealed partial class KeyedPanel : StackPanel
         return null;
     }
 
-    /// <summary>The control called <paramref name="name"/> in <paramref name="element"/>, which is not on screen yet: only what it was made of is looked through.</summary>
-    private static Control? Named(object? element, string name) => element switch
+    /// <summary>The control that goes by <paramref name="name"/> in <paramref name="element"/>, which is not on screen yet: only what it was made of is looked through.</summary>
+    private static Control? Named(object? element, (string, string) name) => element switch
     {
-        Control control when AutomationProperties.GetName(control) == name => control,
+        Control control when Goes(control) == name => control,
         Panel panel => panel.Children.Select(c => Named(c, name)).FirstOrDefault(c => c is not null),
         Border border => Named(border.Child, name),
         ContentControl content => Named(content.Content, name),
