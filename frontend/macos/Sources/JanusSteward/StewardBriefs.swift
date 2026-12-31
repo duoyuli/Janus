@@ -286,7 +286,7 @@ private struct BriefFold<Content: View>: View {
     @Local private var id = UUID()
 
     var body: some View {
-        let toggle = { withAnimation(Motion.quick) { open.toggle() } }
+        let toggle = { open.toggle() }
         VStack(alignment: .leading, spacing: 8) {
             FoldButton(open: open, action: toggle) { Text(title).foregroundStyle(Color.dim).padding(.trailing, 6) }
                 .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))

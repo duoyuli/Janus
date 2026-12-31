@@ -389,7 +389,7 @@ private struct SummaryRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            FoldButton(open: open) { withAnimation(Motion.quick) { open.toggle() } } label: {
+            FoldButton(open: open) { open.toggle() } label: {
                 Text(message["line"].str).font(.note).foregroundStyle(Color.dim)
             }
             .help(open ? L.text("收起摘要") : L.text("展开摘要"))

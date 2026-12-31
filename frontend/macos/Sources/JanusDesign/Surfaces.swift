@@ -258,7 +258,7 @@ package struct Tag: View {
         HStack(spacing: 3) {
             Text(text).lineLimit(1)
             if let open {
-                Image(systemName: "chevron.down").font(.icon(.mini, .semibold)).rotationEffect(.degrees(open ? 0 : -90)).accessibilityHidden(true)
+                Image(systemName: "chevron.down").font(.icon(.mini, .semibold)).turns(-90, when: !open).accessibilityHidden(true)
             }
         }
         .font(.fine).foregroundStyle(Color.dim)

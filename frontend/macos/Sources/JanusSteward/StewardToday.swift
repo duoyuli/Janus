@@ -83,7 +83,7 @@ private struct TidyPlan: View {
             TwoLines(L.text("收拾「\(plan["source"].str)」"), "\(plan["line"].str) · \(plan["at"].str)")
         } trail: {
             Button(open ? L.text("收起") : L.text("看方案")) {
-                withAnimation(Motion.quick) { if open { steward.stewardPanels.plansOpen.remove(id) } else { steward.stewardPanels.plansOpen.insert(id) } }
+                if open { steward.stewardPanels.plansOpen.remove(id) } else { steward.stewardPanels.plansOpen.insert(id) }
             }
             .buttonStyle(.line).controlSize(.small)
         }
@@ -130,7 +130,7 @@ private struct TidyPlan: View {
                 TwoLines(name, on > 0 && on < all.count ? L.text("\(g["line"].str)，选了 \(on) 项") : g["line"].str)
                 Spacer(minLength: 6)
                 Button(open ? L.text("收起") : L.text("看每一项")) {
-                    withAnimation(Motion.quick) { if open { groupsOpen.remove(name) } else { groupsOpen.insert(name) } }
+                    if open { groupsOpen.remove(name) } else { groupsOpen.insert(name) }
                 }
                 .buttonStyle(.textLink).font(.note).foregroundStyle(Color.faint)
             }

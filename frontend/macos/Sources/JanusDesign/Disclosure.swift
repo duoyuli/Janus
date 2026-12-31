@@ -1,6 +1,16 @@
 import JanusBase
 import SwiftUI
 
+// What folds is there or gone at once, and so is what follows it: a row that fades where the next one
+// already slides in draws its words over that one's. Only the arrow turns (`turns`).
+
+extension View {
+    /// The arrow of something that folds, turned by `degrees` when that is one way and back when it is the other.
+    package func turns(_ degrees: Double, when turned: Bool) -> some View {
+        rotationEffect(.degrees(turned ? degrees : 0)).animation(Motion.quick, value: turned)
+    }
+}
+
 /// The fold mark every collapsible row uses: a chevron on a small neutral plate, so it reads as a
 /// control and not as a stray glyph, turning down when open.
 package struct DisclosureChevron: View {
@@ -8,14 +18,12 @@ package struct DisclosureChevron: View {
     package init(open: Bool) {
         self.open = open
     }
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     package var body: some View {
         Image(systemName: "chevron.right")
             .font(.icon(.mini, .bold))
             .foregroundStyle(.secondary)
-            .rotationEffect(.degrees(open ? 90 : 0))
-            .animation(Motion.quick(reduceMotion), value: open)
+            .turns(90, when: open)
             .frame(width: 18, height: 18)
             .background(Color.ink.opacity(0.09), in: RoundedRectangle(cornerRadius: Radius.control))
             .accessibilityHidden(true)
@@ -63,8 +71,7 @@ package struct RowDisclosureStyle: DisclosureGroupStyle {
     package func makeBody(configuration: Configuration) -> some View {
         let open = configuration.isExpanded
         VStack(alignment: .leading, spacing: 0) {
-            // The content folds open in the app's quick motion, so the eye follows where it went.
-            Button { withAnimation(Motion.quick) { configuration.isExpanded.toggle() } } label: {
+            Button { configuration.isExpanded.toggle() } label: {
                 HStack(spacing: 8) {
                     DisclosureChevron(open: open)
                     configuration.label
@@ -79,7 +86,6 @@ package struct RowDisclosureStyle: DisclosureGroupStyle {
             .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
             if open {
                 configuration.content.padding(.leading, 26)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }

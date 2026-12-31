@@ -86,11 +86,11 @@ struct StewardWiki: View {
                 let whole = !q.isEmpty || whole.contains(kind)
                 let shown = Self.listed(g, folded: !open, whole: whole, open: steward.shows).filter(match)
                 if q.isEmpty || !shown.isEmpty {
-                    WikiKind(group: g, open: open, toggle: q.isEmpty ? { withAnimation(Motion.quick) { steward.foldWiki(kind) } } : nil)
+                    WikiKind(group: g, open: open, toggle: q.isEmpty ? { steward.foldWiki(kind) } : nil)
                     ForEach(shown, id: \.["name"].str) { WikiListRow(steward: steward, page: $0) }
                     let left = Self.left(g, open: steward.shows)
                     if open, !whole, left > 0 {
-                        Button { withAnimation(Motion.quick) { _ = self.whole.insert(kind) } } label: {
+                        Button { self.whole.insert(kind) } label: {
                             Text(L.text("还有 \(left) 个")).font(.note).foregroundStyle(Color.faint).wikiRow()
                         }
                         .buttonStyle(.plain)
@@ -121,7 +121,7 @@ private struct WikiKind: View {
         let name = group["label"].str
         let line = HStack(spacing: 6) {
             Image(systemName: "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint)
-                .rotationEffect(.degrees(open ? 0 : -90)).frame(width: 12).opacity(toggle == nil ? 0 : 1).accessibilityHidden(true)
+                .turns(-90, when: !open).frame(width: 12).opacity(toggle == nil ? 0 : 1).accessibilityHidden(true)
             Text(name).font(.note.weight(.semibold)).lineLimit(1)
             Spacer(minLength: 0)
             Group {
@@ -306,7 +306,7 @@ private struct StewardWikiPage: View {
             Text(verbatim: ([page["meta"].str] + page["aliases"].strings).joined(separator: " · ")).font(.note).foregroundStyle(Color.faint)
             HStack(spacing: 6) {
                 Button(L.text("修改")) { store.show(.wikiPage(page)) }.help(L.text("改这一页的 Markdown"))
-                Button(L.text("历史")) { withAnimation(Motion.quick) { history.toggle() } }
+                Button(L.text("历史")) { history.toggle() }
                     .accessibilityValue(history ? L.text("已展开") : L.text("已收起"))
                 Button { openInObsidian(page["path"].str) } label: { Text(verbatim: "Obsidian") }.help(L.text("在 Obsidian 中打开"))
                 MoreMenu(label: L.text("这一页的操作")) {

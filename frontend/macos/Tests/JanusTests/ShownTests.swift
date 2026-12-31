@@ -130,13 +130,13 @@ struct ShownTests {
 
 extension RealWindow {
     /// `view` in a window of its own at its real size, clicked as the person clicks it.
-    @MainActor private final class Clicked {
+    @MainActor final class Clicked {
         let size: CGSize
         let window: NSWindow
         private(set) var height: CGFloat = 0
 
-        init(_ view: some View, width: CGFloat) {
-            size = CGSize(width: width, height: 400)
+        init(_ view: some View, width: CGFloat, height: CGFloat = 400) {
+            size = CGSize(width: width, height: height)
             window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: view.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] in self?.height = $0 }
@@ -154,6 +154,15 @@ extension RealWindow {
                 window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: size.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
             }
+        }
+
+        /// What it looks like now.
+        func picture() throws -> NSBitmapImageRep {
+            let host = try #require(window.contentView)
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            return rep
         }
 
         /// Whether a click `x` from the left turned a line over.

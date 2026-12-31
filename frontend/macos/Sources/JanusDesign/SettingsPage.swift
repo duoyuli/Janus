@@ -190,7 +190,7 @@ package struct WayRow: View {
             HStack(spacing: 20) {
                 Text(title).frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: open == nil ? "chevron.right" : "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint)
-                    .rotationEffect(.degrees(open == false ? -90 : 0)).frame(width: 12).accessibilityHidden(true)
+                    .turns(-90, when: open == false).frame(width: 12).accessibilityHidden(true)
             }
             .rowGround(line: !last)
             .rowButton()

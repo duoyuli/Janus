@@ -11,7 +11,6 @@ package struct FoldLine<Label: View>: View {
     let open: Bool
     let action: () -> Void
     @ViewBuilder let label: Label
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     package init(open: Bool, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
         self.open = open
@@ -23,8 +22,7 @@ package struct FoldLine<Label: View>: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Image(systemName: "chevron.right").font(.icon(.mini, .semibold))
-                    .rotationEffect(.degrees(open ? 90 : 0))
-                    .animation(Motion.quick(reduceMotion), value: open)
+                    .turns(90, when: open)
                     .frame(width: 10)
                     .accessibilityHidden(true)
                 label
@@ -43,7 +41,6 @@ package struct Fold<Label: View, Content: View>: View {
     @ViewBuilder let label: Label
     @ViewBuilder let content: () -> Content
     @Local private var open: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     package init(open: Bool = false, @ViewBuilder content: @escaping () -> Content, @ViewBuilder label: () -> Label) {
         _open = Local(initialValue: open)
@@ -53,7 +50,7 @@ package struct Fold<Label: View, Content: View>: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            FoldLine(open: open) { withAnimation(Motion.quick(reduceMotion)) { open.toggle() } } label: { label }
+            FoldLine(open: open) { open.toggle() } label: { label }
             if open { VStack(alignment: .leading, spacing: 8) { content() }.padding(.leading, 17) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -33,8 +33,6 @@ struct InboxView: View {
                 if !store.working.isEmpty { working.padding(.top, 32) }
             }
         }
-        // An answered or put-off entry slides out instead of the rows below jumping up.
-        .animation(Motion.quick, value: pending.map(\.key) + inbox.later.map(\.key))
     }
 
     private func later(_ entries: [InboxEntry]) -> some View {
