@@ -70,10 +70,11 @@ package struct TurnHead: View {
         return ([L.text("正在工作 · \(L.dur(max(0, now - turn.start)))"), turn.stats, step].filter { !$0.isEmpty }).joined(separator: " · ")
     }
 
-    /// The step a running turn's line names, as its call's line (or newest frame) words it.
+    /// The step a running turn's line names, as its call's line (or newest frame) words it, and that it waits to
+    /// be approved.
     package static func step(_ run: RecordModel, _ st: Served.Record, _ turn: Served.Session.Head) -> String {
         guard let seq = turn.step, let e = st.event(seq), case .tool(let t)? = st.lines[seq] else { return "" }
-        return ToolRow.words(run, t, e)
+        return [ToolRow.words(run, t, e), t.asks].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

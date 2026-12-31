@@ -21,6 +21,7 @@ use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_model::run::critique::Critique;
 use janus_model::run::issues::Issue;
 use janus_model::run::unfinished::words_for_gaps;
+use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::first_asked::Returned;
 use janus_model::session::number;
 use janus_model::session::permission;
@@ -116,6 +117,15 @@ pub(super) fn first_has_it(name: &str, l: Lang) -> String {
     match l {
         Lang::Zh => joined_zh(&["先交给", name, "回答了，你也可以直接答"]),
         Lang::En => format!("{name} has it first; you can answer it yourself too"),
+    }
+}
+
+/// Who an approval waits for: whoever handed the work out while they have it (`Request::first`), else the
+/// person.
+pub(super) fn approver(first: Option<&FirstAsked>, l: Lang) -> String {
+    match first {
+        None => l.pick("等你审批", "Needs approval").into(),
+        Some(first) => tr!(l, "等 {} 审批", "Waiting for {}", first.name),
     }
 }
 

@@ -346,6 +346,8 @@ pub struct SessionView {
 pub(super) struct Drawn<'a> {
     pub events: &'a HashMap<i64, Event>,
     pub counts: &'a dyn Fn(i64, usize) -> (usize, usize),
+    /// What was asked, and what came of it.
+    pub asked: &'a super::asked::AskedFold,
     /// The seqs of the posts that bring the lead news (`Post::is_news`), oldest first.
     pub news: &'a [i64],
     pub lang: Lang,
@@ -446,6 +448,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             lang: l,
             counts: drawn.counts,
             st,
+            asked: drawn.asked,
             news: drawn.news,
         };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();

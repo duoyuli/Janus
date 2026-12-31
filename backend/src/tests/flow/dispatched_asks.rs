@@ -204,6 +204,12 @@ async fn an_approval_the_chat_gives_never_reaches_the_person() {
     let work = work(&h, &desk).await;
     let (_, named) = approval(&h, &desk, &work);
     assert!(inbox(&h).pending.is_empty(), "the chat has it: {:?}", inbox(&h).pending);
+    // Its card says who decides, not that the edit is under way.
+    let (_, page) = get(&h.app, &format!("/api/solos/{desk}/view?lang=zh")).await;
+    let card = serde_json::from_str::<Value>(&page).unwrap()["page"]["dispatched"]["items"][0].clone();
+    assert_eq!(card["state"], json!({ "text": "等接口人审批", "tone": "blue" }), "{card}");
+    assert!(!card["detail"].as_str().unwrap().contains("正在"), "{card}");
+    assert_eq!((&card["waiting"], &card["canStop"]), (&json!(false), &json!(true)), "{card}");
 
     // No such number, nothing the agent offers, and a chat that did not hand it out.
     for (to, words, why) in [("#99", "Allow once", "没有 #99"), (named.as_str(), "看着办", "可选")] {

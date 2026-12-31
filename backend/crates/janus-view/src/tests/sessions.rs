@@ -14,6 +14,7 @@ fn sessions(st: &RunState, live: bool, replaying: bool) -> BTreeMap<String, Sess
         live,
         replaying,
         &Drawn {
+            asked: &Default::default(),
             events: &none,
             counts: &counts,
             news: &[],

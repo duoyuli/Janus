@@ -451,7 +451,7 @@ impl BoardFold {
 }
 
 /// A request, as an open fact: who asks, what, and the answers one click gives.
-fn request_fact(st: &RunState, r: &Request) -> PendingFact {
+pub(super) fn request_fact(st: &RunState, r: &Request) -> PendingFact {
     let t = r.subtask.as_deref().and_then(|id| st.subtask(id));
     let kind = match r.kind {
         RequestKind::Question => PendingKind::Question,

@@ -134,6 +134,20 @@ impl AskedFold {
         self.all.iter_mut().rfind(|f| f.key == key && f.end.is_none())
     }
 
+    /// Whether nothing of call `e` ran: the approval it needs is still waited for, was denied, or went when the
+    /// turn was stopped. A request names the call it is for, from the same agent in the same subtask.
+    pub(super) fn held_back(&self, e: &Event) -> bool {
+        let call = text(&data(e)["callId"]);
+        let asked = self.all.iter().rfind(|f| {
+            f.kind == AskedKind::Approval
+                && f.by == e.actor
+                && f.subtask == e.subtask
+                && text(&f.d["toolCallId"]) == call
+        });
+        let granted = |f: &Fact| matches!(f.end, Some(End::Settled { kind: EventKind::ApprovalGranted, .. }));
+        !call.is_empty() && asked.is_some_and(|f| !granted(f))
+    }
+
     /// The request event `seq` put to someone, or passed on.
     pub(super) fn at(&self, seq: i64, st: &RunState, w: &Words) -> Option<Asked> {
         self.all.iter().find(|f| f.seq == seq || f.passed == Some(seq)).map(|f| f.asked(st, w))

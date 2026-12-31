@@ -1,6 +1,7 @@
 //! A conversation in turns, as the app's tests had it (`ChatTurnsTests`), and how a client applies
 //! the person's clicks to the rows (`shown_rows`).
 
+use super::super::asked::AskedFold;
 use super::super::turns::{self, Gap, Options, Row, Stats};
 use super::*;
 use std::collections::HashMap;
@@ -59,7 +60,17 @@ fn rows_of(log: &Log, detail: bool, busy: bool, workdir: &str) -> Vec<Row> {
     let news: Vec<i64> = vec![];
     turns::rows(
         &evs,
-        &Options { detail, busy, replaying: false, workdir, lang: Lang::Zh, counts: &c, st: &st, news: &news },
+        &Options {
+            detail,
+            busy,
+            replaying: false,
+            workdir,
+            lang: Lang::Zh,
+            counts: &c,
+            st: &st,
+            asked: &AskedFold::default(),
+            news: &news,
+        },
     )
 }
 
@@ -530,6 +541,7 @@ fn cut_off_calls_show_only_what_they_gave_back() {
             lang: Lang::Zh,
             counts: &c,
             st: &RunState::default(),
+            asked: &AskedFold::default(),
             news: &[],
         },
     );

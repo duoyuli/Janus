@@ -2,10 +2,12 @@
 //! who does it and how it stands now, read off that record's own fold; and on the page of a piece of
 //! work, which chat dispatched it. A record keeps nothing of this itself: its state is its own log's.
 
-use super::lines::{SentBy, label};
+use super::board::request_fact;
+use super::lines::{SentBy, Stage, label};
 use super::pages::Pages;
 use super::turns::{Role, role};
-use super::{Fold, RunState, Words, data, text};
+use super::words::approver;
+use super::{Fold, RequestKind, RunState, Words, data, text};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
@@ -239,7 +241,7 @@ impl Fold {
         }
         let run = &self.state.run;
         let input = run.relative(&text(&d["input"]));
-        let (verb, what, _) = label(&text(&d["tool"]), &input, &last.text, running, &run.workdir, w.lang);
+        let (verb, what, _) = label(&text(&d["tool"]), &input, &last.text, Stage::of(running), &run.workdir, w.lang);
         Some([verb, what].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "))
     }
 }
@@ -327,7 +329,13 @@ fn chat_standing(
         return stopped(l, left.is_some());
     }
     if live && goes_on(st) {
-        let s = Standing::new(At::Running, l.pick("干活中", "Working"), Tone::Blue, doing().unwrap_or_default());
+        // Nothing runs while whoever handed it out has a step of it to approve.
+        let asks = st.inbox.iter().find(|r| r.kind == RequestKind::Approval && r.first.is_some());
+        let (state, detail) = match asks {
+            Some(r) => (approver(r.first.as_ref(), l), waits_for(&request_fact(st, r))),
+            None => (l.pick("干活中", "Working").into(), doing().unwrap_or_default()),
+        };
+        let s = Standing::new(At::Running, state, Tone::Blue, detail);
         return Standing { can_stop: true, ..s };
     }
     // One Janus closed between turns did not break off; one whose last turn failed did, opened again since or not.
