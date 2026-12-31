@@ -74,7 +74,7 @@ def agent(kind, folder):
 
 def steward_model():
     """The steward's model of the tests, as the settings route takes it."""
-    return {**{k: v for k, v in load("steward").items() if k in FILES["steward"][0]}, "thinking": "high", "briefAt": ""}
+    return {**{k: v for k, v in load("steward").items() if k in FILES["steward"][0]}, "thinking": "high", "briefOn": False}
 
 
 def pack(chosen):

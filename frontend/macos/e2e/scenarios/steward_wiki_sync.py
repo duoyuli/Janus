@@ -43,7 +43,7 @@ def run(ctx, c):
     remote = lambda v: v["wiki"]["remote"]
     # What a timed-out wait compared: the app's sync line and the server's, ahead of the cut state.
     sides = lambda s: {"app": remote(s["steward"]) if s.get("steward") else None, "server": remote(server())}
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-wiki-sync-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
     ctx.api("PUT", "/api/steward/wiki/page", {"name": "张三", "kind": "person"})

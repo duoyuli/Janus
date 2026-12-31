@@ -1,6 +1,6 @@
 """What the person asks the steward once and it does from then on: a proposal they agree to, a
-draft when something that fits comes in, and pausing, changing, doing now and deleting it, with
-the stand-in sidecar."""
+draft when something that fits comes in, all on the briefs page beside the daily brief: pausing,
+changing, writing now and deleting it, and one that failed, with the stand-in sidecar."""
 
 import os
 import time
@@ -11,9 +11,9 @@ from scenarios.steward import ask, call, press, same_view, shot
 from stand_in_steward import stand_in_sidecar
 
 
-@scenario("steward-routines", own=True, budget=75)
+@scenario("steward-routines", own=True, budget=90)
 def steward_routines(ctx, c):
-    """管家的例行：在对话里交代一次，管家复述什么时候做、看什么、交什么，同意才生效；收进符合的新内容后自己起草，草稿进对话，不符合的不写；「例行」页看得到什么时候做、上次做出了什么和草稿全文，能暂停、恢复、修改、现在做一次和删除；暂停时收进符合的内容不做；太密的时间表、没选来源也没写关键词的都存不进去；应用显示的和服务端一致"""
+    """管家的简报页：在对话里交代一份要定期写的，管家复述什么时候写、看什么、写成什么，在左边排最前「等你同意」，同意才生效；收进符合的新内容后自己起草，草稿进对话，不符合的不写；写好的一份标着「新」，看过就没了；没写成的左边看得出来，右边写着原因和什么时候再写；正在写的时候换到别的一份，也看得到它在写；能暂停、恢复、修改、现在写一份和删除，暂停时收进符合的内容不写；宽的时候两列，窄的时候是一个选择框；太密的时间表、没选来源也没写关键词的都存不进去；应用显示的和服务端一致"""
     with ctx.private("steward-routines", **ctx.short_waits) as ctx:
         run(ctx, c)
 
@@ -24,9 +24,11 @@ def run(ctx, c):
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
     routines = lambda: server()["routines"]
     row = lambda n: next((r for r in routines()["list"] if r["n"] == n), None)
+    line = lambda n: next(r for r in server()["briefRows"] if r["n"] == n)
     drafts = lambda: [m for m in server()["messages"] if m["kind"] == "routine"]
-    history = lambda n: ctx.api("GET", f"/api/steward/routines/{n}/runs?lang=zh")["runs"]
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
+    written = lambda n, pick="": ctx.api("GET", f"/api/steward/routines/{n}/drafts?lang=zh{pick}")
+    page = lambda a: (a["briefRows"], a["routines"])
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-routine-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
     folder = ctx.path("steward-routines", "notes")
@@ -48,63 +50,89 @@ def run(ctx, c):
     drop("旧的.md", "登录页去年就这样")
     src = ctx.api("POST", "/api/steward/sources", {"kind": "folder", "path": folder})["id"]
     take_in()
-    c(routines()["list"] == [] and "还没有例行" in routines()["empty"], "没交代过时，「例行」页写着怎么交代")
+    st = same_view(ctx, "只有每日简报时，应用和服务端一致", page, "open steward", "steward-tab briefs")
+    c([r["kind"] for r in st["steward"]["briefRows"]] == ["daily"] and len(routines()["add"]["examples"]) >= 2, "没交代过时，左边只有每日简报，「再加一份」有例子")
+    if app:
+        st = app.do("steward-brief-add")
+        c(st["stewardBriefPick"] == "add", "应用：「再加一份」告诉你在对话里说一句（steward-brief-add.png）")
+        shot(ctx, c, "steward-brief-add", "应用：说明和例子画出来了（steward-brief-add.png）")
 
     # Asked in the conversation: proposed as understood, and nothing is done before the person agrees.
     ask(ctx, call("propose_routine", {"name": "登录问题", "words": ["登录"], "sources": [src], "look": "提到登录的新内容", "deliver": "一份回复草稿"}))
     p = routines()["proposals"]
     c(len(p) == 1 and p[0]["look"] == "提到登录的新内容" and p[0]["deliver"] == "一份回复草稿" and "登录" in p[0]["when"],
-      f"管家复述什么时候做、看什么、交什么，等你同意（{p}）")
+      f"管家复述什么时候写、看什么、写成什么，等你同意（{p}）")
     n = p[0]["n"]
     c(routines()["list"] == [] and server()["waiting"] >= 1, "同意之前没有生效，「等你确认」里算上了它")
-    same_view(ctx, "应用里的提议和服务端一致", lambda a: a["routines"], "open steward", "steward-tab routines")
+    c((line(n)["kind"], line(n)["line"]) == ("proposal", "等你同意"), "左边写着「等你同意」")
+    same_view(ctx, "应用里的提议和服务端一致", page, "open steward", f"steward-routine {n} open")
     shot(ctx, c, "steward-routine-proposal", "应用：提议写着三样，能同意或不要（steward-routine-proposal.png）")
     drop("没同意时.md", "登录失败：没同意时收进来的")
     take_in()
     checked()
     c(drafts() == [], "没同意时收进符合的内容，什么都没写")
-    press(ctx, f"steward-routine {n} agree", "POST", f"/api/steward/routines/{n}/agree")
+    st = press(ctx, f"steward-routine {n} agree", "POST", f"/api/steward/routines/{n}/agree")
     c(row(n) and row(n)["state"] == "active" and routines()["proposals"] == [], "点「同意」后生效")
+    if app:
+        c(st["stewardBriefPick"] == n, "应用：同意后还在这一份")
 
-    # What fits brings a draft; what does not brings nothing.
+    # What fits brings a draft; what does not brings nothing. New until the person looks at it.
+    if app:
+        app.do("steward-tab today")
     drop("午饭.md", "今天吃面")
     take_in()
     checked()
-    c(drafts() == [] and history(n) == [], "收进不符合的内容：不唤醒，也不写")
+    c(drafts() == [] and written(n) == {"days": [], "draft": None}, "收进不符合的内容：不唤醒，也不写")
     drop("新问题.md", "登录后白屏，请看一下")
     take_in()
     got = wait(drafts, "收进符合的内容后有了草稿", 60)
-    c(len(got) == 1 and "例行草稿" in got[0]["text"] and got[0]["parts"]["routine"] == n, f"草稿作为一条消息放进对话（{got[0]['text'][:80]}）")
+    c(len(got) == 1 and got[0]["parts"] == {**got[0]["parts"], "routine": n, "title": "登录问题"} and "例行" not in got[0]["text"],
+      f"草稿作为一条消息放进对话，写着是哪一份（{got[0]['parts']}）")
     c(server()["projects"]["drafts"] == [] and server()["projects"]["dispatched"] == [], "只有草稿，没有派活")
-    runs = history(n)
-    c(len(runs) == 1 and runs[0]["how"] == "自动" and runs[0]["draft"] == got[0]["text"], f"历史里有这一次和草稿全文（{runs}）")
-    st = same_view(ctx, "应用的「例行」页和服务端一致", lambda a: a["routines"], "open steward", f"steward-routine {n} open")
-    c("上次" in next(r for r in st["steward"]["routines"]["list"] if r["n"] == n)["last"]["text"], "页面写着上次什么时候做、做出了什么")
-    shot(ctx, c, "steward-routine-open", "应用：展开一条例行，看什么、交什么和做过的都在（steward-routine-open.png）")
-    # The service goes away and comes back: the routine stays open with its history.
-    if ctx.app:
-        kept = lambda s: [r["id"] for r in s["stewardRoutinesOpen"].get(str(n)) or []] == [r["id"] for r in runs]  # noqa: E731
+    had = written(n)
+    c([d["id"] for d in had["days"]] == [got[0]["id"]] and had["draft"]["text"].startswith("草稿：") and "也放进了对话" in had["draft"]["meta"] and "因为收到" in had["draft"]["meta"],
+      f"简报页有这一份的全文，写着因为什么写的（{had}）")
+    c(line(n)["fresh"] is True, "没看过的标着「新」")
+    press(ctx, f"steward-routine {n} open", "POST", f"/api/steward/briefs/{got[0]['id']}/seen")
+    st = same_view(ctx, "看过后「新」没了，应用和服务端一致", page, want=lambda v: not next(r for r in v[0] if r["n"] == n)["fresh"])
+    if app:
+        c(st["stewardTab"] == "briefs" and st["stewardBriefPick"] == n and {**st["stewardRoutineDrafts"], "of": None} == {**had, "of": None}, "应用：打开的就是这一份")
+    shot(ctx, c, "steward-routine-open", "应用：一份的最近几天和正文都在（steward-routine-open.png）")
+    # The service goes away and comes back: the one open stays open with what it wrote.
+    if app:
+        kept = lambda s: s["stewardBriefPick"] == n and {**s["stewardRoutineDrafts"], "of": None} == {**had, "of": None}  # noqa: E731
         ctx.server.stop()
-        st = ctx.app.until(lambda s: s["serviceLost"], "应用知道服务断开了", timeout=30)
-        c(kept(st), f"应用：服务停着时，展开的例行没有收起，历史还在（{st['stewardRoutinesOpen']}）")
+        st = app.until(lambda s: s["serviceLost"], "应用知道服务断开了", timeout=30)
+        c(kept(st), f"应用：服务停着时，还开着这一份，写过的还在（{st['stewardRoutineDrafts']}）")
         ctx.server.start()
-        st = ctx.app.until(lambda s: not s["serviceLost"] and kept(s), "服务回来后，展开的例行和历史还在", timeout=60)
-        c(st["stewardTab"] == "routines" and st["problems"] == [], f"应用：服务重启后还在「例行」页，没有报错（{st['problems']}）")
-    # A narrow window: every tab shows, on a second row where the words are longer.
+        st = app.until(lambda s: not s["serviceLost"] and kept(s), "服务回来后，还开着这一份", timeout=60)
+        c(st["stewardTab"] == "briefs" and st["problems"] == [], f"应用：服务重启后还在简报页，没有报错（{st['problems']}）")
+    # A narrow window: every tab shows, and the list is one choice; with the page to itself, two columns.
     for language, end in (("zh-Hans", ""), ("en", "-en")):
         name = f"steward-tabs-narrow{end}"
-        shot(ctx, c, name, f"应用：窄窗口里七个页签都看得到（{name}.png）", f"guide-language {language}", "steward-tab today", "size 1100x720", "steward-tab activity")
-    press(ctx, ["guide-language zh-Hans", "size 1320x860", "steward-tab routines"], "GET", "/api/steward")
+        shot(ctx, c, name, f"应用：窄窗口里六个页签都看得到（{name}.png）", f"guide-language {language}", "steward-tab today", "size 1100x720", "steward-tab activity")
+        shot(ctx, c, f"steward-briefs-narrow{end}", f"应用：窄的简报页左列变成选择框（steward-briefs-narrow{end}.png）", "steward-tab briefs")
+        if app and not end:
+            shot(ctx, c, "steward-briefs-chooser", "应用：选择框点开是同一个列表（steward-briefs-chooser.png）", "click 看哪一份")
+            c(app.do("click 每日简报")["stewardBriefPick"] == "daily", "应用：在选择框里换到每日简报")
+            app.do(f"steward-routine {n} open")
+        shot(ctx, c, f"steward-briefs-wide{end}", f"应用：铺满时简报页是两列（steward-briefs-wide{end}.png）", "size 1320x860", "steward-full")
+        if app:
+            app.do("steward-full")
+    press(ctx, ["guide-language zh-Hans", "steward-tab briefs"], "GET", "/api/steward")
 
-    # Paused, nothing is done; doing it now still works.
+    # Paused, nothing is written; writing one now still works.
     press(ctx, f"steward-routine {n} pause", "POST", f"/api/steward/routines/{n}/pause")
     drop("暂停时.md", "登录又坏了")
     take_in()
     checked()
-    c(row(n)["state"] == "paused" and len(drafts()) == 1 and len(history(n)) == 1, "暂停后收进符合的内容也不做")
+    c(row(n)["state"] == "paused" and len(drafts()) == 1 and len(written(n)["days"]) == 1, "暂停后收进符合的内容也不写")
+    c(line(n)["on"] is False and line(n)["line"].endswith("已暂停"), f"左边写着「已暂停」（{line(n)['line']}）")
     press(ctx, f"steward-routine {n} run", "POST", f"/api/steward/routines/{n}/run")
-    wait(lambda: len(drafts()) == 2, "「现在做一次」写了第二份", 60)
-    c(history(n)[0]["how"] == "你点的", "历史里写着这次是你点的")
+    wait(lambda: len(drafts()) == 2, "「现在写一份」写了第二份", 60)
+    now = written(n)
+    c("你让它写的" in now["draft"]["meta"] and len(now["days"]) == 2, f"写着这一份是你让它写的（{now['draft']['meta']}）")
+    c(written(n, f"&draft={got[0]['id']}")["draft"]["id"] == got[0]["id"], "点前一天看得到前一份")
     press(ctx, f"steward-routine {n} resume", "POST", f"/api/steward/routines/{n}/resume")
 
     # Changed by the person, it holds at once; what would ask the model too often, or for everything, is refused.
@@ -122,11 +150,41 @@ def run(ctx, c):
         c(st["sheet"] == f"routine:{n}", "应用：「修改…」打开表单（steward-routine-form.png）")
         app.do("close-sheet", "guide-language en", f"steward-routine {n} edit", "shot steward-routine-form-en", "close-sheet", "guide-language zh-Hans")
 
-    # A proposal can be turned down, and a routine deleted.
+    # One that takes a while, then one that fails: the list tells both with another one open.
+    go = os.path.join(ctx.path("steward-routines"), "go")
+    change = lambda look: ctx.api("PUT", f"/api/steward/routines/{n}", {**kept, "name": "周报", "trigger": weekly, "look": look})  # noqa: E731
+    change(f"这周的事\nwait {go}\n" + call("write_draft", {"text": "等到了才写完"}))
+    press(ctx, f"steward-routine {n} run", "POST", f"/api/steward/routines/{n}/run")
+    wait(lambda: line(n)["line"] == "正在写…", "左边写着「正在写…」", 30)
+    c(line(n)["canWrite"] is False, "正在写时不能再点「现在写一份」")
+    if app:
+        shot(ctx, c, "steward-routine-writing", "应用：正在写的这一份（steward-routine-writing.png）", f"steward-routine {n} open")
+        st = app.do("steward-brief latest")
+        c(st["stewardBriefPick"] == "daily", "应用：写着的时候能换到每日简报")
+        same_view(ctx, "应用：换开之后，左边还写着它在写", page, want=lambda v: next(r for r in v[0] if r["n"] == n)["note"]["busy"])
+    open(go, "w").close()
+    wait(lambda: len(drafts()) == 3, "写完了", 60)
+    c(written(n)["draft"]["text"] == "等到了才写完" and line(n)["fresh"] is True, "写完后是最新的一份，没打开过就标着「新」")
+    change("这周的事\nfail 连不上模型")
+    press(ctx, f"steward-routine {n} run", "POST", f"/api/steward/routines/{n}/run")
+    bad = wait(lambda: line(n)["failed"] and line(n), "左边看得出没写成", 60)
+    c(bad["line"].startswith("上次没写成 · ") and bad["note"]["ok"] is False and bad["note"]["text"].startswith("上次没写成："),
+      f"左边写着「上次没写成」，右边写着原因和怎么再写（{bad['line']}；{bad['note']['text']}）")
+    c(len(written(n)["days"]) == 3, "没写成的不占一天，写过的还能看")
+    same_view(ctx, "没写成时，应用和服务端一致", page, "open steward", f"steward-routine {n} open", want=lambda v: next(r for r in v[0] if r["n"] == n)["failed"])
+    shot(ctx, c, "steward-routine-failed", "应用：没写成的原因在正文上面（steward-routine-failed.png）")
+
+    # A proposal can be turned down, and one deleted.
     ask(ctx, call("propose_routine", {"name": "日报", "cron": "0 18 * * *", "look": "今天的事", "deliver": "日报"}))
     other = routines()["proposals"][0]["n"]
+    c([r["n"] for r in server()["briefRows"]] == [None, other, n], "等你同意的排在写着的前面")
     press(ctx, f"steward-routine {other} decline", "POST", f"/api/steward/routines/{other}/decline")
     c(routines()["proposals"] == [] and row(other) is None, "点「不要」后提议没了，也没有生效")
-    press(ctx, f"steward-routine {n} delete", "POST", f"/api/steward/routines/{n}/delete")
-    c(routines()["list"] == [] and len(drafts()) == 2, "删除后不在「例行」页，写过的草稿还在对话里")
-    c(ctx.api_error("POST", f"/api/steward/routines/{n}/run")[0] >= 400, "删掉的不能再做")
+    press(ctx, f"steward-routine {n} open", "GET", "/api/steward")
+    st = press(ctx, f"steward-routine {n} delete", "POST", f"/api/steward/routines/{n}/delete")
+    c(routines()["list"] == [] and len(server()["briefRows"]) == 1 and len(drafts()) == 3, "删除后不在简报页，写过的草稿还在对话里")
+    if app:
+        st = app.until(lambda s: s["stewardBriefPick"] == "daily", "应用：删掉开着的一份后，回到每日简报")
+        c(st["problems"] == [], f"应用：没有报错（{st['problems']}）")
+    c(ctx.api_error("POST", f"/api/steward/routines/{n}/run")[0] >= 400, "删掉的不能再写")
+    c(ctx.api_error("GET", f"/api/steward/routines/{n}/drafts")[0] == 404, "删掉的看不到写过的")

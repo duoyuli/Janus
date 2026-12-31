@@ -34,7 +34,7 @@ def run(ctx, c):
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
     listed = lambda words="": ctx.api("GET", f"/api/steward/sessions?lang=zh&words={words}")["rows"]
     kept = os.path.join(ctx.home, "data", "steward", "sessions.db")
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-sessions-0123456789"})
     c("Agent 的回答和工具记录" in server()["setup"]["actsNote"], "同意之前的说明写着会存下 Agent 的回答和工具记录，并发给模型")
 
@@ -143,7 +143,7 @@ def forgets(ctx, c):
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
     said = lambda *lines: (ask(ctx, *lines), server()["messages"][-1]["text"])[1]
     found = lambda word="koalaword": said(call("search_items", {"words": word}))
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-forgets-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
     notes = ctx.path("steward-forgets", "notes")

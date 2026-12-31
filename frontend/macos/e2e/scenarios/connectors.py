@@ -134,7 +134,7 @@ def run(ctx, c, base, log):
         st = same_view(ctx, what, lambda a: source(a, name), want=lambda card: card is not None and want(card["connector"]))
         return source(st["steward"], name)
 
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-connectors-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
 

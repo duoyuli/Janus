@@ -33,7 +33,7 @@ def run(ctx, c, ilink):
         return same_view(ctx, what, lambda a: pick(a["wechat"]), *(lines or ("open settings:wechat",)), want=want)
 
     c(ctx.api_error("POST", "/api/steward/wechat/connect")[0] == 400, "管家没设置好时不能连微信")
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-wechat-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
 
@@ -108,7 +108,7 @@ def run(ctx, c, ilink):
     c(len(to) == 1 and to[0]["label"] == "微信" and to[0]["on"] is False and to[0]["enabled"] is True and "24 小时" in to[0]["note"],
       f"连上微信后，简报面板里能选「简报同时发到 微信」，默认不发，写明经过微信的服务器和 24 小时（{to}）")
     press(ctx, ["open steward", "steward-tab briefs", "steward-brief-at off briefWechat", "steward-schedule open"],
-          "PUT", "/api/steward/settings", {"briefAt": "", "briefWechat": True})
+          "PUT", "/api/steward/settings", {"briefOn": False, "briefWechat": True})
     same_view(ctx, "选了发到微信", lambda a: a["setup"]["briefTo"], want=lambda to: to[0]["on"] is True)
     if app:
         app.until(lambda s: s.get("stewardScheduleOpen") is True, "面板打开", "open steward")
@@ -120,9 +120,9 @@ def run(ctx, c, ilink):
     sent = ilink.sent[1]
     c(sent["context_token"] == "ctx-me" and sent["item_list"][0]["text_item"]["text"].startswith("今天的简报 · "),
       f"简报带着最近那条消息的 context_token 发到微信，开头写明是今天的简报（{sent['item_list'][0]['text_item']['text'][:30]}）")
-    st = same_view(ctx, "应用的简报写着发到了微信", lambda a: a["brief"] and (a["brief"]["id"], a["brief"]["sent"]),
-                   "open steward", "steward-tab briefs", "steward-brief latest", want=lambda b: b and b[0] == brief and b[1] is not None)
-    c(st["steward"]["brief"]["sent"] == {"ok": True, "text": "已发到微信"}, "简报页写着「已发到微信」，和服务端一致")
+    st = same_view(ctx, "应用的简报写着发到了微信", lambda a: a["brief"] and (a["brief"]["id"], a["brief"]["meta"]),
+                   "open steward", "steward-tab briefs", "steward-brief latest", want=lambda b: b and b[0] == brief and "微信" in b[1])
+    c(st["steward"]["brief"]["meta"].endswith("已发到微信"), f"简报页写着「已发到微信」，和服务端一致（{st['steward']['brief']['meta']}）")
     shot(ctx, c, "steward-brief-sent", "应用：简报页的「已发到微信」画出来了（steward-brief-sent.png）", "open steward", "steward-tab briefs")
 
     # Past the 24 hours, the runs' questions wait; when the person writes again, they go as one

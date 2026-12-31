@@ -161,7 +161,7 @@ def real_steward(ctx, c):
     real.server_env = ctx.npm_env()
     with real.private("real-steward") as ctx:
         try:
-            ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": model.url, "model": "stand-in", "key": "sk-e2e-not-a-key"})
+            ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": model.url, "model": "stand-in", "key": "sk-e2e-not-a-key"})
             ctx.api("POST", "/api/steward/consent", {"agree": True})
             # The first message installs the sidecar from npm, then is answered through it.
             ctx.api("POST", "/api/steward/messages", {"text": "你好"}, timeout=600)
@@ -279,7 +279,7 @@ def real_steward_lines(ctx, c):
     real.server_env = ctx.npm_env()
     with real.private("real-steward-lines") as ctx:
         try:
-            ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": model.url, "model": "stand-in", "key": "sk-e2e-not-a-key"})
+            ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": model.url, "model": "stand-in", "key": "sk-e2e-not-a-key"})
             ctx.api("POST", "/api/steward/consent", {"agree": True})
             about = "产品\u2028负责\u2029人"
             ctx.api("PUT", "/api/steward/wiki/page", {"name": "张三", "kind": "person"})
@@ -327,7 +327,7 @@ def real_steward_fold(ctx, c):
     part = lambda n: f"第 {n} 段" + "长" * 21_000
     with real.private("real-steward-fold", JANUS_STEWARD_FOLD_AFTER_MS="300") as ctx:
         try:
-            ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": model.url, "model": "gpt-4o", "thinking": "off", "key": "sk-e2e-not-a-key"})
+            ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": model.url, "model": "gpt-4o", "thinking": "off", "key": "sk-e2e-not-a-key"})
             ctx.api("POST", "/api/steward/consent", {"agree": True})
             say = lambda text, timeout=60: ctx.api("POST", "/api/steward/messages", {"text": text}, timeout=timeout)
             sent = lambda: json.dumps(model.others[-1]["messages"], ensure_ascii=False)

@@ -202,7 +202,7 @@ def hub_steward(ctx, c):
         stand_in_sidecar(ctx.home, ctx.python)
         server = lambda: ctx.api("GET", "/api/steward?lang=zh")
         said = lambda answer: next(m["text"] for m in server()["messages"] if m["id"] == answer["id"])
-        ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "key": "sk-e2e-hub-steward-0123"})
+        ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "key": "sk-e2e-hub-steward-0123"})
         ctx.api("POST", "/api/steward/consent", {"agree": True})
         t, _, pid = desk_team(ctx, "hub-steward")
         ask(ctx, "对账太乱了，理一理", call("dispatch", {"project": pid, "goal": "理一理对账"}))
