@@ -537,7 +537,10 @@ impl<'a> Turn<'a> {
 
     fn push(&mut self, e: &'a Event) {
         self.items.push(e);
-        self.end = e.ts;
+        // What comes back to a Loop may come long after its turn: no work of that turn's.
+        if e.kind() != EventKind::LoopDispatchEnded {
+            self.end = e.ts;
+        }
         self.last = e.seq;
     }
 

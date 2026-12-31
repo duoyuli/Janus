@@ -700,6 +700,8 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         }
         // A Loop's wake: when it started and why, then when it ended and when the next one is.
         EventKind::LoopWoke => woke_line(c, e, d),
+        // What came of work a Loop dispatched: it wakes for it, or has it at its next wake.
+        EventKind::LoopDispatchEnded => HandedBack::deserialize(d).ok().map(|back| handed_line(w, &back)),
         EventKind::LoopSlept => slept_line(c, e, d, woke),
         EventKind::LoopFailed => {
             let why = text(&d["error"]);

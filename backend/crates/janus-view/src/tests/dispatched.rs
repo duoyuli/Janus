@@ -343,3 +343,41 @@ fn what_is_asked_of_a_chat_at_work_shows_as_it_comes() {
     let v = log.view_in(Lang::Zh, true, &members());
     assert_eq!(asks(&v), [came], "read, it does not show again");
 }
+
+/// What came back to a Loop is a line each, as in a chat, which opens to all of it; the turn before did not
+/// work until then.
+#[test]
+fn what_came_back_to_a_loop_says_which_work_and_what_came_of_it() {
+    let mut log = Log::default();
+    log.add(ev("run.created").data(json!({ "kind": "loop", "goal": "对账" })));
+    log.add(ev("loop.woke").data(json!({ "reason": "timer", "n": 1 })));
+    log.add(ev("session.prompt").to("lead").data(json!({ "channel": "followup", "prompt": "看一眼" })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "派出去了" })));
+    log.add(ev("loop.slept").data(json!({ "until": null })));
+    let hour = 3_600_000;
+    for (why, said) in [(HandedWhy::Done, "## 结论\n\n表头改好了"), (HandedWhy::Failed, "模型不可用")] {
+        log.add(ev("loop.dispatch_ended").data(handed(why, said)));
+        log.events.last_mut().unwrap().ts += hour;
+    }
+    log.add(ev("loop.woke").data(json!({ "reason": "dispatch", "n": 2 })));
+    let lines = |l: Lang| -> Vec<(String, String)> {
+        let v = log.view_in(l, true, &members());
+        let shown = serde_json::to_value(&v.sessions["member:lead"].rows).unwrap();
+        let seqs: Vec<i64> = shown.as_array().unwrap().iter().filter_map(|r| r["seq"].as_i64()).collect();
+        let said = |seq: &i64| match v.lines.get(seq) {
+            Some(Line::HandedBack { line, text, .. }) => Some((line.clone(), text.clone())),
+            _ => None,
+        };
+        seqs.iter().filter_map(said).collect()
+    };
+    let zh = lines(Lang::Zh);
+    let heads: Vec<_> = zh.iter().map(|(line, _)| line.as_str()).collect();
+    assert_eq!(heads, ["Claude Opus 交回「导出账单支持 CSV」：表头改好了", "「导出账单支持 CSV」中断了：模型不可用"]);
+    assert_eq!(zh[0].1, "## 结论\n\n表头改好了", "opened, it says all of it");
+    assert_eq!(lines(Lang::En)[0].0, "Claude Opus handed back “导出账单支持 CSV”: 表头改好了");
+
+    let v = log.view_in(Lang::Zh, true, &members());
+    let rows = serde_json::to_value(&v.sessions["member:lead"].rows).unwrap();
+    let head = rows.as_array().unwrap().iter().find(|r| r["kind"] == "head").expect("the turn's own line").clone();
+    assert!(head["end"].as_i64().unwrap() - head["start"].as_i64().unwrap() < hour, "{head}");
+}
