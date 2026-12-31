@@ -35,9 +35,21 @@ addEventListener("DOMContentLoaded", () => {
     follow();
   }
 
+  // A cell that is a number and no more, with its sign, its currency and its unit: `-¥1,234.5`, `12%`, `730 万元`. A
+  // date, a time or a version is none.
+  const NUMBER = /^([+−–-]?)[¥￥$€£]?([+−–-]?)(\d*(?:[,，]\d{2,4}|\s\d{3})*(?:\.\d+)?(?:e[+-]?\d+)?)[^\d\s]{0,12}$/i;
   const number = (text) => {
-    const n = parseFloat(text.replace(/[,，\s¥$€+]/g, "").replace(/^[−–]/, "-"));
-    return Number.isNaN(n) ? null : n;
+    const [, before, after, digits] = NUMBER.exec(text.trim().replace(/([¥￥$€£+−–-])\s+|\s+(?=[^\d\s]*$)/g, "$1")) ?? [];
+    const n = parseFloat(digits?.replace(/[,，\s]/g, ""));
+    if (Number.isNaN(n)) return null;
+    return /[−–-]/.test(before + after) ? -n : n;
+  };
+  // Numbers by their size, after what is none; the rest as text, with the numbers in it by their size (`3月5日`).
+  const compare = (x, y) => {
+    const [m, n] = [number(x), number(y)];
+    if (m !== null && n !== null) return m - n;
+    if (m !== null || n !== null) return m === null ? -1 : 1;
+    return x.localeCompare(y, document.documentElement.lang || undefined, { numeric: true });
   };
   for (const table of document.querySelectorAll("table.sort")) {
     const heads = [...table.querySelectorAll("thead th")];
@@ -48,9 +60,7 @@ addEventListener("DOMContentLoaded", () => {
       const body = table.tBodies[0];
       const key = (row) => row.cells[i]?.dataset.value ?? row.cells[i]?.textContent.trim() ?? "";
       const rows = [...body.rows].sort((a, b) => {
-        const [x, y] = [key(a), key(b)];
-        const [m, n] = [number(x), number(y)];
-        const order = m !== null && n !== null ? m - n : x.localeCompare(y, document.documentElement.lang || undefined);
+        const order = compare(key(a), key(b));
         return down ? -order : order;
       });
       body.append(...rows);
