@@ -1650,6 +1650,19 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
     })
     .await;
     assert_eq!(outcome("n-q"), Some(WechatDelivery::Settled));
+    let said =
+        |id: &str| wechat_messages(&app).into_iter().find(|m| m["id"] == id).unwrap()["parts"]["delivery"].clone();
+    let together = wechat_messages(&app)
+        .into_iter()
+        .filter(|m| m["kind"] == "team" && m["id"] != "n-q")
+        .map(|m| m["parts"]["delivery"].clone());
+    for card in together {
+        assert_eq!(card, json!({ "ok": true, "text": "已和期间的其他消息合成一条发到微信" }));
+    }
+    assert_eq!(said("n-q"), json!({ "ok": false, "text": "没发到微信：已经处理过了" }));
+    // A brief says it at the end of a line, a card on its own.
+    assert_eq!(crate::view::brief_delivery(WechatDelivery::Sent, Lang::En), "sent to WeChat");
+    assert_eq!(crate::view::note_delivery(WechatDelivery::Sent, Lang::En)["text"], "Sent to WeChat");
 }
 
 /// Teams' notes caught up after a restart: those told in WeChat go in one message, one told in

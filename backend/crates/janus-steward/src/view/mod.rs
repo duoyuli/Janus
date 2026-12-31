@@ -8,7 +8,7 @@ mod calls;
 mod handed;
 mod wechat;
 
-pub(crate) use wechat::brief_delivery;
+pub(crate) use wechat::{brief_delivery, note_delivery};
 
 use crate::Steward;
 use crate::agent::work::Job;

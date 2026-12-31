@@ -814,7 +814,7 @@ impl Steward {
         // Its words: the text without its first line, which names the project and the run, or says
         // how many things came up.
         let words = m.text.split_once('\n').map_or("", |(_, words)| words);
-        let delivery = ts[0].wechat.map(|d| crate::view::brief_delivery(d, l));
+        let delivery = ts[0].wechat.map(|d| crate::view::note_delivery(d, l));
         if let [t] = ts.as_slice() {
             let About { to, title, kind, page } = parts.about.get(&t.run).cloned().unwrap_or_default();
             let solo = kind != RecordKind::Goal;

@@ -16,16 +16,24 @@ pub(super) fn delivery(d: WechatDelivery, l: Lang) -> Option<Value> {
     }
 }
 
-/// How a brief went to WeChat, as its line on the page goes on: sent, waiting, or why not.
+/// How a brief or a draft went to WeChat, as its line on the page goes on: sent, waiting, or why not.
 pub(crate) fn brief_delivery(d: WechatDelivery, l: Lang) -> String {
+    let words = note_delivery(d, l)["text"].as_str().unwrap_or_default().to_string();
+    let mut rest = words.chars();
+    rest.next().map(|first| first.to_lowercase().chain(rest).collect()).unwrap_or_default()
+}
+
+/// How a note Janus wrote in the conversation went to WeChat, as its card says it.
+pub(crate) fn note_delivery(d: WechatDelivery, l: Lang) -> Value {
     match (d, why_unsent(d, l)) {
-        (WechatDelivery::Pending | WechatDelivery::Sending, _) => tr!(
+        (WechatDelivery::Pending | WechatDelivery::Sending, _) => json!({ "ok": false, "text": tr!(
             l,
             "还没发到微信：微信只在你说话后的 24 小时内能发，你下次在微信里说话时先发它",
-            "not in WeChat yet: WeChat takes it only within 24 hours of your last message; it goes first when you next write there"
-        ),
-        (_, None) => tr!(l, "已发到微信", "sent to WeChat"),
-        (_, Some(why)) => tr!(l, "没发到微信：{why}", "not sent to WeChat: {why}"),
+            "Not in WeChat yet: WeChat takes it only within 24 hours of your last message; it goes first when you next write there"
+        ) }),
+        (WechatDelivery::Merged, _) => json!({ "ok": true, "text": merged(l) }),
+        (_, None) => json!({ "ok": true, "text": tr!(l, "已发到微信", "Sent to WeChat") }),
+        (_, Some(why)) => json!({ "ok": false, "text": tr!(l, "没发到微信：{why}", "Not sent to WeChat: {why}") }),
     }
 }
 
