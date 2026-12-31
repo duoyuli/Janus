@@ -425,8 +425,8 @@ struct LiveRow: View {
                 WorkingLine(thought: text.isEmpty ? s?.thought ?? "" : "").padding(.top, SessionRhythm.block)
             }
             if let going {
-                RunningLine(run: run, st: st, turn: going, quiet: quiet, counts: false).padding(.top, SessionRhythm.block)
-                    .probedSessionGoing(RunningLine.words(run, st, going, counts: false, now: going.start))
+                let line = RunningLine(run: run, st: st, turn: going, quiet: quiet, counts: false)
+                line.padding(.top, SessionRhythm.block).probedSessionGoing(line.said(now: going.start))
             }
             if text.isEmpty && !atWork && going == nil { Color.clear.frame(height: 1) }
         }
