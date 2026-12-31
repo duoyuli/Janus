@@ -5,14 +5,16 @@
 //! them together with the runs are the service's.
 
 use crate::employee::EmployeeInput;
+use crate::order::{Between, NotPlaced};
 use crate::preset::PresetInput;
 use crate::project::{ProjectFrom, ProjectInput};
 use crate::{Library, Resource};
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
-use axum::http::header;
+use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, post, put};
+use janus_base::problem::Problem;
 use janus_base::wire_enum;
 use janus_kernel::Kernel;
 use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Params, Wording, ok, reply};
@@ -73,6 +75,7 @@ pub fn routes() -> Router<Arc<Library>> {
         .route("/api/faces", get(faces))
         .route("/api/faces/{hash}", get(face))
         .route("/api/employees/stats", get(employee_stats))
+        .route("/api/projects/{id}/place", post(place_project))
         .route("/api/projects/{id}/shared-context/draft", post(shared_context_draft))
 }
 
@@ -98,6 +101,26 @@ async fn save_project(
     match &input.from {
         Some(ProjectFrom::Git { .. }) => reply(json!({ "cloning": library.clone_project(&input, lang)? })),
         _ => reply(library.save_project(&input)?),
+    }
+}
+
+/// Move a project between two others, as every list of the projects has them from then on. Returns
+/// the order that makes: `{ids}`.
+async fn place_project(
+    State(library): State<Arc<Library>>,
+    UrlPath(id): UrlPath<String>,
+    Body(between): Body<Between>,
+) -> ApiResult {
+    match library.place_project(&id, &between)? {
+        Ok(ids) => reply(json!({ "ids": ids })),
+        Err(why) => {
+            let status = match why {
+                NotPlaced::Gone => StatusCode::NOT_FOUND,
+                NotPlaced::BothGone => StatusCode::CONFLICT,
+                NotPlaced::Nowhere => StatusCode::BAD_REQUEST,
+            };
+            Err(ApiError::worded(status, move |l| Problem::refusal(why.text(l))))
+        }
     }
 }
 

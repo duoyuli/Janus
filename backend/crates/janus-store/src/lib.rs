@@ -47,6 +47,9 @@ wire_enum! {
         ProjectClone = "project_clone",
         /// A project being deleted, until nothing of it is left (`janus_library::deletion::ProjectDeletion`).
         ProjectDeletion = "project_deletion",
+        /// The order the person put the projects in (`janus_library::order::ProjectOrder`), one row; none
+        /// means the newest first.
+        ProjectOrder = "project_order",
         /// The changes a project's deletion kept as patches, until the person has seen where they
         /// are (`janus_library::deletion::KeptPatches`).
         KeptPatches = "kept_patches",
@@ -140,7 +143,12 @@ impl Db {
     /// An app-wide setting (`AppSetting`): its row, or its default when none is set. A row that
     /// cannot be read is an error, not the default.
     pub fn app_setting<T: AppSetting>(&self) -> Result<T> {
-        self.get_config(T::KIND, APP_SETTING)?
+        self.app_setting_in(&self.conn())
+    }
+
+    /// `app_setting` on a connection or transaction already held (from `conn()`).
+    pub fn app_setting_in<T: AppSetting>(&self, conn: &Connection) -> Result<T> {
+        config_in(conn, T::KIND, APP_SETTING)?
             .map(serde_json::from_value)
             .transpose()
             .map_err(|e| anyhow::anyhow!("{} 读不出来：{e}", T::KIND))
@@ -154,7 +162,12 @@ impl Db {
     }
 
     pub fn put_app_setting<T: AppSetting>(&self, setting: &T, now: i64) -> Result<()> {
-        self.put_config(T::KIND, APP_SETTING, &serde_json::to_value(setting)?, now)
+        self.put_app_setting_in(&self.conn(), setting, now)
+    }
+
+    /// `put_app_setting` on a connection or transaction already held (from `conn()`).
+    pub fn put_app_setting_in<T: AppSetting>(&self, conn: &Connection, setting: &T, now: i64) -> Result<()> {
+        self.put_config_in(conn, T::KIND, APP_SETTING, &serde_json::to_value(setting)?, now)
     }
 
     /// Every setting of a type, oldest first.
@@ -205,13 +218,7 @@ impl Db {
     }
 
     pub fn get_config(&self, kind: ConfigKind, id: &str) -> Result<Option<Value>> {
-        let conn = self.conn();
-        let mut stmt = conn.prepare("SELECT data FROM configs WHERE kind = ?1 AND id = ?2")?;
-        let mut rows = stmt.query(params![kind.as_str(), id])?;
-        Ok(match rows.next()? {
-            Some(row) => Some(serde_json::from_str(&row.get::<_, String>(0)?)?),
-            None => None,
-        })
+        config_in(&self.conn(), kind, id)
     }
 
     pub fn list_config(&self, kind: ConfigKind) -> Result<Vec<Value>> {
@@ -235,6 +242,15 @@ impl Db {
             assert!(problems.is_empty(), "{kind} {id} 的字段不符合登记的数据结构：{problems:?}");
         }
     }
+}
+
+fn config_in(conn: &Connection, kind: ConfigKind, id: &str) -> Result<Option<Value>> {
+    let mut stmt = conn.prepare("SELECT data FROM configs WHERE kind = ?1 AND id = ?2")?;
+    let mut rows = stmt.query(params![kind.as_str(), id])?;
+    Ok(match rows.next()? {
+        Some(row) => Some(serde_json::from_str(&row.get::<_, String>(0)?)?),
+        None => None,
+    })
 }
 
 fn configs_in(conn: &Connection, kind: ConfigKind) -> Result<Vec<Value>> {

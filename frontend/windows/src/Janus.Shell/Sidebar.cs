@@ -27,6 +27,10 @@ internal sealed partial class Sidebar : View
     private readonly AppStores stores;
     private readonly KeyedPanel entries = new(), list = new() { Padding = new(0, 0, 0, 10) }, foot = new();
 
+    private readonly ScrollViewer scroll;
+    /// <summary>Where the list is seen; a drag is measured from its top left.</summary>
+    private readonly Grid room;
+
     private AppStore Store => stores.Root;
     private SidebarModel Model => stores.Sidebar;
 
@@ -35,8 +39,9 @@ internal sealed partial class Sidebar : View
         this.stores = stores;
         var grid = new Grid { Padding = new(8, 4, 8, 8) };
         foreach (var height in new[] { GridLength.Auto, new(1, GridUnitType.Star), GridLength.Auto }) grid.RowDefinitions.Add(new() { Height = height });
-        var scroll = new ScrollViewer { Content = list, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        foreach (var (part, row) in new (FrameworkElement, int)[] { (entries, 0), (scroll, 1), (foot, 2) })
+        scroll = new() { Content = list, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        room = new Grid { Background = Theme.Clear, Children = { scroll } };
+        foreach (var (part, row) in new (FrameworkElement, int)[] { (entries, 0), (room, 1), (foot, 2) })
         {
             Grid.SetRow(part, row);
             grid.Children.Add(part);
@@ -49,6 +54,7 @@ internal sealed partial class Sidebar : View
         // What the steward is called and how much waits there is said here before its page is opened.
         if (!stores.Steward.Read.Asked) _ = stores.Steward.Load();
         Watch(Model, Draw, nameof(SidebarModel.Grouping), nameof(SidebarModel.Folded), nameof(SidebarModel.Unfolded), nameof(SidebarModel.Whole));
+        TakeDrags();
     }
 
     private Screen? On => Store.ShowingSettings ? null : Store.Screen;
@@ -236,12 +242,12 @@ internal sealed partial class Sidebar : View
     {
         var quiet = on ? Theme.Dim : Theme.Faint;
         var arrow = Parts.Symbol(folded ? Icon.ChevronRight : Icon.ChevronDown, folded ? L.Text($"展开 {p.Name}") : L.Text($"折叠 {p.Name}"), () => Model.Fold(p.Id), quiet, 10);
-        var head = Parts.Row(0, 0, new ProjectName(p.Name, () => Store.Open(new Screen.Project(p.Id)), KeyedPanel.Renamed(arrow, "fold")),
+        var head = Parts.Row(0, 0, Moves(p.Id, new ProjectName(p.Name, () => Store.Open(new Screen.Project(p.Id)), KeyedPanel.Renamed(arrow, "fold"))),
             folded && p.Waiting > 0 ? Parts.Text($"{p.Waiting}", Face.FineStrong, Theme.You) : null,
             Popover.Under(Parts.Symbol(Icon.Plus, L.Text($"在 {p.Name} 里新建"), () => { }, quiet, 12), 270, close => Adds(p, close), most: 360));
-        (head.CornerRadius, head.Margin) = (Radius.Control, new(0, 6, 0, 0));
+        (head.CornerRadius, head.Margin) = (Radius.Control, new(0, ProjectDrag.Gap, 0, 0));
         head.Background = on ? Theme.Picked : Theme.Clear;
-        return Menus.On(head, () => Store.Project(p.Id) is { } project ? ProjectMenu.Of(Store, project) : []);
+        return Menus.On(head, () => Store.Project(p.Id) is { } project ? ProjectMenu.Of(stores, project) : []);
     }
 
     /// <summary>What can be started in a project: a chat with 项目主控, with anyone or a team, and a Loop.</summary>
@@ -284,11 +290,14 @@ internal sealed partial class ProjectName : Panel
     private readonly TextBlock name;
     private readonly Button open, arrow;
 
+    /// <summary>What opens the project.</summary>
+    public Button Opens => open;
+
     public ProjectName(string title, Action click, Button arrow)
     {
         name = Parts.Text(title, Face.Section);
         name.Margin = new(9, 0, arrow.Width, 0);
-        open = Parts.Bare(new Grid { MinHeight = 34, Children = { name } }, title, click);
+        open = Parts.Bare(new Grid { MinHeight = ProjectDrag.Name, Children = { name } }, title, click);
         this.arrow = arrow;
         Children.Add(open);
         Children.Add(arrow);

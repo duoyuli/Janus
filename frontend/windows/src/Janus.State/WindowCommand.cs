@@ -29,6 +29,8 @@ public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, 
         new(Places.Show, _ => L.Text("审计日志"), "Ctrl+4", s => Paged(s) is { Owner: Owner.Run }, s => Paged(s)?.Panel.Toggle(new PanelTab.Audit())),
         new(Places.Show, s => s is not null && Full(s) == true ? L.Text("右侧面板和对话并排") : L.Text("右侧面板铺满页面"), "Ctrl+Shift+M", s => Full(s) is not null, Fill),
         new(Places.Show, s => s?.Sidebar.Open == false ? L.Text("显示侧栏") : L.Text("隐藏侧栏"), "Ctrl+B", Always, s => s.Sidebar.Open = !s.Sidebar.Open),
+        // Ctrl+Z is the sidebar's while it has the keyboard: elsewhere it takes back what was typed.
+        new(Places.Show, s => s?.Mover.MayUndo == true ? L.Text("撤销移动项目") : null, "Ctrl+Z", s => s.Mover.MayUndo, s => s.Mover.Undo(), InField: true),
         new(Places.Show, _ => L.Text("返回"), "Alt+←", s => s.Root.CanGoBack, s => s.Root.GoBack()),
         new(Places.Show, _ => L.Text("前进"), "Alt+→", s => s.Root.CanGoForward, s => s.Root.GoForward()),
         new(Places.Show, _ => L.Text("刷新"), "F5", Always, s => _ = s.Root.ReadAll()),

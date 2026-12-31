@@ -33,6 +33,39 @@ extension Snapshots {
         }
     }
 
+    /// Presses at the first of `places`, goes on over the others and, unless `held`, lets go at the last, as a
+    /// hand does: on the way there are steps in between.
+    func drag(_ places: [String], held: Bool) async {
+        let aims = places.compactMap(aimed)
+        guard let window = aims.first?.window, aims.count > 1, aims.count == places.count else { return }
+        send(.leftMouseDown, window, aims[0].at)
+        for (a, b) in zip(aims, aims.dropFirst()) {
+            for i in 1...8 {
+                let t = CGFloat(i) / 8
+                send(.leftMouseDragged, window, NSPoint(x: a.at.x + (b.at.x - a.at.x) * t, y: a.at.y + (b.at.y - a.at.y) * t))
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        if !held { send(.leftMouseUp, window, aims[aims.count - 1].at) }
+    }
+
+    /// Lets go at `x,y` of what a `drag … held` holds.
+    func release(at arg: String) {
+        if let (window, at) = aimed(arg) { send(.leftMouseUp, window, at) }
+    }
+
+    /// A key pressed in the main window, through the app as the keyboard's are: `option-up`, `option-down`, `escape`.
+    func key(_ name: String) {
+        let keys: [String: (code: UInt16, text: String, with: NSEvent.ModifierFlags)] = [
+            "option-up": (126, "\u{F700}", [.option, .function, .numericPad]), "option-down": (125, "\u{F701}", [.option, .function, .numericPad]),
+            "up": (126, "\u{F700}", [.function, .numericPad]), "escape": (53, "\u{1b}", []),
+        ]
+        guard let key = keys[name], let main = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !$0.isSheet }),
+              let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: key.with, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: main.windowNumber,
+                                       context: nil, characters: key.text, charactersIgnoringModifiers: key.text, isARepeat: false, keyCode: key.code) else { return }
+        NSApp.sendEvent(e)
+    }
+
     /// Presses with two fingers at `x,y`: the titles of the menu the view there answers with (a
     /// separator is empty), none where there is none. The view is asked for it as AppKit asks before it
     /// shows it; the menu itself never comes up, which would take the person's pointer and keyboard.

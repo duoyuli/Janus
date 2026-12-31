@@ -159,6 +159,8 @@ public sealed class Setup(Json j) : Served(j)
     public int SharedContextLimit { get; } = j["limits"]["sharedContext"].Int ?? int.MaxValue;
     /// <summary>The Agent a new project starts with and a temporary chat goes to where nothing says otherwise; null while no Agent can work.</summary>
     public One? DefaultWho { get; } = One.AgentOf(j["defaultWho"]);
+    /// <summary>The project work starts in until the person picks one: not the first of their list, which moving one would change. Null without any.</summary>
+    public string? DefaultProject { get; } = j["defaultProject"].String;
     /// <summary>Who can lead a team, in the order they take over one that has no lead.</summary>
     public Many<One> Leads { get; } = [.. j["leads"].Array.Select(One.Of).OfType<One>()];
     /// <summary>How many of one person may work at once.</summary>

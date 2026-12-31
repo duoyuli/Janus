@@ -143,7 +143,8 @@ package struct SidebarView: Equatable {
 
     package let cloning: [Cloning]
     package let kept: [Kept]
-    package let projects: [Group]
+    /// In the person's order.
+    package private(set) var projects: [Group]
     package let loose: [RecordRow]
     package let looseMore: Int
     /// What is left of projects removed before removing one deleted what was done in it; nil when
@@ -162,6 +163,13 @@ package struct SidebarView: Equatable {
         leftovers = j["leftovers"] == .null ? nil : Group(j["leftovers"])
         byState = j["byState"].array.map(Group.init)
         getStarted = GetStarted(j["getStarted"])
+    }
+
+    /// The same with the projects as `ids` has them; those it does not name, which came since, on top.
+    package func ordered(_ ids: [String]) -> SidebarView {
+        var view = self
+        view.projects = projects.filter { !ids.contains($0.id) } + ids.compactMap { id in projects.first { $0.id == id } }
+        return view
     }
 
     /// Every row it lists, wherever, each with the work it handed out after it.

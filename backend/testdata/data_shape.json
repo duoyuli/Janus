@@ -1,5 +1,5 @@
 {
-  "dataVersion": 174,
+  "dataVersion": 175,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -104,6 +104,12 @@
       "optional": [
         "keeper"
       ]
+    },
+    "project_order": {
+      "required": [
+        "ids"
+      ],
+      "optional": []
     },
     "preset": {
       "required": [

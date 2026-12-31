@@ -26,6 +26,7 @@ mod in_use;
 pub mod loops;
 pub mod mcp;
 mod offers;
+pub mod order;
 pub mod preset;
 pub mod project;
 pub mod quota;

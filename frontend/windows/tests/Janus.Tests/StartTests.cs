@@ -12,7 +12,7 @@ public sealed class StartTests
         var service = new FakeService();
         service.Says("/api/setup", """
             {"agents":[{"id":"codex"},{"id":"pi"}],"employees":[{"id":"zhou","name":"小周"},{"id":"gone","name":"旧人","archived":true}],"presets":[],
-             "projects":[{"id":"ledger","name":"账本","who":{"agent":"pi"}},{"id":"site","name":"官网","who":{"agent":"codex"}}],"defaultWho":{"agent":"codex"}}
+             "projects":[{"id":"ledger","name":"账本","who":{"agent":"pi"}},{"id":"site","name":"官网","who":{"agent":"codex"}}],"defaultWho":{"agent":"codex"},"defaultProject":"ledger"}
             """);
         service.Says("/api/start/draft", """{"problems":[],"controls":[]}""");
         service.Says("/api/start", """{"id":"s1","owner":"solo"}""");
@@ -23,6 +23,19 @@ public sealed class StartTests
 
     private static Who Employee(string id) => new Who.Single(new(One.Kind.Employee, id));
     private static readonly Who Codex = new Who.Single(new(One.Kind.Agent, "codex")), Pi = new Who.Single(new(One.Kind.Agent, "pi"));
+
+    /// <summary>Until one is picked it starts in the project the server names, wherever the person put that in their list.</summary>
+    [Fact]
+    public void Sorting_the_projects_does_not_change_where_it_starts() => OneThread.Run(async () =>
+    {
+        var (service, root) = await Service();
+        service.Says("/api/setup", """{"projects":[{"id":"site","name":"官网","who":{"agent":"codex"}},{"id":"ledger","name":"账本","who":{"agent":"pi"}}],"defaultProject":"ledger"}""");
+        await root.LoadSetup();
+        Assert.Equal(("site", "ledger"), (root.Projects[0].Id, new StartStore(root, new(root)).Project?.Id));
+        service.Says("/api/setup", """{"projects":[],"defaultProject":null}""");
+        await root.LoadSetup();
+        Assert.Null(new StartStore(root, new(root)).Project);
+    });
 
     [Fact]
     public void Who_does_it_follows_the_project_until_someone_is_picked() => OneThread.Run(async () =>

@@ -60,7 +60,7 @@ package final class AppStores {
             let library = LibraryStore(root: root)
             let hostEnv = HostEnvStore(root: root)
             let agents = AgentsStore(root: root)
-            let sidebar = SidebarModel(api: api)
+            let sidebar = SidebarModel(store: root)
             root.listen([steward, agents, loops, memory, library, sidebar])
             root.startsWork = start
             return AppStores(root: root, steward: steward, start: start, loops: loops, memory: memory, library: library, hostEnv: hostEnv, agents: agents, sidebar: sidebar, assemble: build)

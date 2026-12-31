@@ -29,6 +29,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
     match kind {
         ConfigKind::Employee
         | ConfigKind::Project
+        | ConfigKind::ProjectOrder
         | ConfigKind::Preset
         | ConfigKind::HostEnv
         | ConfigKind::Language

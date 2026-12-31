@@ -10,6 +10,7 @@ public sealed class AppStores
     {
         Root = new(api, services) { ServerNotice = serverNotice };
         Sidebar = new(services.Defaults, api);
+        Mover = new(Root, Sidebar);
         Employees = new(Root);
         Records = new(Root);
         Start = new(Root, Records);
@@ -27,6 +28,7 @@ public sealed class AppStores
 
     public AppStore Root { get; }
     public SidebarModel Sidebar { get; }
+    public ProjectMover Mover { get; }
     public EmployeesStore Employees { get; }
     public RecordStore Records { get; }
     public StartStore Start { get; }

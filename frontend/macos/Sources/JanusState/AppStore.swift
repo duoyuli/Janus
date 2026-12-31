@@ -81,6 +81,8 @@ package final class AppStore {
     /// The projects with what was done in them lately, the loose chats and what waits or works, as
     /// the sidebar shows them (`GET /api/sidebar`).
     package var sidebar = SidebarView()
+    /// The projects the person moved that the server has not answered for (`AppStore+ProjectOrder.swift`).
+    @ObservationIgnored var projectMoves = ProjectMoves()
     /// The time zone Janus keeps time in, with the zones to choose from (`GET /api/time-zone`).
     package var timeZone: JSON?
     /// The time zone panel of Settings › 通用: open or not, and what is typed in its search.
@@ -253,7 +255,7 @@ package final class AppStore {
     /// the pages that list records of their own unless the server told of a change (`told`).
     func loadSidebar(told: Bool) async {
         let before = sidebar
-        await refresh(self, \.sidebar, "/api/sidebar", context: L.text("读取侧栏失败"), retry: { [weak self] in await self?.loadRuns() }, SidebarView.init)
+        await refresh(self, \.sidebar, "/api/sidebar", context: L.text("读取侧栏失败"), retry: { [weak self] in await self?.loadRuns() }) { [weak self] in self?.projectMoves.on(SidebarView($0)) ?? SidebarView($0) }
         guard told || sidebar != before else { return }
         // An open run waiting in the queue moves up when a run ahead of it starts or goes, which
         // writes nothing to its own log: read its place again.
@@ -294,6 +296,9 @@ package final class AppStore {
     /// The Agent work goes to where nothing says otherwise (`defaultWho`): a temporary chat's, and
     /// what a new project starts with. Nil while no Agent can work.
     package var defaultAgent: String?
+    /// The project work starts in until the person picks one (`defaultProject`): not the first of their list,
+    /// which moving one would change. Nil without any.
+    package var defaultProject: String?
     /// The server's limits on a team (`GET /api/setup` `limits`): how many of one digital
     /// employee work at once, and how long a project's shared context may be.
     var setupLimits: JSON = .null
@@ -321,6 +326,7 @@ package final class AppStore {
             projectHub = ProjectHub(s["projectHub"])
             leads = s["leads"].array.compactMap { One($0) }
             defaultAgent = s["defaultWho"]["agent"].string
+            defaultProject = s["defaultProject"].string
             setupLimits = s["limits"]
             byAgent = s["byAgent"]
         } catch { if !readOrder.superseded("setup", n) { fail(error, context: L.text("读取设置失败"), reading: "setup") } }

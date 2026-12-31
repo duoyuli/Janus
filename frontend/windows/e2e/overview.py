@@ -166,7 +166,7 @@ def project(ctx, c):
 
     # Its settings.
     st = app.do("click 项目操作", "shot-screen project-menu")
-    c({"项目设置…", "项目记忆", "在文件资源管理器中显示", "复制路径", "删除项目…"} <= set(st["clickable"]), "「项目操作」里的五项")
+    c({"项目设置…", "项目记忆", "在文件资源管理器中显示", "复制路径", "删除项目…"} <= set(st["clickable"]) and {"上移", "下移"} <= set(st["texts"] + st["clickable"]), "「项目操作」里的七项")
     st = app.do("click 项目设置…")
     c(st["sheet"] == "project:ledger" and "删除项目…" in st["clickable"], "项目设置打开了")
     c("跟着项目默认的 Agent" in st["texts"] and "团队时是负责人" not in st["texts"], "没指定谁来整理时，写着跟着项目默认的 Agent")
@@ -228,6 +228,77 @@ def project(ctx, c):
     c(saved() is None and st["toasts"][-1:] != [], f"项目彻底删掉，应用说了结果（{st['toasts'][-1]}）")
     st = app.do("open project:ledger", "shot project-gone")
     c("项目不在了" in texts(st) and not st["problems"], f"再打开它的页面，写着项目不在了，没有别的出错（{st['problems']}）")
+    c(not st["unknown"], f"没有不认的命令，执行中没有出错（{st['unknown']}）")
+
+
+@scenario("project-order")
+def project_order(ctx, c):
+    """项目的顺序：按住名字拖到别处，展开的内容先收起、松手恢复；Esc 放弃；Ctrl+Z 撤销，Alt+↑↓ 和右键菜单一次移一位；顺序由服务存，选项目的地方也一样，重启后还在；默认开始的项目不变；按状态分组时拖不动"""
+    ctx.serve()
+    ctx.hire()
+    ids = {"ledger": "账本", "site": "官网", "notes": "笔记", "bot": "机器人"}
+    for id_, name in ids.items():
+        ctx.project(id_, id_, name)
+
+    def served():
+        side = [p["id"] for p in ctx.api("GET", "/api/sidebar")["projects"]]
+        setup = [p["id"] for p in ctx.api("GET", "/api/setup")["projects"]]
+        return side if side == setup else (side, setup)
+
+    def listed(s):
+        return [p["id"] for p in s["sidebar"]["projects"]]
+
+    def comes(order, what, *lines):
+        # Once: waiting repeats its commands, and the same key a second time would move it on.
+        app.do(*lines)
+        st = app.until(lambda s: listed(s) == order and served() == order, what, show=lambda s: (listed(s), served(), s["sidebar"]["dragging"], s["unknown"]))
+        c(True, what)
+        return st
+
+    app = ctx.open()
+    app.ready()
+    comes(["bot", "notes", "site", "ledger"], "没排过时新建的在最上面", "open inbox")
+    c(app.do("open start")["start"]["project"] == "ledger", "默认在第一个建的项目里开始")
+    st = app.do("open inbox", "drag -90 账本", "shot project-order-drag")
+    c(st["sidebar"]["dragging"] == "ledger" and st["sidebar"]["lands"] == 1 and "还没有内容，从这里开始" in st["texts"], f"拖着账本，落点在第一个下面（{st['sidebar']['lands']}，project-order-drag.png）")
+    c(drawn(app.picture("project-order-drag")), "拖动时的侧栏画出来了")
+    st = comes(["bot", "ledger", "notes", "site"], "松手后换了位置，服务和选项目的列表一样", "mouse-up")
+    c(st["screen"] == "inbox" and st["sidebar"]["dragging"] is None, "拖动不会顺便打开项目")
+    st = app.do("drag 60 账本", "key escape", "mouse-up")
+    c(listed(st) == ["bot", "ledger", "notes", "site"] and st["sidebar"]["dragging"] is None and st["screen"] == "inbox", "Esc 放弃，什么也没变")
+    st = app.do("drag 1 账本", "mouse-up")
+    c(st["screen"] == "project:ledger" and listed(st) == ["bot", "ledger", "notes", "site"], "手抖一下照旧是单击")
+    comes(["ledger", "bot", "notes", "site"], "名字上按 Alt+↑，上移一位", "key alt-up")
+    comes(["bot", "ledger", "notes", "site"], "焦点还在它上面，再按 Alt+↓ 移回来", "key alt-down")
+    comes(["ledger", "bot", "notes", "site"], "Ctrl+Z 撤销一步", "key ctrl-z")
+    comes(["bot", "ledger", "notes", "site"], "再撤销一步", "key ctrl-z")
+    comes(["ledger", "bot", "notes", "site"], "Ctrl+Y 重做", "key ctrl-y")
+    app.do("menu 账本", "shot-screen project-order-menu")
+    comes(["bot", "ledger", "notes", "site"], "右键菜单的「下移」", "click 下移")
+    ctx.project("new", "new", "新的")
+    comes(["new", "bot", "ledger", "notes", "site"], "新建的在最上面，排好的不动")
+    c(app.do("open start")["start"]["project"] == "ledger", "排过序，默认开始的项目没有变")
+    app.do("sidebar group state", "open inbox")
+    st = app.do("sidebar group project", "drag 90 新的", "sidebar group state")
+    c(st["sidebar"]["dragging"] is None, "拖到一半换成按状态分组，就不拖了")
+    app.do("mouse-up", "sidebar group project")
+    comes(["new", "bot", "ledger", "notes", "site"], "顺序没有变")
+    leave(app)
+    ctx.server.stop()
+    ctx.server.start()
+    app = ctx.open()
+    app.ready()
+    comes(["new", "bot", "ledger", "notes", "site"], "服务和应用重启后还是这个顺序")
+    for n in range(14):
+        ctx.project(f"more-{n}", f"more-{n}", f"第 {n} 个，名字很长很长，侧栏里放不下 with English" if n % 2 else f"第 {n} 个")
+    many = [*(f"more-{n}" for n in reversed(range(14))), "new", "bot", "ledger", "notes", "site"]
+    comes(many, "项目多得放不下", "open inbox")
+    # Quick, and out of the window at the end.
+    app.do("drag 640 第 13 个，名字很长很长，侧栏里放不下 with English")
+    app.until(lambda s: s["sidebar"]["lands"] == len(many) - 1, "拖到下边缘，列表自己滚到底", show=lambda s: s["sidebar"]["lands"])
+    app.do("shot project-order-long")
+    c(drawn(app.picture("project-order-long")), "滚到底时的侧栏（project-order-long.png）")
+    st = comes([*many[1:], "more-13"], "松手放到最后一个", "mouse-up")
     c(not st["unknown"], f"没有不认的命令，执行中没有出错（{st['unknown']}）")
 
 

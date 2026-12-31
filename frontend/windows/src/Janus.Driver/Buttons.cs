@@ -149,6 +149,9 @@ internal static class Buttons
     /// <summary>Puts the mouse's button down on the one named <paramref name="label"/>, for `Hand.Release` to let go.</summary>
     public static Task PressDown(MainWindow window, string label) => Hand.PressDown(window, Shown(window, label));
 
+    /// <summary>Presses the button named <paramref name="label"/> and drags it <paramref name="down"/> pixels, still held.</summary>
+    public static Task Drag(MainWindow window, string label, double down) => Hand.Drag(window, Shown(window, label), down);
+
     private static FrameworkElement Shown(MainWindow window, string label) =>
         All(Everything(window)).FirstOrDefault(b => b.Name == label).Button ?? throw new InvalidOperationException($"no button 「{label}」 on screen");
 
