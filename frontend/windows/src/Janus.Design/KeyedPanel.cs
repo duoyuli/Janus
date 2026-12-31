@@ -43,7 +43,12 @@ public sealed partial class KeyedPanel : StackPanel
         if (goes && (Rests || used!.Value.Control is TextBox or PasswordBox)) Rest();
         Order.Put(Children, elements, used?.In);
         shown = wanted;
-        if (goes && used is { Key: var key, Control: var control } && Goes(control) is var which && which != ("", "") && Of(key) is { } there) Named(there, which)?.Focus(FocusState.Programmatic);
+        if (goes && used is { Key: var key, Control: var control } && Goes(control) is var which && which != ("", "") && Of(key) is { } there && Named(there, which) is { } again && !again.Focus(FocusState.Programmatic))
+        {
+            // One inside another control is on screen only once that one is laid out.
+            UpdateLayout();
+            again.Focus(FocusState.Programmatic);
+        }
     }
 
     /// <summary>The keyboard is with the part of the window this is in, which does nothing with it, until the person goes on somewhere.</summary>

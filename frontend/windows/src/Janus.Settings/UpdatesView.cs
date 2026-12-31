@@ -73,16 +73,17 @@ internal sealed partial class UpdatesView : View
         AutomationProperties.SetLiveSetting(title, AutomationLiveSetting.Polite);
         var line = new Flow { Across = 7, Down = 2 };
         if (status.Busy) line.Children.Add(new ProgressRing { Width = 12, Height = 12, MinWidth = 0, MinHeight = 0 });
-        line.Children.Add(Then(version));
+        line.Children.Add(version);
+        Dot();
+        line.Children.Add(title);
         if (Updater.VersionNotes is { Count: > 0 } changed)
         {
             var words = Parts.Text(L.Text("更新内容"), color: Theme.Dim);
             words.TextDecorations = Windows.UI.Text.TextDecorations.Underline;
             notes = Parts.Bare(words, L.Text("更新内容"), () => root.Show(new WhatsNewSheet(Updater.VersionNotes)));
-            line.Children.Add(Then(title));
+            Dot();
             line.Children.Add(notes);
         }
-        else line.Children.Add(title);
         var said = Parts.Column(4, Parts.Line(10, Parts.Heading(Parts.Text("Janus", Face.Display)), Versions.IsCandidate(Updater.Current) ? Parts.Tag(L.Text("测试版")) : null), line);
         if (status.Progress is not null)
         {
@@ -103,8 +104,12 @@ internal sealed partial class UpdatesView : View
         row.MinHeight = 76;
         return Parts.Column(14, row, status.Problem is { } problem ? ProblemView.Note(problem, root) : null);
 
-        // The dot stays with what it is after, where the line goes on in the next one.
-        static Grid Then(TextBlock words) => Parts.Row(7, 0, words, Parts.Text("·", color: Theme.Faint));
+        void Dot()
+        {
+            var dot = Parts.Text("·", color: Theme.Faint);
+            line.Between.Add(dot);
+            line.Children.Add(dot);
+        }
     }
 
     private Button Act(UpdateAction action)
