@@ -30,6 +30,31 @@ internal static class StewardParts
         return face;
     }
 
+    /// <summary>A tab's list at the left, and what is picked in it beside that.</summary>
+    public static Grid Beside(FrameworkElement list, FrameworkElement page)
+    {
+        Grid.SetColumn(page, 1);
+        list.VerticalAlignment = VerticalAlignment.Top;
+        var both = new Grid { ColumnDefinitions = { new(), new() }, Children = { list, page } };
+        Fold(both, away: false);
+        return both;
+    }
+
+    /// <summary>Give the page of <paramref name="both"/> all the room while its list is <paramref name="away"/>.</summary>
+    public static void Fold(Grid both, bool away)
+    {
+        both.Children[0].Visibility = away ? Visibility.Collapsed : Visibility.Visible;
+        (both.ColumnSpacing, both.ColumnDefinitions[0].Width) = (away ? 0 : 18, new(away ? 0 : 184));
+    }
+
+    /// <summary>A line of such a list (<paramref name="on"/>: the one shown).</summary>
+    public static Button Entry(Grid line, string label, bool on, Action click, double height)
+    {
+        var button = Parts.Entry(line, label, on, click);
+        (line.Padding, line.MinHeight) = (new(8, 0, 8, 0), height);
+        return button;
+    }
+
     /// <summary>A quiet mark under a message, with a line round it: something it noted, where it looked.</summary>
     public static Border Mark(UIElement content, string help = "")
     {

@@ -33,9 +33,7 @@ internal sealed partial class StewardWiki : View
         var add = Popover.Under(Parts.Plain(L.Text("新建页"), () => { }), 320, close => new NewWikiPage(store, close));
         foreach (var button in new FrameworkElement[] { add, organize }) button.VerticalAlignment = VerticalAlignment.Center;
         var page = new StewardWikiPage(store);
-        Grid.SetColumn(page, 1);
-        body = new() { ColumnSpacing = 18, ColumnDefinitions = { new() { Width = new(184) }, new() }, Children = { pages, page } };
-        pages.VerticalAlignment = VerticalAlignment.Top;
+        body = StewardParts.Beside(pages, page);
         var bar = Parts.Row(8, 0, find, add, organize);
         bar.Margin = new(0, 0, 0, 12);
         Content = Parts.Column(0, bar, notes, empty, body);
@@ -146,13 +144,8 @@ internal sealed partial class StewardWiki : View
     }
 
     /// <summary>A line of the list: its words start under the name of their kind, with <paramref name="mark"/> where that one has its arrow.</summary>
-    private static Button Line(FrameworkElement words, string label, bool on, Action click, FrameworkElement? mark = null)
-    {
-        var line = Parts.Row(6, 1, new Border { Width = 12, Child = mark }, words);
-        var button = Parts.Entry(line, label, on, click);
-        (line.Padding, line.MinHeight) = (new(8, 0, 8, 0), 28);
-        return button;
-    }
+    private static Button Line(FrameworkElement words, string label, bool on, Action click, FrameworkElement? mark = null) =>
+        StewardParts.Entry(Parts.Row(6, 1, new Border { Width = 12, Child = mark }, words), label, on, click, 28);
 
     private static T Over<T>(T part) where T : FrameworkElement
     {
