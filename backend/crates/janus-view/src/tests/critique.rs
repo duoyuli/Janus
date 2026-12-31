@@ -111,14 +111,16 @@ fn a_round_reads_as_who_looks_what_they_found_and_where_it_went() {
     assert_eq!(
         last,
         [
-            ("把 C1 要求改的发回 T1", "- I1：漏了一处\n  依据：grep"),
-            ("交给负责人处理的问题", "- I2：目标没写全\n  依据：grep"),
+            ("把 C1 要求改的发回 T1", "- I1：漏了一处（依据：grep）"),
+            ("交给负责人处理的问题", "- I2：目标没写全（依据：grep）"),
         ],
         "each issue in the words of whoever found it"
     );
     assert_eq!(v.state.subtask("T1").unwrap().status, SubtaskShown::Pending);
     let en = log.view_in(Lang::En, true, &json!({}));
-    assert_eq!(posts(&en).last().unwrap().title, "Issues for the lead to deal with");
+    let last = *posts(&en).last().unwrap();
+    assert_eq!(last.title, "Issues for the lead to deal with");
+    assert_eq!(last.text, "- I2: 目标没写全 (basis: grep)");
 }
 
 #[test]
