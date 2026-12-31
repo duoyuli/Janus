@@ -21,6 +21,7 @@ fn sessions(st: &RunState, live: bool, replaying: bool) -> BTreeMap<String, Sess
             detail: false,
             reports: false,
             name: "研究员",
+            member: &|id| id.to_string(),
             stopped: None,
             only: None,
         },
@@ -668,4 +669,26 @@ fn a_subtask_the_lead_does_itself_ends_with_its_own_session() {
         assert!(now.last().unwrap().starts_with("工作了"), "{now:?}");
         assert_eq!(now.iter().any(|h| h == &format!("running since {own}")), waiting, "{now:?}");
     }
+}
+
+/// The composer of a dispatched team's page names whom it talks to: the collaborator in its conversation, the
+/// lead in the lead's.
+#[test]
+fn a_composer_names_whom_it_talks_to() {
+    let log = goal_run();
+    let members = json!({ "members": [
+        { "id": "lead", "name": "林舟", "lead": true }, { "id": "researcher", "name": "韩松" },
+    ]});
+    let placeholder = |l: Lang, key: &str| {
+        let mut words = Words::of(l, &members, jiff::tz::TimeZone::UTC);
+        words.reports = true;
+        let v = fold(&log.events).view(true, false, &words, Layout::default());
+        v.sessions[key].mode.placeholder.clone()
+    };
+    let subtask = crate::sessions::subtask_key("T1");
+    assert_eq!(placeholder(Lang::Zh, &member_key("lead")), "直接和林舟说，说了就由你接手");
+    for key in [subtask.clone(), member_key("researcher")] {
+        assert_eq!(placeholder(Lang::Zh, &key), "直接和韩松说，说了就由你接手");
+    }
+    assert_eq!(placeholder(Lang::En, &subtask), "Talk to 韩松 directly; from then on it is yours");
 }

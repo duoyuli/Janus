@@ -354,6 +354,8 @@ pub(super) struct Drawn<'a> {
     pub reports: bool,
     /// What a chat's or a Loop's composer calls the one it talks to: the employee, the Loop.
     pub name: &'a str,
+    /// What a member of the record is called (`Words::name`).
+    pub member: &'a dyn Fn(&str) -> String,
     /// `Words::loop_stopped`.
     pub stopped: Option<&'a str>,
     /// The one session laid out in full (`Layout::session`); the others keep their state only.
@@ -447,7 +449,8 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mut mode = mode(&f, composer, live, st.run.kind, drawn);
         if drawn.reports && mode.enabled {
-            let name = drawn.name;
+            let with = subtask.and_then(|t| st.subtask(t)).map(|t| t.member.as_str()).or(member);
+            let name = &(drawn.member)(with.unwrap_or("lead"));
             mode.placeholder = match l {
                 Lang::Zh => joined_zh(&["直接和", name, "说，说了就由你接手"]),
                 Lang::En => format!("Talk to {name} directly; from then on it is yours"),
