@@ -127,7 +127,7 @@ internal sealed partial class BriefPaper : View
     {
         var words = new MarkdownView(store.Root.Services.Effects, beside: beside);
         words.Show(text);
-        return Under(12, words);
+        return Under(18, words);
     });
 
     private Button Ask(string title) => Parts.Plain(L.Text("就这份问它"), () => store.Write(L.Text($"关于{title}：")));

@@ -48,12 +48,11 @@ internal sealed partial class StewardBriefs : View
         var row = store.BriefShown;
         var others = view.BriefRows.Where(r => r != row).ToList();
         var (waiting, fresh) = (others.Count(r => r.Kind == BriefKind.Proposal), others.Any(r => r.Fresh));
-        var when = Parts.Text(row?.Line ?? "", Face.Note, row is { Failed: true } or { Kind: BriefKind.Proposal } ? Theme.You : Theme.Faint);
-        when.MaxWidth = 170;
         var name = row?.Name ?? L.Text("再加一份");
-        shown.Child = Parts.Row(8, 0, Parts.Text(name, Face.Strong), when, Parts.Waiting(waiting), fresh ? Parts.Text(L.Text("新"), Face.Fine, Theme.Accent) : null,
-            Parts.Symbol(Icon.ChevronDown, 10, Theme.Faint));
-        AutomationProperties.SetItemStatus(pick, string.Join(L.Text("，"), new[] { name, when.Text }.Where(s => s.Length > 0)));
+        var mark = fresh ? Parts.Text(L.Text("新"), Face.Fine, Theme.Accent) : null;
+        mark?.VerticalAlignment = VerticalAlignment.Center;
+        shown.Child = Parts.Row(8, 0, row is null ? Parts.Text(name, Face.Strong) : BriefList.Words(row, wrap: true), Parts.Waiting(waiting), mark, Parts.Symbol(Icon.ChevronDown, 10, Theme.Faint));
+        AutomationProperties.SetItemStatus(pick, string.Join(L.Text("，"), new[] { name, row?.Line ?? "" }.Where(s => s.Length > 0)));
         AutomationProperties.SetHelpText(pick, string.Join(L.Text("，"), others.Where(r => r.Kind == BriefKind.Proposal || r.Fresh).Select(r => $"{r.Name} {(r.Fresh ? L.Text("新") : L.Text("等你同意"))}")));
     }
 }
