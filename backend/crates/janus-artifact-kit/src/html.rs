@@ -3,6 +3,7 @@
 //! comment and an attribute where a browser does.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 /// What a page's HTML has in it, in order.
 #[derive(Default)]
@@ -15,17 +16,73 @@ pub struct Page {
 /// A start tag.
 pub struct Tag {
     pub name: String,
-    pub attrs: Vec<(String, String)>,
+    pub attrs: Vec<Attr>,
     /// The line it is on, from 1.
     pub line: usize,
-    /// The text inside, for the elements whose content is not HTML (`RAW`), and the line it starts on.
+    /// The text inside, for the elements whose content is not HTML (`RAW`), and where in the page it is.
     pub text: String,
+    pub text_at: Range<usize>,
+}
+
+/// An attribute of a start tag.
+pub struct Attr {
+    pub name: String,
+    pub value: String,
+    /// Where in the page its value is written, inside its quotes when it has any.
+    pub at: Range<usize>,
+    pub quoted: bool,
 }
 
 impl Tag {
     pub fn attr(&self, name: &str) -> Option<&str> {
-        self.attrs.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+        self.attrs.iter().find(|a| a.name == name).map(|a| a.value.as_str())
     }
+}
+
+/// Where in `value`, read or as it is written, the addresses are that the page loads or leads to, when it is that of
+/// `attr` in a `tag`.
+pub fn addresses(tag: &str, attr: &str, value: &str) -> Vec<Range<usize>> {
+    match attr {
+        "src" | "poster" | "href" | "xlink:href" => std::iter::once(0..value.len()).collect(),
+        "data" if tag == "object" => std::iter::once(0..value.len()).collect(),
+        "srcset" => candidates(value),
+        _ => vec![],
+    }
+}
+
+/// Where each address of a `srcset` is. One ends at a space, so it may have commas of its own (`data:`), and what is
+/// said of it at the next comma.
+fn candidates(set: &str) -> Vec<Range<usize>> {
+    let mut all = vec![];
+    let mut at = 0;
+    while let Some(from) = set[at..].find(|c: char| !c.is_ascii_whitespace() && c != ',').map(|i| at + i) {
+        let to = set[from..].find(|c: char| c.is_ascii_whitespace()).map_or(set.len(), |i| from + i);
+        let address = set[from..to].trim_end_matches(',');
+        all.push(from..from + address.len());
+        at = if address.len() < to - from { to } else { set[to..].find(',').map_or(set.len(), |i| to + i) };
+    }
+    all
+}
+
+/// `path` with its `%20`s read.
+pub fn decoded(path: &str) -> String {
+    let b = path.as_bytes();
+    let mut out = vec![];
+    let mut i = 0;
+    while i < b.len() {
+        let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());
+        match hex.filter(|_| b[i] == b'%').and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            Some(c) => {
+                out.push(c);
+                i += 3;
+            }
+            None => {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Elements whose content is text up to their end tag.
@@ -65,6 +122,7 @@ pub fn read(html: &str) -> Page {
                 }
                 let to = close.map_or(html.len(), |c| at + c);
                 tag.text = html[at..to].into();
+                tag.text_at = at..to;
                 at = to;
             } else if !NO_END.contains(&tag.name.as_str()) {
                 // `<path/>` ends itself in a drawing; `<div/>` in HTML does not.
@@ -150,27 +208,27 @@ fn start_tag(html: &str, lt: usize, line: usize) -> (Tag, usize, bool) {
                 let end = until(i + 1, &|c| space(c) || matches!(c, b'=' | b'>' | b'/'));
                 let key = html[i..end].to_ascii_lowercase();
                 i = until(end, &|c| !space(c));
-                let mut value = "";
+                let (mut value, mut quoted) = (i..i, false);
                 if b.get(i) == Some(&b'=') {
                     i = until(i + 1, &|c| !space(c));
                     match b.get(i) {
                         Some(&q @ (b'"' | b'\'')) => {
                             let end = until(i + 1, &|c| c == q);
-                            value = &html[i + 1..end];
+                            (value, quoted) = (i + 1..end, true);
                             i = (end + 1).min(b.len());
                         }
                         _ => {
                             let end = until(i, &|c| space(c) || c == b'>');
-                            value = &html[i..end];
+                            value = i..end;
                             i = end;
                         }
                     }
                 }
-                attrs.push((key, value.replace("&amp;", "&")));
+                attrs.push(Attr { name: key, value: html[value.clone()].replace("&amp;", "&"), at: value, quoted });
             }
         }
     }
-    (Tag { name, attrs, line, text: String::new() }, i, closed)
+    (Tag { name, attrs, line, text: String::new(), text_at: i..i }, i, closed)
 }
 
 /// Where the end tag of the element `name`, whose content is text, starts in `rest`.
@@ -200,6 +258,26 @@ mod tests {
         assert_eq!((page.tags[1].attr("href"), page.tags[1].attr("hidden")), (Some("x?a=1&b=2"), Some("")));
         assert_eq!(page.tags[2].text, "\nif (a<b) '<p>'");
         assert!(page.unclosed.is_empty());
+    }
+
+    /// The addresses of an attribute, a `srcset`'s one by one, a picture given whole among them; and where they are
+    /// written.
+    #[test]
+    fn addresses_are_found_where_they_are_written() {
+        let html = "<img srcset='a.png 1x,b%20c.png?x=1&amp;y 2x, data:image/png;base64,QQ== 3x, d.png,\n e.png' alt=a.png><object data=f.svg></object><p data=g.svg>";
+        let page = read(html);
+        let of = |t: &Tag| -> Vec<String> {
+            let each = |a: &Attr| -> Vec<String> {
+                addresses(&t.name, &a.name, &a.value).into_iter().map(|r| a.value[r].to_string()).collect()
+            };
+            t.attrs.iter().flat_map(each).collect()
+        };
+        assert_eq!(of(&page.tags[0]), ["a.png", "b%20c.png?x=1&y", "data:image/png;base64,QQ==", "d.png", "e.png"]);
+        assert_eq!((of(&page.tags[1]), of(&page.tags[2])), (vec!["f.svg".to_string()], vec![]));
+        let written = |t: usize, a: usize| (&html[page.tags[t].attrs[a].at.clone()], page.tags[t].attrs[a].quoted);
+        assert!(written(0, 0).0.starts_with("a.png 1x,b%20c.png?x=1&amp;y") && written(0, 0).1);
+        assert_eq!((written(0, 1), written(1, 0)), (("a.png", false), ("f.svg", false)));
+        assert_eq!(decoded("%E5%9B%BE%201.png%"), "图 1.png%");
     }
 
     /// What is never closed is named with its line; an end tag that may be left out, one drawn shape

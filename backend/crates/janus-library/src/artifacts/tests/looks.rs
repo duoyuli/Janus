@@ -109,6 +109,43 @@ fn a_page_kept_as_one_file() {
     assert!(kept.starts_with(&alone()), "a script that calls window.janus goes on");
 }
 
+/// However an address is written, its file is put in: without quotes, in a `srcset`, with `%20` or `&amp;`, in a
+/// `style` attribute, in the markup of a script. What only reads like one, in the page's text, is left as it is.
+#[test]
+fn a_page_kept_as_one_file_finds_every_address() {
+    let root = janus_base::testkit::scratch::dir("looks_addresses");
+    let (a, b) = ("data:image/png;base64,QQ==", "data:image/png;base64,Qg==");
+    let html = |a: &str, b: &str, bare: &str| {
+        format!(
+            "<IMG alt=x SRC={bare} hidden><img srcset='{a} 1x,{b} 2x, no.png 3x'><img srcset=\"data:image/gif;base64,R0= 1x, {a}\">\n\
+             <p style=\"background:url(&quot;{b}&quot;)\">src=\"a.png\" url(a.png)</p><textarea> src=\"a.png\"</textarea>\
+             <!-- <img src=\"a.png\"> --><script>if (1<2) p.innerHTML = '<img src=\"{a}\">';</script>\
+             <style>p{{background:url({b})}}</style><object data='{b}'></object>"
+        )
+    };
+    // `&amp;` is `&` in an attribute, the first of these.
+    let mut files = page(&html("a.png", "%E5%9B%BE/b%20%26%201.png?v=1", "a.png").replacen("%26", "&amp;", 1));
+    files.extend([NewFile::whole("a.png", "A"), NewFile::whole("图/b & 1.png", "B")]);
+    let v = ok(publish(&root, new("图", files), Lang::Zh));
+    let kept = String::from_utf8(one_html(&root, &v).unwrap()).unwrap();
+    assert_eq!(kept, alone() + &html(a, b, &format!("\"{a}\"")));
+}
+
+/// A library named without quotes is put in, in quotes.
+#[test]
+fn a_page_kept_as_one_file_has_a_library_named_without_quotes() {
+    let root = janus_base::testkit::scratch::dir("looks_bare_lib");
+    let html = "<link rel=stylesheet href=_lib/katex.css><script src=_lib/chart.js></script><p>x</p>";
+    let v = ok(publish(&root, new("图", page(html)), Lang::Zh));
+    let kept = String::from_utf8(one_html(&root, &v).unwrap()).unwrap();
+    assert!(kept.contains("<link rel=stylesheet href=\"data:text/css;charset=utf-8;base64,"));
+    assert!(
+        kept.contains("<script src=\"data:text/javascript;charset=utf-8;base64,")
+            && kept.contains("\"></script><p>x</p>")
+    );
+    assert!(!kept.contains("_lib/chart.js") && kept.contains("Chart.js"));
+}
+
 /// The libraries that come with Janus go into the one file, a stylesheet's fonts too, with their licenses; so do
 /// the files the page's own styles name, in the quotes they had.
 #[test]

@@ -2,7 +2,7 @@
 //! it. A page with something wrong is still a page; what publishes it says what was found, for the
 //! agent to put right.
 
-use crate::html::{self, Lines, Tag};
+use crate::html::{self, Lines, Tag, decoded};
 use crate::{guide, libs};
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -136,7 +136,11 @@ impl Found<'_> {
                 self.css(file, style, t.line);
             }
             if !based {
-                addresses(t).into_iter().for_each(|to| self.address(&at, &to));
+                for a in &t.attrs {
+                    for to in html::addresses(&t.name, &a.name, &a.value) {
+                        self.address(&at, &a.value[to]);
+                    }
+                }
             }
         }
     }
@@ -272,24 +276,6 @@ fn runs(t: &Tag) -> bool {
     kind.is_empty() || kind == "module" || ["javascript", "babel", "jsx", "tsx"].iter().any(|k| kind.ends_with(k))
 }
 
-/// The addresses in a tag that the page loads or leads to.
-fn addresses(t: &Tag) -> Vec<String> {
-    let mut all = vec![];
-    for (name, value) in &t.attrs {
-        match name.as_str() {
-            "src" | "poster" => all.push(value.clone()),
-            "href" | "xlink:href" => all.push(value.clone()),
-            "data" if t.name == "object" => all.push(value.clone()),
-            // A picture given whole has commas of its own.
-            "srcset" if !value.contains("data:") => {
-                all.extend(value.split(',').filter_map(|s| s.split_whitespace().next()).map(String::from));
-            }
-            _ => {}
-        }
-    }
-    all
-}
-
 /// `css` with its comments blank, each on the lines it was.
 fn without_comments(css: &str) -> String {
     let mut out = String::with_capacity(css.len());
@@ -301,27 +287,6 @@ fn without_comments(css: &str) -> String {
         rest = next;
     }
     out + rest
-}
-
-/// `path` with its `%20`s read.
-fn decoded(path: &str) -> String {
-    let b = path.as_bytes();
-    let mut out = vec![];
-    let mut i = 0;
-    while i < b.len() {
-        let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());
-        match hex.filter(|_| b[i] == b'%').and_then(|h| u8::from_str_radix(h, 16).ok()) {
-            Some(c) => {
-                out.push(c);
-                i += 3;
-            }
-            None => {
-                out.push(b[i]);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// The library `name` may be meant to be: the one that starts the same, or has it in its name.

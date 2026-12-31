@@ -5,7 +5,7 @@ use super::{ENTRY, Version, clean_path, file};
 use anyhow::{Context, Result};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use janus_artifact_kit::{check, libs};
+use janus_artifact_kit::{check, html, libs};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
@@ -264,23 +264,50 @@ fn libraries(root: &Path, v: &Version) -> Vec<(String, &'static libs::Lib)> {
     used.filter(|(path, _)| v.files.iter().all(|f| f.path != *path)).collect()
 }
 
-/// `v`'s page as one HTML file that opens on its own, without a network: the files it names (`src`, `href`, `poster`,
-/// and `url()` in its styles), its own and the libraries that come with Janus, are put into it, and the libraries'
-/// licenses at its end. What a script loads by itself is not found there: a page with more than that is kept whole as a ZIP.
+/// `v`'s page as one HTML file that opens on its own, without a network: the files it names (in the attributes
+/// `html::addresses` knows, in `url()` in its styles, and in either within its scripts), its own and the libraries that
+/// come with Janus, are put into it, and the libraries' licenses at its end. What a script loads by itself is not found
+/// there: a page with more than that is kept whole as a ZIP.
 pub fn one_html(root: &Path, v: &Version) -> Result<Vec<u8>> {
     let page = file(root, &v.artifact, v.version, ENTRY).with_context(|| format!("没有页面 {ENTRY}"))?;
-    let html = String::from_utf8_lossy(&std::fs::read(page)?).into_owned();
-    let mut out = String::with_capacity(html.len());
-    let mut rest = html.as_str();
-    while let Some((at, len)) = next_attribute(rest) {
-        let quote = rest.as_bytes()[at + len] as char;
-        let begins = at + len + 1;
-        let Some(ends) = rest[begins..].find(quote).map(|i| i + begins) else { break };
-        out.push_str(&css_inlined(root, v, "", &rest[..begins])?);
-        out.push_str(&inlined(root, v, "", &rest[begins..ends])?.unwrap_or_else(|| rest[begins..ends].to_string()));
-        rest = &rest[ends..];
+    let text = String::from_utf8_lossy(&std::fs::read(page)?).into_owned();
+    let mut out = String::with_capacity(text.len());
+    let mut done = 0;
+    let mut put = |at: std::ops::Range<usize>, now: String| {
+        out.push_str(&text[done..at.start]);
+        out.push_str(&now);
+        done = at.end;
+    };
+    for tag in html::read(&text).tags {
+        for a in &tag.attrs {
+            let was = &text[a.at.clone()];
+            let now = match a.name.as_str() {
+                "style" => css_inlined(root, v, "", was)?,
+                "srcdoc" => script_inlined(root, v, was)?,
+                name => {
+                    let (mut now, mut from) = (String::new(), 0);
+                    for to in html::addresses(&tag.name, name, was) {
+                        now.push_str(&was[from..to.start]);
+                        let said = &was[to.clone()];
+                        now.push_str(
+                            &inlined(root, v, "", &said.replace("&amp;", "&"))?.unwrap_or_else(|| said.into()),
+                        );
+                        from = to.end;
+                    }
+                    now + &was[from..]
+                }
+            };
+            if now != was {
+                put(a.at.clone(), if a.quoted { now } else { format!("\"{now}\"") });
+            }
+        }
+        match tag.name.as_str() {
+            "style" => put(tag.text_at, css_inlined(root, v, "", &tag.text)?),
+            "script" => put(tag.text_at, script_inlined(root, v, &tag.text)?),
+            _ => {}
+        }
     }
-    out.push_str(&css_inlined(root, v, "", rest)?);
+    out.push_str(&text[done..]);
     // Said last of the libraries used.
     if let Some((_, licenses)) = libraries(root, v).last() {
         out.push_str(&format!("\n<!--\n{}\n-->\n", String::from_utf8_lossy(&licenses.bytes()).replace("-->", "-- >")));
@@ -288,19 +315,34 @@ pub fn one_html(root: &Path, v: &Version) -> Result<Vec<u8>> {
     Ok(with_script(out.as_bytes(), ALONE))
 }
 
-/// Where in `html` the next `src=`, `href=` or `poster=` with a quoted value begins, and how long it is up to the
-/// quote.
-fn next_attribute(html: &str) -> Option<(usize, usize)> {
-    let bytes = html.as_bytes();
+/// `text`, a script with HTML or styles in its strings, with the files these name put in.
+fn script_inlined(root: &Path, v: &Version, text: &str) -> Result<String> {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(begins) = next_address(rest) {
+        let quote = rest.as_bytes()[begins - 1] as char;
+        let Some(ends) = rest[begins..].find(quote).map(|i| i + begins) else { break };
+        out.push_str(&css_inlined(root, v, "", &rest[..begins])?);
+        out.push_str(&inlined(root, v, "", &rest[begins..ends])?.unwrap_or_else(|| rest[begins..ends].to_string()));
+        rest = &rest[ends..];
+    }
+    out.push_str(&css_inlined(root, v, "", rest)?);
+    Ok(out)
+}
+
+/// Where in a script the value of the next `src=`, `href=` or `poster=` begins, inside its quotes: its markup is in
+/// strings of the script's, so it is not read as a page is.
+fn next_address(script: &str) -> Option<usize> {
+    let bytes = script.as_bytes();
     let is = |at: usize, name: &str| {
-        html.is_char_boundary(at)
+        script.is_char_boundary(at)
             && bytes.len() > at + name.len()
             && bytes[at..at + name.len()].eq_ignore_ascii_case(name.as_bytes())
             && matches!(bytes[at + name.len()], b'"' | b'\'')
             && at > 0
             && bytes[at - 1].is_ascii_whitespace()
     };
-    (0..bytes.len()).find_map(|at| ["src=", "href=", "poster="].iter().find(|n| is(at, n)).map(|n| (at, n.len())))
+    (0..bytes.len()).find_map(|at| ["src=", "href=", "poster="].iter().find(|n| is(at, n)).map(|n| at + n.len() + 1))
 }
 
 /// The file beside `v`'s page that `reference` names from its folder `folder`, as a `data:` address; none for what
@@ -327,7 +369,8 @@ fn css_inlined(root: &Path, v: &Version, folder: &str, css: &str) -> Result<Stri
     while let Some(at) = rest.find("url(").map(|i| i + 4) {
         let Some(ends) = rest[at..].find(')').map(|i| i + at) else { break };
         let said = &rest[at..ends];
-        let named = said.trim().trim_matches(['"', '\'']);
+        // In a `style` attribute its quotes may be written so.
+        let named = said.trim().trim_start_matches("&quot;").trim_end_matches("&quot;").trim_matches(['"', '\'']);
         // A stylesheet that names itself, or another that names it, is not followed round.
         let sheet = named.split(['?', '#']).next().is_some_and(|n| n.ends_with(".css"));
         out.push_str(&rest[..at]);
@@ -342,11 +385,13 @@ fn css_inlined(root: &Path, v: &Version, folder: &str, css: &str) -> Result<Stri
     Ok(out)
 }
 
-/// The path of a version's file that `named` is from `folder`; none for an address elsewhere.
+/// The path of a version's file that `named`, an address up to its `?` or `#`, is from `folder`; none for an address
+/// elsewhere.
 fn resolved(folder: &str, named: &str) -> Option<String> {
     if named.is_empty() || named.starts_with('/') || named.split('/').next().is_some_and(|first| first.contains(':')) {
         return None;
     }
+    let named = html::decoded(named);
     let mut parts: Vec<&str> = folder.split('/').filter(|p| !p.is_empty()).collect();
     for part in named.split('/') {
         match part {
