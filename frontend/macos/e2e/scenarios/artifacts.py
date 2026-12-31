@@ -147,6 +147,7 @@ def comments(ctx, c, fake, h, artifact, link):
     newest.follow()
     now = ctx.api("GET", f"{ctx.at(chat)}/artifacts/{artifact}/link")
     c(now["shown"] is True, "服务端：最新一版正开在用户面前")
+    before = opened(ctx.app.do(), chat) if ctx.app else []
     newest.act({"do": "start", "text": "[hold] [artifact] [answer] [done] 换个配色", "send": True})
     wait(lambda: (newest.take(newest.told[-1]), stages(newest).get(5) == "working")[1], "外壳里写着正在处理", 30)
     c(newest.threads[5]["stage"]["text"].endswith("正在处理"), f"开着的页面上写明谁正在处理（{newest.threads[5]['stage']}）")
@@ -160,6 +161,7 @@ def comments(ctx, c, fake, h, artifact, link):
       f"Agent 随 v3 回答了这一条、标为已解决，开着的页面不用刷新就收到（{entries}）")
     if ctx.app:
         ctx.ui(c, chat, lambda r, s: len(r["artifacts"]) == 3, "v3 的卡片出现在对话里")
+        c(opened(ctx.app.do(), chat) == before, "应用：最新一版正开着时，v3 不再多开一个标签页")
     newest.close()
     wait(lambda: not ctx.api("GET", f"{ctx.at(chat)}/artifacts/{artifact}/link")["shown"], "页面关掉后服务端知道", 20)
 
@@ -246,7 +248,7 @@ def other_devices(ctx, c, chat, link, newest):
 
 @scenario("artifacts")
 def artifacts(ctx, c):
-    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；地址打开的是 Janus 的外壳，页面在外壳里的沙箱 iframe 中，带着 Janus 放进去的脚本；地址不带本机令牌也能打开，换个版本号打不开；卡片只有「打开」，在浏览器里打开；在 v1 基础上再发布一次得到 v2，也自动打开，旧卡片写着最新的是 v2，点「打开」打开的也是 v2，外壳列出两版各自的地址，旧版的写着正在看第几版；在一处、框出的一块和整个页面上写的评论存在服务端，攒着的和表单一起作为一条消息发给发布它的 Agent，也能写一条发一条；Agent 逐条回答、标为已解决，可以带着新版本，也可以只回答；正在处理、没处理成、没有回答都写明；最新一版开着时，新版本和回答直接到那里；能看源代码、对比两版、导出；页面自己的脚本、别的网站和没有钥匙的读写不了评论；别的设备有链接就能看，够不到别的接口、看不到也写不了评论，卡片上能复制给它的链接，在设置里关掉后连不上；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开；还有子任务时卡片照常显示负责人的结论；页面引用的自带库从 Janus 加载，发布的回答带着自检发现的问题（浏览器里的评论和表单见 Artifact 页面测试）"""
+    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；地址打开的是 Janus 的外壳，页面在外壳里的沙箱 iframe 中，带着 Janus 放进去的脚本；地址不带本机令牌也能打开，换个版本号打不开；卡片只有「打开」，在浏览器里打开；在 v1 基础上再发布一次得到 v2，也自动打开，旧卡片写着最新的是 v2，点「打开」打开的也是 v2，外壳列出两版各自的地址，旧版的写着正在看第几版；在一处、框出的一块和整个页面上写的评论存在服务端，攒着的和表单一起作为一条消息发给发布它的 Agent，也能写一条发一条；Agent 逐条回答、标为已解决，可以带着新版本，也可以只回答；正在处理、没处理成、没有回答都写明；最新一版开在面前时，新版本和回答直接到那里，应用不再多开；能看源代码、对比两版、导出；页面自己的脚本、别的网站和没有钥匙的读写不了评论；别的设备有链接就能看，够不到别的接口、看不到也写不了评论，卡片上能复制给它的链接，在设置里关掉后连不上；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开；还有子任务时卡片照常显示负责人的结论；页面引用的自带库从 Janus 加载，发布的回答带着自检发现的问题（浏览器里的评论和表单见 Artifact 页面测试）"""
     t = ctx.team("artifacts", members=("m1",))
     h = ctx.open_chat(t.member("m1"))
     chat = h.id

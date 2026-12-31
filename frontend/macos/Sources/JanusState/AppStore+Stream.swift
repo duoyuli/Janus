@@ -79,7 +79,7 @@ extension AppStore {
             // A page an agent just published opens in the browser; one Janus lists the unresolved
             // on comes without a version, and does not.
             if EventKind(wire: n["type"].str) == .artifactPublished, n["version"].int != nil {
-                await openArtifact(run: n["run"].str, owner: Owner(n["owner"].str), artifact: n["artifact"].str)
+                await openPublished(run: n["run"].str, owner: Owner(n["owner"].str), artifact: n["artifact"].str)
             }
             // A record's own line changes with a `run` notice; who waits or is at work, with any.
             note { $0.sidebar = true }
