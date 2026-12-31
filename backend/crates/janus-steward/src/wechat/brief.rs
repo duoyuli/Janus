@@ -187,6 +187,7 @@ impl Steward {
         let text = match m.kind {
             crate::store::MessageKind::Brief => self.brief_for_wechat(&m),
             crate::store::MessageKind::Routine => self.routine_for_wechat(&m)?,
+            crate::store::MessageKind::Team => self.team_message_for_wechat(&m)?,
             _ => m.text,
         };
         let outcome = self.send_wechat(conn, &text, context, at).await;

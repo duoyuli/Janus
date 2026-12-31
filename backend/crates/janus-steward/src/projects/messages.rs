@@ -529,7 +529,7 @@ impl Steward {
                 lines.join("\n")
             }
             TeamMessageKind::Delivered => {
-                let mut lines = vec![clip(&janus_model::run::merge::delivery_text(&data), 1500)];
+                let mut lines = vec![opening_of(&janus_model::run::merge::delivery_text(&data), l)];
                 let changed = data["changed"].as_array().map(Vec::len).unwrap_or(0);
                 if changed > 0 {
                     lines.push(tr!(l, "改了 {changed} 个文件。", "{changed} files changed."));
@@ -539,7 +539,6 @@ impl Steward {
                     lines.push(tr!(l, "需要你决定：", "Needs your decision:"));
                     lines.extend(decisions.iter().map(|q| format!("- {q}")));
                 }
-                lines.push(here!(l, "详情在 Mac 上的任务页。", "Details are on the run's page on the Mac."));
                 lines.join("\n")
             }
             TeamMessageKind::Failed if e.kind() == EventKind::RunInterrupted => tr!(
@@ -552,14 +551,7 @@ impl Steward {
             TeamMessageKind::Failed if e.kind() == EventKind::LeadFailed => {
                 one_line(&janus_model::record::said::said(e, l), 400)
             }
-            TeamMessageKind::Failed => {
-                here!(
-                    l,
-                    "{}\n回到 Mac 上处理。",
-                    "{}\nIt is dealt with on the Mac.",
-                    one_line(&janus_model::record::said::said(e, l), 400)
-                )
-            }
+            TeamMessageKind::Failed => one_line(&janus_model::record::said::said(e, l), 400),
             TeamMessageKind::Stopped => tr!(l, "这个任务停止了。", "This run was stopped."),
             TeamMessageKind::Quiet
             | TeamMessageKind::Queued
@@ -576,26 +568,18 @@ impl Steward {
                 if !o.text.is_empty() {
                     lines.push(o.text.clone());
                 }
-                lines.push(match row.kind {
-                    _ if chat => here!(
+                if chat {
+                    lines.push(tr!(
                         l,
-                        "额度恢复后再说一句，它就接着做；要换一个 Agent，在 Mac 上的对话里选。",
-                        "Once the quota is back, say something more and it goes on; to use another Agent, pick one in the chat on the Mac."
-                    ),
-                    RecordKind::Goal => {
-                        here!(l, "详情在 Mac 上的任务页。", "Details are on the run's page on the Mac.")
-                    }
-                    _ => here!(l, "详情在 Mac 上的值班页。", "Details are on the Loop's page on the Mac."),
-                });
+                        "额度恢复后再说一句，它就接着做；要换一个 Agent，在它的对话里选。",
+                        "Once the quota is back, say something more and it goes on; to use another Agent, pick one in its chat."
+                    ));
+                }
                 lines.join("\n")
             }
             TeamMessageKind::Replied => {
                 let Some(said) = self.chat_last_words(&row.id, e.seq)? else { return Ok(None) };
-                format!(
-                    "{}\n{}",
-                    clip(&said, 1500),
-                    here!(l, "全文在 Mac 上的对话里。", "The whole reply is in the chat on the Mac.")
-                )
+                opening_of(&said, l)
             }
         };
         let connected = self.k.db.wechat_link()?.is_some();
@@ -738,6 +722,21 @@ impl Steward {
         Ok(TeamMessageParts { messages: notes, about })
     }
 
+    /// Team message `m` as WeChat gets it: its words, then where the rest is (`on_this_computer`).
+    pub(crate) fn team_message_for_wechat(&self, m: &Message) -> Result<String> {
+        let l = self.k.language();
+        let mut lines = vec![m.text.clone()];
+        for t in self.k.db.team_messages_of(&[&m.id])? {
+            let Some(row) = self.k.db.record(&t.run)? else { continue };
+            // A lead that broke off after its delivery is told what to say, which needs no computer.
+            let said_to = t.kind == TeamMessageKind::Failed
+                && self.k.db.events_of_kinds(&t.run, &[EventKind::LeadFailed])?.iter().any(|e| e.seq == t.seq);
+            let line = on_this_computer(t.kind, row.kind, l).filter(|line| !said_to && !lines.contains(line));
+            lines.extend(line);
+        }
+        Ok(lines.join("\n"))
+    }
+
     /// The first line of each team message `notes` tell of, in order (whom, what with its
     /// number, the run): a message telling of several caught up at once has a line for each.
     pub(crate) fn team_message_heads(&self, notes: &[Message], l: Lang) -> Result<Vec<String>> {
@@ -802,6 +801,41 @@ impl Steward {
     }
 }
 
+/// How much of a reply or a delivery a message tells, saying so when that is not all of it.
+fn opening_of(said: &str, l: Lang) -> String {
+    let told = clip(said, 1500);
+    if told == said { told } else { format!("{told}\n{}", l.pick("（没写全）", "(Not all of it)")) }
+}
+
+/// Where the rest of what a team message tells is, or where it is dealt with, for who reads it away from
+/// this computer: in the app the message opens that page. None for what is answered by a reply.
+fn on_this_computer(kind: TeamMessageKind, of: RecordKind, l: Lang) -> Option<String> {
+    let chat = of == RecordKind::Solo(SoloKind::Chat);
+    Some(match kind {
+        TeamMessageKind::Replied => here!(l, "全文在 Mac 上的对话里。", "The whole reply is in the chat on the Mac."),
+        TeamMessageKind::OutOfQuota if chat => {
+            here!(l, "对话在 Mac 上的 Janus 里。", "The chat is in Janus on the Mac.")
+        }
+        TeamMessageKind::Failed if of == RecordKind::Goal => {
+            here!(l, "回到 Mac 上处理。", "It is dealt with on the Mac.")
+        }
+        TeamMessageKind::Delivered
+        | TeamMessageKind::Quiet
+        | TeamMessageKind::Queued
+        | TeamMessageKind::SeatWait
+        | TeamMessageKind::Paused
+        | TeamMessageKind::OutOfQuota => match of {
+            RecordKind::Goal => here!(l, "详情在 Mac 上的任务页。", "Details are on the run's page on the Mac."),
+            _ => here!(l, "详情在 Mac 上的值班页。", "Details are on the Loop's page on the Mac."),
+        },
+        TeamMessageKind::Question
+        | TeamMessageKind::Approval
+        | TeamMessageKind::Input
+        | TeamMessageKind::Failed
+        | TeamMessageKind::Stopped => return None,
+    })
+}
+
 /// What opening a record of `kind` from the conversation is called.
 pub(crate) fn open_words(kind: RecordKind, l: Lang) -> String {
     match kind {
@@ -846,6 +880,21 @@ mod tests {
             .into_event("r1", janus_model::record::LogOwner::Run);
         e.seq = 3;
         e
+    }
+
+    /// What a chat said is told whole when it fits, and said to be a part when it does not; where the rest is,
+    /// only what goes to WeChat says.
+    #[test]
+    fn a_part_of_a_reply_says_so() {
+        assert_eq!(opening_of("做好了。", Lang::Zh), "做好了。");
+        let long = "长".repeat(1501);
+        assert!(opening_of(&long, Lang::Zh).ends_with("…\n（没写全）"));
+        let (chat, goal) = (RecordKind::Solo(SoloKind::Chat), RecordKind::Goal);
+        let there = |kind, of| on_this_computer(kind, of, Lang::Zh);
+        assert_eq!(there(TeamMessageKind::Replied, chat), Some(here!("全文在 Mac 上的对话里。")));
+        assert_eq!(there(TeamMessageKind::Failed, goal), Some(here!("回到 Mac 上处理。")));
+        assert_eq!(there(TeamMessageKind::Failed, chat), None, "saying something more is enough");
+        assert_eq!(there(TeamMessageKind::Question, goal), None, "a reply answers it");
     }
 
     /// A lead quiet, a long wait on the queue or for a seat is told; the end of one (`resolved`)

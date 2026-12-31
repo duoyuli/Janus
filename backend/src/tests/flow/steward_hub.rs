@@ -323,7 +323,7 @@ async fn a_quiet_lead_is_told_in_the_conversation() {
     let (head, body) = quiet.text.split_once('\n').unwrap();
     assert_eq!(head, "「ws」项目的团队「ws」 · 没有动静 · 人自己提的", "{}", quiet.text);
     assert!(
-        body.starts_with("负责人 ") && body.contains(&janus_base::here!("没有动静\n详情在 Mac 上的任务页。")),
+        body.starts_with("负责人 ") && body.ends_with("没有动静") && !body.contains(&janus_base::here!("在 Mac 上")),
         "{body}"
     );
     assert!(!quiet.text.contains("卡住"), "facts only: {}", quiet.text);

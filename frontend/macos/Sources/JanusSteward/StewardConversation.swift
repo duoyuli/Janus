@@ -337,6 +337,7 @@ private struct NewsCard: View {
     let store: AppStore
     let steward: StewardStore
     let message: JSON
+    @Local private var openId = UUID()
 
     var body: some View {
         let parts = message["parts"], asked = message["asked"].array.map(Shown.Asked.init)
@@ -353,6 +354,10 @@ private struct NewsCard: View {
                     Text(parts["src"].str).font(.strong)
                     if !parts["words"].str.isEmpty {
                         Text(parts["words"].str).selectable().fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let open = parts["open"].string {
+                        Button(open) { store.openHandedOff(parts) }.buttonStyle(.textLink).font(.note)
+                            .probedButton(open, id: openId) { store.openHandedOff(parts) }
                     }
                     DeliveryLine(delivery: parts["delivery"])
                 }

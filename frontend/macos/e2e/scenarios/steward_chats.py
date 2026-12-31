@@ -81,8 +81,11 @@ def run(ctx, c):
     notes = lambda a: [(m["text"], m["parts"]) for m in a["messages"] if m["kind"] == "team"]
     st = same_view(ctx, "应用的对话里有对话的回复", notes, *page(""), want=bool)
     text, parts = notes(st["steward"])[0]
-    c(parts["src"] == "回复" and parts["solo"] == chat and parts["open"] == "打开对话" and "回复：" in text and system.here("全文在 Mac 上的对话里") in text,
+    c(parts["src"] == "回复" and parts["solo"] == chat and parts["open"] == "打开对话" and "回复：" in text and system.here("在 Mac 上") not in text,
       f"对话答完一轮，Janus 把它最后说的写成一条消息，能打开对话（{parts['head']}）")
+    if app:
+        app.until(lambda s: "打开对话" in s["clickable"], "回复的卡片上有「打开对话」")
+        c(True, "应用：回复的卡片上有「打开对话」，不写全文在哪台电脑上")
     shot(ctx, c, "steward-chats-reply", "应用：对话回复的卡片画出来了（steward-chats-reply.png）", "open steward", "steward-tab")
     pick = lambda a: a["projects"]["dispatched"]
     st = same_view(ctx, "「今天」列出开的对话", pick, *page("today"), want=bool)

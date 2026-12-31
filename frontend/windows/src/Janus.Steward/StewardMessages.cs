@@ -137,7 +137,8 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
         var head = Parts.Row(4, 1, Parts.Text(news.Head, Face.Note, Theme.Faint), title);
         if (asks && news.Words.Length == 0) return Parts.Column(2, head, Parts.Text(news.Source, Face.Note, Theme.Dim, wrap: true), Delivery(news.Delivery));
         return Parts.Column(6, head,
-            Card(Parts.Column(4, Parts.Text(news.Source, Face.Strong, wrap: true), news.Words.Length == 0 ? null : StewardParts.Readable(news.Words), Delivery(news.Delivery))));
+            Card(Parts.Column(4, Parts.Text(news.Source, Face.Strong, wrap: true), news.Words.Length == 0 ? null : StewardParts.Readable(news.Words),
+                news.To is { } page ? Open(page, page.Open, page.Open) : null, Delivery(news.Delivery))));
     }
 
     private StackPanel Summary(StewardMessage m) => Fold(m.Id, m.Line, () =>

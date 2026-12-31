@@ -166,7 +166,7 @@ async fn a_loop_waiting_for_a_seat_is_told_and_a_consolidation_is_not() {
     assert_eq!(t.run, solo, "the Loop's wait, not another: {}", told.text);
     let (head, body) = told.text.split_once('\n').unwrap();
     assert!(head.starts_with("「ws」项目 · 等空位 · "), "{}", told.text);
-    assert!(body.contains("等 Agent 空位") && body.ends_with(&janus_base::here!("详情在 Mac 上的值班页。")), "{body}");
+    assert!(body.contains("等 Agent 空位") && !body.contains(&janus_base::here!("在 Mac 上")), "{body}");
     assert!(!told.text.contains("卡住"), "facts only: {}", told.text);
     let card = h.app.steward.steward_view(Lang::Zh, None).unwrap()["messages"]
         .as_array()

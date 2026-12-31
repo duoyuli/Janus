@@ -1418,7 +1418,10 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     for part in ["修好了。", "已合并到 main。", "改了 2 个文件。", "- 要不要加进 CI？"] {
         assert!(m.text.contains(part), "{part}: {}", m.text);
     }
-    assert_eq!(texts_sent(&s)[1], ("ctx-1".to_string(), m.text.clone()));
+    // Where the rest is, only for who reads it away from the computer.
+    let there = janus_base::here!("详情在 Mac 上的任务页。");
+    assert!(!m.text.contains(&there), "{}", m.text);
+    assert_eq!(texts_sent(&s)[1], ("ctx-1".to_string(), format!("{}\n{there}", m.text)));
     until("noted", || note_of("r-wx").unwrap().1.wechat == Some(crate::store::wechat::WechatDelivery::Sent)).await;
     app.note_team_event(&delivered("r-wx", 5)).unwrap();
     assert_eq!(
@@ -1439,7 +1442,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         .updates
         .push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [said(2, "me", "在吗", "ctx-2")] }));
     until("the note, then the answer", || s.lock().unwrap().sent.len() == 4).await;
-    assert_eq!(texts_sent(&s)[2].1, note_of("r-late").unwrap().0.text);
+    assert_eq!(texts_sent(&s)[2].1, format!("{}\n{there}", note_of("r-late").unwrap().0.text));
 
     // Asked from the app, it stays in the app.
     passed("r-app", Via::App);

@@ -91,7 +91,7 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     let noted = wait_replies(&h.app, 1).await;
     assert!(noted[0].text.starts_with("和 Fake 的临时对话 · 回复 · "), "{}", noted[0].text);
     assert!(
-        noted[0].text.contains("回复：") && noted[0].text.contains(&janus_base::here!("全文在 Mac 上的对话里")),
+        noted[0].text.contains("回复：") && !noted[0].text.contains(&janus_base::here!("在 Mac 上")),
         "{}",
         noted[0].text
     );
