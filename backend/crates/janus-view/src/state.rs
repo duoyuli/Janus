@@ -1271,6 +1271,7 @@ impl RunState {
     /// happens while the person holds it, that session waits for them; what the lead's own turn
     /// ending means follows from the whole run (`follow_lead`).
     fn on_member_status(&mut self, e: &Event, d: &Value, t: Option<&str>) {
+        let mut phase = MemberStatus::parse(&text(&d["status"])).unwrap_or_default();
         if still_asking(d) {
             // The answer may have come while that turn was ending: then it is at work on it.
             let Some(x) = t.and_then(|id| self.subtask_mut(id)) else { return };
@@ -1282,7 +1283,7 @@ impl RunState {
         }
         let single = self.run.kind.solo().is_some();
         let a = self.member(&e.actor);
-        a.phase = MemberStatus::parse(&text(&d["status"])).unwrap_or_default();
+        a.phase = phase;
         a.say(e);
         a.progress = d["progress"].as_f64();
         if !d["session"].is_null() {
