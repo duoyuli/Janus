@@ -34,11 +34,13 @@ impl Names<'_> {
 
 /// 接口人 becomes 项目主控, the way 张小龙 became 马化腾 in version 143: whoever still goes by the
 /// default's name takes the new one, in its versions too, and a name the person gave it stays. Its id
-/// follows everywhere it is named (`ids_follow`), unless someone else has one of the two: then it stays
-/// under the old one. What it is follows all the same, as that is told by the default it came from: in its
-/// record, the members of the records (`fixed`) and the steward's activity (`to`). It is the same one under
-/// another name, so whoever shows it by the name on record does too: the members, who said or stopped
-/// something, who heard a request first, who wrote a memory. What was said, and the text of the log, stay.
+/// follows everywhere it is named (`ids_follow`): a default is found by its id (`sync_seeds`). Someone of the
+/// person's who has the new id makes room for it, under the first id that is free (`project-hub-2`), as whoever
+/// is made with a name already taken gets; nothing else of theirs changes. One the person deleted takes
+/// nobody's place. What it is follows too, as that is told by the default it came from: in its record, the
+/// members of the records (`fixed`) and the steward's activity (`to`). It is the same one under another name,
+/// so whoever shows it by the name on record does too: the members, who said or stopped something, who heard a
+/// request first, who wrote a memory. What was said, and the text of the log, stay.
 pub fn the_liaison_is_the_project_hub(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
     let (then, now) = ID;
     let own: Option<(String, String)> = tx
@@ -64,9 +66,20 @@ pub fn the_liaison_is_the_project_hub(tx: &Transaction, home: Option<&Path>) -> 
             |r| r.get(0),
         )?)
     };
-    // One deleted before is still named by the records it worked in; its id then is nobody else's.
-    let of_someone_else = own.as_ref().is_none_or(|(id, _)| id != then) && is_there(then)?;
-    let moves = !of_someone_else && !is_there(now)?;
+    // Whose id becomes which, in order. One deleted before is still named by the records it worked in, by an id
+    // that is nobody else's.
+    let moves = match &own {
+        Some((id, _)) if is_there(now)? => {
+            let mut n = 2;
+            while is_there(&format!("{now}-{n}"))? {
+                n += 1;
+            }
+            vec![(now.to_string(), format!("{now}-{n}")), (id.clone(), now.to_string())]
+        }
+        Some((id, _)) => vec![(id.clone(), now.to_string())],
+        None if !is_there(then)? && !is_there(now)? => vec![(then.to_string(), now.to_string())],
+        None => vec![],
+    };
 
     let called = match &own {
         Some((_, e)) => Some(e.clone()).filter(|e| e["defaultName"] != true),
@@ -90,8 +103,16 @@ pub fn the_liaison_is_the_project_hub(tx: &Transaction, home: Option<&Path>) -> 
         [then],
     )?;
     changed += the_log_names_it(tx, &names)?;
-    if moves {
-        changed += ids_follow(tx, home)?;
+    for (from, to) in &moves {
+        changed += ids_follow(tx, from, to)?;
+    }
+    // The files last: a failure above leaves the pictures where the database still says they are. One that is
+    // where it belongs already, moved before a failure, is not written over.
+    if let Some(home) = home {
+        let of = |id: &str| home.join("data/employees").join(id);
+        for (from, to) in &moves {
+            changed += super::runs::move_folder(&of(from), &of(to))?;
+        }
     }
     Ok(changed)
 }
@@ -168,11 +189,10 @@ fn the_log_names_it(tx: &Transaction, names: &Names) -> Result<usize> {
     Ok(changed)
 }
 
-/// The new id reaches every place it is named by it: its record, its versions and the folder of its picture,
+/// Whoever has the id `then` has `now`, in every place they are named by it: their record and its versions,
 /// presets, projects and the ones being cloned, Loops, the records and the events that say who it was, the
 /// steward's dispatches, and the recruiter's suggestions.
-fn ids_follow(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
-    let (then, now) = ID;
+fn ids_follow(tx: &Transaction, then: &str, now: &str) -> Result<usize> {
     let mut changed = tx.execute(
         "UPDATE configs SET id = ?1, data = json_set(data, '$.id', ?1) WHERE kind = 'employee' AND id = ?2",
         [now, then],
@@ -213,10 +233,5 @@ fn ids_follow(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
         }
         any
     })?;
-    // The files last: a failure above leaves the picture where the database still says it is.
-    if let Some(home) = home {
-        let of = |id: &str| home.join("data/employees").join(id);
-        changed += super::runs::move_folder(&of(then), &of(now))?;
-    }
     Ok(changed)
 }

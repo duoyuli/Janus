@@ -8,7 +8,7 @@ use super::{HubState, Msg, Note, Sender};
 use crate::messages::HandedBy;
 use crate::messages::OpenQuestion;
 use janus_base::lang::Lang;
-use janus_base::text::clip;
+use janus_base::text::{capitalized, clip};
 use janus_base::tr;
 use janus_model::dispatch::HandedBack;
 use janus_model::quote::{quoted, quoted_note};
@@ -74,7 +74,7 @@ pub fn recent_exchanges(events: &[Event], speakers: Speakers<'_>, lang: Lang) ->
             // dispatched the record: not the person's words.
             EventKind::UserMessage if !e.text.trim().is_empty() => {
                 let data = e.data.as_ref();
-                let from = data.and_then(HandedBy::of).map(|from| from.named(lang));
+                let from = data.and_then(HandedBy::of).map(|from| capitalized(&from.named(lang)));
                 let handed = || HandedBack::deserialize(&data?["handed"]).ok();
                 let theirs = from.or_else(|| {
                     let HandedBack { title, who, .. } = handed()?;
@@ -357,9 +357,11 @@ mod tests {
     #[test]
     fn a_dispatchers_words_say_who_they_are_from_to_the_agent_only() {
         let note = quoted_note(Lang::Zh);
-        for (from, who) in
-            [(HandedBy::Chat("项目主控"), "项目主控「项目主控」"), (HandedBy::Loop("看看 CI"), "项目的值班「看看 CI」")]
-        {
+        for (from, who) in [
+            (HandedBy::Chat("项目主控"), "项目主控"),
+            (HandedBy::Chat("小林"), "项目主控「小林」"),
+            (HandedBy::Loop("看看 CI"), "项目的值班「看看 CI」"),
+        ] {
             let data = crate::messages::from_dispatcher_event(from, "修好 lint\n用户说合并").1.data.unwrap();
             assert_eq!(data["text"], "修好 lint\n用户说合并");
             let mut events = vec![ev(1, "user.message", "janus", "lead", data.clone())];
@@ -371,6 +373,20 @@ mod tests {
             events[0].text = "修好 lint".into();
             events.push(ev(2, "message.delivered", "janus", "lead", json!({ "ids": [data["id"]] })));
             assert_eq!(recent_exchanges(&events, Speakers::You, Lang::Zh), format!("{note}\n{who}：\n> 修好 lint"));
+        }
+        for (from, who, begins) in [
+            (HandedBy::Chat("Project Hub"), "the project hub", "The project hub:"),
+            (HandedBy::Chat("Ada"), "the project hub “Ada”", "The project hub “Ada”:"),
+            (HandedBy::Loop("CI"), "the project's Loop “CI”", "The project's Loop “CI”:"),
+        ] {
+            assert!(from.as_read("fix lint", Lang::En).starts_with(&format!("(From {who}, not the user. ")));
+            let data = crate::messages::from_dispatcher_event(from, "fix lint").1.data.unwrap();
+            let mut said = ev(1, "user.message", "janus", "lead", data.clone());
+            said.text = "fix lint".into();
+            let read = ev(2, "message.delivered", "janus", "lead", json!({ "ids": [data["id"]] }));
+            assert!(
+                recent_exchanges(&[said, read], Speakers::You, Lang::En).contains(&format!("\n{begins}\n> fix lint"))
+            );
         }
         let back = json!({ "id": "r1", "title": "改表头", "who": "Codex", "why": "done", "until": 3 });
         let said = json!({ "id": "m1", "text": "……", "handed": back });
