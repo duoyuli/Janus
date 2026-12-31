@@ -19,6 +19,7 @@ base64.workspace = true
 flate2.workspace = true
 image.workspace = true
 janus-agents.workspace = true
+janus-artifact-kit.workspace = true
 janus-base.workspace = true
 janus-code-mode.workspace = true
 janus-kernel.workspace = true

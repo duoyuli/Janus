@@ -22,7 +22,18 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-kernel", &["janus-base", "janus-model", "janus-store"]),
     ("janus-migrations", &["janus-base", "janus-model", "janus-store"]),
     ("janus-agents", &["janus-base", "janus-kernel", "janus-model", "janus-store"]),
-    ("janus-library", &["janus-agents", "janus-base", "janus-code-mode", "janus-kernel", "janus-model", "janus-store"]),
+    (
+        "janus-library",
+        &[
+            "janus-agents",
+            "janus-artifact-kit",
+            "janus-base",
+            "janus-code-mode",
+            "janus-kernel",
+            "janus-model",
+            "janus-store",
+        ],
+    ),
     (
         "janus-session",
         &[

@@ -5,6 +5,7 @@ use super::{ENTRY, Version, clean_path, file};
 use anyhow::{Context, Result};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use janus_artifact_kit::{check, libs};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
@@ -210,9 +211,57 @@ pub fn file_name(v: &Version) -> String {
     format!("{} v{}", if name.is_empty() { &v.artifact } else { name }, v.version)
 }
 
-/// `v`'s page as one HTML file that opens on its own: the version's files it names (`src`, `href`, `poster`, and in
-/// its stylesheets `url()`) are put into it. What a script loads by itself is not found there: a page with more
-/// than that is kept whole as a ZIP.
+/// `window.janus` of a page kept as a file, where there is no one to hand anything to and nothing was kept: a script
+/// that calls it goes on.
+const ALONE: &str = "window.janus = { submit() {}, save() {}, load: async () => null };";
+
+/// `html` with `script` put in ahead of the page's own: right after `<head>`, else after `<html>`, else after the
+/// doctype, else first.
+pub fn with_script(html: &[u8], script: &str) -> Vec<u8> {
+    let text = String::from_utf8_lossy(html);
+    let lower = text.to_ascii_lowercase();
+    let after = |tag: &str| {
+        let mut from = 0;
+        while let Some(at) = lower[from..].find(tag).map(|i| i + from) {
+            let next = lower[at + tag.len()..].chars().next();
+            if next.is_some_and(|c| c == '>' || c.is_ascii_whitespace()) {
+                return lower[at..].find('>').map(|end| at + end + 1);
+            }
+            from = at + tag.len();
+        }
+        None
+    };
+    let at = after("<head").or_else(|| after("<html")).or_else(|| after("<!doctype")).unwrap_or(0);
+    let mut out = String::with_capacity(text.len() + script.len() + 20);
+    out.push_str(&text[..at]);
+    out.push_str("<script>");
+    out.push_str(script);
+    out.push_str("</script>");
+    out.push_str(&text[at..]);
+    out.into_bytes()
+}
+
+/// The file at `path` beside `v`'s page: the version's own, or a library that comes with Janus.
+fn beside(root: &Path, v: &Version, path: &str) -> Result<Option<Vec<u8>>> {
+    if v.files.iter().any(|f| f.path == path) {
+        return file(root, &v.artifact, v.version, path).map(std::fs::read).transpose().map_err(Into::into);
+    }
+    let lib = path.strip_prefix(libs::DIR).and_then(|p| libs::find(p.strip_prefix('/')?));
+    Ok(lib.map(|l| l.bytes().into_owned()))
+}
+
+/// The libraries that come with Janus which `v` names and has no file of its own for, with their path beside its page.
+fn libraries(root: &Path, v: &Version) -> Vec<(String, &'static libs::Lib)> {
+    let read = |path: &str| std::fs::read_to_string(file(root, &v.artifact, v.version, path)?).ok();
+    let texts: Vec<String> = v.files.iter().filter(|f| check::is_read(&f.path)).filter_map(|f| read(&f.path)).collect();
+    let used =
+        libs::used(texts.iter().map(String::as_str)).into_iter().map(|l| (format!("{}/{}", libs::DIR, l.name), l));
+    used.filter(|(path, _)| v.files.iter().all(|f| f.path != *path)).collect()
+}
+
+/// `v`'s page as one HTML file that opens on its own, without a network: the files it names (`src`, `href`, `poster`,
+/// and `url()` in its styles), its own and the libraries that come with Janus, are put into it, and the libraries'
+/// licenses at its end. What a script loads by itself is not found there: a page with more than that is kept whole as a ZIP.
 pub fn one_html(root: &Path, v: &Version) -> Result<Vec<u8>> {
     let page = file(root, &v.artifact, v.version, ENTRY).with_context(|| format!("没有页面 {ENTRY}"))?;
     let html = String::from_utf8_lossy(&std::fs::read(page)?).into_owned();
@@ -222,12 +271,16 @@ pub fn one_html(root: &Path, v: &Version) -> Result<Vec<u8>> {
         let quote = rest.as_bytes()[at + len] as char;
         let begins = at + len + 1;
         let Some(ends) = rest[begins..].find(quote).map(|i| i + begins) else { break };
-        out.push_str(&rest[..begins]);
+        out.push_str(&css_inlined(root, v, "", &rest[..begins])?);
         out.push_str(&inlined(root, v, "", &rest[begins..ends])?.unwrap_or_else(|| rest[begins..ends].to_string()));
         rest = &rest[ends..];
     }
-    out.push_str(rest);
-    Ok(out.into_bytes())
+    out.push_str(&css_inlined(root, v, "", rest)?);
+    // Said last of the libraries used.
+    if let Some((_, licenses)) = libraries(root, v).last() {
+        out.push_str(&format!("\n<!--\n{}\n-->\n", String::from_utf8_lossy(&licenses.bytes()).replace("-->", "-- >")));
+    }
+    Ok(with_script(out.as_bytes(), ALONE))
 }
 
 /// Where in `html` the next `src=`, `href=` or `poster=` with a quoted value begins, and how long it is up to the
@@ -245,21 +298,16 @@ fn next_attribute(html: &str) -> Option<(usize, usize)> {
     (0..bytes.len()).find_map(|at| ["src=", "href=", "poster="].iter().find(|n| is(at, n)).map(|n| (at, n.len())))
 }
 
-/// The file of `v` that `reference` names from folder `folder` of the page, as a `data:` address; none for what
-/// is not one of its files, and for another page of it, which a link goes to.
+/// The file beside `v`'s page that `reference` names from its folder `folder`, as a `data:` address; none for what
+/// is not there, and for another page of it, which a link goes to.
 fn inlined(root: &Path, v: &Version, folder: &str, reference: &str) -> Result<Option<String>> {
     let named = reference.trim().split(['?', '#']).next().unwrap_or_default();
     let Some(path) = resolved(folder, named) else { return Ok(None) };
-    let Some(real) =
-        v.files.iter().any(|f| f.path == path).then(|| file(root, &v.artifact, v.version, &path)).flatten()
-    else {
-        return Ok(None);
-    };
-    let kind = janus_kernel::http::content_type(&real);
+    let kind = janus_kernel::http::content_type(path.as_ref());
     if kind.starts_with("text/html") {
         return Ok(None);
     }
-    let mut bytes = std::fs::read(&real)?;
+    let Some(mut bytes) = beside(root, v, &path)? else { return Ok(None) };
     if kind.starts_with("text/css") {
         let within = path.rsplit_once('/').map_or("", |(folder, _)| folder);
         bytes = css_inlined(root, v, within, &String::from_utf8_lossy(&bytes))?.into_bytes();
@@ -267,19 +315,21 @@ fn inlined(root: &Path, v: &Version, folder: &str, reference: &str) -> Result<Op
     Ok(Some(format!("data:{};base64,{}", kind.replace(' ', ""), STANDARD.encode(bytes))))
 }
 
-/// `css`, a stylesheet in `folder`, with the version's files its `url()` name put in.
+/// `css`, a stylesheet in `folder` or a page with styles in it, with the files its `url()` name put in.
 fn css_inlined(root: &Path, v: &Version, folder: &str, css: &str) -> Result<String> {
     let mut out = String::with_capacity(css.len());
     let mut rest = css;
     while let Some(at) = rest.find("url(").map(|i| i + 4) {
         let Some(ends) = rest[at..].find(')').map(|i| i + at) else { break };
-        let named = rest[at..ends].trim().trim_matches(['"', '\'']);
+        let said = &rest[at..ends];
+        let named = said.trim().trim_matches(['"', '\'']);
         // A stylesheet that names itself, or another that names it, is not followed round.
         let sheet = named.split(['?', '#']).next().is_some_and(|n| n.ends_with(".css"));
         out.push_str(&rest[..at]);
         match if sheet { None } else { inlined(root, v, folder, named)? } {
-            Some(data) => out.push_str(&data),
-            None => out.push_str(&rest[at..ends]),
+            // Within the quotes it had: a script or an attribute around it reads on.
+            Some(data) => out.push_str(&said.replacen(named, &data, 1)),
+            None => out.push_str(said),
         }
         rest = &rest[ends..];
     }
@@ -303,13 +353,19 @@ fn resolved(folder: &str, named: &str) -> Option<String> {
     clean_path(&parts.join("/"))
 }
 
-/// Every file of `v` in a ZIP.
+/// Every file of `v` in a ZIP, with the libraries that come with Janus it uses, where its page finds them. A page in it
+/// opens on its own, as `one_html` does.
 pub fn zip(root: &Path, v: &Version) -> Result<Vec<u8>> {
     let mut out: Vec<u8> = vec![];
     let mut directory: Vec<u8> = vec![];
-    for f in &v.files {
-        let real = file(root, &v.artifact, v.version, &f.path).with_context(|| format!("{} 不见了", f.path))?;
-        let bytes = std::fs::read(real)?;
+    let libraries = libraries(root, v);
+    let files: Vec<&str> =
+        v.files.iter().map(|f| f.path.as_str()).chain(libraries.iter().map(|(path, _)| path.as_str())).collect();
+    for path in &files {
+        let mut bytes = beside(root, v, path)?.with_context(|| format!("{path} 不见了"))?;
+        if janus_kernel::http::content_type(path.as_ref()).starts_with("text/html") {
+            bytes = with_script(&bytes, ALONE);
+        }
         let mut sum = flate2::Crc::new();
         sum.update(&bytes);
         let mut packed = flate2::write::DeflateEncoder::new(vec![], flate2::Compression::default());
@@ -325,11 +381,11 @@ pub fn zip(root: &Path, v: &Version) -> Result<Vec<u8>> {
         for n in [sum.sum(), u32::try_from(packed.len())?, u32::try_from(bytes.len())?] {
             said.extend(n.to_le_bytes());
         }
-        said.extend(u16::try_from(f.path.len())?.to_le_bytes());
+        said.extend(u16::try_from(path.len())?.to_le_bytes());
         said.extend([0, 0]);
         out.extend(b"PK\x03\x04");
         out.extend(&said);
-        out.extend(f.path.as_bytes());
+        out.extend(path.as_bytes());
         out.extend(packed);
         directory.extend(b"PK\x01\x02");
         directory.extend(20u16.to_le_bytes());
@@ -337,9 +393,9 @@ pub fn zip(root: &Path, v: &Version) -> Result<Vec<u8>> {
         // No comment, on disk 0, no attributes.
         directory.extend([0; 10]);
         directory.extend(at.to_le_bytes());
-        directory.extend(f.path.as_bytes());
+        directory.extend(path.as_bytes());
     }
-    let (at, count) = (u32::try_from(out.len())?, u16::try_from(v.files.len())?);
+    let (at, count) = (u32::try_from(out.len())?, u16::try_from(files.len())?);
     out.extend(&directory);
     out.extend(b"PK\x05\x06");
     out.extend([0; 4]);

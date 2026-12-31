@@ -1,8 +1,14 @@
 //! A look into an artifact's versions: source, what changed, and a version kept as one file.
 
 use super::*;
-use crate::artifacts::looks::{RowKind, compare, file_name, one_html, source, zip};
+use crate::artifacts::looks::{RowKind, compare, file_name, one_html, source, with_script, zip};
+use janus_artifact_kit::libs;
 use janus_base::process::Start;
+
+/// What a page kept as a file has ahead of its own scripts.
+fn alone() -> String {
+    "<script>window.janus = { submit() {}, save() {}, load: async () => null };</script>".into()
+}
 
 /// The page comes first, and a file that is no text says so.
 #[test]
@@ -85,7 +91,32 @@ fn a_page_kept_as_one_file() {
     let put = html
         .replace("css/site.css", &format!("data:text/css;charset=utf-8;base64,{sheet}"))
         .replace("'img/a.png?x'", "'data:image/png;base64,QQ=='");
-    assert_eq!(kept, put);
+    assert_eq!(kept.replacen(&alone(), "", 1), put);
+    assert!(kept.starts_with(&alone()), "a script that calls window.janus goes on");
+}
+
+/// The libraries that come with Janus go into the one file, a stylesheet's fonts too, with their licenses; so do
+/// the files the page's own styles name, in the quotes they had.
+#[test]
+fn a_page_kept_as_one_file_has_its_libraries() {
+    let root = janus_base::testkit::scratch::dir("looks_libs");
+    let html = r#"<link rel="stylesheet" href="_lib/page.css"><style>b{background:url('a.png')}</style><script src="_lib/chart.js"></script><script src="_lib/none.js"></script>"#;
+    let mut files = page(html);
+    files.push(NewFile::whole("a.png", "A"));
+    let v = ok(publish(&root, new("图", files), Lang::Zh));
+    let kept = String::from_utf8(one_html(&root, &v).unwrap()).unwrap();
+    let encoded = |bytes: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes);
+    let chart = encoded(&libs::find("chart.js").unwrap().bytes());
+    assert!(kept.contains(&format!(r#"<script src="data:text/javascript;charset=utf-8;base64,{chart}"></script>"#)));
+    assert!(kept.contains("url('data:image/png;base64,QQ==')") && kept.contains(r#"src="_lib/none.js""#));
+    let sheet = kept.split("data:text/css;charset=utf-8;base64,").nth(1).unwrap().split('"').next().unwrap();
+    let sheet = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, sheet).unwrap();
+    let sheet = String::from_utf8(sheet).unwrap();
+    assert!(
+        sheet.contains(&encoded(&libs::find("fonts/Inter.woff2").unwrap().bytes())) && !sheet.contains("url(fonts/")
+    );
+    let (_, licenses) = kept.rsplit_once("<!--").unwrap();
+    assert!(licenses.contains("Chart.js") && licenses.ends_with("\n-->\n") && licenses.matches("-->").count() == 1);
 }
 
 /// A ZIP another program unpacks into the version's files.
@@ -94,14 +125,40 @@ fn a_version_kept_as_a_zip() {
     let root = janus_base::testkit::scratch::dir("looks_zip");
     let mut files = page(&"<p>一样的一行</p>\n".repeat(200));
     files.push(NewFile::whole("数据/表.csv", "a,b"));
+    files.push(NewFile::whole("a.js", "load('_lib/page.css'); load('_lib/chart.js')"));
+    files.push(NewFile::whole("_lib/chart.js", "its own"));
     let v = ok(publish(&root, new("报告", files), Lang::Zh));
     let bytes = zip(&root, &v).unwrap();
-    assert!(bytes.len() < 1000, "packed: {}", bytes.len());
+    assert!(bytes.len() < 200_000, "packed: {}", bytes.len());
     let (kept, out) = (root.join("v1.zip"), root.join("out"));
     std::fs::write(&kept, bytes).unwrap();
     let mut unpack = std::process::Command::new("python3");
     let ran = unpack.args(["-I", "-m", "zipfile", "-e"]).args([&kept, &out]).start_output().unwrap();
     assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
-    assert_eq!(std::fs::read_to_string(out.join("index.html")).unwrap(), "<p>一样的一行</p>\n".repeat(200));
+    let page = "<p>一样的一行</p>\n".repeat(200);
+    assert_eq!(std::fs::read_to_string(out.join("index.html")).unwrap(), alone() + &page);
     assert_eq!(std::fs::read_to_string(out.join("数据/表.csv")).unwrap(), "a,b");
+    // The libraries it uses come along, with their fonts and licenses; one it has of its own stays its own.
+    assert_eq!(std::fs::read_to_string(out.join("_lib/chart.js")).unwrap(), "its own");
+    for name in ["page.css", "fonts/Inter.woff2", "LICENSES.txt"] {
+        assert_eq!(std::fs::read(out.join("_lib").join(name)).unwrap(), libs::find(name).unwrap().bytes(), "{name}");
+    }
+    assert!(!out.join("_lib/mermaid.js").exists());
+}
+
+/// The script goes in after `<head>` (not `<header>`), else after `<html>` or the doctype,
+/// else first; the page is otherwise as stored.
+#[test]
+fn the_script_goes_ahead_of_the_page() {
+    let put = |html: &str| String::from_utf8(with_script(html.as_bytes(), "bridge()")).unwrap();
+    let at = |out: &str| out.find("<script>").unwrap();
+    let out = put("<!DOCTYPE html><HTML lang=zh><Head><title>x</title></head><body><header>h</header></body></html>");
+    assert!(out.starts_with("<!DOCTYPE html><HTML lang=zh><Head><script>"), "{}", &out[..60]);
+    assert!(out.ends_with("</script><title>x</title></head><body><header>h</header></body></html>"));
+    let out = put("<header>h</header><p>x</p>");
+    assert_eq!(at(&out), 0, "a <header> is no <head>");
+    let out = put("<!doctype html>\n<h1>x</h1>");
+    assert!(out.starts_with("<!doctype html><script>") && out.ends_with("</script>\n<h1>x</h1>"));
+    let out = put("<html><body>x</body></html>");
+    assert!(out.starts_with("<html><script>"));
 }

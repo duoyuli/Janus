@@ -186,7 +186,9 @@ def comments(ctx, c, fake, h, artifact, link):
     c(any(k == "removed" and "季度报告 v1" in t for k, t in rows) and any(k == "added" and "季度报告 v3" in t for k, t in rows), "对比 v1 和 v3，列出改了哪些行")
     one = third.get(".export?as=html").decode()
     with zipfile.ZipFile(io.BytesIO(third.get(".export?as=zip"))) as z:
-        c(sorted(z.namelist()) == ["index.html", "site.css"] and base64.b64encode(b"h1 { color: #11845a }").decode() in one and "site.css" not in one, "导出的 ZIP 有全部文件，导出的 HTML 把样式放在里面")
+        c(sorted(z.namelist()) == ["_lib/LICENSES.txt", "_lib/chart.js", "index.html", "site.css"] and base64.b64encode(z.read("_lib/chart.js")).decode() in one,
+          f"导出的 ZIP 有全部文件和用到的自带库，导出的 HTML 把图表库放在里面（{z.namelist()}）")
+    c(base64.b64encode(b"h1 { color: #11845a }").decode() in one and "site.css" not in one and '="_lib/' not in one and "window.janus" in one, "导出的 HTML 不再引用旁边的文件，页面里调用 janus 的脚本照样往下跑")
 
 
 def other_devices(ctx, c, chat, link, newest):

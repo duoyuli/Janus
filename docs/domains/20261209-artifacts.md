@@ -25,7 +25,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 地址打开的是 Janus 的外壳（[`shell`](../../backend/src/api/artifacts/mod.rs)），Agent 的页面在它里面的沙箱 `<iframe>`，占满整个窗口。外壳只在右下角浮着一条工具条，能收起来，不挡住下面的内容。外壳的界面照 magpie 做，它的许可声明在 [`LICENSE-magpie`](../../backend/crates/janus-assets/artifact_frame/LICENSE-magpie)。
 
 - 页面读不到外壳，也碰不到 Janus。服务 HTML 时放进去的一段脚本（[`bridge.js`](../../backend/crates/janus-assets/artifact_frame/bridge.js)）和外壳（[`shell.js`](../../backend/crates/janus-assets/artifact_frame/shell.js)）只用 `postMessage` 来往，存下的文件不变。
-- 页面能用的只有三样：交表单、交一份数据、存自己的状态。用法写在 `publish_artifact` 的工具说明里（[`ArtifactTool::definition`](../../backend/crates/janus-session/src/artifact_tool/mod.rs)），改了外壳要一起改那里。
+- 页面能用的只有三样：交表单、交一份数据、存自己的状态。用法写在 `publish_artifact` 的工具说明和指南里（[`ArtifactTool::definition`](../../backend/crates/janus-session/src/artifact_tool/mod.rs)），改了外壳要一起改这两处。
 - 每一版一个地址、一把钥匙，由本机令牌派生，重启后不变。页面只知道自己这一版的，别的版本的地址只有外壳知道。
 - 应用只拿最新一版的地址，看以前的版本在外壳里切换。
 - 外壳开着时听一条流（[`live`](../../backend/src/api/artifacts/frame.rs)）：评论、处理的进展和版本一变就收到，不定时查。正在看最新一版的，有新版就原地换过去，滚动位置、正在写的评论和页面里填了一半的字段都留着；看着旧版的不跳走，只写明最新的是哪一版。标签页切到后台时断开，回来再连。
@@ -39,7 +39,7 @@ Agent 从空白写一页又慢又容易难看，从网上加载的库断网就�
 
 - **库**：页面写相对地址 `_lib/<名字>`，不联网、在别的设备上也能加载（[`libs`](../../backend/crates/janus-artifact-kit/src/libs.rs)）。页面自己的文件里有同名的，用页面自己的。
 - **名字是约定**：存下的页面一直用它，所以名字不改、不删；新版本不兼容时用新名字放在旧的旁边。`page.css` 只加不改。
-- **页面离开 Janus 时**，一起带走的库由 [`libs::used`](../../backend/crates/janus-artifact-kit/src/libs.rs) 从页面的文字里找出来，放进页面旁边的 `_lib/`，地址不用改；脚本也可以直接放进 HTML。
+- **页面离开 Janus 时**，一起带走的库由 [`libs::used`](../../backend/crates/janus-artifact-kit/src/libs.rs) 从页面的文字里找出来：导出 ZIP 时放进页面旁边的 `_lib/`，地址不用改；导出 HTML 时放进页面里（[`one_html`](../../backend/crates/janus-library/src/artifacts/looks.rs)）。许可证一起带着，断网直接打开也能画。
 - **指南按需读**：`read_artifact` 的 `guide` 给指南、模板和每个库的例子，工具说明里只提一句。加一个库或模板，要同时写进两种语言的指南，测试会查。
 - **自检在发布之后**：看的是存下的整整一版，发现的问题写在发布的回答里（[`check`](../../backend/crates/janus-artifact-kit/src/check.rs)），由 Agent 改好再发一版。有问题也照常发布，因为检查读的是文字，可能看错，不该挡住用户。
 - 模板只做展示和收回答，不放页面做不到的事。

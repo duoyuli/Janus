@@ -213,32 +213,6 @@ pub(super) async fn shell(
     Ok((headers, html).into_response())
 }
 
-/// `html` with the frame's script put in ahead of the page's own: right after `<head>`, else after
-/// `<html>`, else after the doctype, else first.
-fn with_bridge(html: &[u8], bridge: &str) -> Vec<u8> {
-    let text = String::from_utf8_lossy(html);
-    let lower = text.to_ascii_lowercase();
-    let after = |tag: &str| {
-        let mut from = 0;
-        while let Some(at) = lower[from..].find(tag).map(|i| i + from) {
-            let next = lower[at + tag.len()..].chars().next();
-            if next.is_some_and(|c| c == '>' || c.is_ascii_whitespace()) {
-                return lower[at..].find('>').map(|end| at + end + 1);
-            }
-            from = at + tag.len();
-        }
-        None
-    };
-    let at = after("<head").or_else(|| after("<html")).or_else(|| after("<!doctype")).unwrap_or(0);
-    let mut out = String::with_capacity(text.len() + bridge.len() + 20);
-    out.push_str(&text[..at]);
-    out.push_str("<script>");
-    out.push_str(bridge);
-    out.push_str("</script>");
-    out.push_str(&text[at..]);
-    out.into_bytes()
-}
-
 /// A file of the libraries that come with Janus, which every page finds in `_lib/` unless it has its
 /// own there: compressed for a browser that takes it so. It is the same for every page, and is kept for an hour.
 fn library(lib: &libs::Lib, asked: &HeaderMap) -> Response {
@@ -272,7 +246,7 @@ pub(super) async fn page(
     let mut bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
     let kind = janus_kernel::http::content_type(&real);
     if kind.starts_with("text/html") {
-        bytes = with_bridge(&bytes, app.k.assets.artifact_frame.bridge_js);
+        bytes = looks::with_script(&bytes, app.k.assets.artifact_frame.bridge_js);
     }
     let headers = [
         (header::CONTENT_TYPE, kind),
@@ -303,28 +277,5 @@ fn not_from_elsewhere(headers: &HeaderMap) -> Result<(), ApiError> {
     match from_the_frame(headers) {
         Some(false) => Err(ApiError::forbidden("只能在 Janus 打开的页面里看")),
         _ => Ok(()),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::with_bridge;
-
-    /// The script goes in after `<head>` (not `<header>`), else after `<html>` or the doctype,
-    /// else first; the page is otherwise as stored.
-    #[test]
-    fn the_bridge_goes_ahead_of_the_page() {
-        let put = |html: &str| String::from_utf8(with_bridge(html.as_bytes(), "bridge()")).unwrap();
-        let at = |out: &str| out.find("<script>").unwrap();
-        let out =
-            put("<!DOCTYPE html><HTML lang=zh><Head><title>x</title></head><body><header>h</header></body></html>");
-        assert!(out.starts_with("<!DOCTYPE html><HTML lang=zh><Head><script>"), "{}", &out[..60]);
-        assert!(out.ends_with("</script><title>x</title></head><body><header>h</header></body></html>"));
-        let out = put("<header>h</header><p>x</p>");
-        assert_eq!(at(&out), 0, "a <header> is no <head>");
-        let out = put("<!doctype html>\n<h1>x</h1>");
-        assert!(out.starts_with("<!doctype html><script>") && out.ends_with("</script>\n<h1>x</h1>"));
-        let out = put("<html><body>x</body></html>");
-        assert!(out.starts_with("<html><script>"));
     }
 }

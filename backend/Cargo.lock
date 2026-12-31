@@ -1443,6 +1443,7 @@ dependencies = [
  "flate2",
  "image",
  "janus-agents",
+ "janus-artifact-kit",
  "janus-base",
  "janus-code-mode",
  "janus-kernel",
