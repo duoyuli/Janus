@@ -4,7 +4,7 @@ using Janus.Wire;
 namespace Janus.State;
 
 /// <summary>What the panel beside the conversation with the steward shows, in the order of its tabs.</summary>
-public enum StewardTab { Today, FollowUps, Routines, Briefs, Wiki, Sources, Activity }
+public enum StewardTab { Today, FollowUps, Briefs, Wiki, Sources, Activity }
 
 /// <summary>How trying the model went.</summary>
 public sealed record StewardTried(bool Ok, string Text);
@@ -74,8 +74,16 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
     public Task Heard(IReadOnlyList<StreamNotice> notices) =>
         notices.Any(n => n is StreamNotice.Agent or StreamNotice.Thing(StreamNotice.Things.Steward or StreamNotice.Things.Employees)) ? ReadAll() : Task.CompletedTask;
 
-    /// <summary>A connection under way moved on too, when the browser came back from signing in; so did what the opened routines did.</summary>
-    public Task ReadAll() => Task.WhenAll(Read.Asked ? Load() : Task.CompletedTask, Connecting?.Reload() ?? Task.CompletedTask, ReadHistories());
+    /// <summary>A connection under way moved on too, when the browser came back from signing in; so did what the brief that shows wrote, if it is still there.</summary>
+    public Task ReadAll()
+    {
+        return Task.WhenAll(Read.Asked ? Again() : Task.CompletedTask, Connecting?.Reload() ?? Task.CompletedTask);
+        async Task Again()
+        {
+            await Load();
+            await ReadDrafts();
+        }
+    }
 
     // MARK: Talking
 
@@ -99,7 +107,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
     /// <summary>Clear the conversation; what the steward wrote down stays.</summary>
     public async Task Clear()
     {
-        if (await Root.Services.Effects.Ask(new(L.Text("清空和管家的对话？"), L.Text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进、简报和例行都留着。"), L.Text("清空"))) && await Change(api => api.Delete("/api/steward/messages"), L.Text("没清空")) is not null)
+        if (await Root.Services.Effects.Ask(new(L.Text("清空和管家的对话？"), L.Text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。"), L.Text("清空"))) && await Change(api => api.Delete("/api/steward/messages"), L.Text("没清空")) is not null)
             Declined = [];
     }
 
@@ -165,13 +173,14 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
     public async Task Forget()
     {
         if (!await Root.Services.Effects.Ask(new(L.Text("删除管家的全部数据？"),
-            L.Text("模型设置、密钥、信息源、收进来的内容、存下的会话、个人 Wiki、跟进、例行、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), L.Text("全部删除")))) return;
+            L.Text("模型设置、密钥、信息源、收进来的内容、存下的会话、个人 Wiki、跟进、简报、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), L.Text("全部删除")))) return;
         if (await Change(api => api.Delete("/api/steward"), L.Text("没删掉")) is null) return;
         (Tab, Full, Tried, Draft, Images, Changes, Writing) = (StewardTab.Today, false, null, "", [], Changes.Clear(), Writing.Clear());
         Declined = [];
         (Unfolded, Aside, Planned, LeftOut, Brief) = ([], [], [], LeftOut.Clear(), null);
         wants.Clear();
-        (OpenRoutines, Histories) = ([], Histories.Clear());
+        (BriefPage, Drafts, draft) = (new BriefPage.Daily(), new Loadable<RoutineDrafts>.Idle(), null);
+        seen.Clear();
         Wiki.Close();
         Wiki.Address = null;
     }

@@ -6,18 +6,24 @@ using static Janus.Tests.OneThread;
 
 namespace Janus.Tests;
 
-/// <summary>The steward's routines: what the page reads of them, their form, and what is asked of the server.</summary>
+/// <summary>What the person asked the steward to write from then on: what the page of the briefs reads of it, its form, and what is asked of the server.</summary>
 public sealed class StewardRoutineTests
 {
     private const string At = "/api/steward";
     private static readonly string[] Acts = ["4/run", "4/delete", "3/resume", "5/agree"];
     private const string View = """
-        {"setup":{"step":null},"routines":{"note":"怎么用","empty":"还没有","minutes":[15,20,30],"sources":[{"id":"s1","label":"GitHub"}],
+        {"setup":{"step":null},"briefRows":[
+          {"kind":"daily","n":null,"name":"每日简报","line":"每天 09:00","on":true},
+          {"kind":"proposal","n":5,"name":"日报","line":"等你同意","on":true},
+          {"kind":"routine","n":3,"name":"周报","when":"每周五 17:00","line":"上次没写成 · 每周五 17:00","on":true,"failed":true,"canWrite":true,"note":{"text":"上次没写成","ok":false,"busy":false}},
+          {"kind":"routine","n":4,"name":"登录","line":"正在写…","on":true,"note":{"text":"正在写…","ok":true,"busy":true}}],
+         "routines":{"note":"怎么用","add":{"title":"想让它定期写什么？","note":"比如：","examples":["每周五写周报"]},"minutes":[15,20,30],"sources":[{"id":"s1","label":"GitHub"}],
          "list":[
-          {"n":3,"name":"周报","state":"paused","when":"每周五 17:00","trigger":{"kind":"schedule","cron":"0 17 * * 5"},"shape":{"kind":"weekly","hour":17,"minute":0,"day":5},"look":"这周的改动","deliver":"周报","next":"已暂停","last":{"text":"上次：没做成","ok":false},"doing":null},
-          {"n":4,"name":"登录","state":"active","when":"收进提到「登录」的内容时","trigger":{"kind":"items","sources":["s1","gone"],"words":["登录","sign in"]},"shape":null,"look":"提到登录的","deliver":"回复","next":null,"last":null,"doing":"正在做…"}],
-         "proposals":[{"n":5,"name":"日报","changes":"改「周报」","when":"每天 18:00","look":"今天的事","deliver":"日报","next":"下次：今天 18:00"}]},
-         "messages":[{"id":"a1","kind":"routine","text":"草稿","parts":{"routine":4,"title":"例行「登录」的草稿"}}]}
+          {"n":3,"name":"周报","when":"每周五 17:00","trigger":{"kind":"schedule","cron":"0 17 * * 5"},"shape":{"kind":"weekly","hour":17,"minute":0,"day":5},"look":"这周的改动","deliver":"周报","next":"下次：周五 17:00"},
+          {"n":4,"name":"登录","when":"收进提到「登录」的内容时","trigger":{"kind":"items","sources":["s1","gone"],"words":["登录","sign in"]},"shape":null,"look":"提到登录的","deliver":"回复","next":null}],
+         "proposals":[{"n":5,"name":"日报","changes":"改「周报」","replaces":3,"when":"每天 18:00","look":"今天的事","deliver":"日报","next":"下次：今天 18:00"}]},
+         "messages":[{"id":"a1","kind":"routine","text":"草稿","parts":{"routine":4,"title":"登录","when":"今天 14:20"}},{"id":"a0","kind":"routine","text":"旧草稿","parts":{"routine":null,"title":"月报","when":"12月1日 20:00"}}],
+         "activity":[{"day":"今天","rows":[{"id":"r1","line":"写了一份","action":"routine","routine":4,"target":"a1"},{"id":"r2","line":"写了一份","action":"routine","routine":4,"target":null},{"id":"r3","line":"改了一页","action":"undo","target":"r3"}]}]}
         """;
 
     private static async Task<(FakeService, StewardStore)> Opened()
@@ -35,11 +41,14 @@ public sealed class StewardRoutineTests
         var (_, store) = await Opened();
         var view = store.View!.Routines;
         var (weekly, login) = (view.List[0], view.List[1]);
-        Assert.Equal((RoutineState.Paused, RoutineTrigger.Schedule, "已暂停", ("上次：没做成", false)), (weekly.State, weekly.Trigger, weekly.Next, weekly.Last));
-        Assert.Equal((RoutineState.Active, RoutineTrigger.Items, null, null, "正在做…"), (login.State, login.Trigger, login.Next, login.Last, login.Doing));
-        Assert.Equal("改「周报」", Assert.Single(view.Proposals).Changes);
-        var draft = Assert.Single(store.View.Messages);
-        Assert.Equal((StewardMessageKind.Routine, (4, "例行「登录」的草稿")), (draft.Kind, draft.Routine));
+        Assert.Equal((RoutineTrigger.Schedule, "下次：周五 17:00", RoutineTrigger.Items, null), (weekly.Trigger, weekly.Next, login.Trigger, login.Next));
+        Assert.Equal(("改「周报」", 3), (Assert.Single(view.Proposals).Changes, view.Proposals[0].Replaces));
+        Assert.Equal(["每周五写周报"], view.Add.Examples);
+        Assert.Equal([BriefKind.Daily, BriefKind.Proposal, BriefKind.Routine, BriefKind.Routine], store.View.BriefRows.Select(r => r.Kind));
+        Assert.Equal((true, new BriefNote("上次没写成", false, false), new BriefNote("正在写…", true, true)), (store.View.BriefRows[2].Failed, store.View.BriefRows[2].Note, store.View.BriefRows[3].Note));
+        // One deleted since has a name and nowhere to lead.
+        Assert.Equal([(4, "登录", "今天 14:20"), (null, "月报", "12月1日 20:00")], store.View.Messages.Select(m => m.Routine!.Value));
+        Assert.Equal([(4, "a1"), (4, null), null], store.View.Activity[0].Rows.Select(r => r.Routine));
     });
 
     [Fact]
@@ -66,7 +75,7 @@ public sealed class StewardRoutineTests
         var bare = draft.With("s1", false) with { Words = " ， " };
         Assert.Equal("先选信息源，或写几个关键词", bare.Missing);
         Assert.Null(bare.With("s1", true).Missing);
-        Assert.Equal("先写交什么", (draft with { Deliver = " " }).Missing);
+        Assert.Equal("先写写成什么样", (draft with { Deliver = " " }).Missing);
     });
 
     [Fact]
@@ -98,35 +107,72 @@ public sealed class StewardRoutineTests
         foreach (var path in Acts) service.Says($"{At}/routines/{path}", "{}");
         var view = store.View!.Routines;
         await store.Act(view.List[1], RoutineAct.Delete);
-        Assert.Equal("删除例行「登录」？", service.Effects.Asked!.Title);
+        Assert.Equal("删除「登录」？", service.Effects.Asked!.Title);
         Assert.DoesNotContain($"POST {At}/routines/4/delete", service.Asked);
         service.Effects.Yes = true;
         await store.Act(view.List[1], RoutineAct.Delete);
         await store.Act(view.List[1], RoutineAct.Run);
-        await store.Act(view.List[0], RoutineAct.Resume);
+        Assert.True(await store.TurnBrief(store.View.BriefRows[2], true));
         await store.Act(view.Proposals[0], RoutineAct.Agree);
         foreach (var path in Acts) Assert.Contains($"POST {At}/routines/{path}", service.Asked);
     });
 
+    private const string Two = """{"days":[{"id":"a1","day":"今天 14:20","weekday":"周四"},{"id":"a0","day":"12月27日","weekday":"周日"}],"draft":{"id":"a1","title":"今天 14:20 的「登录」","meta":"周四 14:20","text":"草稿"}}""";
+
     [Fact]
-    public void An_opened_one_shows_its_history_until_it_is_gone() => Run(async () =>
+    public void The_one_that_shows_has_what_it_wrote_until_it_is_gone() => Run(async () =>
     {
         var (service, store) = await Opened();
-        var runs = $"{At}/routines/4/runs";
-        service.Says(runs, """{"empty":"还没做过","runs":[{"id":"a1","at":"今天 09:00","how":"自动","text":"写了草稿","ok":true,"draft":"草稿"}]}""");
-        await store.SeeRoutine(4);
-        Assert.Equal((StewardTab.Routines, new RoutineHistory.Run("a1", "今天 09:00 · 自动 · 写了草稿", true, "草稿")), (store.Tab, store.Histories[4].Runs.Single()));
+        const string drafts = $"{At}/routines/4/drafts";
+        var asked = new List<string>();
+        service.Answers[drafts] = request =>
+        {
+            asked.Add(request.RequestUri!.Query.Contains("draft=a0", StringComparison.Ordinal) ? "a0" : request.RequestUri.Query.Contains("draft=", StringComparison.Ordinal) ? "?" : "newest");
+            return (HttpStatusCode.OK, Two);
+        };
+        await store.ShowRoutine(4, "a0");
+        Assert.Equal((StewardTab.Briefs, "登录", "草稿", 2), (store.Tab, store.BriefShown?.Name, store.Drafts.Value?.Draft?.Text, store.Drafts.Value?.Days.Count));
+        // It is read again with the steward, the same day; picked in the list, its newest.
         await store.Heard([new StreamNotice.Thing(StreamNotice.Things.Steward)]);
-        Assert.Equal(2, service.Count($"GET {runs}"));
-        // Out of reach, what was read stays; gone, it closes.
+        await store.ShowBrief(store.View!.BriefRows[3]);
+        Assert.Equal(["a0", "a0", "newest"], asked);
+        // Out of reach, what was read stays; gone, the daily brief shows.
         service.Gone = true;
         await store.ReadAll();
-        Assert.Single(store.Histories);
+        Assert.NotNull(store.Drafts.Value);
         service.Gone = false;
-        service.Says(runs, """{"message":"没有编号 4 的例行"}""", HttpStatusCode.NotFound);
+        service.Says(At, """{"briefRows":[{"kind":"daily","n":null,"name":"每日简报"}]}""");
         await store.ReadAll();
-        Assert.Empty(store.OpenRoutines);
-        Assert.Empty(store.Histories);
+        Assert.Equal((new BriefPage.Daily(), "每日简报", 3), (store.BriefPage, store.BriefShown?.Name, asked.Count));
+    });
+
+    [Fact]
+    public void An_answer_that_comes_late_is_not_shown_for_another() => Run(async () =>
+    {
+        var (service, store) = await Opened();
+        service.Says($"{At}/routines/4/drafts", Two);
+        service.Says($"{At}/routines/3/drafts", """{"days":[],"draft":null}""");
+        var late = store.ShowRoutine(4);
+        var next = store.ShowRoutine(3);
+        await Task.WhenAll(late, next);
+        Assert.Equal(("周报", 0), (store.BriefShown?.Name, store.Drafts.Value!.Days.Count));
+    });
+
+    [Fact]
+    public void A_proposal_has_nothing_to_read_and_agreed_to_goes_on_with_what_it_changed() => Run(async () =>
+    {
+        var (service, store) = await Opened();
+        service.Says($"{At}/routines/3/drafts", """{"days":[],"draft":null}""");
+        await store.ShowBrief(store.View!.BriefRows[1]);
+        Assert.Equal((BriefKind.Proposal, false), (store.BriefShown!.Kind, store.Drafts.Asked));
+        var proposal = store.View.Routines.Proposals[0];
+        service.Answers[$"{At}/routines/5/agree"] = _ =>
+        {
+            service.Says(At, View.Replace("""{"kind":"proposal","n":5,"name":"日报","line":"等你同意","on":true},""", "", StringComparison.Ordinal));
+            return (HttpStatusCode.OK, "{}");
+        };
+        await store.Act(proposal, RoutineAct.Agree);
+        Assert.Equal((new BriefPage.Asked(3), true), (store.BriefPage, store.Drafts.Value is { Draft: null }));
     });
 
     [Fact]

@@ -45,12 +45,20 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
             { Kind: StewardMessageKind.Summary } => Summary(m),
             { News: { } news } => News(news, m.Asked.Count > 0),
             { Kind: StewardMessageKind.Brief or StewardMessageKind.Due or StewardMessageKind.Trouble or StewardMessageKind.Upgrade } => Notice(m),
-            { Kind: StewardMessageKind.Routine, Routine: var (n, title) } => Parts.Column(6, Parts.Line(8, StewardParts.Face(), StewardParts.Link(title, title, () => store.SeeRoutine(n))), RoutineParts.Draft(store, m.Text)),
+            { Routine: var (n, title, when) } => Parts.Column(6, Draft(m.Id, n, title, when), RoutineParts.Draft(store, m.Text)),
             { Kind: StewardMessageKind.User } => Mine(m),
             _ => Reply(m),
         };
         if (m.At.Length > 0) ToolTipService.SetToolTip(drawn, m.At);
         return drawn;
+    }
+
+    /// <summary>Over a draft: when it was written and what it is, which opens it among the briefs while that is kept.</summary>
+    private Grid Draft(string id, int? routine, string title, string when)
+    {
+        Button? open = null;
+        if (routine is { } n) ToolTipService.SetToolTip(open = StewardParts.Link(title, $"{when} · {title}", () => store.ShowRoutine(n, id)), L.Text("打开这一份"));
+        return Parts.Row(4, 2, StewardParts.Face(), Parts.Between($" {when} ·", Face.Note, Theme.Faint), (FrameworkElement?)open ?? Parts.Text(title, Face.Note, Theme.Dim));
     }
 
     private Flow? Pictures(StewardMessage m)

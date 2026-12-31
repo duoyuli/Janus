@@ -2,6 +2,7 @@ using Janus.Base;
 using Janus.Design;
 using Janus.State;
 using Janus.Wire;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -55,7 +56,12 @@ internal sealed partial class StewardTalk : View
         {
             if (written == store.Written) return;
             written = store.Written;
-            composer.TakeFocus();
+            // Once the page has it on screen again: a panel over it steps aside for this, and what is not shown takes no keyboard.
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            {
+                UpdateLayout();
+                composer.TakeFocus();
+            });
         }, nameof(StewardStore.Written));
         // A draft the person was taken to comes into view, wherever it is.
         Watch(store, () => { if (store.Sought is not null) atEnd = false; }, nameof(StewardStore.Sought));

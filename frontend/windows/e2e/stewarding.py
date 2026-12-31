@@ -64,7 +64,7 @@ def begin(ctx, **env):
     """The service with a scripted steward that writes no brief by itself."""
     stand_in_sidecar(ctx.home, sys.executable)
     ctx.serve(**env)
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": ""})
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": False})
     return Steward(ctx)
 
 
@@ -153,7 +153,7 @@ def steward(ctx, c):
     # And in what it did.
     app.do("click 记录")
     st = app.until(lambda s: s["stewardTab"] == "activity" and "管家做的每件事都记在这里，能撤销的在这里撤销。" in s["texts"], "打开「记录」")
-    c({"今天", "跟进", "例行", "简报", "Wiki", "信息源", "记录"} <= set(st["stewardPage"]["tabs"]), f"七个标签都看得到（{st['stewardPage']['tabs']}）")
+    c({"今天", "跟进", "简报", "Wiki", "信息源", "记录"} == set(st["stewardPage"]["tabs"]), f"六个标签都看得到（{st['stewardPage']['tabs']}）")
     c(not st["stewardPage"]["over"] and HINT in [f["name"] for f in st["fields"]], "「记录」在对话旁边，不盖住它")
     c(all(r["line"] in st["texts"] for r in rows(st["steward"])[:4]), f"列出它做的每件事（{[r['line'] for r in rows(st['steward'])[:4]]}）")
     app.do("shot steward-log")
@@ -281,7 +281,7 @@ def steward_settings(ctx, c):
     c(st["stewardTab"] == "activity" and not st["stewardPanelFull"] and HINT in [f["name"] for f in st["fields"]], "Esc 先从铺满回到对话上面")
     st = app.do("key escape")
     c(st["stewardTab"] is None and st["screen"] == "steward", "再按 Esc 关上「记录」，还在管家页")
-    app.do("click 打开今天、跟进、例行、简报和 Wiki", "click 铺满页面，收起对话")
+    app.do("click 打开今天、跟进、简报和 Wiki", "click 铺满页面，收起对话")
     fits(app, c, "铺满页面的「今天」")
     app.do("key escape", "size 1024x768", "key escape")
     c(not st["unknown"], "没有不认的命令，执行中没有出错")
@@ -290,13 +290,13 @@ def steward_settings(ctx, c):
     app = ctx.open(**{"janus.language": "en"})
     app.ready("英文界面连上服务")
     app.do("size 1024x768", "open steward")
-    st = app.until(lambda s: "Open today, follow-ups, routines, briefs and the wiki" in s["clickable"], "英文的管家页")
+    st = app.until(lambda s: "Open today, follow-ups, briefs and the wiki" in s["clickable"], "英文的管家页")
     c(st["stewardTab"] is None, "窄窗口里第一次打开管家页，右边一栏先不盖住对话")
-    app.do("click Open today, follow-ups, routines, briefs and the wiki", "shot steward-english")
-    every = {"Today", "Follow-ups", "Routines", "Briefs", "Wiki", "Sources", "Activity"}
+    app.do("click Open today, follow-ups, briefs and the wiki", "shot steward-english")
+    every = {"Today", "Follow-ups", "Briefs", "Wiki", "Sources", "Activity"}
     for size, where in (("1024x768", "盖住对话时"), ("1280x800", "在对话旁边时")):
-        st = app.until(lambda s: every <= set(s["stewardPage"]["tabs"]), f"{where}，英文的七个标签都看得到", f"size {size}", timeout=10, show=lambda s: s["stewardPage"]["tabs"])
-        c(st["stewardPage"]["over"] == (where == "盖住对话时"), f"窗口 {size} 时右边一栏{where}，七个标签都看得到")
+        st = app.until(lambda s: every <= set(s["stewardPage"]["tabs"]), f"{where}，英文的六个标签都看得到", f"size {size}", timeout=10, show=lambda s: s["stewardPage"]["tabs"])
+        c(st["stewardPage"]["over"] == (where == "盖住对话时"), f"窗口 {size} 时右边一栏{where}，六个标签都看得到")
     app.do("shot steward-panel-english", "size 1100x720", "click Activity")
     app.until(lambda s: "Activity" in s["stewardPage"]["tabs"], "英文的标签更长，选中的一个滚到看得见的地方")
     app.do("click Today")
@@ -535,7 +535,7 @@ def steward_asks(ctx, c):
 
 @scenario("steward-briefs")
 def steward_briefs(ctx, c):
-    """管家的简报：没有信息源时不能写；收过一个文件夹后现在写一份，正文、收进了多少、记了几条跟进和服务端一致；对话里的那一行和「记录」都能点开它；每天几点写能改、能关；就这份问它只放进输入框；删除前先问，删掉后「记录」里还记着"""
+    """管家的简报：没有信息源时不能写；收过一个文件夹后现在写一份，正文、收进了多少、记了几条跟进和服务端一致；对话里的那一行和「记录」都能点开它；每天几点写能改，关掉再打开还是原来的时间；Wiki 的变化收成一行；就这份问它只放进输入框；删除前先问，删掉后「记录」里还记着"""
     server = begin(ctx)
     set_up(ctx)
     app = ctx.open()
@@ -553,7 +553,7 @@ def steward_briefs(ctx, c):
     app.do("click 现在写一份")
     st = app.until(lambda s: s["steward"]["brief"] and "就这份问它" in s["clickable"] and "现在写一份" in s["clickable"], "写好了一份")
     b = st["steward"]["brief"]
-    c(b == server.view()["brief"] and b["text"].startswith("今日简报：") and {b["title"], b["meta"], b["result"], *b["after"]} <= set(st["texts"]), f"简报和服务端一致，写着收进了什么、记了什么（{b['meta']}；{b['result']}）")
+    c(b == server.view()["brief"] and b["text"].startswith("今日简报：") and {b["meta"], b["result"], *b["after"]} <= set(st["texts"]) and b["title"] not in st["texts"], f"简报和服务端一致，不另写一遍标题，写着收进了什么、记了什么（{b['meta']}；{b['result']}）")
     app.do("shot steward-brief", "appearance dark", "shot steward-brief-dark", "appearance light")
     c(drawn(app.picture("steward-brief")) and drawn(app.picture("steward-brief-dark")), "一份简报，浅色和深色（steward-brief.png、steward-brief-dark.png）")
 
@@ -565,23 +565,31 @@ def steward_briefs(ctx, c):
     app.do("steward-tab activity")
     app.until(lambda s: "看：写了今天的简报" in s["clickable"], "「记录」里有写简报这一行")
     st = app.do("click 看：写了今天的简报")
-    c(st["stewardTab"] == "briefs" and b["title"] in st["texts"], "从「记录」也能点开")
+    c(st["stewardTab"] == "briefs" and b["meta"] in st["texts"], "从「记录」也能点开")
+
+    if b["changesLine"]:
+        line = b["changes"][0]["line"]
+        c(line not in st["texts"], "Wiki 的变化收着")
+        st = app.do(f"click {b['changesLine']}")
+        c(line in st["texts"], f"「{b['changesLine']}」点开才列出来")
 
     # When it is written each day. Today's is there, so turning it on writes no other.
-    c("什么时候写，还发到哪里" not in st["clickable"], "关着时不能改几点写")
-    app.do("click 每天写简报")
-    st = app.until(lambda s: s["steward"]["setup"]["briefAt"] == "08:30" and "什么时候写，还发到哪里" in s["clickable"], "打开每天写，用默认的时间")
-    c("每天 08:30" in st["texts"], "按钮写着每天几点")
+    daily = lambda s: s["steward"]["briefRows"][0]
+    c(not daily(st)["on"], "一开始关着")
+    was = st["steward"]["setup"]["briefAt"]
+    st = app.until(lambda s: daily(s)["on"], "打开每天写", "click 按时写「每日简报」")
+    c(daily(st)["when"] in st["texts"] and was in daily(st)["when"], f"写着每天几点（{daily(st)['when']}）")
     app.do("click 什么时候写，还发到哪里")
     st = app.until(lambda s: "每天几点写" in s["texts"] and any("按 Janus 的时区" in t for t in s["texts"]), "打开时间和去向")
     c("也发到微信" in st["texts"] and "也发到微信" not in st["clickable"] and st["steward"]["setup"]["briefTo"][0]["note"] in st["texts"], "没连微信时不能选发到微信，写明去哪里连")
-    st = app.do("shot steward-brief-time")
+    st = app.do("shot-screen steward-brief-time")
     c(st["focused"] == "时", f"打开后键盘就在几点上（{st['focused']}）")
     app.do("key down", "click 保存")
-    st = app.until(lambda s: s["steward"]["setup"]["briefAt"] == "09:30", "改成 9 点半")
-    c(server.view()["setup"]["briefAt"] == "09:30" and "每天 09:30" in st["texts"] and "每天几点写" not in st["texts"], "服务端存下了，按钮跟着改，面板收起")
-    app.do("click 每天写简报")
-    app.until(lambda s: s["steward"]["setup"]["briefAt"] == "" and "每日简报已关闭" in s["texts"], "关掉了每天写")
+    at = f"{int(was[:2]) + 1:02}{was[2:]}"
+    st = app.until(lambda s: s["steward"]["setup"]["briefAt"] == at, f"改成 {at}")
+    c(server.view()["setup"]["briefAt"] == at and at in daily(st)["when"] and "每天几点写" not in st["texts"], "服务端存下了，页面跟着改，面板收起")
+    st = app.until(lambda s: not daily(s)["on"], "关掉了每天写", "click 按时写「每日简报」")
+    c(st["steward"]["setup"]["briefAt"] == at and "已暂停" in daily(st)["line"], f"关着时还记着时间（{daily(st)['line']}）")
 
     st = app.do("click 就这份问它")
     c(st["stewardDraft"] == f"关于{b['title']}：" and len(st["steward"]["messages"]) == 1, "「就这份问它」只放进输入框")
@@ -714,15 +722,15 @@ def connected(ctx, c, ilink):
         f.write("周五下午评审。\n")
     ctx.api("POST", "/api/steward/sources", {"kind": "folder", "path": folder})
     # So late that none is written by itself meanwhile.
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": "23:59"})
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": True, "briefAt": "23:59"})
     app.do("click 简报")
     app.until(lambda s: "什么时候写，还发到哪里" in s["clickable"], "每天写")
     app.do("click 什么时候写，还发到哪里", "click 也发到微信", "click 保存")
     app.until(lambda s: s["steward"]["setup"]["briefTo"][0]["on"], "选了也发到微信")
     app.until(lambda s: "现在写一份" in s["clickable"], "能写了")
     app.do("click 现在写一份")
-    st = app.until(lambda s: s["steward"]["brief"] and (s["steward"]["brief"]["sent"] or {}).get("ok"), "简报发到了微信", timeout=120)
-    c(any(st["steward"]["brief"]["sent"]["text"] in t for t in st["texts"]), f"简报下面写着{st['steward']['brief']['sent']['text']}")
+    st = app.until(lambda s: s["steward"]["brief"] and "发到微信" in s["steward"]["brief"]["meta"] and s["steward"]["brief"]["meta"] in s["texts"], "简报发到了微信", timeout=120)
+    c("没" not in st["steward"]["brief"]["meta"], f"简报上面写着（{st['steward']['brief']['meta']}）")
 
     # No longer good, then let go.
     ilink.then(updates=[{"ret": -14, "errcode": -14, "errmsg": "session timeout"}])

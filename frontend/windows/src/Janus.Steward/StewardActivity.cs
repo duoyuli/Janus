@@ -44,6 +44,7 @@ internal sealed partial class StewardActivity : View
         }
         else if (act.Undoes is { } id) end = StewardParts.Link(act.Undo.Do, L.Text($"{act.Undo.Do}：{act.Line}"), () => store.Undo(id));
         else if (act.Brief is { } brief) end = StewardParts.Link(L.Text("看"), L.Text($"{L.Text("看")}：{act.Line}"), () => store.ShowBrief(brief));
+        else if (act.Routine is var (n, draft)) end = StewardParts.Link(L.Text("看"), L.Text($"{L.Text("看")}：{act.Line}"), () => store.ShowRoutine(n, draft));
         var at = Parts.Text(act.At, Face.MonoText, Theme.Faint);
         at.VerticalAlignment = VerticalAlignment.Top;
         var row = Lines.Line(at, Parts.Column(1, line, Parts.Text(act.Kind, Face.Note, Theme.Faint)), end);

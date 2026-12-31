@@ -22,6 +22,9 @@ public sealed partial class Snapshots
         return true;
     }
 
+    /// <summary>What the page of the briefs shows: which of them by its name (null for how to ask for one more), and what another than the daily one wrote.</summary>
+    private static Json Briefs(StewardStore steward) => Json.Of(("name", steward.BriefShown?.Name), ("drafts", steward.Drafts.Value?.Json ?? Json.Null));
+
     /// <summary>The sheet that connects an account, but for what is typed in it: a key may be.</summary>
     private static Json Connecting(StewardConnect? c) => c is null ? Json.Null : Json.Of(("preset", c.Preset.Id), ("step", c.At.ToString().ToLowerInvariant()), ("flow", c.Flow?.Json ?? Json.Null),
         ("preview", c.Preview?.Json ?? Json.Null), ("want", c.Want), ("tools", Strings(c.Tools.Order())), ("busy", c.Busy), ("ready", c.Ready));
