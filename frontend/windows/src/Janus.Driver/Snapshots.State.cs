@@ -79,6 +79,8 @@ public sealed partial class Snapshots
         var (side, view) = (stores.Sidebar, stores.Root.Sidebar);
         return Json.Of(("open", side.Open), ("grouping", side.Grouping == SidebarModel.By.State ? "state" : "project"), ("folded", Strings(side.Folded)), ("unfolded", Strings(side.Unfolded)),
             ("projects", Json.List(view.Projects.Select(Group))), ("byState", Json.List(view.ByState.Select(Group))), ("loose", Json.List(view.Loose.Select(Row))), ("looseMore", view.LooseMore),
+            // All that a chat handed out, where the person asked for it.
+            ("whole", Json.Of([.. side.Unfolded.Where(id => side.Whole(id) is { Loaded: true }).Select(id => (id, Json.List(side.Whole(id)!.Records.Select(Row))))])),
             ("cloning", Json.List(view.Cloning.Select(c => Json.Of(("id", c.Id), ("name", c.Name), ("failed", c.Failed), ("line", c.Line), ("why", c.Why))))));
     }
 

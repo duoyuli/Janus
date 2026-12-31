@@ -18,12 +18,15 @@ package final class SidebarModel: StreamListener {
     /// A group whose records can all be listed.
     package enum Whole: Hashable {
         case project(String), loose, leftovers
+        /// What this conversation handed out.
+        case under(String)
 
         var list: String {
             switch self {
             case .project(let id): "/api/records?project=\(API.q(id))"
             case .loose: "/api/records?loose=1"
             case .leftovers: "/api/records?leftovers=1"
+            case .under(let id): "/api/records?chat=\(API.q(id))"
             }
         }
     }
@@ -75,20 +78,33 @@ package final class SidebarModel: StreamListener {
     }
 
     package func unfold(_ id: String) {
+        // Opened again, it starts with the latest.
+        whole[.under(id)] = nil
         if unfolded.contains(id) { unfolded.remove(id) } else { unfolded.insert(id) }
     }
 
-    /// List everything done in `group`.
+    /// List everything done in `group`; what the server listed of it stays until that is read.
     package func showAll(_ group: Whole) async {
         guard whole[group] == nil else { return }
         let pager = RecordPager(list: group.list, api: api)
-        await pager.refresh()
         whole[group] = pager
+        await pager.refresh()
+    }
+
+    /// What `group` lists: everything once that is read, else what the server `listed` of it.
+    func shown(_ group: Whole, listed: [RecordRow]) -> [RecordRow] {
+        if let pager = whole[group], pager.loaded { pager.records } else { listed }
     }
 
     package func heard(_ notices: [StreamNotice]) async {}
     package func readAll() async {}
-    package func listsRead() async { for pager in whole.values { await pager.refresh() } }
+    package func listsRead() async {
+        for (group, pager) in whole {
+            await pager.refresh()
+            // The conversation is gone, or all it handed out is.
+            if case .under = group, pager.loaded, pager.records.isEmpty, whole[group] === pager { whole[group] = nil }
+        }
+    }
 }
 
 /// The left of the window: where to start something, what waits, the steward, then the projects
@@ -206,18 +222,28 @@ struct Sidebar: View {
     /// The records of a group: those the server lists, or every one once asked for, read on at the
     /// end; `inside` a project's, set in under its name.
     @ViewBuilder private func rows(_ listed: [RecordRow], more: Int, all: SidebarModel.Whole, inside: Bool = false, project: Bool = false) -> some View {
-        if let pager = model.whole[all] {
-            ForEach(pager.records) { withUnder($0, project: project, inside: inside) }
-            if let problem = pager.problem {
-                ProblemNote(problem: problem, store: store) { await pager.retry() }.padding(.vertical, 6)
-            } else if pager.more {
-                MoreRecords(pager: pager).padding(.vertical, 6)
-            }
-        } else {
-            ForEach(listed) { withUnder($0, project: project, inside: inside) }
-            if more > 0 {
-                SidebarRow(title: L.text("更早的 \(more) 个"), faint: true, place: inside ? .inside : .edge, action: { Task { await model.showAll(all) } }) { EmptyView() }
-            }
+        let pager = model.whole[all]
+        ForEach(model.shown(all, listed: listed)) { withUnder($0, project: project, inside: inside) }
+        if let pager, let problem = pager.problem {
+            ProblemNote(problem: problem, store: store) { await pager.retry() }.padding(.vertical, 6)
+        } else if let pager, pager.loaded {
+            if pager.more { MoreRecords(pager: pager).padding(.vertical, 6) }
+        } else if more > 0 {
+            SidebarRow(title: L.text("更早的 \(more) 个"), faint: true, place: inside ? .inside : .edge, action: { Task { await model.showAll(all) } }) { EmptyView() }
+        }
+    }
+
+    /// The work `r` handed out, hung on a line that ends at the last of what is there: those the server lists, or every one once asked for.
+    @ViewBuilder private func handedOut(by r: RecordRow, _ under: RecordRow.Under) -> some View {
+        let all = SidebarModel.Whole.under(r.id), pager = model.whole[all], shown = model.shown(all, listed: under.records)
+        let goesOn = pager?.problem == nil && (pager?.loaded == true ? pager?.more == true : under.more > 0)
+        ForEach(shown) { row($0, place: .under(last: !goesOn && $0.id == shown.last?.id)) }
+        if let pager, let problem = pager.problem {
+            ProblemNote(problem: problem, store: store) { await pager.retry() }.padding(.leading, SidebarPlace.under(last: true).outer).padding(.vertical, 6)
+        } else if let pager, pager.loaded {
+            if pager.more { MoreRecords(pager: pager).frame(height: SidebarPlace.under(last: true).height).hung(.under(last: true)) }
+        } else if under.more > 0 {
+            UnderRest(more: under.more) { Task { await model.showAll(all) } }
         }
     }
 
@@ -227,12 +253,7 @@ struct Sidebar: View {
         if inside, let under = r.under {
             let open = model.unfolded.contains(r.id)
             row(r, place: .inside, open: open, holds: !open && under.records.contains { $0.id == store.shownRun })
-            if open {
-                ForEach(under.records) { row($0, place: .under(last: under.more == 0 && $0.id == under.records.last?.id)) }
-                if under.more > 0 {
-                    SidebarRow(title: L.text("还有 \(under.more) 件"), faint: true, place: .under(last: true), action: { store.open(.record(r.id, r.owner)) }) { EmptyView() }
-                }
-            }
+            if open { handedOut(by: r, under) }
         } else {
             row(r, project: project, place: inside ? .inside : .edge)
         }
@@ -313,6 +334,19 @@ private struct UnderFold: View {
         .help(label)
         .accessibilityLabel(L.text("\(label)「\(title)」"))
         .probedButton(L.text("\(label)「\(title)」"), id: id, action: toggle)
+    }
+}
+
+/// The end of the work listed under who handed it out, while more is not: a click lists that here too.
+private struct UnderRest: View {
+    let more: Int
+    let list: () -> Void
+    @Local private var id = UUID()
+
+    var body: some View {
+        let title = L.text("还有 \(more) 件")
+        SidebarRow(title: title, faint: true, help: L.text("在这里列出其余的"), place: .under(last: true), action: list) { EmptyView() }
+            .probedButton(title, id: id, action: list)
     }
 }
 

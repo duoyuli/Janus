@@ -9,7 +9,7 @@ public sealed class AppStores
     public AppStores(Api api, AppServices services, string? serverNotice)
     {
         Root = new(api, services) { ServerNotice = serverNotice };
-        Sidebar = new(services.Defaults);
+        Sidebar = new(services.Defaults, api);
         Employees = new(Root);
         Records = new(Root);
         Start = new(Root, Records);
@@ -22,7 +22,7 @@ public sealed class AppStores
         HostEnv = new(Root);
         Usage = new(Root);
         Preferences = new(Root);
-        Root.Listen(Employees, Records, Library, Loops, Memory, Agents, Preferences, Steward, Steward.Wiki);
+        Root.Listen(Employees, Records, Library, Loops, Memory, Agents, Preferences, Steward, Steward.Wiki, Sidebar);
     }
 
     public AppStore Root { get; }

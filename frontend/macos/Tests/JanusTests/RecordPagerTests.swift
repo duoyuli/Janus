@@ -105,12 +105,53 @@ private func records(_ total: Int) -> [String] { (0..<total).map { String(format
 }
 
 /// A server with nothing but these records.
-private final class RecordsServer: ServedReplay {
-    let ids: [String]
+private final class RecordsServer: ServedReplay, @unchecked Sendable {
+    private let lock = NSLock()
+    private var ids: [String], heard: [String] = []
     init(_ ids: [String]) { self.ids = ids }
-    func answer(_ path: String) -> JSON { path.hasPrefix("/api/records") ? page(ids, path) : [:] }
+    var asked: [String] { lock.withLock { heard } }
+    func now(_ ids: [String]) { lock.withLock { self.ids = ids } }
+    func answer(_ path: String) -> JSON {
+        lock.withLock {
+            guard path.hasPrefix("/api/records") else { return [:] }
+            heard.append(path)
+            return page(ids, path)
+        }
+    }
     func wrote(_ method: String, _ path: String, _ body: JSON) {}
     func stream(ready: Bool) -> AsyncThrowingStream<API.StreamItem, Error> { AsyncThrowingStream { $0.finish() } }
+}
+
+/// All a conversation handed out is listed under it once asked for, and follows what changes; folded and
+/// opened again it starts with the latest, and once all of it is gone nothing is asked any more.
+@MainActor @Test func allAConversationHandedOutIsListedUnderIt() async {
+    let server = RecordsServer(records(14)), side = AppStores.forTests(API(replay: server)).sidebar
+    let latest = (4..<14).reversed().map { RecordRow(["id": JSON(String(format: "r%03d", $0))]) }
+    let shown = { side.shown(.under("hub"), listed: latest).map(\.id) }
+    side.unfold("hub")
+    #expect(shown() == latest.map(\.id) && server.asked.isEmpty)
+    await side.showAll(.under("hub"))
+    #expect(shown() == records(14) && server.asked.allSatisfy { $0.contains("chat=hub&") })
+    server.now(records(15))
+    await side.listsRead()
+    #expect(shown() == records(15), "a new one comes on top, each is there once")
+
+    side.unfold("hub")
+    side.unfold("hub")
+    #expect(side.unfolded.contains("hub") && shown() == latest.map(\.id))
+    side.unfold("hub")
+
+    await side.showAll(.under("hub"))
+    server.now([])
+    await side.listsRead()
+    #expect(side.whole.isEmpty)
+}
+
+/// What cannot be read leaves the latest where they are, with why.
+@MainActor @Test func whatAConversationHandedOutStaysWhenTheRestIsNotRead() async {
+    let side = AppStores.forTests().sidebar, latest = [RecordRow(["id": "w1"])]
+    await side.showAll(.under("hub"))
+    #expect(side.whole[.under("hub")]?.problem != nil && side.shown(.under("hub"), listed: latest) == latest)
 }
 
 /// A group of the sidebar that lists everything reads on for as long as its end is in view, not only

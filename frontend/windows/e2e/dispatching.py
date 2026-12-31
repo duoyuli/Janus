@@ -142,6 +142,23 @@ def dispatch(ctx, c):
     app.do("shot dispatch-english")
     c(drawn(app.picture("dispatch-english")), "英文（dispatch-english.png）")
 
+    # Past the ten latest, a click lists the rest where it is.
+    for n in range(1, 12):
+        give(board, "看一眼就行", f"小事 {n}", AGENT)
+    side = lambda s: [r["title"] for r in s["sidebar"]["whole"].get(hub, [])]
+    st = app.until(lambda s: "3 more" in s["clickable"] and "小事 11" in s["clickable"], "侧栏列最近十件，其余的写着有几件", "open inbox", show=lambda s: s["sidebar"])
+    c("小事 2" in st["clickable"] and not {"小事 1", "升级依赖", "修正合计"} & set(st["clickable"]), "第十一件起先不列")
+    st = app.until(lambda s: "修正合计" in s["clickable"], "点一下，其余的都列出来", "shot dispatch-more", "click 3 more", show=lambda s: s["sidebar"])
+    c(st["screen"] == "inbox" and side(st)[-3:] == ["小事 1", "升级依赖", "修正合计"] and "3 more" not in st["clickable"], f"还在原来的页面，多出来的三件接在后面（{st['screen']}，{side(st)}）")
+    c(st["focused"] == "小事 1", f"键盘在多出来的第一件上（{st['focused']}）")
+    app.do("shot dispatch-more-open")
+    c(drawn(app.picture("dispatch-more")) and drawn(app.picture("dispatch-more-open")), "列出其余的之前和之后（dispatch-more.png、dispatch-more-open.png）")
+    give(board, "看一眼就行", "小事 12", AGENT)
+    st = app.until(lambda s: side(s)[:1] == ["小事 12"], "又派出的一件出现在最上面", show=side)
+    c(len(side(st)) == 14 == len(set(side(st))), f"每件一行，不多不少（{side(st)}）")
+    st = app.do(f"sidebar unfold {hub}", f"sidebar unfold {hub}")
+    c("4 more" in st["clickable"] and "修正合计" not in st["clickable"], "收起再展开，回到最近十件")
+
 
 @scenario("may-dispatch", beside=True)
 def may_dispatch(ctx, c):

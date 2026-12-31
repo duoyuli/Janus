@@ -2156,6 +2156,7 @@
 "派出的活" = "Work handed out";
 "展开派出的活" = "Show the work handed out";
 "收起派出的活" = "Hide the work handed out";
+"在这里列出其余的" = "List the rest here";
 "还有 %lld 件" = "%lld more";
 "%lld 件" = "%lld";
 "来自：%@" = "From: %@";

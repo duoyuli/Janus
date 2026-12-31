@@ -218,15 +218,15 @@ public sealed class StoreTests
     public void How_the_sidebar_is_kept_comes_back()
     {
         var defaults = new Defaults();
-        var side = new SidebarModel(defaults);
+        var side = new SidebarModel(defaults, new FakeService().Api);
         Assert.True(side.Open);
         side.Open = false;
         side.Fold("p1");
         side.Grouping = SidebarModel.By.State;
-        var again = new SidebarModel(defaults);
+        var again = new SidebarModel(defaults, new FakeService().Api);
         Assert.Equal((false, SidebarModel.By.State), (again.Open, again.Grouping));
         Assert.Equal(["p1"], again.Folded);
         again.Fold("p1");
-        Assert.Empty(new SidebarModel(defaults).Folded);
+        Assert.Empty(new SidebarModel(defaults, new FakeService().Api).Folded);
     }
 }
