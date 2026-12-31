@@ -132,7 +132,7 @@ def agent_editor(ctx, c):
     c("sk-e2e-not-a-key" not in str(ctx.api("GET", "/api/setup")), "服务端不把密钥写在设置里")
 
     st = app.do(f"agent-edit {made['id']}")
-    c("sk-e2e-not-a-key" not in texts(st) and "编辑 我的 Codex" in texts(st), "再编辑时不显示密钥")
+    c("sk-e2e-not-a-key" not in texts(st) and "编辑我的 Codex" in texts(st), "再编辑时不显示密钥")
     app.do("size 1024x768")
     pictures(ctx, c, app, "agent-edit", "编辑，1024×768")
     app.do("fill 名称 改名后", "click 保存")

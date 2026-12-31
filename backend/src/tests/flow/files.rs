@@ -150,7 +150,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
         .unwrap();
     let body: Value = serde_json::from_str(&r.text().await.unwrap()).unwrap();
     let text = body["text"].as_str().unwrap().to_string();
-    assert!(text.starts_with("对T1 的改动（") && text.contains("看一下"), "{text}");
+    assert!(text.starts_with("对 T1 的改动（") && text.contains("看一下"), "{text}");
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }

@@ -237,13 +237,13 @@ impl PassedTo {
     pub fn place(&self, l: Lang) -> String {
         match self {
             PassedTo::Liaison { project } => {
-                tr!(l, "在项目 {project}，交给接口人", "in the project {project}, to its liaison")
+                tr!(l, "在项目「{project}」，交给接口人", "in the project {project}, to its liaison")
             }
             PassedTo::Team { project, team } => {
-                tr!(l, "在项目 {project}，交给团队 {team}", "in the project {project}, to the team {team}")
+                tr!(l, "在项目「{project}」，交给团队「{team}」", "in the project {project}, to the team {team}")
             }
             PassedTo::Chat { with, project: Some(project) } => {
-                tr!(l, "在项目 {project}，直接交给 {with}", "in the project {project}, straight to {with}")
+                tr!(l, "在项目「{project}」，直接交给 {with}", "in the project {project}, straight to {with}")
             }
             PassedTo::Chat { with, project: None } => {
                 tr!(l, "临时对话，交给 {with}", "a temporary chat, to {with}")

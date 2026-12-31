@@ -107,7 +107,7 @@ async fn alternating_tool_loops_and_lead_edit_conflicts_reach_the_board() {
         .find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T4"))
         .and_then(|e| e.data?["prompt"].as_str().map(str::to_owned))
         .unwrap();
-    assert!(t4_prompt.contains("api.rs（负责人 改）"), "{t4_prompt}");
+    assert!(t4_prompt.contains("api.rs（负责人改）"), "{t4_prompt}");
 
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;

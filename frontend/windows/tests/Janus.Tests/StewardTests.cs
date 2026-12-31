@@ -262,7 +262,7 @@ public sealed class StewardTests
     private const string Handing = """
         {"name":"小管","setup":{"step":null},"messages":[],"talkable":true,"waiting":2,
          "projects":{"flow":[{"title":"你说一句","detail":"像平时一样"}],"note":"谁看得到什么","temporary":"临时对话","liaison":{"who":{"employee":"liaison"},"name":"小林","problem":null},"dispatchedNote":"最近 7 天",
-          "drafts":[{"id":"d1","code":3,"project":"site","projectName":"官网","who":{"employee":"liaison"},"whoName":"小林","title":"改首页","goal":"改首页\n按新稿","to":"交给 官网 的接口人","how":"它先弄清背景","words":"把首页改了","at":"今天 9:00","hint":null},
+          "drafts":[{"id":"d1","code":3,"project":"site","projectName":"官网","who":{"employee":"liaison"},"whoName":"小林","title":"改首页","goal":"改首页\n按新稿","to":"交给官网的接口人","how":"它先弄清背景","words":"把首页改了","at":"今天 9:00","hint":null},
                     {"id":"d2","code":"4","project":"","projectName":"临时对话","who":{"agent":"a2"},"whoName":"Codex","title":"查资料","goal":"查资料"}],
           "dispatched":[{"run":null,"solo":"s1","to":"和 小周 的对话","title":"查过的","state":"已回复","tone":"green","at":"昨天","via":"跟进"},{"run":"r1","solo":null,"title":"做过的","tone":"plaid"}]},
          "followUps":{"line":"3 条","note":"怎么用","temporaryWho":{"agent":"a1"},
@@ -335,7 +335,7 @@ public sealed class StewardTests
         service.Says(send, "{}");
         await store.Dispatch(site);
         Assert.Equal(Json.Parse("""{"goal":"只改标题"}"""), service.Sent[^1].Body);
-        Assert.Equal(("已交给 小林", 0, 0), (store.Root.Toast, store.Changes.Count, store.Writing.Count));
+        Assert.Equal(("已交给小林", 0, 0), (store.Root.Toast, store.Changes.Count, store.Writing.Count));
 
         // To another place it goes with who does it there.
         service.Says(At + "/dispatches/d2/send", "{}");
@@ -357,11 +357,11 @@ public sealed class StewardTests
         var (_, store) = await HandingOff();
         var (site, loose) = (store.View!.Handoffs.Drafts[0], store.View.Handoffs.Drafts[1]);
         Assert.Equal((true, "小林", ("它先弄清背景", false)), (store.ToLiaison(store.Choice(site)), store.Doer(site), store.Note(site)));
-        Assert.Equal("交给 官网 的接口人", store.Goes(site));
+        Assert.Equal("交给官网的接口人", store.Goes(site));
         store.Move(site, "notes");
         Assert.Equal((Liaison, "小林"), (store.Choice(site).Who, store.Doer(site)));
         // The server's sentence is of where it was.
-        Assert.Equal($"交给 {store.Place("notes")} 的 小林", store.Goes(site));
+        Assert.Equal($"交给{store.Place("notes")}的小林", store.Goes(site));
         store.Move(site, null);
         Assert.Equal((Claude, false, null), (store.Choice(site).Who, store.ToLiaison(store.Choice(site)), store.Note(site)));
         store.Move(site, "site");
@@ -372,7 +372,7 @@ public sealed class StewardTests
         Assert.Equal((null, null, ("换了地方，重新选一下交给谁。", true)), (store.Choice(loose).Who, store.Doer(loose), store.Note(loose)));
         Assert.Equal($"{store.Place("notes")}，还没选交给谁", store.Goes(loose));
         store.Choose(loose, store.Choice(loose) with { Who = Crew });
-        Assert.Equal($"在 {store.Place("notes")} 里交给 首页组", store.Goes(loose));
+        Assert.Equal($"在{store.Place("notes")}里交给首页组", store.Goes(loose));
         Assert.Equal(("首页组", null), (store.Doer(loose), store.Note(loose)));
         store.Move(loose, null);
         Assert.Equal(Codex, store.Choice(loose).Who);
@@ -413,10 +413,10 @@ public sealed class StewardTests
     {
         static StewardMessage Read(string state) => new(Json.Parse($$$"""
             {"id":"m1","kind":"reply","text":"交给接口人了","acts":[{"icon":"stop.circle","spans":[{"text":"停下「改导出」"}],"body":{"kind":"work","title":"还有 1 件","items":[{"id":"r_9","owner":"run","title":"导出","canStop":true}]}}],
-             "dispatched":[{"id":"r_8","owner":"solo","title":"改首页","to":"交给 官网 的接口人","state":{"text":"{{{state}}}","tone":"blue"}}],"asked":[{"key":"q1","line":"Codex 问你","you":true}]}
+             "dispatched":[{"id":"r_8","owner":"solo","title":"改首页","to":"交给官网的接口人","state":{"text":"{{{state}}}","tone":"blue"}}],"asked":[{"key":"q1","line":"Codex 问你","you":true}]}
             """));
         var (before, after) = (Read("排队中"), Read("干活中"));
-        Assert.Equal(("交给 官网 的接口人", "干活中", "Codex 问你"), (after.Dispatched.Single().About, after.Dispatched.Single().State.Text, after.Asked.Single().Line));
+        Assert.Equal(("交给官网的接口人", "干活中", "Codex 问你"), (after.Dispatched.Single().About, after.Dispatched.Single().State.Text, after.Asked.Single().Line));
         Assert.Equal("还有 1 件", Assert.IsType<Shown.Act.Under.Work>(after.Acts.Single().Body).Title);
         // The words stay as they were drawn while the work goes on.
         Assert.Equal(before.Words, after.Words);
@@ -478,7 +478,7 @@ public sealed class StewardTests
         service.Says(At + "/follow-ups/f1/send", "{}");
         await send.Send();
         Assert.Equal(Json.Parse("""{"goal":"发报表给王总","project":"","who":{"employee":"e1"}}"""), service.Sent[^1].Body);
-        Assert.Equal((null, "已交给 小周"), (store.Root.Sheet, store.Root.Toast));
+        Assert.Equal((null, "已交给小周"), (store.Root.Sheet, store.Root.Toast));
     });
 
     [Fact]

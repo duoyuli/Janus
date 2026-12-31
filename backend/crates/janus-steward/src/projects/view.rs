@@ -2,6 +2,7 @@
 //! without the person's go, the runs it dispatched and the chats it started this week, and the
 //! drafts waiting for that go.
 
+use super::drafts::dispatch_reply;
 use super::*;
 use crate::store::activity::PassedTo;
 use janus_base::here;
@@ -63,7 +64,7 @@ impl Steward {
                     "words": d.asked.said().map(|m| quoted(&m.words, m.via, m.at, c, l)),
                     "at": c.date_time(d.created_at, l),
                     "hint": match d.asked.via() {
-                        Via::Wechat => Some(tr!(l, "也可以在微信里回复「派{code}」", "Or reply \"dispatch {code}\" in WeChat")),
+                        Via::Wechat => Some(tr!(l, "也可以在微信里回复「{}」", "Or reply \"{}\" in WeChat", dispatch_reply(code, l))),
                         Via::App => None,
                     },
                 })

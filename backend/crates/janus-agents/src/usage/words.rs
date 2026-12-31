@@ -119,7 +119,7 @@ fn card(run: &Scope, compact: bool, l: Lang) -> (Vec<String>, usize) {
         parts.push(tr!(l, "费用 {c}", "Cost: {c}"));
     }
     let elapsed = parts.len();
-    parts.push(elapsed_text(duration_text(run.duration_ms, l), l));
+    parts.push(elapsed_text(run.duration_ms, l));
     if run.context.reports > 0 {
         if compact {
             let ratio = run.context.ratio().map(percent).unwrap_or_else(|| no_ratio(l));
@@ -131,9 +131,13 @@ fn card(run: &Scope, compact: bool, l: Lang) -> (Vec<String>, usize) {
     (parts, elapsed)
 }
 
-/// 「耗时 3 分 05 秒（总时长）」.
-fn elapsed_text(d: String, l: Lang) -> String {
-    tr!(l, "耗时 {d}", "Elapsed: {d}")
+/// 「耗时 3 分 05 秒（总时长）」, or that nothing says how long.
+fn elapsed_text(ms: Option<i64>, l: Lang) -> String {
+    let d = duration_text(ms, l);
+    match ms {
+        Some(_) => tr!(l, "耗时 {d}", "Elapsed: {d}"),
+        None => d,
+    }
 }
 
 fn no_ratio(l: Lang) -> String {
@@ -454,7 +458,7 @@ pub(super) mod agent {
                     String::new()
                 } else {
                     let models = models.join(lang.pick("、", ", "));
-                    tr!(lang, " · 模型 {models}", " · models {models}")
+                    tr!(lang, " · 模型：{models}", " · models {models}")
                 };
                 let name = &g.name;
                 out.push(tr!(lang, "成员 {name}：{tokens}{models}", "Member {name}: {tokens}{models}"));
@@ -617,6 +621,7 @@ mod tests {
             time_value(&split(120_000, 60_000, 60_000), Lang::Zh).as_deref(),
             Some("4 分 00 秒：执行 2 分 00 秒 · 挑错 1 分 00 秒 · 返工 1 分 00 秒")
         );
+        assert_eq!(time_value(&split(400, 0, 0), Lang::Zh).as_deref(), Some("不到 1 秒：执行不到 1 秒"));
         assert_eq!(subtask_detail(&Scope::default(), Lang::En), "Not started");
         let started = Scope { sessions: 1, duration_ms: Some(90_000), ..Default::default() };
         assert_eq!(subtask_detail(&started, Lang::En), "Not reported · 1 min 30 sec");
@@ -703,9 +708,9 @@ mod tests {
     #[test]
     fn an_empty_ledger_says_what_is_missing_and_still_has_its_time() {
         let w = words(&super::super::ledger(&[]), Lang::Zh);
-        assert_eq!(w.card, vec!["耗时 没有时长记录".to_string()]);
+        assert_eq!(w.card, vec!["没有时长记录".to_string()]);
         assert_eq!(w.elapsed, 0);
-        assert_eq!(w.rows.last().map(|r| r.value.as_str()), Some("负责人 未上报 · 协作者 未上报"));
+        assert_eq!(w.rows.last().map(|r| r.value.as_str()), Some("负责人未上报 · 协作者未上报"));
         assert_eq!(w.sessions, "0 个会话");
         assert!(w.reminders.is_none());
     }

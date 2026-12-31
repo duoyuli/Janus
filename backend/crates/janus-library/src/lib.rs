@@ -15,6 +15,7 @@
 use crate::store::LibraryDb;
 use janus_base::paths::Written;
 use janus_base::sys::RealPath;
+use janus_base::zh;
 pub mod api;
 pub mod artifacts;
 pub mod clone;
@@ -281,7 +282,7 @@ impl Library {
             bail!("{SKILL_ROUTER} 留给 Janus 的 Skill 路由，请换一个名字");
         }
         if self.items()?.iter().any(|i| i.kind() == kind && i.name == name && Some(i.id.as_str()) != except) {
-            bail!("资源库里已经有叫 {name} 的{}，请换一个名字", kind.label());
+            bail!(zh!("资源库里已经有叫 {name} 的{}，请换一个名字", kind.label()));
         }
         Ok(())
     }
@@ -537,7 +538,7 @@ impl Library {
                     _ => janus_base::util::split_command(str_of(body, "command"))?,
                 };
                 if parts.first().is_none_or(|c| c.is_empty()) {
-                    bail!("MCP {name} 没有启动命令");
+                    bail!(zh!("MCP {name} 没有启动命令"));
                 }
                 let command = expand_home(&parts.remove(0), &self.k.cfg.host_home).written();
                 McpServer::Stdio { command, args: parts, env_keys: keys }

@@ -82,6 +82,33 @@ public sealed class BaseTests
         Assert.Equal("进度 50%", L.Text($"进度 {50}%"));
     }
 
+    /// <summary>A name is set in a Chinese sentence as the service sets it (`joined_zh`), whatever the code wrote around it.</summary>
+    [Theory]
+    [InlineData("账本", "在账本里新建", "账本归档了")]
+    [InlineData("ledger", "在 ledger 里新建", "ledger 归档了")]
+    [InlineData("研发A组", "在研发A组里新建", "研发A组归档了")]
+    [InlineData("前端 v2", "在前端 v2 里新建", "前端 v2 归档了")]
+    [InlineData("~/账本", "在 ~/账本 里新建", "~/账本归档了")]
+    [InlineData("", "在  里新建", "归档了")]
+    public void Names_are_spaced_in_a_chinese_sentence(string name, string spaced, string tight)
+    {
+        using (new InLanguage(AppLanguage.Chinese))
+        {
+            Assert.Equal((spaced, tight), (L.Text($"在 {name} 里新建"), L.Text($"{name}归档了")));
+        }
+        using (new InLanguage(AppLanguage.English)) Assert.Equal($"New in {name}", L.Text($"在 {name} 里新建"));
+    }
+
+    [Fact]
+    public void Only_a_name_against_words_is_spaced()
+    {
+        using var chinese = new InLanguage(AppLanguage.Chinese);
+        // Two values set apart stay so; two side by side are set as one would write them.
+        Assert.Equal(("审阅 账本", "给 Codex"), (L.Spaced("%@ %@", ["审阅", "账本"]), L.Spaced("%@%@", ["给", "Codex"])));
+        Assert.Equal("接口人：做完了", L.Spaced("%@：%@", ["接口人", "做完了"]));
+        Assert.Equal("打开 「账本」 · 3 件", L.Spaced("打开 %@ · %lld 件", ["「账本」", "3"]));
+    }
+
     [Fact]
     public void A_translation_may_say_the_values_in_another_order()
     {

@@ -683,7 +683,7 @@ fn subtask_page(
     }
     let mode = [text(&cfg["label"]), text(&cfg["mode"])].into_iter().find(|m| !m.is_empty());
     if let Some(mode) = mode {
-        agent.push(tr!(l, "权限 {mode}", "Permissions: {mode}"));
+        agent.push(tr!(l, "权限：{mode}", "Permissions: {mode}"));
     }
     let info = &started["agentInfo"];
     if !info.is_null() && info != &Value::Object(Default::default()) {

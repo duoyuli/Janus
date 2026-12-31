@@ -370,12 +370,12 @@ fn a_known_failure_names_the_agent_and_not_who_is_on_it() {
     })));
     let v = log.view_in(Lang::Zh, true, &snapshot);
     let note = v.pause_note.as_ref().unwrap();
-    assert!(note.title.starts_with("负责人") && note.fix.contains("打开 我的 Codex"), "{note:?}");
+    assert!(note.title.starts_with("负责人") && note.fix.contains("打开我的 Codex"), "{note:?}");
     let failed = v.state.subtasks[0].attempts[0].problem.as_ref().unwrap();
-    assert!(failed.title.starts_with("Claude 二号 没有登录") && failed.fix.contains("打开 Claude 二号"), "{failed:?}");
+    assert!(failed.title.starts_with("Claude 二号没有登录") && failed.fix.contains("打开 Claude 二号"), "{failed:?}");
     log.add(ev("run.failed").data(json!({ "error": "401 Unauthorized" })));
     let ended = log.view_in(Lang::Zh, false, &snapshot).state.run.problem.unwrap();
-    assert!(ended.title.starts_with("我的 Codex 没有登录") && ended.fix.contains("打开 我的 Codex"), "{ended:?}");
+    assert!(ended.title.starts_with("我的 Codex 没有登录") && ended.fix.contains("打开我的 Codex"), "{ended:?}");
 }
 
 /// The collaborator's Agent is out of quota: `members` stopped, and the attempt it was on waits.

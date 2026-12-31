@@ -197,7 +197,7 @@ extension Snapshots {
             // Whether the 「显示」 menu's zoom commands are on, as the menu shows them. The menu
             // is not updated first: that breaks off a zoom still moving.
             "zoomMenu": .object(Dictionary(uniqueKeysWithValues: ["放大图片", "缩小图片", "显示整张图片"].map { title in
-                let item = menuItem(L.text(String.LocalizationValue(title)))
+                let item = menuItem(L.catalogText(title))
                 return (title, item.map { JSON($0.isEnabled) } ?? .null)
             })),
             // The buttons on screen that `click <label>` can click.

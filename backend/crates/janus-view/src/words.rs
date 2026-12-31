@@ -12,6 +12,7 @@ use janus_base::pill::{Pill, Tone};
 use janus_base::problem::{Owner, Problem, Target};
 use janus_base::text::{clip, joined_zh, span};
 use janus_base::tr;
+use janus_base::zh;
 use janus_library::employee::Face;
 use janus_library::employee::looks::Looks;
 use janus_model::employee::hue::Hue;
@@ -721,7 +722,7 @@ impl Words {
                     tr!(l, "{who}（{subtask}）", "{who} ({subtask})")
                 };
                 o.title = match l {
-                    Lang::Zh => joined_zh(&[&name, &format!("等 Agent 空位 {waited}")]),
+                    Lang::Zh => joined_zh(&[&name, &zh!("等 Agent 空位 {waited}")]),
                     Lang::En => format!("{name} has waited {waited} for an agent seat"),
                 };
                 let seats = d["seats"].as_i64().unwrap_or(0);

@@ -885,7 +885,7 @@ async fn a_look_writes_its_log() {
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert_eq!(view["wiki"]["groups"][0]["top"][0]["unseen"], false, "the first look: {}", view["wiki"]);
     let line = view["wiki"]["status"]["line"].as_str().unwrap();
-    assert!(line.contains(" 归纳过 · 下次 "), "{line}");
+    assert!(line.contains(" 归纳过 · 下次："), "{line}");
     let log = std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap();
     assert!(log.contains("- 「看过的新内容」：新增 1 条\n- 没建「猫」：只出现过一次\n"), "{log}");
 

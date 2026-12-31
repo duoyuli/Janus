@@ -6,6 +6,7 @@
 use super::*;
 use crate::memory::store::MemoryDb;
 use crate::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
+use janus_base::zh;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::{RecordKind, SoloKind};
 
@@ -83,10 +84,10 @@ impl Memories {
         for (name, value, max) in [("标题", &title, TITLE_MAX), ("摘要", &hook, HOOK_MAX), ("正文", &text, BODY_MAX)]
         {
             if value.is_empty() {
-                bail!("{name}不能为空");
+                bail!(zh!("{name}不能为空"));
             }
             if value.chars().count() > max {
-                bail!("{name}超过 {max} 个字符");
+                bail!(zh!("{name}超过 {max} 个字符"));
             }
         }
         let refs = match self.library.find_project(&memory.project)? {

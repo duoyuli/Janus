@@ -198,7 +198,7 @@ def window(ctx, c):
     st = app.until(lambda s: s["steward"] and steward in s["clickable"], f"侧栏写着管家的名字（{steward}）", show=lambda s: s["clickable"])
     served = [p["name"] for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"]]
     c(not st["owned"] and names(st) == served and sorted(served) == ["官网", "账本"], f"用已经在运行的服务，侧栏的项目和它一致（{names(st)}）")
-    c(st["screen"] == "start" and {"新建", "收件箱", steward, "设置", "账本", "官网", "在 账本 里新建"} <= set(st["clickable"]), "打开就是「新建」，侧栏的每一项都有名字，能用键盘和读屏软件操作")
+    c(st["screen"] == "start" and {"新建", "收件箱", steward, "设置", "账本", "官网", "在账本里新建"} <= set(st["clickable"]), "打开就是「新建」，侧栏的每一项都有名字，能用键盘和读屏软件操作")
     app.do("appearance light", "shot window-light", "shot-frame window-frame")
     c(drawn(app.picture("window-light")) and drawn(app.picture("window-frame")), "浅色（window-light.png），连同标题栏（window-frame.png）")
 
@@ -206,7 +206,7 @@ def window(ctx, c):
 
     st = app.do("click 账本", "click 收件箱", "back")
     c(st["screen"] == "project:ledger" and st["history"]["forward"] == ["inbox"], "点项目、点收件箱、再后退，回到项目")
-    st = app.do("forward", "click 折叠 账本", "sidebar group state")
+    st = app.do("forward", "click 折叠账本", "sidebar group state")
     c(st["screen"] == "inbox" and st["sidebar"]["folded"] == ["ledger"] and st["sidebar"]["grouping"] == "state", "前进回到收件箱，项目折起，侧栏改为按状态分组")
     app.do("sidebar group project")
 
@@ -387,13 +387,13 @@ def presets(ctx, c):
     # The panel and the page behind it have words of their own: the headings are the last that say so.
     at = [len(st["texts"]) - st["texts"][::-1].index(t) for t in ["Agent", *sorted(titles, key=lambda t: t == "未分组")] if t in st["texts"]]
     c(len(at) == len(titles) + 1 and at == sorted(at), f"Agent 在最前，然后一组一节，未分组在最后（{titles}）")
-    c("全选 研发" in st["clickable"] and not {"全选 未分组", "全选 Agent"} & set(st["clickable"]), "分组能整组选，未分组和 Agent 不能")
-    st = app.do("fill 找人 研发", "click 全选 研发", "shot-frame people-group")
-    c({"移除林舟", "移除韩松", "取消全选 研发"} <= set(st["clickable"]) and "移除小周" not in st["clickable"], "搜组名列出整组，「全选」把整组加进来，按钮变成「取消全选」（people-group.png）")
-    st = app.do("click 取消全选 研发")
-    c("全选 研发" in st["clickable"] and not {"移除林舟", "移除韩松"} & set(st["clickable"]), "「取消全选」把整组去掉")
+    c("全选研发" in st["clickable"] and not {"全选未分组", "全选 Agent"} & set(st["clickable"]), "分组能整组选，未分组和 Agent 不能")
+    st = app.do("fill 找人 研发", "click 全选研发", "shot-frame people-group")
+    c({"移除林舟", "移除韩松", "取消全选研发"} <= set(st["clickable"]) and "移除小周" not in st["clickable"], "搜组名列出整组，「全选」把整组加进来，按钮变成「取消全选」（people-group.png）")
+    st = app.do("click 取消全选研发")
+    c("全选研发" in st["clickable"] and not {"移除林舟", "移除韩松"} & set(st["clickable"]), "「取消全选」把整组去掉")
     st = app.do("fill 找人 ", "letters 审查", "shot-frame people-search")
-    c("韩松" in st["clickable"] and "小周" not in st["clickable"] and "全选 研发" not in st["clickable"], "输入「审查」，按职责只剩韩松，不是整组所以没有「全选」（people-search.png）")
+    c("韩松" in st["clickable"] and "小周" not in st["clickable"] and "全选研发" not in st["clickable"], "输入「审查」，按职责只剩韩松，不是整组所以没有「全选」（people-search.png）")
     st = app.do("key down")
     c(st["focused"] == "韩松", f"按 ↓ 从搜索框到第一个能选的人（{st['focused']}）")
     st = app.do("key up")
@@ -414,9 +414,9 @@ def presets(ctx, c):
     seats = {s["employee"]: s.get("clones", 1) for s in made["seats"]}
     c(made["lead"] == {"employee": "lin"} and seats == {"han": 1, "lin": 1, "zhou": 2}, f"服务端存下的队伍和面板里一样（{seats}）")
 
-    st = app.do("click 发布小队 的更多操作", "click 删除…")
+    st = app.do("click 发布小队的更多操作", "click 删除…")
     c("发布小队" in st["asked"]["title"] and made["id"] in served(ctx, "presets"), f"删除前先问（{st['asked']['title']}），没答应就还在")
-    app.do("answer yes", "click 发布小队 的更多操作", "click 删除…")
+    app.do("answer yes", "click 发布小队的更多操作", "click 删除…")
     c(made["id"] not in served(ctx, "presets"), "答应之后删掉了")
     c(not app.do()["unknown"], f"没有不认的命令，执行中没有出错（{app.do()['unknown']}）")
 
@@ -429,7 +429,7 @@ def asking(ctx, c):
     app.ready()
     app.do("appearance light", "open inbox", "open settings:employees", "click 小周", "answer person")
     # The app reads the setup again before it asks.
-    app.do("click 小周 的更多操作", "click 删除…")
+    app.do("click 小周的更多操作", "click 删除…")
     st = app.until(lambda s: s["asked"] and s["focused"] == "取消", "确认框出来，键盘在「取消」上", show=lambda s: (s["asked"], s["focused"]))
     app.do("shot-screen asking")
     before = {key: st[key] for key in ("screen", "settings", "settingsTab", "sheet", "sidebar")}
@@ -440,7 +440,7 @@ def asking(ctx, c):
     st = app.do("key escape", "shot asking-closed")
     c("zhou" in served(ctx, "employees") and st["focused"] != "取消", "Esc 就是取消，人还在")
     st = app.until(lambda s: s["screen"].startswith("start") and not s["settings"], "关上以后 Ctrl+N 又能用", "key ctrl-n", show=lambda s: s["screen"])
-    app.do("open settings:employees", "click 小周", "click 小周 的更多操作", "click 删除…")
+    app.do("open settings:employees", "click 小周", "click 小周的更多操作", "click 删除…")
     app.until(lambda s: s["focused"] == "取消", "确认框又出来", show=lambda s: s["focused"])
     tab_to(app, "删除")
     app.do("key enter")
@@ -511,9 +511,9 @@ def employees(ctx, c):
     st = app.until(lambda s: "已归档" in s["texts"], "小周归档")
     c(served(ctx, "employees")["zhou"]["archived"], "没人用的可以归档，列在最后")
     # The app reads the setup again before it asks.
-    st = app.until(lambda s: s["asked"], "删除先问", "click 小周 的更多操作", "click 删除…")
+    st = app.until(lambda s: s["asked"], "删除先问", "click 小周的更多操作", "click 删除…")
     c("小周" in st["asked"]["title"] and "zhou" in served(ctx, "employees"), "删除前先问，没答应就还在")
-    app.do("answer yes", "click 小周 的更多操作", "click 删除…")
+    app.do("answer yes", "click 小周的更多操作", "click 删除…")
     app.until(lambda s: "小周" not in s["clickable"], "小周从列表里消失")
     c("zhou" not in served(ctx, "employees"), "答应之后删掉了")
 
@@ -673,18 +673,18 @@ def proposal(ctx, c):
     c({"店铺负责人", "文案", "林舟", "电商运营", "已有同名"} <= set(st["texts"]) and "创建 2 位" in st["clickable"], "按分组列出三位，和已有的人同名的那位没有勾选")
     st = app.do("click 指令 文案", "shot proposal")
     c("你写文案。" in st["texts"], "展开看到文案的指令（proposal.png）")
-    st = app.do("click 修改 店铺负责人", "fill 名字 店长", "fill 指令 你是店长，负责店铺运营。", "shot proposal-edit")
+    st = app.do("click 修改店铺负责人", "fill 名字 店长", "fill 指令 你是店长，负责店铺运营。", "shot proposal-edit")
     c("还原 店长" in st["clickable"] and "已修改" in st["texts"], "改了名字和指令，标出已修改（proposal-edit.png）")
     c(not any(e["group"] == "电商运营" for e in served(ctx, "employees").values()), "确认之前一个也没有创建")
     app.do("close-sheet")
     st = app.do(f"proposal {chat} {first['proposal']}")
     st = app.until(lambda s: (s["sheet"] or "").startswith("proposal"), "再打开")
     c(field(st, "名字") == "店长", "关掉再打开，改过的还在")
-    st = app.do("click 由谁来做", "click 稍后再选", "click 创建 文案")
+    st = app.do("click 由谁来做", "click 稍后再选", "click 创建文案")
     c("创建 1 位" in st["clickable"], "去掉文案，只剩一位")
-    st = app.do("click 创建 店长")
+    st = app.do("click 创建店长")
     c("创建 0 位" in st["texts"] and "创建 0 位" not in st["clickable"] and (st["sheet"] or "").startswith("proposal"), "一位都不选时不能创建")
-    app.do("click 创建 店长", "appearance dark", "shot proposal-dark", "click 创建 1 位")
+    app.do("click 创建店长", "appearance dark", "shot proposal-dark", "click 创建 1 位")
     app.until(lambda s: s["sheet"] is None, "创建好了，面板关上")
     made = [e for e in served(ctx, "employees").values() if e["group"] == "电商运营"]
     c([(e["name"], e["prompt"], e["lead"], e.get("agent") or "") for e in made] == [("店长", "你是店长，负责店铺运营。", True, "")], "只创建了店长，按改过的名字和指令，Agent 稍后再选")

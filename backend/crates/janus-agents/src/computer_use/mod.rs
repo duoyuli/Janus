@@ -27,6 +27,7 @@ use crate::{Agent, Agents};
 use anyhow::{Context, Result, bail};
 use janus_base::sys::{Os, RealPath};
 use janus_base::util::now_ms;
+use janus_base::zh;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -252,7 +253,7 @@ impl Agents {
         let (mut placed, mut seen) = (Ok(()), HashSet::new());
         while let Some(a) = self.computer_users()?.into_iter().find(|a| !seen.contains(&a.id)) {
             if let Err(err) = self.place_computer_use(&a.id) {
-                note(&log, &format!("没能放进 {}：{err:#}", a.name));
+                note(&log, &zh!("没能放进 {}：{err:#}", a.name));
                 placed = Err(err);
             }
             if !ids.contains(&a.id) {

@@ -55,6 +55,40 @@ public sealed partial class WordTests
     [InlineData("""$"{Clock(at)} · {L.Text($"{name}：{line}")}" """, false)]
     public void Only_punctuation_outside_the_table_counts(string line, bool counts) => Assert.Equal(counts, Untranslated().IsMatch(line));
 
+    /// <summary>「林一开始」 and 「Codex 开始」 come of one sentence only where something looks at the name: `L.Text` does, a C# string does not. A
+    /// sentence the app puts a value in goes through it, whatever is written beside the value.</summary>
+    [Fact]
+    public void A_value_in_a_chinese_sentence_is_put_in_by_the_table() =>
+        Assert.Empty(from file in Sources.Files("src", ".cs")
+                     from line in Sources.Code(file.Text)
+                     where SetByHand(line.Text)
+                     select $"{file.Name}:{line.Number} {line.Text.Trim()}");
+
+    [Theory]
+    [InlineData("""$"{who} 开始" """, true)]
+    [InlineData("""Say($"发给{names["a"]}")""", true)]
+    [InlineData("""$"在 {L.Text($"{x}打开")} 里" """, true)]
+    [InlineData("""L.Text($"{who["name"]} 开始 {id} 了")""", false)]
+    [InlineData("""$"{Clock(at)} · {L.Text($"打开 {name}")}" """, false)]
+    [InlineData("""$"「{name}」不在了" """, false)]
+    [InlineData("""$"{who} starts" """, false)]
+    public void Only_a_value_set_by_hand_counts(string line, bool counts) => Assert.Equal(counts, SetByHand(line));
+
+    private static bool SetByHand(string line)
+    {
+        for (var at = line.IndexOf("$\"", StringComparison.Ordinal); at >= 0; at = line.IndexOf("$\"", at + 1, StringComparison.Ordinal))
+        {
+            // A pattern may end in 「$"」, which opens nothing.
+            if (at > 0 && line[at - 1] is not (' ' or '(' or '[' or '{')) continue;
+            var i = at + 1;
+            if (!line[..at].EndsWith("L.Text(", StringComparison.Ordinal) && BesideChinese().IsMatch(Literal(line, ref i, true))) return true;
+        }
+        return false;
+    }
+
+    [GeneratedRegex(@"[\u4e00-\u9fff] ?%@|%@ ?[\u4e00-\u9fff]")]
+    private static partial Regex BesideChinese();
+
     [Fact]
     public void A_word_is_read_as_the_compiler_reads_it()
     {

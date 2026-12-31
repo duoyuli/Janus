@@ -11,6 +11,7 @@ use crate::agent::work::Wake;
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_base::zh;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -121,7 +122,7 @@ impl Steward {
         // Checked here, whatever the model was told: only a tool the person turned on and the
         // server marked read-only when they did.
         if !c.tools.iter().any(|t| t == name) || !c.read_only.iter().any(|t| t == name) {
-            bail!("{} 的工具 {name} 没有打开，不能用", s.label(l));
+            bail!(zh!("{} 的工具 {name} 没有打开，不能用", s.label(l)));
         }
         let b = self.open_connector(id, &c).await.map_err(|e| anyhow::anyhow!(self.fault_line(&e, l)))?;
         let arguments = if args["arguments"].is_object() { args["arguments"].clone() } else { json!({}) };

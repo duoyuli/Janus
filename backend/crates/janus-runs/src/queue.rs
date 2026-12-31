@@ -12,6 +12,7 @@ use anyhow::bail;
 use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::turn::Turns;
+use janus_base::zh;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::told::Happened;
 use janus_library::preset::Crew;
@@ -227,7 +228,7 @@ impl Runs {
             if waited < after || events.last().is_some_and(|e| e.kind() == EventKind::RunQueueWaited) {
                 continue;
             }
-            let text = format!("排队已 {}，还没开始", janus_base::text::span(waited, janus_base::lang::Lang::Zh));
+            let text = zh!("排队已 {}，还没开始", janus_base::text::span(waited, janus_base::lang::Lang::Zh));
             let e = ev(EventKind::RunQueueWaited, Actor::Janus, text)
                 .to(Actor::User)
                 .data(json!({

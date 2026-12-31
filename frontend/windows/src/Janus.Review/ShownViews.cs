@@ -143,10 +143,10 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
     {
         var words = Parts.Text(name, face ?? Face.Note, Theme.Ink);
         (words.TextDecorations, words.MaxWidth) = (Windows.UI.Text.TextDecorations.Underline, Name);
-        var button = Parts.Bare(words, L.Text($"打开 {name}"), () => doors.Go(to));
+        var button = Parts.Bare(words, L.Text($"打开「{name}」"), () => doors.Go(to));
         // What shows under the pointer reaches past the name, over the words beside it: the name itself stands as close to them as any word.
         (button.Padding, button.BorderThickness, button.Margin, button.VerticalAlignment) = (new(3, 0, 3, 1), new(0), new(-3, 0, -3, 0), VerticalAlignment.Center);
-        ToolTipService.SetToolTip(button, L.Text($"打开 {name}"));
+        ToolTipService.SetToolTip(button, L.Text($"打开「{name}」"));
         return button;
     }
 
@@ -174,7 +174,7 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
 
     /// <summary>Work that goes on after what handed it out was stopped, with a Stop of its own.</summary>
     private Grid Left(Dispatched item) => Parts.Row(10, 1, new Avatars(Root, item.People, 16, 1), Start(Named(item.Title, new Shown.Place.Record(item.Id, item.Owner))), DispatchedCard.State(item),
-        item.CanStop ? Parts.Named(Parts.Link(L.Text("停止"), () => _ = doors.Stop(item)), L.Text($"停止 {item.Title}")) : null);
+        item.CanStop ? Parts.Named(Parts.Link(L.Text("停止"), () => _ = doors.Stop(item)), L.Text($"停止「{item.Title}」")) : null);
 
     // MARK: A question, an approval, a form
 

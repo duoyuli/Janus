@@ -7,6 +7,7 @@ use crate::messages::Taken;
 use crate::*;
 use anyhow::{Result, bail};
 use janus_base::text::clip;
+use janus_base::zh;
 use janus_model::dispatch::{Stopped, Stopper};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -64,7 +65,7 @@ impl Sessions {
     fn steered_unsure<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, id: &str) {
         let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         let mut e = crate::messages::routed_event(ctx.member, subtask, n, id, Delivery::Steer);
-        e.text = format!("没等到 {} 确认插话", ctx.member);
+        e.text = zh!("没等到 {} 确认插话", ctx.member);
         if let Some(d) = e.data.as_mut() {
             d["unconfirmed"] = json!(true);
         }
@@ -75,7 +76,7 @@ impl Sessions {
     fn delivered_steer<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, id: &str) {
         self.emit(
             h,
-            ev(EventKind::MessageDelivered, Actor::Janus, format!("{} 已经读到插入的消息", ctx.member))
+            ev(EventKind::MessageDelivered, Actor::Janus, zh!("{} 已经读到插入的消息", ctx.member))
                 .to(Actor::of(ctx.member))
                 .scope(ctx.subtask, ctx.attempt)
                 .data(json!({ "ids": [id], "applied": true })),
@@ -289,7 +290,7 @@ impl Sessions {
                 h,
                 (
                     EventKind::SessionControl,
-                    format!("你把模式切换为 {}", value.as_str().unwrap_or_default()),
+                    zh!("你把模式切换为 {}", value.as_str().unwrap_or_default()),
                     json!({ "id": id, "value": value, "via": via.as_str(), "by": "user" }),
                 ),
                 ctx,
@@ -302,10 +303,7 @@ impl Sessions {
                 h,
                 (
                     EventKind::SessionControl,
-                    format!(
-                        "你把 {id} 切换为 {}",
-                        value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string())
-                    ),
+                    zh!("你把 {id} 切换为 {}", value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string())),
                     json!({ "id": id, "value": value, "via": via.as_str(), "by": "user" }),
                 ),
                 ctx,

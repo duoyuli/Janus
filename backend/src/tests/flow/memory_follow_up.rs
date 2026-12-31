@@ -104,7 +104,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
         "1.［偏好］先给计划再动手：用户的要求\n   动手之前先列计划，等用户确认。",
         "2.［做法］怎么跑测试：跑测试之前先装依赖",
         "这个项目的数字员工：李雷（负责人）、马化腾",
-        "\n- 任务 r-done「改版首页」\n  · 用户对 李雷（负责人）说：先给我看计划\n  · 用户对 马化腾（子任务 T2）说：别用 7878 端口\n  · 用户拒绝了 马化腾（子任务 T2）的请求：rm -rf build",
+        "\n- 任务 r-done「改版首页」\n  · 用户对李雷（负责人）说：先给我看计划\n  · 用户对马化腾（子任务 T2）说：别用 7878 端口\n  · 用户拒绝了马化腾（子任务 T2）的请求：rm -rf build",
         "由用户确认后再保存",
     ] {
         assert!(detail.contains(said), "{said} in {detail}");
@@ -122,7 +122,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     let view = h.app.steward.steward_view(Lang::Zh, None).unwrap();
     let row = &view["followUps"]["open"][0];
     assert_eq!((row["source"].as_str(), row["sourceLabel"].as_str()), (Some("consolidation"), Some("项目记忆整理")));
-    assert_eq!(row["suggest"], json!({ "employee": "recruiter", "name": "招聘顾问", "label": "交给 招聘顾问" }));
+    assert_eq!(row["suggest"], json!({ "employee": "recruiter", "name": "招聘顾问", "label": "交给招聘顾问" }));
     let goal = row["goal"].as_str().unwrap().to_string();
     // A recruiter with no Agent to run on, or archived, is suggested to none.
     for (field, value) in [("agent", json!("")), ("archivedAt", json!(1))] {

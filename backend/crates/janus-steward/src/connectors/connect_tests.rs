@@ -780,7 +780,7 @@ async fn calendar_is_read_once_macos_allows_it() {
     let refused = app.update_steward_source(&id, typed(json!({ "every": "1h" }))).unwrap_err();
     assert!(refused.to_string().contains("本机应用按固定的间隔收"), "{refused}");
     let first = app.k.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.body.contains("3F")).unwrap();
-    assert!(first.body.contains("8 人参加 · 组织者 王磊"), "{}", first.body);
+    assert!(first.body.contains("8 人参加 · 组织者王磊"), "{}", first.body);
     assert!(skipped(&app, &id).is_empty(), "left out by rule, not listed");
     assert!(!app.k.cfg.layout.steward_source_secrets(&id).exists(), "nothing kept to sign in with");
     let c = card(&app, &id);

@@ -27,6 +27,7 @@ use janus_agents::quota::Needs;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
+use janus_base::zh;
 use janus_kernel::told::Happened;
 use janus_library::employee::Employee;
 use janus_library::project::{Wins, shared_context_section};
@@ -77,10 +78,10 @@ impl Solos {
             None => (self.own_workdir(SoloKind::Chat, &id)?, json!({})),
         };
         let line = |name: &str| match origin {
-            RecordOrigin::User => format!("和 {name} 开始对话"),
-            RecordOrigin::Steward { .. } => format!("管家替你和 {name} 开始对话"),
-            RecordOrigin::Loop { .. } => format!("值班交给 {name} 一件事"),
-            RecordOrigin::Chat { .. } => format!("接口人派给 {name} 一件事"),
+            RecordOrigin::User => zh!("和 {name} 开始对话"),
+            RecordOrigin::Steward { .. } => zh!("管家替你和 {name} 开始对话"),
+            RecordOrigin::Loop { .. } => zh!("值班交给 {name} 一件事"),
+            RecordOrigin::Chat { .. } => zh!("接口人派给 {name} 一件事"),
         };
         let line = line(&member.name);
         // Titled by its first message, once there is one (`title_by_first_message`).

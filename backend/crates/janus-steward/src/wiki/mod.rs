@@ -679,7 +679,7 @@ impl Steward {
             // counted too, and one that failed is not one. The next as the minute's check has it.
             let looked = self.k.db.last_look()?.map(|at| tr!(l, "{} 归纳过", "Organized {}", when(at)));
             let next = match self.next_look(&s)?.filter(|at| *at > c.now) {
-                Some(at) => tr!(l, "下次 {}", "next {}", when(at)),
+                Some(at) => tr!(l, "下次：{}", "next {}", when(at)),
                 None => tr!(l, "马上归纳", "next in a moment"),
             };
             looked.into_iter().chain([next]).collect::<Vec<_>>().join(" · ")

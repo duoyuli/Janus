@@ -8,6 +8,7 @@ use super::{logged, npm_platform};
 use anyhow::{Result, anyhow, bail};
 use janus_base::problem::install::{Fault, Refused};
 use janus_base::sys::{Os, program};
+use janus_base::zh;
 use std::path::Path;
 use std::process::Command;
 
@@ -60,7 +61,7 @@ pub fn check_signed_here(p: &Packed, name: &str) -> Result<()> {
     if p.signed_on(Os::HERE) {
         return Ok(());
     }
-    let message = format!("{name} 的 Windows 版没有发布方的签名，没法确认程序的来源，所以没有安装");
+    let message = zh!("{name} 的 Windows 版没有发布方的签名，没法确认程序的来源，所以没有安装");
     Err(Refused { fault: Fault::NotOnWindows, message }.into())
 }
 

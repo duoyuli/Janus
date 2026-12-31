@@ -174,7 +174,7 @@ def large_images(ctx, c, sent):
         f.write(checker_png(1600, 1000))
     st = app.do("open steward", "steward-tab", f"paste {big}")
     pasted = next((i["id"] for i in st["stewardImages"] if i["name"] == "大图.png"), "")
-    st = app.until(lambda s: s["largeImage"], "附图的大图读出来了", "open steward", "click 图片 大图.png")
+    st = app.until(lambda s: s["largeImage"], "附图的大图读出来了", "open steward", "click 图片大图.png")
     z = st["largeImage"] or {}
     c(st["largeImageOf"] == {"attachment": pasted}, f"点的是输入框上方那张附图（{st['largeImageOf']}）")
     c(near(z.get("fit"), 0.45) and near(z.get("magnification"), 0.45) and z.get("most") == 4,
@@ -209,7 +209,7 @@ def large_images(ctx, c, sent):
     c(st["largeImage"] is None and [i["name"] for i in st["stewardImages"]] == ["大图.png"], "关上大图，附图还在输入框上")
     c(st["zoomMenu"] == menu(False), f"关上大图，菜单这三项又不可用（{st['zoomMenu']}）")
     app.do("open inbox", "open steward")
-    st = app.do("click 图片 大图.png")
+    st = app.do("click 图片大图.png")
     c(st["largeImageOf"] == {"attachment": pasted}, "再点开附图的大图")
     st = app.do("open inbox")
     c(st["largeImage"] is None and st["largeImageOf"] is None, "离开管家页，大图跟着关上，回来不会再弹出")
@@ -568,7 +568,7 @@ def run(ctx, c):
     c(group["label"] == "主题" and group["count"] == 1 and row["title"] == "看过的新内容" and row["unseen"] is True
       and os.path.exists(os.path.join(view["wiki"]["path"], "主题", "看过的新内容.md")),
       f"「现在归纳」后管家把新内容写进「主题」文件夹的一页，列表上标着你还没看：{row}")
-    c(re.fullmatch(r"\d\d:\d\d 归纳过 · 下次 .+", view["wiki"]["status"]["line"]) is not None,
+    c(re.fullmatch(r"\d\d:\d\d 归纳过 · 下次：.+", view["wiki"]["status"]["line"]) is not None,
       f"Wiki 上面一行写着刚归纳过和下一次的时间：{view['wiki']['status']['line']}")
     with open(log_md) as f:
         logged = f.read()

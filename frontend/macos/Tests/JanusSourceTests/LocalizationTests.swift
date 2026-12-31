@@ -41,6 +41,59 @@ import Testing
     #expect(found.isEmpty, "put it through L.text: \(found)")
 }
 
+/// 「林一开始」 and 「Codex 开始」 come of one sentence only where something looks at the name: `L.text` does, a Swift
+/// string does not. A sentence the app puts a value in goes through it, whatever is written beside the value.
+@Test func aValueInAChineseSentenceIsPutInByLText() throws {
+    let counts = { (line: String) in setByHand(line) }
+    #expect(counts(#""\(who) 开始""#) && counts(#"Text("发给\(names["a"].str)")"#) && counts(#"Text("在 \(L.text("\(x)打开")) 里")"#))
+    #expect(!counts(#"L.text("\(who["name"].str) 开始 \(id) 了")"#) && !counts(#""\(clock) · \(L.text("打开 \(name)"))""#))
+    #expect(!counts(#""「\(name)」不在了""#) && !counts(#""\(who) starts""#) && !counts(#"on ? L.text("选了 \(on) 项") : g["line"].str"#))
+    let found = try sources().flatMap { file in file.code.enumerated().filter { counts($0.element) }.map { "\(file.path):\($0.offset + 1)" } }
+    #expect(found.isEmpty, "put it through L.text: \(found)")
+}
+
+/// Whether a string in `line` that is not `L.text`'s has a value right beside a Chinese character, or one space off.
+private func setByHand(_ line: String) -> Bool {
+    let line = Array(line)
+    var found = false
+    var i = 0
+    /// Reads the code at `i` up to the `)` that closes it.
+    func code() {
+        var depth = 0
+        while i < line.count {
+            let c = line[i]
+            if c == "\"" {
+                string(translated: String(line[..<i]).hasSuffix("L.text("))
+                continue
+            }
+            depth += c == "(" ? 1 : c == ")" ? -1 : 0
+            i += 1
+            if depth < 0 { return }
+        }
+    }
+    /// Reads the string at `i`, each value in it as one mark.
+    func string(translated: Bool) {
+        var text = ""
+        i += 1
+        while i < line.count, line[i] != "\"" {
+            if line[i] == "\\", i + 1 < line.count {
+                i += 2
+                if line[i - 1] == "(" {
+                    code()
+                    text += "\u{F8D0}"
+                }
+            } else {
+                text.append(line[i])
+                i += 1
+            }
+        }
+        i += 1
+        found = found || !translated && text.range(of: "[\u{4e00}-\u{9fff}] ?\u{F8D0}|\u{F8D0} ?[\u{4e00}-\u{9fff}]", options: .regularExpression) != nil
+    }
+    while i < line.count { code() }
+    return found
+}
+
 /// The words for Windows count only while the backend still has the Mac's.
 @Test func aKeyForWindowsIsUsedWhileTheBackendSaysTheSameOfAMac() throws {
     let strings = """

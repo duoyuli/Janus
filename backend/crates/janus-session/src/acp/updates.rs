@@ -9,6 +9,7 @@ use crate::watch::CallsOut;
 use janus_agents::kinds::AgentKind;
 use janus_base::sys::RealPath;
 use janus_base::wire_enum;
+use janus_base::zh;
 use janus_model::record::events::EventKind;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -147,7 +148,7 @@ pub(crate) fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
             let mode = u["currentModeId"].as_str()?;
             Some((
                 EventKind::SessionControl,
-                format!("模式切换为 {mode}"),
+                zh!("模式切换为 {mode}"),
                 json!({ "id": "mode", "value": mode, "via": "mode" }),
             ))
         }

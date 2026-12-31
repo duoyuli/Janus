@@ -105,7 +105,7 @@ mod tests {
     fn each_way_a_request_goes_unanswered_says_where_to_look() {
         let dns = "error sending request for url (https://api.github.com/user): client error (Connect): dns error: failed to lookup address information: nodename nor servname provided, or not known";
         let p = reach(dns, Some("GitHub"), Lang::Zh).unwrap();
-        assert_eq!(p.title, "找不到GitHub的地址");
+        assert_eq!(p.title, "找不到 GitHub 的地址");
         assert!(p.detail.contains("dns error"));
         let tls = "error sending request: invalid peer certificate: UnknownIssuer";
         assert!(reach(tls, None, Lang::Zh).unwrap().fix.contains("证书"));

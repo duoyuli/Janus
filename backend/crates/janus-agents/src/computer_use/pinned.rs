@@ -4,6 +4,7 @@
 
 use anyhow::{Context, Result, bail};
 use janus_base::sys;
+use janus_base::zh;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
@@ -67,7 +68,7 @@ pub fn verified(program: &Path) -> Result<()> {
 /// content tells.
 fn is_pinned(of: &Pinned, name: &str, content: &[u8]) -> Result<()> {
     if name != of.name {
-        bail!("操作电脑的程序没有通过核对：文件名是 {name}，应该是 {}", of.name);
+        bail!(zh!("操作电脑的程序没有通过核对：文件名是 {name}，应该是 {}", of.name));
     }
     if !of.is(content) {
         bail!("操作电脑的程序没有通过核对：不是 Janus 核对过的版本 {}", of.version);

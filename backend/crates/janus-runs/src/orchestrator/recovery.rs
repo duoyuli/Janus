@@ -9,6 +9,7 @@ use super::actions::never_started;
 use super::*;
 use crate::store::RunsDb;
 use janus_base::lang::Lang;
+use janus_base::zh;
 use janus_kernel::records::RecordsDb;
 use janus_model::pending::{LoggedPause, PauseCause};
 use janus_model::record::RecordKind;
@@ -173,7 +174,7 @@ impl Runs {
             ev(
                 EventKind::RunRecovered,
                 actor,
-                format!("{who}从中断处继续：看板上 {done} 个子任务已完成，{open} 个子任务接着做，负责人接着推进目标"),
+                zh!("{who}从中断处继续：看板上 {done} 个子任务已完成，{open} 个子任务接着做，负责人接着推进目标"),
             )
             .data(json!({ "status": "running", "done": done, "open": open, "subtasks": restored, "auto": auto })),
         );

@@ -8,6 +8,7 @@ use crate::board::tools::*;
 use crate::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_base::zh;
 use janus_model::quote::quoted;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -392,7 +393,7 @@ impl Runs {
         };
         let given = given.map(|m| run.hub.member_name(m));
         let title = match &given {
-            Some(name) => format!("负责人把 {subtask} 交给 {name}"),
+            Some(name) => zh!("负责人把 {subtask} 交给 {name}"),
             None => format!("负责人要求 {subtask} {how}重新执行"),
         };
         self.sessions.emit(run, ev(EventKind::SubtaskReopened, Actor::Lead, title).subtask(subtask).data(data));

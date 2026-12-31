@@ -57,7 +57,7 @@ async fn turned_on_what_the_person_asks_goes_at_once_and_once() {
     let answer = say(&h.app, &twice).await;
     let chat = chats(&h).pop().expect("a chat, with no go");
     assert!(answer.contains("已经派出，不是草稿"), "{answer}");
-    assert!(answer.contains(&format!("{}，在项目 ws，交给接口人", chat.id)), "{answer}");
+    assert!(answer.contains(&format!("{}，在项目「ws」，交给接口人", chat.id)), "{answer}");
     assert!(answer.contains("这条消息已经交给过它，没有再派"), "{answer}");
     assert_eq!((chats(&h).len(), drafts(&h).len()), (1, 0), "once, and no draft of it");
     assert_eq!(chat.origin, RunOrigin::Steward);
@@ -178,7 +178,7 @@ async fn one_left_half_way_is_settled_after_a_restart() {
                 BEGIN SELECT RAISE(ABORT, 'disk full'); END";
     poke(&h, went);
     let answer = ask(&h, "修白屏", json!({ "project": "ws", "goal": "修好白屏" })).await;
-    assert!(answer.contains("在项目 ws，交给接口人"), "it is there, whatever was not written down: {answer}");
+    assert!(answer.contains("在项目「ws」，交给接口人"), "it is there, whatever was not written down: {answer}");
     let d = h.app.k.db.dispatches(0).unwrap().pop().unwrap();
     assert_eq!((d.state, d.run.as_deref()), (DispatchState::Sending, Some(chats(&h)[0].id.as_str())));
     poke(&h, "DROP TRIGGER no_went");

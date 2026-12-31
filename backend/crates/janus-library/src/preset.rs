@@ -12,6 +12,7 @@ use janus_agents::kinds::AgentKind;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::{check_id, new_id, now_ms};
+use janus_base::zh;
 use janus_kernel::records::chats::ChatsDb;
 use janus_kernel::records::give_waiting_runs_in;
 use janus_model::who::{JustAgent, MAX_CLONES, One, Seat, Team, Who};
@@ -202,7 +203,7 @@ impl Library {
                 One::Employee(_) => format!("数字员工「{}」的 Agent ", person.name),
             };
             let (kind, leads) = (kind.name(), AgentKind::lead_names(Lang::Zh));
-            return Ok(Some(format!("{whose}是 {kind}，不能担任负责人，可以换成 {leads}")));
+            return Ok(Some(zh!("{whose}是 {kind}，不能担任负责人，可以换成 {leads}")));
         }
         Ok(None)
     }

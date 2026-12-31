@@ -8,6 +8,7 @@ use anyhow::Context;
 use anyhow::Result;
 use janus_base::process::Start;
 use janus_base::util::expand_home;
+use janus_base::zh;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashMap;
@@ -28,12 +29,11 @@ pub(crate) fn rewrite(home: &Path, name: &str, f: &dyn Fn(&str) -> Result<String
 /// `keep`. Rewritten as plain JSON, which whoever takes comments reads too.
 fn cut_down(name: &str, text: &str, keep: &dyn Fn(&str) -> bool) -> Result<String> {
     if name.ends_with(".toml") {
-        let mut t: toml::Table = text.parse().with_context(|| format!("{name} 不是有效的 TOML"))?;
+        let mut t: toml::Table = text.parse().with_context(|| zh!("{name} 不是有效的 TOML"))?;
         t.retain(|k, _| keep(k));
         Ok(toml::to_string(&t)?)
     } else {
-        let mut v: Value =
-            serde_json::from_str(&plain_json(text)).with_context(|| format!("{name} 不是有效的 JSON"))?;
+        let mut v: Value = serde_json::from_str(&plain_json(text)).with_context(|| zh!("{name} 不是有效的 JSON"))?;
         if let Some(m) = v.as_object_mut() {
             m.retain(|k, _| keep(k));
         }

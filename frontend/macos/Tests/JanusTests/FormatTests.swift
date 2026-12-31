@@ -85,7 +85,31 @@ func expectedCopy(_ chinese: String, _ english: String) -> String {
     #expect(L.text("在 \(first) 没有找到 \(second) 的配置。", bundle: en) == "Could not find settings for codex at /tmp/x.")
     #expect(L.text("上下文 \(percent)%", bundle: en) == "Context 25%")
     #expect(L.text("\(name) 第 \(2) 次交付", bundle: en) == "实现者, delivery 2")
-    #expect(L.text("\(name) 第 \(2) 次交付", bundle: zh) == "实现者 第 2 次交付")
+    #expect(L.text("\(name) 第 \(2) 次交付", bundle: zh) == "实现者第 2 次交付")
+}
+
+/// A name is set in a Chinese sentence as the server sets it (`joined_zh`), whatever the code wrote around it: a
+/// space against Latin letters and digits, none against Chinese. The English is as its table has it.
+@Test func namesAreSpacedInAChineseSentence() {
+    let en = L.resources(for: .english).bundle, zh = L.resources(for: .chinese).bundle
+    let cases: [(String, String, String)] = [
+        // (name, written with spaces, written without)
+        ("账本", "在账本里新建", "账本归档了，随时能恢复"),
+        ("ledger", "在 ledger 里新建", "ledger 归档了，随时能恢复"),
+        ("研发A组", "在研发A组里新建", "研发A组归档了，随时能恢复"),
+        ("前端 v2", "在前端 v2 里新建", "前端 v2 归档了，随时能恢复"),
+        ("~/账本", "在 ~/账本 里新建", "~/账本归档了，随时能恢复"),
+        ("", "在  里新建", "归档了，随时能恢复"),
+    ]
+    for (name, spaced, tight) in cases {
+        #expect(L.text("在 \(name) 里新建", bundle: zh) == spaced)
+        #expect(L.text("\(name)归档了，随时能恢复", bundle: zh) == tight)
+    }
+    #expect(L.text("在 \("账本") 里新建", bundle: en) == "New in 账本")
+    // Two values set apart stay so; two side by side are set as one would write them.
+    #expect(L.text("\("审阅") \("账本")", bundle: zh) == "审阅 账本" && L.text("\("给")\("Codex")", bundle: zh) == "给 Codex")
+    #expect(L.text("\("接口人")：\("做完了")", bundle: zh) == "接口人：做完了")
+    #expect(L.text("打开 \("「账本」") · \(3) 件", bundle: zh) == "打开 「账本」 · 3 件", "punctuation keeps what was written")
 }
 
 /// Patterns compiled once behave like the string methods they replace.

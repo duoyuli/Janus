@@ -139,10 +139,15 @@ impl Steward {
         let when = self.routine_when(&terms.trigger, l)?;
         let next = self.routine_next_words(&terms.trigger, l);
         let next = next.map(|n| tr!(l, "（{n}）", " ({n})")).unwrap_or_default();
+        // Said word for word, so one value: 「同意3」.
+        let agree = match l {
+            Lang::Zh => format!("同意{n}"),
+            Lang::En => format!("agree {n}"),
+        };
         Ok(tr!(
             l,
-            "已提议（编号 {n}），用户同意才生效。在回答里把这几样照实念给用户核对：\n- 什么时候：{when}{next}\n- 看什么：{}\n- 交什么：{}\n再说：到时候只写草稿，不会发出去；在应用里点「同意」，或回复「同意{n}」；要改就直接说。不要说已经生效。这条回答里不要提问，也不要写问号：有问号时，用户只回「好」不算同意。",
-            "Proposed (number {n}); it holds only once the person agrees. In your answer, read these back to them as they are:\n- When: {when}{next}\n- Looks at: {}\n- Writes: {}\nThen say: it only drafts, nothing is sent; press Agree in the app or reply \"agree {n}\"; to change it, just say so. Do not say it holds already. Ask nothing in this answer and use no question mark: with one, a bare \"ok\" does not agree to it.",
+            "已提议（编号 {n}），用户同意才生效。在回答里把这几样照实念给用户核对：\n- 什么时候：{when}{next}\n- 看什么：{}\n- 交什么：{}\n再说：到时候只写草稿，不会发出去；在应用里点「同意」，或回复「{agree}」；要改就直接说。不要说已经生效。这条回答里不要提问，也不要写问号：有问号时，用户只回「好」不算同意。",
+            "Proposed (number {n}); it holds only once the person agrees. In your answer, read these back to them as they are:\n- When: {when}{next}\n- Looks at: {}\n- Writes: {}\nThen say: it only drafts, nothing is sent; press Agree in the app or reply \"{agree}\"; to change it, just say so. Do not say it holds already. Ask nothing in this answer and use no question mark: with one, a bare \"ok\" does not agree to it.",
             terms.look,
             terms.deliver
         ))

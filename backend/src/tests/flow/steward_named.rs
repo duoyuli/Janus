@@ -50,7 +50,7 @@ async fn an_agent_named_works_in_the_project_and_reports_to_the_steward() {
     let to = json!({ "project": "笔记", "to": "Fake", "goal": "理一理说明 [slow]" });
     let went = ask(&h, "让 Fake 理一理说明", "dispatch", to).await;
     let id = last(&h);
-    assert!(went.contains(&format!("{id}，在项目 笔记，直接交给 Fake")), "{went}");
+    assert!(went.contains(&format!("{id}，在项目「笔记」，直接交给 Fake")), "{went}");
     let members = h.app.k.db.record(&id).unwrap().unwrap().snapshot["members"].to_string();
     assert!(!members.contains("liaison"), "{members}");
     wait_until(&h.app, &id, "at work", |e| has(e, "message.delivered") || has(e, "member.status")).await;

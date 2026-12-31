@@ -135,6 +135,20 @@ fn a_finished_turn_folds_to_its_reply() {
     assert_eq!(files[0].changes[0].seq, 8);
 }
 
+/// How long it took follows the words before it with a space only where it opens with a number.
+#[test]
+fn a_turn_over_at_once_took_under_a_second() {
+    let mut log = Log::default();
+    add(&mut log, "user.message", json!({ "text": "在吗" }));
+    add(&mut log, "member.message", json!({ "text": "在" }));
+    log.events[1].ts = log.events[0].ts + 400;
+    let line = rows_of(&log, false, false, "").into_iter().find_map(|r| match r {
+        Row::Head { summary, .. } => Some(summary),
+        _ => None,
+    });
+    assert_eq!(line.as_deref(), Some("工作了不到 1 秒"));
+}
+
 /// Opened (by the person, or the detail level), the work shows in order: calls grouped, the
 /// remark between them quieter than the reply; the person's own click wins over the level.
 #[test]

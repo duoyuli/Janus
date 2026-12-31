@@ -8,6 +8,7 @@ use janus_base::text::clip;
 use janus_base::text::span;
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
+use janus_base::zh;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
@@ -293,7 +294,7 @@ impl Sessions {
                     ev(
                         EventKind::LeadStalled,
                         Actor::Janus,
-                        format!("负责人已有 {} 没有任何动静", span(idle, janus_base::lang::Lang::Zh)),
+                        zh!("负责人已有 {} 没有任何动静", span(idle, janus_base::lang::Lang::Zh)),
                     )
                     .to(Actor::User)
                     .data(json!({ "reason": StallReason::Idle, "idleMs": idle })),
@@ -305,7 +306,7 @@ impl Sessions {
                 ev(
                     EventKind::SubtaskStalled,
                     Actor::Janus,
-                    format!("{subtask} 已有 {} 没有任何动静", span(idle, janus_base::lang::Lang::Zh)),
+                    zh!("{subtask} 已有 {} 没有任何动静", span(idle, janus_base::lang::Lang::Zh)),
                 )
                 .subtask(&subtask)
                 .attempt(n)

@@ -8,6 +8,7 @@ use anyhow::{Result, bail};
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_base::zh;
 use janus_model::dispatch::{HandedBack, StoppedBy, Stopper};
 use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
@@ -184,7 +185,7 @@ impl Sessions {
     pub fn take_goal<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, goal: Msg) -> String {
         self.emit(
             h,
-            ev(EventKind::MessageDelivered, Actor::Janus, format!("把新目标发给 {}", ctx.member))
+            ev(EventKind::MessageDelivered, Actor::Janus, zh!("把新目标发给 {}", ctx.member))
                 .to(Actor::of(ctx.member))
                 .scope(ctx.subtask, ctx.attempt)
                 .data(json!({ "ids": [goal.id] })),
@@ -199,7 +200,7 @@ impl Sessions {
         let name = h.hub().member_name(ctx.member);
         self.emit(
             h,
-            ev(EventKind::SessionInterrupted, Actor::User, format!("以当前结果完成 {name} 的子任务"))
+            ev(EventKind::SessionInterrupted, Actor::User, zh!("以当前结果完成 {name} 的子任务"))
                 .scope(ctx.subtask, ctx.attempt)
                 .to(Actor::of(ctx.member))
                 .data(json!({ "finish": true })),
@@ -216,7 +217,7 @@ impl Sessions {
         ctl.queued.append(&mut ctl.word);
         let member = ctx.member;
         let text = match (ctx.subtask.is_some_and(|t| !t.is_empty()), new_goal) {
-            (true, _) => format!("交还托管：{} 继续自主完成子任务", h.hub().member_name(member)),
+            (true, _) => zh!("交还托管：{} 继续自主完成子任务", h.hub().member_name(member)),
             (false, true) => "交还托管：负责人推进新目标".to_string(),
             (false, false) => "交还托管：负责人继续推进目标".to_string(),
         };
@@ -237,8 +238,8 @@ impl Sessions {
         ctl.set_hold(h, Hold::Person);
         let name = h.hub().member_name(ctx.member);
         let text = match in_turn {
-            true => format!("接管 {name} 的会话：这一轮结束后等你的消息"),
-            false => format!("接管 {name} 的会话：现在等你的消息"),
+            true => zh!("接管 {name} 的会话：这一轮结束后等你的消息"),
+            false => zh!("接管 {name} 的会话：现在等你的消息"),
         };
         let e = ev(EventKind::SessionTakenOver, Actor::User, text)
             .scope(ctx.subtask, ctx.attempt)
@@ -266,7 +267,7 @@ impl Sessions {
             let ids: Vec<&str> = msgs.iter().map(|m| m.id.as_str()).collect();
             self.emit(
                 h,
-                ev(EventKind::MessageDelivered, Actor::Janus, format!("这一轮结束，把你接管时写的消息发给 {member}"))
+                ev(EventKind::MessageDelivered, Actor::Janus, zh!("这一轮结束，把你接管时写的消息发给 {member}"))
                     .to(Actor::of(member))
                     .scope(ctx.subtask, ctx.attempt)
                     .data(json!({ "ids": ids })),
@@ -320,7 +321,7 @@ impl Sessions {
                     // The words handing it back go in with the messages queued meanwhile, after
                     // any slash command queued ahead of them has run as a turn of its own.
                     ctl.resume = Some(resume.words().to_string());
-                    let next = self.take_queued(h, ctl, ctx, |n| format!("交还托管，把排队的 {n} 条消息发给 {member}"));
+                    let next = self.take_queued(h, ctl, ctx, |n| zh!("交还托管，把排队的 {n} 条消息发给 {member}"));
                     return Ok(Some(next.into_text()));
                 }
                 Some(Steer::Finish) => {
@@ -452,7 +453,7 @@ impl Sessions {
                 ev(
                     EventKind::MessageDelivered,
                     Actor::Janus,
-                    format!("把你留给 {member} 的 {} 条消息带进这次会话", notes.len()),
+                    zh!("把你留给 {member} 的 {} 条消息带进这次会话", notes.len()),
                 )
                 .to(Actor::of(member))
                 .data(json!({ "ids": ids })),
@@ -839,9 +840,9 @@ impl<'a> Taken<'a> {
 pub(crate) fn retracted_event(member: &str, name: &str, subtask: &str, n: i64, taken: Taken<'_>) -> Ev {
     let Taken { id, read, stopped } = taken;
     let text = match (read, stopped) {
-        (false, _) => format!("撤回了还没送到 {name} 的消息"),
-        (true, true) => format!("撤回了 {name} 已读到的消息，停下这一轮"),
-        (true, false) => format!("撤回了 {name} 已读到的消息"),
+        (false, _) => zh!("撤回了还没送到 {name} 的消息"),
+        (true, true) => zh!("撤回了 {name} 已读到的消息，停下这一轮"),
+        (true, false) => zh!("撤回了 {name} 已读到的消息"),
     };
     let mut e = ev(EventKind::MessageRetracted, Actor::User, text)
         .to(Actor::of(member))

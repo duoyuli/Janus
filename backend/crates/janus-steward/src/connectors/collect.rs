@@ -29,6 +29,7 @@ use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::now_ms;
+use janus_base::zh;
 use janus_kernel::when::Try;
 use janus_library::mcp::client::Backend;
 use serde_json::{Value, json};
@@ -316,7 +317,7 @@ impl Steward {
                 // Checked here, whatever the model was told: only a tool on the list, which is
                 // turned on and marked read-only now.
                 if !r.tools.iter().any(|t| t.name == tool && t.read_only) {
-                    bail!("{} 的工具 {tool} 不能用", r.name);
+                    bail!(zh!("{} 的工具 {tool} 不能用", r.name));
                 }
                 let arguments = if args["arguments"].is_object() { args["arguments"].clone() } else { json!({}) };
                 let answer = match &r.server {

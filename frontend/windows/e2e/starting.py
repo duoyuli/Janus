@@ -38,7 +38,7 @@ def start_team(ctx, c):
     app.until(lambda s: "agent" in usual and s["start"]["who"] == usual, "没换人时交给项目的 Agent", show=lambda s: s["start"])
     app.do(f"start-who {json.dumps(HAN)}")
     st = app.until(lambda s: s["start"]["who"] == HAN and "拉人一起做" in s["clickable"], "这一次换成韩松", show=lambda s: s["start"])
-    c("韩松 一个人做，你们直接对话。" in st["texts"] and "移除韩松" not in st["clickable"], "一个人做时写明是对话，旁边能拉人")
+    c("韩松一个人做，你们直接对话。" in st["texts"] and "移除韩松" not in st["clickable"], "一个人做时写明是对话，旁边能拉人")
     st = app.do(f"type {GOAL}")
     c(st["start"]["text"] == GOAL and st["start"]["hindrance"] is None, "写下目标")
 

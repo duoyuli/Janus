@@ -15,6 +15,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use janus_base::lang::Lang;
 use janus_base::process::{Family, StartAsync};
 use janus_base::tr;
+use janus_base::zh;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -385,7 +386,7 @@ impl Backend {
                 Ok(_) => true,
                 Err(why) => {
                     let name = t["name"].as_str().unwrap_or_default();
-                    janus_base::config::log(format!("MCP 工具 {name} 的定义不符合规范，不列出：{why}"));
+                    janus_base::config::log(zh!("MCP 工具 {name} 的定义不符合规范，不列出：{why}"));
                     false
                 }
             });

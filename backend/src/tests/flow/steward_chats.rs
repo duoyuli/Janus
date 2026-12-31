@@ -180,10 +180,15 @@ async fn a_draft_names_a_project_or_a_temporary_chat() {
 
     let desk = json!({ "employee": "liaison" });
     for (place, drafted, project, who) in [
-        (json!({ "project": "ws" }), "在项目 ws，交给接口人", "ws", &desk),
-        (json!({ "project": "别处" }), "在项目 别处，交给接口人", "other", &desk),
-        (json!({ "project": "ws", "to": "Fake" }), "在项目 ws，直接交给 Fake", "ws", &json!({ "agent": "fake" })),
-        (json!({ "project": "ws", "to": "修理队" }), "在项目 ws，交给团队 修理队", "ws", &json!({ "preset": "p1" })),
+        (json!({ "project": "ws" }), "在项目「ws」，交给接口人", "ws", &desk),
+        (json!({ "project": "别处" }), "在项目「别处」，交给接口人", "other", &desk),
+        (json!({ "project": "ws", "to": "Fake" }), "在项目「ws」，直接交给 Fake", "ws", &json!({ "agent": "fake" })),
+        (
+            json!({ "project": "ws", "to": "修理队" }),
+            "在项目「ws」，交给团队「修理队」",
+            "ws",
+            &json!({ "preset": "p1" }),
+        ),
         (json!({}), "临时对话，交给 Fake", "", &json!({ "agent": "fake" })),
         (json!({ "to": "Fake" }), "临时对话，交给 Fake", "", &json!({ "agent": "fake" })),
     ] {
@@ -248,7 +253,7 @@ async fn a_draft_goes_where_the_person_picks() {
     let told = say(&h.app, &format!("还有一点\ncall send {tell}")).await;
     assert!(told.starts_with("已转给「别处」项目的接口人"), "{told}");
     let again = say(&h.app, &format!("另一件\ncall dispatch {ask}")).await;
-    assert!(again.contains("在项目 ws，交给接口人"), "{again}");
+    assert!(again.contains("在项目「ws」，交给接口人"), "{again}");
 
     // In none: a temporary chat with an Agent, in a directory of its own.
     let chat = send(1, json!({ "project": "" })).unwrap()["run"].clone();

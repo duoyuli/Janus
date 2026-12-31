@@ -3,6 +3,7 @@
 //! it is created and keeps it, so a run's sessions never change language halfway.
 
 use crate::sys::Os;
+use crate::text::Piece;
 use serde_json::Value;
 
 crate::wire_enum! {
@@ -40,19 +41,29 @@ impl Lang {
     }
 }
 
+/// `format!` for a Chinese text that has no other version, spaced around each value as `tr!`'s is. An
+/// architecture test (`names_in_chinese_are_spaced_by_what_they_are`) keeps names out of the plain one.
+#[macro_export]
+macro_rules! zh {
+    ($text:literal $($values:tt)*) => {
+        $crate::text::zh($text, format_args!($text $($values)*))
+    };
+}
+
 /// Format the text in `lang`'s version: `tr!(lang, "中文 {x}", "English {x}")`, with the same
-/// arguments for both, written inline or after the two strings.
+/// arguments for both, written inline or after the two strings. The Chinese is spaced around each value
+/// (`text::spaced_zh`), whatever is written beside its braces.
 #[macro_export]
 macro_rules! tr {
     ($lang:expr, $zh:literal, $en:literal $(,)?) => {
         match $lang {
-            $crate::lang::Lang::Zh => format!($zh),
+            $crate::lang::Lang::Zh => $crate::zh!($zh),
             $crate::lang::Lang::En => format!($en),
         }
     };
     ($lang:expr, $zh:literal, $en:literal, $($arg:tt)+) => {
         match $lang {
-            $crate::lang::Lang::Zh => format!($zh, $($arg)+),
+            $crate::lang::Lang::Zh => $crate::zh!($zh, $($arg)+),
             $crate::lang::Lang::En => format!($en, $($arg)+),
         }
     };
@@ -79,7 +90,7 @@ macro_rules! here {
         let values = [$($arg.to_string()),+];
         let mut marks = '\u{E000}'..='\u{F8FF}';
         let text = $crate::tr!($lang, $zh, $en, $({ let _ = &$arg; marks.next().unwrap_or_default() }),+);
-        $crate::lang::filled(&$crate::lang::says($crate::sys::Os::HERE, &text), &values)
+        $crate::lang::filled($lang, &$crate::lang::says($crate::sys::Os::HERE, &text), &values)
     }};
 }
 
@@ -129,16 +140,26 @@ fn on_windows(text: &str) -> String {
     said + rest
 }
 
-/// `text` with its marks, the first of the private characters on, replaced by `values` in turn.
-pub fn filled(text: &str, values: &[String]) -> String {
-    let mut out = String::new();
-    for c in text.chars() {
-        match (c as usize).checked_sub(0xE000).and_then(|i| values.get(i)) {
-            Some(value) => out += value,
-            None => out.push(c),
-        }
+/// `text` with its marks, the first of the private characters on, replaced by `values` in turn; a Chinese one is
+/// spaced around them (`text::spaced_zh`).
+pub fn filled(lang: Lang, text: &str, values: &[String]) -> String {
+    let mut pieces = vec![];
+    let mut rest = text;
+    while let Some((at, c)) = rest.char_indices().find(|(_, c)| value_of(*c, values).is_some()) {
+        pieces.push(Piece::Words(&rest[..at]));
+        pieces.extend(value_of(c, values).map(Piece::Value));
+        rest = &rest[at + c.len_utf8()..];
     }
-    out
+    pieces.push(Piece::Words(rest));
+    match lang {
+        Lang::Zh => crate::text::spaced_zh(&pieces),
+        Lang::En => pieces.iter().map(|(Piece::Words(p) | Piece::Value(p))| *p).collect(),
+    }
+}
+
+/// The one of `values` that `c` marks.
+fn value_of(c: char, values: &[String]) -> Option<&str> {
+    (c as usize).checked_sub(0xE000).and_then(|i| values.get(i)).map(String::as_str)
 }
 
 #[cfg(test)]
@@ -165,7 +186,7 @@ mod tests {
     fn what_a_person_named_stays_as_it_is() {
         let text = "\u{E000} 和这台 Mac 的 \u{E001} 冲突";
         let values = ["Mac 迁移".to_string(), "Mac.md".to_string()];
-        assert_eq!(filled(&says(Os::Windows, text), &values), "Mac 迁移 和这台电脑的 Mac.md 冲突");
+        assert_eq!(filled(Lang::Zh, &says(Os::Windows, text), &values), "Mac 迁移和这台电脑的 Mac.md 冲突");
         assert!(here!("「{}」在这台 Mac 上有 {} 条", "Mac", 3).starts_with("「Mac」在这台"));
     }
 

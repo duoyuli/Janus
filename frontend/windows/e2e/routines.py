@@ -62,7 +62,7 @@ def steward_routines(ctx, c):
     app.do("shot steward-routine", "appearance dark", "shot steward-routine-dark", "appearance light")
 
     # Paused, nothing is done by itself; doing it now still is.
-    more = f"click {name} 的更多操作"
+    more = f"click {name}的更多操作"
     app.do(more, "click 暂停")
     st = app.until(lambda s: routines(s)["list"][0]["state"] == "paused" and said(s, "已暂停"), "暂停了")
     take_in("暂停时.md", "登录又坏了")
@@ -91,7 +91,7 @@ def steward_routines(ctx, c):
     p = routines(st)["proposals"][0]
     app.do(f"click 不要 例行提议 {p['n']}：{p['name']}")
     app.until(lambda s: not routines(s)["proposals"], "点「不要」，提议没了")
-    more = "click 周报 的更多操作"
+    more = "click 周报的更多操作"
     st = app.do("answer no", more, "click 删除")
     c(st["asked"]["title"] == "删除例行「周报」？" and len(server.view()["routines"]["list"]) == 1, "删除之前先问")
     app.do("size 1024x768", "steward-tab routines", "shot steward-routines-narrow", "size 1100x720")

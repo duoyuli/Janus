@@ -154,7 +154,7 @@ def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
     for look, size in (("light", "1280x860"), ("dark", "1280x860"), ("light", "820x700")):
         name = f"hub-{look}-{size.split('x')[0]}"
         app.do(f"appearance {look}", f"size {size}", here, f"shot {name}", "click 派出的活", f"shot {name}-list", "click 派出的活",
-               "click 打开 改 CSV 导出")
+               "click 打开「改 CSV 导出」")
         app.until(lambda s: s["run"]["id"] == chat.id and (s["run"]["work"] or {}).get("id") == goes and s["run"]["work"]["loaded"], "在右侧打开那件活")
         app.do(f"shot {name}-beside")
         c(all(drawn(app.picture(name + x)) for x in ("", "-list", "-beside")), f"应用：{look} {size} 画出来了（{name}.png、-list、-beside）")
@@ -162,12 +162,12 @@ def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
     app.do("appearance system", "size 1280x860")
 
     # In the panel: full, the person's own words to the one doing it, and Esc back out.
-    st = app.until(lambda s: s["run"]["panelFull"] and s["run"]["work"]["loaded"], "铺满", "click 打开 改 CSV 导出", "page full", "shot hub-full")
+    st = app.until(lambda s: s["run"]["panelFull"] and s["run"]["work"]["loaded"], "铺满", "click 打开「改 CSV 导出」", "page full", "shot hub-full")
     c(st["run"]["work"]["id"] == goes and drawn(app.picture("hub-full")), "应用：铺满看那件活（hub-full.png）")
     app.until(lambda s: not s["run"]["panelFull"] and s["run"]["work"], "Esc 先退出铺满", "press escape")
     st = app.until(lambda s: s["run"]["panel"] is None, "关掉回到原处", "press escape")
     c(st["run"]["id"] == chat.id and not [e for e in chat.events() if e["type"] == "message.retracted"], "应用：再按 Esc 关掉面板，还在接口人的对话，没撤回说过的话")
-    app.until(lambda s: (s["run"]["work"] or {}).get("loaded"), "再打开那件活", "click 打开 改 CSV 导出")
+    app.until(lambda s: (s["run"]["work"] or {}).get("loaded"), "再打开那件活", "click 打开「改 CSV 导出」")
     app.do("work text 列名也改成中文", "work return")
     wait(lambda: [e for e in ctx.run(goes).events() if "列名也改成中文" in e["text"]], "在面板里说的话到了那件活", 30)
     c(not [e for e in chat.events() if e["type"] == "member.message" and "列名也改成中文" in e["text"]], "在面板里说的话只到那件活，不进接口人的对话")
@@ -182,9 +182,9 @@ def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
     wait(lambda: ctx.run(asks).has("member.message"), "批准以后接着做完", 60)
     app.until(lambda s: s["run"]["id"] == asks and not s["run"]["cards"], "那件活自己的页上也收了", f"open solo:{asks}")
 
-    st = app.until(lambda s: s["asked"], "停止先确认", here, "answer no", "click 停止 改 CSV 导出")
+    st = app.until(lambda s: s["asked"], "停止先确认", here, "answer no", "click 停止「改 CSV 导出」")
     c(item(goes)["canStop"], f"应用：停止先确认，取消就不停（{st['asked']['title']}）")
-    app.do("answer yes", "click 停止 改 CSV 导出")
+    app.do("answer yes", "click 停止「改 CSV 导出」")
     app.until(lambda s: not shown(s["run"], goes)["canStop"], "停下以后，原卡片写着停了", here)
     c(True, "应用：确认以后停下，状态在原卡片上更新")
 

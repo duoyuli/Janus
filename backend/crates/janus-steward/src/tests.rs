@@ -1234,7 +1234,7 @@ async fn the_steward_is_called_janus_until_the_person_names_it() {
     assert_eq!(name(&app), "小周");
     assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["setup"]["name"], "小周", "the form gets what was saved");
     say(&app, "你好").await;
-    assert!(started(&app)["system"].as_str().unwrap().contains("名字叫 小周"), "it knows its name");
+    assert!(started(&app)["system"].as_str().unwrap().contains("名字叫小周"), "it knows its name");
     assert!(app.save_steward_settings(typed(json!({ "name": "一".repeat(21) }))).is_err(), "too long");
     app.save_steward_settings(typed(json!({ "name": "" }))).unwrap();
     assert_eq!(name(&app), "Janus", "emptied, it is Janus again");

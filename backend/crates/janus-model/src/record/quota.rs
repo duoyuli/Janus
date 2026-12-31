@@ -6,7 +6,6 @@ use super::events::EventKind;
 use super::log::{Ev, Event, ev};
 use crate::record::Actor;
 use janus_base::lang::Lang;
-use janus_base::text::joined_zh;
 use janus_base::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -37,10 +36,7 @@ impl RanOut {
 
     pub fn text(&self, l: Lang) -> String {
         let (agent, names) = (&self.agent_name, self.names.join(l.pick("、", ", ")));
-        match l {
-            Lang::Zh => joined_zh(&[&format!("{agent} 的额度用完了，"), &names, "停在这里"]),
-            Lang::En => format!("{agent} is out of quota; {names} stopped here"),
-        }
+        tr!(l, "{agent} 的额度用完了，{names} 停在这里", "{agent} is out of quota; {names} stopped here")
     }
 
     pub fn event(&self) -> Ev {
@@ -76,21 +72,18 @@ impl Settled {
             return tr!(l, "等 {agent} 额度的人都离开了队伍", "Everyone who waited for {agent}'s quota left the team");
         }
         if self.to.is_none() && self.automatic {
-            return match l {
-                Lang::Zh => joined_zh(&[&format!("{agent} 又有额度了，"), &names, "接着做"]),
-                Lang::En => format!("{agent} has quota again; {names} went on"),
-            };
+            return tr!(l, "{agent} 又有额度了，{names} 接着做", "{agent} has quota again; {names} went on");
         }
         if self.to.is_none() {
             return tr!(l, "额度的事你处理好了，还用 {agent} 接着做", "You dealt with the quota; {agent} goes on");
         }
-        let mut said = match (l, self.automatic) {
-            (Lang::Zh, true) => {
-                joined_zh(&[&format!("{agent} 的额度用完了，"), &names, &format!("按你的设置改用 {to} 接着做")])
-            }
-            (Lang::En, true) => format!("{agent} is out of quota; {names} went on on {to}, as you set"),
-            (Lang::Zh, false) => joined_zh(&[&names, &format!("改用 {to} 接着做")]),
-            (Lang::En, false) => format!("{names} went on on {to}"),
+        let mut said = match self.automatic {
+            true => tr!(
+                l,
+                "{agent} 的额度用完了，{names} 按你的设置改用 {to} 接着做",
+                "{agent} is out of quota; {names} went on on {to}, as you set"
+            ),
+            false => tr!(l, "{names} 改用 {to} 接着做", "{names} went on on {to}"),
         };
         if !self.same_kind {
             said.push_str(l.pick("，模型和设置用它的默认值", ", with its default model and settings"));
@@ -122,13 +115,11 @@ pub struct Moved {
 impl Moved {
     pub fn text(&self, l: Lang) -> String {
         let (name, agent) = (&self.name, &self.agent_name);
-        match (l, self.carried) {
-            (Lang::Zh, true) => joined_zh(&[name, &format!("在 {agent} 上接着原来的会话")]),
-            (Lang::En, true) => format!("{name} carries on in the same session on {agent}"),
-            (Lang::Zh, false) => {
-                joined_zh(&["原来的会话接不上，", name, &format!("在 {agent} 上开了新会话，带上了任务和已有改动")])
-            }
-            (Lang::En, false) => format!(
+        match self.carried {
+            true => tr!(l, "{name} 在 {agent} 上接着原来的会话", "{name} carries on in the same session on {agent}"),
+            false => tr!(
+                l,
+                "原来的会话接不上，{name} 在 {agent} 上开了新会话，带上了任务和已有改动",
                 "The earlier session could not go on; {name} opened a new one on {agent} with the task and the changes so far"
             ),
         }

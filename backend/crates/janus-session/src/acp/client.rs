@@ -13,6 +13,7 @@ use agent_client_protocol::{
 use anyhow::{Context, Result, anyhow, bail};
 use janus_agents::quota::account::QuotaReporter;
 use janus_base::process::{Family, StartAsync};
+use janus_base::zh;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -132,7 +133,7 @@ impl AcpConn {
             .stderr(Stdio::from(log))
             .kill_on_drop(true)
             .start_family()
-            .with_context(|| format!("启动 {} 失败", spec.name))?;
+            .with_context(|| zh!("启动 {} 失败", spec.name))?;
         let stdin = child.stdin.take().context("no stdin")?;
         let stdout = child.stdout.take().context("no stdout")?;
 
@@ -230,15 +231,19 @@ impl AcpConn {
             Ok(Ok(Ok(ready))) => ready,
             Ok(Ok(Err(message))) => {
                 task.abort();
-                bail!("{} 的 ACP initialize 失败：{message}", spec.name);
+                bail!(zh!("{} 的 ACP initialize 失败：{message}", spec.name));
             }
             Ok(Err(_)) => {
                 task.abort();
-                bail!("{} 的 ACP initialize 失败：连接已结束", spec.name);
+                bail!(zh!("{} 的 ACP initialize 失败：连接已结束", spec.name));
             }
             Err(_) => {
                 task.abort();
-                bail!("{} 的 ACP initialize 失败：超过 {} 分钟没有响应", spec.name, ACP_REQUEST_TIMEOUT.as_secs() / 60);
+                bail!(zh!(
+                    "{} 的 ACP initialize 失败：超过 {} 分钟没有响应",
+                    spec.name,
+                    ACP_REQUEST_TIMEOUT.as_secs() / 60
+                ));
             }
         };
         let conn = AcpConn {
