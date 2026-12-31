@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="{{zh-CN||en}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{公式||Math}}</title>
+<link rel="stylesheet" href="_lib/page.css">
+<link rel="stylesheet" href="_lib/katex.css">
+<script src="_lib/katex.js"></script>
+</head>
+<body>
+<main class="page">
+  <h1>{{样本量怎么算||How large a sample}}</h1>
+  <!-- {{行内公式写 \( \)，单独一行写 \[ \] 或 $$ $$，自动排版。单个 $ 当成普通文字。||Inline between \( \), on its own line between \[ \] or $$ $$; set by itself. A single $ is plain text.}} -->
+  <p>{{要在两组里分辨出 \(p_1\) 和 \(p_2\) 的差别，每组至少要||To tell \(p_1\) from \(p_2\), each group needs at least}}</p>
+  \[ n = \frac{\left(z_{1-\alpha/2}\sqrt{2\bar p(1-\bar p)} + z_{1-\beta}\sqrt{p_1(1-p_1)+p_2(1-p_2)}\right)^2}{(p_1-p_2)^2} \]
+  <p>{{取 \(\alpha = 0.05\)、\(\beta = 0.2\)，从 10% 提到 12% 时每组要 3,841 人，按每人 $2 算是 $15,364。||With \(\alpha = 0.05\) and \(\beta = 0.2\), going from 10% to 12% takes 3,841 people a group, or $15,364 at $2 each.}}</p>
+  <h2>{{用到的定义||Definitions}}</h2>
+  $$ \bar p = \frac{p_1 + p_2}{2}, \qquad \Phi(z_q) = q, \qquad \int_{-\infty}^{z} \frac{1}{\sqrt{2\pi}}\, e^{-t^2/2}\, \mathrm{d}t = \Phi(z) $$
+</main>
+</body>
+</html>

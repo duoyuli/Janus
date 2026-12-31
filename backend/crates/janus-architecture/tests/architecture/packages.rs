@@ -27,6 +27,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
         "janus-session",
         &[
             "janus-agents",
+            "janus-artifact-kit",
             "janus-base",
             "janus-code-mode",
             "janus-kernel",

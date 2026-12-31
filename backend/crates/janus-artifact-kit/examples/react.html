@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="{{zh-CN||en}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>React</title>
+<link rel="stylesheet" href="_lib/page.css">
+<script src="_lib/react.js"></script>
+<script src="_lib/react-dom.js"></script>
+<script src="_lib/lucide.js"></script>
+<script src="_lib/jsx.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<!-- {{只在页面有不少交互时用。JSX 和 TypeScript 直接写，import 只能是页面加载过的库；default 导出的组件自动放进 #root。||Only for a page with much to interact with. JSX and TypeScript as they are; import only what the page loaded. The default export goes in #root.}} -->
+<script type="text/babel">
+import { useMemo, useState } from "react";
+import { CircleCheck, Search } from "lucide-react";
+
+const items: { name: string; hours: number }[] = [
+  { name: "{{登录页||Sign-in page}}", hours: 6 },
+  { name: "{{订单列表||Order list}}", hours: 14 },
+  { name: "{{导出报表||Report export}}", hours: 9 },
+  { name: "{{消息通知||Notifications}}", hours: 11 },
+];
+
+export default function App() {
+  const [text, setText] = useState("");
+  const [picked, setPicked] = useState<string[]>(["{{登录页||Sign-in page}}"]);
+  const shown = useMemo(() => items.filter((i) => i.name.includes(text)), [text]);
+  const total = items.filter((i) => picked.includes(i.name)).reduce((sum, i) => sum + i.hours, 0);
+  const flip = (name: string) => setPicked((p) => (p.includes(name) ? p.filter((n) => n !== name) : [...p, name]));
+  return (
+    <main className="page">
+      <h1>{{这一轮做哪些？||What goes in this round?}}</h1>
+      <label><Search size={16} /> {{按名字找||Find by name}}<input value={text} onChange={(e) => setText(e.target.value)} /></label>
+      {shown.map((i) => (
+        <label className="choice" key={i.name}>
+          <input type="checkbox" checked={picked.includes(i.name)} onChange={() => flip(i.name)} />
+          <span><b>{i.name}</b> {i.hours} {{小时||hours}}</span>
+        </label>
+      ))}
+      <p className="note"><CircleCheck size={18} /> {{选了||Chosen:}} {picked.length} {{项，共||, in all}} <b>{total} {{小时||hours}}</b></p>
+      <button className="main" onClick={() => janus.submit({ picked, total }, "{{这一轮的范围||This round}}")}>{{就做这些||These it is}}</button>
+    </main>
+  );
+}
+</script>
+</body>
+</html>

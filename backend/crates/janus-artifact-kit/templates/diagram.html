@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="{{zh-CN||en}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{下单流程和系统架构||How an order flows}}</title>
+<link rel="stylesheet" href="_lib/page.css">
+<script src="_lib/page.js"></script>
+<script src="_lib/mermaid.js"></script>
+</head>
+<body>
+<!-- {{示例内容全部换成真的，换完删掉这一行||Sample content: replace all of it, then delete this line}} -->
+<main class="page wide">
+  <h1>{{一笔订单经过四个服务||An order passes through four services}}</h1>
+  <p class="lead">{{用户点「下单」到收到确认，正常情况下 400 毫秒。库存和支付是仅有的两处会让订单失败的地方。||From pressing Order to the confirmation takes about 400 ms. Stock and payment are the only two places an order can fail.}}</p>
+
+  <h2>{{系统怎样连在一起||How the parts connect}}</h2>
+  <pre class="mermaid">
+flowchart LR
+  web[{{网站||Website}}] --> gate[{{网关||Gateway}}]
+  app[{{手机应用||Mobile app}}] --> gate
+  gate --> order[{{订单服务||Order service}}]
+  order -- {{扣库存||Reserve}} --> stock[{{库存服务||Stock service}}]
+  order --> db[({{订单库||Orders}})]
+  order -- {{扣款||Charge}} --> pay[{{支付服务||Payment service}}] --> bank[/{{银行||Bank}}/]
+  order -. {{已下单||Ordered}} .-> queue[[{{消息队列||Queue}}]] -.-> mail[{{通知服务||Notifications}}]
+  </pre>
+  <p class="muted small">{{实线是同步调用，出错会让下单失败；虚线是异步消息，稍后重试。||A solid line is a direct call whose failure fails the order; a dotted one is a message, tried again later.}}</p>
+
+  <h2>{{一次下单的先后||One order, step by step}}</h2>
+  <pre class="mermaid">
+sequenceDiagram
+  actor U as {{用户||Customer}}
+  participant O as {{订单服务||Orders}}
+  participant S as {{库存服务||Stock}}
+  participant P as {{支付服务||Payment}}
+  U->>O: {{下单||Order}}
+  O->>S: {{预留库存||Reserve stock}}
+  S-->>O: {{已预留 15 分钟||Held for 15 minutes}}
+  O->>P: {{扣款||Charge}}
+  alt {{扣款成功||Paid}}
+    P-->>O: {{成功||OK}}
+    O-->>U: {{订单确认||Confirmed}}
+  else {{扣款失败||Declined}}
+    P-->>O: {{失败||Declined}}
+    O->>S: {{释放库存||Release stock}}
+    O-->>U: {{换一种支付方式||Try another way to pay}}
+  end
+  </pre>
+
+  <h2>{{哪里会出错||What can go wrong}}</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>{{位置||Where}}</th><th>{{出错时||When it fails}}</th><th>{{用户看到||The customer sees}}</th></tr></thead>
+    <tbody>
+      <tr><th>{{库存服务||Stock}}</th><td>{{不扣款，直接结束||Nothing is charged}}</td><td>{{「这件商品刚刚卖完」||"This item just sold out"}}</td></tr>
+      <tr><th>{{支付服务||Payment}}</th><td>{{释放库存，订单留 15 分钟||Stock is released; the order waits 15 minutes}}</td><td>{{换一种支付方式||Another way to pay}}</td></tr>
+      <tr><th>{{通知服务||Notifications}}</th><td>{{每分钟重试，最多一天||Tried every minute, for a day}}</td><td>{{没有影响，确认邮件晚到||Nothing; the email comes late}}</td></tr>
+    </tbody>
+  </table>
+  </div>
+</main>
+</body>
+</html>

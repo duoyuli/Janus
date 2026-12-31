@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="{{zh-CN||en}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{消息队列选型||Choosing a message queue}}</title>
+<link rel="stylesheet" href="_lib/page.css">
+<script src="_lib/page.js"></script>
+</head>
+<body>
+<!-- {{示例内容全部换成真的，换完删掉这一行||Sample content: replace all of it, then delete this line}} -->
+<main class="page wide">
+  <h1>{{建议先用 Redis Streams||Start with Redis Streams}}</h1>
+  <p class="lead">{{每天 200 万条消息，三种都够用。Redis 已经在跑，不用多维护一套；量涨到每天 5,000 万条时再换 Kafka。||At 2 million messages a day all three are enough. Redis already runs here, so nothing new to maintain; move to Kafka at 50 million a day.}}</p>
+
+  <h2>{{逐项比较||Side by side}}</h2>
+  <div class="scroll">
+  <table class="hold">
+    <thead><tr><th></th><th class="picked">Redis Streams</th><th>RabbitMQ</th><th>Kafka</th></tr></thead>
+    <tbody>
+      <tr><th>{{多维护什么||To maintain}}</th><td class="picked">{{没有，用现有的 Redis||Nothing new}}</td><td>{{一套集群||One cluster}}</td><td>{{一套集群和监控||A cluster and its monitoring}}</td></tr>
+      <tr><th>{{吞吐量||Throughput}}</th><td class="picked">{{每秒约 5 万条||About 50,000/s}}</td><td>{{每秒约 3 万条||About 30,000/s}}</td><td>{{每秒 100 万条以上||Over 1,000,000/s}}</td></tr>
+      <tr><th>{{重放旧消息||Replay}}</th><td class="picked">{{能，受内存限制||Yes, within memory}}</td><td>{{不能||No}}</td><td>{{能，按天保留||Yes, kept for days}}</td></tr>
+      <tr><th>{{丢消息的风险||Risk of loss}}</th><td class="picked"><span class="tag warn">{{主从切换时可能丢 1 秒||Up to 1 s on failover}}</span></td><td><span class="tag good">{{低||Low}}</span></td><td><span class="tag good">{{低||Low}}</span></td></tr>
+      <tr><th>{{接入时间||Time to adopt}}</th><td class="picked">{{3 天||3 days}}</td><td>{{2 周||2 weeks}}</td><td>{{4 周||4 weeks}}</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>{{什么情况下会选另外两个||When the others win}}</h2>
+  <div class="grid">
+    <div class="panel"><h3>RabbitMQ</h3><p>{{一条消息都不能丢，又需要复杂的路由规则，例如支付通知。||Not one message may be lost and routing is complex, as with payment notices.}}</p></div>
+    <div class="panel"><h3>Kafka</h3><p>{{要把消息留给数据分析反复读，或者一年内量会涨 20 倍。||Analytics reads the messages again and again, or volume grows 20 times within a year.}}</p></div>
+  </div>
+
+  <h2>{{你选哪一个？||Which one?}}</h2>
+  <form data-janus="{{选定的方案||The choice}}" style="max-width: 720px">
+    <label class="choice"><input type="radio" name="{{方案||choice}}" value="Redis Streams" checked><span><b>Redis Streams</b> {{按建议做，三天接入||As suggested, three days}}</span></label>
+    <label class="choice"><input type="radio" name="{{方案||choice}}" value="RabbitMQ"><span><b>RabbitMQ</b> {{更看重不丢消息||Losing nothing matters more}}</span></label>
+    <label class="choice"><input type="radio" name="{{方案||choice}}" value="Kafka"><span><b>Kafka</b> {{为以后的量做准备||Ready for later volume}}</span></label>
+    <label>{{补充说明<small>可以不写</small>||Notes<small>Optional</small>}}<textarea name="{{说明||notes}}"></textarea></label>
+    <button type="submit">{{选定||Choose}}</button>
+  </form>
+</main>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="{{zh-CN||en}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{图表||Charts}}</title>
+<link rel="stylesheet" href="_lib/page.css">
+<script src="_lib/chart.js"></script>
+</head>
+<body>
+<main class="page">
+  <h1>{{图表||Charts}}</h1>
+  <!-- {{canvas 放进 class="chart" 的盒子，高度由盒子定（short、tall 换高度）。颜色、字体、深浅色和提示框已经配好，不用写。||Put the canvas in a box of class="chart", which sets the height (short, tall for others). Colors, type, light and dark and tooltips are set already.}} -->
+  <figure>
+    <figcaption>{{周四的访问最多||Thursday is busiest}}<small>{{每天的访问人数||Visitors a day}}</small></figcaption>
+    <div class="chart"><canvas id="visits" role="img" aria-label="{{一周的访问人数，周四 1,310 最高||Visitors over a week, highest on Thursday at 1,310}}"></canvas></div>
+  </figure>
+  <div class="grid">
+    <figure>
+      <figcaption>{{手机占一半以上||More than half on phones}}</figcaption>
+      <div class="chart short"><canvas id="devices" role="img" aria-label="{{手机 56%，电脑 37%，平板 7%||Phones 56%, computers 37%, tablets 7%}}"></canvas></div>
+    </figure>
+    <figure>
+      <figcaption>{{页面越快，看完的人越多||Faster pages are read to the end}}</figcaption>
+      <div class="chart short"><canvas id="speed" role="img" aria-label="{{打开用时和看完比例的散点图||Load time against the share who finish}}"></canvas></div>
+    </figure>
+  </div>
+</main>
+<script>
+new Chart("visits", {
+  type: "bar",
+  data: { labels: [{{"周一", "周二", "周三", "周四", "周五", "周六", "周日"||"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}}], datasets: [{ label: "{{访问||Visitors}}", data: [980, 1120, 1204, 1310, 1190, 640, 580] }] },
+  options: { plugins: { legend: { display: false } } }, // {{只有一组数据时不要图例||No legend for one series}}
+});
+new Chart("devices", { type: "doughnut", data: { labels: ["{{手机||Phone}}", "{{电脑||Computer}}", "{{平板||Tablet}}"], datasets: [{ data: [56, 37, 7] }] }, options: { cutout: "68%", plugins: { legend: { position: "right" } } } });
+new Chart("speed", {
+  type: "scatter",
+  data: { datasets: [{ label: "{{页面||Page}}", data: [[0.6, 71], [0.9, 68], [1.2, 61], [1.6, 58], [2.1, 49], [2.7, 44], [3.4, 35]].map(([x, y]) => ({ x, y })) }] },
+  options: { plugins: { legend: { display: false } }, scales: { x: { title: { display: true, text: "{{打开用时（秒）||Load time (s)}}" } }, y: { title: { display: true, text: "{{看完的比例（%）||Finished (%)}}" } } } },
+});
+</script>
+</body>
+</html>

@@ -317,6 +317,20 @@ async fn a_frame_switches_between_the_versions_of_its_artifact_alone() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// An agent reads the guide and a template before it writes; a topic there is none of is answered with those there are.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_reads_the_guide_to_writing_a_page() {
+    let h = harness("chat-artifact-guide", &[("lead", false), ("m1", true)], json!({}));
+    let c = tool_chat(&h, false).await;
+    let (guide, err) = c.call("read_artifact", json!({ "guide": "start" })).await;
+    assert!(!err && guide.contains("_lib/chart.js") && guide.contains("`report`"), "{guide}");
+    let (template, err) = c.call("read_artifact", json!({ "guide": "report" })).await;
+    assert!(!err && template.starts_with("<!DOCTYPE html>") && template.contains("示例内容"), "{template:.300}");
+    let (text, err) = c.call("read_artifact", json!({ "guide": "excel" })).await;
+    assert!(err && text.contains("没有 excel") && text.contains("dashboard"), "{text}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A page finds the libraries in `_lib/` at every version's address, on another device too, compressed
 /// for a browser that takes it; a file of the page's own there comes first, and there is nothing else in it.
 #[tokio::test(flavor = "multi_thread")]

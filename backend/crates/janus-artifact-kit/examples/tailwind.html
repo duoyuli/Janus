@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="{{zh-CN||en}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tailwind</title>
+<script src="_lib/tailwind.js"></script>
+<!-- {{Tailwind 4 的写法。它和 page.css 二选一，一起用会互相盖掉。||Tailwind 4. Use it or page.css, not both: each undoes the other.}} -->
+<style type="text/tailwindcss">
+  @theme {
+    --font-sans: "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    --color-brand: #0d6b63;
+  }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased dark:bg-slate-900 dark:text-slate-100">
+<main class="mx-auto max-w-4xl px-6 py-16">
+  <h1 class="text-3xl font-semibold tracking-tight text-balance">{{三种套餐，按团队大小选||Three plans, by the size of the team}}</h1>
+  <p class="mt-3 max-w-2xl leading-7 text-slate-600 dark:text-slate-300">{{都可以先试 14 天，随时能换。||Each is free for 14 days, and can be changed at any time.}}</p>
+  <div class="mt-10 grid gap-6 sm:grid-cols-3">
+    <section class="rounded-xl bg-white p-6 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"><h2 class="font-semibold">{{个人||Personal}}</h2><p class="mt-2 text-2xl font-semibold tabular-nums">¥0</p><p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{1 人，3 个项目||1 person, 3 projects}}</p></section>
+    <section class="rounded-xl bg-brand p-6 text-white"><h2 class="font-semibold">{{团队||Team}}</h2><p class="mt-2 text-2xl font-semibold tabular-nums">¥49</p><p class="mt-2 text-sm text-white/85">{{每人每月，项目不限||A person a month, any number of projects}}</p></section>
+    <section class="rounded-xl bg-white p-6 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"><h2 class="font-semibold">{{企业||Company}}</h2><p class="mt-2 text-2xl font-semibold">{{按合同||By contract}}</p><p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{单点登录、审计记录||Single sign-on, audit log}}</p></section>
+  </div>
+</main>
+</body>
+</html>

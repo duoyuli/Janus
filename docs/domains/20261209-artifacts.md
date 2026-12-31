@@ -32,13 +32,15 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 - Agent 每发布一版，应用就在浏览器里打开一次（[`AppStore.openArtifact`](../../frontend/macos/Sources/JanusState/Artifacts.swift)）。应用没开着时错过的不补开；Janus 自己发布的不自动打开。
 
 <a id="page_kit"></a>
-## 写页面用的库
+## 写页面用的库和模板
 
-从网上加载的库断网就空着，所以常用的由 Janus 带着。它们在 `janus-artifact-kit` 包（[`lib.rs`](../../backend/crates/janus-artifact-kit/src/lib.rs)），它不认识会话、记录和设置，以后可以给别的工具用。
+Agent 从空白写一页又慢又容易难看，从网上加载的库断网就空着。这些都在 `janus-artifact-kit` 包（[`lib.rs`](../../backend/crates/janus-artifact-kit/src/lib.rs)），它不认识会话、记录和设置，以后可以给别的工具用。
 
 - **库**：页面写相对地址 `_lib/<名字>`，不联网、在别的设备上也能加载（[`libs`](../../backend/crates/janus-artifact-kit/src/libs.rs)）。页面自己的文件里有同名的，用页面自己的。
 - **名字是约定**：存下的页面一直用它，所以名字不改、不删；新版本不兼容时用新名字放在旧的旁边。`page.css` 只加不改。
 - **页面离开 Janus 时**，一起带走的库由 [`libs::used`](../../backend/crates/janus-artifact-kit/src/libs.rs) 从页面的文字里找出来，放进页面旁边的 `_lib/`，地址不用改；脚本也可以直接放进 HTML。
+- **指南按需读**：`read_artifact` 的 `guide` 给指南、模板和每个库的例子，工具说明里只提一句。加一个库或模板，要同时写进两种语言的指南，测试会查。
+- 模板只做展示和收回答，不放页面做不到的事。
 
 <a id="comments"></a>
 ## 评论和表单

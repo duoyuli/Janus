@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="{{zh-CN||en}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{官网改版要确认的事||Questions on the new website}}</title>
+<link rel="stylesheet" href="_lib/page.css">
+</head>
+<body>
+<!-- {{示例内容全部换成真的，换完删掉这一行||Sample content: replace all of it, then delete this line}} -->
+<main class="page">
+  <h1>{{开工前要你定四件事||Four decisions before we start}}</h1>
+  <p class="lead">{{大约 3 分钟。拿不准的保留建议的选项，之后还能改。||About 3 minutes. Keep the suggested answer where you are unsure; it can change later.}}</p>
+
+  <form data-janus="{{官网改版||New website}}">
+    <fieldset>
+      <legend>{{首页先给谁看？||Who is the home page for?}}<small>{{决定第一屏放什么||This decides what comes first}}</small></legend>
+      <label class="choice"><input type="radio" name="{{首页读者||readers}}" value="{{新客户||new customers}}" checked><span><b>{{还不了解产品的新客户（建议）||People new to the product (suggested)}}</b> {{第一屏讲解决什么问题，放试用入口||What it solves, and a way to try it}}</span></label>
+      <label class="choice"><input type="radio" name="{{首页读者||readers}}" value="{{老客户||existing customers}}"><span><b>{{已经在用的老客户||People who use it already}}</b> {{第一屏放登录和更新内容||Sign-in and what is new}}</span></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>{{保留哪些旧页面？||Which old pages stay?}}<small>{{可以多选，没选的会跳转到首页||Any number; the rest lead to the home page}}</small></legend>
+      <label class="choice"><input type="checkbox" name="{{保留的页面||pages}}" value="{{客户案例||case studies}}" checked><span><b>{{客户案例||Case studies}}</b> {{每月 1,200 次访问||1,200 visits a month}}</span></label>
+      <label class="choice"><input type="checkbox" name="{{保留的页面||pages}}" value="{{博客||blog}}"><span><b>{{博客||Blog}}</b> {{最近一篇是 2025 年 3 月||Last post in March 2025}}</span></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>{{时间和联系人||When and who}}</legend>
+      <label>{{最晚哪天上线||Latest launch date}}<input type="date" name="{{上线日期||date}}" required></label>
+      <label>{{文案由谁确认||Who approves the text}}<input name="{{文案确认人||approver}}" placeholder="{{名字||Name}}" required></label>
+      <label>{{还有什么要注意的<small>可以不写</small>||Anything else<small>Optional</small>}}<textarea name="{{补充||notes}}"></textarea></label>
+    </fieldset>
+    <button type="submit">{{填好了||Done}}</button>
+    <p id="state" class="muted small" role="status"></p>
+  </form>
+</main>
+<script>
+// {{填到一半关掉页面，下次打开接着填||What was filled in is kept when the page is closed}}
+const form = document.querySelector("form");
+form.addEventListener("input", () => window.janus?.save([...new FormData(form)]));
+window.janus?.load().then((kept) => {
+  if (!Array.isArray(kept)) return;
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    const values = kept.filter(([name]) => name === el.name).map(([, value]) => value);
+    if (el.type === "radio" || el.type === "checkbox") el.checked = values.includes(el.value);
+    else if (values.length) el.value = values[0];
+  }
+});
+addEventListener("janus:sent", () => (document.getElementById("state").textContent = "{{已发出||Sent}}"));
+</script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="{{zh-CN||en}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markdown</title>
+<link rel="stylesheet" href="_lib/page.css">
+<script src="_lib/marked.js"></script>
+</head>
+<body>
+<main class="page">
+  <article id="text"></article>
+</main>
+<!-- {{长文档写成 Markdown 省事：正文放进 type="text/markdown" 的 script，HTML 标签会当成文字显示，javascript: 链接会去掉。||Long text is easier in Markdown: put it in a script of type="text/markdown". HTML tags show as text, and javascript: links are dropped.}} -->
+<script type="text/markdown" id="source">
+# {{迁移记录||Migration notes}}
+
+{{数据库从 **5.7** 升到 **8.0**，停机 12 分钟，没有丢数据。详见[官方说明](https://dev.mysql.com/doc/)。||The database went from **5.7** to **8.0** with 12 minutes of downtime and no loss. See the [official notes](https://dev.mysql.com/doc/).}}
+
+## {{做了什么||What was done}}
+
+1. {{先在副本上跑一遍，核对 `utf8mb4` 的排序||A run on a replica, checking how `utf8mb4` sorts}}
+2. {{凌晨 2 点切换||The switch at 2 am}}
+3. {{观察一天后删掉旧库||The old one removed after a day}}
+
+| {{表||Table}} | {{行数||Rows}} | {{用时||Time}} |
+| --- | ---: | ---: |
+| orders | 8,204,113 | {{6 分钟||6 min}} |
+| users | 412,009 | {{40 秒||40 s}} |
+
+> {{下次先把慢查询清掉，能再省 3 分钟。||Clear the slow queries first next time, for 3 minutes less.}}
+
+- [x] {{更新备份脚本||Update the backup script}}
+- [ ] {{删掉旧的连接配置||Remove the old connection settings}}
+</script>
+<script>document.getElementById("text").innerHTML = marked.parse(document.getElementById("source").textContent);</script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="{{zh-CN||en}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{新版搜索上线方案||New search launch plan}}</title>
+<link rel="stylesheet" href="_lib/page.css">
+<script src="_lib/page.js"></script>
+<script src="_lib/chart.js"></script>
+</head>
+<body>
+<!-- {{示例内容全部换成真的，换完删掉这一行||Sample content: replace all of it, then delete this line}} -->
+<!-- {{一页说一件事，标题就是结论；方向键翻页，手机上往下滚动||One point a slide, said by its heading; arrow keys move, a phone scrolls}} -->
+<main class="deck">
+  <section class="cover">
+    <h1>{{新版搜索下周三上线||New search launches next Wednesday}}</h1>
+    <p class="lead">{{先给 10% 的用户，三天没有问题再全部放开||10% of users first, everyone after three quiet days}}</p>
+    <div class="about"><span>{{搜索团队||Search team}}</span><span>{{2027 年 1 月||January 2027}}</span></div>
+  </section>
+
+  <section>
+    <h2>{{每三次搜索就有一次没有点击结果||One search in three ends without a click}}</h2>
+    <p>{{用户换着说法重搜，两次以后多半放弃。问题集中在错别字和口语说法上。||People rephrase, and most give up after two tries. Typos and everyday wording cause most of it.}}</p>
+    <dl class="facts">
+      <div><dt>{{没有点击||No click}}</dt><dd>34%</dd></div>
+      <div><dt>{{重搜一次以上||Searched again}}</dt><dd>21%</dd></div>
+      <div><dt>{{零结果||No results}}</dt><dd>9%</dd></div>
+    </dl>
+  </section>
+
+  <section>
+    <h2>{{新版把没有点击的比例降到 19%||New search brings that down to 19%}}</h2>
+    <figure>
+      <figcaption>{{没有点击的搜索占比||Searches without a click}}<small>{{内部试用四周，百分比||Four weeks of internal use, percent}}</small></figcaption>
+      <div class="chart"><canvas id="misses" role="img" aria-label="{{旧版一直在 34% 左右，新版从 30% 降到 19%||The old search stays near 34%, the new falls from 30% to 19%}}"></canvas></div>
+    </figure>
+  </section>
+
+  <section>
+    <h2>{{分三步放开，每一步都能退回||Three steps, each can be undone}}</h2>
+    <div class="grid">
+      <div><h3>{{周三：10%||Wednesday: 10%}}</h3><p>{{看错误率和响应时间，超过旧版 20% 就退回。||Watch errors and response time; go back if either is 20% above the old one.}}</p></div>
+      <div><h3>{{周六：50%||Saturday: 50%}}</h3><p>{{周末流量低，用来补齐新索引。||Weekend traffic is low, enough to fill the new index.}}</p></div>
+      <div><h3>{{下周二：全部||Tuesday: everyone}}</h3><p>{{旧版保留两周，之后下线。||Keep the old one for two weeks, then remove it.}}</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>{{今天要定的两件事||Two decisions for today}}</h2>
+    <ol>
+      <li>{{退回的条件由谁判断，建议值班工程师||Who decides to go back; we suggest the engineer on duty}}</li>
+      <li>{{旧版保留两周够不够||Whether two weeks is enough for the old one}}</li>
+    </ol>
+  </section>
+</main>
+<script>
+new Chart("misses", {
+  type: "line",
+  data: {
+    labels: ["{{第 1 周||Week 1}}", "{{第 2 周||Week 2}}", "{{第 3 周||Week 3}}", "{{第 4 周||Week 4}}"],
+    datasets: [
+      { label: "{{新版||New}}", data: [30, 25, 21, 19] },
+      { label: "{{旧版||Old}}", data: [34, 35, 34, 34] },
+    ],
+  },
+  options: { scales: { y: { beginAtZero: true, ticks: { callback: (v) => v + "%" } } } },
+});
+</script>
+</body>
+</html>

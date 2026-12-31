@@ -140,7 +140,7 @@ This time they found a real one: the export for October left out the invoices fr
 If a problem is still open, a fix hasn't been confirmed by anyone, or something didn't get done, the result stays out of your branch. Janus lists it all on one page, with the evidence and the reasons for not fixing. Answer each item with Fix it or Leave it, and send your answers back together. When you're satisfied, say "merge it" in the conversation: only then does the lead merge it into your branch, and it tells you how to undo that. What those who did the work say they couldn't find or check is on the page too, as Known Gaps; those don't hold the merge.
 
 **More than a few lines can say · you get a web page**<br>
-Reports, charts and clickable prototypes are published as an Artifact that opens in your browser. Click whatever isn't right and leave a comment there; anything it needs from you is a form. Send it all back at once, and the next version follows. Earlier versions stay a click away, and you can copy a link to view the page on your phone or another computer (Mac version only).
+Reports, charts, slides and clickable prototypes are published as an Artifact that opens in your browser. Charts and diagrams show without a network, and pages read well in light, dark and on a phone. Click whatever isn't right and leave a comment there; anything it needs from you is a form. Send it all back at once, and the next version follows. Earlier versions stay a click away, and you can copy a link to view the page on your phone or another computer (Mac version only).
 
 ### Next time, you don't start from zero
 

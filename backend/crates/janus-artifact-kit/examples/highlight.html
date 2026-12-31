@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="{{zh-CN||en}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{代码||Code}}</title>
+<link rel="stylesheet" href="_lib/page.css">
+<script src="_lib/highlight.js"></script>
+</head>
+<body>
+<main class="page">
+  <h1>{{重复扣款的原因和修复||Why some were charged twice}}</h1>
+  <p>{{超时重试时没有带同一个编号，支付服务把它当成了新的一笔。改在 <code>charge()</code> 里生成一次编号，重试都用它。||A retry after a timeout had no number of its own, so the payment service took it for a new charge. <code>charge()</code> now makes the number once and every retry uses it.}}</p>
+  <!-- {{语言写在 class 上：language-python、language-diff 等，自动上色。代码里的 < 和 & 要写成 &lt; 和 &amp;。||Name the language in the class: language-python, language-diff; it is colored by itself. Write < and & in code as &lt; and &amp;.}} -->
+  <pre><code class="language-diff">-def charge(order):
+-    return retry(lambda: pay(order.total, key=uuid4()))
++def charge(order):
++    key = f"order-{order.id}"
++    return retry(lambda: pay(order.total, key=key))</code></pre>
+  <h2>{{测试||Test}}</h2>
+  <pre><code class="language-python">@pytest.mark.parametrize("failures", [1, 2, 3])
+def test_a_retry_charges_once(bank, failures):
+    """{{超时几次都只扣一笔||However many timeouts, one charge}}"""
+    bank.time_out(failures)
+    charge(Order(id=7, total=128.50))
+    assert len(bank.charges) == 1</code></pre>
+</main>
+</body>
+</html>

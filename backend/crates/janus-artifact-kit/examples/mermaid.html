@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="{{zh-CN||en}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{流程图||Diagrams}}</title>
+<link rel="stylesheet" href="_lib/page.css">
+<script src="_lib/mermaid.js"></script>
+</head>
+<body>
+<main class="page">
+  <h1>{{流程图||Diagrams}}</h1>
+  <!-- {{图写在 <pre class="mermaid"> 里，自动画，不用调用 initialize 或 run。方向用 LR 或 TD，一张图不超过 15 个节点。文字里有括号或引号时整段加双引号：A["保存（可选）"]。HTML 里 < 要写成 &lt;。||Write each in <pre class="mermaid">; it is drawn by itself, with no call to initialize or run. LR or TD, at most 15 nodes. Quote a label with brackets or quotes: A["Save (optional)"]. In HTML write < as &lt;.}} -->
+  <h2>{{流程||Flow}}</h2>
+  <pre class="mermaid">
+flowchart TD
+  A([{{收到反馈||Feedback}}]) --> B{ {{能复现？||Reproducible?}} }
+  B -- {{能||Yes}} --> C["{{修复（附测试）||Fix (with a test)}}"] --> D([{{发布||Release}}])
+  B -- {{不能||No}} --> E[{{问用户要步骤||Ask for the steps}}] --> B
+  </pre>
+  <h2>{{状态||States}}</h2>
+  <pre class="mermaid">
+stateDiagram-v2
+  direction LR
+  [*] --> {{排队||Queued}}
+  {{排队||Queued}} --> {{进行中||Running}}: {{有空位||a slot is free}}
+  {{进行中||Running}} --> {{已完成||Done}}
+  {{进行中||Running}} --> {{排队||Queued}}: {{中断||interrupted}}
+  {{已完成||Done}} --> [*]
+  </pre>
+  <h2>{{时间安排||Schedule}}</h2>
+  <pre class="mermaid">
+gantt
+  dateFormat YYYY-MM-DD
+  axisFormat %m/%d
+  tickInterval 1week
+  section {{设计||Design}}
+  {{草图||Sketches}} :done, a, 2027-01-04, 5d
+  {{定稿||Final}} :active, b, after a, 4d
+  section {{开发||Build}}
+  {{页面||Pages}} :c, after b, 10d
+  {{联调||Integration}} :d, after c, 5d
+  </pre>
+  <h2>{{数据关系||Data}}</h2>
+  <pre class="mermaid">
+erDiagram
+  CUSTOMER ||--o{ ORDER : "{{下单||places}}"
+  ORDER ||--|{ ITEM : "{{包含||holds}}"
+  CUSTOMER { int id
+    string name }
+  ORDER { int id
+    date placed_on }
+  </pre>
+</main>
+</body>
+</html>
