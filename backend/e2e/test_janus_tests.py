@@ -198,6 +198,20 @@ class Machine(unittest.TestCase):
             raise KeyboardInterrupt
         self.assertEqual(vm.call_args.args, ("stop", "--force", "--reset"))
 
+    def test_a_machine_that_cannot_be_stopped_is_said_to_be_on(self):
+        def vm(what, *_):
+            if what == "stop":
+                raise SystemExit(1)
+        for left, told in (({"copy": t.COPY, "for": ""}, True), (None, False), ({"copy": "other", "for": ""}, False)):
+            for ended in (None, SystemExit("a step failed")):
+                with self.subTest(left=left, ended=ended), mock.patch.object(t, "vm", vm), mock.patch.object(t.winvm, "running", return_value=left), \
+                        contextlib.redirect_stderr(io.StringIO()) as said, self.assertRaises(SystemExit) as raised, t.machine(8):
+                    if ended:
+                        raise ended
+                self.assertEqual("虚拟机还开着" in said.getvalue(), told)
+                # What ended the tests is still told.
+                self.assertEqual(raised.exception.code, ended.code if ended else 1)
+
     def test_a_commit_that_is_none_starts_no_machine(self):
         with mock.patch.object(t, "vm") as vm, contextlib.redirect_stderr(io.StringIO()), self.assertRaisesRegex(SystemExit, "没有这个提交"):
             t.run(argparse.Namespace(commit="no-such-commit", only=[], all=False, out=None, memory=8))
