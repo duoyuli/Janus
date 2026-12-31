@@ -78,6 +78,11 @@ pub struct Words {
     pub zone: jiff::tz::TimeZone,
 }
 
+/// What `raw` means, that Agent `name` failed with, when it is a known failure.
+pub(super) fn known_failure(raw: &str, name: &str, l: Lang) -> Option<Problem> {
+    janus_base::problem::agent::failed(raw, janus_base::problem::agent::Who { name, agent: None }, l)
+}
+
 /// A record a chat dispatched, as the chat's lines name it.
 #[derive(Clone, Debug)]
 pub struct Given {
@@ -85,6 +90,8 @@ pub struct Given {
     pub owner: LogOwner,
     /// Who works on it.
     pub people: Vec<Face>,
+    /// The Agent its one person or its lead is on, as Settings lists it.
+    pub agent: String,
     /// When it first delivered, for a team's.
     pub delivered: Option<i64>,
 }
@@ -499,15 +506,18 @@ impl Words {
 
     /// `failure` when it is a known one. It names the Agent as Settings lists it, not the member on it.
     fn known(&self, raw: &str, member: &str) -> Option<Problem> {
-        let lead = || self.members.iter().find(|(_, lead)| *lead).map(|(id, _)| id.as_str());
-        let id = if member.is_empty() { lead().unwrap_or_default() } else { member };
-        let agent = self.agent_name(id);
+        let agent = if member.is_empty() { self.leads_agent() } else { self.agent_name(member) };
         let name = match (agent.is_empty(), member.is_empty()) {
             (false, _) => agent,
             (true, true) => self.lang.pick("负责人", "The lead").into(),
             (true, false) => self.name(member),
         };
-        janus_base::problem::agent::failed(raw, janus_base::problem::agent::Who { name: &name, agent: None }, self.lang)
+        known_failure(raw, &name, self.lang)
+    }
+
+    /// The Agent the lead is on; in a chat, its one member.
+    pub(super) fn leads_agent(&self) -> String {
+        self.members.iter().find(|(_, lead)| *lead).map(|(id, _)| self.agent_name(id)).unwrap_or_default()
     }
 
     /// What a finished consolidation of the project memory did, on its page.

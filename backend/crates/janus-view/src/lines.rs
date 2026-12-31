@@ -8,7 +8,7 @@ use super::asked::AskedFold;
 use super::outcome::{self, Found, Submitted};
 use super::sessions::broke_off_after_delivery;
 use super::state::Published;
-use super::words::Words;
+use super::words::{Given, Words, known_failure};
 use super::{RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
@@ -1017,7 +1017,9 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
 fn handed_line(w: &Words, back: &HandedBack) -> Line {
     let l = w.lang;
     let (who, title) = (&back.who, &back.title);
-    let said = opening(&back.said);
+    let given = w.dispatched.get(&back.id);
+    let known = |g: &Given| known_failure(&back.said, &g.agent, l).filter(|_| back.why == HandedWhy::Failed);
+    let said = given.and_then(known).map_or_else(|| opening(&back.said), |p| p.title);
     let line = match back.why {
         HandedWhy::Done => {
             let done = tr!(l, "{}「{title}」", "{} handed back “{title}”", l.pick(&joined_zh(&[who, "交回"]), who));
@@ -1029,7 +1031,6 @@ fn handed_line(w: &Words, back: &HandedBack) -> Line {
         HandedWhy::Failed => tr!(l, "「{title}」中断了：{said}", "“{title}” broke off: {said}"),
         HandedWhy::OutOfQuota => tr!(l, "「{title}」的额度用完了", "“{title}” is out of quota"),
     };
-    let given = w.dispatched.get(&back.id);
     let asked = back.key.as_ref().and_then(|key| w.asked.get(&(back.id.clone(), key.clone())));
     Line::HandedBack {
         id: back.id.clone(),

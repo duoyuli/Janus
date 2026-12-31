@@ -526,5 +526,30 @@ async fn work_that_failed_reads_as_broken_off_once_looked_at() {
     let page: Value = serde_json::from_str(&body).unwrap();
     let item = &page["page"]["dispatched"]["items"][0];
     assert_eq!((&item["id"], &item["state"]["text"]), (&json!(id), &json!("中断了")), "{item}");
+
+    // Its sign-in expired since: the card and the line that comes back say so as the app does, not in the
+    // protocol's words.
+    std::fs::write(h.dir.join("fake/signed-out-fake"), "").unwrap();
+    call(&h, &hub, "send", json!({ "to": id, "text": "接着做" })).await;
+    let known = "没有登录，或凭据失效了";
+    let page = || async {
+        let (_, body) = get(&h.app, &format!("/api/solos/{hub}/view?session=member:lead&events=1&lang=zh")).await;
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    wait_until(&h.app, &hub, "that it could not sign in", |_| heard(&h, &hub, id).len() == 2).await;
+    let detail = page().await["page"]["dispatched"]["items"][0]["detail"].as_str().unwrap().to_string();
+    assert!(detail.ends_with(known), "{detail}");
+    // What came back goes in with the chat's next turn, which needs the same agent signed in.
+    std::fs::remove_file(h.dir.join("fake/signed-out-fake")).unwrap();
+    let row = h.app.k.db.record(&hub).unwrap().unwrap();
+    let says = json!({ "type": "message", "member": "lead", "text": "再看看" });
+    h.app.solos.act_on_solo(&row, &action_of(says)).await.unwrap();
+    wait_until(&h.app, &hub, "what came back goes in", |e| {
+        data_of(e, "message.routed").iter().filter(|d| d["delivery"] == "prompt").count() >= 3
+    })
+    .await;
+    let page = page().await;
+    let back = |l: &Value| l["kind"] == "handedBack" && l["line"].as_str().unwrap().ends_with(known);
+    assert!(page["lines"].as_object().unwrap().values().any(back), "{}", page["lines"]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }

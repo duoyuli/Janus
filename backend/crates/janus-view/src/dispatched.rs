@@ -205,8 +205,8 @@ impl Pages {
         self.views.current(&row.id, |f| {
             let w = Words::of(l, &row.snapshot, jiff::tz::TimeZone::UTC);
             match row.kind.owner() {
-                LogOwner::Run => goal_standing(row, &f.state, live, l),
-                LogOwner::Solo => chat_standing(&f.state, by, (live, taken_over), || f.doing(&w), l),
+                LogOwner::Run => goal_standing(row, &f.state, live, &w),
+                LogOwner::Solo => chat_standing(&f.state, by, (live, taken_over), || f.doing(&w), &w),
             }
         })
     }
@@ -297,8 +297,10 @@ fn goes_on(st: &RunState) -> bool {
     !turn.idle || turn.opening
 }
 
-fn broke_off(st: &RunState, l: Lang) -> Standing {
-    Standing::new(At::Resting, l.pick("中断了", "Broke off"), Tone::Red, first_line(&st.run.error))
+fn broke_off(st: &RunState, w: &Words) -> Standing {
+    let raw = &st.run.error;
+    let why = if raw.is_empty() { String::new() } else { w.failure(raw, "").title };
+    Standing::new(At::Resting, w.lang.pick("中断了", "Broke off"), Tone::Red, why)
 }
 
 /// How one person's chat stands; `(live, taken_over)`: whether it is in memory, and whether the
@@ -308,8 +310,9 @@ fn chat_standing(
     by: &Dispatcher,
     (live, taken_over): (bool, bool),
     doing: impl FnOnce() -> Option<String>,
-    l: Lang,
+    w: &Words,
 ) -> Standing {
+    let l = w.lang;
     let left = st.run.left.as_ref();
     let who = &by.name;
     if st.run.status == Some(RecordStatus::Cancelled) || st.lead_stopped {
@@ -322,7 +325,7 @@ fn chat_standing(
     // One Janus closed between turns did not break off; one whose last turn failed did, opened again since or not.
     let broken = matches!(st.run.status, Some(RecordStatus::Failed | RecordStatus::Interrupted)) && !st.run.parked;
     if broken || !st.run.error.is_empty() {
-        return broke_off(st, l);
+        return broke_off(st, w);
     }
     let Some(left) = left else {
         // All of it is on the person's branch, or there was nothing to bring there.
@@ -359,7 +362,8 @@ pub(super) fn delivery_opening(d: &Value) -> String {
 }
 
 /// How a team's goal stands; `live`: whether it is in memory.
-pub(super) fn goal_standing(row: &RecordRow, st: &RunState, live: bool, l: Lang) -> Standing {
+pub(super) fn goal_standing(row: &RecordRow, st: &RunState, live: bool, w: &Words) -> Standing {
+    let l = w.lang;
     let done = st.subtasks.iter().filter(|t| t.status.is_ended()).count();
     let all = st.subtasks.len();
     let progress = || match all {
@@ -380,7 +384,7 @@ pub(super) fn goal_standing(row: &RecordRow, st: &RunState, live: bool, l: Lang)
         RecordStatus::Queued => going(l.pick("排队中", "Queued"), String::new()),
         s if s.is_active() => going(l.pick("干活中", "Working"), progress()),
         RecordStatus::Cancelled => stopped(l, false),
-        RecordStatus::Failed | RecordStatus::Interrupted => broke_off(st, l),
+        RecordStatus::Failed | RecordStatus::Interrupted => broke_off(st, w),
         // Sent back after its delivery.
         _ if live && goes_on(st) => going(l.pick("干活中", "Working"), String::new()),
         _ if st.lead_stopped => Standing::new(
@@ -390,7 +394,7 @@ pub(super) fn goal_standing(row: &RecordRow, st: &RunState, live: bool, l: Lang)
             l.pick("之前交付的结果不变", "What it had delivered stands").into(),
         ),
         // What it was told after its delivery came to nothing.
-        _ if st.run.broke_off() => broke_off(st, l),
+        _ if st.run.broke_off() => broke_off(st, w),
         _ => {
             let Some(r) = st.result() else {
                 return Standing::new(At::Finished, l.pick("做完了", "Done"), Tone::Green, String::new());

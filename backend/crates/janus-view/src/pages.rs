@@ -99,6 +99,7 @@ impl Pages {
                     title: row_title(r, lang),
                     owner: r.kind.owner(),
                     people: self.library.people_of(&r.snapshot, &looks),
+                    agent: Words::of(lang, &r.snapshot, self.k.time_zone()).leads_agent(),
                     delivered: at.filter(|_| r.kind.owner() == LogOwner::Run),
                 };
                 words.dispatched.insert(r.id.clone(), given);

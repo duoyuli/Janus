@@ -76,7 +76,12 @@ fn a_delivered_teams_card_says_what_its_report_opens_with() {
     let card = |headline: &str, summary: &str| {
         let mut log = goal_run();
         log.add(ev("run.delivered").actor("lead").data(json!({ "headline": headline, "summary": summary })));
-        let s = goal_standing(&row(RecordKind::Goal, RecordStatus::Delivered), &log.state(), false, Lang::Zh);
+        let s = goal_standing(
+            &row(RecordKind::Goal, RecordStatus::Delivered),
+            &log.state(),
+            false,
+            &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC),
+        );
         (s.state.text, s.detail)
     };
     let delivered = |said: &str| ("已交付".to_string(), said.to_string());
@@ -447,4 +452,44 @@ fn a_card_says_only_what_its_work_is_at() {
     assert_eq!(at(&log, Lang::Zh).as_deref(), Some("运行 pytest"), "it waits for the turn to end");
     told(&mut log);
     assert_eq!(at(&log, Lang::Zh), None, "a turn that has only begun is at nothing yet");
+}
+
+/// Why work broke off is said the way the app says it elsewhere, not in the agent's protocol: on its card, and
+/// in the line that came back to the chat.
+#[test]
+fn work_that_broke_off_says_why_in_words() {
+    const RAW: &str = "session/prompt: API Error: 401 authentication_error: OAuth token has expired";
+    let who = json!({ "members": [{ "id": "lead", "name": "小林", "lead": true, "agentName": "Codex" }] });
+    let card = |raw: &str, l: Lang| {
+        let mut log = goal_run();
+        log.add(ev("run.failed").data(json!({ "error": raw, "reason": "failed" })));
+        let words = Words::of(l, &who, jiff::tz::TimeZone::UTC);
+        let s = goal_standing(&row(RecordKind::Goal, RecordStatus::Failed), &log.state(), false, &words);
+        (s.state.text, s.detail)
+    };
+    let said = |state: &str, why: &str| (state.to_string(), why.to_string());
+    assert_eq!(card(RAW, Lang::Zh), said("中断了", "Codex 没有登录，或凭据失效了"));
+    assert_eq!(card(RAW, Lang::En).1, "Codex is not signed in, or its credentials expired");
+    assert_eq!(card("", Lang::Zh), said("中断了", ""));
+    assert_eq!(card("画图的服务没有响应", Lang::Zh), said("中断了", "画图的服务没有响应"), "one it does not know");
+
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "对账" })));
+    let back = handed(HandedWhy::Failed, &format!("任务失败：{RAW}"));
+    let d = json!({ "id": "m1", "text": "中断了", "delivery": "pending", "handed": back });
+    log.add(ev("user.message").actor("janus").to("lead").data(d));
+    log.add(ev("message.routed").to("lead").data(json!({ "id": "m1", "delivery": "prompt" })));
+    let mut words = Words::of(Lang::Zh, &members(), jiff::tz::TimeZone::UTC);
+    let given = |agent: &str| crate::words::Given {
+        title: "导出账单支持 CSV".into(),
+        owner: LogOwner::Solo,
+        people: vec![],
+        agent: agent.into(),
+        delivered: None,
+    };
+    words.dispatched.insert("c1".into(), given("Codex"));
+    let v = fold(&log.events).view(true, false, &words, Layout::default());
+    let line =
+        v.lines.into_values().find_map(|l| if let Line::HandedBack { line, .. } = l { Some(line) } else { None });
+    assert_eq!(line.as_deref(), Some("「导出账单支持 CSV」中断了：Codex 没有登录，或凭据失效了"));
 }

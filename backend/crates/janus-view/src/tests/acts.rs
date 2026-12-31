@@ -25,7 +25,13 @@ fn call(log: &mut Log, tool: &str, args: Value, end: Option<&str>) {
 fn words(l: Lang) -> Words {
     let mut w = Words::of(l, &json!({}), jiff::tz::TimeZone::UTC);
     w.id = "hub".into();
-    let given = |title: &str, owner| Given { title: title.into(), owner, people: vec![], delivered: None };
+    let given = |title: &str, owner| Given {
+        title: title.into(),
+        owner,
+        people: vec![],
+        agent: String::new(),
+        delivered: None,
+    };
     w.dispatched.insert("c1".into(), given("登录页扫码", LogOwner::Solo));
     w.dispatched.insert("r1".into(), given("导出", LogOwner::Run));
     for (n, record, key, kind) in [(4, "c1", "q1", AskedKind::Question), (5, "r1", "a1", AskedKind::Approval)] {
