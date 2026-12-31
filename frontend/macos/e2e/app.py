@@ -170,7 +170,8 @@ class App:
 
 def drawn(path):
     """A picture of a real window that is not a single flat colour (what a blank window gives).
-    Without the main window open, `shot` takes the small menu bar window: too small to pass."""
+    Without the main window open, `shot` takes the small menu bar window: too small to pass. The
+    virtual machine draws at one or two pixels a point, so a small popover may be 420 by 143."""
     if not os.path.exists(path) or os.path.getsize(path) < 2000:
         return False
     # A PNG says its size at its start; a flat picture compresses to almost nothing for its size.
@@ -179,7 +180,7 @@ def drawn(path):
     if head[:8] != b"\x89PNG\r\n\x1a\n":
         return False
     w, h = struct.unpack(">II", head[16:24])
-    return w >= 300 and h >= 200 and os.path.getsize(path) > w * h / 400
+    return min(w, h) >= 120 and w * h >= 50_000 and os.path.getsize(path) > w * h / 400
 
 
 # A scenario that took more than this many times its budget fails: it has become slow, or waits on
