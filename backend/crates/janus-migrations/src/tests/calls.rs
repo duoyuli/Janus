@@ -1,8 +1,8 @@
-//! The upgrade of the calls agents reported (172).
+//! The upgrade of the calls agents reported (171).
 
 use super::*;
 
-/// Version 172: an agent's own report of a call to Janus's tools says so whichever way that agent named it
+/// Version 171: an agent's own report of a call to Janus's tools says so whichever way that agent named it
 /// then; its other calls, a library server's of the same look included, stay as they were.
 #[test]
 fn an_agents_report_of_a_janus_call_names_the_tool() {

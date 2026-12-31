@@ -1,11 +1,11 @@
 //! What the steward passed on and told, as old data has it: whose each part of a message was, was only in
-//! its words (version 173).
+//! its words (version 172).
 
 use anyhow::Result;
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 
-/// Data version 173: a message the steward wrote for the person says so (`data.by`) and keeps what it passed
+/// Data version 172: a message the steward wrote for the person says so (`data.by`) and keeps what it passed
 /// on apart from what its agent reads (`data.passed`), and so does the goal of a team it dispatched; what it
 /// told of its work no longer sends the reader to the computer they read it on.
 pub fn what_the_steward_passed_on(tx: &Transaction) -> Result<usize> {

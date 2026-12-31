@@ -458,7 +458,7 @@ fn replies_of_before_have_no_calls() {
     assert_eq!(kept(&tx).1, calls);
 }
 
-/// Version 173: of what the steward said for the person in old records, whose each part is, is kept apart
+/// Version 172: of what the steward said for the person in old records, whose each part is, is kept apart
 /// from what the agent read, which stays; the person's own messages stay theirs.
 #[test]
 fn what_the_steward_passed_on_is_kept_apart() {
@@ -551,7 +551,7 @@ fn what_the_steward_passed_on_is_kept_apart() {
     assert_eq!(told("t3"), "Team · Failed\nIt broke.");
     assert_eq!(told("t4"), "用完了\n额度恢复后再说一句，它就接着做；要换一个 Agent，在它的对话里选。");
     let tx = conn.transaction().unwrap();
-    for step in MIGRATIONS.iter().find(|m| m.version == 173).unwrap().steps {
+    for step in MIGRATIONS.iter().find(|m| m.version == 172).unwrap().steps {
         assert_eq!(apply(&tx, step, &given(None)).unwrap(), 0, "a second run changes nothing");
     }
 }

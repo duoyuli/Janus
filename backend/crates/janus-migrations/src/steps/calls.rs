@@ -1,10 +1,10 @@
-//! The calls on record that were an agent's own report of a call to Janus's tools, named as such (172).
+//! The calls on record that were an agent's own report of a call to Janus's tools, named as such (171).
 
 use anyhow::Result;
 use rusqlite::{Transaction, params};
 use serde_json::{Value, json};
 
-/// Data version 172: every agent's report of a call to Janus's own tools names the server and the tool
+/// Data version 171: every agent's report of a call to Janus's own tools names the server and the tool
 /// (`data.mcp`), as those recorded from here on do (`whose`, where a session records one): Janus records the call
 /// itself, and a conversation leaves the agent's report out by this alone.
 pub fn reports_of_janus_calls_say_so(tx: &Transaction) -> Result<usize> {
