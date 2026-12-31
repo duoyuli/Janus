@@ -10,7 +10,7 @@ import Testing
 
 /// The conversation with the steward, a week of long replies in it.
 @MainActor struct StewardConversationTests {
-    private static func messages(_ n: Int) -> [JSON] {
+    fileprivate static func messages(_ n: Int) -> [JSON] {
         (0..<n).map { i in
             let text = i % 4 == 0 ? "第 \(i) 条" : "第 \(i) 条\n\n" + String(repeating: "- 登录流程已经合并，剩下 **两处** 要你确认。\n", count: 6 + i % 9)
             return ["id": JSON("m\(i)"), "kind": i % 4 == 0 ? "user" : "reply", "text": JSON(text), "day": JSON("第 \(i / 60) 天"), "at": "09:00"]
@@ -18,7 +18,7 @@ import Testing
     }
 
     /// The page in a window that is never put on screen.
-    @MainActor private final class Page {
+    @MainActor fileprivate final class Page {
         let stores = AppStores.forTests()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
         let host = NSHostingView(rootView: AnyView(EmptyView()))
@@ -97,5 +97,42 @@ import Testing
         #expect(StewardWindow.earlier(m, from: nil) == "m2" && StewardWindow.earlier(m, from: "m2") == "m0")
         #expect(StewardWindow.earlier(m, from: "m0") == "m0", "all are")
         #expect(StewardWindow.start(m, from: "gone") == 6, "one no longer there is as none")
+    }
+
+    /// What the person scrolled while more came in above is not taken back.
+    @Test func whatComesInAboveLeavesTheViewWhereItIsNow() {
+        func seen(_ height: CGFloat, _ top: CGFloat) -> StewardWindow.Seen { .init(height: height, view: 700, top: top) }
+        #expect(seen(3000, 500).kept(from: seen(2000, 500)) == 1500)
+        #expect(seen(3000, 460).kept(from: seen(2000, 500)) == 1460, "scrolled up 40 meanwhile")
+        #expect(seen(3000, 2300).kept(from: seen(2000, 1300)) == nil, "gone along by itself, at the end")
+        #expect(seen(3000, 2300).kept(from: seen(2000, 500)) == 1500, "taken to the end")
+    }
+}
+
+extension RealWindow {
+    /// Swiped up, the older messages come in under the person's fingers: what is read goes down as far as
+    /// they swiped, never back up, and never by the height of what came in.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
+    @MainActor func swipingUpTheStewardReadsOnWithoutAJump() async throws {
+        let page = StewardConversationTests.Page()
+        page.window.ignoresMouseEvents = true
+        page.window.alphaValue = 0
+        page.window.orderFrontRegardless()
+        defer { page.window.close() }
+        await page.show(StewardConversationTests.messages(60))
+        try #require(page.below < 1 && page.height > 1400)
+        let opened = page.height
+        var last = page.toEnd, back: CGFloat = 0, most: CGFloat = 0
+        for _ in 0..<60 where page.scroll.contentView.bounds.minY > 0 {
+            try await RealWindow.swipe(page.scroll, 400) {
+                page.host.layoutSubtreeIfNeeded()
+                // Pulled past the first one, the view springs back to it.
+                let now = min(page.toEnd, page.height), moved = now - last
+                (back, most, last) = (min(back, moved), max(most, moved), now)
+            }
+        }
+        #expect(back > -2, "went back down by \(-back)")
+        #expect(most < 700, "jumped by \(most)")
+        #expect(page.scroll.contentView.bounds.minY <= 0 && page.height > 3 * opened, "to the first one: \(page.height)")
     }
 }
