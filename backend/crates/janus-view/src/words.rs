@@ -68,8 +68,10 @@ pub struct Words {
     pub numbers: HashMap<(String, String), i64>,
     /// The requests of the records it dispatched, by the same.
     pub asked: HashMap<(String, String), Asked>,
-    /// For a record another chat dispatched: that it did, over what it said here.
+    /// For a record another chat dispatched: that it did, over what it said here to hand it out.
     pub sent_by: Option<SentBy>,
+    /// The same, over what it said here since.
+    pub told_by: Option<SentBy>,
     /// A chat another one dispatched, which hears what comes of it until the person writes here.
     pub reports: bool,
     /// The time zone the reader's times are written in (`Kernel::time_zone`).
@@ -149,6 +151,7 @@ impl Words {
             numbers: HashMap::new(),
             asked: HashMap::new(),
             sent_by: None,
+            told_by: None,
             reports: false,
             zone,
         }

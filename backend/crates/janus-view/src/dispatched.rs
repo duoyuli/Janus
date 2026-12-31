@@ -74,9 +74,12 @@ pub struct DispatchedFrom {
     pub title: String,
     /// Its digital employee's name.
     pub who: String,
-    /// Over the goal, or what it said in a chat.
+    /// Over the goal, or what it first said in a chat, which handed the work out.
     #[serde(flatten)]
     pub sent_by: SentBy,
+    /// Over what it said there since (`Words::told_by`).
+    #[serde(skip)]
+    pub told_by: SentBy,
 }
 
 /// How far a piece of work is, in the order the page lists them.
@@ -169,15 +172,17 @@ impl Pages {
         let snapshot = RecordSnapshot::of(&chat.snapshot)?;
         let who = snapshot.members().iter().find(|m| m.lead).map(|m| m.name.clone()).unwrap_or_default();
         let to = self.library.who_does(row, lang)?;
-        let sent_by = SentBy {
+        let people = self.library.people_of(&chat.snapshot, &self.library.looks()?);
+        let over = |zh: &str, en: &str| SentBy {
             line: match lang {
-                Lang::Zh => joined_zh(&[&who, "派给", &to]),
-                Lang::En => format!("{who} to {to}"),
+                Lang::Zh => joined_zh(&[&who, zh, &to]),
+                Lang::En => format!("{who} {en} {to}"),
             },
-            people: self.library.people_of(&chat.snapshot, &self.library.looks()?),
+            people: people.clone(),
         };
+        let (sent_by, told_by) = (over("派给", "to"), over("告诉", "told"));
         let owner = chat.kind.owner();
-        Ok(Some(DispatchedFrom { title: row_title(&chat, lang), who, id: chat.id, owner, sent_by }))
+        Ok(Some(DispatchedFrom { title: row_title(&chat, lang), who, id: chat.id, owner, sent_by, told_by }))
     }
 
     /// How `row`, dispatched by `by`, stands now.

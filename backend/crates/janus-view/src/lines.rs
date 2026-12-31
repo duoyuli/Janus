@@ -1001,7 +1001,7 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         let via = format!("{by}{}", l.pick("作为新一轮发送", "Sent as a new turn"));
         bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(via), false)
     };
-    Some(Line::Bubbles { items: vec![said_by(item, m, c.words)] })
+    Some(Line::Bubbles { items: vec![said_by(item, m, c)] })
 }
 
 /// What came of work the chat dispatched, as the person reads it.
@@ -1056,7 +1056,7 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                 _ => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
             };
             let b = bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false);
-            said_by(b, m, c.words)
+            said_by(b, m, c)
         })
         .collect();
     (!items.is_empty()).then_some(Line::Bubbles { items })
@@ -1151,14 +1151,21 @@ fn bubble(t: &str, images: Vec<String>, via: String, insert: bool) -> Bubble {
     Bubble { text, images, via, insert, by: None }
 }
 
-/// `b`, which holds message `m`, with who said it when that is not the person.
-fn said_by(b: Bubble, m: &MsgView, w: &Words) -> Bubble {
+/// `b`, which holds message `m`, with who said it when that is not the person. The chat that dispatched a
+/// chat handed the work out with the first thing it said there; a team's goal is in no message.
+fn said_by(b: Bubble, m: &MsgView, c: &Ctx<'_>) -> Bubble {
+    let w = c.words;
+    let hands_out = || {
+        let first = c.st.msgs.iter().find(|x| x.of_chat);
+        c.st.run.kind != RecordKind::Goal && first.is_some_and(|x| x.id == m.id)
+    };
     let by = match &m.of_loop {
         Some(title) => {
             let line = tr!(w.lang, "来自值班「{title}」", "From the Loop “{title}”");
             Some(SentBy { line, people: vec![] })
         }
-        None => w.sent_by.clone().filter(|_| m.of_chat),
+        None if !m.of_chat => None,
+        None => if hands_out() { &w.sent_by } else { &w.told_by }.clone(),
     };
     Bubble { by, ..b }
 }

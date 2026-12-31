@@ -80,6 +80,7 @@ impl Pages {
         let facts = self.records.facts(&row);
         let from = self.dispatched_from(&row, lang)?;
         words.sent_by = from.as_ref().map(|f| f.sent_by.clone());
+        words.told_by = from.as_ref().map(|f| f.told_by.clone());
         words.dispatches = row.dispatches();
         words.reports = from.is_some() && !self.k.db.taken_over(id)?;
         words.id = id.to_string();

@@ -155,3 +155,29 @@ fn an_approval_that_came_back_says_why_and_whose_it_is() {
         }
     }
 }
+
+/// The chat that handed the work out did so with the first thing it said there; what it said since, along
+/// with an answer or on its own, hands out nothing. A team has its goal, so all it is told is said to it.
+#[test]
+fn only_the_first_word_hands_the_work_out() {
+    let by = |mut log: Log| {
+        for (id, text) in [("m1", "改导出"), ("m2", "列名也改"), ("m3", "旧的先留着")] {
+            let d = json!({ "id": id, "text": text, "delivery": "pending", "by": "chat", "byName": "接口人" });
+            log.add(ev("user.message").actor("janus").to("lead").text(text).data(d));
+            log.add(ev("message.routed").to("lead").data(json!({ "id": id, "delivery": "prompt" })));
+        }
+        let mut words = Words::of(Lang::Zh, &members(), jiff::tz::TimeZone::UTC);
+        let over = |line: &str| Some(crate::lines::SentBy { line: line.into(), people: vec![] });
+        (words.sent_by, words.told_by) = (over("接口人派给小林"), over("接口人告诉小林"));
+        let v = fold(&log.events).view(true, false, &words, Layout::default());
+        let said = v.lines.into_values().filter_map(|line| match line {
+            Line::Bubbles { items } => Some(items.into_iter().filter_map(|b| b.by).map(|by| by.line)),
+            _ => None,
+        });
+        said.flatten().collect::<Vec<_>>()
+    };
+    let mut chat = Log::default();
+    chat.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "" })));
+    assert_eq!(by(chat), ["接口人派给小林", "接口人告诉小林", "接口人告诉小林"]);
+    assert_eq!(by(goal_run()), ["接口人告诉小林"; 3]);
+}
