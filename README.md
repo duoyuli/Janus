@@ -8,7 +8,7 @@
 
 Say what you want. Janus puts coding agents like Codex and Claude Code to work on it together,<br>
 and has someone else pick the result apart before it reaches you.<br>
-However much there is to do, you only have to talk to one person: the Liaison.
+However much there is to do, you only have to talk to one person: the Project Hub.
 
 <sub>Born from vision, proven by challenge</sub>
 
@@ -18,7 +18,7 @@ However much there is to do, you only have to talk to one person: the Liaison.
 
 [English](README.md) · [中文](README.zh-CN.md)
 
-**[Download for macOS or Windows](https://github.com/duoyuli/Janus/releases/latest)** · [Website](https://janus.liduoyu.site/) · [Get started](#get-started) · [One job, start to finish](#one-job-start-to-finish) · [The Liaison](#the-liaison) · [The Steward](#the-steward) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
+**[Download for macOS or Windows](https://github.com/duoyuli/Janus/releases/latest)** · [Website](https://janus.liduoyu.site/) · [Get started](#get-started) · [One job, start to finish](#one-job-start-to-finish) · [The Project Hub](#the-project-hub) · [The Steward](#the-steward) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -27,7 +27,7 @@ Janus is a native app for macOS and Windows. It runs on your own computer, with 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo/demo-en-dark.gif">
-    <img src="docs/assets/demo/demo-en-light.gif" width="880" alt="An animated demo of Janus: a goal is written in a project and handed to a team; the lead splits it into subtasks with acceptance criteria, digital employees get to work and another one critiques the result; the lead asks you a single question; the delivery card opens with the conclusion; the inbox gathers what every project needs from you; the Steward remembers what you promised; asked to get some links fixed, it drafts the work for the project's Liaison, who gives it to Claude Code, merges it and reports back">
+    <img src="docs/assets/demo/demo-en-light.gif" width="880" alt="An animated demo of Janus: a goal is written in a project and handed to a team; the lead splits it into subtasks with acceptance criteria, digital employees get to work and another one critiques the result; the lead asks you a single question; the delivery card opens with the conclusion; the inbox gathers what every project needs from you; the Steward remembers what you promised; asked to get some links fixed, it drafts the work for the Project Hub, who gives it to Claude Code, merges it and reports back">
   </picture>
 </p>
 
@@ -39,7 +39,7 @@ Agents have no ego. They don't fight for credit or defend their work, and they w
 
 So Janus gives them an organization that doesn't depend on good behavior:
 
-- **You have one person to talk to.** When there's a lot going on, you talk only to the Liaison, who hands out the work, checks it and sends it back when it isn't right. Managing them is no longer your job.
+- **You have one person to talk to.** When there's a lot going on, you talk only to the Project Hub, who hands out the work, checks it and sends it back when it isn't right. Managing them is no longer your job.
 - **Someone owns the result.** A lead breaks the goal down, hands out the work, keeps it moving, and answers for the delivery. People working at the same time each have their own files.
 - **Nobody grades their own work.** Someone else critiques it first, and whatever is left unresolved is put in front of you. Nobody can take it off the list.
 - **What was learned stays.** Decisions and pitfalls are kept with the project, where whoever works on it next can look them up.
@@ -73,7 +73,7 @@ You have a bookkeeping project called ledger, and a customer is waiting for a fe
 
 ### Say it, then say who
 
-No need to work out what to create first. Write what needs doing and choose who does it in the heading. One person makes it a chat, several make it a team task, and the box you type in is the same. When several things come up at once, let the [Liaison](#the-liaison) sort out who does what.
+No need to work out what to create first. Write what needs doing and choose who does it in the heading. One person makes it a chat, several make it a team task, and the box you type in is the same. When several things come up at once, let the [Project Hub](#the-project-hub) sort out who does what.
 
 <p align="center">
   <picture>
@@ -148,42 +148,42 @@ Reports, charts, slides and clickable prototypes are published as an Artifact th
 A decision like "at most 10,000 rows per export", or the pitfall you just hit, goes into Project Memory. One agent or a whole team can look it up next time, and you can edit it whenever you like. Background that everyone should have before they start goes into Shared Context.
 
 **Loops · someone looks in on schedule**<br>
-A Loop is the Liaison waking up on a schedule: new issues every hour, or CI every morning. You only write what to look at and when. If all is well, it leaves quietly. If it finds that exports repeat a row when an invoice has two tax lines, it has someone fix that and checks the result. A small change made by one agent is merged into your local branch once checked, and you're told how to undo it; when unsure, it asks you. To only hear about things, say so in the prompt. Checks missed while your computer was asleep are made up once when it wakes.
+A Loop is the [hub](#the-project-hub) waking up on a schedule: new issues every hour, or CI every morning. You only write what to look at and when. If all is well, it leaves quietly. If it finds that exports repeat a row when an invoice has two tax lines, it has someone fix that and checks the result. A small change made by one agent is merged into your local branch once checked, and you're told how to undo it; when unsure, it asks you. To only hear about things, say so in the prompt. Checks missed while your computer was asleep are made up once when it wakes.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/project-en-dark.png">
-    <img src="docs/assets/screenshots/project-en-light.png" width="880" alt="The page of the ledger project in Janus: the box at the top goes to Codex by default, with a Liaison button beside it; on the left, what waits for you and what was done, including a fix for duplicate rows that came from a Loop; on the right, Loops, Project Memory and Shared Context">
+    <img src="docs/assets/screenshots/project-en-light.png" width="880" alt="The page of the ledger project in Janus: the box at the top goes to Codex by default, with a Project Hub button beside it; on the left, what waits for you and what was done, including a fix for duplicate rows that came from a Loop; on the right, Loops, Project Memory and Shared Context">
   </picture>
 </p>
 <p align="center"><sub>A project: its work on the left; Loops, memory and Shared Context on the right.</sub></p>
 
 ### Different line of work, different team
 
-A **digital employee** is an agent with a name, a job and a way of working: the same Claude Code can be a product manager or a test engineer. Janus comes with a product development team of five and three who are always there: the Old Friend to think things through with, the Recruiter and the [Liaison](#the-liaison). For any other field, talk to the Recruiter, who designs a team for you. When you have too many people, it can also suggest whom to merge or archive, and nothing happens until you agree.
+A **digital employee** is an agent with a name, a job and a way of working: the same Claude Code can be a product manager or a test engineer. Janus comes with a product development team of five and three who are always there: the Old Friend to think things through with, the Recruiter and the [Project Hub](#the-project-hub). For any other field, talk to the Recruiter, who designs a team for you. When you have too many people, it can also suggest whom to merge or archive, and nothing happens until you agree.
 
 Save a team that works well as a **team preset** and use it in any project. If you'd rather not create digital employees, agents can join a team directly, with a line on what each is there to do. Skills and MCP servers go into the Library, shared by everyone.
 
-## The Liaison
+## The Project Hub
 
 **However much there is to do, you talk to one person.**
 
-Besides the export, ledger has three more things to get done this week: page 2 of the invoice list repeats rows from page 1, customer search should forgive a typo or two, and invoices need to support more than one currency for the overseas customers starting in January. You don't have to parcel them out. Click the + next to the project, choose the Liaison at the top, and say all of it.
+Besides the export, ledger has three more things to get done this week: page 2 of the invoice list repeats rows from page 1, customer search should forgive a typo or two, and invoices need to support more than one currency for the overseas customers starting in January. You don't have to parcel them out. Click the + next to the project, choose the Project Hub at the top, and say all of it.
 
-The Liaison reads the code, then gives the paging to Claude Code and the search to Codex. Currencies touch the data, the API and the tax totals together, so that one goes to a team as a whole. All three start at once, and you can go on talking to the Liaison about something else. When the first is done, the Liaison pages through 500 invoices from a single day to see that each shows up exactly once, and only then merges the fix and tells you.
+The hub reads the code, then gives the paging to Claude Code and the search to Codex. Currencies touch the data, the API and the tax totals together, so that one goes to a team as a whole. All three start at once, and you can go on talking to the hub about something else. When the first is done, the hub pages through 500 invoices from a single day to see that each shows up exactly once, and only then merges the fix and tells you.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/liaison-en-dark.png">
-    <img src="docs/assets/screenshots/liaison-en-light.png" width="880" alt="A chat with the Liaison in Janus: three things asked for at once have become three cards; Claude Code's paging fix is merged, while Codex on customer search and the team on currencies are still working; below is what the Liaison found when checking the fix. Claude Code's work is open on the right, with what it was asked, its reply and the two files it changed">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/project-hub-en-dark.png">
+    <img src="docs/assets/screenshots/project-hub-en-light.png" width="880" alt="A chat with the Project Hub in Janus: three things asked for at once have become three cards; Claude Code's paging fix is merged, while Codex on customer search and the team on currencies are still working; below is what the hub found when checking the fix. Claude Code's work is open on the right, with what it was asked, its reply and the two files it changed">
   </picture>
 </p>
 <p align="center"><sub>Three things: two in progress, one merged. On the right, how Claude Code did its part and what it changed.</sub></p>
 
-- **The Liaison checks the work for you.** "Done" isn't taken at its word. The Liaison looks at the changes, runs the checks, and sends back whatever is wrong, saying what is wrong with it. What holds up is merged into your branch, and you hear the outcome in the same chat. A team's work still goes through its own critique first.
-- **You're asked only what the Liaison can't settle.** When a decision is yours, the Liaison asks and says what it would do: "Should the exchange rate be the one on the invoice date or the payment date? I'd go with the invoice date." A team's questions, and commands an agent needs approval for, also go to the Liaison first. What the Liaison leaves undecided comes to you, to settle right in this chat.
-- **You can step in at any time.** Open any piece of work next to the chat and watch, or stop it if you've changed your mind. Say something in it and it's yours: the Liaison leaves it alone unless you hand it back.
-- **You can be away from your desk.** Mention something in a project to the Steward, and it goes to the Liaison there. When the Liaison can't settle something and needs your answer or approval, that comes to the WeChat account connected to the Steward, and a short reply is all it takes.
+- **The hub checks the work for you.** "Done" isn't taken at its word. The hub looks at the changes, runs the checks, and sends back whatever is wrong, saying what is wrong with it. What holds up is merged into your branch, and you hear the outcome in the same chat. A team's work still goes through its own critique first.
+- **You're asked only what the hub can't settle.** When a decision is yours, the hub asks and says what it would do: "Should the exchange rate be the one on the invoice date or the payment date? I'd go with the invoice date." A team's questions, and commands an agent needs approval for, also go to the hub first. What the hub leaves undecided comes to you, to settle right in this chat.
+- **You can step in at any time.** Open any piece of work next to the chat and watch, or stop it if you've changed your mind. Say something in it and it's yours: the hub leaves it alone unless you hand it back.
+- **You can be away from your desk.** Mention something in a project to the Steward, and it goes to the hub there. When the hub can't settle something and needs your answer or approval, that comes to the WeChat account connected to the Steward, and a short reply is all it takes.
 
 ## The Steward
 
@@ -209,24 +209,24 @@ The Steward is your personal agent. Switch coding agents, and you have to explai
 
 **How it gets things done for you**
 
-The invoice export could just as well have started as small talk. You say "the customer is waiting for the export, and I promised it by Friday", and the Steward notes a follow-up. Click Dispatch, and the Liaison in ledger takes it from there. The outcome comes back to your conversation with the Steward.
+The invoice export could just as well have started as small talk. You say "the customer is waiting for the export, and I promised it by Friday", and the Steward notes a follow-up. Click Dispatch, and the hub of the ledger project takes it from there. The outcome comes back to your conversation with the Steward.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/steward-en-dark.png">
-    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Steward in Janus: the conversation is in the middle, and under each reply are the follow-ups it noted or closed and its changes to the wiki, all of which can be undone; at the end is a draft for the Liaison in the handbook project, waiting for your go; the panel on the right has Today, Follow-ups, Routines, Briefs, Wiki, Sources and Activity">
+    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Steward in Janus: the conversation is in the middle, and under each reply are the follow-ups it noted or closed and its changes to the wiki, all of which can be undone; at the end is a draft for the hub of the handbook project, waiting for your go; the panel on the right has Today, Follow-ups, Briefs, Wiki, Sources and Activity">
   </picture>
 </p>
 
 - **You can run things away from your desk.** Mention it on WeChat and the Steward writes a draft; reply "dispatch 1" and the work starts. Questions and results come to your phone too.
-- **It watches over every project.** Ask "how are things?" and it tells you where everything stands. It can also pass on a message, stop a task or retry one. When you name an agent or a team, the work goes straight to them; when you don't, the [Liaison](#the-liaison) sorts out who does it.
-- **Ask once, and it keeps doing it.** Say "every Friday, draft my weekly report", and once you agree, that holds from then on. It only writes drafts and never sends them.
+- **It watches over every project.** Ask "how are things?" and it tells you where everything stands. It can also pass on a message, stop a task or retry one. When you name an agent or a team, the work goes straight to them; when you don't, the [Project Hub](#the-project-hub) sorts out who does it.
+- **Ask once, and it keeps writing.** Say "every Friday, draft my weekly report" or "when an issue mentions signing in, draft a reply", and once you agree, that holds from then on. It only writes drafts and never sends them. You find them listed with your daily brief.
 - **It can do things itself.** It follows Skills and runs terminal commands, with every step on record.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wechat/wechat-en-dark.png">
-    <img src="docs/assets/wechat/wechat-en-light.png" width="280" alt="A WeChat conversation with the Steward, Janus: you ask it to fix the login page error, it writes a draft for the Liaison in storefront and sends it out after you reply dispatch 1; you answer a question from the Liaison's side with #2 A; then the Liaison reports back: fixed and merged, two tests added, 3 files changed">
+    <img src="docs/assets/wechat/wechat-en-light.png" width="280" alt="A WeChat conversation with the Steward, Janus: you ask it to fix the login page error, it writes a draft for the hub of the storefront project and sends it out after you reply dispatch 1; you answer a question from the hub's side with #2 A; then the hub reports back: fixed and merged, two tests added, 3 files changed">
   </picture>
 </p>
 <p align="center"><sub>Handing out work, making the call and getting the result, all in WeChat (illustration).</sub></p>
@@ -271,7 +271,7 @@ Yes, and where you can see it.
 
 - **One agent**: when nothing in the folder is uncommitted and nothing else is working there, it changes the folder directly, just as it would in your terminal, and commits when you say so. Otherwise it works in a copy (a worktree). What you haven't committed is brought in as a commit of its own, and your folder stays as it is. Above the box you type in it says how many files aren't on your branch yet, and they're merged only when you say so. A folder that isn't a Git repository has no copy and is changed directly.
 - **A team, in a Git repository**: when nothing in the folder is uncommitted and nothing else is working there, it changes the folder itself, and on delivery Janus commits everything not yet committed there, including edits you made along the way. Otherwise it works in a copy, merged on delivery into the branch it started from. You're told which one and why before it starts. The result may reach your branch before you've looked at it. If you don't like it, ask for changes or `git revert` it yourself; you can also choose beforehand to have it put on a new branch. A result with something unresolved, including fixes nobody has confirmed yet, is committed or merged only when you say so. Your branch is never left half merged, your uncommitted changes aren't lost, and Janus never pushes on its own.
-- **The Liaison, in a Git repository**: everything handed out is done in a copy, by default without what you haven't committed. When one agent did the work, the Liaison checks it and merges it straight into your local branch without asking you again, and so does a Loop with what it handed out; a team's work is delivered just as above when it works in a copy. In a folder that isn't a Git repository, the folder is changed directly, one piece of work at a time.
+- **The Project Hub, in a Git repository**: everything handed out is done in a copy, by default without what you haven't committed. When one agent did the work, the hub checks it and merges it straight into your local branch without asking you again, and so does a Loop with what it handed out; a team's work is delivered just as above when it works in a copy. In a folder that isn't a Git repository, the folder is changed directly, one piece of work at a time.
 - **A team, in a folder that isn't a Git repository**: there is no copy. The folder is changed directly, with no diff to look at and no way back through Git. If you want isolation, run `git init` and make a commit first.
 
 ### Is it safe? Where does my data go?
@@ -279,7 +279,7 @@ Yes, and where you can see it.
 Janus is a tool for one person on one machine. Its service answers only the app on this computer; web pages and other devices can't get in. The one exception is Artifact pages in the Mac version, which other devices can view with a link (see below). Before you use it on a real project, know where the limits are:
 
 - **There is no OS-level sandbox.** Agents can read and write everything in your home folder, and `gh` and SSH work as usual. When an agent runs a command such as `aws` or `kubectl`, it uses your own sign-in. Settings › Permissions has a list of paths not shared with agents. By default it holds only the agents' own configuration and Skill directories; cloud credentials, browser data and the like are not on it, so add them if you want them kept out. Even then, an agent can still read anything on the list by using its full path.
-- **The Liaison and Loops decide things for you.** When an agent they handed work to needs a command approved, they decide first, and only what they leave undecided comes to you. They also merge changes they have checked into your local branch. Web pages and issues they read may contain misleading text, and Janus doesn't stop that. To approve every command yourself, open a chat and do the work there, without them.
+- **The Project Hub and Loops decide things for you.** When an agent they handed work to needs a command approved, they decide first, and only what they leave undecided comes to you. They also merge changes they have checked into your local branch. Web pages and issues they read may contain misleading text, and Janus doesn't stop that. To approve every command yourself, open a chat and do the work there, without them.
 - **Codex can operate your apps.** It can see windows, click and type, on a Mac once you allow it in macOS, and what is on the screen is sent to the model. In the default Full access mode, it doesn't ask before each action.
 - **Artifact pages run scripts.** They run in the browser's sandbox and can't reach Janus's credentials, but they can use the network.
 - **Anyone with its link can view an Artifact (Mac version only).** Devices on your local network or Tailscale can open the link without signing in; they can only look, not comment. On a local network the traffic is unencrypted, so others on it may be able to see the page. Turn this off in Settings › General.

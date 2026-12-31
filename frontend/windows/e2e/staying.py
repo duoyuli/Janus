@@ -104,7 +104,7 @@ def tray(ctx, c):
     c(st["settings"] and st["settingsTab"] == "about" and st["tray"]["windowShown"], "菜单里的「检查更新…」打开窗口和更新那一页")
     app.do("close-window")
     app.until(lambda s: not s["tray"]["windowShown"], "从设置里收起")
-    st = app.do("tray 收件箱")
+    st = app.do("tray 收件箱：没有待处理")
     c(st["screen"] == "inbox" and not st["settings"] and st["tray"]["windowShown"], "菜单里的「收件箱」打开窗口和收件箱")
 
     t.fake.remove("lead-go")

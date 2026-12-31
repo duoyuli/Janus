@@ -9,6 +9,8 @@ public sealed partial class Flow : Panel
 {
     public double Across { get; init; } = 8;
     public double Down { get; init; } = 6;
+    /// <summary>The parts that only stand between two others, a dot: one whose next goes on in the next line is not shown.</summary>
+    public HashSet<UIElement> Between { get; } = [];
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -20,6 +22,8 @@ public sealed partial class Flow : Panel
     protected override Size ArrangeOverride(Size finalSize)
     {
         var y = 0.0;
+        // Those that no line has.
+        foreach (var part in Between) part.Arrange(default);
         foreach (var (parts, _, height) in Rows(finalSize.Width))
         {
             var x = 0.0;
@@ -37,9 +41,10 @@ public sealed partial class Flow : Panel
     {
         List<UIElement> row = [];
         double width = 0, height = 0;
-        foreach (var part in Children)
+        for (var i = 0; i < Children.Count; i++)
         {
-            var size = part.DesiredSize;
+            var (part, size) = (Children[i], Children[i].DesiredSize);
+            if (Between.Contains(part) && (row.Count == 0 || i + 1 == Children.Count || width + 2 * Across + size.Width + Children[i + 1].DesiredSize.Width > room)) continue;
             if (row.Count > 0 && width + Across + size.Width > room)
             {
                 yield return (row, width, height);
