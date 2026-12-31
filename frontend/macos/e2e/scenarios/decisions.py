@@ -11,7 +11,7 @@ from scenarios import listed, scenario
 @scenario("decisions", budget=45)
 def decisions(ctx, c):
     """表单和负责人的提问 到用户，在应用收件箱里就地处理；协作者的审批和提问先给负责人，它没处理就结束时转给用户"""
-    t = ctx.team("decisions", members=("m1", "m2", "m3"), script={"T1": ["permission"], "T2": ["elicit"], "T3": ["ask", "mute", "ok"]})
+    t = ctx.team("decisions", members=("m1", "m2", "m3"), script={"T1": ["permission"], "T2": ["elicit"], "T3": ["ask", "mute", "mute", "ok"]})
     run = t.run("需要用户决定的目标")
     lead = run.lead()
     run.orchestrate(subtask("T1", t.member("m1")), subtask("T2", t.member("m2")))
@@ -126,6 +126,12 @@ def decisions(ctx, c):
     q = run.wait_event("question.escalated", subtask="T3")
     c(q, "负责人结束后，协作者的提问转给用户")
     waiting_on(ctx, c, run, "等你回答", "提问转给用户以后")
+    # What the lead adds after that is no answer either: T3 goes over it, and waits for the person still.
+    waited = len(run.has("member.status", subtask="T3", data__note="still_asking"))
+    text, err = lead.call("send", {"to": "T3", "text": "文件名用英文"})
+    c(not err and "不算回答" in text, f"负责人又带一句话，不算回答（{text}）")
+    wait(lambda: len(run.has("member.status", subtask="T3", data__note="still_asking")) > waited, "T3 读完这句话，那一轮结束", 30)
+    waiting_on(ctx, c, run, "等你回答", "负责人又带了一句话以后")
     # Left by the lead too, T1's approval is the person's now.
     run.wait_event("question.returned", subtask="T1")
     if ctx.app:

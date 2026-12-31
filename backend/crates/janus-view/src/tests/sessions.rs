@@ -671,6 +671,32 @@ fn a_collaborator_told_something_meanwhile_waits_for_its_answer_again() {
     assert_eq!(at_it(&log), [true, true]);
 }
 
+/// A question passed on to the person waits for them still once its collaborator has gone over something it was told
+/// meanwhile; one the lead has to answer waits for the lead.
+#[test]
+fn a_question_escalated_still_waits_for_the_person() {
+    for (escalated, waits) in [(true, MemberStatus::WaitingForInput), (false, MemberStatus::WaitingForMember)] {
+        let mut log = goal_run();
+        let work = |kind: &str, d: Value| ev(kind).actor("researcher").subtask("T1").data(d);
+        let asked = json!({ "key": "q1", "question": "上限多少？", "options": [], "blocking": true });
+        log.add(work("question.asked", asked).to("lead"));
+        if escalated {
+            log.add(
+                ev("question.escalated").actor("lead").subtask("T1").data(json!({ "key": "q1", "reason": "拿不准" })),
+            );
+        }
+        let phase = |log: &Log| log.state().members["researcher"].phase;
+        assert_eq!(phase(&log), waits);
+        let d = json!({ "id": "m1", "text": "文件名带月份", "delivery": "pending" });
+        log.add(ev("user.message").actor("lead").to("researcher").subtask("T1").data(d));
+        let d = json!({ "id": "m1", "delivery": "prompt" });
+        log.add(ev("message.routed").to("researcher").subtask("T1").data(d));
+        log.add(work("member.message", json!({ "text": "知道了，还等上限。" })));
+        log.add(work("member.status", json!({ "status": "waiting_for_member", "note": "still_asking" })));
+        assert_eq!(phase(&log), waits, "escalated: {escalated}");
+    }
+}
+
 /// The lead does a critique itself: at it from the attempt's start on, below its own turn that is over, and done
 /// once the critique is. Its own turn, waiting in a call meanwhile, goes on.
 #[test]
