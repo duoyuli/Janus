@@ -310,6 +310,15 @@ class Guard(unittest.TestCase):
         has.stdin.close()
         self.assertEqual(has.wait(20), 0)
 
+    def test_one_that_waits_ends_cleanly_when_stopped(self):
+        has = self.guard()
+        self.assertEqual(has.stdout.readline(), "ip 192.0.2.1\n")
+        waits = self.guard()
+        self.assertTrue(waits.stdout.readline().startswith("wait "))
+        # Whoever asked is still there: its end of the pipe is open.
+        waits.terminate()
+        self.assertEqual(waits.wait(20), 0)
+
     def test_what_a_killed_guard_left_is_cleared_before_the_next(self):
         p = self.guard()
         self.assertEqual(p.stdout.readline(), "ip 192.0.2.1\n")

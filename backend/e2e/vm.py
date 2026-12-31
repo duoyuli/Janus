@@ -438,7 +438,13 @@ def guard(cpus, memory, source, holder):
     ended = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: ended.set())
     said = []
-    threading.Thread(target=lambda: (said.append(sys.stdin.buffer.read().decode()), ended.set()), daemon=True).start()
+
+    def hear():
+        # The descriptor, not `sys.stdin`: Python aborts when it exits with a thread reading that.
+        said.append(b"".join(iter(lambda: os.read(0, 4096), b"")).decode())
+        ended.set()
+
+    threading.Thread(target=hear, daemon=True).start()
 
     lock = open(LOCK, "a+")
     queued = False
