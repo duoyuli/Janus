@@ -615,6 +615,56 @@ async fn why_a_chats_turn_broke_off_is_written_back_once() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Stopped by the steward, what an Agent had said so far is no reply: the steward's own answer says that it stopped.
+/// What it says when it goes on is one, also of words that waited behind the turn; and stopped by the person there,
+/// it is told as before.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_said_before_the_steward_stopped_it_is_no_reply() {
+    let h = super::steward_named::notes("steward-chat-stopped");
+    let tell = async |id: &str, text: &str| {
+        super::steward_named::ask(&h, text, "send", json!({ "to": id, "text": text })).await;
+    };
+    let said = |e: &[Event]| data_of(e, "member.message").len();
+    let over = |e: &[Event]| data_of(e, "member.status").iter().filter(|d| d["note"] == "turn_over").count();
+    super::steward_named::ask(
+        &h,
+        "让 Fake 升级依赖",
+        "dispatch",
+        json!({ "project": "笔记", "to": "Fake", "goal": "升级依赖 [work]" }),
+    )
+    .await;
+    let id = super::steward_named::last(&h);
+    wait_until(&h.app, &id, "it said something", |e| said(e) > 0).await;
+    super::steward_named::ask(&h, "先停", "stop", json!({ "id": id, "reason": "不需要了" })).await;
+    wait_until(&h.app, &id, "stopped", |e| over(e) == 1).await;
+    h.app.steward.catch_up_team_messages(0).unwrap();
+    assert!(replies(&h.app).is_empty(), "{:?}", replies(&h.app));
+
+    // More has it go on, and that is told.
+    tell(&id, "接着做").await;
+    let got = wait_replies(&h.app, 1).await;
+    assert!(got[0].text.contains("接着做"), "{got:?}");
+
+    // What waited behind the turn stopped is the next one.
+    tell(&id, "再升一个 [slow]").await;
+    wait_until(&h.app, &id, "at work", |e| {
+        data_of(e, "session.prompt").iter().any(|d| d["prompt"].as_str().is_some_and(|p| p.contains("[slow]")))
+    })
+    .await;
+    tell(&id, "顺便看看日志").await;
+    super::steward_named::ask(&h, "先停", "stop", json!({ "id": id })).await;
+    let got = wait_replies(&h.app, 2).await;
+    assert!(got[1].text.contains("顺便看看日志"), "{got:?}");
+
+    // The person stops it on its page.
+    let before = said(&events(&h.app, &id));
+    tell(&id, "再来一遍 [work]").await;
+    wait_until(&h.app, &id, "it said something", |e| said(e) > before).await;
+    act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
+    wait_replies(&h.app, 3).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The liaison goes over what came of the work it handed out when Janus restarts: it goes on by itself, so the
 /// steward's conversation says nothing of the restart, only what it says then. Cut off again before it is
 /// through, or its session not opening, it waits for the person, who is told once.

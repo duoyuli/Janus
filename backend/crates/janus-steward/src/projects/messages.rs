@@ -41,6 +41,7 @@ use janus_model::record::status::RecordFailure;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 use janus_model::run::event_data::LeadNext;
 use janus_model::session::first_asked::{FirstAsked, Returned};
+use janus_model::session::delivery::PromptChannel;
 use janus_model::session::status::StatusNote;
 use janus_session::history::{TURNS, left_in_a_turn};
 use janus_session::messages::goes_on_with;
@@ -219,6 +220,22 @@ fn turn_ended(e: &Event) -> bool {
 }
 
 /// Whether event `e` in the `log` of a chat, which broke off, leaves something undone until somebody says more: a
+/// Whether the turn that ended after `before`, a chat's log until then, is one the steward stopped: its own answer
+/// says so, and what the Agent had said by then is no reply.
+fn stopped_by_steward(before: &[Event]) -> bool {
+    let begins_or_stops = |e: &&Event| match e.kind() {
+        EventKind::SessionInterrupted => e.in_lead_session(),
+        EventKind::SessionPrompt => {
+            e.in_lead_session() && e.data.as_ref().and_then(PromptChannel::of).is_some_and(PromptChannel::opens_turn)
+        }
+        _ => turn_ended(e),
+    };
+    before.iter().rfind(begins_or_stops).is_some_and(|e| {
+        e.kind() == EventKind::SessionInterrupted
+            && e.data.as_ref().and_then(Stopper::of).is_some_and(|s| s.by == StoppedBy::Steward)
+    })
+}
+
 /// session that closed with nothing going on keeps nobody waiting, and what came back to it, it goes on with by
 /// itself after a restart, unless that fails too. Out of quota, the failure and what it waits for are one, told
 /// by the latter; without a failure before it, it went on on the stand-in Agent.
@@ -586,6 +603,12 @@ impl Steward {
             }
             TeamMessageKind::Replied => {
                 let Some(said) = self.chat_last_words(&row.id, e.seq)? else { return Ok(None) };
+                let kinds = [EventKind::SessionInterrupted, EventKind::SessionPrompt, EventKind::MemberStatus];
+                let mut before = self.k.db.events_of_kinds(&row.id, &kinds)?;
+                before.retain(|b| b.seq < e.seq);
+                if stopped_by_steward(&before) {
+                    return Ok(None);
+                }
                 opening_of(&said, l)
             }
         };
@@ -982,6 +1005,22 @@ mod tests {
                 "read" => vec![
                     routed(id, "prompt"),
                     ev(EventKind::SessionPrompt, Actor::Janus, "")
+    /// A turn the steward stopped is that one alone, not one after it or one the person stopped.
+    #[test]
+    fn a_turn_the_steward_stopped_is_told_apart() {
+        for (words, stopped) in [
+            ("user:a read:a", false),
+            ("user:a read:a halt", true),
+            ("user:a halt", true),
+            ("user:a read:a stop", false),
+            ("user:a read:a halt over user:b read:b", false),
+            ("user:a read:a user:b halt read:b", false),
+            ("user:a read:a stop over user:b read:b halt", true),
+        ] {
+            assert_eq!(stopped_by_steward(&log(words)), stopped, "{words}");
+        }
+    }
+
                         .to(Actor::Lead)
                         .data(json!({ "channel": "followup" })),
                 ],
@@ -1000,7 +1039,11 @@ mod tests {
                     ev(EventKind::MemberStatus, Actor::Lead, "")
                         .data(json!({ "status": "waiting_for_input", "note": StatusNote::TurnOver })),
                 ],
-                "stop" => vec![ev(EventKind::SessionInterrupted, Actor::User, "").to(Actor::Lead)],
+                "stop" => vec![Stopper::event(None, janus_model::dispatch::Stopped::Turn).to(Actor::Lead)],
+                "halt" => {
+                    let by = Stopper { by: StoppedBy::Steward, by_name: String::new(), reason: None };
+                    vec![Stopper::event(Some(&by), janus_model::dispatch::Stopped::Turn).to(Actor::Lead)]
+                }
                 "fail" => vec![RecordFailure::SessionEnded.event("process exited")],
                 "restart" => vec![ev(EventKind::RunInterrupted, Actor::Janus, "").data(json!({ "after": "person" }))],
                 other => panic!("{other}"),
