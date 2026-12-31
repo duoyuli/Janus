@@ -6,6 +6,7 @@ use crate::dispatched::goal_standing;
 use crate::lines::Line;
 use janus_kernel::records::{RecordOrigin, RecordRow};
 use janus_model::dispatch::{HandedBack, HandedWhy};
+use janus_model::record::LogOwner;
 
 fn handed(why: HandedWhy, said: &str) -> Value {
     let (title, who) = ("导出账单支持 CSV".into(), "Claude Opus".into());
@@ -213,4 +214,84 @@ fn a_decision_says_what_was_picked_only_when_that_says_more() {
     assert_eq!(settled(no, "reject_once", None, Lang::En), of("接口人 denied it", ""));
     assert_eq!(settled(no, "reject_always", None, Lang::Zh), of("接口人拒绝了：始终拒绝", ""));
     assert_eq!(settled(yes, "allow_once", Some(kept), Lang::Zh), of("接口人批准了：允许一次", kept));
+}
+
+/// What the page of a record says of it being stopped by whoever `by` is, in its conversation: `kind` of an
+/// event in a chat, or in a team's run.
+fn stopped(run: bool, kind: &str, by: Value, l: Lang) -> Vec<String> {
+    let mut log = Log::default();
+    match run {
+        true => log.add(ev("run.created").actor("user").data(json!({ "goal": "导出" }))),
+        false => log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "导出" }))),
+    };
+    let actor = if by["by"].is_null() { "user" } else { "janus" };
+    let mut e = ev(kind).actor(actor).data(by);
+    if kind == "session.interrupted" {
+        e = e.to("lead");
+    }
+    if !run {
+        e.0.owner = LogOwner::Solo;
+    }
+    log.add(e);
+    let seq = log.events.last().unwrap().seq;
+    let v = log.view_in(l, !run, &members());
+    let shown = serde_json::to_string(&v.sessions["member:lead"].rows).unwrap();
+    match v.lines.get(&seq) {
+        Some(Line::Note { text, .. }) if shown.contains(&format!("\"seq\":{seq},")) => vec![text.clone()],
+        _ => vec![],
+    }
+}
+
+/// Work stopped by whoever dispatched it says who, and why; stopped by the person there, it says what it
+/// always did.
+#[test]
+fn stopped_work_says_who_stopped_it_and_why() {
+    let chat = json!({ "by": "chat", "byName": "接口人", "reason": "先不改了" });
+    let (lp, steward) = (json!({ "by": "loop", "byName": "看看 CI" }), json!({ "by": "steward", "reason": "先想想" }));
+    let cases = [
+        (false, "session.interrupted", &chat, "‖ 接口人停下了这一轮：先不改了", "‖ 接口人 stopped this turn: 先不改了"),
+        (false, "session.interrupted", &lp, "‖ 值班「看看 CI」停下了这一轮", "‖ The Loop “看看 CI” stopped this turn"),
+        (
+            false,
+            "session.interrupted",
+            &steward,
+            "‖ 管家停下了这一轮：先想想",
+            "‖ The steward stopped this turn: 先想想",
+        ),
+        (true, "run.cancelled", &chat, "■ 接口人停下了这个任务：先不改了", "■ 接口人 stopped this run: 先不改了"),
+        (
+            true,
+            "run.round_stopped",
+            &chat,
+            "■ 接口人停下了这一轮，之前交付的结果不变：先不改了",
+            "■ 接口人 stopped this round; what was delivered before stands: 先不改了",
+        ),
+    ];
+    for (run, kind, by, zh, en) in cases {
+        assert_eq!(stopped(run, kind, by.clone(), Lang::Zh), [zh], "{kind}");
+        assert_eq!(stopped(run, kind, by.clone(), Lang::En), [en], "{kind}");
+    }
+    let theirs = [
+        (false, "session.interrupted", false, "‖ 你：停下这一轮", "‖ You: Stopped this turn"),
+        (
+            true,
+            "session.interrupted",
+            false,
+            "‖ 你：打断这一轮，转为人工接管",
+            "‖ You: Interrupted this turn, and took over by hand",
+        ),
+        (
+            true,
+            "session.interrupted",
+            true,
+            "‖ 你：停下这一轮，以当前结果完成子任务",
+            "‖ You: Stopped this turn, and finished the subtask with the result so far",
+        ),
+    ];
+    for (run, kind, finish, zh, en) in theirs {
+        let by = json!({ "finish": finish });
+        assert_eq!(stopped(run, kind, by.clone(), Lang::Zh), [zh]);
+        assert_eq!(stopped(run, kind, by, Lang::En), [en]);
+    }
+    assert!(stopped(true, "run.cancelled", json!({}), Lang::Zh).is_empty(), "the page says they stopped it");
 }

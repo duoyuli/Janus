@@ -62,7 +62,9 @@ async fn an_agent_named_works_in_the_project_and_reports_to_the_steward() {
 
     let stopped = ask(&h, "先停一下", "stop", json!({ "id": id, "reason": "先想想" })).await;
     assert!(stopped.contains("已停下这一轮，之后用 send 接着做"), "{stopped}");
-    wait_until(&h.app, &id, "stopped", |e| has(e, "member.interrupted") || turn_over(e)).await;
+    wait_until(&h.app, &id, "stopped", |e| has(e, "session.interrupted") && turn_over(e)).await;
+    let by = data_of(&events(&h.app, &id), "session.interrupted")[0].clone();
+    assert_eq!((&by["by"], &by["reason"]), (&json!("steward"), &json!("先想想")), "its page says who, and why");
     let more = ask(&h, "接着做，短一点", "send", json!({ "to": id, "text": "接着做，短一点" })).await;
     assert!(more.contains("已转给「笔记」项目里和 Fake 的对话"), "{more}");
     wait_until(&h.app, &id, "it goes on", |e| replied(e, "来自用户的管家，转述用户的话：接着做，短一点")).await;
@@ -209,6 +211,8 @@ async fn a_team_stopped_at_rework_keeps_what_it_delivered() {
     assert!(stopped.contains("已停下这次返工，交付过的结果不变，之后用 send 接着做"), "{stopped}");
     let evs = events(&h.app, &run);
     assert!(has(&evs, "run.round_stopped") && !has(&evs, "run.cancelled"));
+    let by = data_of(&evs, "run.round_stopped")[0].clone();
+    assert_eq!((&by["by"], &by["reason"]), (&json!("steward"), &json!("先这样")));
     assert_eq!(h.app.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Delivered);
     let act = newest(&h, "reply").await["acts"][0].clone();
     let twice = ask(&h, "停掉", "stop", stop).await;

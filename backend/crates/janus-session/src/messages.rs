@@ -8,7 +8,7 @@ use anyhow::{Result, bail};
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
-use janus_model::dispatch::HandedBack;
+use janus_model::dispatch::{HandedBack, StoppedBy, Stopper};
 use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -331,7 +331,7 @@ impl Sessions {
                 Some(Steer::Control(c)) => self.apply_control(h, session.conn, session.sid, c, ctx).await,
                 Some(Steer::Retract(id)) => self.retract_between_turns(h, ctl, ctx, &id),
                 // The person holds this session: it is not idle.
-                Some(Steer::TakeOver | Steer::Interrupt | Steer::Park(_)) => {}
+                Some(Steer::TakeOver | Steer::Interrupt(_) | Steer::Park(_)) => {}
             }
         }
     }
@@ -600,6 +600,15 @@ impl<'a> HandedBy<'a> {
     pub fn of(data: &'a Value) -> Option<Self> {
         let by = data["by"].as_str().and_then(By::parse)?;
         HandedBy::new(by, data["byName"].as_str().unwrap_or_default())
+    }
+
+    /// They as who stopped the record they dispatched, and why.
+    pub fn stops(self, reason: Option<String>) -> Stopper {
+        let (by, name) = match self {
+            HandedBy::Chat(name) => (StoppedBy::Chat, name),
+            HandedBy::Loop(name) => (StoppedBy::Loop, name),
+        };
+        Stopper { by, by_name: name.into(), reason }
     }
 
     fn parts(self) -> (By, &'a str) {

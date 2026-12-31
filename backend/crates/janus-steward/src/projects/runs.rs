@@ -7,6 +7,7 @@ use super::*;
 use crate::store::projects::StewardProjectsDb;
 use janus_base::here;
 use janus_kernel::records::RecordsDb;
+use janus_model::dispatch::{StoppedBy, Stopper};
 use janus_model::loops::LoopGlance;
 use janus_model::record::facts::OpFacts;
 use janus_model::run::ops::GoalFacts;
@@ -521,9 +522,9 @@ impl Steward {
     /// Stop team run `id`, or what it does since its delivery. Delivered or ended, whether it is at work only its
     /// service knows, so one that is not is told of here once that turned it down, as it stands by then: it may have
     /// delivered, or failed to start, while it was being stopped.
-    async fn stop_run(&self, id: &str, l: Lang) -> Result<()> {
+    async fn stop_run(&self, id: &str, by: &Stopper, l: Lang) -> Result<()> {
         use RecordStatus::*;
-        let Err(why) = self.ports.runs.stop(id).await else { return Ok(()) };
+        let Err(why) = self.ports.runs.stop(id, Some(by)).await else { return Ok(()) };
         match self.k.db.record(id)? {
             Some(row) if !matches!(row.status, Queued | Starting | Running | Interrupted) => bail!(tr!(
                 l,
@@ -536,7 +537,7 @@ impl Steward {
     }
 
     /// Stop the turn chat `row` is at.
-    async fn stop_turn(&self, row: &RecordRow, l: Lang) -> Result<()> {
+    async fn stop_turn(&self, row: &RecordRow, by: Stopper, l: Lang) -> Result<()> {
         if !matches!(row.status, RecordStatus::Starting | RecordStatus::Running) {
             bail!(tr!(
                 l,
@@ -546,7 +547,7 @@ impl Steward {
             ));
         }
         let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-        let action = RecordAction::Session(SessionAction::Interrupt(to));
+        let action = RecordAction::Session(SessionAction::Interrupt { to, by: Some(by) });
         let req = ActionRequest { command_id: None, expected_sequence: None, action };
         self.ports.records.request_action(&row.id, &req).await.map(drop).map_err(refused)
     }
@@ -558,14 +559,15 @@ impl Steward {
         let held = self.acting_on(&ask.id)?;
         let run = held.row.id.clone();
         let team = held.row.kind == RecordKind::Goal;
+        let reason = ask.reason.as_deref().map(str::trim).filter(|r| !r.is_empty()).map(|r| clip(r, 300));
+        let by = Stopper { by: StoppedBy::Steward, by_name: String::new(), reason: reason.clone() };
         let still_out = if team { vec![] } else { self.ports.solos.still_out(&run)? };
         match team {
-            true => self.stop_run(&run, l).await?,
-            false => self.stop_turn(&held.row, l).await?,
+            true => self.stop_run(&run, &by, l).await?,
+            false => self.stop_turn(&held.row, by, l).await?,
         }
         // Stopped, a run is over, unless it goes back to what it had delivered.
         let rework = team && self.k.db.record(&run)?.is_some_and(|r| r.status == RecordStatus::Delivered);
-        let reason = ask.reason.as_deref().map(str::trim).filter(|r| !r.is_empty()).map(|r| clip(r, 300));
         log(self, wake, ActivityData::Stopped(StoppedLog { run, to: self.held_to(&held), reason, rework }))?;
         let below = self.started_above(&held.row)?.is_some();
         let stopped = match (team, rework) {

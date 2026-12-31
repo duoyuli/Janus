@@ -295,7 +295,7 @@ async fn taking_back_a_steered_message_stops_a_subtask_for_the_person() {
     let taken = retraction(&evs, &steered).unwrap();
     assert_eq!((taken["read"].as_bool(), taken["stopped"].as_bool()), (Some(true), Some(true)));
     let stop = evs.iter().find(|e| e.kind == "session.interrupted").expect("the turn stopped");
-    assert!(stop.text.contains("接管"), "{}", stop.text);
+    assert_eq!(janus_model::record::said::said(stop, Lang::Zh), "打断这一轮，转为人工接管");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

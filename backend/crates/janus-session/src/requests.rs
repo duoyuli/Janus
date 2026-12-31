@@ -139,7 +139,7 @@ impl Sessions {
                         }
                         // A message still queued behind this request just leaves the queue.
                         Some(Steer::Retract(id)) if self.unqueue(h, c, ctx, &id) => {}
-                        Some(cmd @ (Steer::Interrupt | Steer::Finish | Steer::Goal(_) | Steer::Retract(_))) => {
+                        Some(cmd @ (Steer::Interrupt(_) | Steer::Finish | Steer::Goal(_) | Steer::Retract(_))) => {
                             self.withdraw(h, &key, subtask, n, "这一轮被打断，撤回这个请求");
                             self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
                             return Ok(cancelled_reply(method));

@@ -10,6 +10,7 @@ use anyhow::{Result, anyhow, bail};
 use janus_base::text::joined_zh;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
+use janus_model::dispatch::Stopper;
 use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -45,10 +46,10 @@ impl Sessions {
                     st.notes.entry(member.to_string()).or_default().push(Note::new(m, to.subtask().unwrap_or("")));
                     Some((member, id))
                 }
-                (None, _, Steer::Interrupt) if main && st.main.unopened() && st.about_to_begin() => {
+                (None, _, Steer::Interrupt(by)) if main && st.main.unopened() && st.about_to_begin() => {
                     st.stopped_unread = true;
                     drop(st);
-                    self.stop_unread(run);
+                    self.stop_unread(run, by.as_ref());
                     return Ok(());
                 }
                 (None, _, _) => bail!("{} 现在没有打开的会话", to.member().or(to.subtask()).unwrap_or_default()),
@@ -66,10 +67,8 @@ impl Sessions {
 
     /// The main session is stopped before it opened: on record as a turn that was, though nothing it was told
     /// is read (`unread`).
-    fn stop_unread<H: Holder + ?Sized>(&self, h: &H) {
-        let text = format!("停止 {} 这一轮", h.hub().member_name("lead"));
-        let e = ev(EventKind::SessionInterrupted, Actor::User, text).to(Actor::Lead);
-        self.emit(h, e.data(json!({ "finish": false, "unread": true })));
+    fn stop_unread<H: Holder + ?Sized>(&self, h: &H, by: Option<&Stopper>) {
+        self.emit(h, crate::steering::interrupted(by, false, true).to(Actor::Lead));
         self.emit(h, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0));
     }
 
@@ -133,7 +132,7 @@ impl Sessions {
                 self.send_steer(h, to.send_to(), Steer::Control(control))
             }
             SessionAction::Retract { id, to } => self.retract(h, id, to),
-            SessionAction::Interrupt(to) => self.send_steer(h, to.send_to(), Steer::Interrupt),
+            SessionAction::Interrupt { to, by } => self.send_steer(h, to.send_to(), Steer::Interrupt(by.clone())),
             SessionAction::TakeOver(to) => self.send_steer(h, to.send_to(), Steer::TakeOver),
             SessionAction::HandBack(to) => self.send_steer(h, to.send_to(), Steer::HandBack),
             SessionAction::Finish(to) => self.send_steer(h, to.send_to(), Steer::Finish),

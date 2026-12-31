@@ -556,7 +556,7 @@ impl Sessions {
                         h.park(why);
                         return Ok(None);
                     }
-                    Some(Steer::TakeOver | Steer::Interrupt)
+                    Some(Steer::TakeOver | Steer::Interrupt(_))
                         if let Some(resume) = h.resume_words()
                             && h.held_between_turns() =>
                     {
@@ -574,7 +574,7 @@ impl Sessions {
                         h.let_go_between_turns();
                         h.off_turn();
                     }
-                    Some(Steer::Park(_) | Steer::TakeOver | Steer::Interrupt | Steer::HandBack | Steer::Redirect(_)) => {}
+                    Some(Steer::Park(_) | Steer::TakeOver | Steer::Interrupt(_) | Steer::HandBack | Steer::Redirect(_)) => {}
                 },
                 () = &mut idle => {
                     if h.closes_when_idle() && h.parkable() {

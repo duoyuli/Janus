@@ -5,6 +5,7 @@ use super::Owner;
 use super::holder::Holder;
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
+use janus_model::dispatch::Stopper;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Ev, ev};
@@ -18,7 +19,8 @@ pub enum Steer {
     /// From the lead: joins the running turn where the agent supports steering; otherwise the
     /// turn is stopped and the message goes in right away, instead of waiting for a long turn.
     Redirect(Msg),
-    Interrupt,
+    /// Stop the running turn: whoever does, when it is not the person there.
+    Interrupt(Option<Stopper>),
     TakeOver,
     HandBack,
     Finish,

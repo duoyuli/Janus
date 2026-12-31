@@ -11,6 +11,7 @@ use janus_kernel::records::RecordRow;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::solos::SolosDb;
 use janus_kernel::told::Happened;
+use janus_model::dispatch::{Stopped, Stopper};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
@@ -47,7 +48,7 @@ impl Solos {
                     Ok(false)
                 })
             }
-            RecordAction::Cancel => self.cancel_solo(solo),
+            RecordAction::Cancel { by } => self.cancel_solo(solo, by.as_ref()),
             RecordAction::Goal { .. } => bail!("只有目标任务有目标可改"),
             RecordAction::MergeTarget { .. } => bail!("只有目标任务把结果带回分支"),
             // The rule above refuses these for a Solo.
@@ -67,7 +68,7 @@ impl Solos {
                 if let SessionAction::Approve { key, decided, .. } = a {
                     self.answered_by(solo, key, decided.by);
                 }
-                if matches!(a, SessionAction::Interrupt(_)) && solo.hub.st.lock().unwrap().stopped_unread {
+                if matches!(a, SessionAction::Interrupt { .. }) && solo.hub.st.lock().unwrap().stopped_unread {
                     self.k.tell(Happened::ChatStopped(&solo.hub.id));
                 }
                 Ok(())
@@ -147,9 +148,9 @@ impl Solos {
         Ok(Deleted { patch })
     }
 
-    /// The person stops a live Solo the rule lets stop: its session ends and nothing opens it
+    /// The person, or `by`, stops a live Solo the rule lets stop: its session ends and nothing opens it
     /// again.
-    pub(crate) fn cancel_solo(&self, solo: &Solo) -> Result<()> {
+    pub(crate) fn cancel_solo(&self, solo: &Solo, by: Option<&Stopper>) -> Result<()> {
         let (conns, moved) = {
             // Asked and changed under one lock: a move of its own (failed, interrupted) comes
             // wholly before, and the rule sees it, or after, and is dropped.
@@ -159,7 +160,7 @@ impl Solos {
             let moved = self.sessions.move_status(solo, &mut st, RecordStatus::Cancelled)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
-            self.sessions.emit(solo, ev(EventKind::RunCancelled, Actor::User, "停止"));
+            self.sessions.emit(solo, Stopper::event(by, Stopped::Run));
             (conns, moved)
         };
         for c in conns {

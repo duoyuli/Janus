@@ -188,12 +188,14 @@ impl Solos {
                 "Not stopped: the user took this work over; it is theirs to stop"
             ));
         }
+        let reason = args.reason.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
+        let stopper = by.as_who().stops(reason.clone());
         // Nothing tells whoever stops it of the end meanwhile: it is their own.
         let _telling = self.dispatching.telling.lock().await;
         let after = match row.kind {
             RecordKind::Goal => {
                 let delivered = self.k.db.latest_event(id, EventKind::RunDelivered)?.is_some();
-                self.runs.stop(id).await?;
+                self.runs.stop(id, Some(&stopper)).await?;
                 match delivered {
                     true => l.pick(
                         "只停了返工这一轮，交付过的结果不变；还要改，用 send 发给它。",
@@ -209,14 +211,13 @@ impl Solos {
             RecordKind::Solo(_) => {
                 let live = self.solo(id).filter(|_| matches!(self.end_of_work(&row, l), Ok(None)));
                 let live = live.context(l.pick("它现在没有在做", "It is not at work now"))?;
-                self.sessions.send_steer(&*live, SendTo::LEAD, Steer::Interrupt)?;
+                self.sessions.send_steer(&*live, SendTo::LEAD, Steer::Interrupt(Some(stopper)))?;
                 l.pick(
                     "只停了这一轮，已经改的留在原处；之后可以用 send 让它接着做。",
                     "Only this turn stopped, and what it changed stays where it is; send can have it go on later.",
                 )
             }
         };
-        let reason = args.reason.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
         let stopped = WorkStopped { id: id.into(), until: self.k.db.max_seq(id)?, reason };
         let line = format!("停下「{}」", row_title(&row, Lang::Zh));
         self.sessions.emit(solo, ev(EventKind::WorkStopped, Actor::Lead, line).data(json!(stopped)));

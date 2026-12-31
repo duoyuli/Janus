@@ -8,6 +8,7 @@ use crate::store::merge_backs::MergeBacksDb;
 use anyhow::{Context, Result};
 use janus_kernel::records::RecordRow;
 use janus_kernel::records::RecordsDb;
+use janus_model::dispatch::Stopper;
 use janus_model::record::facts::OpFacts;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::merge::{MergeBack, delivery_text};
@@ -89,10 +90,10 @@ impl GoalRuns for Runs {
         })
     }
 
-    fn stop<'a>(&'a self, run_id: &'a str) -> Boxed<'a, Result<()>> {
+    fn stop<'a>(&'a self, run_id: &'a str, by: Option<&'a Stopper>) -> Boxed<'a, Result<()>> {
         Box::pin(async move {
             let runs = self.me.upgrade().context("Janus is stopping")?;
-            runs.stop_for_agent(run_id).await.map_err(|refused| match refused {
+            runs.stop_for_agent(run_id, by).await.map_err(|refused| match refused {
                 Refused::NotFound => anyhow::anyhow!("没有任务 {run_id}"),
                 Refused::Conflict(why) | Refused::Invalid(why) => why,
             })

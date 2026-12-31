@@ -1,15 +1,16 @@
 //! What an event says in the person's language when the log keeps no words for it: the run's
 //! lists, the inbox, the lead's board and the steward's messages read it the same way.
 
+use crate::dispatch::{Stopped, Stopper};
 use crate::json::{list, text, texts};
 use crate::loops::{HandedOver, Retuned};
 use crate::pending::Approval;
-use crate::record::Actor;
 use crate::record::crew::CrewChanged;
 use crate::record::events::EventKind;
 use crate::record::log::Event;
 use crate::record::quota::{Moved, RanOut, Settled};
 use crate::record::status::{AfterRestart, RecordFailure};
+use crate::record::{Actor, LogOwner};
 use crate::run::event_data::LeadNext;
 use crate::run::issues::IssueKind;
 use crate::session::first_asked::Returned;
@@ -22,6 +23,37 @@ use janus_base::text::{clip, joined_zh};
 use janus_base::tr;
 use serde::Deserialize;
 use serde_json::Value;
+
+/// Who stopped what `e` says was stopped, and why; none when the person did there, or for any other event.
+pub fn stopped(e: &Event, l: Lang) -> Option<String> {
+    let what = what_stopped(e)?;
+    Stopper::of(e.data.as_ref()?).map(|by| by.said(what, l))
+}
+
+/// What the person stopped there with `e`, whose data is `d`: in a run, a turn they interrupt is theirs to
+/// go on with.
+fn stopped_by_person(e: &Event, d: &Value, l: Lang) -> &'static str {
+    match what_stopped(e) {
+        Some(Stopped::Turn) if d["finish"] == true => l.pick(
+            "停下这一轮，以当前结果完成子任务",
+            "Stopped this turn, and finished the subtask with the result so far",
+        ),
+        Some(Stopped::Turn) if e.owner == LogOwner::Run => {
+            l.pick("打断这一轮，转为人工接管", "Interrupted this turn, and took over by hand")
+        }
+        what => what.unwrap_or(Stopped::Run).by_person(l),
+    }
+}
+
+/// What `e` says was stopped, if anything.
+fn what_stopped(e: &Event) -> Option<Stopped> {
+    match e.kind() {
+        EventKind::SessionInterrupted => Some(Stopped::Turn),
+        EventKind::RunRoundStopped => Some(Stopped::Round),
+        EventKind::RunCancelled => Some(Stopped::Run),
+        _ => None,
+    }
+}
 
 /// What an event says in `l`, for the kinds whose words are worked out from their data rather
 /// than kept in the log: a request to approve or to fill in, an attempt, a run or a turn after its delivery
@@ -50,8 +82,8 @@ pub fn said(e: &Event, l: Lang) -> String {
             Some(after) => after.text(l, ""),
             None => RecordFailure::SessionEnded.text(l, &text(&d["error"])),
         },
-        EventKind::RunRoundStopped => {
-            l.pick("停下这一轮，之前交付的结果不变", "Stopped this round; what was delivered before stands").into()
+        EventKind::SessionInterrupted | EventKind::RunRoundStopped | EventKind::RunCancelled => {
+            stopped(e, l).unwrap_or_else(|| stopped_by_person(e, d, l).into())
         }
         EventKind::RunRenamed => {
             let title = text(&d["title"]);

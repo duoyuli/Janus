@@ -148,7 +148,7 @@ async fn stopping_a_chat_turn_waits_for_the_next_message() {
     act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.solos, &id, "the stop", |e| has(e, "session.interrupted")).await;
     let stop = events(&h.solos, &id).into_iter().find(|e| e.kind.as_str() == "session.interrupted").unwrap();
-    assert!(stop.text.contains("停止") && !stop.text.contains("接管"), "{}", stop.text);
+    assert_eq!(janus_model::record::said::said(&stop, janus_base::lang::Lang::Zh), "停下这一轮");
     assert!(!has(&events(&h.solos, &id), "session.taken_over"));
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "下一条" }));
     wait_until(&h.solos, &id, "the next reply", |e| replied(e, "下一条")).await;

@@ -17,6 +17,7 @@ use janus_kernel::Config;
 use janus_kernel::records::RecordsDb;
 use janus_library::Library;
 use janus_model::chat::NewChat;
+use janus_model::dispatch::Stopper;
 use janus_model::memory::MemoryKind;
 use janus_model::pending::LoggedPause;
 use janus_model::record::Actor;
@@ -136,7 +137,7 @@ impl janus_ports::GoalRuns for Nothing {
         Box::pin(async { bail!("no goal runs in this test") })
     }
 
-    fn stop<'a>(&'a self, _: &'a str) -> Boxed<'a, Result<()>> {
+    fn stop<'a>(&'a self, _: &'a str, _: Option<&'a Stopper>) -> Boxed<'a, Result<()>> {
         Box::pin(async { bail!("no goal runs in this test") })
     }
 

@@ -294,6 +294,8 @@ async fn a_loop_hears_that_its_work_failed_or_was_stopped() {
     let told = call(&h, &solo, "stop", json!({ "id": own, "reason": "CI 自己好了" })).await.unwrap();
     assert!(told.contains("只停了这一轮"), "{told}");
     wait_until(&h.solos, &own, "stopped", |e| has(e, "session.interrupted")).await;
+    let by = data_of(&events(&h.solos, &own), "session.interrupted")[0].clone();
+    assert_eq!((&by["by"], &by["reason"]), (&json!("loop"), &json!("CI 自己好了")), "its own chat says who, and why");
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!((ends(&h, &solo).len(), count(&events(&h.solos, &solo), "loop.woke")), (3, 5), "its own doing");
     assert_eq!(data_of(&events(&h.solos, &solo), "work.stopped")[0]["reason"], "CI 自己好了");

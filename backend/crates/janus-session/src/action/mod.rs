@@ -16,6 +16,7 @@ use axum::http::StatusCode;
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_kernel::http::ApiError;
+use janus_model::dispatch::Stopper;
 use janus_model::record::Actor;
 use janus_model::record::ops::{self, RecordOp};
 use janus_model::who::Team;
@@ -140,7 +141,11 @@ pub enum RecordAction {
     Resume,
     /// Start a queued run now, without waiting for a slot.
     Start,
-    Cancel,
+    Cancel {
+        /// Who does, when it is not the person there: Janus says, a request never does.
+        #[serde(skip)]
+        by: Option<Stopper>,
+    },
     /// Continue an interrupted, failed or finished record where it was.
     ResumeRun,
     /// The person opened a chat in the app: its session opens if it is closed (`Solos::open_chat`).
@@ -227,7 +232,13 @@ pub enum SessionAction {
         #[serde(flatten)]
         to: SessionTarget,
     },
-    Interrupt(SessionTarget),
+    Interrupt {
+        #[serde(flatten)]
+        to: SessionTarget,
+        /// Who does, when it is not the person there: Janus says, a request never does.
+        #[serde(skip)]
+        by: Option<Stopper>,
+    },
     TakeOver(SessionTarget),
     HandBack(SessionTarget),
     Finish(SessionTarget),
@@ -276,7 +287,7 @@ impl RecordAction {
             RecordAction::Pause => Some(RecordOp::Pause),
             RecordAction::Resume => Some(RecordOp::Resume),
             RecordAction::Start => Some(RecordOp::Start),
-            RecordAction::Cancel => Some(RecordOp::Cancel),
+            RecordAction::Cancel { .. } => Some(RecordOp::Cancel),
             RecordAction::ResumeRun => Some(RecordOp::ResumeRun),
             RecordAction::Project { .. } => Some(RecordOp::Project),
             RecordAction::Crew { .. } => Some(RecordOp::Crew),
@@ -303,7 +314,7 @@ impl RecordAction {
             RecordAction::Pause => "pause",
             RecordAction::Resume => "resume",
             RecordAction::Start => "start",
-            RecordAction::Cancel => "cancel",
+            RecordAction::Cancel { .. } => "cancel",
             RecordAction::ResumeRun => "resumeRun",
             RecordAction::Open => "open",
             RecordAction::Quota { .. } => "quota",
@@ -323,7 +334,7 @@ impl SessionAction {
             SessionAction::Input { .. } => "input",
             SessionAction::Control { .. } => "control",
             SessionAction::Retract { .. } => "retract",
-            SessionAction::Interrupt(_) => "interrupt",
+            SessionAction::Interrupt { .. } => "interrupt",
             SessionAction::TakeOver(_) => "takeOver",
             SessionAction::HandBack(_) => "handBack",
             SessionAction::Finish(_) => "finish",
@@ -336,7 +347,7 @@ impl SessionAction {
             SessionAction::Approve { subtask, .. } | SessionAction::Input { subtask, .. } => subtask,
             SessionAction::Control { to, .. }
             | SessionAction::Retract { to, .. }
-            | SessionAction::Interrupt(to)
+            | SessionAction::Interrupt { to, .. }
             | SessionAction::TakeOver(to)
             | SessionAction::HandBack(to)
             | SessionAction::Finish(to) => &to.subtask,

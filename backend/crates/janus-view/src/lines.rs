@@ -722,8 +722,11 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         }
         _ => {
             let (icon, tone) = if super::page::quiet(e) { ("·", None) } else { mark(kind) };
-            let who = w.name(&e.actor);
-            let said = janus_model::record::said::said(e, l);
+            // Stopped by someone else than the person there, it says who itself.
+            if let Some(stopped) = janus_model::record::said::stopped(e, l) {
+                return note(format!("{icon} {stopped}"), tone);
+            }
+            let (who, said) = (w.name(&e.actor), janus_model::record::said::said(e, l));
             note(tr!(l, "{icon} {who}：{said}", "{icon} {who}: {said}"), tone)
         }
     }

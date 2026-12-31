@@ -3,10 +3,14 @@
 //! one by a message that says so in its data (`user.message`, `data.handed`); a Loop's log notes it
 //! (`loop.dispatch_ended`), and its next wake tells it.
 
-use crate::record::LogOwner;
-use janus_base::text::short_sha;
-use janus_base::wire_enum;
+use crate::record::events::EventKind;
+use crate::record::log::{Ev, ev};
+use crate::record::{Actor, LogOwner};
+use janus_base::lang::Lang;
+use janus_base::text::{joined_zh, short_sha};
+use janus_base::{tr, wire_enum};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 /// A piece of work a chat or a Loop dispatched (`work.dispatched` `data`): the record it became.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -26,6 +30,106 @@ pub struct WorkStopped {
     /// Why, when whoever stopped it said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+wire_enum! {
+    /// Who stopped work the person did not stop there themselves.
+    pub enum StoppedBy {
+        /// The person's steward, as they told it to.
+        Steward = "steward",
+        /// The chat that dispatched it.
+        Chat = "chat",
+        /// The Loop that dispatched it.
+        Loop = "loop",
+    }
+}
+
+/// What of a record was stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stopped {
+    /// The turn its agent was at (`session.interrupted`).
+    Turn,
+    /// What a team did since its delivery (`run.round_stopped`).
+    Round,
+    /// All of it, for good (`run.cancelled`).
+    Run,
+}
+
+impl Stopped {
+    /// What the person did, when they stopped it there.
+    pub fn by_person(self, l: Lang) -> &'static str {
+        match self {
+            Stopped::Turn => l.pick("停下这一轮", "Stopped this turn"),
+            Stopped::Round => {
+                l.pick("停下这一轮，之前交付的结果不变", "Stopped this round; what was delivered before stands")
+            }
+            Stopped::Run => l.pick("停下这个任务", "Stopped this run"),
+        }
+    }
+}
+
+/// Who stopped a record's work and why, in the data of the event that says it stopped. The person who
+/// stops it there is not named (`By::Person` is not either), so an event with none of this is theirs.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stopper {
+    pub by: StoppedBy,
+    /// What the chat's digital employee, or the Loop, is called; empty for the steward.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub by_name: String,
+    /// Why, when they said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl Stopper {
+    /// Who the event with data `d` says stopped it, unless it was the person there.
+    pub fn of(d: &Value) -> Option<Stopper> {
+        Stopper::deserialize(d).ok()
+    }
+
+    /// Whose event it is: the steward stops what the person told it to.
+    fn actor(&self) -> Actor {
+        match self.by {
+            StoppedBy::Steward => Actor::User,
+            StoppedBy::Chat | StoppedBy::Loop => Actor::Janus,
+        }
+    }
+
+    /// 「接口人停下了这一轮：先不改了」.
+    pub fn said(&self, what: Stopped, l: Lang) -> String {
+        let name = &self.by_name;
+        let who = match self.by {
+            StoppedBy::Steward => l.pick("管家", "The steward").to_string(),
+            StoppedBy::Chat => name.clone(),
+            StoppedBy::Loop => tr!(l, "值班「{name}」", "The Loop “{name}”"),
+        };
+        let (zh, en) = match what {
+            Stopped::Turn => ("停下了这一轮", "stopped this turn"),
+            Stopped::Round => {
+                ("停下了这一轮，之前交付的结果不变", "stopped this round; what was delivered before stands")
+            }
+            Stopped::Run => ("停下了这个任务", "stopped this run"),
+        };
+        let stopped = l.pick(&joined_zh(&[&who, zh]), &format!("{who} {en}")).to_string();
+        match self.reason.as_deref().filter(|r| !r.is_empty()) {
+            Some(reason) => tr!(l, "{stopped}：{reason}", "{stopped}: {reason}"),
+            None => stopped,
+        }
+    }
+
+    /// The event that `what` was stopped, by `by` or by the person there.
+    pub fn event(by: Option<&Stopper>, what: Stopped) -> Ev {
+        let kind = match what {
+            Stopped::Turn => EventKind::SessionInterrupted,
+            Stopped::Round => EventKind::RunRoundStopped,
+            Stopped::Run => EventKind::RunCancelled,
+        };
+        match by {
+            Some(by) => ev(kind, by.actor(), by.said(what, Lang::Zh)).data(json!(by)),
+            None => ev(kind, Actor::User, what.by_person(Lang::Zh)),
+        }
+    }
 }
 
 /// What dispatched work changed, found on the branch it was to go to (`work.merged` `data`), in the chat

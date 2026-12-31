@@ -14,7 +14,7 @@ use janus_base::pill::Pill;
 use janus_base::problem::Problem;
 use janus_kernel::records::RecordRow;
 use janus_model::chat::NewChat;
-use janus_model::dispatch::{HandedBack, HandedTo};
+use janus_model::dispatch::{HandedBack, HandedTo, Stopper};
 use janus_model::inbox::{InboxLists, RecordEntries};
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
@@ -94,8 +94,9 @@ pub trait GoalRuns: Send + Sync {
     fn tell_from_dispatcher<'a>(&'a self, run_id: &'a str, from: HandedBy<'a>, words: &'a str)
     -> Boxed<'a, Result<()>>;
 
-    /// Stop run `run_id` as the person would, for the chat that dispatched it; one being set up, once it is.
-    fn stop<'a>(&'a self, run_id: &'a str) -> Boxed<'a, Result<()>>;
+    /// Stop run `run_id` as the person would; one being set up, once it is. `by`: who does, when it is not the
+    /// person.
+    fn stop<'a>(&'a self, run_id: &'a str, by: Option<&'a Stopper>) -> Boxed<'a, Result<()>>;
 
     /// The title of the run that changes the repository folder `top` itself, `None` when none does.
     fn run_in_folder(&self, top: &Path) -> Option<String>;

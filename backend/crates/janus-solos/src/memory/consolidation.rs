@@ -636,7 +636,7 @@ When you finish: send a message whose first line says what you changed (how many
     pub fn consolidation_turn_ended(&self, run: &Solo, text: &str) -> Result<()> {
         let events = self.k.db.events(&run.hub.id, 0)?;
         if events.iter().any(|e| e.kind() == EventKind::SessionInterrupted) {
-            return self.cancel_solo(run);
+            return self.cancel_solo(run, None);
         }
         let count = |kind: EventKind| events.iter().filter(|e| e.kind() == kind).count();
         let (saved, forgotten) = (count(EventKind::MemoryRemembered), count(EventKind::MemoryForgotten));

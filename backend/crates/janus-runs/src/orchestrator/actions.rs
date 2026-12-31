@@ -4,6 +4,7 @@ use super::*;
 use crate::lead;
 use janus_base::tr;
 use janus_kernel::records::{RecordOrigin, RecordsDb};
+use janus_model::dispatch::{Stopped, Stopper};
 use janus_model::record::RecordKind;
 use janus_model::run::event_data::PauseReason;
 use janus_session::SendTo;
@@ -83,11 +84,11 @@ impl Runs {
         }
         // What a chat, a Loop or the steward dispatched is stopped at any time: once it was delivered, that is what it
         // does since.
-        if let RecordAction::Cancel = action
+        if let RecordAction::Cancel { by } = action
             && self.k.db.record(run_id)?.is_some_and(|row| row.origin != RecordOrigin::User)
             && self.goes_on_delivered(run_id)
         {
-            return Ok(self.stop_round(run_id).await?);
+            return Ok(self.stop_round(run_id, by.as_ref()).await?);
         }
         let run = match self.run(run_id) {
             // The service holds it: `action` asks the rule with what the service knows.
@@ -100,7 +101,7 @@ impl Runs {
                 }
                 match action {
                     RecordAction::Start => return self.start_now(run_id),
-                    RecordAction::Cancel => return self.cancel_queued(run_id),
+                    RecordAction::Cancel { by } => return self.cancel_queued(run_id, by.as_ref()),
                     // One that could not start has no snapshot to continue from: it queues again.
                     RecordAction::ResumeRun if facts.never_started => return Ok(self.start_again(run_id)?),
                     // So does one an Agent tells something for the person, which its lead reads as it starts.
@@ -158,11 +159,11 @@ impl Runs {
     /// Stop what run `run_id` does for the Agent that dispatched it or keeps an eye on it: the whole run, or, once it
     /// was delivered, the round it is in, whose earlier result stands. One being set up is stopped once it is: told to
     /// try again, the Agent would leave it to start all the same.
-    pub(crate) async fn stop_for_agent(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
+    pub(crate) async fn stop_for_agent(self: &Arc<Self>, run_id: &str, by: Option<&Stopper>) -> Result<(), Refused> {
         self.until_set_up(run_id).await?;
         match self.goes_on_delivered(run_id) {
-            true => Ok(self.stop_round(run_id).await?),
-            false => self.act_on_run(run_id, &RecordAction::Cancel).await,
+            true => Ok(self.stop_round(run_id, by).await?),
+            false => self.act_on_run(run_id, &RecordAction::Cancel { by: by.cloned() }).await,
         }
     }
 
@@ -198,7 +199,7 @@ impl Runs {
                 Ok(())
             }
             RecordAction::Pause | RecordAction::Resume => self.pause(run, matches!(action, RecordAction::Pause)),
-            RecordAction::Cancel => self.cancel(run),
+            RecordAction::Cancel { by } => self.cancel(run, by.as_ref()),
             RecordAction::Message { text, images, to, by } => {
                 let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
                 if run.hub.everyone().iter().any(|m| m.left && m.id == recipient) {
@@ -398,9 +399,9 @@ impl Runs {
     }
 
     /// Stop a live run the rule lets stop (`GoalFacts::allowed`).
-    fn cancel(&self, run: &Run) -> Result<()> {
+    fn cancel(&self, run: &Run, by: Option<&Stopper>) -> Result<()> {
         let on_branch = self.result_brought(&run.hub.id, run.commits());
-        for c in self.end_at_once(run, |st| Ok(facts_in(st, on_branch).allowed(RecordOp::Cancel)?))? {
+        for c in self.end_at_once(run, by, |st| Ok(facts_in(st, on_branch).allowed(RecordOp::Cancel)?))? {
             tokio::spawn(async move { c.kill().await });
         }
         Ok(())
@@ -409,7 +410,7 @@ impl Runs {
     /// Stop what live run `run_id` does since its delivery, all of it: its lead's turn, its members' work and
     /// critiques. What it delivered stands, and it is a delivered run again, out of memory: the next
     /// message opens it as such.
-    async fn stop_round(&self, run_id: &str) -> Result<()> {
+    async fn stop_round(&self, run_id: &str, by: Option<&Stopper>) -> Result<()> {
         let idle = || anyhow!(self.k.language().pick("它现在没有在做", "It is not at work now").to_string());
         let _turn = self.registry.revival(run_id).await;
         let run = self.run(run_id).ok_or_else(idle)?;
@@ -444,8 +445,7 @@ impl Runs {
                 let e = ev(EventKind::DecisionWithdrawn, Actor::Janus, "这一轮停下了，不再等这个回答");
                 self.sessions.emit(&*run, e.data(json!({ "key": key })));
             }
-            let text = "停下这一轮，之前交付的结果不变";
-            self.sessions.emit(&*run, ev(EventKind::RunRoundStopped, Actor::User, text));
+            self.sessions.emit(&*run, Stopper::event(by, Stopped::Round));
             self.sessions.status_moved(&*run, RecordStatus::Delivered, moved);
         }
         run.board_wake.notify_waiters();
@@ -480,7 +480,7 @@ impl Runs {
         if !run.hub.st.lock().unwrap().status.is_active() {
             return Ok(());
         }
-        for c in self.end_at_once(run, |_| Ok(()))? {
+        for c in self.end_at_once(run, None, |_| Ok(()))? {
             c.kill().await;
         }
         Ok(())
@@ -488,7 +488,12 @@ impl Runs {
 
     /// Put live run `run` in `cancelled`, if `may` lets it go there, and wake everyone who waits on
     /// it; the connections of its sessions come back, to be closed.
-    fn end_at_once(&self, run: &Run, may: impl FnOnce(&RunSt) -> Result<()>) -> Result<Vec<Arc<AcpConn>>> {
+    fn end_at_once(
+        &self,
+        run: &Run,
+        by: Option<&Stopper>,
+        may: impl FnOnce(&RunSt) -> Result<()>,
+    ) -> Result<Vec<Arc<AcpConn>>> {
         let (conns, moved) = {
             // Asked and changed under one lock: a driver's own move (failed, interrupted,
             // delivered) comes wholly before, and the rule sees it, or after, and is dropped.
@@ -499,7 +504,7 @@ impl Runs {
             let moved = self.sessions.move_status(run, &mut st, RecordStatus::Cancelled)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
-            self.sessions.emit(run, ev(EventKind::RunCancelled, Actor::User, "取消这个目标"));
+            self.sessions.emit(run, Stopper::event(by, Stopped::Run));
             (conns, moved)
         };
         self.sessions.status_moved(run, RecordStatus::Cancelled, moved);

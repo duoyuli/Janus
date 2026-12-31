@@ -3,6 +3,7 @@
 
 use super::*;
 use janus_kernel::records::RecordsDb;
+use janus_model::dispatch::Stopper;
 use janus_model::run::origin::Origin;
 use janus_ports::GoalRuns;
 use janus_session::action::RecordAction;
@@ -279,11 +280,14 @@ async fn a_run_goes_on_from_outside_and_stops_a_round_at_a_time() {
 
     ports.tell_from_dispatcher(&run, HandedBy::Chat("小林"), "再看看 [stay]").await.unwrap();
     wait_logged(&h, "stays").await;
-    ports.stop(&run).await.unwrap();
+    let by = HandedBy::Chat("小林").stops(Some("先不改了".into()));
+    ports.stop(&run, Some(&by)).await.unwrap();
     let evs = events(&h.runs, &run);
     assert!(has(&evs, "run.round_stopped") && !has(&evs, "run.cancelled"));
+    let stopped = evs.iter().find(|e| e.kind == "run.round_stopped").unwrap();
+    assert_eq!(Stopper::of(stopped.data.as_ref().unwrap()), Some(by.clone()), "who stopped it, and why");
     assert_eq!(h.runs.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Delivered);
-    assert!(ports.stop(&run).await.is_err(), "nothing is at work any more");
+    assert!(ports.stop(&run, Some(&by)).await.is_err(), "nothing is at work any more");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -309,7 +313,7 @@ async fn stopping_on_the_page_stops_the_round_of_whatever_was_dispatched() {
         lead_idle(&h.runs, &run).await;
         act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再看看 [stay]" }));
         wait_logged(&h, "stays").await;
-        let stopped = h.runs.act_on_run(&run, &RecordAction::Cancel).await;
+        let stopped = h.runs.act_on_run(&run, &RecordAction::Cancel { by: None }).await;
         assert_eq!(stopped.is_ok(), stops, "{name}: {:?}", stopped.err());
         assert_eq!(has(&events(&h.runs, &run), "run.round_stopped"), stops, "{name}");
         if stops {

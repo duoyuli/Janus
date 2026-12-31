@@ -11,6 +11,7 @@ use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::text::joined_zh;
 use janus_base::tr;
+use janus_model::dispatch::Stopper;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -96,10 +97,12 @@ const LEAD_MARKS: &[EventKind] = &[
     EventKind::QuotaSettled,
 ];
 
-/// Whether `e` belongs in the lead's conversation as Janus's own: `LEAD_MARKS`, and why a turn of the lead's
-/// after its delivery has no reply. How its goal broke off before that is on the run's list.
+/// Whether `e` belongs in the lead's conversation as Janus's own: `LEAD_MARKS`, why a turn of the lead's
+/// after its delivery has no reply, and that someone else than the person stopped the run. How its goal broke off before that is on the run's list.
 fn lead_mark(e: &Event, d: &Value) -> bool {
-    LEAD_MARKS.contains(&e.kind()) || broke_off_after_delivery(e, d)
+    LEAD_MARKS.contains(&e.kind())
+        || broke_off_after_delivery(e, d)
+        || e.kind() == EventKind::RunCancelled && Stopper::of(d).is_some()
 }
 
 /// Whether `e` says that a turn of the lead's after its delivery broke off (`LeadNext::Person`).

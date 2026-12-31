@@ -113,7 +113,7 @@ impl<'a> Undo<'a> {
                 if let Some(why) = app.recall_blocked(&row)? {
                     bail!(why);
                 }
-                app.ports.runs.stop(&row.id).await?;
+                app.ports.runs.stop(&row.id, None).await?;
             }
             Undo::Tidied(t) => {
                 let rest = app.undo_tidied(t)?;

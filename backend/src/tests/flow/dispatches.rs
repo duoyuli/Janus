@@ -46,6 +46,14 @@ async fn hand_out(h: &Harness, chat: &str, to: &str, goal: &str) -> String {
     told.strip_prefix("派出去了：").and_then(|t| t.split_once('，')).unwrap_or_else(|| panic!("{told}")).0.to_string()
 }
 
+/// What the main conversation on the page of `id` says, in lines.
+async fn lines_of(h: &Harness, id: &str) -> String {
+    let kind = if h.app.solos.solo(id).is_some() { "solos" } else { "runs" };
+    let (status, body) = get(&h.app, &format!("/api/{kind}/{id}/view?session=member:lead&lang=zh")).await;
+    assert_eq!(status, 200, "{body}");
+    serde_json::from_str::<Value>(&body).unwrap()["lines"].to_string()
+}
+
 /// Nobody is brought into a chat with 接口人, idle and with nothing handed out: it stays the chat it was, its
 /// session open, and its page and the start page say so. Anyone else's chat there takes others.
 #[tokio::test(flavor = "multi_thread")]
@@ -273,11 +281,14 @@ async fn a_run_that_was_stopped_takes_no_more() {
     for goal in ["甲", "乙"] {
         runs.push(hand_out(&h, &hub, "crew", goal).await);
     }
-    call(&h, &hub, "stop", json!({ "id": runs[0] })).await;
+    call(&h, &hub, "stop", json!({ "id": runs[0], "reason": "先不改了" })).await;
+    let who = |run: &str| data_of(&events(&h.app, run), "run.cancelled")[0]["byName"].clone();
+    assert_eq!(who(&runs[0]), "lead");
+    assert!(lines_of(&h, &runs[0]).await.contains("lead 停下了这个任务：先不改了"));
     h.app.holding.request_action(&runs[1], &req(json!({ "type": "cancel" }))).await.unwrap();
     wait_until(&h.app, &hub, "the person stopped it", |_| heard(&h, &hub, &runs[1]).len() == 1).await;
     assert_eq!(heard(&h, &hub, &runs[1])[0]["handed"]["why"], "stopped");
-    assert!(heard(&h, &hub, &runs[0]).is_empty());
+    assert!(heard(&h, &hub, &runs[0]).is_empty() && who(&runs[1]).is_null());
     for run in &runs {
         let (text, err) = tool(&h.app, &hub, "lead", "send", json!({ "to": run, "text": "接着" })).await;
         assert!(err && text.contains("已经停止"), "{text}");
@@ -483,6 +494,15 @@ async fn the_page_offers_to_stop_work_just_when_it_can_be_stopped() {
     .await;
     rested("done").await;
     assert_eq!(shown().await, ("做完了".into(), false));
+    // The chat stops it: its own page says who did, and why.
+    let turns = || count(&events(&h.app, &id), "session.prompt");
+    let before = turns();
+    call(&h, &hub, "send", json!({ "to": id, "text": "[slow] 再做" })).await;
+    wait_until(&h.app, &id, "at work again", |_| turns() > before).await;
+    call(&h, &hub, "stop", json!({ "id": id, "reason": "先不改了" })).await;
+    rested("stopped by the chat").await;
+    let page = lines_of(&h, &id).await;
+    assert!(page.contains("lead 停下了这一轮：先不改了") && page.contains("你：停下这一轮"), "{page}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

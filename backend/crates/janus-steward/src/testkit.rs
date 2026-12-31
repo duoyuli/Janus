@@ -19,7 +19,7 @@ use janus_base::problem::Problem;
 use janus_kernel::Config;
 use janus_kernel::records::RecordRow;
 use janus_model::chat::NewChat;
-use janus_model::dispatch::{HandedBack, HandedTo};
+use janus_model::dispatch::{HandedBack, HandedTo, Stopper};
 use janus_model::inbox::{InboxLists, RecordEntries};
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
@@ -278,7 +278,7 @@ impl janus_ports::GoalRuns for Nothing {
         Box::pin(async { bail!("no goal runs in this test") })
     }
 
-    fn stop<'a>(&'a self, _: &'a str) -> Boxed<'a, Result<()>> {
+    fn stop<'a>(&'a self, _: &'a str, _: Option<&'a Stopper>) -> Boxed<'a, Result<()>> {
         Box::pin(async { bail!("no goal runs in this test") })
     }
 

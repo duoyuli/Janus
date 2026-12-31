@@ -16,6 +16,7 @@ use janus_kernel::records::RecordsDb;
 use janus_kernel::told::Happened;
 use janus_library::preset::Crew;
 use janus_library::project::Project;
+use janus_model::dispatch::{Stopped, Stopper};
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
 use janus_model::record::RecordKind;
@@ -326,10 +327,9 @@ impl Runs {
     }
 
     /// Cancel queued run `id`: it never starts.
-    pub fn cancel_queued(&self, id: &str) -> Result<(), Refused> {
+    pub fn cancel_queued(&self, id: &str, by: Option<&Stopper>) -> Result<(), Refused> {
         let _turn = self.queue.turn();
-        if !self.claim(id, RecordStatus::Cancelled, ev(EventKind::RunCancelled, Actor::User, "取消这个排队中的任务"))?
-        {
+        if !self.claim(id, RecordStatus::Cancelled, Stopper::event(by, Stopped::Run))? {
             return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
         }
         Ok(())

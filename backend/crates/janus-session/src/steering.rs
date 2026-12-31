@@ -7,11 +7,28 @@ use crate::messages::Taken;
 use crate::*;
 use anyhow::{Result, bail};
 use janus_base::text::clip;
+use janus_model::dispatch::{Stopped, Stopper};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
-use janus_model::record::log::ev;
+use janus_model::record::log::{Ev, ev};
 use janus_model::session::delivery::Delivery;
 use serde_json::json;
+
+/// How a running turn is stopped.
+enum Stop<'a> {
+    /// It waits for the next word: by whoever stopped it, when not the person there.
+    Turn(Option<&'a Stopper>),
+    /// The person ends the subtask with the result so far.
+    Finish,
+}
+
+/// `session.interrupted`: a turn stopped by `by`, or by the person there.
+pub(crate) fn interrupted(by: Option<&Stopper>, finish: bool, unread: bool) -> Ev {
+    let mut e = Stopper::event(by, Stopped::Turn);
+    let data = e.data.get_or_insert_with(|| json!({}));
+    (data["finish"], data["unread"]) = (json!(finish), json!(unread));
+    e
+}
 
 impl Sessions {
     /// Put a message into the turn that is already running, through the agreed
@@ -114,8 +131,8 @@ impl Sessions {
         Ok(())
     }
 
-    /// Stop the running turn for the person: they hold the session after it (a chat has no
-    /// takeover and just waits for the next message), or, with `finish`, the subtask ends with the
+    /// Stop the running turn for the person, or whoever `stop` says: they hold the session after it (a chat has no
+    /// takeover and just waits for the next message), or, with `Stop::Finish`, the subtask ends with the
     /// result so far.
     async fn stop_turn<H: Holder + ?Sized>(
         &self,
@@ -124,8 +141,12 @@ impl Sessions {
         sid: &str,
         c: &mut Control,
         ctx: &Ctx<'_>,
-        finish: bool,
+        stop: Stop<'_>,
     ) -> Result<()> {
+        let (by, finish) = match stop {
+            Stop::Turn(by) => (by, false),
+            Stop::Finish => (None, true),
+        };
         let (member, subtask, n) = (ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
         c.interrupted = true;
@@ -145,22 +166,8 @@ impl Sessions {
             left.into_iter().for_each(|m| self.leave_note(h, member, m));
             h.hub().st.lock().unwrap().stopped_unread |= unread;
         }
-        let name = h.hub().member_name(member);
-        let text = if finish {
-            format!("停止 {name} 这一轮，并以当前结果完成子任务")
-        } else if !h.takes_over() {
-            format!("停止 {name} 这一轮")
-        } else {
-            format!("打断 {name} 这一轮，转为人工接管")
-        };
-        self.emit(
-            h,
-            ev(EventKind::SessionInterrupted, Actor::User, text)
-                .subtask(subtask)
-                .attempt(n)
-                .to(Actor::of(member))
-                .data(json!({ "finish": finish, "unread": unread })),
-        );
+        let e = interrupted(by, finish, unread);
+        self.emit(h, e.subtask(subtask).attempt(n).to(Actor::of(member)));
         Ok(())
     }
 
@@ -208,8 +215,8 @@ impl Sessions {
                 self.cut_turn_for(h, conn, sid, c, &m.id, ctx).await?;
                 c.goal = Some(m);
             }
-            Steer::Interrupt => self.stop_turn(h, conn, sid, c, ctx, false).await?,
-            Steer::Finish => self.stop_turn(h, conn, sid, c, ctx, true).await?,
+            Steer::Interrupt(by) => self.stop_turn(h, conn, sid, c, ctx, Stop::Turn(by.as_ref())).await?,
+            Steer::Finish => self.stop_turn(h, conn, sid, c, ctx, Stop::Finish).await?,
             // Still waiting for the turn to end, the message just leaves the queue. The agent
             // already has it (it started this turn or was cut into it, or an earlier turn read it):
             // the turn stops, as with Interrupt, and the person's next message says to go by it.
@@ -217,7 +224,7 @@ impl Sessions {
                 if self.unqueue(h, c, ctx, &id) {
                     return Ok(());
                 }
-                self.stop_turn(h, conn, sid, c, ctx, false).await?;
+                self.stop_turn(h, conn, sid, c, ctx, Stop::Turn(None)).await?;
                 self.retracted(h, ctx.member, subtask, n, Taken { id: &id, read: true, stopped: true });
             }
             // In a turn the session is not idle.
