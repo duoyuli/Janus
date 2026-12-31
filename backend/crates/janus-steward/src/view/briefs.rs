@@ -123,7 +123,7 @@ impl Steward {
             };
             return Some(crate::routines::Stands { text, failed: false, busy: true });
         }
-        let p = self.failed_problem(&[Job::Brief], c, l)?;
+        let p = self.failed_as(&[Job::Brief], |p| self.told_whole(p), c, l)?;
         let title = p.title.trim_end_matches(['。', '.']);
         let text = match p.fix.is_empty() {
             true => title.to_string(),

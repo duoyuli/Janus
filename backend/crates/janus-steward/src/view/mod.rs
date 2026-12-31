@@ -456,6 +456,29 @@ impl Steward {
     /// The newest failure of `jobs`, as the page says it: which work and when as the title, what
     /// went wrong and what to do after it.
     pub(super) fn failed_problem(&self, jobs: &[Job], c: &Clock, l: Lang) -> Option<Problem> {
+        self.failed_as(jobs, |p| p, c, l)
+    }
+
+    /// `p` for where its details are not shown (`Problem::without_details`), the model's key left
+    /// out: a provider may quote it.
+    pub(crate) fn told_whole(&self, p: Problem) -> Problem {
+        let p = match self.steward_settings().and_then(|s| self.steward_key(&s)) {
+            Ok(key) if !key.is_empty() => {
+                Problem { title: p.title.replace(&key, "…"), detail: p.detail.replace(&key, "…"), ..p }
+            }
+            _ => p,
+        };
+        p.without_details()
+    }
+
+    /// `failed_problem`, what went wrong read by `read` first.
+    pub(super) fn failed_as(
+        &self,
+        jobs: &[Job],
+        read: impl Fn(Problem) -> Problem,
+        c: &Clock,
+        l: Lang,
+    ) -> Option<Problem> {
         let failure = self.state.failure.lock().unwrap();
         let (job, f) = jobs.iter().filter_map(|&j| failure.get(&j).map(|f| (j, f))).max_by_key(|(_, f)| f.at)?;
         let what = match job {
@@ -468,7 +491,7 @@ impl Steward {
             Job::Merge => tr!(l, "合并 Wiki 的冲突", "Merging the wiki's conflicts"),
         };
         let when = c.date_time_within(f.at, l);
-        let p = Problem::of_error(&f.error, l);
+        let p = read(Problem::of_error(&f.error, l));
         let why = &p.title;
         let title = tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}");
         let fix = match self.tried_again(job, c, l) {
@@ -497,13 +520,13 @@ impl Steward {
             (Timed::Brief, true) => here!(
                 l,
                 "下次打开 Janus，或 Mac 从睡眠中醒来时，会补写一次；也可以点「现在写一份」。",
-                "It is written once more the next time you open Janus or the Mac wakes; or click Write Now."
+                "It is written once more the next time you open Janus or the Mac wakes; or click Write One Now."
             ),
             (Timed::Brief, false) if s.brief_on => {
                 let at = next(s.brief_at);
-                tr!(l, "{at} 照常写；也可以点「现在写一份」。", "The next is written {at}; or click Write Now.")
+                tr!(l, "{at} 照常写；也可以点「现在写一份」。", "The next is written {at}; or click Write One Now.")
             }
-            (Timed::Brief, false) => tr!(l, "可以点「现在写一份」再写一次。", "Click Write Now to write it again."),
+            (Timed::Brief, false) => tr!(l, "可以点「现在写一份」再写一次。", "Click Write One Now to write it again."),
             (Timed::Revisit, true) => here!(
                 l,
                 "下次打开 Janus，或 Mac 从睡眠中醒来时，会补看一次。",

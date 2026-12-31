@@ -1130,6 +1130,8 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     assert!(b["id"] == first.id.as_str() && b["title"] == "今天的简报", "{b}");
     assert_eq!(b["result"], "这份简报记了 1 条跟进", "{b}");
     assert!(b["meta"].as_str().unwrap().ends_with("收进 1 条新内容"), "{b}");
+    let english = app.steward_view(Lang::En, None).unwrap()["brief"]["meta"].as_str().unwrap().to_string();
+    assert!(english.ends_with("1 new item came in"), "{english}");
     assert!(b["metaDetail"].as_str().unwrap().contains("收进了 notes 1 条"), "{b}");
     let line = &view["messages"].as_array().unwrap()[0];
     assert_eq!((line["kind"].as_str(), line["text"].as_str()), (Some("brief"), Some("写了今天的简报")), "{line}");

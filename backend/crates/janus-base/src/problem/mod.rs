@@ -178,14 +178,9 @@ impl Problem {
     /// on it: what `git` or `net` read in it; else its first line as the title, all of it in the
     /// details, and a way to report it.
     pub fn failure(raw: &str, l: Lang) -> Problem {
-        git::failed(raw, l).or_else(|| net::reach(raw, None, l)).unwrap_or_else(|| {
-            let first = raw.trim().lines().next().unwrap_or_default();
-            let title = match first.char_indices().nth(TITLE_CHARS) {
-                Some((at, _)) => format!("{}…", &first[..at]),
-                None => first.to_string(),
-            };
-            Problem::unknown(title, raw, l)
-        })
+        git::failed(raw, l)
+            .or_else(|| net::reach(raw, None, l))
+            .unwrap_or_else(|| Problem::unknown(clipped(raw.trim().lines().next().unwrap_or_default()), raw, l))
     }
 
     /// A refusal Janus words itself ("目标不能为空", "记忆 n1 不存在"): the person did something
@@ -224,6 +219,23 @@ impl Problem {
             format!("{}\n…\n{}", head.trim_end(), tail.trim_start())
         };
         self
+    }
+
+    /// For where only words go and there are no details to open or report: the reason those hold,
+    /// after the title, in place of being asked to report them. The others stay as they are.
+    pub fn without_details(self) -> Problem {
+        if !matches!(self.owner, Owner::Unknown | Owner::Janus) {
+            return self;
+        }
+        let rest = self.detail.strip_prefix(&self.title).unwrap_or(&self.detail);
+        let why = clipped(rest.trim_start_matches([':', '：', ' ', '\n']).lines().next().unwrap_or_default());
+        let title = if why.is_empty() || self.title.contains(&why) {
+            self.title
+        } else {
+            let sep = if self.title.is_ascii() { ": " } else { "：" };
+            format!("{}{sep}{why}", self.title)
+        };
+        Problem { title, fix: String::new(), ..self }
     }
 
     /// The problem as one line, for where only text goes (a log, the CLI, the steward's tool
@@ -271,6 +283,14 @@ pub fn copied(err: &anyhow::Error) -> anyhow::Error {
     match err.chain().find_map(|e| e.downcast_ref::<Problem>()) {
         Some(p) => anyhow::Error::new(p.clone()),
         None => anyhow::anyhow!("{err:#}"),
+    }
+}
+
+/// `line`, cut to `TITLE_CHARS`.
+fn clipped(line: &str) -> String {
+    match line.char_indices().nth(TITLE_CHARS) {
+        Some((at, _)) => format!("{}…", &line[..at]),
+        None => line.to_string(),
     }
 }
 
@@ -340,6 +360,18 @@ mod tests {
             Problem::user("The key was refused.", "Enter it again.").line(),
             "The key was refused. Enter it again."
         );
+    }
+
+    #[test]
+    fn without_details_the_reason_is_in_the_title() {
+        let said = |p: Problem| p.without_details().line();
+        let call = Problem::unknown("管家调用模型失败", "400 {\"error\":\"bad tools\"}\nat line 3", Lang::Zh);
+        assert_eq!(said(call), "管家调用模型失败：400 {\"error\":\"bad tools\"}");
+        let err = anyhow::anyhow!("disk is full").context("Writing the page failed");
+        assert_eq!(said(Problem::of_error(&err, Lang::En)), "Writing the page failed: disk is full");
+        assert_eq!(said(Problem::failure("just this", Lang::En)), "just this");
+        let known = Problem::user("模型接口拒绝了密钥", "重新填密钥。").detail("401 sk-1");
+        assert_eq!(said(known), "模型接口拒绝了密钥：重新填密钥。", "one that says what to do keeps it");
     }
 
     /// Every button that opens a place in settings names it the same way, in either language.
