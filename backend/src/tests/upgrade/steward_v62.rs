@@ -35,9 +35,19 @@ fn times_of_day_become_minutes() {
     };
     assert_eq!(times("a"), (json!(7 * 60 + 5), json!(23 * 60 + 30), json!(6 * 60)));
     assert_eq!(times("b"), (json!(null), json!(22 * 60), json!(8 * 60)));
-    let b: janus_steward::Settings =
-        serde_json::from_value(janus_migrations::testkit::config(&conn, "steward", "b")).unwrap();
-    assert_eq!(b.brief_at, None);
+    // Version 174 takes one without a brief to one turned off, its time the usual.
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(janus_migrations::steps::steward_briefs::all_on_the_briefs_page);
+    tx.execute("UPDATE configs SET data = json_remove(data, '$.briefOn')", []).unwrap();
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 2);
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "run again, nothing to change");
+    tx.commit().unwrap();
+    let brief = |id: &str| {
+        let s: janus_steward::Settings =
+            serde_json::from_value(janus_migrations::testkit::config(&conn, "steward", id)).unwrap();
+        (s.brief_on, s.brief_at.text())
+    };
+    assert_eq!((brief("a"), brief("b")), ((true, "07:05".into()), (false, "08:30".into())));
 }
 
 /// Version 65: a key saved before versions gets one, in its file and the settings; the file keeps

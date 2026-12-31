@@ -420,7 +420,7 @@ fn a_record_deleted_while_it_is_collected_leaves_no_item() {
 async fn a_look_whose_session_is_deleted_begins_again_without_it() {
     let (app, dir, id) = reading("own-looking");
     let go = dir.ancestors().nth(3).unwrap().join("go");
-    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
     begin(&app, "g1", RecordKind::Goal, "koalaword 任务");
     // Read in this order: it waits, then writes.
     for (key, line) in
@@ -467,7 +467,7 @@ async fn a_routine_whose_session_is_deleted_is_done_again_without_it() {
     use crate::store::routines::{RoutineDb, RoutineOutcome};
     let (app, dir, _) = reading("own-routine");
     let go = dir.ancestors().nth(3).unwrap().join("go");
-    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
     begin(&app, "g1", RecordKind::Goal, "koalaword 甲");
     begin(&app, "g2", RecordKind::Goal, "koalaword 乙");
     app.collect_steward(SourceKind::ALL, Pace::Now).await.unwrap();

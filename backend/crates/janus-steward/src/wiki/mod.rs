@@ -54,7 +54,7 @@ const FOUND_MAX: usize = 20;
 const READ_MAX: usize = 12000;
 /// How many commits a page's history and a brief's list of changes show.
 const HISTORY_MAX: usize = 30;
-const CHANGES_MAX: usize = 12;
+const CHANGES_MAX: usize = 100;
 
 /// How many pages of a kind the list shows before 「还有 N 个」.
 const FOLD: usize = 5;
@@ -634,13 +634,13 @@ impl Steward {
 
     /// The commits from `from` until before `to`, newest first, worded for the brief, each with the
     /// page to open for it while that is there.
-    pub(super) fn wiki_changes(&self, from: i64, to: i64, c: &Clock, l: Lang) -> Vec<Value> {
+    pub(super) fn wiki_changes(&self, from: i64, to: i64, c: &Clock, l: Lang) -> (Vec<Value>, usize) {
         let store = self.wiki();
         if !store.exists() {
-            return vec![];
+            return (vec![], 0);
         }
-        store
-            .log_between(from, to)
+        let log = store.log_between(from, to);
+        let shown = log
             .iter()
             .take(CHANGES_MAX)
             .map(|cm: &Commit| {
@@ -652,7 +652,8 @@ impl Steward {
                     "at": c.date_time(cm.at, l),
                 })
             })
-            .collect()
+            .collect();
+        (shown, log.len())
     }
 
     /// How the looks over what came in go, as the wiki says above its pages: when the last one

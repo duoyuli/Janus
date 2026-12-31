@@ -206,10 +206,14 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
         ]),
         "the steps and their words come from the server"
     );
-    let brief_at = |app: &Steward| app.steward_view(Lang::Zh, None).unwrap()["setup"]["briefAt"].clone();
-    assert_eq!(brief_at(&app), "08:30", "a brief every morning unless the person changes it");
+    let brief = |app: &Steward| {
+        let setup = app.steward_view(Lang::Zh, None).unwrap()["setup"].clone();
+        (setup["briefOn"].as_bool().unwrap(), setup["briefAt"].as_str().unwrap().to_string())
+    };
+    let daily = (true, "08:30".to_string());
+    assert_eq!(brief(&app), daily, "a brief every morning unless the person changes it");
     app.save_steward_settings(typed(json!({ "model": "gpt-x", "key": "sk-very-secret-value" }))).unwrap();
-    assert_eq!(brief_at(&app), "08:30", "saving the model keeps the brief's time");
+    assert_eq!(brief(&app), daily, "saving the model keeps the brief's time");
     assert_eq!(step(&app), "consent");
     app.steward_consent(typed(json!({ "agree": true }))).unwrap();
     assert_eq!(step(&app), "sources");
@@ -223,11 +227,13 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
     assert!(janus_base::testkit::system::is_owner_only(&app.k.cfg.layout.steward_key()));
 
     assert!(app.save_steward_settings(typed(json!({ "baseUrl": "ftp://x" }))).is_err());
-    assert!(app.save_steward_settings(typed(json!({ "briefAt": "25:00" }))).is_err());
+    for no_time in ["25:00", ""] {
+        assert!(app.save_steward_settings(typed(json!({ "briefAt": no_time }))).is_err());
+    }
     let unknown = serde_json::from_value::<SettingsAsk>(json!({ "api": "openai-compatible" }));
     assert!(unknown.is_err(), "an unknown format is refused");
-    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
-    assert_eq!(brief_at(&app), "", "turned off, it stays off");
+    app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
+    assert_eq!(brief(&app), (false, "08:30".into()), "turned off, it stays off and keeps its time");
     app.save_steward_settings(typed(json!({ "key": "" }))).unwrap();
     assert!(!app.k.cfg.layout.steward_key().exists(), "an emptied key is removed");
 }
@@ -824,10 +830,10 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("meeting.md"), "周三 15:00 和设计评审").unwrap();
     folder(&app, &f);
-    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
     app.steward_tick_done().await.unwrap();
     assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none(), "turned off, no brief");
-    app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
     app.steward_tick_done().await.unwrap();
     janus_base::testkit::until("the brief", || app.k.db.brief_before(i64::MAX).unwrap().is_some()).await;
     let brief = app.k.db.brief_before(i64::MAX).unwrap().unwrap();
@@ -887,7 +893,7 @@ async fn a_look_stopped_by_a_withdrawal_keeps_nothing() {
     std::fs::write(f.join("a.md"), "call wiki_pages {}").unwrap();
     std::fs::write(f.join("b.md"), format!("wait {}", go.display())).unwrap();
     folder(&app, &f);
-    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
     app.steward_organize_now().unwrap();
     janus_base::testkit::until("the look's wake runs", || {
         app.state.doing.lock().unwrap().back == Some(crate::agent::work::Job::Organize)
@@ -907,7 +913,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     let old = std::fs::File::create(f.join("old.md")).unwrap();
     old.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(5 * 3600)).unwrap();
     folder(&app, &f);
-    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
     let start = app.k.cfg.layout.steward_tmp().join("start.json");
     // A look went well before (the old file was in it): the next reads on from it, not the
     // month back (`wiki::tests`).
@@ -997,7 +1003,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
         crate::agent::work::Job::Organize,
         crate::Failure { at: 0, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) },
     );
-    app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
     app.steward_tick_done().await.unwrap();
     janus_base::testkit::until("the brief is written after a failed look", || {
         app.k.db.brief_before(i64::MAX).unwrap().is_some()
@@ -1123,7 +1129,8 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     let b = &view["brief"];
     assert!(b["id"] == first.id.as_str() && b["title"] == "今天的简报", "{b}");
     assert_eq!(b["result"], "这份简报记了 1 条跟进", "{b}");
-    assert!(b["meta"].as_str().unwrap().contains("收进了 notes 1 条"), "{b}");
+    assert!(b["meta"].as_str().unwrap().ends_with("收进 1 条新内容"), "{b}");
+    assert!(b["metaDetail"].as_str().unwrap().contains("收进了 notes 1 条"), "{b}");
     let line = &view["messages"].as_array().unwrap()[0];
     assert_eq!((line["kind"].as_str(), line["text"].as_str()), (Some("brief"), Some("写了今天的简报")), "{line}");
     assert_eq!(line["parts"]["brief"], first.id.as_str(), "the conversation has a line that opens it");
@@ -1142,6 +1149,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     // Janus lists what changed in the wiki under it, who did it.
     let changes = brief["changes"].as_array().unwrap();
     assert!(changes.iter().any(|c| c["page"] == "我" && c["who"] == "你（经管家）"), "{brief}");
+    assert_eq!(brief["changesLine"], format!("Wiki 改了 {} 处", changes.len()));
 
     // Written again the same day: it takes the first one's place, in the list, the activity and the
     // conversation's line; a day has one brief.
@@ -1151,7 +1159,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     let briefs = view["briefs"].as_array().unwrap();
     assert_eq!(briefs.len(), 1, "{briefs:?}");
     assert_ne!(view["brief"]["id"], first.id.as_str(), "the one written again");
-    assert!(view["brief"]["meta"].as_str().unwrap().contains("收进了 notes 1 条"), "counted from before today, again");
+    assert!(view["brief"]["meta"].as_str().unwrap().contains("收进 1 条新内容"), "counted from before today, again");
     let logged: Vec<&Value> =
         view["activity"][0]["rows"].as_array().unwrap().iter().filter(|r| r["action"] == "brief").collect();
     assert!(

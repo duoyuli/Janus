@@ -555,3 +555,54 @@ fn what_the_steward_passed_on_is_kept_apart() {
         assert_eq!(apply(&tx, step, &given(None)).unwrap(), 0, "a second run changes nothing");
     }
 }
+
+/// Version 174: what the steward wrote before is all looked at, a brief's own title goes, and the daily
+/// brief's switch comes apart from its time.
+#[test]
+fn what_the_steward_wrote_before_is_on_the_briefs_page() {
+    let path = temp_path("steward-briefs-page");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 172);
+    conn.execute_batch(
+        r##"INSERT INTO steward_messages (id, kind, text, at) VALUES
+             ('b1', 'brief', '# 简报 · 2026-12-30' || char(10) || char(10) || '- 回复接口文档', 1),
+             ('b2', 'brief', '- 没有标题的' || char(10) || '- 第二条', 2),
+             ('r1', 'routine', '# 周报 2026-12-30' || char(10) || '做完了登录', 3);
+           INSERT INTO steward_routines (n, name, look, deliver, trigger, state, said, via, created_at, since) VALUES
+             (1, '周报', '合并的改动', '一份草稿', '{"kind":"schedule","cron":"0 17 * * 5"}', 'active', 'm', 'app', 1, 1),
+             (2, '月报', '读过的', '一份草稿', '{"kind":"schedule","cron":"0 9 1 * *"}', 'proposed', 'm', 'app', 1, 1);
+           INSERT INTO steward_routine_runs (id, routine, at, made_up, ended_at, outcome, words) VALUES ('r1', 1, 3, 0, 3, 'drafted', '做完了登录');
+           DELETE FROM configs WHERE kind = 'steward';
+           INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'app', '{"model":"m","briefAt":null}', 0);"##,
+    )
+    .unwrap();
+    drop(conn);
+    open_db(&path).unwrap();
+    let mut conn = Connection::open(&path).unwrap();
+    let text = |conn: &Connection, id: &str| -> (String, i64) {
+        conn.query_row("SELECT text, seen FROM steward_messages WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+    };
+    assert_eq!(text(&conn, "b1"), ("- 回复接口文档".into(), 1));
+    assert_eq!(text(&conn, "b2"), ("- 没有标题的\n- 第二条".into(), 1));
+    assert_eq!(text(&conn, "r1").0, "# 周报 2026-12-30\n做完了登录", "a draft is the person's to use as it is");
+    let run: (i64, String, String) = conn
+        .query_row("SELECT seen, items, words FROM steward_routine_runs", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap();
+    assert_eq!(run, (1, "[]".into(), "做完了登录".into()));
+    let states: Vec<String> = conn
+        .prepare("SELECT state FROM steward_routines ORDER BY n")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(states, ["active", "proposed"], "what it writes and what waits stay as they were");
+    let settings = config(&conn, "steward", "app");
+    assert_eq!((&settings["briefOn"], &settings["briefAt"]), (&json!(false), &json!(510)));
+    let tx = conn.transaction().unwrap();
+    for step in MIGRATIONS.iter().find(|m| m.version == 174).unwrap().steps {
+        assert_eq!(apply(&tx, step, &given(None)).unwrap(), 0, "a second run changes nothing");
+    }
+}

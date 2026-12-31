@@ -16,17 +16,16 @@ pub(super) fn delivery(d: WechatDelivery, l: Lang) -> Option<Value> {
     }
 }
 
-/// How a brief went to WeChat, as its page says it: sent, waiting, or why not.
-pub(crate) fn brief_delivery(d: WechatDelivery, l: Lang) -> Value {
+/// How a brief went to WeChat, as its line on the page goes on: sent, waiting, or why not.
+pub(crate) fn brief_delivery(d: WechatDelivery, l: Lang) -> String {
     match (d, why_unsent(d, l)) {
-        (WechatDelivery::Pending | WechatDelivery::Sending, _) => json!({ "ok": false, "text": tr!(
+        (WechatDelivery::Pending | WechatDelivery::Sending, _) => tr!(
             l,
             "还没发到微信：微信只在你说话后的 24 小时内能发，你下次在微信里说话时先发它",
-            "Not in WeChat yet: WeChat takes it only within 24 hours of your last message; it goes first when you next write there"
-        ) }),
-        (WechatDelivery::Merged, _) => json!({ "ok": true, "text": merged(l) }),
-        (_, None) => json!({ "ok": true, "text": tr!(l, "已发到微信", "Sent to WeChat") }),
-        (_, Some(why)) => json!({ "ok": false, "text": tr!(l, "没发到微信：{why}", "Not sent to WeChat: {why}") }),
+            "not in WeChat yet: WeChat takes it only within 24 hours of your last message; it goes first when you next write there"
+        ),
+        (_, None) => tr!(l, "已发到微信", "sent to WeChat"),
+        (_, Some(why)) => tr!(l, "没发到微信：{why}", "not sent to WeChat: {why}"),
     }
 }
 
