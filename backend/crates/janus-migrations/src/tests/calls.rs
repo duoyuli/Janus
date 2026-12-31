@@ -97,6 +97,86 @@ fn an_agents_report_of_a_janus_call_names_the_tool() {
     assert_eq!(data(99), routed, "one that says whose it is stays");
 }
 
+/// Version 171: a report from before a call's whole input was kept has only the start of it, on one line, with the
+/// server cut away and nothing of Janus's in it. It is of the call Janus itself put on record with those arguments;
+/// one more of the same look, that Janus has no call for, is another server's and stays as it was.
+#[test]
+fn a_report_cut_short_goes_by_the_call_janus_recorded() {
+    let one_line = |v: &Value| janus_base::text::clip(&v.to_string(), 240);
+    let long =
+        |of: &str| json!({ "options": [], "question": format!("{of}：{}", "旧入口还有三个页面在用。".repeat(30)) });
+    let codex = |server: &str, tool: &str, args: &Value| json!({ "arguments": args, "server": server, "tool": tool });
+    let report = |id: &str, input: &Value| json!({ "callId": id, "tool": "execute", "input": one_line(input) });
+    let own = |tool: &str, args: &Value| json!({ "callId": "3", "tool": format!("janus.{tool}"), "input": one_line(args), "args": args });
+    let (a, b, c) = (long("保留吗"), long("删掉吗"), long("改名吗"));
+    // The arguments are whole and the server is what is cut, in part.
+    let edge = json!({ "question": "x".repeat(190) });
+    // Its keys were renamed on record since; the line of them was not.
+    let old = json!({ "instructions": "重写导出。".repeat(60), "task": "T1" });
+    let mut renamed = own("retry", &old);
+    renamed["args"] = json!({ "description": old["instructions"], "subtask": "T1" });
+    // Kept whole up to 16,000 characters: past that it does not read either.
+    let huge = json!({ "report": "很长的报告。".repeat(4_000) });
+    let mut whole = report("c7", &codex("janus", "submit", &huge));
+    let pretty = serde_json::to_string_pretty(&codex("janus", "submit", &huge)).unwrap();
+    whole["full"] = json!({ "input": janus_base::text::clip(&pretty, 16_000), "inputChars": pretty.chars().count() });
+    let other = codex("notion", "create", &a);
+    let mut says_whose = report("n3", &other);
+    says_whose["full"] = json!({ "input": serde_json::to_string_pretty(&other).unwrap() });
+    let grok = json!({ "tool_input": c, "tool_name": "janus__ask" });
+    let events: Vec<(&str, &str, Value, Option<&str>)> = vec![
+        // Two at once, and the same words to another server just before and just after.
+        ("tool.call", "m1", report("n1", &codex("notion", "create", &a)), None),
+        ("tool.started", "m1", report("c1", &codex("janus", "ask", &a)), Some("ask")),
+        ("tool.started", "m1", report("c2", &codex("janus", "send", &b)), Some("send")),
+        ("tool.call", "m1", says_whose, None),
+        ("tool.started", "m1", own("ask", &a), None),
+        ("tool.started", "m1", own("send", &b), None),
+        ("tool.completed", "m1", own("ask", &a), None),
+        ("tool.completed", "m1", own("send", &b), None),
+        ("tool.call", "m1", report("c2", &codex("janus", "send", &b)), Some("send")),
+        ("tool.call", "m1", report("c1", &codex("janus", "ask", &a)), Some("ask")),
+        ("tool.call", "m1", report("n2", &codex("notion", "create", &a)), None),
+        // Another collaborator's, for which Janus has no call.
+        ("tool.call", "m2", report("c1", &codex("notion", "create", &a)), None),
+        ("tool.completed", "m1", own("ask", &edge), None),
+        ("tool.call", "m1", report("c3", &codex("janus", "ask", &edge)), Some("ask")),
+        ("tool.completed", "m2", own("ask", &edge), None),
+        ("tool.call", "m2", report("c4", &codex("jira", "ask", &edge)), None),
+        ("tool.completed", "lead", renamed, None),
+        ("tool.call", "lead", report("c5", &codex("janus", "retry", &old)), Some("retry")),
+        // It never came back: the turn was stopped.
+        ("tool.started", "lead", report("c6", &grok), Some("ask")),
+        ("tool.started", "lead", own("ask", &c), None),
+        ("tool.completed", "lead", own("submit", &huge), None),
+        ("tool.call", "lead", whole, Some("submit")),
+        ("tool.call", "lead", report("c8", &json!({ "arguments": { "command": "y".repeat(300) } })), None),
+    ];
+    let path = temp_path("janus-calls-cut");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 169);
+    for (seq, (kind, actor, data, _)) in events.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO events (owner, record_id, seq, ts, type, actor, text, data) VALUES ('run', 'r-1', ?1, 0, ?2, ?3, '工具调用', ?4)",
+            params![seq as i64 + 1, kind, actor, data.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    for (seq, (kind, actor, before, tool)) in events.iter().enumerate() {
+        let now: String =
+            conn.query_row("SELECT data FROM events WHERE seq = ?1", [seq as i64 + 1], |r| r.get(0)).unwrap();
+        let mut want = before.clone();
+        if let Some(tool) = tool {
+            want["mcp"] = json!({ "server": "janus", "tool": tool });
+        }
+        assert_eq!(serde_json::from_str::<Value>(&now).unwrap(), want, "{} {kind} of {actor}", seq + 1);
+    }
+}
+
 /// Version 171: what Janus told a collaborator of the work its own builds on says which subtask and what happened to
 /// it; whatever else Janus or anybody else said stays as it was.
 #[test]
