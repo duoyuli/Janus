@@ -56,10 +56,7 @@ internal sealed partial class BriefList : View
             var asks = r.Kind == BriefKind.Proposal;
             var fresh = r.Fresh ? Parts.Text(L.Text("新"), Face.Fine, Theme.Accent) : null;
             if (fresh is not null) (fresh.VerticalAlignment, fresh.Margin) = (VerticalAlignment.Top, new(0, 6, 0, 0));
-            // The line is as dark as it has to be on the ground of the one that shows.
-            var words = Parts.Column(2, Parts.Text(r.Name, Face.Strong, r.On ? Theme.Ink : Theme.Dim), Parts.Text(r.Line, Face.Fine, asks || r.Failed ? Theme.You : on ? Theme.Dim : Theme.Faint));
-            words.VerticalAlignment = VerticalAlignment.Center;
-            var line = Parts.Row(6, 0, words, fresh);
+            var line = Parts.Row(6, 0, Words(r, on), fresh);
             var button = Line(line, r.Name, on, () => _ = store.ShowBrief(r), 48);
             if (asks && !on) line.Background = Theme.YouGround;
             var says = string.Join(L.Text("，"), new[] { r.Line, r.Fresh ? L.Text("新") : "" }.Where(s => s.Length > 0));
@@ -68,6 +65,14 @@ internal sealed partial class BriefList : View
             ToolTipService.SetToolTip(button, $"{r.Name}\n{says}");
             return button;
         });
+    }
+
+    /// <summary>Its name, and under it when it is written and how it stands, which is as dark as it has to be on the ground of the one that shows (<paramref name="on"/>).</summary>
+    public static StackPanel Words(BriefRow r, bool on = false, bool wrap = false)
+    {
+        var words = Parts.Column(2, Parts.Text(r.Name, Face.Strong, r.On ? Theme.Ink : Theme.Dim, wrap: wrap), Parts.Text(r.Line, Face.Fine, r.Failed || r.Kind == BriefKind.Proposal ? Theme.You : on ? Theme.Dim : Theme.Faint));
+        words.VerticalAlignment = VerticalAlignment.Center;
+        return words;
     }
 
     private Button Line(Grid line, string label, bool on, Action pick, double height) => StewardParts.Entry(line, label, on, () =>
