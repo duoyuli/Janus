@@ -125,7 +125,8 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
         var words = Parts.Text(name, face ?? Face.Note, Theme.Ink);
         (words.TextDecorations, words.MaxWidth) = (Windows.UI.Text.TextDecorations.Underline, Name);
         var button = Parts.Bare(words, L.Text($"打开 {name}"), () => doors.Go(to));
-        (button.Padding, button.VerticalAlignment) = (new(2, 0, 2, 1), VerticalAlignment.Center);
+        // What shows under the pointer reaches past the name, over the words beside it: the name itself stands as close to them as any word.
+        (button.Padding, button.BorderThickness, button.Margin, button.VerticalAlignment) = (new(3, 0, 3, 1), new(0), new(-3, 0, -3, 0), VerticalAlignment.Center);
         ToolTipService.SetToolTip(button, L.Text($"打开 {name}"));
         return button;
     }
