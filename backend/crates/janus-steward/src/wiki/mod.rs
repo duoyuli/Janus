@@ -729,12 +729,15 @@ impl Steward {
                 continue;
             }
             mine.sort_by_key(|p| (!unseen.contains(&p.name), std::cmp::Reverse(p.modified)));
+            let fresh = mine.iter().filter(|p| unseen.contains(&p.name)).count();
             let rows: Vec<Value> = mine.into_iter().map(row).collect();
             let (top, rest) = rows.split_at(rows.len().min(FOLD));
             groups.push(json!({
                 "kind": kind,
                 "label": kind.label(l),
                 "count": rows.len(),
+                // Of the whole kind, those under `rest` too.
+                "fresh": (fresh > 0).then(|| tr!(l, "{fresh} 新", "{fresh} new")),
                 "top": top,
                 "rest": rest,
                 "more": (!rest.is_empty()).then(|| tr!(l, "还有 {} 个", "{} more", rest.len())),

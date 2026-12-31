@@ -816,6 +816,29 @@ async fn pages_it_changed_are_new_until_opened() {
     assert!(unseen(&app).is_empty(), "opened, seen");
 }
 
+/// Each kind says how many of its pages are new to the person, the ones past the first few counted
+/// too, and nothing once they are all seen.
+#[tokio::test]
+async fn a_kind_says_how_many_of_its_pages_are_new() {
+    let (app, _d) = ready("wiki-fresh");
+    for n in 1..=7 {
+        app.save_wiki_page(typed(json!({ "name": format!("主题 {n}"), "kind": "topic" }))).unwrap();
+    }
+    app.save_wiki_page(typed(json!({ "name": "张三", "kind": "person" }))).unwrap();
+    let groups = |l: Lang| app.steward_view(l, None).unwrap()["wiki"]["groups"].as_array().unwrap().clone();
+    assert!(groups(Lang::Zh).iter().all(|g| g["fresh"].is_null()), "the person's own pages are not new to them");
+    for n in 1..=7 {
+        app.k.db.wiki_changed(&format!("主题/主题 {n}"), 1).unwrap();
+    }
+    let fresh = |l: Lang| -> Vec<(Value, Value, usize)> {
+        groups(l).iter().map(|g| (g["kind"].clone(), g["fresh"].clone(), g["top"].as_array().unwrap().len())).collect()
+    };
+    assert_eq!(fresh(Lang::Zh), [(json!("person"), Value::Null, 1), (json!("topic"), json!("7 新"), 5)]);
+    assert_eq!(fresh(Lang::En)[1].1, "7 new");
+    app.wiki_page_view("主题/主题 1", Lang::Zh).unwrap();
+    assert_eq!(fresh(Lang::Zh)[1].1, "6 新", "opened, seen");
+}
+
 /// Pages let be for one reason share one line of `log.md`, however many calls name them and
 /// however often: a class of senders costs a line, not a line each; past eight names the line
 /// counts the rest. A call naming none, or no reason, is refused.
