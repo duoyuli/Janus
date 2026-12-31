@@ -172,6 +172,14 @@ impl Pages {
         }
     }
 
+    /// What the Loop that handed `row` out was called then: a team's goal says it where it was queued, an Agent's
+    /// first message on the message. None for one from before either did.
+    fn loop_was_called(&self, row: &RecordRow) -> Result<Option<String>> {
+        let kinds = [EventKind::RunQueued, EventKind::UserMessage];
+        let first = self.k.db.events_of_kinds_within(&row.id, &kinds, (0, i64::MAX), 1)?;
+        Ok(first.first().and_then(loop_named))
+    }
+
     /// The chat or the Loop that dispatched `row`; none when the person or their steward did. What it dispatched
     /// stays once it is deleted, and is still not the person's own.
     pub(super) fn dispatched_from(&self, row: &RecordRow, lang: Lang) -> Result<Option<DispatchedFrom>> {
@@ -183,7 +191,8 @@ impl Pages {
         let of_loop = row.origin.loop_id().map(|id| self.k.db.get::<LoopDef>(id)).transpose()?.flatten();
         let id = of_loop.as_ref().map(|of| of.solo.as_str()).or(row.origin.chat_id());
         let Some(chat) = id.map(|id| self.k.db.record(id)).transpose()?.flatten() else {
-            let by = Speaker::Line(SentBy::deleted(sender, None, lang));
+            let title = if sender == Sender::Loop { self.loop_was_called(row)? } else { None };
+            let by = Speaker::Line(SentBy::deleted(sender, title.as_deref(), lang));
             return Ok(Some(DispatchedFrom { record: None, by }));
         };
         let snapshot = RecordSnapshot::of(&chat.snapshot)?;
@@ -247,6 +256,13 @@ impl Fold {
         let (verb, what, _) = label(&text(&d["tool"]), &input, &last.text, Stage::of(running), &run.workdir, w.lang);
         Some([verb, what].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "))
     }
+}
+
+/// The Loop event `e`, the first of what it handed out, names.
+fn loop_named(e: &Event) -> Option<String> {
+    let d = e.data.as_ref()?;
+    let name = if e.kind() == EventKind::RunQueued { &d["origin"]["name"] } else { &d["byName"] };
+    name.as_str().filter(|n| !n.is_empty()).map(str::to_string)
 }
 
 /// What is asked, in a line: whose it is and that it waits are on the card already.
@@ -438,6 +454,20 @@ pub(super) fn goal_standing(row: &RecordRow, st: &RunState, live: bool, w: &Word
 #[cfg(test)]
 mod tests {
     use super::*;
+    use janus_model::testkit::ev;
+    use serde_json::json;
+
+    /// A Loop that is deleted is named by what it handed out, to a team as to an Agent.
+    #[test]
+    fn what_a_loop_handed_out_names_it() {
+        let goal = |origin: Value| ev("run.queued").actor("lead").data(json!({ "goal": "g", "origin": origin })).0;
+        let team = goal(json!({ "kind": "loop", "loop": "l1", "name": "看看 CI" }));
+        let agent = ev("user.message").actor("janus").data(json!({ "text": "g", "by": "loop", "byName": "看看 CI" })).0;
+        for e in [team, agent] {
+            assert_eq!(loop_named(&e).as_deref(), Some("看看 CI"));
+        }
+        assert_eq!(loop_named(&goal(json!({ "kind": "loop", "loop": "l1" }))), None, "queued before it said so");
+    }
 
     #[test]
     fn a_card_says_what_waits_for_the_person_not_that_it_does() {

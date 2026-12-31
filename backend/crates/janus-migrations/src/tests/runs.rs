@@ -1536,3 +1536,55 @@ fn requests_from_before_take_numbers_in_order() {
     tx.commit().unwrap();
     assert_eq!(numbers(&conn), want);
 }
+
+/// Version 171: the goal of a team a Loop handed work to says what the Loop is called, by the name it has now;
+/// one whose Loop is deleted, and what others dispatched, stay as they were.
+#[test]
+fn a_goal_a_loop_handed_out_names_the_loop() {
+    let path = temp_path("goal-names-loop");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 169);
+    for (id, def) in [
+        ("l1", json!({ "id": "l1", "name": "看看 CI", "prompt": "看 CI" })),
+        ("l2", json!({ "id": "l2", "name": "", "prompt": "\n  每天看一眼依赖  \n细节" })),
+    ] {
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('loop', ?1, ?2, 0)",
+            params![id, def.to_string()],
+        )
+        .unwrap();
+    }
+    let runs = [
+        ("r-1", "loop", Some("l1"), json!({ "kind": "loop", "loop": "l1" }), Some("看看 CI")),
+        ("r-2", "loop", Some("l2"), json!({ "kind": "loop", "loop": "l2" }), Some("每天看一眼依赖")),
+        ("r-3", "loop", Some("gone"), json!({ "kind": "loop", "loop": "gone" }), None),
+        ("r-4", "user", None, json!({ "kind": "user" }), None),
+    ];
+    for (id, origin, of, said, _) in &runs {
+        conn.execute(
+            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id)
+             VALUES (?1, 'g', '/w', '{}', 'delivered', 0, ?2, ?3)",
+            params![id, origin, of],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO events (owner, record_id, seq, ts, type, actor, text, data)
+             VALUES ('run', ?1, 1, 0, 'run.queued', 'lead', '', ?2)",
+            params![id, json!({ "goal": "g", "origin": said }).to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    for (id, _, _, said, name) in &runs {
+        let d: String =
+            conn.query_row("SELECT data FROM events WHERE record_id = ?1", params![id], |r| r.get(0)).unwrap();
+        let mut want = json!({ "goal": "g", "origin": said });
+        if let Some(name) = name {
+            want["origin"]["name"] = json!(name);
+        }
+        assert_eq!(serde_json::from_str::<Value>(&d).unwrap(), want, "{id}");
+    }
+}
