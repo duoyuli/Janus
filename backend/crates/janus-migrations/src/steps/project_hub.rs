@@ -2,7 +2,7 @@
 //! or what it is, is on record.
 
 use super::employees::{edit_naming, names_employee, same_id};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -106,11 +106,14 @@ pub fn the_liaison_is_the_project_hub(tx: &Transaction, home: Option<&Path>) -> 
     for (from, to) in &moves {
         changed += ids_follow(tx, from, to)?;
     }
-    // The files last: a failure above leaves the pictures where the database still says they are. One that is
-    // where it belongs already, moved before a failure, is not written over.
+    // The files last: a failure above leaves the pictures where the database still says they are.
     if let Some(home) = home {
         let of = |id: &str| home.join("data/employees").join(id);
-        for (from, to) in &moves {
+        if let [(theirs, room), (id, _)] = &moves[..] {
+            let hub_waits = of(id).exists() || own.iter().all(|(_, e)| e["avatar"].as_str().is_none_or(str::is_empty));
+            changed += make_room(&of(theirs), &of(room), hub_waits)?;
+        }
+        if let Some((from, to)) = moves.last() {
             changed += super::runs::move_folder(&of(from), &of(to))?;
         }
     }
@@ -187,6 +190,25 @@ fn the_log_names_it(tx: &Transaction, names: &Names) -> Result<usize> {
         }
     }
     Ok(changed)
+}
+
+/// The folder of the picture of whoever makes room goes from `theirs` to `room`. It is there from then on, empty
+/// when they had none: when the database did not keep the move and it is done again, that says that what is in
+/// `theirs` now is the hub's. While the hub's own is still to come (`hub_waits`), what is there is theirs, and
+/// a `room` already there was left by someone deleted.
+fn make_room(theirs: &Path, room: &Path, hub_waits: bool) -> Result<usize> {
+    let left_over = room.exists() && theirs.exists() && hub_waits;
+    if room.exists() && !left_over {
+        return Ok(0);
+    }
+    if left_over {
+        janus_base::sys::remove_dir_all(room).with_context(|| format!("没能删掉 {}", room.display()))?;
+    }
+    if theirs.exists() {
+        return super::runs::move_folder(theirs, room);
+    }
+    std::fs::create_dir_all(room).with_context(|| format!("没能新建 {}", room.display()))?;
+    Ok(0)
 }
 
 /// Whoever has the id `then` has `now`, in every place they are named by it: their record and its versions,
