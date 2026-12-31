@@ -558,6 +558,15 @@ impl<'a> Turn<'a> {
             .unwrap_or_default()
     }
 
+    /// The call a running turn's line names after its counts: its newest. A look at how things stand that came
+    /// back is in the counts, and says nothing more; nor does a call from before something it did since.
+    fn step(&self) -> Option<i64> {
+        let newest = self.items.iter().rev().find(|e| self.role(e) == Role::Tool)?;
+        let looked = newest.kind() != EventKind::ToolStarted && purpose_of(newest).is_some_and(Purpose::quiet);
+        let since = self.said.away.iter().chain(&self.said.here).any(|s| *s > newest.seq);
+        (!looked && !since).then_some(newest.seq)
+    }
+
     /// The agent's text that ended the turn, as `start..end` of its items: its last words and the
     /// messages before them back to its last piece of work. Pinned items in between and after them
     /// (a result handed in, a request) do not end the reply; calls it made after its last words
@@ -883,9 +892,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
             }
             parts.join(" · ")
         };
-        let step = (running && !o.detail)
-            .then(|| t.items.iter().rev().find(|e| t.role(e) == Role::Tool).map(|e| e.seq))
-            .flatten();
+        let step = (running && !o.detail).then(|| t.step()).flatten();
         rows.push(Row::Head {
             id: head_id(t.id),
             turn: t.id,

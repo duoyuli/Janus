@@ -720,3 +720,34 @@ fn progress_and_notes_are_lines_of_their_own() {
     assert_eq!(said(Lang::Zh), ["写了进展：表头定了", "写了备注：税额按行算"]);
     assert_eq!(said(Lang::En), ["Posted progress: 表头定了", "Left a note: 税额按行算"]);
 }
+
+/// A running turn's line names the call it is on, not a look it is done with, which its counts have, nor one
+/// from before what it did since.
+#[test]
+fn a_running_turn_names_only_what_it_is_on() {
+    let step = |log: &Log| {
+        let head = |r: &Row| match r {
+            Row::Head { step, stats, .. } => Some((*step, stats.clone())),
+            _ => None,
+        };
+        rows_of(log, false, true, "").iter().find_map(head).unwrap()
+    };
+    let mut log = Log::default();
+    log.add(ev("attempt.started").to("m1").subtask("T1").data(json!({ "agentName": "Codex", "prompt": "做 T1" })));
+    let look = json!({ "callId": "1", "tool": "janus.status", "args": {} });
+    add(&mut log, "tool.started", look.clone());
+    let at = log.events.last().unwrap().seq;
+    assert_eq!(step(&log).0, Some(at), "while it looks");
+    let mut back = look;
+    back["status"] = json!("completed");
+    add(&mut log, "tool.completed", back);
+    assert_eq!(step(&log), (None, "看进展 1 次".into()));
+    let run = json!({ "callId": "c1", "tool": "execute", "input": "pytest", "status": "completed" });
+    add(&mut log, "tool.call", run);
+    let at = log.events.last().unwrap().seq;
+    assert_eq!(step(&log).0, Some(at));
+    let posted =
+        json!({ "callId": "2", "tool": "janus.board_post", "args": { "text": "好了" }, "status": "completed" });
+    add(&mut log, "tool.completed", posted);
+    assert_eq!(step(&log).0, None, "it wrote progress since");
+}
