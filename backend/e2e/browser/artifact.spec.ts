@@ -2,8 +2,9 @@
 // what the person writes on it, what the agent gets of it and answers there, the versions, the looks into them,
 // and what the page's own scripts, another site and another device cannot do.
 
-import { expect, test, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { copyFileSync, readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { comeBack, data, frame, goOn, linkOf, openPage, publish, service, settled, shot, told } from "./helpers.ts";
 
 const tool = (page: Page, name: string) => page.getByRole("toolbar").getByRole("button", { name });
@@ -565,19 +566,49 @@ test("a published page draws with the libraries that come with Janus, and no net
   const outside: string[] = [];
   await page.route(/./, (route) => {
     const url = new URL(route.request().url());
-    if (url.hostname === "127.0.0.1" || url.protocol === "data:") return route.continue();
+    if (url.hostname === "127.0.0.1" || ["data:", "blob:", "file:"].includes(url.protocol)) return route.continue();
     outside.push(url.href);
     return route.abort();
   });
   const chart = (await openPage(page, await linkOf(request, data.devices))).locator("#chart");
   await expect(chart).toBeVisible();
   // Something is drawn on it, in the page's own series color.
-  await expect
-    .poll(() => chart.evaluate((el) => {
+  const colors = (canvas: Locator) =>
+    canvas.evaluate((el) => {
       const canvas = el as HTMLCanvasElement;
       const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
       return new Set(new Uint32Array(data.buffer)).size;
-    }))
-    .toBeGreaterThan(3);
+    });
+  await expect.poll(() => colors(chart)).toBeGreaterThan(3);
+
+  // The keys that move through a page are the page's before it was clicked: its own listener's, else they scroll it.
+  await chart.evaluate(() => {
+    document.body.style.minHeight = "3000px";
+    addEventListener("keydown", (e) => e.key === "ArrowRight" && (e.preventDefault(), (document.title = "next")));
+  });
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => chart.evaluate(() => document.title)).toBe("next");
+  await page.keyboard.press("End");
+  await expect.poll(async () => (await frame(page)).scrolled.y).toBeGreaterThan(1000);
+  await page.keyboard.press("Home");
+  await expect.poll(async () => (await frame(page)).scrolled.y).toBe(0);
+
+  // Light or dark as the frame is set, down to the lines behind the bars.
+  const lines = () => chart.evaluate(() => (Object.values((window as any).Chart.instances)[0] as any).scales.y.options.grid.color);
+  expect(await lines()).toBe("#e3e6ea");
+  await tool(page, "更多").click();
+  await page.getByRole("button", { name: "深色" }).click();
+  await expect.poll(lines).toBe("#2d3138");
+
+  // Kept as one file it draws as well, with no service there, and its scripts go on without the frame.
+  const download = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "导出 HTML" }).click();
+  const kept = `${await (await download).path()}.html`;
+  copyFileSync(await (await download).path(), kept);
+  await page.goto(pathToFileURL(kept).href);
+  await expect.poll(() => colors(page.locator("#chart"))).toBeGreaterThan(3);
+  await expect(page.locator("#clicks")).toHaveText("0");
+  await page.locator("#more").click();
+  await expect(page.locator("#clicks")).toHaveText("1");
   expect(outside).toEqual([]);
 });

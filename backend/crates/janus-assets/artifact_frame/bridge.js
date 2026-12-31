@@ -7,7 +7,7 @@
 // - A `<form data-janus="name">` is handed in when submitted, without leaving the page.
 // - It says what the person points at, clicks or drags out in comment mode, where the pins of the
 //   comments go and how far the page is scrolled; it finds words in the page, takes the look the
-//   person chose and prints. It is told where comments are, never what they say: the page's own
+//   person chose and prints, and hears the keys that move through it. It is told where comments are, never what they say: the page's own
 //   scripts could read that.
 //
 // A page with a strict policy of its own (a `<meta>` CSP) may keep this from running: the person can
@@ -460,6 +460,17 @@
       resolve(value);
     },
     sent: () => dispatchEvent(new CustomEvent("janus:sent")),
+    // A key pressed while the frame had the keys: the page's own listeners first, else what the browser does with it.
+    key: (m) => {
+      const key = String(m.key);
+      const said = new KeyboardEvent("keydown", { key, code: String(m.code), shiftKey: !!m.shift, bubbles: true, cancelable: true });
+      if (!(document.body || document.documentElement).dispatchEvent(said)) return;
+      const page = innerHeight * 0.9;
+      const by = { ArrowUp: [0, -40], ArrowDown: [0, 40], ArrowLeft: [-40, 0], ArrowRight: [40, 0], PageUp: [0, -page], PageDown: [0, page], " ": [0, m.shift ? -page : page] }[key];
+      if (by) scrollBy(...by);
+      else if (key === "Home") scrollTo(scrollX, 0);
+      else if (key === "End") scrollTo(scrollX, document.documentElement.scrollHeight);
+    },
   };
   addEventListener("message", (e) => {
     const m = e.data;

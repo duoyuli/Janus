@@ -1163,6 +1163,7 @@
   });
 
   // -- keys ----------------------------------------------------------------------------------------------------------------
+  const MOVES = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", " "];
   const escape = () => {
     if (menu) closeMenu(true);
     else if (finder) closeFind();
@@ -1171,7 +1172,14 @@
     else closeSide();
   };
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing) escape();
+    if (e.defaultPrevented || e.isComposing) return;
+    if (e.key === "Escape") return escape();
+    // With nothing here in use, the keys that move through a page are the page's, before it was ever clicked. They
+    // are told rather than the page given the focus: moved as the page comes up, it leaves Chrome's processes at
+    // odds over who has the keys, and words written after it are lost.
+    if (document.activeElement !== document.body || e.metaKey || e.ctrlKey || e.altKey || !MOVES.includes(e.key)) return;
+    e.preventDefault();
+    toPage({ type: "key", key: e.key, code: e.code, shift: e.shiftKey });
   });
   addEventListener("resize", () => {
     closeMenu();
