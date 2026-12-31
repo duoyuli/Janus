@@ -296,7 +296,26 @@ fn what_the_steward_passes_on_is_not_said_by_the_person() {
     );
     let lead = &v.sessions["member:lead"];
     assert_eq!(lead.pending.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), ["再快点"]);
-    assert_eq!(last_from_person(&v.state, None, Some("lead")).map(|m| m.id.as_str()), Some("m3"));
+    assert!(last_from_person(&v.state, None, Some("lead")).is_none(), "the steward has spoken since");
+}
+
+/// Once the steward says something after the person, there is nothing to take back: Esc would stop the turn on the
+/// steward's words for a message the agent read long ago. What the person writes next is theirs to take back again.
+#[test]
+fn what_the_person_said_before_the_steward_is_not_taken_back() {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "" })));
+    let mut say = |id: &str, by: Value, delivery: &str| {
+        let d = json!({ "id": id, "text": id, "by": by, "delivery": "pending" });
+        log.add(ev("user.message").actor("user").to("lead").data(d));
+        log.add(ev("message.routed").to("lead").data(json!({ "id": id, "delivery": delivery })));
+        let retract = log.view_in(Lang::Zh, true, &members()).sessions["member:lead"].retract.clone();
+        retract.map(|r| r.id)
+    };
+    assert_eq!(say("m1", Value::Null, "prompt").as_deref(), Some("m1"));
+    assert_eq!(say("m2", json!("steward"), "prompt"), None, "its turn is on the steward's words");
+    assert_eq!(say("m3", json!("steward"), "queued"), None);
+    assert_eq!(say("m4", Value::Null, "queued").as_deref(), Some("m4"));
 }
 
 /// An answer the steward passed on says that it did, and not what it told the agent of it.
