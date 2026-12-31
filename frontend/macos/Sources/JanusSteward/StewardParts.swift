@@ -112,6 +112,19 @@ struct NameToken<Lead: View>: View {
     }
 }
 
+/// A list to pick from, and what is picked beside it: the wiki's pages, what the steward writes.
+struct ListBeside<Items: View, Content: View>: View {
+    @ViewBuilder let list: Items
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 18) {
+            list.frame(width: 184)
+            content.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 /// A box to tick at the start of a row.
 struct CheckBox: View {
     let on: Bool
@@ -134,6 +147,11 @@ struct CheckBox: View {
 }
 
 extension View {
+    /// A row of such a list, on a ground of its own while it is the one picked; the whole of it is clickable.
+    func pickedRow(_ picked: Bool) -> some View {
+        contentShape(Rectangle()).background(picked ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+    }
+
     /// A quiet mark hanging under a message, with a line round it: something the steward noted,
     /// where it looked.
     func mark() -> some View {

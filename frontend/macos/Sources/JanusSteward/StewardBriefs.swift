@@ -4,55 +4,301 @@ import JanusPeople
 import JanusState
 import SwiftUI
 
-/// 简报: the latest few days to switch between and the older ones in a list, when the brief is
-/// written, then the one picked: what it says, what Janus lists for the person to act on, and what
-/// came of it since. Briefs are kept until the person deletes them.
+/// 简报: what the steward writes for the person, the daily brief and what they asked for besides (the
+/// routines), and beside the list the one picked, all laid out alike: its name, when it is written and
+/// whether, the latest few days, then what it says. What it proposes to write waits in the same list. With
+/// little room the list is a choice at the top. Every row and word is the server's (`briefRows`).
 struct StewardBriefs: View {
     let store: AppStore
     let steward: StewardStore
     let view: JSON
-    private static let near = 3
+    /// The panel lies over the conversation, which is out of sight.
+    let over: Bool
+    @Local private var room: CGFloat?
+    @Local private var choosing = false
+
+    /// The list stands beside what is picked from this width on.
+    static let beside: CGFloat = 560
 
     var body: some View {
-        let briefs = view["briefs"].array, b = view["brief"]
-        FlowLayout(spacing: 8) {
-            if !briefs.isEmpty { days(briefs, shown: b["id"].str) }
-            StewardSchedule(store: store, steward: steward, setup: view["setup"])
-        }
-        .padding(.bottom, 14)
-        if let working = view["working"].string {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.mini)
-                Text(working).font(.note).foregroundStyle(Color.dim)
+        let rows = view["briefRows"].array, picked = steward.stewardPanels.brief
+        Group {
+            if let room, room >= Self.beside {
+                ListBeside { list(rows) } content: { shown(rows, named: true).id(picked) }
+            } else if let room {
+                VStack(alignment: .leading, spacing: 14) {
+                    chooser(rows, width: room)
+                    shown(rows, named: false).id(picked)
+                }
+            } else {
+                Color.clear.frame(height: 1)
             }
-            .padding(.bottom, 12)
         }
-        if briefs.isEmpty {
-            EmptyNote(view["noBrief"].str)
-            write.padding(.top, 12)
-        } else {
-            brief(b)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+    }
+
+    // MARK: The list
+
+    private func list(_ rows: [JSON]) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(rows.filter { BriefPick(row: $0) == .daily }, id: \.["name"].str, content: row)
+            Text(L.text("你另外让它写的")).font(.note.weight(.semibold)).foregroundStyle(Color.dim).accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 4)
+            ForEach(rows.filter { BriefPick(row: $0) != .daily }, id: \.["n"].int, content: row)
+            let on = steward.stewardPanels.brief == .add
+            Button {
+                choosing = false
+                steward.addBrief(over: over)
+            } label: {
+                Label(L.text("再加一份"), systemImage: "plus").foregroundStyle(on ? Color.ink : .dim)
+                    .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).pickedRow(on)
+            }
+            .buttonStyle(.plain)
+            .hoverable(Radius.control)
+            .accessibilityAddTraits(on ? .isSelected : [])
         }
     }
 
-    private func days(_ briefs: [JSON], shown: String) -> some View {
-        let near = briefs.prefix(Self.near).map { $0["id"].str }, older = briefs.dropFirst(Self.near)
-        let show = { (id: String) in _ = Task { await steward.showStewardBrief(id) } }
-        return HStack(spacing: 6) {
-            Segmented(near, selection: Binding(get: { shown }, set: show), label: L.text("哪天的简报")) { id in
-                briefs.first { $0["id"].str == id }?["day"].str ?? ""
+    private func row(_ r: JSON) -> some View {
+        BriefRow(row: r, picked: BriefPick(row: r) == steward.stewardPanels.brief) {
+            choosing = false
+            Task { await steward.openBrief(BriefPick(row: r)) }
+        }
+    }
+
+    /// The list as one choice: what is picked, and whether anything else in the list waits or is new.
+    private func chooser(_ rows: [JSON], width: CGFloat) -> some View {
+        let picked = steward.stewardPanels.brief
+        let current = rows.first { BriefPick(row: $0) == picked }
+        let others = rows.filter { BriefPick(row: $0) != picked }
+        return Button { choosing = true } label: {
+            HStack(spacing: 8) {
+                TwoLines(current?["name"].str ?? L.text("再加一份"), current?["line"].str ?? "", strong: true)
+                Spacer(minLength: 6)
+                if others.contains(where: { BriefKind.of($0) == .proposal }) {
+                    Text(L.text("等你同意")).foregroundStyle(Color.you).fixedSize()
+                } else if others.contains(where: { $0["fresh"].truthy }) {
+                    Text(L.text("新")).foregroundStyle(Color.accent).fixedSize()
+                }
+                Image(systemName: "chevron.down").font(.icon(.mini, .semibold)).foregroundStyle(Color.faint)
+            }
+            .font(.fine.weight(.medium))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.line2))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverable(Radius.field)
+        .accessibilityLabel(L.text("看哪一份"))
+        .accessibilityValue([current?["name"].str ?? L.text("再加一份"), current?["line"].str ?? ""].filter { !$0.isEmpty }.joined(separator: L.text("，")))
+        .popover(isPresented: $choosing, width: min(max(width, 260), 420), height: rows.count > 9 ? 460 : nil) { list(rows) }
+    }
+
+    // MARK: What is picked
+
+    @ViewBuilder private func shown(_ rows: [JSON], named: Bool) -> some View {
+        let picked = steward.stewardPanels.brief
+        if picked == .add {
+            AddBrief(steward: steward, add: view["routines"]["add"], over: over)
+        } else if let row = rows.first(where: { BriefPick(row: $0) == picked }) {
+            switch BriefKind.of(row) {
+            case .daily: DailyBrief(store: store, steward: steward, view: view, row: row, named: named)
+            case .proposal:
+                if let p = view["routines"]["proposals"].array.first(where: { $0["n"] == row["n"] }) {
+                    RoutineProposal(steward: steward, proposal: p, page: named ? .named : .unnamed)
+                }
+            case .routine:
+                if let r = view["routines"]["list"].array.first(where: { $0["n"] == row["n"] }) {
+                    RoutineDrafts(store: store, steward: steward, routine: r, row: row, named: named)
+                }
+            case nil: EmptyView()
+            }
+        }
+    }
+}
+
+/// One of the list: its name, and under it when it is written or how it stands.
+private struct BriefRow: View {
+    /// A row of `briefRows`.
+    let row: JSON
+    let picked: Bool
+    let open: () -> Void
+    @Local private var id = UUID()
+
+    var body: some View {
+        let name = row["name"].str, line = row["line"].str, fresh = row["fresh"].truthy
+        let asks = BriefKind.of(row) == .proposal, on = row["on"].truthy
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(name).font(fresh || asks ? .strong : .text).foregroundStyle(on || picked ? Color.ink : .dim).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if fresh { Text(L.text("新")).font(.fine.weight(.medium)).foregroundStyle(Color.accent).fixedSize() }
+                }
+                Text(line).font(.note).foregroundStyle(asks || row["failed"].truthy ? Color.you : .faint(on: picked))
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(asks && !picked ? Color.youGround : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+            .pickedRow(picked)
+        }
+        .buttonStyle(.plain)
+        .hoverable(Radius.control)
+        .help(name)
+        .accessibilityLabel([name, line, fresh ? L.text("新") : ""].filter { !$0.isEmpty }.joined(separator: L.text("，")))
+        .accessibilityAddTraits(picked ? .isSelected : [])
+        .probedButton(name, id: id, action: open)
+    }
+}
+
+/// How the person asks for another: in the conversation, in a sentence.
+private struct AddBrief: View {
+    let steward: StewardStore
+    /// `routines.add`.
+    let add: JSON
+    let over: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(add["title"].str).font(.paneTitle).accessibilityAddTraits(.isHeader)
+                Text(add["note"].str).foregroundStyle(Color.dim)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(add["examples"].strings, id: \.self) { e in
+                    Button { steward.write(e) } label: { Text(e).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+                        .buttonStyle(.line).controlSize(.small)
+                }
+            }
+            if over { Button(L.text("去对话里说")) { steward.stewardPanels.write() }.buttonStyle(.primary) }
+        }
+    }
+}
+
+/// The top of a brief, the same for each: its name (`named`, unless it is said over it), when it is
+/// written, which opens to change it, whether it is, and what else can be done with it.
+private struct BriefHead<When: View, More: View>: View {
+    let row: JSON
+    let named: Bool
+    let turn: (Bool) async -> Void
+    @ViewBuilder let when: When
+    @ViewBuilder let more: More
+
+    var body: some View {
+        let name = row["name"].str
+        VStack(alignment: .leading, spacing: 10) {
+            FlowLayout(spacing: 12, lines: 4) {
+                if named { Text(name).font(.paneTitle).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
+                HStack(spacing: 8) {
+                    when
+                    Toggle(L.text("按时写「\(name)」"), isOn: Binding(get: { row["on"].truthy }, set: { on in Task { await turn(on) } }))
+                    more
+                }
+            }
+            if let text = row["note"]["text"].string {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if row["note"]["busy"].truthy { ProgressView().controlSize(.mini) }
+                    Text(text).foregroundStyle(row["note"]["ok"].truthy ? Color.dim : .you).selectable().fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.note)
+            }
+        }
+    }
+}
+
+/// The days there are of a brief: the latest few to switch between, the older ones in a list.
+private struct BriefDays: View {
+    /// Each with `id`, `day` and `weekday`, newest first.
+    let days: [JSON]
+    let shown: String
+    let pick: (String) -> Void
+    private static let near = 3
+
+    var body: some View {
+        let near = days.prefix(Self.near).map { $0["id"].str }, older = days.dropFirst(Self.near)
+        FlowLayout(spacing: 6) {
+            Segmented(near, selection: Binding(get: { shown }, set: pick), label: L.text("哪天的")) { id in
+                days.first { $0["id"].str == id }?["day"].str ?? ""
             }
             if !older.isEmpty {
-                Choice(label: L.text("更早的简报"), choices: older.map { ($0["id"].str, "\($0["day"].str) \($0["weekday"].str)") },
-                       picked: shown, none: L.text("更早"), pick: show)
+                Choice(label: L.text("更早的"), choices: older.map { ($0["id"].str, "\($0["day"].str) \($0["weekday"].str)") },
+                       picked: shown, none: L.text("更早"), pick: pick)
+            }
+        }
+    }
+}
+
+/// What a brief says, under when it was written and why.
+private struct BriefWords: View {
+    let meta: String
+    var detail = ""
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(meta).font(.note).foregroundStyle(Color.faint).selectable().fixedSize(horizontal: false, vertical: true).help(detail)
+            MarkdownText(text: text)
+        }
+    }
+}
+
+/// A line that opens to what it counts or explains.
+private struct BriefFold<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    @Local private var open = false
+    @Local private var id = UUID()
+
+    var body: some View {
+        let toggle = { withAnimation(Motion.quick) { open.toggle() } }
+        VStack(alignment: .leading, spacing: 8) {
+            FoldButton(open: open, action: toggle) { Text(title).foregroundStyle(Color.dim).padding(.trailing, 6) }
+                .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+                .probedButton(title, id: id, action: toggle)
+            if open { content }
+        }
+        .padding(.top, 6)
+    }
+}
+
+/// The daily brief: beside what each has, where else it goes, what Janus lists under it for the person to
+/// act on, and what came of it since. Each is kept until the person deletes it.
+private struct DailyBrief: View {
+    let store: AppStore
+    let steward: StewardStore
+    let view: JSON
+    let row: JSON
+    let named: Bool
+
+    var body: some View {
+        let briefs = view["briefs"].array, b = view["brief"]
+        VStack(alignment: .leading, spacing: 14) {
+            BriefHead(row: row, named: named) { on in
+                await steward.setStewardBrief(on: on)
+            } when: {
+                StewardSchedule(store: store, steward: steward, setup: view["setup"], when: row["when"].str)
+            } more: {
+                EmptyView()
+            }
+            if briefs.isEmpty {
+                if row["note"].isNull { EmptyNote(view["noBrief"].str) }
+                write
+            } else {
+                BriefDays(days: briefs, shown: b["id"].str) { id in Task { await steward.showStewardBrief(id) } }
+                brief(b).task(id: [b["id"].str, "\(row["fresh"].truthy)"]) {
+                    if row["fresh"].truthy { await steward.sawBrief(b["id"].str) }
+                }
             }
         }
     }
 
     private func brief(_ b: JSON) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            heading(b["title"].str, [b["meta"].str, b["sent"]["text"].str].filter { !$0.isEmpty })
-            MarkdownText(text: b["text"].str)
+            BriefWords(meta: b["meta"].str, detail: b["metaDetail"].str, text: b["text"].str)
             if let result = b["result"].string { Text(result).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
                 Button(L.text("就这份问它")) { steward.write(L.text("关于\(b["title"].str)：")) }.buttonStyle(.line)
@@ -61,13 +307,6 @@ struct StewardBriefs: View {
             }
             listed(b)
             since(b["after"].strings)
-        }
-    }
-
-    private func heading(_ title: String, _ facts: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).accessibilityAddTraits(.isHeader).font(.paneTitle)
-            Text(verbatim: facts.joined(separator: L.text("，"))).font(.note).foregroundStyle(Color.faint)
         }
     }
 
@@ -86,15 +325,15 @@ struct StewardBriefs: View {
             await steward.stewardBrief()
         }
         .buttonStyle(.line)
-        .disabled(view["working"].string != nil || view["sources"].array.isEmpty)
+        .disabled(!row["canWrite"].truthy)
         .help(L.text("先收一遍新内容，再写一份新的简报"))
     }
 
     /// What Janus lists under a brief, each only when it has something: the follow-ups that can be
-    /// passed on and the suggestions on what the person wrote (on the latest), and what changed in
-    /// the wiki meanwhile.
+    /// passed on and the suggestions on what the person wrote (on the latest), and, once opened, what
+    /// changed in the wiki meanwhile.
     @ViewBuilder private func listed(_ b: JSON) -> some View {
-        let send = b["send"].array, review = b["review"].array, changes = b["changes"].array
+        let send = b["send"].array, review = b["review"].array
         if !send.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 BlockTitle(L.text("可以派出去的"))
@@ -109,21 +348,21 @@ struct StewardBriefs: View {
             }
             .padding(.top, 14)
         }
-        if !changes.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                BlockTitle(L.text("Wiki 的变化"))
-                ForEach(changes, id: \.["commit"].str) { c in
-                    Line {
-                        TwoLines(c["line"].str, "\(c["who"].str) · \(c["at"].str)")
-                    } trail: {
-                        if let page = c["page"].string {
-                            Button(L.text("看")) { Task { await steward.openWikiPage(page) } }.buttonStyle(.textLink).foregroundStyle(Color.faint)
-                                .help(L.text("打开 Wiki 里的这一页"))
-                        }
-                    }
-                }
+        if let line = b["changesLine"].string {
+            BriefFold(title: line) {
+                LazyVStack(alignment: .leading, spacing: 0) { ForEach(b["changes"].array, id: \.["commit"].str, content: change) }
             }
-            .padding(.top, 14)
+        }
+    }
+
+    private func change(_ c: JSON) -> some View {
+        Line {
+            TwoLines(c["line"].str, "\(c["who"].str) · \(c["at"].str)")
+        } trail: {
+            if let page = c["page"].string {
+                Button(L.text("看")) { Task { await steward.openWikiPage(page) } }.buttonStyle(.textLink).foregroundStyle(Color.faint)
+                    .help(L.text("打开 Wiki 里的这一页"))
+            }
         }
     }
 
@@ -133,15 +372,68 @@ struct StewardBriefs: View {
     }
 }
 
-/// When the brief is written each day: a switch, and beside it the time (the server's words), which
-/// opens into the time and where else each brief goes.
+/// What the person asked for besides the daily brief: as that is, and at the end how it is written.
+private struct RoutineDrafts: View {
+    let store: AppStore
+    let steward: StewardStore
+    /// Its row of `routines.list`, and of `briefRows`.
+    let routine: JSON
+    let row: JSON
+    let named: Bool
+
+    private var n: Int { routine["n"].int ?? 0 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            BriefHead(row: row, named: named) { on in
+                await steward.actOnRoutine(n, on ? .resume : .pause)
+            } when: {
+                Button(action: edit) { Picked(row["when"].str) }.buttonStyle(.option).help(L.text("修改什么时候写、看什么、写成什么样"))
+            } more: {
+                MoreMenu {
+                    Button(L.text("修改…"), action: edit)
+                    Divider()
+                    Button(L.text("删除"), action: delete)
+                }
+            }
+            LoadableView(state: steward.drafts(of: n), style: .note, store: store, retry: { await steward.loadRoutineDrafts() }) { d in
+                VStack(alignment: .leading, spacing: 14) {
+                    let draft = d["draft"], id = draft["id"].str
+                    if !draft.isNull {
+                        BriefDays(days: d["days"].array, shown: id) { day in Task { await steward.openRoutine(n, draft: day) } }
+                        BriefWords(meta: draft["meta"].str, text: draft["text"].str).task(id: [id, "\(row["fresh"].truthy)"]) {
+                            if row["fresh"].truthy { await steward.sawBrief(id) }
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        if !draft.isNull { Button(L.text("就这份问它")) { steward.write(L.text("关于\(draft["title"].str)：")) } }
+                        AsyncButton(L.text("现在写一份")) { await steward.actOnRoutine(n, .run) }.disabled(!row["canWrite"].truthy)
+                    }
+                    .buttonStyle(.line)
+                }
+            }
+            BriefFold(title: L.text("它怎么写")) { RoutineTerms(routine: routine) }
+        }
+    }
+
+    private func edit() { steward.stewardRoutine = routine }
+
+    private func delete() {
+        if confirm(L.text("删除「\(routine["name"].str)」？"), L.text("以后不再写，写过的也不再显示。已经放进对话的草稿留着。"), ok: L.text("删除")) {
+            Task { await steward.actOnRoutine(n, .delete) }
+        }
+    }
+}
+
+/// When the daily brief is written: its time (the server's words), which opens into the time and where
+/// else each brief goes.
 private struct StewardSchedule: View {
     let store: AppStore
     let steward: StewardStore
-    /// The view's `setup`: `briefAt` (`HH:MM`, or empty for none), `briefDefault` (the time it
-    /// takes when switched back on), `briefLine`, and `briefTo` (a row per channel, with the settings
+    /// The view's `setup`: `briefAt` (`HH:MM`) and `briefTo` (a row per channel, with the settings
     /// field that saves it).
     let setup: JSON
+    let when: String
     @Local private var hour = 8
     @Local private var minute = 30
     @Local private var to: [String: Bool] = [:]
@@ -149,17 +441,10 @@ private struct StewardSchedule: View {
 
     var body: some View {
         let open = Binding(get: { steward.stewardPanels.scheduleOpen }, set: { steward.stewardPanels.scheduleOpen = $0 })
-        let on = !setup["briefAt"].str.isEmpty
-        HStack(spacing: 6) {
-            Button { open.wrappedValue = true } label: { Picked(setup["briefLine"].str) }
-                .buttonStyle(.option)
-                .disabled(!on)
-                .help(L.text("什么时候写，还发到哪里"))
-                .popover(isPresented: open, width: Popover.width) { form }
-            Toggle(L.text("每天写简报"), isOn: Binding(get: { on }, set: { on in
-                Task { await steward.setStewardBrief(at: on ? setup["briefDefault"].str : "") }
-            }))
-        }
+        Button { open.wrappedValue = true } label: { Picked(when) }
+            .buttonStyle(.option)
+            .help(L.text("什么时候写，还发到哪里"))
+            .popover(isPresented: open, width: Popover.width) { form }
     }
 
     private var form: some View {

@@ -43,6 +43,8 @@ struct StewardActivity: View {
                 switch ActivityAction(rawValue: r["action"].str) {
                 case .undo: AsyncButton(r["undo"]["do"].str) { await steward.undoSteward(target) }.buttonStyle(.textLink)
                 case .brief: Button(L.text("看")) { Task { await steward.showStewardBrief(target) } }.buttonStyle(.textLink)
+                case .routine:
+                    if let n = r["routine"].int { Button(L.text("看")) { Task { await steward.openRoutine(n, draft: target) } }.buttonStyle(.textLink) }
                 case nil: EmptyView()
                 }
             }

@@ -149,8 +149,10 @@ extension Snapshots {
             } ?? .null,
             "stewardSkippedOpen": JSON.array(steward.stewardPanels.skippedOpen.sorted().map { JSON($0) }),
             "serviceLost": .bool(store.serviceLostAt != nil),
-            // The routines opened to their history, as read: each one's by its number.
-            "stewardRoutinesOpen": .object(Dictionary(uniqueKeysWithValues: steward.stewardPanels.routinesOpen.map { ("\($0)", steward.routineRuns[$0]?["runs"] ?? .null) })),
+            // What the briefs page shows: `daily`, `add`, or the number of a routine or a proposal; and what the
+            // routine wrote, as read.
+            "stewardBriefPick": steward.stewardPanels.brief == .daily ? "daily" : steward.stewardPanels.brief == .add ? "add" : { if case .item(let n) = steward.stewardPanels.brief { JSON(n) } else { .null } }(),
+            "stewardRoutineDrafts": steward.routineDrafts.value ?? .null,
             "stewardSourcesOpen": JSON.array(steward.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
             "stewardKeptSessions": steward.keptSessions.value ?? .null,
             // The drafts as they go when sent, with what the person changed, and the plans open.

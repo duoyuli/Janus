@@ -1075,7 +1075,6 @@
 "同意之前，它不收集也不干活；读哪些地方，之后一个个打开。" = "Until you agree it collects nothing and does nothing; you then turn on each place it reads.";
 "同意，开始" = "Agree and Start";
 "同步到 Git 仓库" = "Sync to a Git repository";
-"哪天的简报" = "Which day’s brief";
 "在 %@ 里，交给 %@" = "In %1$@ for %2$@";
 "在 Wiki 里找" = "Search the wiki";
 "在哪个项目" = "Project";
@@ -1092,7 +1091,7 @@
 "开一个 %@，和 %@ 聊" = "Open a %1$@ with %2$@";
 "怎么加" = "How to add it";
 "想收什么，收了什么" = "What to collect, and what came in";
-"打开今天、跟进、例行、简报和 Wiki" = "Open today, follow-ups, routines, briefs and the wiki";
+"打开今天、跟进、简报和 Wiki" = "Open today, follow-ups, briefs and the wiki";
 "打开几个它能读的地方：编码会话、文件夹、通知、日历或邮箱。" = "Turn on a few places it can read: coding sessions, folders, notifications, your calendar or mail.";
 "收进来的内容只存在这台 Mac 上，不加密，随时能全部删掉。收拾你的文件夹要你先点头。" = "What comes in stays on this Mac, not encrypted, and can all be deleted at any time. It tidies a folder only once you say so.";
 "收进来的内容只存在这台电脑上，不加密，随时能全部删掉。收拾你的文件夹要你先点头。" = "What comes in stays on this computer, not encrypted, and can all be deleted at any time. It tidies a folder only once you say so.";
@@ -1102,14 +1101,12 @@
 "改过，还没保存。" = "Changed, not saved yet.";
 "改这一页的 Markdown" = "Edit this page’s Markdown";
 "更早" = "Earlier";
-"更早的简报" = "Earlier briefs";
 "最近没有。对它说一件要做的事，它写好要什么，交给项目主控，或你点名的 Agent、团队。" = "Nothing lately. Tell it something to get done: it writes what you want and hands it to the project hub, or to the Agent or team you name.";
 "有什么在等我处理？" = "What is waiting on me?";
 "来自%@" = "From %@";
 "模型名" = "Model name";
-"模型设置、密钥、信息源、收进来的内容、存下的会话、Wiki、跟进、例行、对话和操作记录都删掉，找不回来。" = "Its model settings, key, sources, everything collected, kept sessions, wiki, follow-ups, routines, conversation and activity are deleted for good.";
+"模型设置、密钥、信息源、收进来的内容、存下的会话、Wiki、跟进、简报、对话和操作记录都删掉，找不回来。" = "Its model settings, key, sources, everything collected, kept sessions, wiki, follow-ups, briefs, conversation and activity are deleted for good.";
 "正在写…" = "Writing…";
-"每天写简报" = "Write a brief each day";
 "每天几点写" = "Written each day at";
 "点「下一步」就是同意按上面的方式读，随时可以关掉或移除。" = "Next means you agree to reading as above. You can turn it off or remove it at any time.";
 "现在只查不收：回答你时用勾上的工具查" = "Looks things up only: the chosen tools are used while answering you";
@@ -1185,7 +1182,7 @@
 "没测成" = "Couldn't test it";
 "没同步成" = "Couldn't sync";
 "删除管家的全部数据？" = "Delete all of the steward's data?";
-"模型设置、密钥、信息源、收进来的内容、存下的会话、个人 Wiki、跟进、例行、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。" = "The model settings, key, sources, collected items, kept sessions, personal wiki, follow-ups, routines, conversation and activity all go, for good. Your original files and the Git repository the wiki syncs to stay as they are.";
+"模型设置、密钥、信息源、收进来的内容、存下的会话、个人 Wiki、跟进、简报、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。" = "The model settings, key, sources, collected items, kept sessions, personal wiki, follow-ups, briefs, conversation and activity all go, for good. Your original files and the Git repository the wiki syncs to stay as they are.";
 "全部删除" = "Delete All";
 "管家" = "Steward";
 "接口类型" = "Endpoint type";
@@ -1238,7 +1235,7 @@
 "没清空" = "Couldn't clear it";
 "清空对话" = "Clear Conversation";
 "清空和管家的对话？" = "Clear the conversation with the steward?";
-"对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进、简报和例行都留着。" = "Its messages are deleted and not sent with later questions. What it already wrote (the wiki, follow-ups, briefs) and its routines stay.";
+"对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。" = "Its messages are deleted and not sent with later questions. What it already wrote (the wiki, follow-ups and briefs) stays.";
 "清空" = "Clear";
 "搜索时区，比如 Shanghai、+08" = "Search time zones, like Shanghai or +08";
 "没有找到这个时区" = "No such time zone";
@@ -1291,7 +1288,6 @@
 "在设置里改带给 Agent 的内容" = "Change in Settings what Agents are given";
 "撤销：%@" = "Undo: %@";
 "可以派出去的" = "Ready to Dispatch";
-"Wiki 的变化" = "Wiki Changes";
 "没建成" = "Couldn't create it";
 "改「%@」" = "Edit \"%@\"";
 "你的原话" = "Your words";
@@ -2100,23 +2096,28 @@
 "目标不能空着。" = "The goal can't be empty.";
 "窗口里有一处没能显示" = "Part of the window couldn't be shown";
 "别的地方照常能用。换一页再回来，还是这样的话，把详细信息反馈给我们。" = "The rest still works. Go to another page and back; if it's still like this, report the details to us.";
-/* The steward's routines */
-"例行" = "Routines";
-"例行怎么用" = "How routines work";
+/* What the steward writes for the person besides the daily brief */
+"你另外让它写的" = "Also Writing for You";
+"再加一份" = "Add Another";
+"看哪一份" = "Which one to read";
+"哪天的" = "Of which day";
+"按时写「%@」" = "Write “%@” on schedule";
+"管家提议的，你同意才开始" = "The steward's idea. It starts once you agree.";
+"关于「%@」：" = "About “%@”: ";
+"写成" = "Writes";
+"先写写成什么样" = "Say what to write first";
+"它怎么写" = "How It Is Written";
+"修改什么时候写、看什么、写成什么样" = "Change when it is written, what it looks at and what it writes";
+"修改「%@」" = "Edit “%@”";
+"以后不再写，写过的也不再显示。已经放进对话的草稿留着。" = "It is not written any more, and what it wrote is no longer shown. Drafts already in the conversation stay.";
+"打开这一份" = "Open this one";
+"去对话里说" = "Go to the Conversation";
+"没开始写" = "Couldn't Start Writing";
+"读取这一份失败" = "Couldn't Read This One";
 "等你同意" = "Waiting for Your OK";
-"例行提议 %lld：%@" = "Proposed routine %lld: %@";
-"例行提议 %lld：" = "Proposed routine %lld: ";
 "不要" = "No";
 "要改，跟它说" = "Tell it what to change";
 "看什么" = "Looks at";
-"交什么" = "Writes";
-"现在做一次" = "Do It Now";
-"做过的" = "Done before";
-"恢复例行" = "Resume";
-"打开这条例行" = "Open this routine";
-"删除例行「%@」？" = "Delete the routine “%@”?";
-"以后不再做，它的历史也不再显示。已经放进对话的草稿留着。" = "It is not done any more, and its history is no longer shown. Drafts already in the conversation stay.";
-"修改例行" = "Edit Routine";
 "比如：周报" = "For example: Weekly report";
 "按时间" = "On a schedule";
 "收进新内容时" = "When new items come in";
@@ -2128,9 +2129,7 @@
 "管家归纳完新收进的内容后看一次，符合的一起处理。一个信息源都不选，就是任何信息源。" = "Looked at once the steward has organized what came in, everything that fits together. With no source picked, any source counts.";
 "原来选的信息源不在了，先重新选一个" = "The source it was for is gone; pick another first";
 "先选信息源，或写几个关键词" = "Pick a source, or write some keywords";
-"先写交什么" = "Say what to write first";
 "没能生效" = "Couldn't Turn It On";
-"没开始做" = "Couldn't Start";
 "以后每周五帮我写一份周报草稿" = "Every Friday from now on, draft my weekly report";
 /* What the service says of Windows, where the Mac's text names the Mac */
 "共用这台电脑的 Google 登录" = "This Computer's Google Sign-in";

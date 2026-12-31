@@ -77,7 +77,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(RoutineAct.allCases.map(\.rawValue)) == (try backendEnum("RoutineAct")))
     let routines = "crates/janus-steward/src/store/routines.rs"
     #expect(Set(RoutineTrigger.allCases.map(\.rawValue)) == (try backendVariants(routines, "Trigger")))
-    #expect(Set([RoutineState.active, .paused].map(\.rawValue)).isSubset(of: try backendEnum("RoutineState", in: routines)))
+    #expect(Set(BriefKind.allCases.map(\.rawValue)) == (try backendEnum("BriefKind")))
     #expect(Set(WechatStep.allCases.map(\.rawValue)) == (try backendEnum("Step", in: "crates/janus-steward/src/wechat/mod.rs")))
 }
 
@@ -124,12 +124,13 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(FollowUpState.allCases.map(\.rawValue)) == (try backendEnum("FollowUpState")))
 }
 
-/// What a row of the steward's activity offers: the two actions its view writes.
+/// What a row of the steward's activity offers: the actions its view writes.
 @Test func activityActionsMatchTheBackend() throws {
     let activity = try String(contentsOf: backend.appendingPathComponent("crates/janus-steward/src/view/activity.rs").standardizedFileURL, encoding: .utf8)
     let brief = try #require(activity.firstMatch(of: try Regex(#""action": kept\.then_some\("(\w+)"\)"#)))
-    let undo = try #require(activity.firstMatch(of: try Regex(#"None => \(Some\("(\w+)"\), Some\(e\.id"#)))
-    #expect(Set(ActivityAction.allCases.map(\.rawValue)) == Set([brief.output[1].substring, undo.output[1].substring].compactMap { $0.map(String.init) }))
+    let undo = try #require(activity.firstMatch(of: try Regex(#"\(None, None\) => \(Some\("(\w+)"\), Some\(e\.id"#)))
+    let routine = try #require(activity.firstMatch(of: try Regex(#"\(Some\(\(_, id\)\), _\) => \(Some\("(\w+)"\)"#)))
+    #expect(Set(ActivityAction.allCases.map(\.rawValue)) == Set([brief, undo, routine].compactMap { $0.output[1].substring.map(String.init) }))
 }
 
 /// How often the steward tidies a folder, and what each change of its plan does.
