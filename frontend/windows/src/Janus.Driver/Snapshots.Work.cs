@@ -42,6 +42,8 @@ public sealed partial class Snapshots
             case "press": await Press(first, rest); break;
             case "paste": await Paste(arg); break;
             case "point": await Rest(arg); break;
+            case "mouse-on": await Hand.Click(window, Written(arg)); break;
+            case "mouse-beside": await Hand.Click(window, Up<OneLine>(Written(arg)), 0.98); break;
             case "wheel": await Wheel(int.Parse(first, System.Globalization.CultureInfo.InvariantCulture), rest); break;
             default: return Steward(stores.Steward, name, arg);
         }
@@ -155,6 +157,17 @@ public sealed partial class Snapshots
             }
         }
         throw new InvalidOperationException(felt ? $"nothing is said of 「{words}」" : $"the pointer did not reach 「{words}」: {Hand.Whereabouts()}");
+    }
+
+    /// <summary>The last words in the conversation that begin so.</summary>
+    private TextBlock Written(string words) =>
+        Buttons.Everything(Seen<Transcript>()).OfType<TextBlock>().LastOrDefault(t => t.Text.StartsWith(words, StringComparison.Ordinal)) ?? throw new InvalidOperationException($"no words 「{words}」 in the conversation");
+
+    private static T Up<T>(DependencyObject of) where T : DependencyObject
+    {
+        for (var at = of; at is not null; at = VisualTreeHelper.GetParent(at))
+            if (at is T found) return found;
+        throw new InvalidOperationException($"not in a {typeof(T).Name}");
     }
 
     // MARK: State

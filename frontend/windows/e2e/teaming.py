@@ -475,8 +475,8 @@ def team_said(ctx, c):
 
 @scenario("team-lines")
 def team_lines(ctx, c):
-    """群聊里的一行话：编号和后面的字之间有空；中文、英文"""
-    t = team(ctx, {"T1": ["ok"], "T2": ["hold:pages"], "C1": ["ok"]})
+    """群聊里的一行话：编号和后面的字之间有空；点字、点右边的空白都能展开，点名字只打开它；中文、英文"""
+    t = team(ctx, {"T1": ["ok"], "T2": ["hold:pages"] * 6, "C1": ["ok"]})
     run = t.run("做一个账本，能导出")
     app = ctx.open()
     app.ready()
@@ -493,6 +493,9 @@ def team_lines(ctx, c):
     def spaced(pair):
         return pair is not None and abs(pair[0]["top"] - pair[1]["top"]) < 3 and 2 <= pair[1]["left"] - pair[0]["right"] <= 6
 
+    def times(s, words):
+        return sum(x["text"].startswith(words) for x in laid(s))
+
     run.lead()
     run.orchestrate(subtask("T1", t.member("han"), title="表结构和导出"), subtask("T2", t.member("su"), title="记账页面", deps=["T1"]))
     run.wait_event("subtask.succeeded", subtask="T1")
@@ -502,6 +505,27 @@ def team_lines(ctx, c):
     pair = after(laid(st), "T2", "写了进展")
     c(spaced(pair), f"编号 T2 和「写了进展」之间有空（{pair}）")
     app.do("shot lines-posted")
+
+    def amend(words):
+        text, err = run.lead().call("amend", {"subtask": "T1", "text": words})
+        c(not err, f"负责人改了 T1 的结论（{text[:60]}）")
+
+    amend("只导出今年的")
+    app.until(lambda s: times(s, "只导出今年的") == 1, "改结论写成一行", show=laid)
+
+    def clicked(where, opens, what):
+        """One click, and what it leaves of the line."""
+        app.do(where)
+        app.until(lambda s: times(s, "改成") == opens, what, show=laid)
+
+    clicked("mouse-beside 只导出今年的", 1, "点右边的空白，展开了")
+    app.do("shot lines-opened")
+    clicked("mouse-on 改了", 0, "点前面的字，收起来了")
+    clicked("mouse-on 只导出今年的", 1, "点结论那几个字，又展开了")
+    clicked("mouse 改了 T1 的结论：只导出今年的", 0, "点箭头，收起来了")
+    st = app.until(lambda s: s["run"]["panel"] == "subtask:T1", "点行里的 T1，旁边打开它", "mouse 打开「T1」", show=lambda s: s["run"]["panel"])
+    c(times(st, "改成") == 0, "那一行没有跟着展开")
+    app.do("page talk")
 
     settings = host_windows.kept_settings(app.home, app.suite)
     app.quit()
@@ -515,7 +539,7 @@ def team_lines(ctx, c):
 
     t.fake.touch("pages")
     run.finish("账本能用了，能导出。")
-    c(all(drawn(app.picture(f"lines-{x}")) for x in ("posted", "en")), "截图都画出来了")
+    c(all(drawn(app.picture(f"lines-{x}")) for x in ("posted", "opened", "en")), "截图都画出来了")
     st = app.do()
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
