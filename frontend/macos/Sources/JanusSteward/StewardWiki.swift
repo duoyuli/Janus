@@ -384,8 +384,10 @@ private struct StewardWikiPage: View {
 private struct WikiRef: View {
     let ref: JSON
     @Local private var open = false
+    @Local private var id = UUID()
 
     var body: some View {
+        let label = L.text("出处 \(ref["n"].int ?? 0)")
         Button { open = true } label: {
             Text(verbatim: "\(ref["n"].int ?? 0)").font(.fine.monospacedDigit()).foregroundStyle(Color.faint).padding(.horizontal, 2)
                 .contentShape(Rectangle())
@@ -393,7 +395,8 @@ private struct WikiRef: View {
         .buttonStyle(.plain)
         .hoverable(Radius.chip)
         .help(ref["quote"].str)
-        .accessibilityLabel(L.text("出处 \(ref["n"].int ?? 0)"))
+        .accessibilityLabel(label)
+        .probedButton(label, id: id) { open = true }
         .popover(isPresented: $open, width: Popover.width) {
             VStack(alignment: .leading, spacing: 6) {
                 if !ref["title"].str.isEmpty { Text(ref["title"].str).font(.strong) }
