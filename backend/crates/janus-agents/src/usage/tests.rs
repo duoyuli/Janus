@@ -339,6 +339,7 @@ fn attempts_keep_their_state_and_all_count_into_the_subtask() {
     );
     // An English run reads the same lines in English.
     let en = l.subtask_lines("T1", &Names::new(), Lang::En);
+    assert!(en.iter().any(|x| x.ends_with("Unknown model 1,600")), "{en:?}");
     assert!(en.iter().any(|x| x.starts_with("Attempt 1: m1 · failed")), "{en:?}");
     assert!(en[0].starts_with("Usage: 1,600 tokens"), "{en:?}");
 }

@@ -391,8 +391,11 @@ pub struct Spend {
     pub model_first: bool,
 }
 
-/// The model name of a turn the agent did not report by model and whose session named none.
-pub const UNKNOWN_MODEL: &str = "未知模型";
+/// What a model is called for the reader; `model` is empty for a turn the agent did not report by model and
+/// whose session named none.
+pub fn model_name(model: &str, l: Lang) -> &str {
+    if model.is_empty() { l.pick("未知模型", "Unknown model") } else { model }
+}
 
 /// Tokens and turns on one model, in a usage breakdown.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -961,7 +964,7 @@ impl Scan {
     /// reading, or several.
     fn usage(&mut self, e: &Event, data: &Value, cost: Option<(String, f64)>) {
         let actor = session_actor(e).to_string();
-        let model = self.current_model.get(&actor).cloned().unwrap_or_else(|| UNKNOWN_MODEL.into());
+        let model = self.current_model.get(&actor).cloned().unwrap_or_default();
         let (spend, turn) = if data["source"] == RECORDS_SOURCE {
             self.costs.records(e, &actor, data, &model)
         } else if self.costs.recorded(e, &actor) {

@@ -397,7 +397,7 @@ fn percent(ratio: f64) -> String {
 /// The ledger as an agent reads it on `status`: one subtask's usage, its makeup and context,
 /// each attempt and the members that spent it, in the run's language.
 pub(super) mod agent {
-    use super::super::{Completeness, Context, Cost, Ledger, Names, Tokens};
+    use super::super::{Completeness, Context, Cost, Ledger, Names, Tokens, model_name};
     use super::percent;
     use janus_base::lang::Lang;
     use janus_base::text::{money, num};
@@ -451,7 +451,7 @@ pub(super) mod agent {
                 let models: Vec<String> = g
                     .models
                     .iter()
-                    .map(|m| format!("{} {}", m.model, m.tokens.total.map(num).unwrap_or_else(|| missing.into())))
+                    .map(|m| format!("{} {}", model_name(&m.model, lang), m.tokens.total.map(num).unwrap_or_else(|| missing.into())))
                     .collect();
                 let tokens = g.tokens.total.map(|n| format!("{} tokens", num(n))).unwrap_or_else(|| missing.into());
                 let models = if models.is_empty() {
