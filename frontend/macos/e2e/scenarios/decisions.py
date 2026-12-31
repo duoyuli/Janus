@@ -231,6 +231,21 @@ def replied_in_conversation(ctx, c, t, run, lead):
     wait(lambda: not questions(ctx.api("GET", "/api/inbox?lang=zh")), "没答到的那个照常在卡片上回答", 30)
     c(True, "没答到的问题照常在卡片上回答")
 
+    # One the lead takes back before the person said anything to it: the card says who did.
+    asked, why = "要不要换个名字？", "提问的 Agent 自己收回了，不用再回答"
+    _, err = lead.call("ask", {"question": asked})
+    c(not err, "负责人又问了一个")
+    key = run.wait_event("question.escalated", actor="lead", data__question=asked)["data"]["key"]
+    number = next(x["code"] for x in ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["cards"] if x["key"] == key)
+    text, err = lead.call("settle_questions", {"keys": [number]})
+    gone = run.wait_event("decision.withdrawn", data__key=key)
+    c(not err and (gone["data"]["reason"], gone["text"]) == ("taken_back", why), f"用户还没说话，负责人就收回了它，记录写明是谁收回的（{gone['text']}）")
+    ctx.ui(c, run.id, lambda r, s: [(d["state"], d["answer"]) for p in r["posts"] if p["kind"] == "ask" for d in [p["drawn"]] if d["text"] == asked] == [("已撤回", why)],
+           f"卡片写着「{why}」，没有说用户回复了", pages=("talk",))
+    if ctx.app:
+        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page talk", "shot decisions-taken-back")
+        c(drawn(ctx.app.picture("decisions-taken-back")), "应用：自己收回的问题（decisions-taken-back.png）")
+
 
 def approve_docked(ctx, c, run, key):
     """T1's approval above its composer, as the run page shows it: worded with the agent's title
