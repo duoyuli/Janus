@@ -4,7 +4,8 @@
 
 use super::lines::{SentBy, label};
 use super::pages::Pages;
-use super::{Fold, RunState, Words, text};
+use super::turns::{Role, role};
+use super::{Fold, RunState, Words, data, text};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
@@ -16,10 +17,11 @@ use janus_library::employee::looks::Looks;
 use janus_model::pending::{PendingFact, PendingKind};
 use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::status::MergeState;
 use janus_model::shown::Destination;
-use janus_model::tools::CalledTool;
+use janus_model::tools::{CalledTool, janus_echo};
 use janus_model::worktrees::{PlaceWhy, Placed};
 use janus_session::{RecordSnapshot, row_title};
 use serde::{Deserialize, Serialize};
@@ -201,28 +203,36 @@ impl Pages {
         }
         let taken_over = self.k.db.taken_over(&row.id)?;
         self.views.current(&row.id, |f| {
-            let doing = || {
-                let last = f
-                    .shown
-                    .values()
-                    .filter(|e| matches!(e.kind(), EventKind::ToolStarted | EventKind::ToolCall))
-                    .max_by_key(|e| e.seq)?;
-                let d = last.data.as_ref()?;
-                if CalledTool::janus_call(&text(&d["tool"])).is_some() {
-                    return Some(
-                        super::acts::label(last, true, &f.state, &Words::of(l, &row.snapshot, jiff::tz::TimeZone::UTC))
-                            .0,
-                    );
-                }
-                let input = f.state.run.relative(&text(&d["input"]));
-                let (verb, what, _) = label(&text(&d["tool"]), &input, &last.text, true, &f.state.run.workdir, l);
-                Some([verb, what].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "))
-            };
+            let w = Words::of(l, &row.snapshot, jiff::tz::TimeZone::UTC);
             match row.kind.owner() {
                 LogOwner::Run => goal_standing(row, &f.state, live, l),
-                LogOwner::Solo => chat_standing(&f.state, by, (live, taken_over), doing, l),
+                LogOwner::Solo => chat_standing(&f.state, by, (live, taken_over), || f.doing(&w), l),
             }
         })
+    }
+}
+
+impl Fold {
+    /// The call a chat's turn is on; else the last one it made, unless that was to one of Janus's own tools,
+    /// whose doing shows elsewhere once done. None before the turn's first.
+    pub(super) fn doing(&self, w: &Words) -> Option<String> {
+        let begun = self.shown.values().filter(|e| e.kind() != EventKind::UserMessage && role(e) == Role::Opener);
+        let begun = begun.map(|e| e.seq).max().unwrap_or(0);
+        let calls = || self.shown.values().filter(|e| e.seq > begun && role(e) == Role::Tool && !janus_echo(data(e)));
+        let over = |e: &Event| {
+            calls()
+                .any(|x| x.kind() != EventKind::ToolStarted && data(x)["callId"] == data(e)["callId"] && x.seq > e.seq)
+        };
+        let on = calls().filter(|e| e.kind() == EventKind::ToolStarted && !over(e)).max_by_key(|e| e.seq);
+        let (last, running) = (on.or_else(|| calls().max_by_key(|e| e.seq))?, on.is_some());
+        let d = data(last);
+        if CalledTool::janus_call(&text(&d["tool"])).is_some() {
+            return running.then(|| super::acts::label(last, true, &self.state, w).0);
+        }
+        let run = &self.state.run;
+        let input = run.relative(&text(&d["input"]));
+        let (verb, what, _) = label(&text(&d["tool"]), &input, &last.text, running, &run.workdir, w.lang);
+        Some([verb, what].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "))
     }
 }
 

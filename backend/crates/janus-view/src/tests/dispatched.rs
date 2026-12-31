@@ -411,3 +411,40 @@ fn a_loops_question_is_its_digital_employees() {
     let team = said(&ask("goal"), Lang::Zh);
     assert!(team.0.starts_with("负责人等你拍板：") && team.1.starts_with("负责人在等这个决定期间"), "{team:?}");
 }
+
+/// The card of a chat's work says the call its turn is on, not the agent's own report of a call to Janus's tools,
+/// nor one of those once it is done, nor what the turn before was last at.
+#[test]
+fn a_card_says_only_what_its_work_is_at() {
+    let mut log = Log::default();
+    let at = |log: &Log, l: Lang| fold(&log.events).doing(&Words::of(l, &members(), jiff::tz::TimeZone::UTC));
+    let told = |log: &mut Log| {
+        log.add(ev("session.prompt").to("lead").data(json!({ "channel": "followup", "prompt": "改首页" })));
+    };
+    let call = |log: &mut Log, kind: &str, data: Value| log.add(ev(kind).actor("lead").data(data));
+    let janus = json!({ "callId": "j1", "tool": "janus.dispatch", "args": { "goal": "改首页配色" } });
+    let echo =
+        json!({ "callId": "e1", "tool": "other", "input": "{}", "mcp": { "server": "janus", "tool": "dispatch" } });
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "首页" })));
+    told(&mut log);
+    assert_eq!(at(&log, Lang::Zh), None);
+    call(&mut log, "tool.started", janus.clone());
+    call(&mut log, "tool.started", echo.clone());
+    assert_eq!(at(&log, Lang::Zh).as_deref(), Some("正在派出「改首页配色」"));
+    assert_eq!(at(&log, Lang::En).as_deref(), Some("Handing out “改首页配色”"));
+    call(&mut log, "tool.completed", janus);
+    call(&mut log, "tool.call", echo);
+    assert_eq!(at(&log, Lang::Zh), None, "handed out, its card says so");
+
+    let shell = json!({ "callId": "c1", "tool": "execute", "input": "pytest" });
+    call(&mut log, "tool.started", shell.clone());
+    assert_eq!(at(&log, Lang::Zh).as_deref(), Some("正在运行 pytest"));
+    call(&mut log, "tool.call", shell);
+    assert_eq!(at(&log, Lang::Zh).as_deref(), Some("运行 pytest"));
+    log.add(
+        ev("user.message").actor("user").to("lead").data(json!({ "id": "m1", "text": "快点", "delivery": "pending" })),
+    );
+    assert_eq!(at(&log, Lang::Zh).as_deref(), Some("运行 pytest"), "it waits for the turn to end");
+    told(&mut log);
+    assert_eq!(at(&log, Lang::Zh), None, "a turn that has only begun is at nothing yet");
+}
