@@ -5,8 +5,6 @@ checked against these. The words themselves were tried one sentence at a time: d
 
 import concurrent.futures
 import copy
-import os
-import shutil
 import subprocess
 
 from lib import git_repo, read_file, wait
@@ -30,17 +28,14 @@ def _write(path, text):
 @scenario("real-chats", own=True, real=True, budget=None, takes=("claude", "codex"))
 def real_chats(ctx, c):
     """真实的 Claude Code 和 Codex 合并对话的副本：没说合并时不合；用户的分支往前走了、有冲突时，Agent 在副本里解决后合进去，两边的改动和用户原来没提交的都在，提示消失；开对话之后用户又改了同一个文件时，停下来问，用户的文件和分支都不动"""
-    # A server of its own that installs the agents from npm.
+    # A server of its own, with the real agents.
     real = copy.copy(ctx)
-    real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
+    real.server_env = ctx.npm_env()
     with real.private("real-chats") as ctx:
         def api(method, path, body=None):
             return ctx.api(method, path, body, timeout=60)
         try:
-            for kind in ("claude", "codex"):
-                # Not the stand-ins: the real ones, installed by the first check.
-                shutil.rmtree(os.path.join(ctx.home, "cache", "runtimes", kind))
-            ids = add_agents(api, c, ("claude", "codex"), ctx.path("real-chats", "codex"))
+            ids = add_agents(ctx, ctx.home, api, c, ("claude", "codex"), ctx.path("real-chats", "codex"))
             with concurrent.futures.ThreadPoolExecutor(4) as pool:
                 asked = [pool.submit(case, ctx, api, c, kind, ids[kind]) for kind in ids for case in (conflict, touched)]
                 for one in asked:

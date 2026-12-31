@@ -617,7 +617,7 @@ class RunThere(unittest.TestCase):
 
     def results(self, ends, leaked):
         given = vm.Given({}, [])
-        machine, chosen = mock.Mock(), [types.SimpleNamespace(name="real-a")]
+        machine, chosen = mock.Mock(), [types.SimpleNamespace(name="real-a", runtimes=set())]
 
         def run_test(step, argv, env, into, given):
             given.leaked += leaked

@@ -45,7 +45,7 @@ def real_steward_wiki(ctx, c):
     # A server of its own that installs the sidecar from npm, as the person's would, and a home
     # directory of its own: the shared one's Notification Center belongs to the steward scenario.
     real = copy.copy(ctx)
-    real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
+    real.server_env = ctx.npm_env()
     real.host_home = ctx.path("real-steward-wiki", "host")
     with real.private("real-steward-wiki") as ctx:
         try:

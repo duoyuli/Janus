@@ -1,7 +1,7 @@
 """Smoke test with the real Codex, Claude Code and Pi (`--real`): network, tokens, and minutes.
 
 A Janus home of its own on a free port of 127.0.0.1, with the agents of these tests
-(credentials.py). Janus installs their runtimes from npm; a lead on Codex, a developer on Pi (which
+(credentials.py) and the runtimes this Mac's Janus has installed (janus_runtimes.py); a lead on Codex, a developer on Pi (which
 has no goal to lead with) and a tester on Claude Code take a small goal on a copy of examples/calc,
 and the result is checked by running its tests.
 """
@@ -14,6 +14,7 @@ import subprocess
 import time
 
 import credentials
+import janus_runtimes
 from lib import Failure, ROOT, Server, free_addr, git_repo, http, wait
 from scenarios import scenario
 
@@ -43,9 +44,6 @@ CONVENTIONS = {
 def real(ctx, c):
     """真实 Agent 冒烟：Codex 做负责人，带一个 Pi 和一个 Claude Code 协作者，在 examples/calc 的副本上完成一个小目标并通过测试；默认的最高权限在 /goal 里真的生效（不进沙箱、不弹审批）"""
     with real_team(ctx, c, "real") as (api, repo, ids):
-        runtimes = {a["id"]: a for a in api("GET", "/api/runtimes")["runtimes"]}
-        c(all(runtimes[k]["current"] for k in ids), "Janus 从 npm 安装了运行组件：" + "，".join(f"{k} {runtimes[k]['current']}" for k in ids))
-
         # The library as a person would fill it: a command server and eleven skills.
         probe = api("POST", "/api/library/mcp", {"name": "probe", "description": "端到端测试用", "transport": "stdio",
                                                  "command": f"{shutil.which('python3') or 'python3'} {os.path.join(ROOT, 'backend', 'testdata', 'fake_mcp.py')}"})
@@ -144,12 +142,12 @@ def real_team(ctx, c, name):
     files = {n: open(os.path.join(src, n)).read() for n in ("calc.py", "test_calc.py", "README.md", ".gitignore")}
     repo = git_repo(ctx.path(name, "calc"), files)
     server = Server(ctx.server_bin, home, os.path.join(ctx.report, f"janus-{name}.log"), addr=addr,
-                    env={k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"},
+                    env=ctx.npm_env(),
                     host_home=ctx.path(name, "host"))
     server.start()
     api = lambda method, path, body=None: http(addr, method, path, body, timeout=60)  # noqa: E731
     try:
-        ids = add_agents(api, c, ("codex", "claude", "pi"), ctx.path(name, "codex"))
+        ids = add_agents(ctx, home, api, c, ("codex", "claude", "pi"), ctx.path(name, "codex"))
         employees = {r["id"]: r for r in api("GET", "/api/setup")["employees"]}
         api("POST", "/api/setup/employees", dict(employees["zhang-yiming"], agent=ids["codex"], lead=True))
         for e, kind in MEMBERS.items():
@@ -164,9 +162,11 @@ def real_team(ctx, c, name):
         forget_agents(home)
 
 
-def add_agents(api, c, kinds, folder):
-    """The agents of these tests (credentials.py), added and checked: {kind: agent id}. `folder` is
-    an empty one for the settings Codex's are imported from."""
+def add_agents(ctx, home, api, c, kinds, folder):
+    """The agents of these tests (credentials.py) on their real runtimes (janus_runtimes.py), added to the
+    service of the Janus home `home` and checked: {kind: agent id}. `folder` is an empty one for the
+    settings Codex's are imported from."""
+    runtimes = janus_runtimes.put(ctx.runtimes, home, kinds)
     ids = {kind: api("POST", "/api/setup/agents", credentials.agent(kind, folder))["id"] for kind in kinds}
     for i in ids.values():
         api("POST", f"/api/agents/{i}/check")
@@ -174,9 +174,10 @@ def add_agents(api, c, kinds, folder):
     def checked():
         found = {x["id"]: x for x in api("GET", "/api/setup")["agents"]}
         return found if all(found[i].get("phase") in ("ok", "error") for i in ids.values()) else None
-    found = wait(checked, "真实 Agent 的配置检查（含从 npm 安装运行组件）", 600, every=2)
+    found = wait(checked, "真实 Agent 的配置检查（本机没有运行组件时含从 npm 安装）", 900, every=2)
     for kind, i in ids.items():
         c.must(found[i]["phase"] == "ok", f"{LABELS[kind]} 配置检查通过（{found[i].get('error') or 'ok'}）")
+    janus_runtimes.check(api, c, runtimes)
     return ids
 
 

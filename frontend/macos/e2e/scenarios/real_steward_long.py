@@ -161,7 +161,7 @@ def real_steward_long(ctx, c):
     model = steward_model()
     proxy = Proxy(model)
     real = copy.copy(ctx)
-    real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
+    real.server_env = ctx.npm_env()
     with real.private("real-steward-long", JANUS_STEWARD_FOLD_AFTER_MS="200") as ctx:
         try:
             ctx.api("PUT", "/api/steward/settings", dict(model, baseUrl=proxy.url, model=proxy.NAME))

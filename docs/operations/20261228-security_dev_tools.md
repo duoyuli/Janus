@@ -6,8 +6,8 @@
 ## 自动测试用的
 
 - **浏览器测试的 npm 包**：版本和哈希锁在 [`package-lock.json`](../../backend/e2e/browser/package-lock.json)，不下载浏览器。新增依赖要说明理由，选发布满两周的版本。
-- **测试用的虚拟机**：Tart、第三方制作的 macOS 镜像、Node.js 和 Chrome，版本和 SHA-256 都写死，对不上就停（[`vm_setup.py`](../../backend/e2e/vm_setup.py)）。登录的账号、钥匙串、`~/.janus` 和 `.gitignore` 忽略的文件都不放进去，凭据只有下一条说的；新建又没忽略的文件会，所以密钥不要放在检出目录里。取回的报告和截图当数据，不执行。**明确接受**：镜像关掉了 Gatekeeper，哈希不能证明它没有问题；虚拟机连得到本机监听在所有网卡上的服务和局域网。
-- **`--real` 场景**：只读维护者为测试准备的[模型配置](20261223-e2e_vm.md#real_models)，不读用户自己的 Agent 设置和凭据；写进临时的 Janus home，官方组件从 npm 装，结束时删掉写进去的凭据，`--keep` 也不保留。
+- **测试用的虚拟机**：Tart、第三方制作的 macOS 镜像、Node.js 和 Chrome，版本和 SHA-256 都写死，对不上就停（[`vm_setup.py`](../../backend/e2e/vm_setup.py)）。登录的账号、钥匙串、`.gitignore` 忽略的文件和 `~/.janus` 都不放进去，`~/.janus` 里只有[三个运行组件](20261223-e2e_vm.md#real_runtimes)例外；凭据只有下一条说的；新建又没忽略的文件会，所以密钥不要放在检出目录里。取回的报告和截图当数据，不执行。**明确接受**：镜像关掉了 Gatekeeper，哈希不能证明它没有问题；虚拟机连得到本机监听在所有网卡上的服务和局域网。
+- **`--real` 场景**：只读维护者为测试准备的[模型配置](20261223-e2e_vm.md#real_models)，不读用户自己的 Agent 设置和凭据；写进临时的 Janus home，结束时删掉写进去的凭据，`--keep` 也不保留。官方组件从用户的 `~/.janus/cache/runtimes` 复制 Codex、Claude Code 和 Pi，只读，不碰里面别的东西；没有时从 npm 装。
 - **`--real` 场景带进虚拟机的凭据**：只有选中的场景声明要用的那几份模型配置（[`credentials.py`](../../frontend/macos/e2e/credentials.py)）。它们经 SSH 直接写进这次的克隆，不进基础镜像、检出目录和命令行，也不在本机另存；场景跑完就删，克隆随后也删掉。传回来的输出和文件先抹掉 Key 和接口地址再写到本机，发现有 Key 就算测试没通过（[`Given`](../../backend/e2e/vm.py)）。**明确接受**：上一条说的镜像和网络的风险，现在也落在这几个凭据上；看管进程被强制杀掉或 Mac 断电时，克隆连同凭据留在本机磁盘上，直到下一次启动虚拟机或运行 `just e2e-vm remove`；编码或压缩过的值抹不掉。
 
 <a id="windows_vm"></a>

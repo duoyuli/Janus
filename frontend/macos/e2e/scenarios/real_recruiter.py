@@ -9,8 +9,6 @@ are the scripted agent; only the recruiter is real. The agent's answers differ f
 case is the one a change of the recruiter's instructions is checked against."""
 
 import copy
-import os
-import shutil
 
 from app import drawn
 from lib import Failure, subtask, wait
@@ -29,15 +27,13 @@ KEPT = {"kind": "preference", "title": "测试别用 7878 端口", "hook": "用�
 @scenario("real-recruiter", own=True, real=True, budget=None, takes=("claude",))
 def real_recruiter(ctx, c):
     """招聘顾问用真实的 Claude Code 接手项目记忆整理的跟进：用户在任务里两次对韩梅梅说「别用 7878 端口」，整理记成偏好，Janus 记下交给招聘顾问的跟进；交出后招聘顾问提议改韩梅梅的指令（写进这条纠正），没提议改没被纠正的王芳和负责人，建议把人人要守的约定写进共享资料，应用的对话里有这份提议的卡片，点开的确认表单和服务端一致，等用户确认，数字员工没有被直接改掉"""
-    # A server of its own that installs Claude Code from npm.
+    # A server of its own, with the real Claude Code.
     real = copy.copy(ctx)
-    real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
+    real.server_env = ctx.npm_env()
     with real.private("real-recruiter") as ctx:
-        # Not the stand-in: the real Claude Code, installed by the first check. The team's own agents
-        # are the scripted one on the Codex stand-in.
-        shutil.rmtree(os.path.join(ctx.home, "cache", "runtimes", "claude"))
+        # Claude Code is the real one. The team's own agents are the scripted one on the Codex stand-in.
         try:
-            ids = add_agents(lambda m, p, b=None: ctx.api(m, p, b, timeout=60), c, ("claude",), ctx.path("real-recruiter", "codex"))
+            ids = add_agents(ctx, ctx.home, lambda m, p, b=None: ctx.api(m, p, b, timeout=60), c, ("claude",), ctx.path("real-recruiter", "codex"))
             employees = {e["id"]: e for e in ctx.api("GET", "/api/setup")["employees"]}
             c.must("recruiter" in employees, "默认的招聘顾问在")
             ctx.api("POST", "/api/setup/employees", dict(employees["recruiter"], agent=ids["claude"]))

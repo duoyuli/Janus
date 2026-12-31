@@ -26,6 +26,7 @@ import os
 import queue
 import shutil
 import sys
+import tempfile
 import threading
 import time
 
@@ -40,6 +41,7 @@ from lib import (ADDR, DEFAULT_JOBS, ROOT, SERVER_BUILT, Checks, Failure, Regist
                  machine_lock, real_node, run, say, scratch, server_files, stand_in_runtimes)
 import scenarios  # noqa: E402
 import credentials  # noqa: E402
+import janus_runtimes  # noqa: E402
 import vm  # noqa: E402
 import system  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
@@ -289,6 +291,11 @@ def main():
     summary(results, a, n_jobs, tmp, time.time() - t0, bool(there))
 
 
+def real_runtimes(chosen):
+    """The real agents these scenarios run (janus_runtimes.py)."""
+    return {kind for s in chosen for kind in s.runtimes}
+
+
 def run_there(machine, chosen, a, n_jobs, built, tmp, given):
     """Run the scenarios in the virtual machine, which runs this script on what was built here; what
     it wrote ends up in `tmp`, as if it had run here. `given`: the credentials they take along.
@@ -300,8 +307,10 @@ def run_there(machine, chosen, a, n_jobs, built, tmp, given):
         entries = {**server_files(server_bin), **app_files(app_bin)}
         env = {SERVER_BUILT: vm.guest_dir("product", "bin", "janus"), APP_BUILT: vm.guest_dir("product", "app", "Janus")}
     report = os.path.join(tmp, "report", "report.md")
+    env[janus_runtimes.BROUGHT] = vm.guest_dir("product", "runtimes")
     try:
-        machine.push("product", entries)
+        with tempfile.TemporaryDirectory(prefix="janus-e2e-runtimes-") as copy:
+            machine.push("product", {**entries, "runtimes": janus_runtimes.take(real_runtimes(chosen), os.path.join(copy, "runtimes"))})
         flags = [f for f, on in (("--packaged", a.packaged), ("--keep", a.keep), ("--real", a.real)) if on]
         machine.run_test("product", [f"{vm.CLT}/usr/bin/python3", "-I", "frontend/macos/e2e/product.py", "--jobs", str(n_jobs), *flags]
                          + [x for s in chosen for x in ("--only", s.name)], env, tmp, given)
@@ -325,20 +334,19 @@ def run_here(chosen, a, n_jobs, built, tmp):
     home = os.path.join(tmp, "home")
     os.makedirs(home)
     stand_in_runtimes(home, sys.executable)
-    # The server's runtime update checks ask a stand-in registry, never npm (the --real smoke test
-    # runs its own server, which installs from npm).
+    # The server's runtime update checks ask a stand-in registry, never npm (the --real scenarios
+    # run servers of their own, `Ctx.npm_env`).
     registry = Registry()
     # Scenarios run side by side and leave runs working; enough slots that none of them waits in the
     # dispatch queue by accident (the queue scenario restarts the server with one slot).
     # The person's own home folder as the server sees it (本机环境): a stand-in, never the real one.
     host_home = os.path.join(tmp, "host-home")
     os.makedirs(host_home)
-    # The real scenarios install from npm side by side; one of so many downloads sometimes stalls,
-    # and npm waits 5 minutes before it asks again.
-    env = {"JANUS_NODE": node, "npm_config_registry": registry.url, "npm_config_fetch_timeout": "60000", "JANUS_MAX_RUNNING_RUNS": "32"}
+    env = {"JANUS_NODE": node, "npm_config_registry": registry.url, "JANUS_MAX_RUNNING_RUNS": "32"}
     server = Server(server_bin, home, os.path.join(report_dir, "janus.log"), env=dict(env, **SHORT_WAITS), host_home=host_home)
     ctx = scenarios.Ctx(tmp=tmp, home=home, host_home=host_home, addr=ADDR, server=server, report=report_dir, python=sys.executable, registry=registry,
-                        node=node, server_bin=server_bin, app_bin=app_bin, packaged=a.packaged, no_app=a.no_app, server_env=env, short_waits=SHORT_WAITS)
+                        node=node, server_bin=server_bin, app_bin=app_bin, packaged=a.packaged, no_app=a.no_app, server_env=env, short_waits=SHORT_WAITS,
+                        runtimes=os.environ.get(janus_runtimes.BROUGHT) or janus_runtimes.take(real_runtimes(chosen), os.path.join(tmp, "runtimes")))
     results = []
     first = [s for s in chosen if s.first]
     parallel = [s for s in chosen if not s.first and not s.own]

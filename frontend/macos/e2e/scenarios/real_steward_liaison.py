@@ -25,7 +25,7 @@ def real_steward_liaison(ctx, c):
     own = copy.copy(ctx)
     own.app, own.addr, own.home, own.tmp = None, free_addr(), ctx.path("real-steward-liaison", "home"), ctx.path("real-steward-liaison")
     own.server = Server(ctx.server_bin, own.home, os.path.join(ctx.report, "janus-real-steward-liaison.log"), addr=own.addr,
-                        env={k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}, host_home=ctx.path("real-steward-liaison", "host"))
+                        env=ctx.npm_env(), host_home=ctx.path("real-steward-liaison", "host"))
     own.server.start()
     try:
         run(own, c)
@@ -38,7 +38,7 @@ def run(ctx, c):
     lines = []
     api = lambda method, path, body=None: ctx.api(method, path, body, timeout=600)  # noqa: E731
     server = lambda: api("GET", "/api/steward?lang=zh")  # noqa: E731
-    agent = add_agents(api, c, ("claude",), ctx.path("settings"))["claude"]
+    agent = add_agents(ctx, ctx.home, api, c, ("claude",), ctx.path("settings"))["claude"]
     employees = {e["id"]: e for e in api("GET", "/api/setup")["employees"]}
     desk, team = team_of(api, employees, "claude", agent)
     repo, pid = calc(ctx, api, "calc", agent)

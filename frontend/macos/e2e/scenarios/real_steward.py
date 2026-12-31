@@ -158,7 +158,7 @@ def real_steward(ctx, c):
     model = Model()
     # A server of its own that installs from npm, as the person's would.
     real = copy.copy(ctx)
-    real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
+    real.server_env = ctx.npm_env()
     with real.private("real-steward") as ctx:
         try:
             ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": model.url, "model": "stand-in", "key": "sk-e2e-not-a-key"})
@@ -276,7 +276,7 @@ def real_steward_lines(ctx, c):
     """消息里有行分隔符（U+2028、U+2029，从微信粘贴来的文字常有）时，真实的 sidecar 照常回答：用户的话、系统提示里的 Wiki 摘要、工具读回的页、对话里的旧消息都原样到模型；接着再说一句普通的、重启服务后再说一句，也都有回答；应用的对话和服务端一致"""
     model = Model()
     real = copy.copy(ctx)
-    real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
+    real.server_env = ctx.npm_env()
     with real.private("real-steward-lines") as ctx:
         try:
             ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": model.url, "model": "stand-in", "key": "sk-e2e-not-a-key"})
@@ -322,7 +322,7 @@ def real_steward_fold(ctx, c):
     """管家在用户没说话时提前折叠长对话（真实 sidecar、替身模型）：答完安静一会儿，超过窗口六成就请模型写摘要，下一句用上，应用的对话里多一行摘要；写到一半用户发来消息，马上按完整的原对话回答，不等摘要；写到一半清空对话，旧摘要不会回来"""
     model = Model()
     real = copy.copy(ctx)
-    real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
+    real.server_env = ctx.npm_env()
     # Six tenths of the window of a model pi's catalog knows (128K), a character about a token.
     part = lambda n: f"第 {n} 段" + "长" * 21_000
     with real.private("real-steward-fold", JANUS_STEWARD_FOLD_AFTER_MS="300") as ctx:

@@ -1,4 +1,4 @@
-"""The real Pi (`--real`): Janus installs `pi-acp` and Pi from npm, the versions it fixes, and a
+"""The real Pi (`--real`): `pi-acp` and Pi in the versions Janus fixes (janus_runtimes.py), and a
 collaborator and a chat run on them. The model is a stand-in
 on 127.0.0.1 that speaks OpenAI's chat completions, so no tokens are spent; it records every request,
 which shows what reached the model: Janus's tools, its system layer, the skill router, and never
@@ -11,6 +11,7 @@ import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import janus_runtimes
 from app import drawn
 from lib import FIXED_RUNTIMES, Fake, Team, git_repo, subtask, wait
 from scenarios import scenario
@@ -111,17 +112,16 @@ class Model:
         return "\n".join(texts)
 
 
-@scenario("real-pi", own=True, real=True, budget=None)
+@scenario("real-pi", own=True, real=True, budget=None, runtimes=("pi",))
 def real_pi(ctx, c):
-    """真实的 Pi：从 npm 安装 Janus 锁定版本的 pi-acp 和 Pi；配置检查和对话的回复不带启动横幅；自定义 API 从地址拉到模型列表（去掉 embedding，默认模型排第一）并用默认模型回复；协作者的模型请求里有 Janus 的 submit 工具、协作约定和 Skill 路由，没有看板的地址；仓库里的 .pi 扩展不加载；用 submit 交回结果；模型接口报错（Key 不对、额度用完、没有权限、模型不存在、服务出错）时对话写明原因，Key 不外露；应用的设置、协作者的会话和对话里看到的和这些一致"""
+    """真实的 Pi：用 Janus 锁定版本的 pi-acp 和 Pi（本机的 Janus 装好了就用那份，没有就从 npm 安装）；配置检查和对话的回复不带启动横幅；自定义 API 从地址拉到模型列表（去掉 embedding，默认模型排第一）并用默认模型回复；协作者的模型请求里有 Janus 的 submit 工具、协作约定和 Skill 路由，没有看板的地址；仓库里的 .pi 扩展不加载；用 submit 交回结果；模型接口报错（Key 不对、额度用完、没有权限、模型不存在、服务出错）时对话写明原因，Key 不外露；应用的设置、协作者的会话和对话里看到的和这些一致"""
     model = Model()
-    # A server of its own that installs from npm, as the person's would.
+    # A server of its own, with the real Pi.
     real = copy.copy(ctx)
-    real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
+    real.server_env = ctx.npm_env()
     with real.private("real-pi") as ctx:
         package, version = FIXED_RUNTIMES["pi"]
-        # Not the stand-in: the real runtime, installed by the first check.
-        shutil.rmtree(os.path.join(ctx.home, "cache", "runtimes", "pi"))
+        runtimes = janus_runtimes.put(ctx.runtimes, ctx.home, ("pi",))
         source = ctx.path("real-pi", "pi-agent")
         with open(os.path.join(source, "models.json"), "w") as f:
             json.dump({"providers": {"stand-in": {"baseUrl": model.url, "api": "openai-completions", "apiKey": "x",
@@ -133,7 +133,7 @@ def real_pi(ctx, c):
             ctx.api("POST", f"/api/agents/{agent['id']}/check")
             checked = wait(lambda: (lambda x: x if x.get("phase") in ("ok", "error") else None)(
                 next(x for x in ctx.api("GET", "/api/setup")["agents"] if x["id"] == "pi-real")),
-                "Pi 的配置检查（含从 npm 安装）", 600, every=2)
+                "Pi 的配置检查（本机没有运行组件时含从 npm 安装）", 900, every=2)
             c.must(checked["phase"] == "ok", f"Pi 的配置检查通过（{checked.get('error') or 'ok'}）")
             reply = checked.get("reply") or ""
             c(reply.startswith("收到："), f"配置检查的试运行回复是模型的回答，不是 pi-acp 的启动信息（{reply[:60]}）")
@@ -141,7 +141,8 @@ def real_pi(ctx, c):
             installed = os.path.join(ctx.home, "cache", "runtimes", "pi", version)
             c(runtime["current"] == version and os.access(os.path.join(installed, "janus-pi"), os.X_OK)
               and os.path.isdir(os.path.join(installed, "node_modules", package)),
-              f"Janus 从 npm 装了锁定的 {version}，启动器写在版本目录里（{runtime['current']}）")
+              f"用的是锁定的 {version}，启动器在版本目录里（{runtime['current']}）")
+            janus_runtimes.check(ctx.api, c, runtimes)
             # A custom API: Pi reads the endpoint's models and answers with the default one.
             gw = ctx.api("POST", "/api/setup/agents", {"id": "pi-gw", "kind": "pi", "name": "Pi 网关", "auth": "apikey",
                                                             "api": "openai-completions", "baseUrl": model.url, "apiKey": "e2e-gw-key",

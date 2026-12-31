@@ -50,11 +50,11 @@ def on(ctx, c, kind, what=None):
     name = f"real-hub-{kind}" + ("-size" if what is by_size else "")
     home, addr = ctx.path(name, "home"), free_addr()
     server = Server(ctx.server_bin, home, os.path.join(ctx.report, f"janus-{name}.log"), addr=addr,
-                    env={k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}, host_home=ctx.path(name, "host"))
+                    env=ctx.npm_env(), host_home=ctx.path(name, "host"))
     server.start()
     api = lambda method, path, body=None: http(addr, method, path, body, timeout=60)  # noqa: E731
     try:
-        agent = add_agents(api, c, (kind,), ctx.path(name, "settings"))[kind]
+        agent = add_agents(ctx, home, api, c, (kind,), ctx.path(name, "settings"))[kind]
         employees = {e["id"]: e for e in api("GET", "/api/setup")["employees"]}
         what(ctx, api, c, employees, kind, agent)
     finally:
