@@ -605,3 +605,32 @@ fn the_marker_of_a_done_goal_is_not_shown() {
     assert!(all.contains("登录页能用了。") && !all.contains("GOAL_DONE"), "{all}");
     assert_eq!(v.state.lead_reply.as_ref().unwrap().text, "## 结论\n\n登录页能用了。");
 }
+
+/// In the group a line of what a collaborator did goes on after its name; in its subtask's topic it stands alone.
+#[test]
+fn what_a_collaborator_did_goes_on_after_its_name() {
+    let mut log = goal_run();
+    log.add(
+        ev("board.posted")
+            .actor("researcher")
+            .subtask("T1")
+            .data(json!({ "kind": "progress", "text": "read the callers" })),
+    );
+    log.add(
+        ev("issue.raised")
+            .actor("researcher")
+            .data(json!({ "id": "I1", "subtask": "T1", "kind": "fault", "what": "It overflows", "basis": "ran it" })),
+    );
+    log.add(ev("result.amended").actor("lead").subtask("T1").data(json!({ "text": "Three callers." })));
+    let v = view_in(&log, Lang::En);
+    let acts = |posts: Vec<&Post>| -> Vec<String> {
+        posts
+            .into_iter()
+            .filter(|p| p.act.is_some())
+            .map(|p| act_of(p).split(':').next().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(acts(posts(&v)), ["posted progress", "reported issue I1", "Revised the conclusion of T1"]);
+    let alone = acts(v.feed.topics["T1"].iter().collect());
+    assert_eq!(alone, ["Posted progress", "Reported issue I1", "Revised the conclusion of T1"]);
+}

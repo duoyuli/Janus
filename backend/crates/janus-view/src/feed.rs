@@ -576,8 +576,8 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
             p.subtask = d["subtask"].as_str().filter(|t| st.subtask(t).is_some()).map(str::to_owned);
             let issue = text(&d["id"]);
             let line = match d["kind"].as_str().and_then(IssueKind::parse) {
-                Some(IssueKind::Gap) => l.pick("写明一个缺口「{}」", "Known gap “{}”"),
-                Some(IssueKind::Fault) | None => l.pick("报告了问题「{}」", "New issue “{}”"),
+                Some(IssueKind::Gap) => l.pick("写明一个缺口「{}」", "Noted a known gap “{}”"),
+                Some(IssueKind::Fault) | None => l.pick("报告了问题「{}」", "Reported issue “{}”"),
             };
             let said =
                 st.critiques.issues.get(&issue).map(|i| tr!(l, "{}\n\n依据：{}", "{}\n\nBasis: {}", i.what, i.basis));
@@ -874,7 +874,7 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], said: &[i64]) {
     };
     let row = |p: &Post| Row::Post {
         id: super::turns::post_id(p.seq),
-        post: Box::new(p.clone()),
+        post: Box::new(Post { act: p.act.clone().map(|a| in_the_group(a, &p.by)), ..p.clone() }),
         open: None,
         gap: Gap::Round,
     };
@@ -899,6 +899,15 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], said: &[i64]) {
         *first.gap_mut() = Gap::None;
     }
     *rows = out;
+}
+
+/// `act` as the group has it: after the name of who did it, so no sentence begins there. The lead's own stands
+/// without one.
+fn in_the_group(mut act: Act, by: &Actor) -> Act {
+    if let Some(first) = act.spans.first_mut().filter(|s| *by != Actor::Lead && s.open.is_none()) {
+        first.text = janus_base::text::uncapitalized(&first.text);
+    }
+    act
 }
 
 /// The opening of what a result says, on one line without its Markdown marks.

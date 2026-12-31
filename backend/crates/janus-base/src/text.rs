@@ -130,6 +130,12 @@ pub fn capitalized(s: &str) -> String {
     letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
 }
 
+/// `s` as it goes on in a sentence: without the capital it begins with.
+pub fn uncapitalized(s: &str) -> String {
+    let mut letters = s.chars();
+    letters.next().map(|c| c.to_lowercase().chain(letters).collect()).unwrap_or_default()
+}
+
 /// A commit's short form, as people read it in messages.
 pub fn short_sha(commit: &str) -> &str {
     commit.get(..8).unwrap_or(commit)
