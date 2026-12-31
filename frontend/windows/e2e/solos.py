@@ -2,32 +2,32 @@
 
 from app import drawn
 from lib import handed_out, wait
-from liaison import put
+from project_hub import put
 from overview import texts
 from scenarios import fits, leave, scenario
 
 
 @scenario("loops")
 def loops(ctx, c):
-    """值班：写时间表时由服务端核对；新建、修改、暂停、继续、现在看一次、删除都到服务端；一天的时间线和每次开工的记录与服务端一致，派出的活点得开；谁来值班、交给谁不用选；接口人用不了时写明值班都停了，恢复后照常；深浅色、英文、小窗口"""
+    """值班：写时间表时由服务端核对；新建、修改、暂停、继续、现在看一次、删除都到服务端；一天的时间线和每次开工的记录与服务端一致，派出的活点得开；谁来值班、交给谁不用选；项目主控用不了时写明值班都停了，恢复后照常；深浅色、英文、小窗口"""
     ctx.serve()
     t = ctx.team("ledger", lead="claude", members=("m1",))
 
-    t.liaison()
+    t.project_hub()
 
     def served():
         return ctx.api("GET", "/api/loops?lang=zh")["loops"]
 
     app = ctx.open()
     app.ready()
-    st = app.until(lambda s: "接口人按时间来看一眼，有事再派出去。" in texts(s), "还没有值班", "open loops:ledger")
+    st = app.until(lambda s: "项目主控按时间来看一眼，有事再派出去。" in texts(s), "还没有值班", "open loops:ledger")
     c(st["screen"] == "loops:ledger" and "新建值班" in st["clickable"], "没有值班时说它是做什么的，能新建")
     app.do("appearance light", "shot loops-empty")
 
     # A new one, its schedule checked by the server as it is written.
     st = app.do("click 新建值班", "shot loop-new")
     c(st["sheet"] == "loop:new" and "创建并马上看一次" not in st["clickable"] and "只创建" not in st["clickable"], "什么都没写时不能创建")
-    c(not {"谁来值班", "发现要改的，交给", "只告诉我"} & {*st["texts"], *st["clickable"]}, "不用选谁来值班、交给谁：都是接口人")
+    c(not {"谁来值班", "发现要改的，交给", "只告诉我"} & {*st["texts"], *st["clickable"]}, "不用选谁来值班、交给谁：都是主控")
     app.do("fill 名字 看对账", "fill 看什么，遇到什么情况怎么办 看看有没有对不上的账", "click 什么时候", "shot-screen loop-when", "click 自定义", "fill cron 表达式 0 9 * *")
     _, why = ctx.api_error("GET", "/api/loops/schedule?cron=0+9+*+*&lang=zh")
     st = app.until(lambda s: "5 段" in texts(s), "写错的时间说明原因")
@@ -77,7 +77,7 @@ def loops(ctx, c):
     st = app.until(lambda s: s["run"] and s["run"]["id"] == made["solo"] and s["run"]["loaded"] and "次开工" in texts(s), "值班的对话里写着第几次开工", f"open solo:{made['solo']}", "shot loop-talk")
     said = st["run"]["conversations"]["member:lead"]["bubbles"]
     field = st["run"]["conversations"]["member:lead"]["placeholder"]
-    c("接口人" in field and "看每天的账" not in field, f"输入框写着发给接口人，不是值班的名字（{field}）")
+    c("项目主控" in field and "看每天的账" not in field, f"输入框写着发给主控，不是值班的名字（{field}）")
     c(not said and drawn(app.picture("loop-talk")), f"没有人对它说过话，就没有气泡（{[b['text'][:40] for b in said]}，loop-talk.png）")
 
     def beside(s):
@@ -90,16 +90,16 @@ def loops(ctx, c):
     planned = beside(app.until(lambda s: "暂停" in s["clickable"] and beside(s) not in ("已暂停", "进行中"), "继续后按时间来", show=beside))
     c(served()[0]["state"] == "active", "继续也记在服务端")
 
-    # 接口人 on no Agent: no Loop of any project works, and the page says so and why.
+    # 项目主控 on no Agent: no Loop of any project works, and the page says so and why.
     put(ctx, agent="")
-    st = app.until(lambda s: s["loopsStopped"] and beside(s) == "停了", "接口人用不了，值班都停了，侧栏也写着", show=lambda s: (s["loopsStopped"], beside(s)))
+    st = app.until(lambda s: s["loopsStopped"] and beside(s) == "停了", "主控用不了，值班都停了，侧栏也写着", show=lambda s: (s["loopsStopped"], beside(s)))
     stopped = served()[0]["stopped"]
     c(stopped["title"] in st["texts"] and "现在看一次" not in st["clickable"] and not served()[0]["canWake"], f"写明值班都停了、为什么，叫不醒（{stopped['title']}：{stopped['fix']}）")
     app.do("shot loops-stopped")
     fits(app, c, "值班都停了的页面")
-    t.liaison()
-    st = app.until(lambda s: not s["loopsStopped"] and "现在看一次" in s["clickable"] and beside(s) == planned, f"接口人又能用了，值班照常，侧栏又写着下次开工（{planned}）")
-    c(drawn(app.picture("loops-stopped")), "接口人用不了时的值班页（loops-stopped.png）")
+    t.project_hub()
+    st = app.until(lambda s: not s["loopsStopped"] and "现在看一次" in s["clickable"] and beside(s) == planned, f"主控又能用了，值班照常，侧栏又写着下次开工（{planned}）")
+    c(drawn(app.picture("loops-stopped")), "主控用不了时的值班页（loops-stopped.png）")
 
     app.do("answer no", "click 删除…")
     st = app.do()

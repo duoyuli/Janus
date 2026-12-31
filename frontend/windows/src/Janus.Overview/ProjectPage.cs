@@ -55,7 +55,7 @@ public sealed partial class ProjectPage : View
         head.Show([
             new("name", project.Name, () => Parts.Heading(Parts.Text(project.Name, Face.Display))),
             new("folder", (project.Path, folder), () => Where(project.Path)),
-            new("quick", (project.Name, project.Who, project.WhoName, project.Who is { } who ? Store.Person(who) : null, Store.Liaison, Liaison), () => Starts(project)),
+            new("quick", (project.Name, project.Who, project.WhoName, project.Who is { } who ? Store.Person(who) : null, Store.ProjectHub, ProjectHub), () => Starts(project)),
         ]);
         DrawAside();
     }
@@ -99,21 +99,21 @@ public sealed partial class ProjectPage : View
     }
 
     /// <summary>Looks like the box to write in, and goes to it.</summary>
-    private Person? Liaison => Store.Liaison is { } liaison ? Store.Person(new(One.Kind.Employee, liaison.Employee)) : null;
+    private Person? ProjectHub => Store.ProjectHub is { } projectHub ? Store.Person(new(One.Kind.Employee, projectHub.Employee)) : null;
 
-    /// <summary>The box, and beside it the way straight to a chat with 接口人.</summary>
+    /// <summary>The box, and beside it the way straight to a chat with 项目主控.</summary>
     private Grid Starts(Project project)
     {
         Button? talk = null;
-        if (Store.Liaison is { } liaison && Liaison is { } who)
+        if (Store.ProjectHub is { } projectHub && ProjectHub is { } who)
         {
             var name = Parts.Text(who.Name);
             name.MaxWidth = 140;
             var line = Parts.Line(8, new Avatar(Store, who, 22), name);
             (line.Padding, line.MinHeight, line.Background, line.CornerRadius, line.BorderBrush, line.BorderThickness) = (new(14, 0, 14, 0), 48, Theme.Up, Radius.Pane, Theme.Line2, new(1));
-            talk = Parts.Bare(line, liaison.Talk, () => Store.Talk(liaison, project.Id));
+            talk = Parts.Bare(line, projectHub.Talk, () => Store.Talk(projectHub, project.Id));
             talk.CornerRadius = Radius.Pane;
-            ToolTipService.SetToolTip(talk, liaison.Line);
+            ToolTipService.SetToolTip(talk, projectHub.Line);
         }
         var starts = Parts.Row(8, 0, Quick(project), talk);
         starts.Margin = new(0, 20, 0, 0);
@@ -136,7 +136,7 @@ public sealed partial class ProjectPage : View
         Many<Loop> loops = [.. stores.Loops.Of(id)];
         var memories = stores.Memory.Of(id)?.All ?? [];
         aside.Show([
-            new("loops", loops, () => Part(Lines.Title(L.Text("值班"), action: Parts.Symbol(Icon.Plus, L.Text("新建值班"), () => Store.Show(new LoopSheet(id)))), loops.Count == 0 ? Quiet(L.Text("接口人按时间来看一眼，有事再派出去。")) : null,
+            new("loops", loops, () => Part(Lines.Title(L.Text("值班"), action: Parts.Symbol(Icon.Plus, L.Text("新建值班"), () => Store.Show(new LoopSheet(id)))), loops.Count == 0 ? Quiet(L.Text("项目主控按时间来看一眼，有事再派出去。")) : null,
                 loops.Select(l => Lines.Line(null, Lines.Two(l.Title, l.When), label: l.Title, click: () => stores.Loops.Open(l))))),
             new("memory", memories, () => Part(
                 Lines.Title(L.Text("项目记忆"), action: Parts.Link(memories.Count == 0 ? L.Text("打开") : L.Text($"全部 {memories.Count} 条"), () => Store.Open(new Screen.Memory(id)))),

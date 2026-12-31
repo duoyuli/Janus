@@ -136,7 +136,7 @@ def project(ctx, c):
     left_to_person(waiting, "T1")
     who = {"employee": ctx.employee}
     done = ctx.api("POST", "/api/start", {"project": "ledger", "who": who, "text": "查一下上个月的差额"})["id"]
-    t.liaison()
+    t.project_hub()
     ctx.api("POST", "/api/projects/ledger/loops", {"prompt": "看看有没有对不上的账", "schedule": {"cron": "0 9 * * *"}})
     # Its status stays "running" once answered, for its session stays open.
     ctx.run(done).wait_event("member.status", data__status="waiting_for_input")
@@ -233,11 +233,11 @@ def project(ctx, c):
 
 @scenario("steward-direct", beside=True)
 def steward_direct(ctx, c):
-    """项目页的「让管家直接开工」：管家设好才有；打开先问，取消就拨回去，答应了才存；打开后管家直接交给接口人，不留草稿，回答下面是那件活的卡片，点开就是那个对话；关掉后又先起草"""
+    """项目页的「让管家直接开工」：管家设好才有；打开先问，取消就拨回去，答应了才存；打开后管家直接交给项目主控，不留草稿，回答下面是那件活的卡片，点开就是那个对话；关掉后又先起草"""
     server = begin(ctx)
     ctx.hire()
     ctx.checked()
-    ctx.liaison()
+    ctx.project_hub()
     ctx.project("ledger", "账本")
     name = "让管家直接开工"
     direct = lambda: next(r for r in server.view()["projects"]["rows"] if r["id"] == "ledger")["autoDispatch"]
@@ -262,7 +262,7 @@ def steward_direct(ctx, c):
     tell(app, call("dispatch", {"goal": "整理旧账", "project": "账本"}))
     wait(lambda: len(chats()) == 1, "管家直接开了工", 60)
     with_ = [m["employee"] for m in ctx.api("GET", f"/api/solos/{chats()[0]['id']}")["run"]["snapshot"]["members"]]
-    c(not server.view()["projects"]["drafts"] and with_ == ["liaison"], f"打开后直接交给接口人，不留草稿（{with_}）")
+    c(not server.view()["projects"]["drafts"] and with_ == ["project-hub"], f"打开后直接交给主控，不留草稿（{with_}）")
     given = lambda s: s["steward"]["messages"][-1].get("dispatched") or []  # noqa: E731
     st = app.until(lambda s: given(s) and not s["stewardWorking"], "回答下面有那件活")
     work = given(st)[0]

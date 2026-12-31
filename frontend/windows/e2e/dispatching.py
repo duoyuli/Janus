@@ -6,7 +6,7 @@ from lib import git_repo, handed_out, wait
 from scenarios import fits, leave, scenario, served
 from talking import lead
 
-HUB = "接口人"
+HUB = "项目主控"
 # The Agent of `ctx.hire`, which 小周 is on too: work goes to it as itself.
 AGENT, AGENT_NAME = "claude-e2e", "Claude Code"
 
@@ -24,20 +24,20 @@ def work(ctx, hub, lang="zh"):
 
 @scenario("dispatch")
 def dispatch(ctx, c):
-    """接口人派活：一件事一张卡片，顶部一行写着几件在做、几件等你；在右侧打开、铺满、直接说话；它的审批在接口人的对话里答；右上角不能拉人；停一件先确认；交回的结果收成一行；侧栏收在接口人下面；深色、英文、小窗口"""
+    """项目主控派活：一件事一张卡片，顶部一行写着几件在做、几件等你；在右侧打开、铺满、直接说话；它的审批在主控的对话里答；右上角不能拉人；停一件先确认；交回的结果收成一行；侧栏收在主控下面；深色、英文、小窗口"""
     ctx.serve()
     ctx.hire()
     ctx.checked()
-    ctx.api("POST", "/api/setup/employees", {**served(ctx, "employees")["liaison"], "agent": "claude-e2e"})
+    ctx.api("POST", "/api/setup/employees", {**served(ctx, "employees")["project-hub"], "agent": "claude-e2e"})
     # The stand-in agent answers as in a chat in a folder whose path has `/chats/` in it.
     folder = git_repo(ctx.path("work", "chats", "账本"), {"README.md": "ledger\n"})
     project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": "claude-e2e"}})["id"]
-    hub = ctx.api("POST", "/api/start", {"who": {"employee": "liaison"}, "project": project, "text": "把发票合计和依赖都弄好"})["id"]
+    hub = ctx.api("POST", "/api/start", {"who": {"employee": "project-hub"}, "project": project, "text": "把发票合计和依赖都弄好"})["id"]
     chat = ctx.run(hub)
-    wait(lambda: any("把发票合计" in e["data"].get("text", "") for e in chat.has("member.message")), "接口人回复了", 60)
+    wait(lambda: any("把发票合计" in e["data"].get("text", "") for e in chat.has("member.message")), "主控回复了", 60)
     app = ctx.open()
     app.ready()
-    st = app.until(lambda s: s["run"] and s["run"]["loaded"], "接口人的对话打开了", "appearance light", f"open solo:{hub}")
+    st = app.until(lambda s: s["run"] and s["run"]["loaded"], "主控的对话打开了", "appearance light", f"open solo:{hub}")
     note = ctx.api("GET", f"/api/solos/{hub}/view?lang=zh")["page"]["note"]
     c(note and note in st["texts"] and not st["run"]["dispatched"]["items"], f"输入框旁边写着它自己不改（{note}）；没派过活，没有顶部那一行")
     c("拉人一起做" not in st["clickable"] and "拉人" not in st["texts"], "右上角只有头像，不能拉人进来")
@@ -62,7 +62,7 @@ def dispatch(ctx, c):
     asking = st["asking"][0]
     c("来自：升级依赖" in asking["read"] and "打开这件活" in asking["whole"], f"不滚动就看得到来自哪件活，也打得开（{asking}）")
     label = next(r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] for r in p["records"] if r["id"] == hub)["under"]["label"]
-    c(label and app.until(lambda s: label in s["texts"], "侧栏收起时，接口人那一行写着有事等你", show=lambda s: s["texts"]), f"侧栏行尾是「{label}」")
+    c(label and app.until(lambda s: label in s["texts"], "侧栏收起时，主控那一行写着有事等你", show=lambda s: s["texts"]), f"侧栏行尾是「{label}」")
     app.do("shot dispatch", "appearance dark", "shot dispatch-dark", "appearance light")
     c(drawn(app.picture("dispatch")) and drawn(app.picture("dispatch-dark")), "卡片、顶部一行和审批，浅色、深色（dispatch.png、dispatch-dark.png）")
     fits(app, c, "派活的卡片、顶部一行和审批")
@@ -75,19 +75,19 @@ def dispatch(ctx, c):
 
     app.do("draft member:lead 等会儿说", f"click {next(e for e in each if e.startswith('修正合计'))}")
     st = app.until(lambda s: (s["run"]["dispatched"]["open"] or {}).get("id") == fix and s["run"]["dispatched"]["open"]["loaded"], "右边是修正合计那件活", show=lambda s: s["run"]["dispatched"])
-    c(st["screen"] == f"solo:{hub}" and st["run"]["panel"] == f"work:{fix}" and st["run"]["dispatched"]["open"]["panel"] == "talk", "页面还是接口人的对话，那件活在右侧打开")
+    c(st["screen"] == f"solo:{hub}" and st["run"]["panel"] == f"work:{fix}" and st["run"]["dispatched"]["open"]["panel"] == "talk", "页面还是主控的对话，那件活在右侧打开")
     app.do("shot dispatch-beside")
     st = app.do("click 铺满页面，收起对话", "shot dispatch-full")
     c("还原，和对话并排" in st["clickable"] and st["screen"] == f"solo:{hub}", "铺满页面，还能还原（dispatch-beside.png、dispatch-full.png）")
     app.do("click 还原，和对话并排", "size 1024x768", "shot dispatch-small", "size 1100x720")
     c(all(drawn(app.picture(p)) for p in ("dispatch-beside", "dispatch-full", "dispatch-small")), "并排、铺满、小窗口都有内容（dispatch-small.png）")
     st = app.do("click 关闭面板")
-    c(st["run"]["panel"] is None and st["run"]["dispatched"]["open"] is None and lead(st)["draft"] == "等会儿说", "关上以后回到接口人的对话，写了一半的还在")
+    c(st["run"]["panel"] is None and st["run"]["dispatched"]["open"] is None and lead(st)["draft"] == "等会儿说", "关上以后回到主控的对话，写了一半的还在")
 
     # Its answer goes to the work and not to the chat.
-    app.until(lambda s: not lead(s)["requests"], "在接口人的对话里允许，审批消失", "click 允许一次", show=lambda s: lead(s)["requests"])
+    app.until(lambda s: not lead(s)["requests"], "在主控的对话里允许，审批消失", "click 允许一次", show=lambda s: lead(s)["requests"])
     wait(lambda: ctx.run(up).has("approval.granted"), "那件活收到了批准", 30)
-    c(not chat.has("approval.granted"), "接口人自己的记录里没有这次审批")
+    c(not chat.has("approval.granted"), "主控自己的记录里没有这次审批")
 
     app.do("answer no", "click 停止「修正合计」")
     st = app.until(lambda s: s["asked"], "停下之前先问")
@@ -105,7 +105,7 @@ def dispatch(ctx, c):
     c([b["text"] for b in lead(st)["bubbles"]] == ["把发票合计和依赖都弄好"], f"气泡只有用户自己说的：交回的结果、Janus 告诉它用户怎么答的都不是（{[b['text'][:40] for b in lead(st)['bubbles']]}）")
 
     rows = {r["id"]: r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] for r in p["records"]}
-    c(hub in rows and not {fix, up} & set(rows) and {fix, up} == {r["id"] for r in rows[hub]["under"]["records"]}, "派出的活不单独列在项目下，收在接口人下面")
+    c(hub in rows and not {fix, up} & set(rows) and {fix, up} == {r["id"] for r in rows[hub]["under"]["records"]}, "派出的活不单独列在项目下，收在主控下面")
     title = rows[hub]["title"]
     st = app.do()
     c(f"展开派出的活「{title}」" in st["clickable"] and "升级依赖" not in st["clickable"], "侧栏里默认收起")
@@ -125,9 +125,9 @@ def dispatch(ctx, c):
     c(told["by"] and told["by"] in st["clickable"], f"交代的话写着是谁派的，不画成用户说的（{told['by']}）")
     c(HUB in told["by"] and AGENT_NAME in told["by"] and AGENT_NAME in st["texts"] and not any("小周" in t for t in st["texts"]), "它自己的页面上，做的人是 Agent，没有写成小周")
     app.do(f"click 收起派出的活「{title}」", "shot dispatch-folded")
-    c(drawn(app.picture("dispatch-folded")), "收起以后，接口人那一行亮着（dispatch-folded.png）")
+    c(drawn(app.picture("dispatch-folded")), "收起以后，主控那一行亮着（dispatch-folded.png）")
     app.do(f"click 展开派出的活「{title}」")
-    st = app.until(lambda s: s["screen"] == f"solo:{hub}", "回到接口人的对话", f"click {told['by']}", show=lambda s: s["screen"])
+    st = app.until(lambda s: s["screen"] == f"solo:{hub}", "回到主控的对话", f"click {told['by']}", show=lambda s: s["screen"])
     c(all(drawn(app.picture(p)) for p in ("dispatch-sidebar", "dispatch-sidebar-dark", "dispatch-own-page")), "展开的侧栏和它自己的页面（dispatch-sidebar.png、dispatch-sidebar-dark.png、dispatch-own-page.png）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，也没出错（{st['unknown']}，{st['problems']}）")
     leave(app)
@@ -145,7 +145,7 @@ def dispatch(ctx, c):
 
 @scenario("may-dispatch", beside=True)
 def may_dispatch(ctx, c):
-    """只有接口人能派活、只有招聘顾问能提议数字员工：谁的设置里都没有这两个开关；设置接口里给别人写上也不认，他在项目的对话里没有派活的工具"""
+    """只有项目主控能派活、只有招聘顾问能提议数字员工：谁的设置里都没有这两个开关；设置接口里给别人写上也不认，他在项目的对话里没有派活的工具"""
     ctx.serve()
     ctx.hire()
     ctx.checked()

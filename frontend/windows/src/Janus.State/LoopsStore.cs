@@ -22,7 +22,7 @@ public sealed class LoopsStore(AppStore root) : Observable, IStreamListener
     /// <summary>In the order the server lists them: what needs the person first.</summary>
     public Many<Loop> All { get; private set => Set(ref field, value); } = [];
 
-    /// <summary>Why none of them works now: 接口人, who takes them all, cannot. Null while they can.</summary>
+    /// <summary>Why none of them works now: 项目主控, who takes them all, cannot. Null while they can.</summary>
     public Problem? Stopped { get; private set => Set(ref field, value); }
 
     /// <summary>The Loop its project's page shows under the timeline, by id: the first stands in when it is not the project's.</summary>
@@ -91,7 +91,7 @@ public sealed class LoopsStore(AppStore root) : Observable, IStreamListener
             root.Leave(new Screen.Record(loop.Solo, Owner.Solo));
     }
 
-    /// <summary>A Loop changed, or something one dispatched did: its counts, its place in the list and its log did too. With 接口人 or their Agent changes whether any of them works.</summary>
+    /// <summary>A Loop changed, or something one dispatched did: its counts, its place in the list and its log did too. With 项目主控 or their Agent changes whether any of them works.</summary>
     public Task Heard(IReadOnlyList<StreamNotice> notices) =>
         notices.Any(n => n is StreamNotice.Thing(StreamNotice.Things.Loop or StreamNotice.Things.Employees) or StreamNotice.Agent or StreamNotice.Run { Loop: not null }) ? Task.WhenAll(Load(), Follow()) : Task.CompletedTask;
 
