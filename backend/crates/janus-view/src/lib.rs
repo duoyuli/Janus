@@ -65,7 +65,7 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::event_data::OutputKind;
 use janus_model::session::delivery::Delivery;
-use janus_model::session::status::MemberStatus;
+use janus_model::session::status::{MemberStatus, StatusNote};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -662,6 +662,12 @@ fn data(e: &Event) -> &Value {
 /// Janus writes `waiting_for_input` only then.
 pub(crate) fn turn_over(d: &Value) -> bool {
     d["status"].as_str().and_then(MemberStatus::parse) == Some(MemberStatus::WaitingForInput)
+}
+
+/// Whether a `member.status` says a collaborator's turn is over and it waits for the answer to its question
+/// again (`StatusNote::StillAsking`).
+pub(crate) fn still_asking(d: &Value) -> bool {
+    d["note"].as_str().and_then(StatusNote::parse) == Some(StatusNote::StillAsking)
 }
 
 /// How a message went into a session (`messages::Delivery`).

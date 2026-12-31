@@ -166,6 +166,7 @@ impl SessionTurn {
             EventKind::SessionInterrupted => SessionTurn { person: true, ..self },
             EventKind::SessionRetrying => SessionTurn { retrying: (!truthy(&d["over"])).then_some(e.seq), ..self },
             EventKind::MemberStatus if turn_over(d) => self.with_idle(true),
+            EventKind::MemberStatus if still_asking(d) => SessionTurn { asking: true, ..self },
             EventKind::UserMessage | EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Prompt) => {
                 // A new turn: a retry the service was stopped in is not this one's.
                 SessionTurn { idle: false, retrying: None, asking: false, ..self }
@@ -1243,6 +1244,15 @@ impl RunState {
     /// happens while the person holds it, that session waits for them; what the lead's own turn
     /// ending means follows from the whole run (`follow_lead`).
     fn on_member_status(&mut self, e: &Event, d: &Value, t: Option<&str>) {
+        if still_asking(d) {
+            // The answer may have come while that turn was ending: then it is at work on it.
+            let Some(x) = t.and_then(|id| self.subtask_mut(id)) else { return };
+            if x.question.as_ref().is_none_or(|q| q.answer.is_some()) {
+                return;
+            }
+            x.session = x.session.map(|s| s.after(e, d));
+            self.sessions.follow(e, d);
+        }
         let single = self.run.kind.solo().is_some();
         let a = self.member(&e.actor);
         a.phase = MemberStatus::parse(&text(&d["status"])).unwrap_or_default();

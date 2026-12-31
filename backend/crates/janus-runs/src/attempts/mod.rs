@@ -40,6 +40,7 @@ use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::delivery::PromptChannel;
+use janus_model::session::status::{MemberStatus, StatusNote};
 use janus_model::tools::common::AskArgs;
 use janus_session::Ask;
 use janus_session::Awaited;
@@ -61,6 +62,7 @@ use janus_session::converse::standing_instructions;
 use janus_session::converse::system_layer;
 use janus_session::messages::{HandingBack, Taken};
 use janus_session::open::*;
+use janus_session::status_ev;
 use serde_json::Value;
 use serde_json::json;
 use std::sync::Arc;
@@ -736,6 +738,10 @@ impl Runs {
                     return Err(NoResult(format!("这次尝试已经提问 {asked} 次，还没有交结果")).into());
                 }
                 open = Some(self.put_question(run, ctx, format!("q-{id}-{n}-{round}"), &q)?);
+            } else {
+                // The turn on what it was told is over; nothing else on record says so.
+                let waits = status_ev(member, MemberStatus::WaitingForMember, StatusNote::StillAsking, 0);
+                self.sessions.emit(run, waits.subtask(id).attempt(n));
             }
             let waits = open.as_mut().expect("asked, or still waiting");
             match self.await_answer(run, session, ctl, ctx, waits).await? {
