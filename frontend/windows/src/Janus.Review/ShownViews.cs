@@ -204,7 +204,7 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
     public Border Found(Shown.Found found, Person who) => Card(Parts.Column(8,
         Parts.Row(8, 1, new Avatar(Root, who, 20), Parts.Text(who.Name, Face.Note, Theme.Dim)), Parts.Text(found.Title, Face.Strong, wrap: true), Inside(found)), found.Title);
 
-    public StackPanel Inside(Shown.Found found) => Parts.Column(8, found.Issues.Count == 0 ? null : Ruled(found.Issues.Select(i => Issue(i))), Said(found.Resolved, Theme.Dim));
+    public StackPanel Inside(Shown.Found found) => Parts.Column(8, found.Issues.Count == 0 ? null : Ruled(found.Issues.Select(i => Issue(i))), Said(found.Still, Theme.Dim), Said(found.Resolved, Theme.Dim));
 
     /// <summary>Something found wrong: its number, what it is and rests on, and how it stands.</summary>
     /// <param name="listed">It is where it is listed: its number opens nothing.</param>

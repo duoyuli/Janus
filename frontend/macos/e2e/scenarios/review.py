@@ -38,7 +38,7 @@ def review(ctx, c):
             if s := p.get("submitted"):
                 return {"submitted": s["title"], "text": s["text"]}
             if f := p.get("found"):
-                return {"found": f["title"], "issues": [i["text"] for i in f.get("issues", [])]}
+                return {"found": f["title"], "issues": [i["text"] for i in f.get("issues", [])], "still": f.get("still", ""), "resolved": f.get("resolved", "")}
             if b := p.get("brought"):
                 return {"merged": b["title"], "undo": b.get("undo", "")}
             return None

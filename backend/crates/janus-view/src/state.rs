@@ -2,6 +2,7 @@
 //! what each agent is doing, the requests that wait on someone, the messages on their way and the
 //! deliveries. The rest of `record_view` reads it to lay out the views.
 
+use super::outcome::Found;
 use super::rest::LeadRest;
 use super::*;
 use janus_base::paths::Written;
@@ -647,6 +648,9 @@ pub struct RunState {
     /// for the newest of theirs, a delivery for what the lead published in its round.
     #[serde(skip)]
     pub artifacts: Vec<Published>,
+    /// The issues of before that each critique found still there, by its id, as it last handed in.
+    #[serde(skip)]
+    pub(super) still_there: HashMap<String, Vec<String>>,
     /// The newest event folded in.
     pub seq: i64,
     /// Each session's events (`sessions::target`), and each agent's own turn over its events.
@@ -932,6 +936,9 @@ impl RunState {
                 a.say(e);
             }
             EventKind::ToolCompleted => {
+                if let (Some(id), Some(args)) = (&e.subtask, Found::reported(e)) {
+                    self.still_there.insert(id.clone(), Found::earlier(args, true));
+                }
                 let coordinates = |t: JanusTool| t.sends() || matches!(t, JanusTool::Wait | JanusTool::Orchestrate);
                 let called = CalledTool::of(&text(&d["tool"])).janus();
                 if self.run.kind == RecordKind::Goal && called.is_some_and(coordinates) {

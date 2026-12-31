@@ -67,6 +67,9 @@ struct ShownTests {
         #expect(merged.kind == .merged && b.title == "合并到了 main" && b.undo == "git revert a1")
         let old = Post(["seq": 2, "kind": "result", "by": "dev", "title": "做完了 T1", "text": "好了"])
         #expect(old.drawn == nil && old.text == "好了", "one from before is its text")
+        let critic = Post(["seq": 4, "kind": "result", "found": ["title": "没有发现新问题", "tone": "amber", "still": "之前的还在：I1", "resolved": "确认已经解决：I2"]])
+        guard case .found(let f)? = critic.drawn else { Issue.record("what was found"); return }
+        #expect(f.still == "之前的还在：I1" && f.resolved == "确认已经解决：I2" && f.tone == .amber)
         let many = Post(["seq": 3, "kind": "dispatch", "progress": "做完 1/6", "subtasks": [["id": "T1"], ["id": "T6", "folded": true, "again": "接着原来的会话"]]])
         #expect(many.progress == "做完 1/6" && many.subtasks.map(\.folded) == [false, true] && many.subtasks[1].again == "接着原来的会话")
     }

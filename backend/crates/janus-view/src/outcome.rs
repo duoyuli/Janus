@@ -78,6 +78,9 @@ pub struct Found {
     /// Each issue it found or wants closed, with where that stands now.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub issues: Vec<IssueView>,
+    /// 「之前的还在：I2」: those of before it looked at again and still found.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub still: String,
     /// 「确认已经解决：I1、I3」.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub resolved: String,
@@ -98,23 +101,27 @@ impl Found {
         let found: Vec<&Issue> = all.iter().filter(|i| of(&i.critique)).collect();
         let close: Vec<&Issue> = all.iter().filter(|i| i.required.as_ref().is_some_and(|r| r.critique == id)).collect();
         let gone: Vec<&str> = all.iter().filter(|i| of(&i.resolved)).map(|i| i.id.as_str()).collect();
+        let still = st.still_there.get(id).map(Vec::as_slice).unwrap_or_default();
         let (n, gaps) = (found.len(), close.len());
         let (title, tone) = match n {
             0 if gaps == 0 && skipped => {
                 (l.pick("你提前结束了挑错", "You ended the critique early").into(), Tone::Amber)
             }
-            _ => title(n, gaps, w),
+            _ => title(n, gaps, still.len(), w),
         };
-        let gone = gone.join(w.and());
         Found {
             title,
             tone,
             issues: found.into_iter().chain(close).map(|i| IssueView::of(i, w)).collect(),
-            resolved: match gone.is_empty() {
-                true => String::new(),
-                false => tr!(l, "确认已经解决：{gone}", "Confirmed resolved: {gone}"),
-            },
+            still: still_words(still, w),
+            resolved: gone_words(&gone, w),
         }
+    }
+
+    /// What a critique answered for the issues of before, from the arguments `args` it handed in: those still
+    /// there (`still`), or those gone.
+    pub(super) fn earlier(args: &Value, still: bool) -> Vec<String> {
+        list(&args["earlier"]).iter().filter(|x| x["still"] == still).map(|x| text(&x["issue"])).collect()
     }
 
     /// The same, from the arguments it was handed in with: the list has it once the critique's turn is
@@ -128,25 +135,34 @@ impl Found {
             pill: Pill { text: l.pick("刚交上来", "Just handed in").into(), tone: Tone::Amber },
         };
         let issues: Vec<IssueView> = list(&args["found"]).iter().map(item).collect();
-        let gone: Vec<String> =
-            list(&args["earlier"]).iter().filter(|x| x["still"] == false).map(|x| text(&x["issue"])).collect();
-        let (title, tone) = title(issues.len(), list(&args["gaps"]).len(), w);
-        let gone = gone.join(w.and());
-        Found {
-            title,
-            tone,
-            issues,
-            resolved: match gone.is_empty() {
-                true => String::new(),
-                false => tr!(l, "确认已经解决：{gone}", "Confirmed resolved: {gone}"),
-            },
-        }
+        let still = Found::earlier(args, true);
+        let gone = Found::earlier(args, false);
+        let (title, tone) = title(issues.len(), list(&args["gaps"]).len(), still.len(), w);
+        Found { title, tone, issues, still: still_words(&still, w), resolved: gone_words(&gone, w) }
     }
 }
 
-fn title(n: usize, gaps: usize, w: &Words) -> (String, Tone) {
+fn still_words(ids: &[String], w: &Words) -> String {
+    if ids.is_empty() {
+        return String::new();
+    }
+    let ids = ids.join(w.and());
+    tr!(w.lang, "之前的还在：{ids}", "Still there from before: {ids}")
+}
+
+fn gone_words<S: AsRef<str>>(ids: &[S], w: &Words) -> String {
+    if ids.is_empty() {
+        return String::new();
+    }
+    let ids = ids.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(w.and());
+    tr!(w.lang, "确认已经解决：{ids}", "Confirmed resolved: {ids}")
+}
+
+/// What it came to in a line; `still` of before are there yet, which is not all well.
+fn title(n: usize, gaps: usize, still: usize, w: &Words) -> (String, Tone) {
     let l = w.lang;
     match (n, gaps) {
+        (0, 0) if still > 0 => (l.pick("没有发现新问题", "Found nothing new").into(), Tone::Amber),
         (0, 0) => (l.pick("没有发现新问题", "Found nothing new").into(), Tone::Green),
         (0, _) => (tr!(l, "{gaps} 个已知缺口要补上", "Gaps to close: {gaps}"), Tone::Amber),
         (_, 0) => (tr!(l, "挑出 {n} 个问题", "Issues found: {n}"), Tone::Amber),

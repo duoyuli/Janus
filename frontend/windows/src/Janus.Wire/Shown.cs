@@ -121,10 +121,11 @@ public static class Shown
     }
 
     /// <summary>What someone who looked over the work found. An issue without an id is not on the task's list yet.</summary>
+    /// <param name="Still">Those of before that are still there.</param>
     /// <param name="Resolved">Those of before that are settled now.</param>
-    public sealed record Found(string Title, bool Loud, Many<SubtaskPage.Issue> Issues, string Resolved)
+    public sealed record Found(string Title, bool Loud, Many<SubtaskPage.Issue> Issues, string Still, string Resolved)
     {
-        public static Found? Of(Json j) => j.IsNull ? null : new(j["title"].Str, j["tone"].Named(Tone.Gray) is Tone.Amber or Tone.Red, [.. j["issues"].Array.Select(SubtaskPage.Issue.Of)], j["resolved"].Str);
+        public static Found? Of(Json j) => j.IsNull ? null : new(j["title"].Str, j["tone"].Named(Tone.Gray) is Tone.Amber or Tone.Red, [.. j["issues"].Array.Select(SubtaskPage.Issue.Of)], j["still"].Str, j["resolved"].Str);
     }
 
     /// <summary>Work brought to a branch: by whom and where to, whose it is, why, and how it is taken back.</summary>
