@@ -1480,7 +1480,10 @@ pub(super) fn artifact(p: &Published, st: &RunState, l: Lang) -> ArtifactLine {
         version,
         title: p.title.clone(),
         description: p.description.clone(),
-        meta: tr!(l, "v{version} · {files} 个文件 · {size}", "v{version} · {files} files · {size}"),
+        meta: match (l, files) {
+            (Lang::En, 1) => format!("v{version} · 1 file · {size}"),
+            _ => tr!(l, "v{version} · {files} 个文件 · {size}", "v{version} · {files} files · {size}"),
+        },
         newest,
         status: if newest > version {
             tr!(l, "最新的是 v{newest}，打开看最新版", "The latest is v{newest}, and Open shows it")
