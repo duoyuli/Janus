@@ -1103,7 +1103,7 @@
 "改这一页的 Markdown" = "Edit this page’s Markdown";
 "更早" = "Earlier";
 "更早的简报" = "Earlier briefs";
-"最近没有。对它说一件要做的事，它写好要什么，交给接口人，或你点名的 Agent、团队。" = "Nothing lately. Tell it something to get done: it writes what you want and hands it to the liaison, or to the Agent or team you name.";
+"最近没有。对它说一件要做的事，它写好要什么，交给项目主控，或你点名的 Agent、团队。" = "Nothing lately. Tell it something to get done: it writes what you want and hands it to the Project Hub, or to the Agent or team you name.";
 "有什么在等我处理？" = "What is waiting on me?";
 "来自%@" = "From %@";
 "模型名" = "Model name";
@@ -1485,7 +1485,7 @@
 "用一份演示数据走一遍：你随口答应的一件事，怎样变成一支 Agent 团队做完、挑过错再交回来的结果。演示不连模型、不花 token，也不碰你的任何东西，随时可以退出。" = "Walk through demo data: how something you promised in passing becomes a result an agent team finished and critiqued before handing back. The demo connects to no model, spends no tokens and touches nothing of yours. Leave at any time.";
 "管家记得你答应过什么" = "The steward remembers what you promised";
 "你点头，团队开工" = "You say go, a team starts";
-"管家已经把它写成了目标。这件事要几个人分工，演示里替你选好了一支团队；你不选，就交给项目的接口人，由它安排。点「交给…」看一眼，再点「派出」。" = "The steward has already written it up as a goal. It takes several people, so the demo has picked a team for you; unless you pick, it goes to the project's liaison, who arranges it. Click “Pass On…”, look it over, then click “Dispatch”.";
+"管家已经把它写成了目标。这件事要几个人分工，演示里替你选好了一支团队；你不选，就交给项目主控，由它安排。点「交给…」看一眼，再点「派出」。" = "The steward has already written it up as a goal. It takes several people, so the demo has picked a team for you; unless you pick, it goes to the Project Hub, which arranges it. Click “Pass On…”, look it over, then click “Dispatch”.";
 "负责人拆解目标" = "The lead breaks the goal down";
 "团队的负责人接下目标，拆成子任务，每个都写明验收标准，再派给合适的数字员工。" = "The team's lead takes the goal, splits it into subtasks, each with its acceptance criteria, and assigns them to the right digital employees.";
 "数字员工各自动手" = "Digital employees get to work";
@@ -1695,7 +1695,7 @@
 
 /* Loops and project memory (JanusSolos) */
 "读取值班的记录失败" = "Couldn't Read the Loop's Log";
-"接口人按时间来看一眼，有事再派出去。" = "The liaison looks in on a schedule, and hands out work only when there is some.";
+"项目主控按时间来看一眼，有事再派出去。" = "The Project Hub looks in on a schedule, and hands out work only when there is some.";
 "值班的一天" = "The Loops' Day";
 "前后 12 小时。竖线是现在，空心方块是看过没事，实心是派出了活，圆圈是还没到。" = "Twelve hours each way. The line is now, a hollow square is a look that found nothing, a solid one handed out work, a circle is still to come.";
 "%@橙色的那次没看成。" = "%@ The orange one failed.";
@@ -1710,7 +1710,7 @@
 "%@，打开派出的活" = "%@, open the work it handed out";
 "时间表、它的会话和记录一起删掉，找不回来；派出去的事都留着。" = "Its schedule, session and log are deleted for good. The work it handed out stays.";
 "修改值班" = "Edit Loop";
-"在 %@ 里，接口人按时间来看一眼。它自己不改文件，要改的事派出去。" = "The liaison looks in on %@ on a schedule. It doesn't change files itself; what needs changing is handed out.";
+"在 %@ 里，项目主控按时间来看一眼。它自己不改文件，要改的事派出去。" = "The Project Hub looks in on %@ on a schedule. It doesn't change files itself; what needs changing is handed out.";
 "%@这里不是 Git 仓库，它真改了什么 Janus 看不出来。" = "%@ This isn't a Git repository, so Janus couldn't see it if it did.";
 "比如：看 CI。不写就用下面的第一行" = "Such as: Watch CI. Left empty, the first line below is used";
 "看什么，遇到什么情况怎么办" = "What to look at, and what to do about it";

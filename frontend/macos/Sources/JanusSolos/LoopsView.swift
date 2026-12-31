@@ -30,7 +30,7 @@ package struct LoopsView: View {
             }
             ScrollPage {
                 Text(L.text("值班")).font(.display).accessibilityAddTraits(.isHeader)
-                // 接口人 does them all: without them, none of these looks.
+                // 项目主控 does them all: without them, none of these looks.
                 if !list.isEmpty, let stopped = loops.stopped { ProblemNote(problem: stopped, store: store).padding(.top, 14) }
                 if let shown {
                     LoopDays(loops: list, picked: shown["id"].str) { loops.picked = $0["id"].str }.padding(.top, 18)
@@ -51,7 +51,7 @@ package struct LoopsView: View {
     }
 
     /// What a Loop is, where there is none yet.
-    static var what: String { L.text("接口人按时间来看一眼，有事再派出去。") }
+    static var what: String { L.text("项目主控按时间来看一眼，有事再派出去。") }
 
     /// How to read the timeline; what stands for one that failed only when there is one.
     private func legend(_ list: [JSON]) -> String {

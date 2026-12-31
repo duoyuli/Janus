@@ -26,9 +26,9 @@ struct LoadingTests {
         #expect(s.raised[p.id]?.retry != nil)
     }
 
-    /// Whether Loops work hangs on 接口人 and its Agent, so a change of either reads them again.
+    /// Whether Loops work hangs on 项目主控 and its Agent, so a change of either reads them again.
     @Test(arguments: [StreamNotice.employees, .agent("codex")])
-    func loopsAreReadAgainWithTheLiaison(notice: StreamNotice) async throws {
+    func loopsAreReadAgainWithTheProjectHub(notice: StreamNotice) async throws {
         let stores = self.stores()
         await stores.loops.heard([.presets])
         #expect(stores.root.problems.isEmpty)

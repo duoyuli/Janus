@@ -66,7 +66,7 @@ func theBundledRecordingHoldsEveryStep(lang: String) throws {
     let row = tape.answer("/api/steward", at: start)?["followUps"]["open"].array.first { $0["id"].str == tape.followUp }
     #expect(row?["sendable"].bool == true, "the follow-up can be sent at the start")
     #expect(tape.doer == .preset("dev"), "its sheet opens with the team that did it, as the step says")
-    #expect(tape.answer("/api/steward", at: start)?["projects"]["liaison"]["who"].exists == true, "as the service answers now")
+    #expect(tape.answer("/api/steward", at: start)?["projects"]["projectHub"]["who"].exists == true, "as the service answers now")
 
     func view(_ frame: String) throws -> Served.Record {
         let n = try #require(tape.frame(frame))

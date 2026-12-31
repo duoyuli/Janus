@@ -31,21 +31,21 @@ struct StartTests {
         #expect(start.who == .one(.agent("b")), "another project: its own again")
     }
 
-    /// 接口人 straight from a project: the start page there, set to it, the caret in the box even where
+    /// 项目主控 straight from a project: the start page there, set to it, the caret in the box even where
     /// that page is shown already, what was written kept, and nothing started.
-    @Test func theLiaisonIsOneClickAwayInAProject() throws {
+    @Test func theProjectHubIsOneClickAwayInAProject() throws {
         let stores = self.stores(), start = stores.start, s = stores.root
-        s.employees = [Employee(["id": "liaison", "name": "小林", "fixed": true])]
-        s.liaison = Liaison(["employee": "liaison", "line": "说要什么", "talk": "和小林聊"])
+        s.employees = [Employee(["id": "project-hub", "name": "小林", "fixed": true])]
+        s.projectHub = ProjectHub(["employee": "project-hub", "line": "说要什么", "talk": "和小林聊"])
         start.text = "整理账本"
-        let liaison = try #require(s.liaison)
+        let projectHub = try #require(s.projectHub)
         for n in 1...2 {
-            s.startsWork?.prepare(liaison, in: "p2")
+            s.startsWork?.prepare(projectHub, in: "p2")
             #expect(start.prepared == n && s.screen == .start(.project("p2")))
-            #expect(start.who == .one(.employee("liaison")) && start.project?.id == "p2" && start.text == "整理账本")
+            #expect(start.who == .one(.employee("project-hub")) && start.project?.id == "p2" && start.text == "整理账本")
         }
         #expect(!start.starting)
-        #expect(Liaison(.null) == nil, "archived or gone: no way there is offered")
+        #expect(ProjectHub(.null) == nil, "archived or gone: no way there is offered")
     }
 
     /// A preset changed for this once is still that preset's, to save, keep apart or put back.

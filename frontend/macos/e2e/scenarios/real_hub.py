@@ -1,4 +1,4 @@
-"""A real liaison (`--real`), on Claude Code and on Codex, each on a copy of examples/calc. It hands two
+"""A real project hub (`--real`), on Claude Code and on Codex, each on a copy of examples/calc. It hands two
 pieces of work out from one sentence, checks what comes back and merges it: both add to the ends of the
 same two files, so the one merged later has to catch up and resolve a conflict. And it picks who work goes
 to by how big it is: an Agent for a small piece, the team for one that takes several people."""
@@ -22,25 +22,25 @@ BIG = ("把这个项目做成一个能发布的命令行计算器。先定下表
 
 @scenario("real-hub-claude", own=True, real=True, budget=None, takes=("claude",))
 def real_hub_claude(ctx, c):
-    """真实接口人（Claude Code）：用户一句话派出两件，各在副本里做完、各自送回，接口人核对后合并；两件都加在同两个文件末尾，后合的由做它的人跟上再合；用户没提交的内容还在，合并后的测试通过，没有推送"""
+    """真实项目主控（Claude Code）：用户一句话派出两件，各在副本里做完、各自送回，主控核对后合并；两件都加在同两个文件末尾，后合的由做它的人跟上再合；用户没提交的内容还在，合并后的测试通过，没有推送"""
     on(ctx, c, "claude")
 
 
 @scenario("real-hub-codex", own=True, real=True, budget=None, takes=("codex",))
 def real_hub_codex(ctx, c):
-    """真实接口人（Codex）：同 real-hub-claude"""
+    """真实项目主控（Codex）：同 real-hub-claude"""
     on(ctx, c, "codex")
 
 
 @scenario("real-hub-size-claude", own=True, real=True, budget=None, takes=("claude",))
 def real_hub_size_claude(ctx, c):
-    """真实接口人（Claude Code）按大小选谁做：小活派给 Agent，要几个人分工、专门挑错的大活派给团队，都不派给数字员工"""
+    """真实项目主控（Claude Code）按大小选谁做：小活派给 Agent，要几个人分工、专门挑错的大活派给团队，都不派给数字员工"""
     on(ctx, c, "claude", by_size)
 
 
 @scenario("real-hub-size-codex", own=True, real=True, budget=None, takes=("codex",))
 def real_hub_size_codex(ctx, c):
-    """真实接口人（Codex）按大小选谁做：同 real-hub-size-claude"""
+    """真实项目主控（Codex）按大小选谁做：同 real-hub-size-claude"""
     on(ctx, c, "codex", by_size)
 
 
@@ -63,12 +63,12 @@ def on(ctx, c, kind, what=None):
 
 
 def team_of(api, employees, kind, agent):
-    """接口人 on `agent`, and a team whose people are on it too: their ids."""
+    """项目主控 on `agent`, and a team whose people are on it too: their ids."""
     def person(base, label, **more):
         fields = {k: v for k, v in employees[base].items() if k in ("duty", "group", "prompt")}
         return api("POST", "/api/setup/employees", {**fields, "name": f"{label} {kind}", "agent": agent, **more})["id"]
 
-    desk = {k: v for k, v in employees["liaison"].items() if k != "seedUpdates"}
+    desk = {k: v for k, v in employees["project-hub"].items() if k != "seedUpdates"}
     desk = api("POST", "/api/setup/employees", {**desk, "agent": agent})["id"]
     lead = {"employee": person("zhang-yiming", "负责人", lead=True)}
     seats = [lead, *({"employee": person("qiu-bojun", x)} for x in ("研发一", "研发二"))]
@@ -85,7 +85,7 @@ def calc(ctx, api, name, agent):
 
 
 def by_size(ctx, api, c, employees, kind, agent):
-    """`SMALL` and `BIG`, each to a liaison of its own: who each is handed to. The work is stopped then."""
+    """`SMALL` and `BIG`, each to a project hub of its own: who each is handed to. The work is stopped then."""
     name = LABELS[kind]
     desk, team = team_of(api, employees, kind, agent)
     chats = {}
@@ -101,13 +101,13 @@ def by_size(ctx, api, c, employees, kind, agent):
         return over and [e["data"]["owner"] for e in out]
 
     for size, want, who in (("small", "solo", "一个 Agent"), ("big", "run", "团队")):
-        got = wait(lambda: handed(size), f"{name} 接口人派出{size}", MINUTES * 60, every=3)
+        got = wait(lambda: handed(size), f"{name} 项目主控派出{size}", MINUTES * 60, every=3)
         said = [e["text"] for e in api("GET", f"/api/solos/{chats[size]}")["events"] if e["type"] == "work.dispatched"]
         c(got == [want], f"{name}：{'小活' if size == 'small' else '大活'}派给{who}（{said}）")
 
 
 def hand_out(ctx, api, c, employees, kind, agent):
-    """`ASK` of a liaison on `agent`, and what is on the branch in the end."""
+    """`ASK` of a project hub on `agent`, and what is on the branch in the end."""
     name = LABELS[kind]
     desk, _ = team_of(api, employees, kind, agent)
     repo, pid = calc(ctx, api, f"calc-{kind}", agent)
@@ -127,12 +127,12 @@ def hand_out(ctx, api, c, employees, kind, agent):
         code = git("show", "HEAD:calc.py")
         if "def mod" not in code or "def power" not in code:
             return False
-        # The liaison is done talking: its last turn ended after the merge.
+        # The project hub is done talking: its last turn ended after the merge.
         last = [e for e in events(hub) if e["type"] in ("member.status", "user.message", "message.delivered", "session.prompt")][-1]
         return (last.get("data") or {}).get("note") == "turn_over"
 
     try:
-        wait(merged, f"{name} 接口人把两件都合并并汇报", MINUTES * 60, every=5)
+        wait(merged, f"{name} 项目主控把两件都合并并汇报", MINUTES * 60, every=5)
     finally:
         said = events(hub)
         with open(os.path.join(ctx.report, f"real-hub-{kind}.txt"), "w") as f:
@@ -152,7 +152,7 @@ def hand_out(ctx, api, c, employees, kind, agent):
     c([e["actor"] for e in said if e["type"] == "user.message"].count("user") == 1, f"{name}：用户只说了一句话")
     c(git("log", "--merges", "--oneline", f"{start}..HEAD") == "" and "notes.md" in git("status", "--porcelain"),
       f"{name}：只做快进合并，用户没提交的内容还在（{git('log', '--oneline', f'{start}..HEAD').splitlines()}）")
-    c([s for s in git("status", "--porcelain").splitlines() if "notes.md" not in s and "__pycache__" not in s] == [], f"{name}：接口人没有在用户的文件夹里留下别的改动")
+    c([s for s in git("status", "--porcelain").splitlines() if "notes.md" not in s and "__pycache__" not in s] == [], f"{name}：项目主控没有在用户的文件夹里留下别的改动")
     tests = subprocess.run([shutil.which("python3") or "python3", "-B", "-m", "unittest", "-q"], cwd=repo, capture_output=True, text=True)
     c(tests.returncode == 0, f"{name}：合并后的测试通过（{tests.stderr.strip().splitlines()[-3:]}）")
     def shown():
@@ -160,5 +160,5 @@ def hand_out(ctx, api, c, employees, kind, agent):
         api("GET", "/api/sidebar?lang=zh")
         return [i["state"]["text"] for i in api("GET", f"/api/solos/{hub}/view?lang=zh")["page"]["dispatched"]["items"]]
 
-    c(wait(lambda: shown() == ["已合并", "已合并"], f"{name} 派出的两件都显示已合并", 60), f"{name}：接口人的页面上两件都是「已合并」")
-    print(f"  {name} 接口人最后说：{[e['data']['text'] for e in said if e['type'] == 'member.message'][-1][:300]}")
+    c(wait(lambda: shown() == ["已合并", "已合并"], f"{name} 派出的两件都显示已合并", 60), f"{name}：项目主控的页面上两件都是「已合并」")
+    print(f"  {name} 项目主控最后说：{[e['data']['text'] for e in said if e['type'] == 'member.message'][-1][:300]}")

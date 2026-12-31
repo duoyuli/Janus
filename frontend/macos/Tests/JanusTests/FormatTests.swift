@@ -108,7 +108,7 @@ func expectedCopy(_ chinese: String, _ english: String) -> String {
     #expect(L.text("在 \("账本") 里新建", bundle: en) == "New in 账本")
     // Two values set apart stay so; two side by side are set as one would write them.
     #expect(L.text("\("审阅") \("账本")", bundle: zh) == "审阅 账本" && L.text("\("给")\("Codex")", bundle: zh) == "给 Codex")
-    #expect(L.text("\("接口人")：\("做完了")", bundle: zh) == "接口人：做完了")
+    #expect(L.text("\("项目主控")：\("做完了")", bundle: zh) == "项目主控：做完了")
     #expect(L.text("打开 \("「账本」") · \(3) 件", bundle: zh) == "打开 「账本」 · 3 件", "punctuation keeps what was written")
 }
 
