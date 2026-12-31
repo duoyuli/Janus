@@ -39,7 +39,10 @@ public sealed partial class StewardStore
         if (act == RoutineAct.Delete && !await Root.Services.Effects.Ask(new(L.Text($"删除「{routine.Name}」？"), L.Text("以后不再写，写过的也不再显示。已经放进对话的草稿留着。"), L.Text("删除")))) return;
         await Do(routine.N, act, () =>
         {
-            if (act == RoutineAct.Agree && routine is RoutineProposal { Replaces: { } changed } && BriefPage == new BriefPage.Asked(routine.N)) Turn(changed, null);
+            if (BriefPage != new BriefPage.Asked(routine.N)) return;
+            if (act == RoutineAct.Agree && routine is RoutineProposal { Replaces: { } changed }) Turn(changed, null);
+            // The one to come shows once it is written, whichever was picked before.
+            if (act == RoutineAct.Run) draft = null;
         });
     }
 
