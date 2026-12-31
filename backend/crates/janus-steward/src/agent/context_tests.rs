@@ -16,7 +16,17 @@ use serde_json::{Value, json};
 const DAY: i64 = 24 * 3600 * 1000;
 
 fn old(id: &str, kind: MessageKind, text: &str, at: i64) -> Message {
-    Message { id: id.into(), kind, text: text.into(), at, via: Via::App, images: vec![], looked: vec![], pages: vec![] }
+    Message {
+        id: id.into(),
+        kind,
+        text: text.into(),
+        at,
+        via: Via::App,
+        images: vec![],
+        looked: vec![],
+        calls: vec![],
+        pages: vec![],
+    }
 }
 
 fn texts(history: &Value) -> Vec<String> {

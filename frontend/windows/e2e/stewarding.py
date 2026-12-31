@@ -447,7 +447,7 @@ def steward_handoffs(ctx, c):
 
 @scenario("steward-asks", beside=True)
 def steward_asks(ctx, c):
-    """管家替你派的活在它的对话里看得到：点名 Agent 就直接派，是一张卡片，写着交给谁、现在怎样；那边等你批准时，卡片写着编号、是谁问的，在这里点一下就答了，答完写着答了什么；让管家带话和停下，各写成一行，点名字打开那个对话；浅色、深色和小窗口"""
+    """管家替你派的活在它的对话里看得到：点名 Agent 就直接派，是一张卡片，写着交给谁、现在怎样；那边等你批准时，卡片写着编号、是谁问的，在这里点一下就答了，答完写着答了什么；让管家带话和停下，各写成一行，点名字打开那个对话；看了几次进展写在回答下面，点开列出看了什么，没派出去的写成一行；浅色、深色和小窗口"""
     server = begin(ctx)
     ctx.hire()
     ctx.checked()
@@ -489,6 +489,14 @@ def steward_asks(ctx, c):
         c(act and f"打开 {work['title']}" in st["clickable"] and act["said"] in st["texts"], f"写成一行：{act and ''.join(x['text'] for x in act['spans'])}（{act and act['said']}）")
     app.do("shot steward-acts", "size 1024x768", "shot steward-acts-small", "size 1280x800")
     c(all(drawn(app.picture(p)) for p in ("steward-asked", "steward-asked-dark", "steward-acts", "steward-acts-small")), "等你批准的卡片，浅色和深色；一行话和小窗口（steward-asked.png、steward-asked-dark.png、steward-acts.png、steward-acts-small.png）")
+
+    # What it looked at is counted under the answer, to open; what it did not get done is said there.
+    had = len(messages(app.do()))
+    tell(app, "看看进展，再加个进度条", call("status", {}), call("status", {"id": work["id"]}), call("dispatch", {"project": "没有的项目", "goal": "给导出加进度条"}))
+    st = app.until(lambda s: "看进展 2 次" in s["clickable"] and len(messages(s)) >= had + 2 and not s["stewardWorking"], "回答下面写着看了几次进展", show=lambda s: s["clickable"])
+    c(any("没有派出「给导出加进度条」" in t for t in st["texts"]), "没派出去的写成一行")
+    st = app.do("shot steward-calls", "click 看进展 2 次", "appearance dark", "shot steward-calls-dark", "appearance light")
+    c("看进展" in st["texts"] and all(drawn(app.picture(p)) for p in ("steward-calls", "steward-calls-dark")), "点开列出看了什么，浅色和深色（steward-calls.png、steward-calls-dark.png）")
     app.until(lambda s: s["screen"] == f"solo:{work['id']}", "点名字打开那个对话", f"click 打开 {work['title']}")
     st = app.do()
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，执行中没有出错（{st['unknown']} {st['problems']}）")

@@ -164,6 +164,9 @@ private struct StewardMessage: View {
     let store: AppStore
     let steward: StewardStore
     let message: JSON
+    /// Whether what its calls came to is listed.
+    @Local private var callsOpen = false
+    @Local private var callsId = UUID()
 
     var body: some View {
         switch StewardMessageKind.of(message) {
@@ -220,8 +223,10 @@ private struct StewardMessage: View {
             if !kept.isEmpty {
                 FlowLayout(spacing: 6) { ForEach(kept, id: \.["id"].str, content: noted) }
             }
-            if !looked.isEmpty || !pages.isEmpty {
+            let calls = message["calls"]
+            if !looked.isEmpty || !pages.isEmpty || !calls.isNull {
                 FlowLayout(spacing: 6) {
+                    if let line = calls["line"].string { counted(line) }
                     // Where it looked while answering: 「查了 GitHub 2 次」.
                     ForEach(looked, id: \.self) { x in
                         HStack(spacing: 6) {
@@ -241,6 +246,7 @@ private struct StewardMessage: View {
                     }
                 }
             }
+            if callsOpen { lines(calls["acts"].array) }
             DeliveryLine(delivery: message["delivery"])
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -249,8 +255,28 @@ private struct StewardMessage: View {
     /// What it did with the work it hands out, as in any conversation: a line for what was done to a piece
     /// there already, a card for each piece handed out.
     @ViewBuilder private var work: some View {
-        ForEach(Array(message["acts"].array.enumerated()), id: \.offset) { _, a in ActLine(act: Shown.Act(a), doors: steward.doors) }
+        lines(message["acts"].array)
         ForEach(message["dispatched"].array.compactMap(DispatchedItem.init)) { DispatchedCard(item: $0, doors: steward.doors) }
+    }
+
+    private func lines(_ acts: [JSON]) -> some View {
+        ForEach(Array(acts.enumerated()), id: \.offset) { _, a in ActLine(act: Shown.Act(a), doors: steward.doors) }
+    }
+
+    /// How often it looked at how things stand and was turned back, which opens to each: 「看进展 2 次」.
+    private func counted(_ line: String) -> some View {
+        Button { callsOpen.toggle() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right").font(.icon(.mini, .semibold)).rotationEffect(.degrees(callsOpen ? 90 : 0))
+                Text(line)
+            }
+            .mark()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(line)
+        .accessibilityValue(callsOpen ? L.text("已展开") : L.text("已收起"))
+        .probedButton(line, id: callsId) { callsOpen.toggle() }
     }
 
     /// Something the steward did while answering, to take back where it stands.

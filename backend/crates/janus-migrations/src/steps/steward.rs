@@ -1649,3 +1649,10 @@ pub fn activity_says_who_does_it(tx: &Transaction) -> Result<usize> {
     }
     Ok(changed)
 }
+
+/// Data version 170: a reply keeps the collaboration tools its run called (`calls`); of those before,
+/// nobody noted them.
+pub fn replies_keep_their_calls(tx: &Transaction) -> Result<usize> {
+    super::add_columns(tx, "steward_messages", &[("calls", "TEXT NOT NULL DEFAULT '[]'")])?;
+    Ok(0)
+}

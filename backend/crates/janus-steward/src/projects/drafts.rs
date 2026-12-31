@@ -422,6 +422,7 @@ impl Steward {
             via: Via::App,
             images: vec![],
             looked: vec![],
+            calls: vec![],
             pages: vec![],
         };
         // The draft went whatever becomes of the line: its run is there.
@@ -544,6 +545,7 @@ impl Steward {
             via: said.via,
             images: vec![],
             looked: vec![],
+            calls: vec![],
             pages: vec![],
         };
         let kept = self.k.db.add_reply(&said.id, &[], &m)?;

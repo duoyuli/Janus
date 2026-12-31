@@ -601,7 +601,7 @@ impl Steward {
     }
 
     /// The Loop `id` names: its own id, or its session's.
-    pub(super) fn loop_called(&self, id: &str) -> Result<Option<LoopGlance>> {
+    pub(crate) fn loop_called(&self, id: &str) -> Result<Option<LoopGlance>> {
         Ok(self.ports.solos.loops()?.into_iter().find(|d| d.id == id || d.solo == id))
     }
 

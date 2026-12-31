@@ -34,7 +34,9 @@ public sealed class StewardTests
               {"id":"1","kind":"user","text":"在吗","day":"今天","viaLabel":"微信","delivery":{"text":"没送到","ok":false},"images":[{"url":"/api/steward/images/1"}]},
               {"id":"2","kind":"reply","text":"在","kept":[
                 {"id":"a1","label":"跟进","text":"发报表","canUndo":true,"undo":{"do":"撤销","done":"已撤销"}}],
-               "looked":[{"preset":"github","line":"查了 GitHub 2 次"}],"pages":{"line":"参考了","help":"h","pages":[{"page":"张三"}]}},
+               "looked":[{"preset":"github","line":"查了 GitHub 2 次"}],"pages":{"line":"参考了","help":"h","pages":[{"page":"张三"}]},
+               "acts":[{"icon":"exclamationmark.triangle","spans":[{"text":"没有派出「修白屏」"}],"said":"","tail":"","tone":"amber"}],
+               "calls":{"line":"看进展 1 次","acts":[{"icon":"eye","spans":[{"text":"看进展"}],"said":"","tail":""}]}},
               {"id":"3","kind":"team","text":"","parts":{"head":"问","src":"小周","title":"官网","words":"选哪个","run":"r2","open":"打开任务"}},
               {"id":"4","kind":"brief","text":"简报","parts":{"brief":"b1","open":"看"}},
               {"id":"5","kind":"moon","text":"新的一种"}],
@@ -51,6 +53,9 @@ public sealed class StewardTests
         Assert.Equal(("微信", new StewardDelivery("没送到", false), "/api/steward/images/1"), (mine.Via, mine.Delivery, mine.Images[0]));
         Assert.Equal(("跟进 · 发报表", true, "撤销"), (reply.Kept[0].Line, reply.Kept[0].CanUndo, reply.Kept[0].Undo.Do));
         Assert.Equal("张三", Assert.Single(reply.Pages!.Value.Of).Title);
+        Assert.Equal(("没有派出「修白屏」", true), (Assert.Single(reply.Acts).Words, reply.Acts[0].Loud));
+        Assert.Equal(("看进展 1 次", "看进展"), (reply.Calls!.Value.Line, Assert.Single(reply.Calls.Value.Acts).Words));
+        Assert.Null(news.Calls);
         Assert.Equal((new HandedOff("r2", Owner.Run, "打开任务"), "选哪个"), (news.News?.To, news.News?.Words));
         // A brief's parts are no news, and a kind a newer server has shows as a reply.
         Assert.Equal((StewardMessageKind.Brief, null, StewardMessageKind.Reply), (view.Messages[3].Kind, view.Messages[3].News, view.Messages[4].Kind));

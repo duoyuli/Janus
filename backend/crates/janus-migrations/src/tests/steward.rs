@@ -431,3 +431,29 @@ fn routines_begin_empty() {
     let had = [count("steward_routines"), count("steward_routine_runs"), count("steward_messages")];
     assert_eq!(had, [0, 0, 1]);
 }
+
+/// Version 170: a reply from before has no calls kept, and stays as it was; one kept since is not lost by
+/// a second run.
+#[test]
+fn replies_of_before_have_no_calls() {
+    let path = temp_path("steward-calls");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 169);
+    conn.execute("INSERT INTO steward_messages (id, kind, text, at) VALUES ('a1', 'reply', '好', 200)", []).unwrap();
+    drop(conn);
+    open_db(&path).unwrap();
+    let mut conn = Connection::open(&path).unwrap();
+    let kept = |conn: &Connection| -> (String, String) {
+        conn.query_row("SELECT text, calls FROM steward_messages WHERE id = 'a1'", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+    };
+    assert_eq!(kept(&conn), ("好".into(), "[]".into()));
+    let calls = r#"[{"tool":"status","about":"","end":"completed"}]"#;
+    conn.execute("UPDATE steward_messages SET calls = ?1", [calls]).unwrap();
+    let tx = conn.transaction().unwrap();
+    for step in MIGRATIONS.iter().find(|m| m.version == 170).unwrap().steps {
+        assert_eq!(apply(&tx, step, &given(None)).unwrap(), 0, "a second run changes nothing");
+    }
+    assert_eq!(kept(&tx).1, calls);
+}

@@ -37,9 +37,9 @@
 
 use crate::Steward;
 use crate::agent::work::{Job, Task, Wake};
-use crate::store::Item;
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData};
+use crate::store::{Called, Item};
 use crate::{Source, SourceKind, projects};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
@@ -47,6 +47,8 @@ use janus_base::text::Clock;
 use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
+use janus_model::tools::CallEnd;
+use janus_model::tools::common::CommonTool;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -472,10 +474,12 @@ impl Steward {
                 "你已经用同样的参数调用了很多次 {name}，每次结果都一样，再调也不会变：换个做法，或者用已有的结果回答。",
                 "You called {name} with the same arguments many times and it answered the same each time; it will not change: try another way, or answer with what you have."
             );
+            wake.note_call(name, args, true);
             return (text, true);
         }
         let answer = self.call_steward_tool(wake, name, args, l).await;
         wake.repeats.note(name, args, &answer.0);
+        wake.note_call(name, args, answer.1);
         answer
     }
 
@@ -618,6 +622,16 @@ fn lost(l: Lang) -> (String, bool) {
 }
 
 impl Wake {
+    /// Note a call of a collaboration tool, and whether it was refused, for the reply to say
+    /// (`Message::calls`).
+    fn note_call(&mut self, name: &str, args: &Value, refused: bool) {
+        let ours = Tool::parse(name).is_some_and(|t| matches!(t.purpose(), Purpose::Project | Purpose::Standing));
+        if let Some(tool) = CommonTool::parse(name).filter(|_| ours) {
+            let end = if refused { CallEnd::Failed } else { CallEnd::Completed };
+            self.calls.push(Called::of(tool, args, end));
+        }
+    }
+
     /// The wake read these items: it may cite them in the wiki.
     fn note_read<'a>(&mut self, items: impl IntoIterator<Item = &'a Item> + Clone) {
         self.read.extend(items.clone().into_iter().map(|it| it.id.clone()));

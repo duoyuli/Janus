@@ -26,7 +26,7 @@ fn keep_one(app: &Steward, id: &str, kind: MessageKind, text: &str) {
 
 fn keep_at(app: &Steward, id: &str, kind: MessageKind, text: &str, at: i64) {
     let (id, text) = (id.into(), text.into());
-    let m = Message { id, kind, text, at, via: Via::App, images: vec![], looked: vec![], pages: vec![] };
+    let m = Message { id, kind, text, at, via: Via::App, images: vec![], looked: vec![], calls: vec![], pages: vec![] };
     app.k.db.add_message(&m).unwrap();
 }
 

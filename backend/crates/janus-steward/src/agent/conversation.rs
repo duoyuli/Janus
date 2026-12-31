@@ -22,6 +22,7 @@ use crate::store::{Message, MessageKind};
 use crate::{ModelAsked, ThinkingLevel};
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;
+use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
@@ -218,6 +219,7 @@ impl RunTalk<'_> {
             (0..=at).filter(|&i| open(&self.given[i])).partition(|&i| self.given[i].is_brief());
         let looked = std::mem::take(&mut self.wake.looked);
         let pages = std::mem::take(&mut self.wake.pages);
+        let calls = std::mem::take(&mut self.wake.calls);
         let mut kept_as = None;
         if !briefs.is_empty() {
             let id = self.wake.by.replace(new_id("a")).unwrap_or_else(|| new_id("a"));
@@ -230,6 +232,7 @@ impl RunTalk<'_> {
                 images: vec![],
                 looked: looked.clone(),
                 pages: vec![],
+                calls: vec![],
             };
             self.app.keep_brief(&m)?;
             for &i in &briefs {
@@ -250,6 +253,7 @@ impl RunTalk<'_> {
                 images: vec![],
                 looked,
                 pages,
+                calls,
             };
             let others: Vec<String> = said[..said.len() - 1].iter().map(|&i| self.given[i].said.id.clone()).collect();
             let kept = self.app.k.db.add_reply(&to.id, &others, &m)?;
@@ -276,6 +280,40 @@ impl RunTalk<'_> {
         }
         self.app.steward_changed();
         kept_as.ok_or_else(|| anyhow!("没有要回答的消息"))
+    }
+
+    /// The run failed with something done since its last answer (it `began` then): a reply says so, for what
+    /// it did to show under it. Not for one that was stopped, whose conversation is gone. It answers no
+    /// message: those are told what went wrong, and WeChat gets that alone.
+    fn keep_done(&mut self, began: i64) -> Result<()> {
+        let app = self.app;
+        let Some(by) = self.wake.by.clone() else { return Ok(()) };
+        if !app.k.db.activity_between(began, i64::MAX)?.iter().any(|e| e.by.as_ref() == Some(&by)) {
+            return Ok(());
+        }
+        // Under `doing`'s lock, as clearing the conversation is.
+        let _doing = app.state.doing.lock().unwrap();
+        let there = |a: &Asking| !a.is_brief() && app.k.db.has_message(&a.said.id).unwrap_or(false);
+        if app.state.talking.stops.stopped(self.wake.era) || !self.given.iter().any(there) {
+            return Ok(());
+        }
+        app.k.db.add_message(&Message {
+            id: by,
+            kind: MessageKind::Reply,
+            text: tr!(
+                self.l,
+                "这一轮出了错，没有答完。出错前已经做了：",
+                "Something went wrong before I finished. This was done before that:"
+            ),
+            at: now_ms(),
+            via: crate::store::Via::App,
+            images: vec![],
+            looked: std::mem::take(&mut self.wake.looked),
+            pages: std::mem::take(&mut self.wake.pages),
+            calls: std::mem::take(&mut self.wake.calls),
+        })?;
+        app.steward_changed();
+        Ok(())
     }
 }
 
@@ -451,6 +489,7 @@ impl Steward {
         let said = batch.iter().rev().find(|a| !a.is_brief()).map(|a| a.said.clone());
         let mut wake = Wake::new(task_of(&batch), Some(new_id("a")), said);
         wake.era = era;
+        let began = now_ms();
         let mut talk = RunTalk { app: self, wake, l, given: batch, sent: vec![], late: vec![], replies: vec![] };
         let ended = self.conversation_turn(&settings, l, &mut talk).await;
         let mut back: Vec<Asking> = talk.sent.drain(..).chain(talk.late.drain(..)).collect();
@@ -485,6 +524,9 @@ impl Steward {
                 }
             }
             Err(e) => {
+                if let Err(e) = talk.keep_done(began) {
+                    janus_base::config::log(format!("管家出错前做了的事没有写进对话：{e:#}"));
+                }
                 for a in talk.given.iter_mut() {
                     a.settle(Err(janus_base::problem::copied(e)));
                 }

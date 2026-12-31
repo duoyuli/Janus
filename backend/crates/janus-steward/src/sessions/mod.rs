@@ -269,6 +269,7 @@ impl Steward {
             via: Via::App,
             images: vec![],
             looked: vec![],
+            calls: vec![],
             pages: vec![],
         };
         if self.k.db.tell_upgrade(what, &m, wechat)? {

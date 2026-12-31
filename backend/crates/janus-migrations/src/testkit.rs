@@ -185,6 +185,9 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 170 && has("steward_messages", "calls") {
+        conn.execute_batch("ALTER TABLE steward_messages DROP COLUMN calls;").unwrap();
+    }
     if version < 169 {
         background_apart(conn);
     }

@@ -114,7 +114,7 @@ public sealed class StewardMessage(Json j) : Served(j)
     public Many<string> Images { get; } = [.. j["images"].Array.Select(i => i["url"].Str)];
     /// <summary>What it did while it answered.</summary>
     public Many<StewardKept> Kept { get; } = [.. j["kept"].Array.Select(k => new StewardKept(k))];
-    /// <summary>What it did to work that is there already.</summary>
+    /// <summary>What it did to work that is there already, and what it did not get to do.</summary>
     public Many<Shown.Act> Acts { get; } = [.. j["acts"].Array.Select(Shown.Act.Of)];
     /// <summary>The work it handed out, as it stands now.</summary>
     public Many<Dispatched> Dispatched { get; } = [.. j["dispatched"].Array.Select(d => new Dispatched(d))];
@@ -124,6 +124,8 @@ public sealed class StewardMessage(Json j) : Served(j)
     public Json Words { get; } = new[] { "acts", "dispatched", "asked" }.Aggregate(j, (all, part) => all[part].IsNull ? all : all.With(part, Json.Null));
     /// <summary>Where it looked: 「查了 GitHub 2 次」.</summary>
     public Many<string> Looked { get; } = [.. j["looked"].Array.Select(l => l["line"].Str)];
+    /// <summary>How often it looked at how things stand and was turned back, 「看进展 2 次」, and each time; null for neither.</summary>
+    public (string Line, Many<Shown.Act> Acts)? Calls { get; } = j["calls"]["line"].String is { } calls ? (calls, [.. j["calls"]["acts"].Array.Select(Shown.Act.Of)]) : null;
     /// <summary>The pages of the wiki it was given, after what that means; null for none.</summary>
     public (string Line, string Help, Many<WikiLink> Of)? Pages { get; } =
         j["pages"]["pages"].Array is { Count: > 0 } pages ? (j["pages"]["line"].Str, j["pages"]["help"].Str, [.. pages.Select(p => new WikiLink(p["page"].Str, p["title"].String ?? p["page"].Str))]) : null;

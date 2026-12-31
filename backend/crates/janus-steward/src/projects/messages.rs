@@ -660,6 +660,7 @@ impl Steward {
             via,
             images: vec![],
             looked: vec![],
+            calls: vec![],
             pages: vec![],
         };
         let ts: Vec<TeamMessage> =

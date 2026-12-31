@@ -415,6 +415,7 @@ impl Steward {
             via: Via::App,
             images: vec![],
             looked: vec![],
+            calls: vec![],
             pages: vec![],
         };
         let of: Vec<TroubleKey> = due.iter().map(|t| t.key.clone()).collect();

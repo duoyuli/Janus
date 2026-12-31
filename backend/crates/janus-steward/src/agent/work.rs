@@ -188,6 +188,8 @@ pub(crate) struct Wake {
     pub repeats: crate::agent::loops::Repeats,
     /// The connectors it looked into, and how many times each.
     pub looked: Vec<crate::store::Looked>,
+    /// The collaboration tools it called, in order.
+    pub calls: Vec<crate::store::Called>,
     /// The wiki pages (paths) given its run because the person's words name them
     /// (`Steward::named_pages`): the answer kept next lists them.
     pub pages: Vec<String>,
@@ -259,6 +261,7 @@ impl Wake {
             cut_short: false,
             repeats: Default::default(),
             looked: vec![],
+            calls: vec![],
             pages: vec![],
             wiki_lines: vec![],
             skipped: vec![],
@@ -549,6 +552,7 @@ impl Steward {
             via,
             images: vec![],
             looked: vec![],
+            calls: vec![],
             pages: vec![],
         })
     }

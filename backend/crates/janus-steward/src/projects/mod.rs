@@ -275,6 +275,7 @@ mod tests {
             via: Via::App,
             images: vec![],
             looked: vec![],
+            calls: vec![],
             pages: vec![],
         }
     }

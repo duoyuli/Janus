@@ -26,6 +26,7 @@ fn asking() -> Wake {
         via: Via::App,
         images: vec![],
         looked: vec![],
+        calls: vec![],
         pages: vec![],
     };
     Wake::new(Task::Reply, None, Some(said))

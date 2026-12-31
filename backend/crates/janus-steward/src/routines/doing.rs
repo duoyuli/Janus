@@ -297,6 +297,7 @@ impl Steward {
             via: r.via,
             images: vec![],
             looked: vec![],
+            calls: vec![],
             pages: vec![],
         }
     }

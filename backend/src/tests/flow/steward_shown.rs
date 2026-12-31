@@ -198,3 +198,90 @@ async fn a_draft_not_wanted_is_put_back() {
     assert!(status >= 400 && sent.to_string().contains("不用放回来"), "{sent}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Under an answer stands how often it looked at how things stand and was turned back, each a click away,
+/// and in amber what was refused and stayed undone; what it did put right is only counted. In both languages,
+/// and an answer from before they were kept shows none.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_says_what_it_looked_at_and_did_not_get_done() {
+    let h = harness("steward-shown-calls", &[("lead", false)], json!({}));
+    with_steward(&h);
+    let run = h.app.runs.enqueue(ws_goal("改导出")).await.unwrap();
+    lead_ready(&h.app, &run).await;
+    let call = |tool: &str, args: Value| format!("call {tool} {args}");
+    let lines = |acts: &Value| acts.as_array().map_or(vec![], |a| a.iter().map(line).collect::<Vec<_>>());
+
+    say(&h.app, &[call("status", json!({})), call("status", json!({ "id": run }))].join("\n")).await;
+    let looked = newest(&h, "reply").await;
+    assert_eq!(looked["calls"]["line"], "看进展 2 次", "{looked}");
+    assert_eq!(lines(&looked["calls"]["acts"]), ["看进展", "看「改导出」"]);
+    assert_eq!(looked["calls"]["acts"][1]["spans"][1]["open"], json!({ "kind": "record", "id": run, "owner": "run" }));
+    assert!(looked["acts"].is_null(), "nothing to say of a look: {looked}");
+
+    // Refused: said in amber, and not counted as well.
+    let nowhere = json!({ "project": "没有的项目", "goal": "修白屏\n首页打不开" });
+    let undone = [
+        call("dispatch", nowhere.clone()),
+        call("send", json!({ "to": "#9", "text": "A" })),
+        call("stop", json!({ "id": "r-gone" })),
+        call("stop", json!({ "id": "r-gone" })),
+    ];
+    let said = say(&h.app, &undone.join("\n")).await;
+    assert!(said.contains("没有叫「没有的项目」的项目"), "{said}");
+    let failed = newest(&h, "reply").await;
+    assert_eq!(lines(&failed["acts"]), ["没有派出「修白屏」", "没有回答 #9：A", "没有停下「r-gone」"], "{failed}");
+    assert!(failed["acts"].as_array().unwrap().iter().all(|a| a["tone"] == "amber"), "{failed}");
+    assert_eq!(failed["calls"]["line"], "退回 1 次", "the stop refused twice is said once: {failed}");
+
+    // Put right in the same turn: only counted.
+    let right = json!({ "project": "ws", "to": "ws-team", "goal": "修白屏" });
+    let righted = [call("status", json!({ "id": "没有的" })), call("dispatch", nowhere), call("dispatch", right)];
+    say(&h.app, &format!("让团队做：修白屏\n{}", righted.join("\n"))).await;
+    let righted = newest(&h, "reply").await;
+    assert!(righted["acts"].is_null(), "{righted}");
+    assert_eq!(righted["calls"]["line"], "退回 2 次", "{righted}");
+    assert!(lines(&righted["calls"]["acts"]).contains(&"没有派出「修白屏」".to_string()), "{righted}");
+
+    let (_, english) = get(&h.app, "/api/steward?lang=en").await;
+    let english: Value = serde_json::from_str(&english).unwrap();
+    let of = |id: &Value| english["messages"].as_array().unwrap().iter().find(|m| m["id"] == *id).unwrap().clone();
+    assert_eq!(of(&looked["id"])["calls"]["line"], "Checked progress 2 times");
+    assert_eq!(lines(&of(&failed["id"])["acts"])[0], "Did not hand out “修白屏”");
+    assert_eq!(of(&righted["id"])["calls"]["line"], "Turned back 2 times");
+
+    h.app.k.db.conn().execute("UPDATE steward_messages SET calls = '[]'", []).unwrap();
+    let old = page(&h).await;
+    for m in old["messages"].as_array().unwrap() {
+        assert!(m["calls"].is_null() && m["acts"].is_null(), "{m}");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A turn that did something and then failed says what it did, for the person to know of; one that did
+/// nothing leaves no answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_failed_turn_did_is_still_shown() {
+    let h = harness("steward-shown-failed", &[("lead", false)], json!({}));
+    with_steward(&h);
+    let run = h.app.runs.enqueue(ws_goal("改导出")).await.unwrap();
+    lead_ready(&h.app, &run).await;
+    let fails = async |text: String| {
+        let failed = h.app.steward.steward_message(typed(json!({ "text": text }))).await;
+        assert!(failed.is_err(), "{failed:?}");
+        janus_steward::testkit::idle(&h.app.steward).await;
+    };
+    let replies = async || {
+        let page = page(&h).await;
+        page["messages"].as_array().unwrap().iter().filter(|m| m["kind"] == "reply").cloned().collect::<Vec<_>>()
+    };
+    fails("call status {}\nfail 断了".into()).await;
+    assert!(replies().await.is_empty(), "it did nothing");
+    let send = json!({ "to": run, "text": "加上暗色" });
+    fails(format!("加上暗色\ncall status {{}}\ncall send {send}\nfail 断了")).await;
+    let said = replies().await;
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0]["text"].as_str().unwrap().contains("出错前已经做了"), "{said:?}");
+    assert_eq!(line(&said[0]["acts"][0]), "告诉「改导出」：加上暗色", "{said:?}");
+    assert_eq!(said[0]["calls"]["line"], "看进展 1 次");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -18,7 +18,7 @@ LIAISON = {"employee": "liaison"}
 
 @scenario("steward_teams", own=True, budget=150)
 def steward_teams(ctx, c):
-    """管家把项目里的事交出去：管家页的「今天」写明怎样交活；用户点名团队或 Agent 时草稿写着直接交给它，点名数字员工被拒；没点名就交给接口人，草稿写着交给接口人，改成临时对话就换成 Agent，改回项目又是接口人；接口人没选 Agent 时，草稿上写着原因、派不出去，也起草不了新的；用户回复「派N」后开一个和接口人的对话，第一条里管家写的诉求、用户的原话和背景分开写，侧栏标着来自管家；接口人把活派给团队，负责人的提问、协作者的批准请求写进管家的对话，用户回答后转到那个任务，做完以后接口人说的话也写回来；草稿能在应用里改过目标再派出，再回「派N」说它已经派出，「不派」不派；跟进默认交给接口人，用户可以改成团队，只派一次；打开「让管家直接开工」后马上交给接口人，同一句话只交一次，回答下面能打开那个对话，点名团队就直接开团队任务，管家照用户的话停下它，交付后在返工的只停这次返工；关掉后又先起草；应用显示的每一块都和服务端的视图一致"""
+    """管家把项目里的事交出去：管家页的「今天」写明怎样交活；用户点名团队或 Agent 时草稿写着直接交给它，点名数字员工被拒；没点名就交给接口人，草稿写着交给接口人，改成临时对话就换成 Agent，改回项目又是接口人；接口人没选 Agent 时，草稿上写着原因、派不出去，也起草不了新的；用户回复「派N」后开一个和接口人的对话，第一条里管家写的诉求、用户的原话和背景分开写，侧栏标着来自管家；接口人把活派给团队，负责人的提问、协作者的批准请求写进管家的对话，用户回答后转到那个任务，做完以后接口人说的话也写回来；草稿能在应用里改过目标再派出，再回「派N」说它已经派出，「不派」不派；跟进默认交给接口人，用户可以改成团队，只派一次；打开「让管家直接开工」后马上交给接口人，同一句话只交一次，回答下面能打开那个对话，点名团队就直接开团队任务，管家照用户的话停下它，交付后在返工的只停这次返工；回答下面写着看了几次进展、什么没做成，同一轮里改正了的只计入退回；关掉后又先起草；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-teams") as ctx:
         run(ctx, c)
 
@@ -263,8 +263,29 @@ def run(ctx, c):
     c(again.status() == "delivered" and again.has("run.round_stopped") and not again.has("run.cancelled")
       and "交付过的结果不变" in said(reply) and act["tail"] == "交付过的结果不变",
       f"交付后在返工的只停这次返工，任务和交付过的结果都在（{said(reply)}）")
-    twice = said(ask(ctx, "再停一次", halt))
+    looks = [call("status", {}), call("status", {"id": again.id})]
+    reply = ask(ctx, "再停一次，看看还有什么", *looks, call("dispatch", {"project": "没有的项目", "goal": "给导出加进度条"}), call("send", {"to": "#99", "text": "周五能给吗"}), halt)
+    twice = said(reply)
     c("没有在做" in twice and again.status() == "delivered", f"没有在做时再停，说清楚没有可停的（{twice}）")
+
+    # What it looked at is counted under the answer, and what it did not get done is said there.
+    words = lambda acts: ["".join(x["text"] for x in a["spans"]) + a.get("said", "") for a in acts or []]  # noqa: E731
+    told = lambda a: next((words(m["acts"]), m["calls"]) for m in a["messages"] if m["id"] == reply["id"])  # noqa: E731
+    st = same_view(ctx, "应用的回答下面写着看了几次、什么没做成", told, *page(""), want=lambda x: x[1])
+    undone, calls = told(st["steward"])
+    c(calls["line"] == "看进展 2 次" and words(calls["acts"]) == ["看进展", "看「改页脚」"], f"看了两次进展，各看了什么（{calls['line']}：{words(calls['acts'])}）")
+    c(undone == ["没有派出「给导出加进度条」", "没有回答 #99：周五能给吗", "没有停下「改页脚」"], f"没做成的各写一行，编号写错的也看得出是哪件（{undone}）")
+    if app:
+        st = app.do("open steward", "steward-tab", "appearance light", "shot steward-calls", "click 看进展 2 次", "shot steward-calls-open", "appearance dark", "shot steward-calls-dark", "appearance light")
+        c("看进展 2 次" in st["clickable"] and all(drawn(app.picture(p)) for p in ("steward-calls", "steward-calls-open", "steward-calls-dark")),
+          "应用：看进展的次数点开列出看了什么，没派出的写成一行，浅色和深色（steward-calls.png、steward-calls-open.png、steward-calls-dark.png）")
+        app.do("click 看进展 2 次", "guide-language en", "shot steward-calls-en", "guide-language zh-Hans")
+        c(drawn(app.picture("steward-calls-en")), "应用：英文也画出来了（steward-calls-en.png）")
+    right = {"project": ws, "goal": "给导出加进度条", "to": t.preset["name"]}
+    had = {x["id"] for x in runs()}
+    reply = ask(ctx, "让产品研发队给导出加进度条，直接做", call("dispatch", {**right, "project": "没有的项目"}), call("dispatch", right))
+    undone, calls = told(server())
+    c(undone == [] and calls["line"] == "退回 1 次" and len(runs()) == len(had) + 1, f"同一轮里改正了的只计入退回，不写没派出（{calls['line']}）")
     goal = {"project": ws, "goal": "页头加一个搜索框"}
     reply = ask(ctx, "页头加个搜索框，直接做", call("dispatch", goal), call("dispatch", goal))
     new = [x["id"] for x in chats() if x["id"] not in before]

@@ -274,6 +274,7 @@ impl Steward {
             via: said.via,
             images: vec![],
             looked: vec![],
+            calls: vec![],
             pages: vec![],
         };
         let kept = self.k.db.add_reply(&said.id, &[], &m)?;

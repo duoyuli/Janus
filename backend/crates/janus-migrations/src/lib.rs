@@ -1052,6 +1052,11 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Custom(steps::steward::activity_says_who_does_it),
         ],
     },
+    Migration {
+        version: 170,
+        name: "管家的回答记下这一轮用过哪些协作工具、关于哪件活、做没做成（steward_messages.calls），回答下面据此写看了几次进展、什么没做成；以前的回答没有记",
+        steps: &[Step::Custom(steps::steward::replies_keep_their_calls)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

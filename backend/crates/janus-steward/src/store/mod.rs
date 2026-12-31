@@ -17,7 +17,10 @@ use crate::store::activity::{
 use anyhow::Result;
 use janus_base::wire_enum;
 use janus_kernel::when::Try;
+use janus_model::calls::Purpose;
 use janus_model::record::{Actor, RecordKind};
+use janus_model::tools::CallEnd;
+use janus_model::tools::common::CommonTool;
 use janus_store::Db;
 use janus_store::wire;
 use rusqlite::{OptionalExtension, params};
@@ -161,6 +164,35 @@ pub struct Looked {
     pub count: usize,
 }
 
+/// One call of a collaboration tool while answering: what is counted under the reply, and said when it
+/// did not go through (`view::calls`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Called {
+    pub tool: CommonTool,
+    /// What it is about (`Purpose::about`): the title of what it hands out, else what it names.
+    pub about: String,
+    /// What it was to say (`Purpose::words`) when it did not go through; empty for the others, whose words
+    /// are in the activity.
+    pub words: String,
+    pub end: CallEnd,
+}
+
+impl Called {
+    pub(crate) fn of(tool: CommonTool, args: &serde_json::Value, end: CallEnd) -> Called {
+        let words = if end == CallEnd::Failed { purpose(tool).words(args) } else { String::new() };
+        Called { tool, about: purpose(tool).about(args), words, end }
+    }
+
+    pub(crate) fn purpose(&self) -> Purpose {
+        purpose(self.tool)
+    }
+}
+
+/// What a call of `tool` is for: with the arguments of today's tools it is the same whatever they are.
+fn purpose(tool: CommonTool) -> Purpose {
+    Purpose::of(tool.as_str(), &serde_json::Value::Null)
+}
+
 wire_enum! {
     /// Who wrote a message of the steward's conversation.
     pub enum MessageKind {
@@ -213,6 +245,9 @@ pub struct Message {
     /// The wiki pages (paths) Janus gave the reply's run, found by the names the person said in
     /// the message it answers (`Steward::named_pages`); empty for the others.
     pub pages: Vec<String>,
+    /// The collaboration tools its run called before it, in order; empty for the others, and for the
+    /// replies from before they were kept.
+    pub calls: Vec<Called>,
 }
 
 /// Where the conversation the steward answers from begins, and how much of it is folded into a
@@ -289,6 +324,7 @@ pub(crate) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
         images: json(r, 5)?,
         looked: json(r, 6)?,
         pages: json(r, 7)?,
+        calls: json(r, 8)?,
     })
 }
 
@@ -849,18 +885,19 @@ impl StewardDb for Db {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         let n = tx.execute(
-            "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages)
-             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?8, ?9 WHERE EXISTS (SELECT 1 FROM steward_messages WHERE id = ?7)",
+            "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages, calls)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?8, ?9, ?10 WHERE EXISTS (SELECT 1 FROM steward_messages WHERE id = ?7)",
             params![
                 m.id,
                 m.kind.as_str(),
                 m.text,
                 m.at,
                 m.via.as_str(),
-                pictures(&m.images),
+                stored(&m.images),
                 said,
-                looked(&m.looked),
-                strings(&m.pages)
+                stored(&m.looked),
+                stored(&m.pages),
+                stored(&m.calls)
             ],
         )?;
         for said in std::iter::once(said).chain(with.iter().map(String::as_str)) {
@@ -882,7 +919,7 @@ impl StewardDb for Db {
 
     fn messages(&self, since: i64) -> Result<Vec<Message>> {
         self.rows(
-            "SELECT id, kind, text, at, via, images, looked, pages FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
+            "SELECT id, kind, text, at, via, images, looked, pages, calls FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
             params![since],
             message_of,
         )
@@ -892,7 +929,7 @@ impl StewardDb for Db {
         let conn = self.conn();
         Ok(conn
             .query_row(
-                "SELECT id, kind, text, at, via, images, looked, pages FROM steward_messages WHERE id = ?1",
+                "SELECT id, kind, text, at, via, images, looked, pages, calls FROM steward_messages WHERE id = ?1",
                 params![id],
                 message_of,
             )
@@ -905,7 +942,7 @@ impl StewardDb for Db {
             "UPDATE steward_messages SET images = ?2,
                  text = CASE WHEN ?3 IS NULL THEN text WHEN text = '' THEN ?3 ELSE text || char(10) || ?3 END
              WHERE id = ?1",
-            params![id, pictures(images), note],
+            params![id, stored(images), note],
         )?;
         drop(conn);
         self.message(id)
@@ -941,7 +978,7 @@ impl StewardDb for Db {
         let conn = self.conn();
         let (upto_at, upto_id) = c.summary.as_ref().map_or((i64::MIN, ""), |s| (s.upto_at, s.upto_id.as_str()));
         let mut stmt = conn.prepare(
-            "SELECT id, kind, text, at, via, images, looked, pages FROM steward_messages
+            "SELECT id, kind, text, at, via, images, looked, pages, calls FROM steward_messages
              WHERE at >= ?1 AND (at, id) > (?2, ?3) ORDER BY at, id",
         )?;
         let rows = stmt.query_map(params![c.since, upto_at, upto_id], message_of)?;
@@ -951,9 +988,9 @@ impl StewardDb for Db {
     fn numbered_messages(&self) -> Result<Vec<(i64, Message)>> {
         let since = self.conversation()?.since;
         self.rows(
-            "SELECT id, kind, text, at, via, images, looked, pages, n FROM steward_messages WHERE at >= ?1 ORDER BY n",
+            "SELECT id, kind, text, at, via, images, looked, pages, calls, n FROM steward_messages WHERE at >= ?1 ORDER BY n",
             params![since],
-            |r| Ok((r.get(8)?, message_of(r)?)),
+            |r| Ok((r.get(9)?, message_of(r)?)),
         )
     }
 
@@ -994,6 +1031,7 @@ impl StewardDb for Db {
                         via: Via::App,
                         images: vec![],
                         looked: vec![],
+                        calls: vec![],
                         pages: vec![],
                     })
                 },
@@ -1074,6 +1112,7 @@ impl StewardDb for Db {
                     via: Via::App,
                     images: vec![],
                     looked: vec![],
+                    calls: vec![],
                     pages: vec![],
                 })
             },
@@ -1289,34 +1328,25 @@ pub(crate) fn put_skipped_in(conn: &rusqlite::Connection, source: &str, rows: &[
     Ok(())
 }
 
-/// What a reply looked into, as stored.
-fn looked(l: &[Looked]) -> String {
-    serde_json::to_string(l).unwrap_or_else(|_| "[]".into())
-}
-
-/// The pages a reply was given, as stored.
-fn strings(p: &[String]) -> String {
-    serde_json::to_string(p).unwrap_or_else(|_| "[]".into())
-}
-
-/// A message's pictures as stored.
-fn pictures(p: &[Picture]) -> String {
-    serde_json::to_string(p).unwrap_or_else(|_| "[]".into())
+/// A list of a message's (its pictures, what its run looked into, was given and called), as stored.
+fn stored<T: Serialize>(list: &[T]) -> String {
+    serde_json::to_string(list).unwrap_or_else(|_| "[]".into())
 }
 
 pub(crate) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result<()> {
     conn.execute(
-        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages, calls)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             m.id,
             m.kind.as_str(),
             m.text,
             m.at,
             m.via.as_str(),
-            pictures(&m.images),
-            looked(&m.looked),
-            strings(&m.pages)
+            stored(&m.images),
+            stored(&m.looked),
+            stored(&m.pages),
+            stored(&m.calls)
         ],
     )?;
     Ok(())

@@ -345,6 +345,7 @@ async fn a_draft_goes_only_when_the_person_says_so() {
         via: janus_steward::store::Via::App,
         images: vec![],
         looked: vec![],
+        calls: vec![],
         pages: vec![],
     };
     h.app.k.db.add_message(&asked).unwrap();

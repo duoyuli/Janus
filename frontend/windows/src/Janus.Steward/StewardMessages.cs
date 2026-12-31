@@ -12,7 +12,7 @@ namespace Janus.Steward;
 /// Janus's own; the older conversation folded into one.</summary>
 internal sealed class StewardMessages(StewardStore store, Beside beside)
 {
-    /// <summary>The summaries the person opened.</summary>
+    /// <summary>The summaries, and the replies' counts of what they looked at, the person opened.</summary>
     private readonly HashSet<string> opened = [];
 
     private readonly ShownViews shown = new(store, beside);
@@ -93,8 +93,16 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
             foreach (var page in pages) named.Children.Add(StewardParts.Page(store.Wiki, page));
             marks.Children.Add(StewardParts.Mark(named, help));
         }
-        return Parts.Column(8, Parts.Line(8, StewardParts.Face(), Parts.Text(store.Name, Face.Note, Theme.Dim)), Pictures(m), words, marks.Children.Count == 0 ? null : marks, Delivery(m.Delivery));
+        return Parts.Column(8, Parts.Line(8, StewardParts.Face(), Parts.Text(store.Name, Face.Note, Theme.Dim)), Pictures(m), words, marks.Children.Count == 0 ? null : marks,
+            m.Calls is var (counted, calls) ? Counted(m.Id, counted, calls) : null, Delivery(m.Delivery));
     }
+
+    /// <summary>How often it looked at how things stand and was turned back, which opens to each: 「看进展 2 次」.</summary>
+    private StackPanel Counted(string id, string line, Many<Shown.Act> calls) =>
+        Fold($"{id} calls", line, () => Parts.Column(4, [.. calls.Select((act, i) => shown.Act($"{id} call {i}", act))]));
+
+    private StackPanel Fold(string key, string line, Func<UIElement> inside) =>
+        Parts.Fold(() => Parts.Text(line, Face.Note, Theme.Dim), line, opened.Contains(key), open => _ = open ? opened.Add(key) : opened.Remove(key), inside);
 
     /// <summary>Something it did while it answered, to take back where it stands.</summary>
     private Border Kept(StewardKept kept)
@@ -132,7 +140,7 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
             Card(Parts.Column(4, Parts.Text(news.Source, Face.Strong, wrap: true), news.Words.Length == 0 ? null : StewardParts.Readable(news.Words), Delivery(news.Delivery))));
     }
 
-    private StackPanel Summary(StewardMessage m) => Parts.Fold(() => Parts.Text(m.Line, Face.Note, Theme.Dim), m.Line, opened.Contains(m.Id), open => _ = open ? opened.Add(m.Id) : opened.Remove(m.Id), () =>
+    private StackPanel Summary(StewardMessage m) => Fold(m.Id, m.Line, () =>
     {
         var words = new MarkdownView(store.Root.Services.Effects, beside: beside);
         words.Show(m.Text);

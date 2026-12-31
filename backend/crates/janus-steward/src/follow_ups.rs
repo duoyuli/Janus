@@ -416,6 +416,7 @@ impl Steward {
                 via: crate::store::Via::App,
                 images: vec![],
                 looked: vec![],
+                calls: vec![],
                 pages: vec![],
             };
             let due: Vec<(&str, i64)> = told_together.iter().map(|(f, due)| (f.id.as_str(), *due)).collect();

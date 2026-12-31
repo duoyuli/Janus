@@ -1599,6 +1599,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         via: Via::Wechat,
         images: vec![],
         looked: vec![],
+        calls: vec![],
         pages: vec![],
     };
     let t = TeamMessage {

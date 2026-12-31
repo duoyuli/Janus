@@ -109,6 +109,7 @@ async fn a_message_names_none_settled_meanwhile() {
         via: crate::store::Via::App,
         images: vec![],
         looked: vec![],
+        calls: vec![],
         pages: vec![],
     };
     assert!(!app.k.db.add_due_note(&m, &both, None).unwrap());

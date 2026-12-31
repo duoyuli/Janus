@@ -3,6 +3,7 @@
 //! and the activity. The app only lays it out.
 
 mod activity;
+mod calls;
 mod handed;
 mod wechat;
 
@@ -147,12 +148,16 @@ impl Steward {
         let parts = self.team_message_parts_of(&rows, l)?;
         let drafts: Vec<&str> = rows.iter().filter(|m| m.kind == MessageKind::Routine).map(|m| m.id.as_str()).collect();
         let routines = self.k.db.routine_names(&drafts)?;
-        let handed = self.handed_view(&week, l)?;
+        let mut handed = self.handed_view(&week, l)?;
         let asks = self.asks_view(&parts, l)?;
         let mut messages: Vec<Value> = rows
             .iter()
             .map(|m| {
                 let by: Vec<&Activity> = week.iter().filter(|e| e.by.as_deref() == Some(m.id.as_str())).collect();
+                let (calls, undone) = self.calls_view(m, l)?;
+                if !undone.is_empty() {
+                    handed.acts.entry(m.id.clone()).or_default().extend(undone);
+                }
                 Ok(json!({
                     "id": m.id,
                     "kind": m.kind,
@@ -168,7 +173,8 @@ impl Steward {
                     "at": c.time(m.at),
                     "day": c.day(m.at, l),
                     "kept": kept(&by, |e| self.undo_blocked(e, &look).is_none(), l),
-                    // The work it handed out, as it stands now, and the lines of what else it did to work.
+                    // The work it handed out, as it stands now, and the lines of what else it did to work and
+                    // of what it did not get to do.
                     "dispatched": handed.dispatched.get(&m.id),
                     "acts": handed.acts.get(&m.id),
                     // What a run's note asks, as its card; what answers it is in `cards`.
@@ -196,6 +202,8 @@ impl Steward {
                     },
                     // Which connected accounts an answer looked into: 「查了 GitHub 2 次」.
                     "looked": self.looked_tags(&m.looked, &sources, l),
+                    // How often it looked at how things stand and was turned back, and each time: 「看进展 2 次」.
+                    "calls": calls,
                     // The wiki pages its run was given by the names the person said: 「参考了 张三」.
                     "pages": self.given_pages(&m.pages, l),
                 }))
@@ -218,7 +226,7 @@ impl Steward {
                     "Folded {}. The conversation grew long, so the steward folded its older part into this summary and answers from it and what follows; clearing the conversation clears it too.",
                     c.date_time_within(sum.at, l)
                 ),
-                "kept": [], "images": [], "looked": [], "pages": null, "parts": null,
+                "kept": [], "images": [], "looked": [], "calls": null, "pages": null, "parts": null,
             });
             messages.insert(at.unwrap_or(messages.len()), row);
         }

@@ -126,6 +126,7 @@ impl Steward {
             via: Via::App,
             images: vec![],
             looked: vec![],
+            calls: vec![],
             pages: vec![],
         };
         Ok(Some(self.steward_ask(&ask, || true, Some(briefing))))
