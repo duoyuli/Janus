@@ -20,6 +20,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 修复：管家刚收完一个信息源时，它的卡片会闪一下「没收成」。
 - 修复：和管家聊得多了以后，点开它要停几秒才进得去。
 - 修复：Mac 上收起一组内容时，字会叠在一起闪一下。
+- 修复：Mac 上往上翻看和管家的对话时，点草稿的「看看」没有反应。
 
 **Mac and Windows**
 
@@ -35,6 +36,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: the card of a source could show for a moment that collecting failed, right after it had gone well.
 - Fixed: with a long conversation, the steward took seconds to open.
 - Fixed: on a Mac, folding a group drew its rows over the ones below for a moment.
+- Fixed: on a Mac, Review on a draft did nothing while you were reading further up in the conversation with the steward.
 
 ## 2026.12.31.1
 
