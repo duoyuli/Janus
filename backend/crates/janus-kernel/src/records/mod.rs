@@ -21,7 +21,7 @@ pub mod chats;
 pub mod numbers;
 pub mod solos;
 
-/// Where the records a list asks for were made.
+/// Where the records a list asks for were made, or what handed them out.
 #[derive(Clone, Debug)]
 pub enum Within {
     /// This project, by id.
@@ -30,6 +30,8 @@ pub enum Within {
     Loose,
     /// A project removed before removing one deleted what was done in it (`orphaned`).
     Leftovers,
+    /// This chat, by id, which dispatched them.
+    Chat(String),
 }
 
 /// The project a record (a row of `runs` or `solos`) is in, by id: an SQL expression, NULL for one in
@@ -755,8 +757,8 @@ impl RecordsDb for Db {
     fn records_page(&self, page: &RecordsPage) -> Result<(Vec<RecordRow>, bool)> {
         let conn = self.conn();
         let (time, id) = page.before.clone().unwrap_or((i64::MAX, String::new()));
-        let project = match &page.within {
-            Some(Within::Project(id)) => Some(id),
+        let of = match &page.within {
+            Some(Within::Project(id) | Within::Chat(id)) => Some(id),
             Some(Within::Loose | Within::Leftovers) | None => None,
         };
         let row = match page.kind {
@@ -768,10 +770,8 @@ impl RecordsDb for Db {
             .statuses
             .as_ref()
             .map(|s| serde_json::to_string(&s.iter().map(|x| x.as_str()).collect::<Vec<_>>()).unwrap_or_default());
-        let rows = stmt.query_map(
-            params![page.kind.as_str(), project, time, id, page.limit as i64 + 1, statuses, page.loop_id],
-            row,
-        )?;
+        let rows = stmt
+            .query_map(params![page.kind.as_str(), of, time, id, page.limit as i64 + 1, statuses, page.loop_id], row)?;
         let mut runs: Vec<RecordRow> = rows.collect::<rusqlite::Result<_>>()?;
         let more = runs.len() > page.limit;
         runs.truncate(page.limit);
@@ -990,7 +990,7 @@ impl RecordsDb for Db {
     }
 }
 
-/// `RecordsDb::records_page`: ?1 is the kind, ?2 the project, ?3 and ?4 where the page before ended,
+/// `RecordsDb::records_page`: ?1 is the kind, ?2 the project or the chat, ?3 and ?4 where the page before ended,
 /// ?5 how many, ?6 the statuses and ?7 the Loop.
 fn page_sql(page: &RecordsPage) -> String {
     let within = match &page.within {
@@ -998,10 +998,13 @@ fn page_sql(page: &RecordsPage) -> String {
         Some(Within::Project(_)) => format!("{PROJECT_OF} = ?2"),
         Some(Within::Loose) => format!("?2 IS NULL AND COALESCE({PROJECT_OF}, '') = ''"),
         Some(Within::Leftovers) => format!("?2 IS NULL AND {}", orphaned(PROJECT_OF)),
+        Some(Within::Chat(_)) => "chat_id = ?2".to_string(),
     };
     // A run's kind is always a goal (?1 named there only so both take the same parameters).
     let (select, of_kind): (fn(&str) -> String, _) = match page.kind {
         RecordKind::Goal => (select_runs, "?1 IS NOT NULL"),
+        // By its kind and time SQLite would go through every chat there is for the few of one.
+        RecordKind::Solo(_) if matches!(page.within, Some(Within::Chat(_))) => (select_solos, "+kind = ?1"),
         RecordKind::Solo(_) => (select_solos, "kind = ?1"),
     };
     select(&format!(
@@ -1157,13 +1160,20 @@ mod tests {
         db.rows::<_, Vec<String>>(&format!("EXPLAIN QUERY PLAN {sql}"), of, |r| r.get(3)).unwrap().join("; ")
     }
 
-    /// Asked for what is in one project, SQLite goes to its records by the index: that takes the
-    /// expression of the index (`PROJECT_OF`), word for word.
+    /// Asked for what is in one project or came of one chat, SQLite goes to those records by the index:
+    /// for a project that takes the expression of the index (`PROJECT_OF`), word for word.
     #[test]
-    fn a_projects_records_are_found_by_the_index() {
+    fn the_records_of_a_project_or_a_chat_are_found_by_the_index() {
         let (db, path) = temp_db("project-index");
-        for (kind, index) in [(RecordKind::Goal, "runs_heads"), (RecordKind::Solo(SoloKind::Chat), "solos_heads")] {
-            let within = Some(Within::Project("w".into()));
+        let (goal, chat) = (RecordKind::Goal, RecordKind::Solo(SoloKind::Chat));
+        let (project, dispatched) = (Within::Project("w".into()), Within::Chat("w".into()));
+        for (kind, within, index) in [
+            (goal, &project, "runs_heads"),
+            (chat, &project, "solos_heads"),
+            (goal, &dispatched, "runs_chat"),
+            (chat, &dispatched, "solos_chat"),
+        ] {
+            let within = Some(within.clone());
             let page = RecordsPage { kind, within, statuses: None, loop_id: None, before: None, limit: 9 };
             let of = params![kind.as_str(), "w", i64::MAX, "", 10, None::<String>, None::<String>];
             let plan = plan(&db, &page_sql(&page), of);

@@ -111,6 +111,8 @@ struct RecordsQuery {
     loose: Option<u8>,
     /// `1`: only what is left of projects removed long ago.
     leftovers: Option<u8>,
+    /// Only what this chat dispatched.
+    chat: Option<String>,
     /// Only what this Loop dispatched.
     r#loop: Option<String>,
     /// `next` of the previous page.
@@ -125,12 +127,13 @@ async fn records(
     Params(q): Params<RecordsQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let within = match (q.project, q.loose == Some(1), q.leftovers == Some(1)) {
-        (Some(id), false, false) => Some(Within::Project(id)),
-        (None, true, false) => Some(Within::Loose),
-        (None, false, true) => Some(Within::Leftovers),
-        (None, false, false) => None,
-        _ => return Err(ApiError::bad_request("project、loose 和 leftovers 只能选一个")),
+    let within = match (q.project, q.loose == Some(1), q.leftovers == Some(1), q.chat) {
+        (Some(id), false, false, None) => Some(Within::Project(id)),
+        (None, true, false, None) => Some(Within::Loose),
+        (None, false, true, None) => Some(Within::Leftovers),
+        (None, false, false, Some(id)) => Some(Within::Chat(id)),
+        (None, false, false, None) => None,
+        _ => return Err(ApiError::bad_request("project、loose、leftovers 和 chat 只能选一个")),
     };
     let before = match q.cursor.as_deref() {
         None => None,

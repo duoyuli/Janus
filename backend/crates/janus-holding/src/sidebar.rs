@@ -20,9 +20,10 @@ use janus_model::record::status::RecordStatus;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// How many of a project's latest records it lists, and of what a chat dispatched below it, besides
-/// those waiting on the person.
+/// How many of a project's latest records it lists, besides those waiting on the person.
 const OF_PROJECT: usize = 5;
+/// The same of what a chat dispatched, below it: `GET /api/records?chat=` has the rest.
+const OF_CHAT: usize = 10;
 /// The same for the lists that are not a project's: the temporary chats, what is left of removed
 /// projects, and the records with nothing going on.
 const OF_LIST: usize = 30;
@@ -184,7 +185,7 @@ impl Holding {
             .collect();
 
         let under_picked: HashMap<&str, Picked> =
-            under.iter().map(|(id, heads)| (*id, pick(heads, OF_PROJECT, asks))).collect();
+            under.iter().map(|(id, heads)| (*id, pick(heads, OF_CHAT, asks))).collect();
 
         let shown: HashSet<&str> = projects
             .iter()
