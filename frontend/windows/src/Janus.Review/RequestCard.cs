@@ -56,7 +56,7 @@ public sealed partial class RequestCard : View
             case AskCard.Kinds.Form: Form(about, controls); break;
             default: Session(about, controls); break;
         }
-        foreach (var (label, value) in card.Facts) about.Children.Add(Said(L.Text($"{label}：{value}"), Face.Note, Theme.Dim));
+        if (card.Facts.Count > 0) about.Children.Add(Parts.Column(4, [.. card.Facts.Select(f => Said(L.Text($"{f.Label}：{f.Value}"), Face.Note, Theme.Dim))]));
         // Docked, what the options mean makes room for what is asked, by whom and why.
         if (card.Kind == AskCard.Kinds.Approval) Add(docked ? about : controls, string.Join('\n', new[] { card.Impact, card.Always }.Where(s => s.Length > 0)), Face.Note, Theme.Faint);
         // An approval has it at the end of its row of answers, and a conversation as its one answer.
@@ -84,8 +84,8 @@ public sealed partial class RequestCard : View
     private const double Around = 40;
     /// <summary>The row that says there is more.</summary>
     private const double More = 22;
-    /// <summary>How many lines under the title are seen without scrolling: enough to know what is asked for.</summary>
-    private const int Read = 3;
+    /// <summary>How many lines under the title are seen without scrolling: enough to know what is asked for, by whom and why, and why it came to the person where someone else had it first.</summary>
+    private int Read => card.Reason.Length > 0 ? 4 : 3;
 
     public bool Docked => docked;
     /// <summary>What scrolls, and the title in it.</summary>
