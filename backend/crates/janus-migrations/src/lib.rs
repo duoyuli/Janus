@@ -1059,11 +1059,12 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 171,
-        name: "Agent 自己上报的 Janus 工具调用都写明是哪个工具（data.mcp）：对话只按这一项把它们略去，Janus 自己另有一条记录；以前没写的，按各 Agent 上报的标题和参数认出来补上，参数当时没有存全的，和 Janus 自己那条记录里的参数对上了才补，认不准的不动。Janus 告诉协作者上游在返工或结论改了的话写明是哪个子任务、哪种（data.upstream），它的会话里据此写一行；以前的按原话认出来补上。值班派给团队的目标记下值班叫什么（run.queued 的 data.origin.name），值班删掉以后仍写得出来自哪个；以前的按现在的名字补上，已经删掉的补不了",
+        name: "Agent 自己上报的 Janus 工具调用都写明是哪个工具（data.mcp）：对话只按这一项把它们略去，Janus 自己另有一条记录；以前没写的，按各 Agent 上报的标题和参数认出来补上，参数当时没有存全的，和 Janus 自己那条记录里的参数对上了才补，认不准的不动。Janus 告诉协作者上游在返工或结论改了的话写明是哪个子任务、哪种（data.upstream），它的会话里据此写一行；以前的按原话认出来补上。值班派给团队的目标记下值班叫什么（run.queued 的 data.origin.name），值班删掉以后仍写得出来自哪个；以前的按现在的名字补上，已经删掉的补不了。先问了负责人、又转给用户的提问和审批（question.returned）写明是负责人没有答（data.lead），界面和日志都据此写「负责人」；以前的按那次提问或审批先问了谁（firstAsked）补上",
         steps: &[
             Step::Custom(steps::calls::reports_of_janus_calls_say_so),
             Step::Custom(steps::calls::told_of_upstream_says_which),
             Step::Custom(steps::loops::goals_name_their_loop),
+            Step::Custom(steps::runs::returned_requests_say_it_was_the_lead),
         ],
     },
     Migration {

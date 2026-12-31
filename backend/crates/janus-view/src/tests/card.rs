@@ -300,7 +300,8 @@ fn an_approval_the_lead_has_first_waits_for_the_lead() {
     };
     assert_eq!(said(&log, Lang::Zh), all("等负责人审批", Tone::Gray));
     assert_eq!(said(&log, Lang::En), all("Waiting for the lead", Tone::Gray));
-    log.add(ev("question.returned").subtask("T1").data(json!({ "key": "a-1", "why": "unanswered", "name": "林舟" })));
+    let back = json!({ "key": "a-1", "why": "unanswered", "name": "林舟", "lead": true });
+    log.add(ev("question.returned").subtask("T1").data(back));
     assert_eq!(said(&log, Lang::Zh), all("等你审批", Tone::Amber));
 }
 

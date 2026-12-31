@@ -74,6 +74,11 @@ impl Purpose {
         matches!(self, Purpose::Stop | Purpose::Settle)
     }
 
+    /// It sets work going: told something, or handed out again, what had stopped goes on.
+    fn sets_going(self) -> bool {
+        matches!(self, Purpose::Say | Purpose::HandOut)
+    }
+
     /// Its SF Symbol.
     pub fn icon(self) -> &'static str {
         match self {
@@ -253,8 +258,8 @@ impl Acting {
 /// Of a turn's calls that act, in their order, those refused and left undone, by their places, once the
 /// turn goes on no more. A refusal is put right once all it was to do went through after it, and refused
 /// again, the last one says it. Where it cannot be told whether a later one does the same, it is said. What
-/// was so already when it was refused (`Purpose::stays_done`) is not left undone either, unless the work was
-/// told something in between: it goes on then.
+/// was so already when it was refused (`Purpose::stays_done`) is not left undone either, unless something
+/// in between set the work going again (`Purpose::sets_going`).
 pub fn left_undone(calls: &[Acting]) -> Vec<usize> {
     let settled = |i: usize| {
         let call = &calls[i];
@@ -269,8 +274,8 @@ pub fn left_undone(calls: &[Acting]) -> Vec<usize> {
         let done = |c: &Acting| c.end == Some(CallEnd::Completed);
         let so_already = |thing: &str| {
             let about = |c: &&Acting| done(c) && c.things.iter().any(|t| t == thing);
-            let last =
-                calls[..i].iter().rev().filter(about).find(|c| [call.purpose, Purpose::Say].contains(&c.purpose));
+            let tells = |c: &&Acting| c.purpose == call.purpose || c.purpose.sets_going();
+            let last = calls[..i].iter().rev().filter(about).find(tells);
             call.purpose.stays_done() && last.is_some_and(|c| c.purpose == call.purpose)
         };
         call.things.iter().all(|thing| so_already(thing) || later.iter().any(|c| call.again(thing, c)))
@@ -333,7 +338,8 @@ mod tests {
         assert_eq!(left_undone(&[]), [0; 0]);
     }
 
-    /// Stopped already, being refused to stop it again left nothing undone; told something since, it did.
+    /// Stopped already, being refused to stop it again left nothing undone; told something or handed out again
+    /// since, it did.
     #[test]
     fn what_was_so_already_is_not_left_undone() {
         use CallEnd::{Cancelled, Completed, Failed};
@@ -343,6 +349,17 @@ mod tests {
         assert_eq!(left_undone(&[stop("a", Completed), stop("a", Failed), stop("a", Failed)]), [0; 0]);
         assert_eq!(left_undone(&[stop("a", Completed), send("a", Completed), stop("a", Failed)]), [2], "it went on");
         assert_eq!(left_undone(&[stop("a", Completed), send("a", Failed), stop("a", Failed)]), [1]);
+        let redo = |id: &str, end| {
+            let again = json!({ "id": id, "session": "new", "note": "重新做" });
+            call("orchestrate", json!({ "redo": [again] }), end)
+        };
+        assert_eq!(left_undone(&[stop("a", Completed), redo("a", Completed), stop("a", Failed)]), [2], "handed out");
+        assert_eq!(left_undone(&[stop("a", Completed), redo("a", Failed), stop("a", Failed)]), [1]);
+        assert_eq!(left_undone(&[stop("a", Completed), redo("b", Completed), stop("a", Failed)]), [0; 0]);
+        assert_eq!(
+            left_undone(&[stop("a", Completed), redo("a", Completed), stop("a", Completed), stop("a", Failed)]),
+            [0; 0]
+        );
         assert_eq!(left_undone(&[stop("b", Completed), stop("a", Failed)]), [1], "another");
         assert_eq!(left_undone(&[stop("a", Cancelled), stop("a", Failed)]), [1], "cut off, it may not have stopped");
     }

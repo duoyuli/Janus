@@ -9,7 +9,8 @@
 //! screens name them (94), its record, outputs and folders named as the screens name them
 //! (95), chats, Loops' sessions and consolidations moved out to `solos` (97), and the logs and
 //! commands that are a run's or a Solo's naming the record they belong to (98), and the start of
-//! an MCP call naming its server (142), and each run's start saying where it changes files (160), and which chat dispatched a record (161).
+//! an MCP call naming its server (142), and each run's start saying where it changes files (160), and which chat dispatched a record (161), and
+//! that it was the lead a request came back to the person from (171).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -1226,4 +1227,22 @@ pub fn requests_take_numbers(tx: &Transaction) -> Result<usize> {
         }
     }
     Ok(numbered)
+}
+
+/// Data version 171: `question.returned` says when it was the run's own lead that left the request to the person
+/// (`data.lead`): the last request under its key before it says who heard it first (`firstAsked`), and the lead is
+/// no chat. One that says so already is left as it is, so it can run again.
+pub fn returned_requests_say_it_was_the_lead(tx: &Transaction) -> Result<usize> {
+    Ok(tx.execute(
+        "UPDATE events AS back SET data = json_set(data, '$.lead', json('true'))
+         WHERE type = 'question.returned'
+           AND CASE WHEN json_valid(data) THEN json_type(data, '$.lead') IS NULL ELSE 0 END
+           AND (SELECT json_type(asked.data, '$.firstAsked') = 'object' AND asked.data ->> '$.firstAsked.chat' IS NULL
+                FROM events asked
+                WHERE asked.record_id = back.record_id AND asked.seq < back.seq
+                  AND asked.type IN ('question.escalated', 'approval.requested')
+                  AND CASE WHEN json_valid(asked.data) THEN asked.data ->> '$.key' = back.data ->> '$.key' ELSE 0 END
+                ORDER BY asked.seq DESC LIMIT 1)",
+        [],
+    )?)
 }

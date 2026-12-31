@@ -112,7 +112,7 @@ impl AskedFold {
             K::InputRequested => self.all.push(fact(AskedKind::Form, false)),
             K::QuestionReturned => {
                 if let Some(f) = self.open(&key) {
-                    f.returned = Some(Returned::from(f.first.as_ref(), d));
+                    f.returned = Some(d.clone());
                 }
             }
             kind @ (K::QuestionAnswered | K::ApprovalGranted | K::ApprovalDenied | K::InputAnswered) => {

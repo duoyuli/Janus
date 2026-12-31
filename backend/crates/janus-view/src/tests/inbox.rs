@@ -394,7 +394,7 @@ fn an_approval_the_lead_has_first_waits_for_nobody_here() {
     let c = &log.view().cards[0];
     assert!(c.pill.text == "先问了负责人" && c.actions.len() == 2, "the person may still decide it");
     log.add(ev("question.returned").subtask("T1").to("user").data(json!({
-        "key": "a1", "why": "took_long", "name": "小林", "approval": true,
+        "key": "a1", "why": "took_long", "name": "小林", "lead": true, "approval": true,
     })));
     let e = entries(&log, RecordStatus::Running);
     assert_eq!(kinds(&e), ["approval"]);

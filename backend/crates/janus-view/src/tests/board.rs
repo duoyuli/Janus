@@ -70,6 +70,10 @@ fn a_lead_stall_clears_when_the_lead_moves_again() {
     let v = log.view();
     let o = v.board.pending.iter().find(|o| o.kind == PendingKind::LeadStall && o.you).unwrap();
     assert_eq!((o.title.as_str(), o.text.as_str()), ("负责人在重复同样的调用", "Read，连续 5 次"));
+    // What it says to press is called as the button is.
+    let en = log.view_in(Lang::En, true, &json!({}));
+    let o = en.board.pending.iter().find(|o| o.kind == PendingKind::LeadStall).unwrap();
+    assert_eq!(o.sub, "Send a message in the lead’s session, stop and take over, or keep waiting");
     log.add(ev("member.message").actor("lead").text("换个办法"));
     assert!(!log.view().board.pending.iter().any(|o| o.kind == PendingKind::LeadStall));
 }
