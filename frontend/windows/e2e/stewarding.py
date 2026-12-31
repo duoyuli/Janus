@@ -495,7 +495,8 @@ def steward_asks(ctx, c):
     # What it says comes back drawn as Markdown.
     replies = lambda s: [m["parts"] for m in messages(s) if m["kind"] == "team" and m["parts"]["src"] == "回复"]  # noqa: E731
     had = len(replies(app.do()))
-    tell(app, "写一下结果", call("send", {"to": work["id"], "text": "写好\n\n## 打印预览做好了\n\n- **openpyxl** 读 `a.xlsx`"}))
+    # Not from the box: the driver types a line break where the call has `\\n`.
+    ctx.api("POST", "/api/steward/messages", {"text": "写一下结果\n" + call("send", {"to": work["id"], "text": "写好\n\n## 打印预览做好了\n\n- **openpyxl** 读 `a.xlsx`"})})
     st = app.until(lambda s: len(replies(s)) == had + 1 and "打印预览做好了" in s["texts"], "写回来的标题单独是一行，没有记号", show=lambda s: s["texts"])
     app.do("shot steward-markdown", "appearance dark", "shot steward-markdown-dark", "appearance light")
     c(replies(st)[-1]["markdown"] and all(drawn(app.picture(p)) for p in ("steward-markdown", "steward-markdown-dark")), "写回来的话画成标题和列表，浅色和深色（steward-markdown.png、steward-markdown-dark.png）")
