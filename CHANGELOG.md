@@ -16,6 +16,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 改进：评论存在 Janus 里，在这台电脑上换个浏览器也看得到；删除任务或对话时一起删掉。升级前写了没发的，用原来的浏览器打开那个页面时会自动搬过来。
 - 改进：Agent 发布新版时，正开着的最新一版在原地更新，不再另开标签页；滚动到的位置、没写完的评论和填了一半的表单都留着。你在看旧版时不会跳走，只提示有新版。
 - 修复：Agent 忙的时候，应用里的变化越来越晚才显示，刚发布的页面有时要过半分钟才打开。
+- 修复：管家用的网络组件 ws 升到 8.23.4，补上几个漏洞：它连接的服务器如果有恶意，可能让管家卡死或占满内存。
 
 **Windows**
 
@@ -31,6 +32,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: comments are kept in Janus, so you see them in any browser on this computer; they are deleted together with the task or chat. Comments you wrote before the update and did not send are brought over when you open the page in the browser you wrote them in.
 - Improved: when an agent publishes a new version, the newest version you have open is updated in place instead of opening another tab. Your place on the page, a comment you are writing and a half-filled form all stay. If you are looking at an older version, it stays, and only says that there is a newer one.
 - Fixed: while agents were busy, changes showed up in the app later and later, and a page just published sometimes took half a minute to open.
+- Fixed: ws, a network component the steward uses, is now 8.23.4, which closes several holes: a malicious server it connects to could hang the steward or use up memory.
 
 **Windows**
 
