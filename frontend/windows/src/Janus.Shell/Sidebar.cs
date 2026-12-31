@@ -8,6 +8,7 @@ using Janus.Wire;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 
 namespace Janus.Shell;
 
@@ -15,8 +16,13 @@ namespace Janus.Shell;
 /// (`GET /api/sidebar`).</summary>
 internal sealed partial class Sidebar : View
 {
-    /// <summary>How far what is in a project is set in: its marks stand under the project's name.</summary>
-    private const double Inset = 20;
+    /// <summary>How far what is in a project is set in, one step under its name.</summary>
+    private const double Inset = 12;
+    /// <summary>Where the line comes down on which the work a chat handed out hangs, the middle of that chat's mark; and where the rows on it start.</summary>
+    private const double Stem = 9 + Inset + 8, Hung = 40;
+
+    /// <summary>Where a row stands: at the side's edge, in a project, or on the line under the chat that handed it out, which ends at the last.</summary>
+    private enum Place { Edge, Inside, Under, UnderLast }
 
     private readonly AppStores stores;
     private readonly KeyedPanel entries = new(), list = new() { Padding = new(0, 0, 0, 10) }, foot = new();
@@ -80,15 +86,15 @@ internal sealed partial class Sidebar : View
             yield return new("project " + p.Id, (p.Name, folded, on, folded ? p.Waiting : 0), () => ProjectHead(p, folded, on));
             if (folded) continue;
             if (p.Loops is { } loops)
-                yield return Row(new("loops " + p.Id, L.Text("值班")) { On = On is Screen.Loops(var l) && l == p.Id, Mark = Icon.Clock, Waiting = loops.Waiting, Trail = loops.Line, Inset = Inset }, new Screen.Loops(p.Id));
+                yield return Row(new("loops " + p.Id, L.Text("值班")) { On = On is Screen.Loops(var l) && l == p.Id, Mark = Icon.Clock, Waiting = loops.Waiting, Trail = loops.Line, Place = Place.Inside }, new Screen.Loops(p.Id));
             if (p.Records.Count == 0 && p.More == 0)
-                yield return Row(new("empty " + p.Id, L.Text("还没有内容，从这里开始")) { Faint = true, Inset = Inset }, new Screen.Start(new(p.Id)));
+                yield return Row(new("empty " + p.Id, L.Text("还没有内容，从这里开始")) { Faint = true, Place = Place.Inside }, new Screen.Start(new(p.Id)));
             foreach (var r in p.Records)
             {
-                yield return Record(r, Inset);
+                yield return Record(r, Place.Inside);
                 if (r.Under is not { } under || !Model.Unfolded.Contains(r.Id)) continue;
-                foreach (var given in under.Records) yield return Record(given, 2 * Inset, given: true);
-                if (under.More > 0) yield return Row(new("more under " + r.Id, L.Text($"还有 {under.More} 件")) { Faint = true, Inset = 2 * Inset }, new Screen.Record(r.Id, r.Owner));
+                foreach (var given in under.Records) yield return Record(given, under.More == 0 && given == under.Records[^1] ? Place.UnderLast : Place.Under);
+                if (under.More > 0) yield return Row(new("more under " + r.Id, L.Text($"还有 {under.More} 件")) { Faint = true, Place = Place.UnderLast }, new Screen.Record(r.Id, r.Owner));
             }
         }
         yield return new("loose", null, () => Head(L.Text("临时对话"), Parts.Symbol(Icon.Plus, L.Text("新建临时对话"), () => Store.Open(new Screen.Start(StartPlace.InNone)), Theme.Faint)));
@@ -104,32 +110,52 @@ internal sealed partial class Sidebar : View
         }
     }
 
-    /// <param name="inset">0 in a list that is of no one project.</param>
-    /// <param name="given">It is under the chat that handed it out, which brings its copy back: that the copy holds something is no news.</param>
-    private Keyed Record(RecordRow r, double inset = 0, bool given = false)
+    /// <param name="place">Under the chat that handed it out, that one brings its copy back: that the copy holds something is no news.</param>
+    private Keyed Record(RecordRow r, Place place = Place.Edge)
     {
-        var help = string.Join('\n', new[] { r.InCopy?.Hint ?? r.Title, inset > 0 ? "" : r.ProjectName ?? "", string.Join(L.Text("、"), r.People.Select(p => p.Name)), r.Label.Text }.Where(s => s.Length > 0));
+        var help = string.Join('\n', new[] { r.InCopy?.Hint ?? r.Title, place == Place.Edge ? r.ProjectName ?? "" : "", string.Join(L.Text("、"), r.People.Select(p => p.Name)), r.Label.Text }.Where(s => s.Length > 0));
         if (Store.Renaming == (r.Id, AppStore.ListPlace.Sidebar))
-            return new("record " + r.Id, "renamed", () => new Border { Child = RecordLine.Rename(Store, r), Padding = new(inset, 0, 0, 0) });
-        // The arrow stands in the room its row is set in by: where there is none, what it handed out stays folded.
-        bool? open = inset > 0 && r.Under is not null ? Model.Unfolded.Contains(r.Id) : null;
-        var (end, waits) = r.End(folded: open != true);
+            return new("record " + r.Id, ("renamed", place), () => Stood(new Border { Child = RecordLine.Rename(Store, r), Padding = new(place == Place.Inside ? Inset : 0, 0, 0, 0) }, place));
+        // Only in its project: in the other lists what it handed out stays folded.
+        var under = place == Place.Inside ? r.Under : null;
+        var open = under is not null && Model.Unfolded.Contains(r.Id);
+        var (end, waits) = r.End(folded: !open);
         // Folded, its row says what waits in there, and stands for a page of it: else no row would be lit.
-        var folded = open == true ? null : r.Under;
+        var folded = open ? null : r.Under;
         var row = Row(new("record " + r.Id, r.Title)
         {
-            On = On is Screen.Record(var id, _) && (id == r.Id || folded?.Records.Any(u => u.Id == id) == true), People = r.People, Lit = r.AtWork || waits, Trail = end, TrailWaits = waits, InCopy = given ? null : r.InCopy?.Files, Help = help, Inset = inset,
-        }, new Screen.Record(r.Id, r.Owner));
+            On = On is Screen.Record(var id, _) && (id == r.Id || folded?.Records.Any(u => u.Id == id) == true), People = r.People, Lit = r.AtWork || waits, Trail = end, TrailWaits = waits,
+            InCopy = place is Place.Under or Place.UnderLast ? null : r.InCopy?.Files, Help = help, Place = place, Gave = under is null ? null : (under.Records.Count + under.More, open),
+        }, () => Store.Open(new Screen.Record(r.Id, r.Owner)), () => Model.Unfold(r.Id));
         // What its menu does goes by more than the row shows.
-        return row with { Content = (row.Content, r, open), Make = () => Menus.On(open is { } unfolded ? Unfolds(r, row.Make(), unfolded, inset) : row.Make(), () => RecordLine.Menu(Store, r, AppStore.ListPlace.Sidebar)) };
+        return row with { Content = (row.Content, r), Make = () => Menus.On(row.Make(), () => RecordLine.Menu(Store, r, AppStore.ListPlace.Sidebar)) };
     }
 
-    /// <summary><paramref name="row"/> with the arrow that lists what the chat handed out, or folds it.</summary>
-    private Grid Unfolds(RecordRow r, UIElement row, bool open, double inset)
+    /// <summary>How many things the chat called <paramref name="title"/> handed out: a click lists them under it, or folds them.</summary>
+    private static Button Gave(string title, int count, bool open, Action click)
     {
-        var arrow = Parts.Symbol(open ? Icon.ChevronDown : Icon.ChevronRight, L.Text($"{(open ? L.Text("收起派出的活") : L.Text("展开派出的活"))}「{r.Title}」"), () => Model.Unfold(r.Id), Theme.Faint, 9);
-        (arrow.Width, arrow.HorizontalAlignment, arrow.Margin) = (inset, HorizontalAlignment.Left, new(4, 0, 0, 0));
-        return new() { Children = { row, arrow } };
+        var label = open ? L.Text("收起派出的活") : L.Text("展开派出的活");
+        var line = Parts.Line(4, Parts.Text(L.Text($"{count} 件"), Face.Fine, Theme.Dim), Parts.Symbol(open ? Icon.ChevronDown : Icon.ChevronRight, 8, Theme.Dim));
+        (line.Padding, line.MinHeight) = (new(7, 0, 6, 0), 20);
+        var tag = Parts.Bare(line, L.Text($"{label}「{title}」"), click);
+        (tag.CornerRadius, tag.VerticalAlignment) = (Radius.Chip, VerticalAlignment.Center);
+        Parts.Paint(tag, Theme.Up2, Theme.Picked, Theme.Pressed, Theme.Ink, Theme.Clear);
+        ToolTipService.SetToolTip(tag, label);
+        return KeyedPanel.Renamed(tag, "fold");
+    }
+
+    /// <summary><paramref name="row"/> where it stands; under a chat with its piece of the line it hangs on.</summary>
+    private static FrameworkElement Stood(FrameworkElement row, Place place)
+    {
+        if (place is not (Place.Under or Place.UnderLast)) return row;
+        row.Margin = new(Hung, 0, 0, 0);
+        var hung = new Grid { RowDefinitions = { new(), new() } };
+        var down = new Border { Width = 1, Background = Theme.Line2, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(Stem, 0, 0, 0) };
+        var across = new Border { Height = 1, Width = Hung - Stem - 3, Background = Theme.Line2, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(Stem + 1, 0, 0, 0) };
+        if (place == Place.Under) Grid.SetRowSpan(down, 2);
+        Grid.SetRowSpan(row, 2);
+        foreach (var part in new FrameworkElement[] { down, across, row }) hung.Children.Add(part);
+        return hung;
     }
 
     /// <summary>One line: a mark, the words, a quiet end. The page it opens is lit.</summary>
@@ -148,24 +174,29 @@ internal sealed partial class Sidebar : View
         /// <summary>How many files its copy of the repository has that its branch does not.</summary>
         public int? InCopy { get; init; }
         public string Help { get; init; } = "";
-        /// <summary>How far it is set in: in a project it is under its name.</summary>
-        public double Inset { get; init; }
+        public Place Place { get; init; }
+        /// <summary>How many things it handed out, and whether they are listed under it; null where that is not said.</summary>
+        public (int Count, bool Open)? Gave { get; init; }
     }
 
     private Keyed Row(Item item, Screen to) => Row(item, () => Store.Open(to));
 
-    private static Keyed Row(Item item, Action click) => new(item.Key, item, () =>
+    /// <param name="unfold">Lists what it handed out, or folds that (<see cref="Item.Gave"/>).</param>
+    private static Keyed Row(Item item, Action click, Action? unfold = null) => new(item.Key, item, () =>
     {
+        var under = item.Place is Place.Under or Place.UnderLast;
         Brush quiet = item.On ? Theme.Dim : Theme.Faint;
         FrameworkElement mark = item.People is { } people ? Parts.People(people, item.Lit)
             : new Grid { Width = 16, Children = { item.Mark is { } icon ? Parts.Symbol(icon, 14, item.On ? Theme.Accent : Theme.Dim) : new Border() } };
-        var line = Parts.Row(9, 1, mark, Parts.Text(item.Title, color: item.Faint ? quiet : item.On || item.Lit ? Theme.Ink : Theme.Dim),
+        var line = Parts.Row(9, 1, mark, Parts.Text(item.Title, under ? Face.Note : null, item.Faint ? quiet : item.On || item.Lit ? Theme.Ink : Theme.Dim),
             item.InCopy is { } files ? Parts.Line(4, Parts.Symbol(Icon.Copy, 11, quiet), Parts.Text($"{files}", Face.Fine, quiet)) : null,
+            item.Gave is var (count, open) && unfold is not null ? Gave(item.Title, count, open, unfold) : null,
             item.Trail.Length == 0 ? null : Parts.Text(item.Trail, item.TrailWaits ? Face.FineStrong : Face.Fine, item.TrailWaits ? Theme.You : quiet),
             Parts.Waiting(item.Waiting));
-        var button = Parts.Entry(line, item.Title, item.On, click, item.Inset);
+        var button = Parts.Entry(line, item.Title, item.On, click, item.Place == Place.Inside ? Inset : 0);
+        if (under) (line.Padding, line.MinHeight) = (new(4, 0, 8, 0), 28);
         if (item.Help.Length > 0) ToolTipService.SetToolTip(button, item.Help);
-        return button;
+        return Stood(button, item.Place);
     });
 
     private static Grid Head(string title, UIElement? action = null)
@@ -175,19 +206,15 @@ internal sealed partial class Sidebar : View
         return head;
     }
 
-    /// <summary>A project's name over what was done in it: a click opens its page, the arrow folds it, the plus starts something there.</summary>
+    /// <summary>A project's name over what was done in it, a title: a click opens its page, the arrow after it folds what is in it, the plus starts something there.</summary>
     private Grid ProjectHead(SidebarView.Group p, bool folded, bool on)
     {
         var quiet = on ? Theme.Dim : Theme.Faint;
-        var name = Parts.Text(p.Name, Face.Strong);
-        name.Margin = new(4, 0, 0, 0);
-        var open = Parts.Bare(new Grid { MinHeight = 32, Children = { name } }, p.Name, () => Store.Open(new Screen.Project(p.Id)));
-        open.HorizontalAlignment = HorizontalAlignment.Stretch;
-        var head = Parts.Row(0, 1,
-            Parts.Symbol(folded ? Icon.ChevronRight : Icon.ChevronDown, folded ? L.Text($"展开 {p.Name}") : L.Text($"折叠 {p.Name}"), () => Model.Fold(p.Id), quiet, 10),
-            open, folded && p.Waiting > 0 ? Parts.Text($"{p.Waiting}", Face.FineStrong, Theme.You) : null,
+        var arrow = Parts.Symbol(folded ? Icon.ChevronRight : Icon.ChevronDown, folded ? L.Text($"展开 {p.Name}") : L.Text($"折叠 {p.Name}"), () => Model.Fold(p.Id), quiet, 10);
+        var head = Parts.Row(0, 0, new ProjectName(p.Name, () => Store.Open(new Screen.Project(p.Id)), KeyedPanel.Renamed(arrow, "fold")),
+            folded && p.Waiting > 0 ? Parts.Text($"{p.Waiting}", Face.FineStrong, Theme.You) : null,
             Popover.Under(Parts.Symbol(Icon.Plus, L.Text($"在 {p.Name} 里新建"), () => { }, quiet, 12), 270, close => Adds(p, close), most: 360));
-        (head.CornerRadius, head.Margin) = (Radius.Control, new(0, 4, 0, 0));
+        (head.CornerRadius, head.Margin) = (Radius.Control, new(0, 6, 0, 0));
         head.Background = on ? Theme.Picked : Theme.Clear;
         return Menus.On(head, () => Store.Project(p.Id) is { } project ? ProjectMenu.Of(Store, project) : []);
     }
@@ -223,5 +250,37 @@ internal sealed partial class Sidebar : View
             clone.Why is { } why ? Parts.Text(why, Face.Fine, Theme.Del, wrap: true) : null);
         row.Padding = new(9, 4, 8, 4);
         return row;
+    }
+}
+
+/// <summary>The name of a project, a button as wide as there is room, and right after the name the arrow that folds it, which a long name leaves its room.</summary>
+internal sealed partial class ProjectName : Panel
+{
+    private readonly TextBlock name;
+    private readonly Button open, arrow;
+
+    public ProjectName(string title, Action click, Button arrow)
+    {
+        name = Parts.Text(title, Face.Section);
+        name.Margin = new(9, 0, arrow.Width, 0);
+        open = Parts.Bare(new Grid { MinHeight = 34, Children = { name } }, title, click);
+        this.arrow = arrow;
+        Children.Add(open);
+        Children.Add(arrow);
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        open.Measure(availableSize);
+        arrow.Measure(availableSize);
+        return open.DesiredSize;
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        open.Arrange(new(new(), finalSize));
+        // What the name asks for has the arrow's room in it.
+        arrow.Arrange(new(Math.Min(name.DesiredSize.Width, finalSize.Width) - arrow.Width, 0, arrow.Width, finalSize.Height));
+        return finalSize;
     }
 }
