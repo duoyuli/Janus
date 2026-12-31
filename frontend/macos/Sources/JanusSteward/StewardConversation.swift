@@ -25,66 +25,13 @@ package struct StewardConversation: View {
 
     package var body: some View {
         VStack(spacing: 0) {
-            thread
+            StewardThread(store: store, steward: steward, view: view)
             VStack(alignment: .leading, spacing: 8) {
                 if view["messages"].array.isEmpty { examples }
                 composer
             }
             .frame(maxWidth: 752)
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
-        }
-    }
-
-    private var thread: some View {
-        let messages = view["messages"].array
-        let drafts = view["projects"]["drafts"].array
-        let proposals = view["routines"]["proposals"].array
-        return ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if view["sources"].array.isEmpty {
-                        EmptyState(title: L.text("还没有信息源"), detail: L.text("打开几个它能读的地方：编码会话、文件夹、通知、日历或邮箱。")) {
-                            Button(L.text("去打开")) { store.stewardTab = .sources }.buttonStyle(.primary)
-                        }
-                    }
-                    ForEach(Array(messages.enumerated()), id: \.element["id"].str) { i, m in
-                        if i == 0 || messages[i - 1]["day"] != m["day"] { DaySplit(day: m["day"].str) }
-                        StewardMessage(store: store, steward: steward, message: m)
-                    }
-                    ForEach(drafts, id: \.["id"].str) { d in
-                        DraftCard(store: store, steward: steward, draft: d, sought: steward.stewardPanels.draftSought == d["id"].str)
-                            .id("draft-" + d["id"].str)
-                    }
-                    ForEach(steward.stewardPanels.declined, id: \.id) { DeclinedDraft(steward: steward, id: $0.id, title: $0.title) }
-                    ForEach(proposals, id: \.["n"].int) { RoutineProposal(steward: steward, proposal: $0) }
-                    if view["working"].string != nil {
-                        HStack(spacing: 8) {
-                            StewardFace(size: 20)
-                            TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                                Text(verbatim: Self.workingLine(view, now: ctx.date) ?? "").font(.note.monospacedDigit()).foregroundStyle(Color.dim)
-                            }
-                            ProgressView().controlSize(.mini)
-                        }
-                    } else if let f = Problem(view["failure"]) {
-                        ProblemNote(problem: f, store: store)
-                    }
-                }
-                .frame(maxWidth: 720, alignment: .leading)
-                .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 12)
-                .frame(maxWidth: .infinity)
-                Color.clear.frame(height: 1).id("end")
-            }
-            // A long conversation opens at its end; a short one starts at the top.
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .onChange(of: messages.count + drafts.count + proposals.count) { withAnimation(Motion.quick) { proxy.scrollTo("end", anchor: .bottom) } }
-            .task(id: steward.stewardPanels.draftSought) {
-                guard let id = steward.stewardPanels.draftSought else { return }
-                withAnimation(Motion.quick) { proxy.scrollTo("draft-" + id, anchor: .center) }
-                try? await Task.sleep(for: .seconds(1.2))
-                guard !Task.isCancelled else { return }
-                withAnimation(Motion.quick) { steward.stewardPanels.draftSought = nil }
-            }
         }
     }
 
@@ -142,6 +89,128 @@ package struct StewardConversation: View {
                 steward.stewardImages = images
             }
         }
+    }
+}
+
+/// The messages and what waits under them, apart from the box so a key pressed there leaves them alone.
+private struct StewardThread: View {
+    let store: AppStore
+    let steward: StewardStore
+    let view: JSON
+    /// The first message built, by id; none for the newest few (`StewardWindow`).
+    @Local private var from: String?
+    @Local private var position = ScrollPosition(edge: .bottom)
+    /// Messages were put above what is seen and are not laid out yet.
+    @Local private var adding = false
+
+    var body: some View {
+        let messages = view["messages"].array
+        let start = StewardWindow.start(messages, from: from)
+        let drafts = view["projects"]["drafts"].array
+        let proposals = view["routines"]["proposals"].array
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if view["sources"].array.isEmpty {
+                        EmptyState(title: L.text("还没有信息源"), detail: L.text("打开几个它能读的地方：编码会话、文件夹、通知、日历或邮箱。")) {
+                            Button(L.text("去打开")) { store.stewardTab = .sources }.buttonStyle(.primary)
+                        }
+                    }
+                    ForEach(Array(messages.enumerated())[start...], id: \.element["id"].str) { i, m in
+                        if i == 0 || messages[i - 1]["day"] != m["day"] { DaySplit(day: m["day"].str) }
+                        StewardMessage(store: store, steward: steward, message: m)
+                    }
+                    ForEach(drafts, id: \.["id"].str) { d in
+                        DraftCard(store: store, steward: steward, draft: d, sought: steward.stewardPanels.draftSought == d["id"].str)
+                            .id("draft-" + d["id"].str)
+                    }
+                    ForEach(steward.stewardPanels.declined, id: \.id) { DeclinedDraft(steward: steward, id: $0.id, title: $0.title) }
+                    ForEach(proposals, id: \.["n"].int) { RoutineProposal(steward: steward, proposal: $0) }
+                    if view["working"].string != nil {
+                        HStack(spacing: 8) {
+                            StewardFace(size: 20)
+                            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                                Text(verbatim: StewardConversation.workingLine(view, now: ctx.date) ?? "").font(.note.monospacedDigit()).foregroundStyle(Color.dim)
+                            }
+                            ProgressView().controlSize(.mini)
+                        }
+                    } else if let f = Problem(view["failure"]) {
+                        ProblemNote(problem: f, store: store)
+                    }
+                }
+                .frame(maxWidth: 720, alignment: .leading)
+                .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 12)
+                .frame(maxWidth: .infinity)
+                Color.clear.frame(height: 1).id("end")
+            }
+            // A long conversation opens at its end; a short one starts at the top.
+            .scrollPosition($position)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            // Whatever brings the top of what is built within a view's height of what is seen (opening, the
+            // person scrolling up, VoiceOver going there) builds the messages before it, a batch at a time.
+            // They come in above, so the view goes down by as much as they are tall: what is read stays.
+            .onScrollGeometryChange(for: StewardWindow.Seen.self) { StewardWindow.Seen($0) } action: { was, now in
+                if adding, now.height != was.height {
+                    adding = false
+                    let kept = now.height - (was.height - was.top)
+                    if abs(kept - now.top) > 0.5 { position.scrollTo(y: kept); return }
+                }
+                if !adding, now.wantsMore, start > 0 {
+                    adding = true
+                    from = StewardWindow.earlier(messages, from: from)
+                }
+            }
+            // Back at the end after reading far up, the messages up there are let go.
+            .onScrollGeometryChange(for: Bool.self) { g in g.contentSize.height - g.visibleRect.maxY < 1 } action: { _, end in
+                if end, messages.count - start > StewardWindow.kept { from = nil }
+            }
+            .onChange(of: messages.count + drafts.count + proposals.count) { withAnimation(Motion.quick) { proxy.scrollTo("end", anchor: .bottom) } }
+            .task(id: steward.stewardPanels.draftSought) {
+                guard let id = steward.stewardPanels.draftSought else { return }
+                withAnimation(Motion.quick) { proxy.scrollTo("draft-" + id, anchor: .center) }
+                try? await Task.sleep(for: .seconds(1.2))
+                guard !Task.isCancelled else { return }
+                withAnimation(Motion.quick) { steward.stewardPanels.draftSought = nil }
+            }
+        }
+    }
+}
+
+/// Which messages of the conversation are built. Each costs its layout and a share of every look for
+/// what the pointer is over, and a week of long replies held the main thread for seconds, so only
+/// those near what is seen are built, all of them measured, as in `SessionWindow`.
+enum StewardWindow {
+    /// How many are built at once: the newest when the page opens, then the ones before them.
+    static let batch = 4
+    /// More than this many built are let go once the person is back at the end.
+    static let kept = 40
+
+    /// Where the view is in what is built.
+    struct Seen: Equatable {
+        /// How tall all that is built is, how tall the view, and how far down its top.
+        let height, view, top: CGFloat
+
+        init(_ g: ScrollGeometry) {
+            height = g.contentSize.height
+            view = g.containerSize.height
+            top = g.contentOffset.y
+        }
+
+        /// Less than a view's height is built above what is seen.
+        var wantsMore: Bool { view > 0 && top < view }
+    }
+
+    /// Where the messages built start: at `from` while it is there, else at the newest `batch`.
+    static func start(_ messages: [JSON], from: String?) -> Int {
+        if let from, let i = messages.lastIndex(where: { $0["id"].str == from }) { return i }
+        return max(0, messages.count - batch)
+    }
+
+    /// The first message built once a batch more is, or `from` when all are.
+    static func earlier(_ messages: [JSON], from: String?) -> String? {
+        let start = start(messages, from: from)
+        return start > 0 ? messages[max(0, start - batch)]["id"].str : from
     }
 }
 
