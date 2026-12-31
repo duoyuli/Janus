@@ -17,7 +17,7 @@ from stand_in_steward import stand_in_sidecar
 
 @scenario("steward_chats", own=True, budget=90)
 def steward_chats(ctx, c):
-    """管家把不属于任何项目的事交给临时对话：草稿写着和哪个 Agent，数字员工和团队都被拒；在应用里从草稿的卡片派出后，管家开的对话以目标和用户原话开头，侧栏标着来自管家；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；「今天」的「交出去的」列出它；用户在对话里自己说了话就算接手，之后不再写回；管家再说一句以后，用户早先那条不能再撤回，在空输入框按 Esc 也不停下这一轮；写了项目的草稿交给接口人，写文件夹的路径被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；项目记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「项目记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；对话做到一半时 Janus 重启，管家的对话里写明没做完，再重启一次不重复，再说一句它就接着做；对话的 Agent 登录失效、额度用完时各写一条，写明先怎么处理，处理好再说一句就接着做；用户往这个对话里拉人以后，新目标不写成管家派的；应用显示的每一块都和服务端的视图一致"""
+    """管家把不属于任何项目的事交给临时对话：草稿写着和哪个 Agent，数字员工和团队都被拒；在应用里从草稿的卡片派出后，管家开的对话以目标和用户原话开头，侧栏标着来自管家；对话每答完一轮，Janus 把它最后说的写进管家的对话，按 Markdown 画，卡片能打开对话；管家在它说到一半时停下它，那半句不当成回复，编号对不上时不写出内部的编号；「今天」的「交出去的」列出它；用户在对话里自己说了话就算接手，之后不再写回；管家再说一句以后，用户早先那条不能再撤回，在空输入框按 Esc 也不停下这一轮；写了项目的草稿交给接口人，写文件夹的路径被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；项目记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「项目记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；对话做到一半时 Janus 重启，管家的对话里写明没做完，再重启一次不重复，再说一句它就接着做；对话的 Agent 登录失效、额度用完时各写一条，写明先怎么处理，状况提醒不再说一遍，处理好再说一句就接着做；用户往这个对话里拉人以后，新目标不写成管家派的；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-chats") as ctx:
         run(ctx, c)
 
@@ -87,6 +87,26 @@ def run(ctx, c):
         app.until(lambda s: "打开对话" in s["clickable"], "回复的卡片上有「打开对话」")
         c(True, "应用：回复的卡片上有「打开对话」，不写全文在哪台电脑上")
     shot(ctx, c, "steward-chats-reply", "应用：对话回复的卡片画出来了（steward-chats-reply.png）", "open steward", "steward-tab")
+    ask(ctx, "写一下结果", call("send", {"to": chat, "text": "写好\n\n## 打印预览做好了\n\n- **openpyxl** 读 `a.xlsx`\n- 改了 [说明](https://example.com/a)"}))
+    wait(lambda: len(notes(server())) == 2, "写回第二条", 60)
+    text, parts = notes(server())[-1]
+    c(parts["markdown"] and "\n\n## 打印预览做好了" in parts["words"], "写回来的话标着是 Markdown")
+    shot(ctx, c, "steward-chats-markdown", "应用：写回来的话画成标题和列表（steward-chats-markdown.png）", "open steward", "steward-tab")
+    shot(ctx, c, "steward-chats-markdown-dark", "应用：深色也画出来了（steward-chats-markdown-dark.png）", "appearance dark")
+    if app:
+        app.do("appearance light")
+
+    # Stopped by the steward in the middle of what it says, that is no reply; an id of nothing is not shown.
+    said = lambda: len(ctx.run(chat).has("member.message"))
+    had = said()
+    ask(ctx, "升级依赖", call("send", {"to": chat, "text": "升级依赖 [work]"}))
+    wait(lambda: said() > had, "它说了半句", 30)
+    ask(ctx, "先停", call("stop", {"id": chat, "reason": "不需要了"}), call("stop", {"id": "r_no"}))
+    wait(lambda: ctx.run(chat).has("session.interrupted"), "停下了", 30)
+    time.sleep(3)
+    acts = ["".join(s["text"] for s in a["spans"]) for a in server()["messages"][-1]["acts"]]
+    c(len(notes(server())) == 2 and "没有停下那件活" in acts and not any("r_no" in a for a in acts), f"停下时说到一半的话不写成回复，没停成的不写内部编号（{acts}）")
+    shot(ctx, c, "steward-chats-stopped", "应用：停下以后没有多一张回复（steward-chats-stopped.png）", "open steward", "steward-tab")
     pick = lambda a: a["projects"]["dispatched"]
     st = same_view(ctx, "「今天」列出开的对话", pick, *page("today"), want=bool)
     listed = pick(st["steward"])[0]
@@ -97,7 +117,7 @@ def run(ctx, c):
     ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "message", "member": "lead", "text": "我自己接着问"})
     wait(lambda: ctx.replied(chat, "我自己接着问"), "用户自己说的这一轮有回复", 60)
     time.sleep(2)
-    c(len(notes(server())) == 1, "用户在对话里自己说了话，就算接手，这一轮不再写回管家的对话")
+    c(len(notes(server())) == 2, "用户在对话里自己说了话，就算接手，这一轮不再写回管家的对话")
 
     # What the steward says after them is what the agent is at: Esc takes back nothing, and stops nothing.
     offer = lambda: ctx.api("GET", f"{ctx.at(chat)}/view?session=member:lead")["sessions"]["member:lead"]["retract"]
@@ -109,9 +129,10 @@ def run(ctx, c):
     if app:
         app.until(lambda s: (s.get("run") or {}).get("id") == chat and s["run"]["conversations"]["member:lead"]["retract"] is None, "应用也没有可撤回的",
                   f"open solo:{chat}")
+        stops = len(ctx.run(chat).has("session.interrupted"))
         app.do("draft member:lead ", "press escape")
         time.sleep(1)
-        c(not ctx.run(chat).has("message.retracted") and not ctx.run(chat).has("session.interrupted"), "应用：在空输入框按 Esc，管家交代的这一轮照常做")
+        c(not ctx.run(chat).has("message.retracted") and len(ctx.run(chat).has("session.interrupted")) == stops, "应用：在空输入框按 Esc，管家交代的这一轮照常做")
     ctx.run(chat).act("interrupt", member="lead")
 
     # A project may be named, a folder's path is refused; its work is 接口人's, not its default
@@ -225,9 +246,12 @@ def run(ctx, c):
         t.fake.touch(flag)
         ask(ctx, "再查查", call("send", {"to": cut, "text": "再查查"}))
         wait(lambda: len(of_cut(server())) > had, "管家的对话写明为什么没做完", 60)
-        time.sleep(1)
+        time.sleep(5)  # Janus looks at itself meanwhile, twice.
         why = [m["text"] for m in of_cut(server())[had:]]
         c(len(why) == 1 and says in why[0] and todo in why[0] and "任务页" not in why[0], f"只写一条，写明原因和怎么接着做（{why}）")
+        again = [m["text"] for m in server()["messages"] if m["kind"] == "trouble"]
+        c(again == [], f"状况提醒不再说一遍（{again}）")
+        shot(ctx, c, f"steward-chats-{flag}", f"应用：没做完的原因画出来了（steward-chats-{flag}.png）", "open steward", "steward-tab")
         os.remove(os.path.join(t.fake.dir, flag))
         ask(ctx, "好了", call("send", {"to": cut, "text": "好了，接着查"}))
         wait(lambda: "回复：" in of_cut(server())[-1]["text"], "处理好以后再说一句就接着做", 60)

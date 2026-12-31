@@ -153,6 +153,8 @@ def watch(ctx, c):
           f"应用：收工一行写几点收工、用了多久和下次开工，两行都是服务端写好的（{got[1]['text']}）")
         drawn_rows = {r["id"] for r in page["run"]["conversation"]["rows"]}
         c(any(m["seq"] in drawn_rows for m in got), "应用：开工和收工的行画在会话里")
+        field = ctx.api("GET", f"{ctx.at(run)}/view?lang=zh")["sessions"]["member:lead"]["mode"]["placeholder"]
+        c("接口人" in field and v["title"] not in field, f"输入框写着发给接口人，不是值班的名字（{field}）")
         ctx.app.do("shot loop-session")
         c(drawn(ctx.app.picture("loop-session")), "应用：值班的会话画出来了（loop-session.png）")
 

@@ -58,7 +58,7 @@ internal sealed partial class StewardFollowUps : View
             sent = Parts.Named(Parts.Link(line, () => store.Open(record)), L.Text($"{record.Open}：{to}"));
             ToolTipService.SetToolTip(sent, L.Text($"{record.Open}：{to}"));
         }
-        if (open && f.Sendable) send = Parts.Named(Parts.Plain(L.Text("交给…"), () => store.PassOn(f)), $"{L.Text("交给…")} {f.Text}");
+        if (open && f.Sendable) send = Parts.Named(Parts.Plain(L.Text("交给…"), () => store.PassOn(f)), L.Text($"{L.Text("交给…")}「{f.Text}」"));
         var end = Parts.Line(4, sent, send);
         foreach (var part in new[] { sent, send })
             if (part is not null) part.VerticalAlignment = VerticalAlignment.Center;

@@ -430,6 +430,35 @@ async fn the_lead_settles_the_questions_a_reply_answers() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The lead takes back a question before the person said anything to it: the card says the one that asked did, not
+/// that the person replied. A comment on a page is no reply either. Once a message carried the question, it was replied to.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_the_lead_drops_itself_was_not_replied_to() {
+    let h = harness("deliver-questions-dropped", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    hand_questions(&h.app, &run, 2).await;
+    let page = RecordAction::Message {
+        text: "页面上的评论".into(),
+        images: vec![],
+        to: SessionTarget { member: "lead".into(), subtask: String::new() },
+        by: By::Page,
+        passed: None,
+    };
+    h.app.runs.action(&h.app.runs.run(&run).unwrap(), &page).unwrap();
+    for key in lead_question_keys(&h.app, &run) {
+        let named = h.app.sessions.named(&run, &key);
+        let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [named] })).await;
+        assert!(!err, "{text}");
+        act(&h, &run, json!({ "type": "message", "member": "lead", "text": "先按你说的" }));
+    }
+    let gone = withdrawn(&h.app, &run);
+    let said = |l: Lang| gone.iter().map(|e| janus_model::record::said::said(e, l)).collect::<Vec<_>>();
+    assert_eq!(said(Lang::Zh), ["提问的 Agent 自己收回了，不用再回答", "你在对话里回复了，这个问题不再等你回答"]);
+    assert_eq!(said(Lang::En)[0], "The agent that asked took it back; it needs no answer");
+    stop(&h.app).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// After a restart the lead's questions wait again; a message to the lead reopens the run and
 /// carries them, and the lead settles them as it does in a live one.
 #[tokio::test(flavor = "multi_thread")]

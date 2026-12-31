@@ -4,6 +4,7 @@ import json
 import os
 import uuid
 
+import host_windows
 from app import drawn
 from lib import subtask, wait
 from reviewing import readable, reasoned
@@ -166,6 +167,15 @@ def team_task(ctx, c):
     st = app.until(lambda s: s["run"] and s["run"]["loaded"] and {"Session", "Result"} <= set(s["clickable"]), "英文的任务页", show=lambda s: s["clickable"])
     app.do("shot team-english", "page plan", "shot plan-english")
     c(drawn(app.picture("team-english")) and drawn(app.picture("plan-english")), "英文，1024×768（team-english.png、plan-english.png）")
+    # Beside a collaborator at work, where the buttons leave the settings the least room.
+    t.fake.remove("t1-go")
+    last = t.run("Print invoices").id
+    said, refused = t.fake.board(last, "lead").call("orchestrate", {"subtasks": [subtask("T1", t.member("han"), title="Print page")]})
+    c(not refused, f"又派了一件（{said[:60] if refused else '已接受'}）")
+    app.do("size 1280x860", f"open run:{last}", "page subtask:T1")
+    st = app.until(lambda s: "Stop & Take Over" in s["run"]["conversations"].get("subtask:T1", {}).get("buttons", []), "协作者在做", show=lambda s: s["run"]["conversations"].keys())
+    app.do("shot team-english-beside")
+    c(drawn(app.picture("team-english-beside")), "英文，旁边是正在做的协作者（team-english-beside.png）")
 
 
 @scenario("team-keys")
@@ -470,6 +480,113 @@ def team_said(ctx, c):
     c((merged["merged"], merged["undo"]) == (there["title"], there["undo"]) and {there["title"], there["files"], there["undo"]} <= set(st["texts"]), f"合并的卡片写着谁合的、合到哪、改了几个文件、怎么撤回（{there}）")
     app.do("shot said-merged", "appearance dark", "shot said-merged-dark", "size 720x480", "shot said-merged-narrow", "appearance light", "size 1200x780")
     c(all(drawn(app.picture(f"said-{x}")) for x in ("asked", "told", "found", "merged", "merged-dark", "merged-narrow")), "提问、带话、挑错、合并，深色和窄窗口（said-asked.png、said-told.png、said-found.png、said-merged.png、said-merged-dark.png、said-merged-narrow.png）")
+    st = app.do()
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("team-lines")
+def team_lines(ctx, c):
+    """群聊和协作者会话里的一行话：编号和后面的字之间有空；点字、点右边的空白都能展开，点名字只打开它；长的结论展开以后只在「原来 / 改成」里再写一次；窄面板里编号写全，先截长的那段话；合并卡片的「看改动」和标题对齐；中文、英文，浅色和深色"""
+    t = team(ctx, {"T1": ["write:notes.md", "hold:redo"], "T2": ["hold:pages"] * 6, "C1": ["ok"]})
+    run = t.run("做一个账本，能导出")
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "size 1200x780", f"open run:{run.id}")
+
+    def laid(s, where="conversation"):
+        """The words drawn there and where, those of symbols left out."""
+        return [x for x in (s["run"][where] or {}).get("laid", []) if not "\ue000" <= x["text"][0] <= "\uf8ff"]
+
+    def after(words, text, begins):
+        """The number `text` and the words drawn right after it, which begin so."""
+        return next(((a, b) for a, b in zip(words, words[1:]) if a["text"] == text and b["text"].startswith(begins)), None)
+
+    def spaced(pair):
+        return pair is not None and abs(pair[0]["top"] - pair[1]["top"]) < 3 and 2 <= pair[1]["left"] - pair[0]["right"] <= 6
+
+    def times(s, words):
+        return sum(x["text"].startswith(words) for x in laid(s))
+
+    run.lead()
+    run.orchestrate(subtask("T1", t.member("han"), title="表结构和导出"), subtask("T2", t.member("su"), title="记账页面", deps=["T1"]))
+    run.wait_event("subtask.succeeded", subtask="T1")
+    text, err = t.fake.board(run.id, "T2").call("board_post", {"text": "页面的表头定了：日期、类别、金额"})
+    c(not err, f"T2 写了进展（{text[:60]}）")
+    st = app.until(lambda s: after(laid(s), "T2", "写了进展"), "群聊里写着 T2 的进展", show=laid)
+    pair = after(laid(st), "T2", "写了进展")
+    c(spaced(pair), f"编号 T2 和「写了进展」之间有空（{pair}）")
+    app.do("shot lines-posted")
+
+    def amend(words):
+        text, err = run.lead().call("amend", {"subtask": "T1", "text": words})
+        c(not err, f"负责人改了 T1 的结论（{text[:60]}）")
+
+    amend("只导出今年的")
+    app.until(lambda s: times(s, "只导出今年的") == 1, "改结论写成一行", show=laid)
+
+    def clicked(where, opens, what):
+        """One click, and what it leaves of the line."""
+        app.do(where)
+        app.until(lambda s: times(s, "改成") == opens, what, show=laid)
+
+    clicked("mouse-beside 只导出今年的", 1, "点右边的空白，展开了")
+    app.do("shot lines-opened")
+    clicked("mouse-on 改了", 0, "点前面的字，收起来了")
+    clicked("mouse-on 只导出今年的", 1, "点结论那几个字，又展开了")
+    clicked("mouse 改了 T1 的结论：只导出今年的", 0, "点箭头，收起来了")
+    st = app.until(lambda s: s["run"]["panel"] == "subtask:T1", "点行里的 T1，旁边打开它", "mouse 打开「T1」", show=lambda s: s["run"]["panel"])
+    c(times(st, "改成") == 0, "那一行没有跟着展开")
+    app.do("page talk")
+
+    long = "导出接口改成按开票日期排序，不再按发票号排序；没有日期的单独列在最后，标成「没有日期」；金额一律保留两位小数，税额另起一列，合计写在最后一行，币种写在表头里。"
+    amend(long)
+    app.until(lambda s: any(x["cut"] for x in laid(s) if x["text"] == long), "长的结论在一行里截短", show=laid)
+    app.do("mouse-on 导出接口改成")
+    st = app.until(lambda s: times(s, "改成") == 1, "点那段话，展开了", show=laid)
+    c(times(st, long[:12]) == 2 and sum(x["text"] == long and not x["cut"] for x in laid(st)) == 1, f"新结论除了那一行只写一次，写全（{[x for x in laid(st) if x['text'].startswith(long[:12])]}）")
+    app.do("shot lines-long", "appearance dark", "shot lines-long-dark", "appearance light")
+
+    text, err = run.lead().call("send", {"to": "T1", "text": "把金额的单位写进说明"})
+    c(not err, f"T1 返工（{text[:60]}）")
+
+    def narrow(app, shot, told, said):
+        """In the panel, as narrow as the window makes it."""
+        app.do("size 900x780", "page subtask:T2")
+        st = app.until(lambda s: any(x["text"].startswith(told) for x in laid(s, "beside")) and any(x["text"].startswith(said[:12]) for x in laid(s, "beside")), "T2 的面板里写着上游返工和结论改了", show=lambda s: laid(s, "beside"))
+        words = laid(st, "beside")
+        number = [x for x in words if x["text"] == "T1"]
+        c(len(number) >= 3 and not any(x["cut"] for x in number), f"窄面板里编号都写全（{number}）")
+        c(any(x["cut"] for x in words if x["text"] == said), f"先截的是那段话（{[x for x in words if x['text'].startswith(said[:12])]}）")
+        app.do(f"shot {shot}", "page talk", "size 1200x780")
+
+    narrow(app, "lines-narrow", "Janus 告诉它", long)
+    settings = host_windows.kept_settings(app.home, app.suite)
+    app.quit()
+    app = ctx.open(**{**settings, "janus.language": "en"})
+    app.ready()
+    app.do("appearance light", "size 1200x780", f"open run:{run.id}")
+    st = app.until(lambda s: after(laid(s), "T2", "Posted progress") or after(laid(s), "T2", "posted progress"), "英文的群聊里写着 T2 的进展", "bring Open “T2”", show=laid)
+    pair = after(laid(st), "T2", "Posted progress") or after(laid(st), "T2", "posted progress")
+    c(spaced(pair), f"英文里编号后面也有空（{pair}）")
+    app.do("shot lines-en")
+    narrow(app, "lines-en-narrow", "Janus told it", long)
+
+    t.fake.touch("redo")
+    t.fake.touch("pages")
+    run.finish("账本能用了，能导出。")
+    app.until(lambda s: (s["run"]["delivery"] or {}).get("n") == 1, "交付了", show=lambda s: s["run"]["delivery"])
+
+    def merged(s):
+        """The title of what was brought to the branch, and 「看改动」 on its card."""
+        words = laid(s)
+        at = next((i for i, x in enumerate(words) if x["text"].endswith("to main")), None)
+        return at is not None and next(((words[at], x) for x in words[at:] if x["text"] == "Changes"), None)
+
+    st = app.until(merged, "合并的卡片上可以看改动", show=laid)
+    title, link = merged(st)
+    c(abs(link["left"] - title["left"]) <= 1, f"「看改动」和标题对齐（{title}，{link}）")
+    app.do("wheel 2", "shot lines-delivered")
+    c(all(drawn(app.picture(f"lines-{x}")) for x in ("en", "en-narrow", "delivered")), "截图都画出来了")
     st = app.do()
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 

@@ -72,6 +72,11 @@ public sealed partial class WordTests
     [InlineData("""$"{Clock(at)} · {L.Text($"打开 {name}")}" """, false)]
     [InlineData("""$"「{name}」不在了" """, false)]
     [InlineData("""$"{who} starts" """, false)]
+    [InlineData("""$"{L.Text("停止")} {item.Title}" """, true)]
+    [InlineData("""$"{words} {item.Title}" """, true)]
+    [InlineData("""L.Text($"{words}「{item.Title}」")""", false)]
+    [InlineData("""$"{id} {task.Title}" """, false)]
+    [InlineData("""$"{L.Text("值")} {i + 1}" """, false)]
     public void Only_a_value_set_by_hand_counts(string line, bool counts) => Assert.Equal(counts, SetByHand(line));
 
     private static bool SetByHand(string line)
@@ -83,11 +88,15 @@ public sealed partial class WordTests
             var i = at + 1;
             if (!line[..at].EndsWith("L.Text(", StringComparison.Ordinal) && BesideChinese().IsMatch(Literal(line, ref i, true))) return true;
         }
-        return false;
+        return WordsThenValue().IsMatch(line);
     }
 
     [GeneratedRegex(@"[\u4e00-\u9fff] ?%@|%@ ?[\u4e00-\u9fff]")]
     private static partial Regex BesideChinese();
+
+    /// <summary>The words of a button and what it is for, one space apart: 「停止 修正合计」. `L.Text($"{words}「{name}」")` says that.</summary>
+    [GeneratedRegex("""\$"\{(?:words|label|turn|\(?[^"{}]*L\.Text\("[^"]*"\)[^"{}]*(?:"[^"]*"[^"{}]*)?)\} \{(?!i \+ 1\})""")]
+    private static partial Regex WordsThenValue();
 
     [Fact]
     public void A_word_is_read_as_the_compiler_reads_it()

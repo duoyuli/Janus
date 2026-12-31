@@ -122,7 +122,7 @@ internal sealed partial class ProposedRow : View
 
     private static Button Act(string words, string name, string tip, Action click)
     {
-        var button = Parts.Named(Parts.Link(words, click), $"{words} {name}");
+        var button = Parts.Named(Parts.Link(words, click), L.Text($"{words}「{name}」"));
         ToolTipService.SetToolTip(button, tip);
         return button;
     }

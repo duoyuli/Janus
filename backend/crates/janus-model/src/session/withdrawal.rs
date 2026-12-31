@@ -17,6 +17,8 @@ wire_enum! {
         /// The person answered it in the lead's conversation instead of on the card, and the lead
         /// withdrew it (`settle_questions`).
         Replied = "replied",
+        /// The lead withdrew it before the person said anything to it.
+        TakenBack = "taken_back",
     }
 }
 
@@ -28,6 +30,9 @@ impl Withdrawal {
                 "你在对话里回复了，这个问题不再等你回答",
                 "You replied in the conversation, so this question no longer waits for you",
             ),
+            Withdrawal::TakenBack => {
+                l.pick("提问的 Agent 自己收回了，不用再回答", "The agent that asked took it back; it needs no answer")
+            }
         }
     }
 

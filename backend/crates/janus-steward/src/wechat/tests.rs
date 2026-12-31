@@ -1401,8 +1401,8 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         subtask: None,
         attempt: None,
         text: "交付".into(),
-        data: Some(json!({ "headline": "修好了。", "summary": "修好了。", "changed": ["a.js", "b.js"],
-                          "decisions": ["要不要加进 CI？"], "merge": { "note": "已合并到 main。" } })),
+        data: Some(json!({ "headline": "**修好了。**", "summary": "**修好了。**", "changed": ["a.js", "b.js"],
+                          "decisions": ["要不要加进 `CI`？"], "merge": { "note": "已合并到 main。" } })),
     };
     let note_of = |run: &str| {
         let m = app.k.db.messages(0).unwrap().into_iter().find(|m| {
@@ -1415,13 +1415,16 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     app.note_team_event(&delivered("r-wx", 5)).unwrap();
     until("sent to WeChat", || s.lock().unwrap().sent.len() == 2).await;
     let (m, _) = note_of("r-wx").unwrap();
-    for part in ["修好了。", "已合并到 main。", "改了 2 个文件。", "- 要不要加进 CI？"] {
+    for part in ["**修好了。**", "已合并到 main。", "\n\n改了 2 个文件。\n\n", "\n\n- 要不要加进 `CI`？"]
+    {
         assert!(m.text.contains(part), "{part}: {}", m.text);
     }
     // Where the rest is, only for who reads it away from the computer.
     let there = janus_base::here!("详情在 Mac 上的任务页。");
     assert!(!m.text.contains(&there), "{}", m.text);
-    assert_eq!(texts_sent(&s)[1], ("ctx-1".to_string(), format!("{}\n{there}", m.text)));
+    // WeChat draws no Markdown.
+    let sent = |text: &str| format!("{}\n{there}", text.replace(['*', '`'], ""));
+    assert_eq!(texts_sent(&s)[1], ("ctx-1".to_string(), sent(&m.text)));
     until("noted", || note_of("r-wx").unwrap().1.wechat == Some(crate::store::wechat::WechatDelivery::Sent)).await;
     app.note_team_event(&delivered("r-wx", 5)).unwrap();
     assert_eq!(
@@ -1442,7 +1445,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         .updates
         .push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [said(2, "me", "在吗", "ctx-2")] }));
     until("the note, then the answer", || s.lock().unwrap().sent.len() == 4).await;
-    assert_eq!(texts_sent(&s)[2].1, format!("{}\n{there}", note_of("r-late").unwrap().0.text));
+    assert_eq!(texts_sent(&s)[2].1, sent(&note_of("r-late").unwrap().0.text));
 
     // Asked from the app, it stays in the app.
     passed("r-app", Via::App);

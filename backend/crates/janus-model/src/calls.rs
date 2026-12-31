@@ -145,9 +145,10 @@ impl Purpose {
     pub fn not_done(self, about: &str, work: Option<Span>, l: Lang) -> String {
         let unknown = work.is_none();
         let work = work.unwrap_or_else(|| match about {
-            "" => that_work(l),
             _ if number::of(about).is_some() => numbered(about, l),
-            _ => Span::plain(tr!(l, "「{}」", "“{}”", clip(&plain(&first_line(about)), TITLE))),
+            _ if number::of_subtask(about) => Span::plain(about),
+            _ if in_words(about) => Span::plain(tr!(l, "「{}」", "“{}”", clip(&plain(&first_line(about)), TITLE))),
+            _ => that_work(l),
         });
         let of = |zh: &str, en: &str| said(&fill(l.pick(zh, en), std::slice::from_ref(&work)));
         let plain = |zh: &str, en: &str| l.pick(zh, en).to_string();
@@ -179,6 +180,12 @@ pub fn looked(work: Option<Span>, l: Lang) -> Vec<Span> {
         None => vec![Span::plain(l.pick("看进展", "Checked progress"))],
         Some(work) => fill(l.pick("看「{}」", "Looked at “{}”"), &[work]),
     }
+}
+
+/// Whether `about`, given where an id goes and no id there is, is words, as a title: an id says nothing to
+/// whoever reads it.
+fn in_words(about: &str) -> bool {
+    about.contains(|c: char| !c.is_ascii() || c.is_whitespace())
 }
 
 /// How work nobody can name any more is called.
@@ -434,7 +441,14 @@ mod tests {
         let long = json!({ "to": "r9", "text": "今天能给吗？\n客户在等" });
         assert_eq!(zh("send", long), ("话没有带到：今天能给吗？".into(), true), "the rest a click away");
         assert_eq!(zh("stop", json!({ "id": "旧的导出" })), line("没有停下「旧的导出」"));
-        assert_eq!(zh("stop", json!({ "id": "r9", "reason": "先不做" })), line("没有停下「r9」：先不做"));
+        // An id Janus keeps a record by means nothing to them; a number they see does.
+        assert_eq!(zh("stop", json!({ "id": "rmyb70sax", "reason": "先不做" })), line("没有停下那件活：先不做"));
+        assert_eq!(zh("stop", json!({ "id": "r_no" })), line("没有停下那件活"));
+        assert_eq!(zh("stop", json!({ "id": "T9" })), line("没有停下 T9"));
+        assert_eq!(zh("stop", json!({ "id": "#9" })), line("没有停下 #9"));
+        assert_eq!(zh("amend", json!({ "subtask": "C12", "text": "写错了" })), line("没有改 C12 的结论：写错了"));
+        assert_eq!(zh("amend", json!({ "subtask": "wmyb27bg6" })), line("没有改那件活的结论"));
+        assert_eq!(of("stop", json!({ "id": "r_no" }), Lang::En), line("Did not stop that work"));
         assert_eq!(zh("stop", json!({})), line("没有停下那件活"), "it named nothing");
         let en = of("send", json!({ "to": "#88", "text": "Yes" }), Lang::En);
         assert_eq!(en, line("Did not answer #88: Yes"));

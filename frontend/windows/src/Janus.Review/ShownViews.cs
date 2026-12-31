@@ -52,20 +52,25 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
             column.Children.Clear();
             var open = Opened.Contains(key);
             var folds = behind || cut;
-            var line = Words(act, ink, who, subtask, Turn, Cut);
+            var line = Words(act, ink, who, subtask, Cut);
             var mark = Marks.Of(act.Icon, ink);
             Button? arrow = null;
             if (folds)
             {
                 arrow = Parts.Bare(Parts.Line(5, Parts.Symbol(open ? Icon.ChevronDown : Icon.ChevronRight, 9, Theme.Faint), mark), said, Turn);
                 AutomationProperties.SetItemStatus(arrow, open ? L.Text("已展开") : L.Text("已收起"));
+                Alone(arrow);
             }
             FrameworkElement head = arrow is not null ? arrow : new Border { Child = mark, Padding = new(14, 0, 0, 0) };
             (head.VerticalAlignment, head.MinHeight) = (VerticalAlignment.Top, 20);
             var row = Parts.Row(6, 1, head, line);
             ToolTipService.SetToolTip(row, said);
+            // A click anywhere on the line does what the arrow before it does, on the room beside its words too.
+            row.Background = Theme.Clear;
+            row.Tapped += (_, _) => Turn();
             column.Children.Add(row);
-            if (open && cut && act.Body is not Shown.Act.Under.Text)
+            // What the line opens to has all that was said.
+            if (open && cut && !behind)
             {
                 var whole = Quoted(Read(act.Said, Theme.Dim));
                 whole.Margin = new(Inset, 0, 0, 0);
@@ -90,31 +95,35 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
     }
 
     /// <param name="cut">Told whether what was said is cut short, each time that changes.</param>
-    private FrameworkElement Words(Shown.Act act, Brush ink, Person? who, string? subtask, Action turn, Action<bool> cut)
+    private FrameworkElement Words(Shown.Act act, Brush ink, Person? who, string? subtask, Action<bool> cut)
     {
         // A sentence with no name in it reads on in the next lines.
         if (who is null && subtask is null && act.Said.Length == 0 && act.Spans.All(s => s.Open is null))
         {
             var all = Parts.Text(act.Words, Face.Note, ink, wrap: true);
             (all.MaxLines, all.TextTrimming) = (3, TextTrimming.CharacterEllipsis);
-            return Turns(all, turn);
+            return all;
         }
         var line = new OneLine { VerticalAlignment = VerticalAlignment.Center };
         if (who is not null)
         {
             line.Children.Add(new Avatar(Root, who, 16));
-            line.Children.Add(Turns(Parts.Between($" {who.Name} ", Face.Note, ink, wrap: true), turn));
+            line.Children.Add(Parts.Between($" {who.Name} ", Face.Note, ink, wrap: true));
         }
-        if (subtask is not null) Add(line, new(subtask, new Shown.Place.Subtask(subtask)), ink, turn);
-        foreach (var span in act.Spans) Add(line, span, ink, turn);
+        if (subtask is not null)
+        {
+            Add(line, new(subtask, new Shown.Place.Subtask(subtask)), ink);
+            line.Children.Add(Parts.Between(" ", Face.Note, ink));
+        }
+        foreach (var span in act.Spans) Add(line, span, ink);
         if (act.Said.Length > 0)
         {
-            var said = Turns(Parts.Text(act.Said, Face.Note, act.Loud ? ink : Theme.Dim), turn);
+            var said = Parts.Text(act.Said, Face.Note, act.Loud ? ink : Theme.Dim);
             said.IsTextTrimmedChanged += (words, _) => cut(words.IsTextTrimmed);
             line.Children.Add(said);
             line.Yields.Add(said);
         }
-        if (act.Tail.Length > 0) line.Children.Add(Turns(Parts.Between($" · {act.Tail}", Face.Note, ink, wrap: true), turn));
+        if (act.Tail.Length > 0) line.Children.Add(Parts.Between($" · {act.Tail}", Face.Note, ink, wrap: true));
         return line;
     }
 
@@ -122,15 +131,15 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
     private OneLine Line(IEnumerable<Shown.Span> spans, Brush ink)
     {
         var line = new OneLine();
-        foreach (var span in spans) Add(line, span, ink, null);
+        foreach (var span in spans) Add(line, span, ink);
         return line;
     }
 
-    private void Add(OneLine line, Shown.Span span, Brush ink, Action? turn)
+    private void Add(OneLine line, Shown.Span span, Brush ink)
     {
         if (span.Open is not { } to)
         {
-            line.Children.Add(Turns(Parts.Between(span.Text, Face.Note, ink, wrap: true), turn));
+            line.Children.Add(Parts.Between(span.Text, Face.Note, ink, wrap: true));
             return;
         }
         var name = Named(span.Text, to);
@@ -147,15 +156,12 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
         // What shows under the pointer reaches past the name, over the words beside it: the name itself stands as close to them as any word.
         (button.Padding, button.BorderThickness, button.Margin, button.VerticalAlignment) = (new(3, 0, 3, 1), new(0), new(-3, 0, -3, 0), VerticalAlignment.Center);
         ToolTipService.SetToolTip(button, L.Text($"打开「{name}」"));
+        Alone(button);
         return button;
     }
 
-    /// <summary>A click on the words does what the arrow before them does.</summary>
-    private static TextBlock Turns(TextBlock words, Action? turn)
-    {
-        if (turn is not null) words.Tapped += (_, _) => turn();
-        return words;
-    }
+    /// <summary>A click on a button in a line is the button's alone, not the line's too.</summary>
+    private static void Alone(Button button) => button.Tapped += (_, e) => e.Handled = true;
 
     private FrameworkElement? Under(Shown.Act.Under? body)
     {

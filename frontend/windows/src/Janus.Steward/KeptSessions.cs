@@ -45,7 +45,7 @@ internal sealed partial class KeptSessions : View
         if (store.Kept.Value is not { } list) yield break;
         if (list.Empty is { } empty) yield return new("empty", empty, () => Parts.Text(empty, Face.Note, Theme.Faint));
         foreach (var session in list.Rows)
-            yield return new($"kept {session.N}", session, () => Parts.Row(10, 0, Lines.Two(session.Title, session.Detail), StewardParts.Link(L.Text("删除"), $"{L.Text("删除")} {session.Title}", () => store.DropKept(session))));
+            yield return new($"kept {session.N}", session, () => Parts.Row(10, 0, Lines.Two(session.Title, session.Detail), StewardParts.Link(L.Text("删除"), L.Text($"{L.Text("删除")}「{session.Title}」"), () => store.DropKept(session))));
         if (list.Next is { } next) yield return new("more", next, () =>
         {
             Button more = null!;

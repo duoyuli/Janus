@@ -55,11 +55,17 @@ package struct TurnHead: View {
         }
     }
 
-    /// The step a running turn's line names, as its call's line (or newest frame) words it, and that it waits to
-    /// be approved.
+    /// The step a running turn's line names, as its call's line (or newest frame) words it, and whose approval it
+    /// waits for, empty for none.
+    static func at(_ run: RecordModel, _ st: Served.Record, _ turn: Served.Session.Head) -> (words: String, waits: String) {
+        guard let seq = turn.step, let e = st.event(seq), case .tool(let t)? = st.lines[seq] else { return ("", "") }
+        return (ToolRow.words(run, t, e), t.asks)
+    }
+
+    /// Both in one.
     package static func step(_ run: RecordModel, _ st: Served.Record, _ turn: Served.Session.Head) -> String {
-        guard let seq = turn.step, let e = st.event(seq), case .tool(let t)? = st.lines[seq] else { return "" }
-        return [ToolRow.words(run, t, e), t.asks].filter { !$0.isEmpty }.joined(separator: " · ")
+        let at = at(run, st, turn)
+        return [at.words, at.waits].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 
@@ -76,8 +82,14 @@ struct RunningLine: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let now = ctx.date.timeIntervalSince1970 * 1000
+            let at = TurnHead.at(run, st, turn)
             HStack(spacing: 8) {
-                Shimmer(text: Self.words(run, st, turn, counts: counts, now: now))
+                // Where there is no room for all of it, what it is at is cut short: whom it waits for is what the
+                // person looks for, and no light passes over that, as nothing moves until they answer.
+                HStack(spacing: 4) {
+                    Shimmer(text: words(at.words, now: now))
+                    if !at.waits.isEmpty { Text(verbatim: "· \(at.waits)").font(.note).foregroundStyle(Color.faint).lineLimit(1).layoutPriority(1) }
+                }
                 if let quiet, let words = quiet.line(at: now) {
                     Text(verbatim: words).font(.note).foregroundStyle(Color.faint).lineLimit(1).help(quiet.help)
                 }
@@ -85,9 +97,12 @@ struct RunningLine: View {
         }
     }
 
-    static func words(_ run: RecordModel, _ st: Served.Record, _ turn: Served.Session.Head, counts: Bool, now: Double) -> String {
-        [L.text("正在工作 · \(L.dur(max(0, now - turn.start)))"), counts ? turn.stats : "", TurnHead.step(run, st, turn)].filter { !$0.isEmpty }.joined(separator: " · ")
+    private func words(_ step: String, now: Double) -> String {
+        [L.text("正在工作 · \(L.dur(max(0, now - turn.start)))"), counts ? turn.stats : "", step].filter { !$0.isEmpty }.joined(separator: " · ")
     }
+
+    /// All the line says, at `now`.
+    func said(now: Double) -> String { words(TurnHead.step(run, st, turn), now: now) }
 }
 
 /// Text that is in progress: a light passing over it, as Lody marks what is still happening,

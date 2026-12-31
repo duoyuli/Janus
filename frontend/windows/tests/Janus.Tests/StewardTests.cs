@@ -39,7 +39,8 @@ public sealed class StewardTests
                "calls":{"line":"看进展 1 次","acts":[{"icon":"eye","spans":[{"text":"看进展"}],"said":"","tail":""}]}},
               {"id":"3","kind":"team","text":"","parts":{"head":"问","src":"小周","title":"官网","words":"选哪个","run":"r2","open":"打开任务"}},
               {"id":"4","kind":"brief","text":"简报","parts":{"brief":"b1","open":"看"}},
-              {"id":"5","kind":"moon","text":"新的一种"}],
+              {"id":"5","kind":"moon","text":"新的一种"},
+              {"id":"6","kind":"team","text":"","parts":{"head":"做好了","src":"回复","title":"官网","words":"## 好了","markdown":true,"solo":"c1","open":"打开对话"}}],
              "activity":[{"day":"今天","rows":[
               {"id":"a1","line":"记了一条跟进","action":"undo","target":"a1","undone":false,"undo":{"do":"撤销","done":"已撤销"}},
               {"id":"b","line":"写了简报","action":"brief","target":"b1"}]}]}
@@ -57,6 +58,7 @@ public sealed class StewardTests
         Assert.Equal(("看进展 1 次", "看进展"), (reply.Calls!.Value.Line, Assert.Single(reply.Calls.Value.Acts).Words));
         Assert.Null(news.Calls);
         Assert.Equal((new HandedOff("r2", Owner.Run, "打开任务"), "选哪个"), (news.News?.To, news.News?.Words));
+        Assert.Equal((false, true), (news.News?.Markdown, view.Messages[5].News?.Markdown));
         // A brief's parts are no news, and a kind a newer server has shows as a reply.
         Assert.Equal((StewardMessageKind.Brief, null, StewardMessageKind.Reply), (view.Messages[3].Kind, view.Messages[3].News, view.Messages[4].Kind));
         Assert.Equal(["a1", null], view.Activity[0].Rows.Select(r => r.Undoes));

@@ -44,7 +44,7 @@ def add_people(ctx, c):
             return
 
         app = ctx.app
-        every, none = f"全选 {GROUP}", f"取消全选 {GROUP}"
+        every, none = f"全选{GROUP}", f"取消全选{GROUP}"
         seats = lambda s: [x.get("employee") or x.get("agent") for x in (s["start"]["team"] or {}).get("seats", [])]  # noqa: E731
         app.do("reload", "size 1280x860", "close-sheet")
         start = f"start-who {json.dumps(a)}"
@@ -54,7 +54,7 @@ def add_people(ctx, c):
         can = {e["name"] for e in setup["employees"] if e["id"] not in fixed and not e["archived"] and not e["unavailable"]}
         rest = lambda s: next((x for x in s["clickable"] if x.startswith("其余 ")), None)  # noqa: E731
         c(len(can) > 6 and can <= listed and not rest(st), f"应用：别的人超过 6 位也都直接列出，没有「其余 N 位」（{len(can)} 位，没列出的：{sorted(can - listed)}）")
-        c("全选 未分组" not in listed and "全选 Agent" not in listed, "应用：未分组和 Agent 没有「全选」")
+        c("全选未分组" not in listed and "全选 Agent" not in listed, "应用：未分组和 Agent 没有「全选」")
         for look in ("light", "dark"):
             app.do(f"appearance {look}", f"shot add-people-{look}")
             c(drawn(app.picture(f"add-people-{look}")), f"应用：加人的列表画出来了（add-people-{look}.png）")

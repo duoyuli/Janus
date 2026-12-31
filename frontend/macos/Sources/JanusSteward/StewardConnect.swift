@@ -424,7 +424,7 @@ struct ConnectorDetails: View {
 
     private func signOut() {
         guard confirm(L.text("退出「\(source["name"].str)」的登录？"),
-                      L.text("收进来的内容留着，重新登录后接着收。") + " " + source["connector"]["revoke"].str,
+                      L.text("收进来的内容留着，重新登录后接着收。\(source["connector"]["revoke"].str)"),
                       ok: L.text("退出登录")) else { return }
         Task { await steward.signOutConnector(source) }
     }

@@ -4,6 +4,22 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.26
+
+- 新增：Janus 的数据文件夹 `~/.janus` 里多了一份 `README.md`，写明每个文件夹放什么、能不能删、怎样备份和恢复，语言跟着应用走。你自己放在那里的 `README.md` 不会被覆盖。
+- 改进：几个看不出用途的文件夹改了名：MCP 服务器的放在 `mcp-servers`，整理项目记忆的放在 `memory-consolidations`，操作电脑的程序放在 `codex-computer-use`。升级时自动搬好，旧记录照常能打开。
+- 改进：用完的东西自动清掉，不再越积越多：装好的更新包、检查 Agent 时留下的 Claude Code 等测试会话、删除任务和对话后 Claude Code 留下的空文件夹。
+- 改进：升级前的数据库备份从留 5 份改为 2 份，少占空间。升级分几次才完成时，开始之前的那份总会留着。
+- 修复：手动切换过 Agent 运行组件的版本后，清空缓存不会再丢掉这个选择，重装的还是那个版本；下载源上已经没有它时才换成最新的。Antigravity 只提供最新版，清空缓存后仍会换成最新的。
+- 数据升级：数据版本升到 155。升级前照常自动备份。
+
+- New: Janus's data folder, `~/.janus`, now has a `README.md` that says what each folder holds, whether it can be deleted, and how to back up and restore. It follows the app's language. A `README.md` of your own there is never overwritten.
+- Improved: folders whose names did not say what they were for have new ones: `mcp-servers` for MCP servers, `memory-consolidations` for the tidying of project memory, and `codex-computer-use` for the program that operates your Mac. They are moved for you when you upgrade, and older records still open.
+- Improved: things no longer needed are cleared away instead of piling up: installed update packages, test sessions left by checking an agent such as Claude Code, and the empty folders Claude Code leaves after a task or chat is deleted.
+- Improved: 2 copies of the database from before upgrades are kept instead of 5, which takes less space. When an upgrade needs several tries, the copy from before it began is always kept.
+- Fixed: once you switch an agent's runtime to another version by hand, clearing the cache no longer loses that choice. The same version is installed again, and the newest takes its place only when the source no longer has it. Antigravity offers only its newest version, so clearing the cache still moves it to that one.
+- Data upgrade: the data version is now 155. A backup is made before upgrading, as always.
+
 ## 2026.12.25.3
 
 - 修复：在输入框里用 `/janus:mcp` 和 `/janus:skills` 打开的面板会盖住输入框。现在面板始终在输入框上方，展开工具列表时向上变高；窗口矮、放不下时在面板里滚动。

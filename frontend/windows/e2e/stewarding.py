@@ -426,7 +426,7 @@ def steward_handoffs(ctx, c):
     c(sorted(ups("open")) == sorted([report, pay]), "服务端的跟进里没有它了")
 
     # One passed on: the goal is read, and changed, before it goes.
-    app.do(f"click 交给… {report}")
+    app.do(f"click 交给…「{report}」")
     st = app.until(lambda s: s["sheet"] == "follow-up" and "派出" in s["clickable"], "先看到要做的事、在哪里做、谁来做")
     app.do("shot steward-pass-on", "fill 要做的事 ")
     c("派出" not in app.do()["clickable"], "要做的事空着时不能派出")
@@ -436,7 +436,7 @@ def steward_handoffs(ctx, c):
     st = app.until(lambda s: s["sheet"] is None and any(f["sent"] for f in s["steward"]["followUps"]["open"]), "交出去了，表单关上")
     sent = next(f for f in st["steward"]["followUps"]["open"] if f["text"] == report)["sent"]
     words = opening(sent["solo"])
-    c(words["data"].get("text", words["text"]) == "把报表发给王总，附上说明" and members(sent["solo"]) == ["liaison"] and f"{sent['open']}：{sent['to']}" in st["clickable"] and f"交给… {report}" not in st["clickable"],
+    c(words["data"].get("text", words["text"]) == "把报表发给王总，附上说明" and members(sent["solo"]) == ["liaison"] and f"{sent['open']}：{sent['to']}" in st["clickable"] and f"交给…「{report}」" not in st["clickable"],
       f"对话以改过的话开头，跟进写着交给了谁（{sent['to']}，{sent['line']}），不能再交一次")
     app.do("shot steward-passed-on")
     c(all(drawn(app.picture(p)) for p in ("steward-sought", "steward-follow-ups", "steward-pass-on", "steward-passed-on")),
@@ -447,7 +447,7 @@ def steward_handoffs(ctx, c):
 
 @scenario("steward-asks", beside=True)
 def steward_asks(ctx, c):
-    """管家替你派的活在它的对话里看得到：点名 Agent 就直接派，是一张卡片，写着交给谁、现在怎样；那边等你批准时，卡片写着编号、是谁问的，在这里点一下就答了，答完写着答了什么；让管家带话和停下，各写成一行，点名字打开那个对话；看了几次进展写在回答下面，点开列出看了什么，没派出去的写成一行；浅色、深色和小窗口"""
+    """管家替你派的活在它的对话里看得到：点名 Agent 就直接派，是一张卡片，写着交给谁、现在怎样；那边等你批准时，卡片写着编号、是谁问的，在这里点一下就答了，答完写着答了什么；让管家带话和停下，各写成一行，点名字打开那个对话；停下时说到一半的话不当成回复，编号对不上时不写出内部的编号；写回来的话按 Markdown 画；看了几次进展写在回答下面，点开列出看了什么，没派出去的写成一行；浅色、深色和小窗口"""
     server = begin(ctx)
     ctx.hire()
     ctx.checked()
@@ -492,6 +492,27 @@ def steward_asks(ctx, c):
     app.do("shot steward-acts", "size 1024x768", "shot steward-acts-small", "size 1280x800")
     c(all(drawn(app.picture(p)) for p in ("steward-asked", "steward-asked-dark", "steward-acts", "steward-acts-small")), "等你批准的卡片，浅色和深色；一行话和小窗口（steward-asked.png、steward-asked-dark.png、steward-acts.png、steward-acts-small.png）")
 
+    # What it says comes back drawn as Markdown.
+    replies = lambda s: [m["parts"] for m in messages(s) if m["kind"] == "team" and m["parts"]["src"] == "回复"]  # noqa: E731
+    had = len(replies(app.do()))
+    # Not from the box: the driver types a line break where the call has `\\n`.
+    ctx.api("POST", "/api/steward/messages", {"text": "写一下结果\n" + call("send", {"to": work["id"], "text": "写好\n\n## 打印预览做好了\n\n- **openpyxl** 读 `a.xlsx`"})})
+    st = app.until(lambda s: len(replies(s)) == had + 1 and "打印预览做好了" in s["texts"], "写回来的标题单独是一行，没有记号", show=lambda s: s["texts"])
+    app.do("shot steward-markdown", "appearance dark", "shot steward-markdown-dark", "appearance light")
+    c(replies(st)[-1]["markdown"] and all(drawn(app.picture(p)) for p in ("steward-markdown", "steward-markdown-dark")), "写回来的话画成标题和列表，浅色和深色（steward-markdown.png、steward-markdown-dark.png）")
+
+    # Stopped in the middle of what it says, that is no reply; an id of nothing is not shown.
+    said_before = len(chat.has("member.message"))
+    tell(app, "再升级一次", call("send", {"to": work["id"], "text": "升级依赖 [work]"}))
+    wait(lambda: len(chat.has("member.message")) > said_before, "它说了半句", 30)
+    stops = len(chat.has("session.interrupted"))
+    tell(app, "先停", call("stop", {"id": work["id"], "reason": "不需要了"}), call("stop", {"id": "r_no"}))
+    wait(lambda: len(chat.has("session.interrupted")) > stops, "停下了", 30)
+    app.until(lambda s: any("没有停下那件活" in t for t in s["texts"]) and not s["stewardWorking"], "没停成的写成「那件活」", show=lambda s: s["texts"])
+    time.sleep(3)
+    st = app.do("shot steward-stopped")
+    c(len(replies(st)) == had + 1 and drawn(app.picture("steward-stopped")), "停下时说到一半的话不写成回复（steward-stopped.png）")
+
     # What it looked at is counted under the answer, to open; what it did not get done is said there.
     had = len(messages(app.do()))
     tell(app, "看看进展，再加个进度条", call("status", {}), call("status", {"id": work["id"]}), call("dispatch", {"project": "没有的项目", "goal": "给导出加进度条"}))
@@ -505,7 +526,7 @@ def steward_asks(ctx, c):
     seen = ctx.api("GET", f"/api/solos/{work['id']}/view?lang=zh")
     drawn_lines = [seen["lines"][str(r["seq"])] for r in seen["sessions"]["member:lead"]["rows"] if str(r.get("seq")) in seen["lines"]]
     told = [b["text"] for e in drawn_lines if e["kind"] == "bubbles" for b in e["items"] if b["by"]]
-    c("你的原话" in st["texts"] and told == ["[ask-diff] 把依赖升到最新", "写明升级了什么"], f"你的原话另起一段，不露出写给 Agent 的说明（{told}）")
+    c("你的原话" in st["texts"] and told[:2] == ["[ask-diff] 把依赖升到最新", "写明升级了什么"], f"你的原话另起一段，不露出写给 Agent 的说明（{told}）")
     app.do("shot steward-said", "appearance dark", "shot steward-said-dark", "appearance light")
     c(drawn(app.picture("steward-said")) and drawn(app.picture("steward-said-dark")), "管家派出的那段话，浅色和深色（steward-said.png、steward-said-dark.png）")
     st = app.do()
@@ -751,22 +772,22 @@ def steward_sources(ctx, c):
     st = app.until(lambda s: source(s, "folder"), "加上了文件夹")
     f = source(st, "folder")
     name = f["name"]
-    st = app.until(lambda s: f"让管家收拾 {name}" in s["clickable"], "文件夹的一行画出来了")
-    c(f["enabled"] and f["tidy"]["every"] == "off" and f"现在收拾 {name}" not in st["clickable"] and "还没有信息源" not in st["texts"], f"默认只读，不收拾（{f['tidy']['line']}）")
+    st = app.until(lambda s: f"让管家收拾「{name}」" in s["clickable"], "文件夹的一行画出来了")
+    c(f["enabled"] and f["tidy"]["every"] == "off" and f"现在收拾「{name}」" not in st["clickable"] and "还没有信息源" not in st["texts"], f"默认只读，不收拾（{f['tidy']['line']}）")
 
     # A plan: proposed, looked at, run but for one change, undone as a whole.
-    app.do(f"click 让管家收拾 {name}", f"click {next(x['label'] for x in f['tidy']['choices'] if x['every'] == 'weekly')}")
-    st = app.until(lambda s: source(s, "folder")["tidy"]["every"] == "weekly" and (s["steward"]["today"]["tidyPlans"] or f"现在收拾 {name}" in s["clickable"]), "选了每周收拾")
+    app.do(f"click 让管家收拾「{name}」", f"click {next(x['label'] for x in f['tidy']['choices'] if x['every'] == 'weekly')}")
+    st = app.until(lambda s: source(s, "folder")["tidy"]["every"] == "weekly" and (s["steward"]["today"]["tidyPlans"] or f"现在收拾「{name}」" in s["clickable"]), "选了每周收拾")
     if not st["steward"]["today"]["tidyPlans"]:
-        app.do(f"click 现在收拾 {name}")
-    st = app.until(lambda s: s["steward"]["today"]["tidyPlans"] and f"看收拾方案 {name}" in s["clickable"], "提了一份方案，文件夹的一行带过去")
+        app.do(f"click 现在收拾「{name}」")
+    st = app.until(lambda s: s["steward"]["today"]["tidyPlans"] and f"看收拾方案「{name}」" in s["clickable"], "提了一份方案，文件夹的一行带过去")
     c(listing() == before, "提方案时文件夹里什么都没变")
-    app.do("shot steward-sources", f"click 看收拾方案 {name}")
+    app.do("shot steward-sources", f"click 看收拾方案「{name}」")
     plan = st["steward"]["today"]["tidyPlans"][0]
     st = app.until(lambda s: s["stewardTab"] == "today" and "全部执行" in s["clickable"], "方案在「今天」里打开")
     c(all(k in st["texts"] for k in plan["keeps"]) and all(g["name"] in st["texts"] for g in plan["groups"]), f"按类列出，写明不会做的事（{[g['name'] for g in plan['groups']]}）")
     left = next(x["line"] for g in plan["groups"] for x in g["changes"] if x["line"].startswith("截屏 2.png"))
-    app.do("click 看每一项 截图", f"click {left}")
+    app.do("click 看每一项「截图」", f"click {left}")
     total = plan["count"]
     st = app.until(lambda s: f"执行选中的 {total - 1} 项" in s["clickable"], "去掉一项，按钮写着剩几项")
     app.do("shot steward-plan", "appearance dark", "shot steward-plan-dark", "appearance light", f"click 执行选中的 {total - 1} 项")
@@ -780,10 +801,10 @@ def steward_sources(ctx, c):
     app.until(lambda s: next(r for r in rows(s["steward"]) if r["id"] == row["id"])["undone"], "整份撤销")
     c(listing() == before and os.listdir(trash) == [], "文件夹回到原样，回收站里的放回了原处")
     app.do("steward-tab sources")
-    app.until(lambda s: f"现在收拾 {name}" in s["clickable"], "回到「信息源」")
-    app.do(f"click 现在收拾 {name}")
+    app.until(lambda s: f"现在收拾「{name}」" in s["clickable"], "回到「信息源」")
+    app.do(f"click 现在收拾「{name}」")
     app.until(lambda s: s["steward"]["today"]["tidyPlans"], "又提了一份")
-    app.do("steward-tab today", f"click 看方案 {name}", "click 不用了")
+    app.do("steward-tab today", f"click 看方案「{name}」", "click 不用了")
     app.until(lambda s: not s["steward"]["today"]["tidyPlans"], "不用了")
     c(listing() == before, "不用了的方案什么都不动")
 
@@ -793,10 +814,10 @@ def steward_sources(ctx, c):
     app.do("click Agent 会话")
     st = app.until(lambda s: source(s, "sessions"), "加上了 Agent 会话")
     said = source(st, "sessions")
-    app.do(f"click 读哪些目录，存了什么 {said['name']}")
+    app.do(f"click 读哪些目录，存了什么「{said['name']}」")
     st = app.until(lambda s: "加一个目录…" in s["clickable"], "展开读哪些目录")
     own = next(o for o in said["janus"] if o["on"])
-    app.do(f"click 不再读 {own['label']} {own['reads']}")
+    app.do(f"click 不再读「{own['label']} {own['reads']}」")
     st = app.until(lambda s: f"加回「{own['label']}」" in s["clickable"], "不读 Janus 自己的一种")
     c(not next(o for o in source({"steward": server.view()}, "sessions")["janus"] if o["of"] == own["of"])["on"], "服务端不读它了")
     app.do(f"click 加回「{own['label']}」")
@@ -808,7 +829,7 @@ def steward_sources(ctx, c):
     added = source(st, "sessions")["records"][-1]
     c(added["agent"] == "Claude Code", f"服务端认出是谁的（{added['agent']}）")
     app.do("shot steward-records", f"click 读「{name}」")
-    st = app.until(lambda s: not source(s, "folder")["enabled"] and f"让管家收拾 {name}" not in s["clickable"], "关掉一个来源")
+    st = app.until(lambda s: not source(s, "folder")["enabled"] and f"让管家收拾「{name}」" not in s["clickable"], "关掉一个来源")
     c(not source({"steward": server.view()}, "folder")["enabled"], "服务端也关了")
     st = app.do("answer no", f"click {name}的更多操作", "click 移除…")
     c(st["asked"]["title"] == f"移除「{name}」？" and len(server.view()["sources"]) == 2, "移除之前先问")
@@ -900,12 +921,12 @@ def connecting(ctx, c, server, base):
     name = hub["name"]
 
     # Its card.
-    app.do(f"click 想收什么，收了什么 {name}")
-    app.until(lambda s: f"看跳过的 {name}" in s["clickable"] and hub["connector"]["today"]["line"] in s["texts"], "展开卡片")
+    app.do(f"click 想收什么，收了什么「{name}」")
+    app.until(lambda s: f"看跳过的「{name}」" in s["clickable"] and hub["connector"]["today"]["line"] in s["texts"], "展开卡片")
     item = hub["connector"]["recent"][0]
-    st = app.do(f"click 原文 {item['title']}")
+    st = app.do(f"click 原文「{item['title']}」")
     c(st["opened"][-1] == item["link"], f"「原文」打开网页（{item['link']}）")
-    app.do(f"click 多久收一次 {name}", f"click {next(x['label'] for x in hub['connector']['every']['choices'] if x['every'] == '1h')}")
+    app.do(f"click 多久收一次「{name}」", f"click {next(x['label'] for x in hub['connector']['every']['choices'] if x['every'] == '1h')}")
     app.until(lambda s: account(s, "github")["connector"]["every"]["every"] == "1h", "改成每小时收一次")
     c(account({"steward": server.view()}, "github")["connector"]["every"]["every"] == "1h", "服务端存下了")
     app.do("open inbox")
@@ -913,12 +934,12 @@ def connecting(ctx, c, server, base):
     app.do("open steward", "steward-tab sources")
     st = app.until(lambda s: "想收什么" in [f["name"] for f in s["fields"]], "回来时卡片还展开着")
     c(90 <= tall(st) <= 140, f"回到这一页，「想收什么」还是和里面的几行字一样高（{tall(st)}）")
-    app.do(f"click 看跳过的 {name}")
+    app.do(f"click 看跳过的「{name}」")
     skipped = hub["connector"]["today"]["skipped"][0]
     app.until(lambda s: skipped["title"] in s["texts"], "列出跳过的和原因")
     st = app.do()
     c(90 <= tall(st) <= 140, f"「想收什么」和里面的几行字一样高（{tall(st)}）")
-    app.do("shot steward-account", f"click {skipped['collectKind']} {skipped['title']}")
+    app.do("shot steward-account", f"click {skipped['collectKind']}「{skipped['title']}」")
     st = app.until(lambda s: skipped["title"] in account(s, "github")["connector"]["want"]["text"], "以后收这类，想收什么后面加了一句")
     beside = tall(app.do())
     app.do("steward-full")
@@ -928,7 +949,7 @@ def connecting(ctx, c, server, base):
     app.until(lambda s: "还原" in s["clickable"], "改了才有保存和还原")
     app.do("click 保存")
     st = app.until(lambda s: account(s, "github")["connector"]["want"]["text"] == "只收提到我的" and "还原" not in s["clickable"], "存下了")
-    app.do(f"click 想收什么，收了什么 {name}")
+    app.do(f"click 想收什么，收了什么「{name}」")
 
     # Gmail: the password goes into the system's own field.
     add("Gmail")
@@ -964,16 +985,16 @@ def connecting(ctx, c, server, base):
     app.do("shot steward-connect-use", "click 添加")
     app.until(lambda s: s["sheet"] is None and account(s, "custom"), "添加了")
     own = account(app.do(), "custom")
-    app.do(f"click 想收什么，收了什么 {own['name']}")
-    app.until(lambda s: f"也收 {own['name']}" in s["clickable"], "展开卡片")
-    app.do(f"click 也收 {own['name']}")
+    app.do(f"click 想收什么，收了什么「{own['name']}」")
+    app.until(lambda s: f"也收「{own['name']}」" in s["clickable"], "展开卡片")
+    app.do(f"click 也收「{own['name']}」")
     app.until(lambda s: account(s, "custom")["connector"]["use"]["collect"] and account(s, "custom")["connector"]["want"], "切到也收，能写想收什么")
 
     # Signed out.
-    app.do(f"click 想收什么，收了什么 {own['name']}", f"click 想收什么，收了什么 {name}")
-    app.until(lambda s: f"退出登录 {name}" in s["clickable"], "GitHub 的卡片")
-    app.do("answer yes", f"click 退出登录 {name}")
-    st = app.until(lambda s: account(s, "github")["connector"]["status"]["kind"] == "login" and f"重新登录 {name}" in s["clickable"], "退出后卡片说需要登录")
+    app.do(f"click 想收什么，收了什么「{own['name']}」", f"click 想收什么，收了什么「{name}」")
+    app.until(lambda s: f"退出登录「{name}」" in s["clickable"], "GitHub 的卡片")
+    app.do("answer yes", f"click 退出登录「{name}」")
+    st = app.until(lambda s: account(s, "github")["connector"]["status"]["kind"] == "login" and f"重新登录「{name}」" in s["clickable"], "退出后卡片说需要登录")
     c(st["asked"]["title"] == f"退出「{name}」的登录？", "退出之前先问")
     says = account(st, "github")["connector"]["status"]["problem"]
     c("点「重新登录」" in says["fix"] and says["fix"] in st["texts"], f"卡片说点哪个按钮，按钮就叫这个（{says['fix']}）")

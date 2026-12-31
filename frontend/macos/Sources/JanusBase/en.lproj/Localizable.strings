@@ -25,6 +25,7 @@
 "%@，%@，%@，%@" = "%@, %@, %@, %@";
 "%@，正在启动 Janus 服务…" = "%@ Starting the Janus service…";
 "%@：%@" = "%@: %@";
+"%@「%@」" = "%@ “%@”";
 "%lld 个" = "%lld";
 "%lld 个会话" = "Sessions: %lld";
 "%lld 个会话没上报 Token，没算进来。" = "%lld sessions reported no tokens and aren't counted.";
@@ -1384,12 +1385,12 @@
 "再试一次" = "Try Again";
 "%@ 连上了" = "%@ connected";
 "退出「%@」的登录？" = "Sign out of “%@”?";
-"收进来的内容留着，重新登录后接着收。" = "What it collected stays; it goes on once you sign in again.";
+"收进来的内容留着，重新登录后接着收。%@" = "What it collected stays; it goes on once you sign in again. %@";
 "没退出" = "Not signed out";
 "重新登录…" = "Sign In Again…";
 "删掉" = "Remove";
 "加一个邮箱或名字" = "Add an address or a name";
-"从它收进来的内容和它的登录一起删掉。" = "What it collected goes with its sign-in.";
+"从它收进来的内容和它的登录一起删掉。%@" = "What it collected goes with its sign-in. %@";
 "修改 %@" = "Change %@";
 "修改已有" = "Changes existing";
 "创建或修改数字员工" = "Create or Change Digital Employees";

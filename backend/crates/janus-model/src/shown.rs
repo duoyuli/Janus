@@ -6,6 +6,8 @@
 
 use crate::dispatch::{Merged, MergedBy};
 use crate::record::LogOwner;
+use crate::session::number;
+use crate::session::withdrawal::Withdrawal;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::{capitalized, clip, first_line, joined_zh, plain};
@@ -73,7 +75,7 @@ pub fn fill(template: &str, places: &[Span]) -> Vec<Span> {
             && let (Some(b), Some(a)) = (before.strip_suffix(['「', '“']), after.strip_prefix(['」', '”']))
         {
             let (pad_before, pad_after) = (b.ends_with(is_han), a.starts_with(is_han));
-            let apart = place.by_id() || place.text.starts_with('#');
+            let apart = place.by_id() || place.text.starts_with('#') || number::of_subtask(&place.text);
             let (pad_before, pad_after) = (pad_before && apart, pad_after && apart);
             (before, after) = (
                 format!("{b}{}", if pad_before { " " } else { "" }),
@@ -275,11 +277,13 @@ impl Act {
     }
 
     /// Questions taken back because the person had answered them in the conversation.
-    pub fn settled(n: usize, l: Lang) -> Act {
+    pub fn settled(n: usize, why: Withdrawal, l: Lang) -> Act {
         let s = if n == 1 { "" } else { "s" };
         let line = tr!(l, "收回了 {n} 个提问", "Took back {n} question{s}");
-        Act::new("arrow.uturn.backward", vec![Span::plain(line)])
-            .tail(l.pick("你刚才在对话里答过了", "You answered in the conversation"))
+        Act::new("arrow.uturn.backward", vec![Span::plain(line)]).tail(match why {
+            Withdrawal::Replied => l.pick("你刚才在对话里答过了", "You answered in the conversation"),
+            Withdrawal::TakenBack => "",
+        })
     }
 
     /// Something that was not done, for the person to deal with.
@@ -508,7 +512,7 @@ mod tests {
 
     #[test]
     fn questions_taken_back_are_counted() {
-        let line = |n, l| said(&Act::settled(n, l).spans);
+        let line = |n, l| said(&Act::settled(n, Withdrawal::Replied, l).spans);
         assert_eq!([line(1, Lang::En), line(2, Lang::En)], ["Took back 1 question", "Took back 2 questions"]);
         assert_eq!(line(1, Lang::Zh), "收回了 1 个提问");
     }

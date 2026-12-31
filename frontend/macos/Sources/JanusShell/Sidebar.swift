@@ -308,8 +308,8 @@ private struct UnderFold: View {
         .buttonStyle(.plain)
         .padding(.leading, 7)
         .help(label)
-        .accessibilityLabel("\(label) \(title)")
-        .probedButton("\(label) \(title)", id: id, action: toggle)
+        .accessibilityLabel(L.text("\(label)「\(title)」"))
+        .probedButton(L.text("\(label)「\(title)」"), id: id, action: toggle)
     }
 }
 

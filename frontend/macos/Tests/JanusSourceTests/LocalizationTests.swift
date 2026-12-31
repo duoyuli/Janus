@@ -48,6 +48,7 @@ import Testing
     #expect(counts(#""\(who) 开始""#) && counts(#"Text("发给\(names["a"].str)")"#) && counts(#"Text("在 \(L.text("\(x)打开")) 里")"#))
     #expect(!counts(#"L.text("\(who["name"].str) 开始 \(id) 了")"#) && !counts(#""\(clock) · \(L.text("打开 \(name)"))""#))
     #expect(!counts(#""「\(name)」不在了""#) && !counts(#""\(who) starts""#) && !counts(#"on ? L.text("选了 \(on) 项") : g["line"].str"#))
+    #expect(counts(#""\(label) \(title)""#) && counts(#"L.text("删掉。") + " " + revoke"#) && !counts(#"L.text("\(label)「\(title)」")"#) && !counts(#""\(id) \(title)""#))
     let found = try sources().flatMap { file in file.code.enumerated().filter { counts($0.element) }.map { "\(file.path):\($0.offset + 1)" } }
     #expect(found.isEmpty, "put it through L.text: \(found)")
 }
@@ -91,7 +92,9 @@ private func setByHand(_ line: String) -> Bool {
         found = found || !translated && text.range(of: "[\u{4e00}-\u{9fff}] ?\u{F8D0}|\u{F8D0} ?[\u{4e00}-\u{9fff}]", options: .regularExpression) != nil
     }
     while i < line.count { code() }
-    return found
+    // The words of a button and what it is for: 「停止 修正合计」. `L.text("\(words)「\(name)」")` says that.
+    let apart = #""\\\((?:label|words|turn|L\.text\("[^"]*"\))\) \\\(|L\.text\("[^"]*"\) \+ " " \+"#
+    return found || String(line).range(of: apart, options: .regularExpression) != nil
 }
 
 /// The words for Windows count only while the backend still has the Mac's.

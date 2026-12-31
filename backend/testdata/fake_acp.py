@@ -89,7 +89,8 @@ prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is canc
 FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stop:<reason>]" ends the turn with that stopReason; "[fail]" answers the prompt with a JSON-RPC error, as OpenCode does when its model is down; "[notice]" first sends a warning notice; "[play:<name>]" first sends the updates acp_updates.json keeps under that name, as a real agent sent them (`play`); "[stream]" writes the reply in 40
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[plan]" first sets out a plan of three steps, on the second, and says its context is 26% full; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
-"[change <file>,<file>]" first edits those files in its directory and reports each edit with its lines; "[ask-diff]" first asks to approve writing a 300-line file; "[run-long]" first runs a command for
+"[change <file>,<file>]" first edits those files in its directory and reports each edit with its lines; "[ask-diff]" first asks to approve writing a 300-line file; "[ask-run]" first
+announces the command `git push origin main` and asks to approve it, says how it went, and stays at work until FAKE_DIR/ask-run-go exists, which it then removes; "[run-long]" first runs a command for
 about 16 s whose output streams in; "[computer:works|denied|down]" first calls the program that operates this Mac as
 Codex reports it: answered, turned down by macOS, or not started at all; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
@@ -1080,6 +1081,18 @@ def prompt(msg):
                 "content": [{"type": "diff", "path": path, "oldText": "", "newText": body}]},
                 "options": [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"},
                             {"optionId": "r1", "name": "Reject", "kind": "reject_once"}]})
+        if "[ask-run]" in text:
+            push = {"toolCallId": "ask-run", "title": "git push origin main", "kind": "execute", "rawInput": {"command": ["git", "push", "origin", "main"]}}
+            update = lambda u: send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+            update({"sessionUpdate": "tool_call", "status": "pending", **push})
+            r = ask_client("session/request_permission", {"sessionId": sid, "toolCall": push, "options": [
+                {"optionId": "a1", "name": "Allow once", "kind": "allow_once"}, {"optionId": "r1", "name": "Reject", "kind": "reject_once"}]})
+            update({"sessionUpdate": "tool_call_update", "toolCallId": "ask-run", "status": "completed" if r["outcome"].get("optionId") == "a1" else "failed"})
+            go = os.path.join(DIR, "ask-run-go")
+            while not os.path.exists(go):
+                if wait_cancel(0.2):
+                    return {"stopReason": "cancelled"}
+            os.remove(go)
         if "[team]" in text and os.path.isfile(os.path.join(DIR, "team.json")):
             # As 招聘顾问 does: the team it designed, handed to the person to create.
             with open(os.path.join(DIR, "team.json")) as f:

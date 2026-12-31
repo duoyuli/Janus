@@ -43,8 +43,10 @@ impl Submitted {
         let unchanged = texts(&d["unchanged"]).join(w.and());
         Submitted {
             title: tr!(l, "交了 {id} 的结果", "Handed in {id}"),
+            // Which attempt it is, as the line over that attempt has it: under its author's name, "the 4th time"
+            // would count what others did before them.
             again: match e.attempt {
-                Some(n) if n > 1 => tr!(l, "第 {n} 次", "Attempt {n}"),
+                Some(n) if n > 1 => tr!(l, "尝试 {n}", "Attempt {n}"),
                 _ => String::new(),
             },
             text: if d["summary"].is_string() { text(&d["summary"]) } else { e.text.clone() },

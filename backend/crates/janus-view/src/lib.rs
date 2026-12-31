@@ -62,7 +62,6 @@ use janus_model::record::events::EventKind;
 use janus_model::record::goal_title;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
-use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::event_data::OutputKind;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::status::{MemberStatus, StatusNote};
@@ -239,11 +238,6 @@ impl Fold {
         }
         let counts =
             |seq: i64, i: usize| self.diffs.get(&seq).and_then(|c| c.get(i)).map_or((0, 0), |c| (c.added, c.removed));
-        let name = if self.state.run.kind == RecordKind::Solo(SoloKind::Loop) {
-            words.title.clone()
-        } else {
-            words.name("lead")
-        };
         let only = layout.session.as_deref();
         // The group: the lead's conversation with the posts everyone should see in their place.
         let posts = self.feed.posts(&self.state, &self.asked, review.as_ref(), words);
@@ -256,8 +250,7 @@ impl Fold {
             lang: words.lang,
             detail,
             reports: words.reports,
-            name: &name,
-            member: &|id| if id == "lead" { name.clone() } else { words.name(id) },
+            member: &|id| words.name(id),
             words,
             stopped: words.loop_stopped.as_deref(),
             only,

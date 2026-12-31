@@ -87,7 +87,7 @@ public sealed partial class StewardStore
     /// <summary>Remove a source with what came in from it, once the person said so.</summary>
     public async Task Remove(StewardSource source)
     {
-        var text = source.Account is { } account ? $"{L.Text("从它收进来的内容和它的登录一起删掉。")} {account.Revoke}" : L.Text("从它收进来的内容一起删掉，原来的文件不受影响。");
+        var text = source.Account is { } account ? L.Text($"从它收进来的内容和它的登录一起删掉。{account.Revoke}") : L.Text("从它收进来的内容一起删掉，原来的文件不受影响。");
         if (await Root.Services.Effects.Ask(new(L.Text($"移除「{source.Name}」？"), text, L.Text("移除")))) await Change(api => api.Delete($"/api/steward/sources/{Api.Q(source.Id)}"), L.Text("没移除"));
     }
 
@@ -114,7 +114,7 @@ public sealed partial class StewardStore
     /// <summary>Sign an account out, once the person said so; what it collected stays.</summary>
     public async Task SignOut(StewardSource source)
     {
-        if (await Root.Services.Effects.Ask(new(L.Text($"退出「{source.Name}」的登录？"), $"{L.Text("收进来的内容留着，重新登录后接着收。")} {source.Account?.Revoke}", L.Text("退出登录"))))
+        if (await Root.Services.Effects.Ask(new(L.Text($"退出「{source.Name}」的登录？"), L.Text($"收进来的内容留着，重新登录后接着收。{source.Account?.Revoke}"), L.Text("退出登录"))))
             await Change(api => api.Post($"/api/steward/sources/{Api.Q(source.Id)}/sign-out", Json.Of()), L.Text("没退出"));
     }
 

@@ -740,14 +740,17 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
     let mut rows: Vec<Row> = vec![];
     // Finished turns that only waited on the collaborators, gathered until something else happens.
     let mut waits: Vec<Turn<'_>> = vec![];
-    // Since when the session has been at it, right after it started anew.
+    // Since when the session has been at it, right after it started anew: its first turn counts from there,
+    // running and over alike.
     let mut since: Option<i64> = None;
     // Whose turn one is that nobody spoke in yet: who the attempt went to, or whose conversation it is.
     let mut whose = o.whose.to_string();
     for (k, p) in parts.into_iter().enumerate() {
         let running = o.busy && Some(k) == last_turn;
         if let Part::Turn(mut t) = p {
-            t.start = since.take().filter(|_| running).unwrap_or(t.start);
+            // A message somebody sent it later is where the turn it opens starts.
+            let sent = t.opener.is_some_and(|e| e.kind() != EventKind::SessionPrompt);
+            t.start = since.take().filter(|_| !sent).unwrap_or(t.start);
             // A turn that is over has no call still running: one started and never back was cut
             // off with it (a turn stopped before Janus recorded such calls cancelled, an agent
             // that died), with nothing to show.

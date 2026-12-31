@@ -305,10 +305,10 @@ def changes(ctx, c):
     said = wait(lambda: [e for e in run.has("user.message") if "这里为什么要生成 🤔" in e["data"].get("text", "")], "评论发给负责人")[0]["data"]
     c("gen/a-big.txt 第 2 行" in said["text"] and "总的还行" in said["text"] and review(st)["sent"] == "已发给负责人", f"负责人收到带文件和行号的意见（{review(st)['sent']}）")
     name = f"{t.name} m1"
-    app.do(f"row line {first[0]['id']}", "fill 这一行要怎么改 换个名字", "click 加上评论", f"click 发给{name}")
+    app.do(f"row line {first[0]['id']}", "fill 这一行要怎么改 换个名字", "click 加上评论", f"click 发给 {name}")
     st = app.until(lambda s: review(s)["comments"] == 0, "发给做的人")
     said = wait(lambda: [e for e in run.has("user.message") if "换个名字" in e["data"].get("text", "")], "评论发给做的人")[0]
-    c(t.member("m1") in json.dumps(said, ensure_ascii=False) and review(st)["sent"] == f"已发给{name}", "做这个子任务的人收到意见")
+    c(t.member("m1") in json.dumps(said, ensure_ascii=False) and review(st)["sent"] == f"已发给 {name}", "做这个子任务的人收到意见")
 
     # A chat: what its one person changed, to read.
     chat = ctx.open_chat(t.member("m1"))

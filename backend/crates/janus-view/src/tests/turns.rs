@@ -139,13 +139,49 @@ fn a_finished_turn_folds_to_its_reply() {
     );
     assert_eq!(kinds(&log, &rows_of(&log, true, false, ""))[0], "section:attempt.started+2");
     let Row::Head { start, end, stats, summary, member, .. } = &rows[1] else { panic!("no head") };
-    assert_eq!(end - start, 7000, "from its first event to its last");
+    assert_eq!(end - start, 10000, "from the attempt's start to its last event");
     assert_eq!(stats, "运行 2 条命令 · 改 1 个文件");
-    assert_eq!(summary, "工作了 7 秒 · 运行 2 条命令 · 改 1 个文件");
+    assert_eq!(summary, "工作了 10 秒 · 运行 2 条命令 · 改 1 个文件");
     assert_eq!(member, "m1");
     let Row::Edits { files, .. } = rows.last().unwrap() else { panic!("no edits") };
     assert_eq!((files[0].added, files[0].removed), (2, 1));
     assert_eq!(files[0].changes[0].seq, 8);
+}
+
+/// How long a turn takes is counted from when its session started, however long the agent took to say anything:
+/// the clock does not jump back once the turn is over. One a message opened later counts from that message.
+#[test]
+fn a_turn_counts_from_the_same_moment_while_it_runs_and_once_it_is_over() {
+    let head = |log: &Log, busy: bool| {
+        let rows = rows_of(log, false, busy, "");
+        rows.iter().rev().find_map(|r| match r {
+            Row::Head { start, summary, running, .. } => Some((*start, summary.clone(), *running)),
+            _ => None,
+        })
+    };
+    let started = json!({ "agentName": "Codex", "prompt": "做 T1" });
+    for (kind, data) in [("attempt.started", started), ("loop.woke", json!({ "reason": "schedule" }))] {
+        let mut log = Log::default();
+        log.add(ev(kind).to("m1").subtask("T1").data(data));
+        let from = log.events[0].ts;
+        assert_eq!(head(&log, true).map(|h| h.0), Some(from), "{kind}: nothing said yet");
+        add(&mut log, "member.thought", json!({ "text": "先看看" }));
+        add(&mut log, "member.message", json!({ "text": "做好了。" }));
+        log.events[1].ts = from + 48_000;
+        log.events[2].ts = from + 52_000;
+        assert_eq!(head(&log, true), Some((from, String::new(), true)), "{kind}");
+        assert_eq!(head(&log, false), Some((from, "工作了 52 秒".into(), false)), "{kind}");
+
+        let mut log = Log::default();
+        log.add(ev(kind).to("m1").subtask("T1").data(json!({ "agentName": "Codex" })));
+        log.add(ev("user.message").actor("user").to("m1").subtask("T1").data(json!({ "text": "在吗" })));
+        add(&mut log, "member.message", json!({ "text": "在" }));
+        log.events[1].ts = from + 3_600_000;
+        log.events[2].ts = from + 3_602_000;
+        for busy in [true, false] {
+            assert_eq!(head(&log, busy).map(|h| h.0), Some(from + 3_600_000), "{kind}: from the message");
+        }
+    }
 }
 
 /// How long it took follows the words before it with a space only where it opens with a number.

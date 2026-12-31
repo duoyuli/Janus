@@ -76,6 +76,8 @@ def loops(ctx, c):
     # Its own conversation: each wake in a line, and not what Janus told it then as if the person had said it.
     st = app.until(lambda s: s["run"] and s["run"]["id"] == made["solo"] and s["run"]["loaded"] and "次开工" in texts(s), "值班的对话里写着第几次开工", f"open solo:{made['solo']}", "shot loop-talk")
     said = st["run"]["conversations"]["member:lead"]["bubbles"]
+    field = st["run"]["conversations"]["member:lead"]["placeholder"]
+    c("接口人" in field and "看每天的账" not in field, f"输入框写着发给接口人，不是值班的名字（{field}）")
     c(not said and drawn(app.picture("loop-talk")), f"没有人对它说过话，就没有气泡（{[b['text'][:40] for b in said]}，loop-talk.png）")
 
     def beside(s):

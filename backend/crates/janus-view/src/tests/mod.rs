@@ -841,6 +841,10 @@ fn an_artifact_is_a_card_where_it_was_published() {
     assert_eq!(card["kind"], "artifact");
     assert_eq!((card["meta"].as_str(), card["newest"].as_u64()), (Some("v1 · 2 个文件 · 2 KB"), Some(1)));
     assert!(card.get("status").is_none(), "the newest says nothing more: {card}");
+    let mut alone = log.clone();
+    alone.events.last_mut().unwrap().data.as_mut().unwrap()["files"] = json!(1);
+    let meta = |log: &Log| json!(log.view_in(Lang::En, true, &json!({})).lines[&first])["meta"].clone();
+    assert_eq!((meta(&log), meta(&alone)), (json!("v1 · 2 files · 2 KB"), json!("v1 · 1 file · 2 KB")));
     log.add(published(2));
     let card = json!(log.view().lines[&first]);
     assert_eq!((card["status"].as_str(), card["newest"].as_u64()), (Some("最新的是 v2，打开看最新版"), Some(2)));

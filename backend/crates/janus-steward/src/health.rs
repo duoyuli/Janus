@@ -428,15 +428,22 @@ impl Steward {
         Ok(())
     }
 
-    /// Whether a run's message already said that this Agent is out of quota.
+    /// Whether a message on a run or a chat already said that this Agent is out of quota, or signed out.
     fn told_by_a_run(&self, k: &TroubleKey) -> Result<bool> {
-        if k.kind != TroubleKind::OutOfQuota || !k.part.is_empty() {
+        if !k.part.is_empty() {
             return Ok(false);
         }
-        // The run says so just before it is kept on the Agent.
-        match self.agents.agent(&k.subject)?.out_of_quota_at {
-            Some(at) => self.k.db.team_told_out_of_quota(&k.subject, at - MINUTE),
-            None => Ok(false),
+        // It may be said just before it is kept on the Agent.
+        match k.kind {
+            TroubleKind::OutOfQuota => match self.agents.agent(&k.subject)?.out_of_quota_at {
+                Some(at) => self.k.db.team_told_out_of_quota(&k.subject, at - MINUTE),
+                None => Ok(false),
+            },
+            TroubleKind::SignedOut => match self.agents.agent(&k.subject)?.signed_out_at {
+                Some(at) => self.told_signed_out(&k.subject, at - MINUTE),
+                None => Ok(false),
+            },
+            _ => Ok(false),
         }
     }
 

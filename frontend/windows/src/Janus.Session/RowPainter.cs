@@ -96,8 +96,10 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     {
         var quiet = talk.Session.Quiet is { } q ? Parts.Ticking(() => q.At(Format.NowMs()) ?? "", Face.Note, Theme.Faint) : null;
         if (quiet is not null) ToolTipService.SetToolTip(quiet, talk.Session.Quiet!.Help);
-        // Where there is no room for both, what it is at is cut short: how long nothing came is said nowhere else.
-        var line = Parts.Row(8, 0, Shimmer.Over(Parts.Ticking(() => Running(head, counts), Face.Note, Theme.Dim)), quiet);
+        // Where there is no room for all of it, what it is at is cut short: whom it waits for is what the person looks for, and no light passes over that, as nothing moves until they
+        // answer; how long nothing came is said nowhere else.
+        var waits = (head.Step?.Line as Line.Tool)?.Asks is { Length: > 0 } asks ? Parts.Text($"· {asks}", Face.Note, Theme.Dim) : null;
+        var line = Parts.Row(8, 0, Parts.Row(4, 0, Shimmer.Over(Parts.Ticking(() => Running(head, counts), Face.Note, Theme.Dim)), waits), quiet);
         line.HorizontalAlignment = HorizontalAlignment.Left;
         return line;
     }
@@ -110,13 +112,12 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         return line;
     });
 
-    /// <summary>`正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log`, the clock running.</summary>
+    /// <summary>`正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log`, the clock running; whom the call waits for comes after it.</summary>
     private string Running(Row.Head head, bool counts)
     {
         var took = Format.Dur(Math.Max(0, Format.NowMs() - head.Start));
         var step = head.Step is { Line: Line.Tool tool } call ? Said(tool, Live(call)).Words : "";
-        var asks = (head.Step?.Line as Line.Tool)?.Asks;
-        return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), counts ? head.Stats : "", step, asks }.Where(s => !string.IsNullOrEmpty(s)));
+        return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), counts ? head.Stats : "", step }.Where(s => !string.IsNullOrEmpty(s)));
     }
 
     /// <summary>What work that was handed out came to, one line until it is opened. Opened, the line names the work: what it says is right under it.</summary>

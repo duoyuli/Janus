@@ -89,7 +89,7 @@ public sealed partial class Transcript : View
     public double Top => scroll.VerticalOffset;
 
     /// <summary>What the line at the end says the running turn is at; null without one.</summary>
-    public string? Going => going.Children.FirstOrDefault() is Panel line ? line.Children.OfType<TextBlock>().FirstOrDefault()?.Text : null;
+    public string? Going => (going.Children.FirstOrDefault() as Panel)?.Children.FirstOrDefault() is Panel line ? string.Join(' ', line.Children.OfType<TextBlock>().Select(t => t.Text)) : null;
 
     /// <summary>How many rows are made.</summary>
     public int Made => rows.Children.Count;

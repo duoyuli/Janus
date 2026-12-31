@@ -130,6 +130,27 @@ def hub_asks(ctx, c):
         drawn_lines = [seen["lines"][str(r["seq"])] for r in seen["sessions"]["member:lead"]["rows"] if str(r.get("seq")) in seen["lines"]]
         said = [b["text"] for line in drawn_lines if line["kind"] == "bubbles" for b in line["items"]]
         c(said == ["把对账理一理", "[hold] 等一下"], f"对话里只有用户自己说的话画成气泡（{said}）")
+        # A command it turns down never ran: neither its card here nor its own page says it did.
+        push = handed_out(ctx, t, chat, goal="推送\n[ask-run]", to=t.agent())
+        push.wait_event("approval.requested")
+
+        def at():
+            """What the line of its turn says it is on."""
+            seen = own(push)
+            steps = [seen["lines"][str(r["step"])] for r in seen["sessions"]["member:lead"]["rows"] if r.get("step")]
+            return [(line["verb"], line["what"]) for line in steps]
+        c(at() == [("要运行", "git push origin main")], f"等审批时，那件活自己的对话里写着要运行什么（{at()}）")
+        got, err = send(t, chat, number_in(chat, "「推送」"), "拒绝")
+        push.wait_event("approval.denied")
+        card = lambda: next(x["detail"] for x in own(chat)["page"]["dispatched"]["items"] if x["id"] == push.id)
+        wait(lambda: card() == "没有运行 git push origin main", "派活卡片写着没有运行", 30)
+        c(not err and at() == [("没有运行", "git push origin main")], f"接口人拒绝以后，派活卡片和那件活自己的对话都写着没有运行（{card()}，{at()}）")
+        if ctx.app:
+            detail = lambda s: next((x["detail"] for x in ((s.get("run") or {}).get("dispatched") or {}).get("items", []) if x["id"] == push.id), None)
+            ctx.app.until(lambda s: detail(s) == card(), "应用的派活卡片也这样写", f"open solo:{chat.id}", "shot hub-asks-denied")
+            ctx.app.until(lambda s: s["run"]["id"] == push.id and s["run"]["loaded"], "那件活自己的页面", f"open solo:{push.id}", "shot hub-asks-denied-own")
+            c(drawn(ctx.app.picture("hub-asks-denied")) and drawn(ctx.app.picture("hub-asks-denied-own")), "应用：拒绝以后的派活卡片和那件活（hub-asks-denied.png、hub-asks-denied-own.png）")
+        t.fake.touch("ask-run-go")
         t.fake.touch("chat-go")
         # Heard before Janus stops: in one turn with the person's words, its `[ask-diff]` would have the
         # stand-in ask again.

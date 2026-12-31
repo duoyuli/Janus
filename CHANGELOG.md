@@ -4,6 +4,48 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.31
+
+**Mac 和 Windows**
+
+- 改进：Agent 之间的每一步协作，在对话里都写得清：谁派的、谁问的、谁批准的、谁停下的、为什么。管家看了几次进展、什么没做成，也写在它的回答下面；值班派出去的活交回来时，在值班的对话里各有一行。
+- 改进：命令等批准时写「要运行 …，等谁审批」，不再写成正在运行。被拒绝的写「没有运行 …」，也不算运行过。
+- 改进：提问和审批只有一张卡片，转给别人后只留最新的一张，不再在几处重复。还在等接口人或负责人决定的，不催你；轮到你了才停在输入框上方。
+- 改进：管家替你转达的话写明是管家说的，你的原话另起一段。以前的对话更新后也会改过来。
+- 改进：一轮很长时，页底也写着正在做什么，不用翻回开头。
+- 改进：协作者自己的对话里，能看到它依赖的子任务正在返工，或结论改了。
+- 改进：团队任务里只在等负责人的，不再用红色；红色只留给等你处理的。用量里等你和等负责人的时间也分开算。
+- 修复：命令批准以后，卡片上的命令少了星号和下划线，例如 `*_old*.csv` 写成 `_old.csv`。批准时看到的、实际运行的一直是对的。
+- 修复：管家停掉一个 Agent 后，又把它停下之前的半句话当成回复发给你，也发到微信。
+- 修复：换人重做以后，之前的开工和结果改写成新的人。现在仍写当时的人。
+- 修复：做完的一轮又变回「正在工作」，或用时突然变短。
+- 修复：没做成的事被后来别的成功盖住，看不出来。
+- 修复：Agent 自己收回的提问，写成是你回复了。更新前的记录不变。
+- 修复：对话里露出工具名、内部编号和 Janus 写给 Agent 的说明。
+- 修复：值班或对话删掉以后，它派出的活开头写成是你说的。
+- 修复：中文名字旁边多出空格、英文名字旁边缺空格，以及几处不通顺的英文。
+- 数据版本升到 172。升级前照常自动备份。
+
+**Mac and Windows**
+
+- Improved: a conversation now says each step agents take together: who handed the work out, who asked, who approved, who stopped it and why. Under the steward's answers you see how often it checked progress and what it could not do, and work a Loop handed out comes back as a line each in the Loop's conversation.
+- Improved: a command waiting for approval says so, and who it waits for, instead of looking as if it were running. A command that was refused reads "Did not run" and no longer counts as run.
+- Improved: a question or an approval has one card. When it is passed on, only the newest stays, and it is no longer repeated in several places. While the liaison or the lead is still deciding, you are not asked; it stops above the message box once it is yours to answer.
+- Improved: what the steward passes on for you is shown as the steward's, with your own words set apart. Earlier conversations change too after the update.
+- Improved: in a long turn, the end of the page also says what is going on, so you don't have to scroll back up.
+- Improved: a collaborator's own conversation shows when a subtask it builds on is being redone or its conclusion was revised.
+- Improved: in a team task, what only waits for the lead is no longer red. Red is kept for what waits for you. The usage panel also counts the time spent waiting for you and for the lead apart.
+- Fixed: once a command was approved, its card lost asterisks and underscores, so `*_old*.csv` read `_old.csv`. What you saw when approving, and what ran, was always right.
+- Fixed: after the steward stopped an agent, it sent you the half sentence from before the stop as a reply, on WeChat too.
+- Fixed: when a subtask was given to someone else, its earlier starts and results changed to the new name. They now keep who it was then.
+- Fixed: a finished turn went back to "Working", or its time suddenly got shorter.
+- Fixed: something that could not be done was hidden when something else later succeeded.
+- Fixed: a question the agent took back itself said that you had replied. Records from before the update stay as they are.
+- Fixed: conversations showed tool names, internal ids and Janus's notes to agents.
+- Fixed: once a Loop or a chat was deleted, the work it had handed out opened with its words as if you had said them.
+- Fixed: extra spaces beside Chinese names, missing ones beside English names, and some English that read badly.
+- The data version is now 172. A backup is made before the upgrade, as always.
+
 ## 2026.12.30.1
 
 **Mac 和 Windows**
@@ -362,30 +404,14 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: the Steward knows Claude Opus 5.6 and Claude Sonnet 5.6: how long a conversation they can read, and which thinking levels they have.
 - Security: signing in through the browser to an MCP server you added yourself is checked more strictly. If the sign-in page is at a different web address (domain) from the service that issues the sign-in, and the result does not say who issued it, Janus refuses it, because it cannot tell whether another site is posing as that service. If this happens, connect with a token instead, or ask whoever runs the server to include the issuer (`iss`) in the result. GitHub and Notion are not affected.
 
-## 2026.12.26
-
-- 新增：Janus 的数据文件夹 `~/.janus` 里多了一份 `README.md`，写明每个文件夹放什么、能不能删、怎样备份和恢复，语言跟着应用走。你自己放在那里的 `README.md` 不会被覆盖。
-- 改进：几个看不出用途的文件夹改了名：MCP 服务器的放在 `mcp-servers`，整理项目记忆的放在 `memory-consolidations`，操作电脑的程序放在 `codex-computer-use`。升级时自动搬好，旧记录照常能打开。
-- 改进：用完的东西自动清掉，不再越积越多：装好的更新包、检查 Agent 时留下的 Claude Code 等测试会话、删除任务和对话后 Claude Code 留下的空文件夹。
-- 改进：升级前的数据库备份从留 5 份改为 2 份，少占空间。升级分几次才完成时，开始之前的那份总会留着。
-- 修复：手动切换过 Agent 运行组件的版本后，清空缓存不会再丢掉这个选择，重装的还是那个版本；下载源上已经没有它时才换成最新的。Antigravity 只提供最新版，清空缓存后仍会换成最新的。
-- 数据升级：数据版本升到 155。升级前照常自动备份。
-
-- New: Janus's data folder, `~/.janus`, now has a `README.md` that says what each folder holds, whether it can be deleted, and how to back up and restore. It follows the app's language. A `README.md` of your own there is never overwritten.
-- Improved: folders whose names did not say what they were for have new ones: `mcp-servers` for MCP servers, `memory-consolidations` for the tidying of project memory, and `codex-computer-use` for the program that operates your Mac. They are moved for you when you upgrade, and older records still open.
-- Improved: things no longer needed are cleared away instead of piling up: installed update packages, test sessions left by checking an agent such as Claude Code, and the empty folders Claude Code leaves after a task or chat is deleted.
-- Improved: 2 copies of the database from before upgrades are kept instead of 5, which takes less space. When an upgrade needs several tries, the copy from before it began is always kept.
-- Fixed: once you switch an agent's runtime to another version by hand, clearing the cache no longer loses that choice. The same version is installed again, and the newest takes its place only when the source no longer has it. Antigravity offers only its newest version, so clearing the cache still moves it to that one.
-- Data upgrade: the data version is now 155. A backup is made before upgrading, as always.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.25.3 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.26 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。在 Git 仓库里用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么，负责人和协作者也能看到彼此的子任务做到哪了；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
 - **对话**：和一个数字员工或 Agent 直接聊，可以在项目里，也可以开一个临时对话；随时换模型、权限和思考级别，发出去的消息能撤回再改，聊到一半能拉人进来变成团队任务。对话和任务都能自己起名字。
-- **值班**：任何一个数字员工或 Agent 都能值班，按时间表或它自己约的时间醒来看一遍，发现要改的交给一个人或一支团队，拿不准的问你。
+- **值班**：按时间表，或值班的 Agent 自己约的时间，醒来看一遍项目，发现要改的交给一个人或一支团队，拿不准的问你。
 - **收件箱**：审批、提问、交付和被耽搁的任务都汇总到一处，可以就地回答、推迟或忽略。
 - **数字员工**：默认带一支产品研发团队，名字有中英文两种，也能自己建；指令、头像和历史版本都能改，用 Markdown 文件导入导出。招聘顾问按你的要求提议新人，调整已有的人，也能建议合并或归档。
 - **项目记忆和「关于你」**：Agent 把项目里之后用得上的事记下来，定期整理，也从 Git 提交记录里学；你的做事方式和偏好带进每个会话。
@@ -394,14 +420,14 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **Artifact**：Agent 发布报告、图表和能点的原型，你在页面上写评论、填表单，它照着改；页面里能切换版本，也能在手机或别的电脑上看。
 - **管家**：只为你工作的助理。读你选定的文件夹、Agent 会话、系统通知、日历、提醒事项、备忘录，以及 GitHub、Gmail、Notion，整理成有出处、你能改的 Wiki，可以同步到你自己的私有 Git 仓库；记下你答应过的事、到期提醒，每天写简报；能在所有项目里派活、推进任务，也能按方案收拾文件夹、用资源库和命令行；对话再长，也能查回早先的原话；可以在微信里和它说话。
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
-- **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
+- **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份，数据文件夹里有一份说明，写明每个文件夹放什么、怎样备份和恢复；用完的东西自动清掉。
 
-What 2026.12.25.3 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.26 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository the work happens in a copy and is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what, and the lead and the collaborators can see how each other's subtasks are going. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
 - **Chats**: talk directly to one digital employee or agent, in a project or in a temporary chat; change its model, permissions and thinking level at any time, take back a sent message to edit it, and bring people in midway to make it a team task. Chats and tasks can be renamed.
-- **Loops**: any digital employee or agent can keep watch. It wakes on a schedule, or when it chose to, takes a look, hands what needs changing to a person or a team, and asks you when unsure.
+- **Loops**: an agent wakes on a schedule, or when it chose to, takes a look at the project, hands what needs changing to a person or a team, and asks you when unsure.
 - **Inbox**: approvals, questions, deliveries and tasks held up, all in one place, to answer there, snooze or ignore.
 - **Digital employees**: a product team comes with Janus, named in both Chinese and English, and you can add your own; instructions, avatars and past versions can be edited, and employees go in and out as Markdown files. The recruiter proposes new people to your brief, adjusts the ones you have, and suggests whom to merge or archive.
 - **Project memory and About You**: agents note what later work in a project will need, the notes are tidied regularly, and Git history is learned from too; how you like to work comes along in every session.
@@ -410,4 +436,4 @@ What 2026.12.25.3 and the versions before it added up to, leaving out what was l
 - **Artifacts**: agents publish reports, charts and clickable prototypes; you comment and fill in forms on the page, and they revise it. Switch between versions on the page, or view it on your phone or another computer.
 - **The Steward**: an assistant that works only for you. It reads the folders, agent sessions, notifications, calendars, reminders and notes you choose, and GitHub, Gmail and Notion, into a wiki that cites its sources, that you can edit, and that can sync to your own private Git repository. It keeps what you promised, reminds you when it is due and writes a daily brief; it can hand out work and move tasks along in all your projects, tidy folders to a plan you approve, and use the library and the shell. However long the conversation, it can look up what was said earlier, word for word. You can talk to it in WeChat.
 - **The app**: Chinese and English, updates in the app with a preview channel, a welcome guide and a demonstration, time zones, opening at login and one-click feedback; an agent in your terminal can set Janus up for you with the `janus` command.
-- **Security**: the API listens on this Mac only and asks for a token; credentials are kept apart, out of the database and the logs; agents' settings are separate from your own. Data is backed up before an upgrade.
+- **Security**: the API listens on this Mac only and asks for a token; credentials are kept apart, out of the database and the logs; agents' settings are separate from your own. Data is backed up before an upgrade; a note in the data folder says what each folder holds and how to back up and restore, and what is no longer needed is cleared away.

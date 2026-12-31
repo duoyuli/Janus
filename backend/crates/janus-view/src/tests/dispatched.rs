@@ -108,6 +108,11 @@ fn members() -> Value {
     json!({ "members": [{ "id": "lead", "name": "小林", "lead": true }] })
 }
 
+/// What the card of the work in the chat that handed it out says it is on.
+fn doing(log: &Log, l: Lang) -> Option<String> {
+    fold(&log.events).doing(&Words::of(l, &members(), jiff::tz::TimeZone::UTC))
+}
+
 /// While the chat that handed the work out has an approval, the work's own page only says so where it was
 /// asked: nothing above the composer asks the person. It comes there once it is theirs, and says why.
 #[test]
@@ -158,6 +163,8 @@ fn a_call_that_waits_to_be_approved_does_not_run() {
     };
     assert_eq!(line(&log, Lang::Zh), ["要运行", "npm install", "等接口人审批", "", "运行 1 条命令"]);
     assert_eq!(line(&log, Lang::En), ["Wants to run", "npm install", "Waiting for 接口人", "", "Ran 1 command"]);
+    let asks = "要运行 npm install";
+    assert_eq!(doing(&log, Lang::Zh).as_deref(), Some(asks));
 
     log.add(ev("approval.granted").actor("janus").data(json!({ "key": "a1", "option": "y", "by": "chat" })));
     assert_eq!(line(&log, Lang::Zh), ["正在运行", "Terminal", "", "member:lead", "运行 2 条命令"]);
@@ -189,7 +196,11 @@ fn a_call_that_was_not_approved_never_ran() {
             Line::Tool(t) if t.what == "rm -rf old" => Some(t.verb.as_str()),
             _ => None,
         });
-        assert_eq!(verb, Some("要运行"), "{kind}");
+        assert_eq!(verb, Some("没有运行"), "{kind}");
+        // The card in the chat that handed it out says the same of the work's last call.
+        for (l, said) in [(Lang::Zh, "没有运行 rm -rf old"), (Lang::En, "Did not run rm -rf old")] {
+            assert_eq!(doing(&log, l).as_deref(), Some(said), "{kind}");
+        }
     }
 }
 
@@ -576,7 +587,6 @@ fn a_loops_question_is_its_digital_employees() {
 #[test]
 fn a_card_says_only_what_its_work_is_at() {
     let mut log = Log::default();
-    let at = |log: &Log, l: Lang| fold(&log.events).doing(&Words::of(l, &members(), jiff::tz::TimeZone::UTC));
     let told = |log: &mut Log| {
         log.add(ev("session.prompt").to("lead").data(json!({ "channel": "followup", "prompt": "改首页" })));
     };
@@ -586,26 +596,26 @@ fn a_card_says_only_what_its_work_is_at() {
         json!({ "callId": "e1", "tool": "other", "input": "{}", "mcp": { "server": "janus", "tool": "dispatch" } });
     log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "首页" })));
     told(&mut log);
-    assert_eq!(at(&log, Lang::Zh), None);
+    assert_eq!(doing(&log, Lang::Zh), None);
     call(&mut log, "tool.started", janus.clone());
     call(&mut log, "tool.started", echo.clone());
-    assert_eq!(at(&log, Lang::Zh).as_deref(), Some("正在派出「改首页配色」"));
-    assert_eq!(at(&log, Lang::En).as_deref(), Some("Handing out “改首页配色”"));
+    assert_eq!(doing(&log, Lang::Zh).as_deref(), Some("正在派出「改首页配色」"));
+    assert_eq!(doing(&log, Lang::En).as_deref(), Some("Handing out “改首页配色”"));
     call(&mut log, "tool.completed", janus);
     call(&mut log, "tool.call", echo);
-    assert_eq!(at(&log, Lang::Zh), None, "handed out, its card says so");
+    assert_eq!(doing(&log, Lang::Zh), None, "handed out, its card says so");
 
     let shell = json!({ "callId": "c1", "tool": "execute", "input": "pytest" });
     call(&mut log, "tool.started", shell.clone());
-    assert_eq!(at(&log, Lang::Zh).as_deref(), Some("正在运行 pytest"));
+    assert_eq!(doing(&log, Lang::Zh).as_deref(), Some("正在运行 pytest"));
     call(&mut log, "tool.call", shell);
-    assert_eq!(at(&log, Lang::Zh).as_deref(), Some("运行 pytest"));
+    assert_eq!(doing(&log, Lang::Zh).as_deref(), Some("运行 pytest"));
     log.add(
         ev("user.message").actor("user").to("lead").data(json!({ "id": "m1", "text": "快点", "delivery": "pending" })),
     );
-    assert_eq!(at(&log, Lang::Zh).as_deref(), Some("运行 pytest"), "it waits for the turn to end");
+    assert_eq!(doing(&log, Lang::Zh).as_deref(), Some("运行 pytest"), "it waits for the turn to end");
     told(&mut log);
-    assert_eq!(at(&log, Lang::Zh), None, "a turn that has only begun is at nothing yet");
+    assert_eq!(doing(&log, Lang::Zh), None, "a turn that has only begun is at nothing yet");
 }
 
 /// Why work broke off is said the way the app says it elsewhere, not in the agent's protocol: on its card, and
