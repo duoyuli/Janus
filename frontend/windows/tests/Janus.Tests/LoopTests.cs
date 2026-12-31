@@ -100,17 +100,17 @@ public sealed class LoopTests
     });
 
     [Fact]
-    public void Without_the_liaison_none_works_and_that_is_said_until_they_can() => Run(async () =>
+    public void Without_the_project_hub_none_works_and_that_is_said_until_they_can() => Run(async () =>
     {
         var service = new FakeService();
-        service.Says("/api/loops", Two.TrimEnd()[..^1] + ""","stopped":{"title":"值班都停了","fix":"接口人的 Agent 停用了","actions":[{"label":"去设置","to":{"kind":"open","place":"agents"}}]}}""");
+        service.Says("/api/loops", Two.TrimEnd()[..^1] + ""","stopped":{"title":"值班都停了","fix":"项目主控的 Agent 停用了","actions":[{"label":"去设置","to":{"kind":"open","place":"agents"}}]}}""");
         var loops = new LoopsStore(service.Store());
         await loops.Load();
         Assert.Equal((2, "值班都停了", "去设置"), (loops.All.Count, loops.Stopped!.Title, loops.Stopped.Actions.Single().Label));
         var stopped = service.Count("GET /api/loops");
         await loops.Heard([new StreamNotice.Thing(StreamNotice.Things.Library)]);
         Assert.Equal(stopped, service.Count("GET /api/loops"));
-        // 接口人 is on another Agent, and then that Agent is of use no more: both are heard of as what they are, not as a Loop.
+        // 项目主控 is on another Agent, and then that Agent is of use no more: both are heard of as what they are, not as a Loop.
         service.Says("/api/loops", Two);
         await loops.Heard([new StreamNotice.Thing(StreamNotice.Things.Employees)]);
         Assert.Null(loops.Stopped);
@@ -122,7 +122,7 @@ public sealed class LoopTests
     [Theory]
     [InlineData("loop", true)]
     [InlineData("chat", false)]
-    public void A_loops_session_on_screen_is_read_again_when_the_liaison_may_have_changed(string kind, bool again) => Run(async () =>
+    public void A_loops_session_on_screen_is_read_again_when_the_project_hub_may_have_changed(string kind, bool again) => Run(async () =>
     {
         const string Session = "/api/solos/s1";
         var service = new FakeService();

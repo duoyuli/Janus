@@ -5,7 +5,7 @@ namespace Janus.Wire;
 /// <summary>What a wake came to (`WakeState`, `backend/crates/janus-solos/src/loops/log.rs`): it handed nothing out, it did, it could not look, or it is at it now.</summary>
 public enum WakeState { Quiet, Dispatched, Failed, Awake }
 
-/// <summary>A look at a project on a schedule, which 接口人 takes, as the server words it (`GET /api/loops`, `backend/crates/janus-model/src/schedule/words.rs`). Its times are written
+/// <summary>A look at a project on a schedule, which 项目主控 takes, as the server words it (`GET /api/loops`, `backend/crates/janus-model/src/schedule/words.rs`). Its times are written
 /// there, in Janus's time zone; the app converts none of them.</summary>
 public sealed class Loop(Json j) : Served(j)
 {

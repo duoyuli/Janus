@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Solos;
 
-/// <summary>Make a Loop, or change one: its name, what it looks at each time and when. 接口人 does them all.</summary>
+/// <summary>Make a Loop, or change one: its name, what it looks at each time and when. 项目主控 does them all.</summary>
 public sealed partial class LoopEditor : SheetFrame
 {
     /// <summary>The form as it is and as it was, held apart from the sheet so its actions can be made before it is.</summary>
@@ -61,7 +61,7 @@ public sealed partial class LoopEditor : SheetFrame
 
     private static string Subtitle(AppStore store, LoopSheet sheet)
     {
-        var how = L.Text($"在 {store.Project(sheet.Project)?.Name ?? ""} 里，接口人按时间来看一眼。它自己不改文件，要改的事派出去。");
+        var how = L.Text($"在 {store.Project(sheet.Project)?.Name ?? ""} 里，项目主控按时间来看一眼。它自己不改文件，要改的事派出去。");
         return sheet.Loop is { WatchesFiles: false } ? L.Text($"{how}这里不是 Git 仓库，它真改了什么 Janus 看不出来。") : how;
     }
 

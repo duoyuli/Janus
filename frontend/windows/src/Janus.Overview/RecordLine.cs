@@ -42,7 +42,7 @@ public static class RecordLine
         if (record.Project is { } project && store.Project(project) is not null)
         {
             yield return Menus.Item(L.Text("在这个项目里新建"), () => store.Open(new Screen.Start(new(project))));
-            if (store.Liaison is { } liaison) yield return Menus.Item(liaison.Talk, () => store.Talk(liaison, project));
+            if (store.ProjectHub is { } projectHub) yield return Menus.Item(projectHub.Talk, () => store.Talk(projectHub, project));
         }
         if (record.Folder.Length > 0) yield return Menus.Item(L.Text("在文件资源管理器中显示"), () => store.Services.Effects.Reveal(record.Folder));
         yield return new MenuFlyoutSeparator();

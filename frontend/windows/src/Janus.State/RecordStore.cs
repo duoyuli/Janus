@@ -88,7 +88,7 @@ public sealed class RecordStore : Base.Observable, IStreamListener
         finally { seeing = false; }
     }
 
-    /// <summary>The lists show it differently: it may have changed with no event of its own. Whether a Loop works hangs on 接口人 and its Agent, and its session says so.</summary>
+    /// <summary>The lists show it differently: it may have changed with no event of its own. Whether a Loop works hangs on 项目主控 and its Agent, and its session says so.</summary>
     Task IStreamListener.Heard(IReadOnlyList<StreamNotice> notices)
     {
         foreach (var id in notices.OfType<StreamNotice.Run>().Select(n => n.Id).Distinct()) kept?.Heard(id);

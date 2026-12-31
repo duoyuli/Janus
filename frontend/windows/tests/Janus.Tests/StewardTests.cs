@@ -263,8 +263,8 @@ public sealed class StewardTests
 
     private const string Handing = """
         {"name":"小管","setup":{"step":null},"messages":[],"talkable":true,"waiting":2,
-         "projects":{"flow":[{"title":"你说一句","detail":"像平时一样"}],"note":"谁看得到什么","temporary":"临时对话","liaison":{"who":{"employee":"liaison"},"name":"小林","problem":null},"dispatchedNote":"最近 7 天",
-          "drafts":[{"id":"d1","code":3,"project":"site","projectName":"官网","who":{"employee":"liaison"},"whoName":"小林","title":"改首页","goal":"改首页\n按新稿","to":"交给官网的接口人","how":"它先弄清背景","words":"把首页改了","at":"今天 9:00","hint":null},
+         "projects":{"flow":[{"title":"你说一句","detail":"像平时一样"}],"note":"谁看得到什么","temporary":"临时对话","projectHub":{"who":{"employee":"project-hub"},"name":"小林","problem":null},"dispatchedNote":"最近 7 天",
+          "drafts":[{"id":"d1","code":3,"project":"site","projectName":"官网","who":{"employee":"project-hub"},"whoName":"小林","title":"改首页","goal":"改首页\n按新稿","to":"交给官网项目的主控","how":"它先弄清背景","words":"把首页改了","at":"今天 9:00","hint":null},
                     {"id":"d2","code":"4","project":"","projectName":"临时对话","who":{"agent":"a2"},"whoName":"Codex","title":"查资料","goal":"查资料"}],
           "dispatched":[{"run":null,"solo":"s1","to":"和 小周 的对话","title":"查过的","state":"已回复","tone":"green","at":"昨天","via":"跟进"},{"run":"r1","solo":null,"title":"做过的","tone":"plaid"}]},
          "followUps":{"line":"3 条","note":"怎么用","temporaryWho":{"agent":"a1"},
@@ -274,14 +274,14 @@ public sealed class StewardTests
           "settled":[{"id":"f4","text":"做过的","state":"done","closed":"今天完成"},{"id":"f5","text":"以后才有的","state":"parked","closed":"搁着"}]}}
         """;
 
-    private static readonly Who Zhou = new Who.Single(new(One.Kind.Employee, "e1")), Liaison = new Who.Single(new(One.Kind.Employee, "liaison")), Crew = new Who.Preset("crew"),
+    private static readonly Who Zhou = new Who.Single(new(One.Kind.Employee, "e1")), ProjectHub = new Who.Single(new(One.Kind.Employee, "project-hub")), Crew = new Who.Preset("crew"),
         Claude = new Who.Single(new(One.Kind.Agent, "a1")), Codex = new Who.Single(new(One.Kind.Agent, "a2"));
 
     private static async Task<(FakeService, StewardStore)> HandingOff()
     {
         var (service, store) = await Opened(Handing);
         service.Says("/api/setup", """
-            {"agents":[{"id":"a1","name":"Claude"},{"id":"a2","name":"Codex"}],"employees":[{"id":"e1","name":"小周"},{"id":"liaison","name":"小林"}],"presets":[{"id":"crew","name":"首页组"}],
+            {"agents":[{"id":"a1","name":"Claude"},{"id":"a2","name":"Codex"}],"employees":[{"id":"e1","name":"小周"},{"id":"project-hub","name":"小林"}],"presets":[{"id":"crew","name":"首页组"}],
              "projects":[{"id":"site","name":"官网","path":"/site","who":{"agent":"a1"}},{"id":"notes","name":"笔记","path":"/notes"}]}
             """);
         await store.Root.LoadSetup();
@@ -293,12 +293,12 @@ public sealed class StewardTests
     {
         var view = new StewardView(Json.Parse(Handing));
         Assert.Equal(["你说一句：像平时一样", "谁看得到什么"], view.Handoffs.Flow);
-        Assert.Equal([new("改首页\n按新稿", "site", Liaison), new Handoff("查资料", null, Codex)], view.Handoffs.Drafts.Select(d => d.Written));
+        Assert.Equal([new("改首页\n按新稿", "site", ProjectHub), new Handoff("查资料", null, Codex)], view.Handoffs.Drafts.Select(d => d.Written));
         Assert.Equal([(("s1", Owner.Solo), Tone.Green), (("r1", Owner.Run), Tone.Gray)], view.Handoffs.Dispatched.Select(d => (d.Record, d.Tone)));
         Assert.Equal("3", view.Handoffs.Drafts[0].Code);
-        Assert.Equal((Liaison, null), (view.Handoffs.Liaison, view.Handoffs.LiaisonProblem));
-        var gone = new StewardHandoffs(Json.Parse("""{"liaison":{"who":null,"name":"接口人","problem":"接口人已删除"}}"""));
-        Assert.Equal((null, "接口人已删除"), (gone.Liaison, gone.LiaisonProblem));
+        Assert.Equal((ProjectHub, null), (view.Handoffs.ProjectHub, view.Handoffs.ProjectHubProblem));
+        var gone = new StewardHandoffs(Json.Parse("""{"projectHub":{"who":null,"name":"项目主控","problem":"项目主控已删除"}}"""));
+        Assert.Equal((null, "项目主控已删除"), (gone.ProjectHub, gone.ProjectHubProblem));
         var (due, plain, sent) = (view.FollowUps.Open[0], view.FollowUps.Open[1], view.FollowUps.Open[2]);
         Assert.Equal(["官网", "项目记忆整理"], due.About);
         Assert.Equal((new Handoff("替我发报表", "site", Zhou), new Handoff("回邮件", null, null)), (due.Suggested, plain.Suggested));
@@ -354,18 +354,18 @@ public sealed class StewardTests
     });
 
     [Fact]
-    public void A_draft_moved_asks_again_who_does_it_unless_that_is_the_liaison() => Run(async () =>
+    public void A_draft_moved_asks_again_who_does_it_unless_that_is_the_project_hub() => Run(async () =>
     {
         var (_, store) = await HandingOff();
         var (site, loose) = (store.View!.Handoffs.Drafts[0], store.View.Handoffs.Drafts[1]);
-        Assert.Equal((true, "小林", ("它先弄清背景", false)), (store.ToLiaison(store.Choice(site)), store.Doer(site), store.Note(site)));
-        Assert.Equal("交给官网的接口人", store.Goes(site));
+        Assert.Equal((true, "小林", ("它先弄清背景", false)), (store.ToProjectHub(store.Choice(site)), store.Doer(site), store.Note(site)));
+        Assert.Equal("交给官网项目的主控", store.Goes(site));
         store.Move(site, "notes");
-        Assert.Equal((Liaison, "小林"), (store.Choice(site).Who, store.Doer(site)));
+        Assert.Equal((ProjectHub, "小林"), (store.Choice(site).Who, store.Doer(site)));
         // The server's sentence is of where it was.
         Assert.Equal($"交给{store.Place("notes")}的小林", store.Goes(site));
         store.Move(site, null);
-        Assert.Equal((Claude, false, null), (store.Choice(site).Who, store.ToLiaison(store.Choice(site)), store.Note(site)));
+        Assert.Equal((Claude, false, null), (store.Choice(site).Who, store.ToProjectHub(store.Choice(site)), store.Note(site)));
         store.Move(site, "site");
         Assert.Empty(store.Changes);
 
@@ -381,12 +381,12 @@ public sealed class StewardTests
     });
 
     [Fact]
-    public void A_draft_for_a_liaison_who_can_take_none_says_so() => Run(async () =>
+    public void A_draft_for_a_project_hub_who_can_take_none_says_so() => Run(async () =>
     {
         var (service, store) = await HandingOff();
-        service.Says(At, Handing.Replace("\"problem\":null", "\"problem\":\"接口人的 Agent 停用了\"", StringComparison.Ordinal));
+        service.Says(At, Handing.Replace("\"problem\":null", "\"problem\":\"项目主控的 Agent 停用了\"", StringComparison.Ordinal));
         await store.Load();
-        Assert.Equal(("接口人的 Agent 停用了", true), store.Note(store.View!.Handoffs.Drafts[0]));
+        Assert.Equal(("项目主控的 Agent 停用了", true), store.Note(store.View!.Handoffs.Drafts[0]));
     });
 
     [Fact]
@@ -414,11 +414,11 @@ public sealed class StewardTests
     public void What_it_did_with_work_is_read_apart_from_its_words()
     {
         static StewardMessage Read(string state) => new(Json.Parse($$$"""
-            {"id":"m1","kind":"reply","text":"交给接口人了","acts":[{"icon":"stop.circle","spans":[{"text":"停下「改导出」"}],"body":{"kind":"work","title":"还有 1 件","items":[{"id":"r_9","owner":"run","title":"导出","canStop":true}]}}],
-             "dispatched":[{"id":"r_8","owner":"solo","title":"改首页","to":"交给官网的接口人","state":{"text":"{{{state}}}","tone":"blue"}}],"asked":[{"key":"q1","line":"Codex 问你","you":true}]}
+            {"id":"m1","kind":"reply","text":"交给项目主控了","acts":[{"icon":"stop.circle","spans":[{"text":"停下「改导出」"}],"body":{"kind":"work","title":"还有 1 件","items":[{"id":"r_9","owner":"run","title":"导出","canStop":true}]}}],
+             "dispatched":[{"id":"r_8","owner":"solo","title":"改首页","to":"交给官网项目的主控","state":{"text":"{{{state}}}","tone":"blue"}}],"asked":[{"key":"q1","line":"Codex 问你","you":true}]}
             """));
         var (before, after) = (Read("排队中"), Read("干活中"));
-        Assert.Equal(("交给官网的接口人", "干活中", "Codex 问你"), (after.Dispatched.Single().About, after.Dispatched.Single().State.Text, after.Asked.Single().Line));
+        Assert.Equal(("交给官网项目的主控", "干活中", "Codex 问你"), (after.Dispatched.Single().About, after.Dispatched.Single().State.Text, after.Asked.Single().Line));
         Assert.Equal("还有 1 件", Assert.IsType<Shown.Act.Under.Work>(after.Acts.Single().Body).Title);
         // The words stay as they were drawn while the work goes on.
         Assert.Equal(before.Words, after.Words);
@@ -429,8 +429,8 @@ public sealed class StewardTests
     public void Stopping_what_a_chat_left_going_names_who_handed_that_out() => Run(async () =>
     {
         var (service, store) = await Opened("""{"messages":[]}""");
-        await store.Stop(new(Json.Parse("""{"id":"w1","owner":"solo","title":"修正合计","canStop":true,"told":"接口人"}""")));
-        Assert.Equal("改到一半的内容留着，接口人会知道它停了。", service.Effects.Asked!.Text);
+        await store.Stop(new(Json.Parse("""{"id":"w1","owner":"solo","title":"修正合计","canStop":true,"told":"项目主控"}""")));
+        Assert.Equal("改到一半的内容留着，项目主控会知道它停了。", service.Effects.Asked!.Text);
         await store.Stop(new(Json.Parse("""{"id":"w2","owner":"solo","title":"改首页","canStop":true}""")));
         Assert.Equal($"改到一半的内容留着，{store.Name}会知道它停了。", service.Effects.Asked!.Text);
     });
@@ -456,9 +456,9 @@ public sealed class StewardTests
     public void Who_does_it_follows_the_project_and_a_temporary_chat_is_with_one_person() => Run(async () =>
     {
         var (service, store) = await HandingOff();
-        Assert.Equal([Liaison, Liaison, Zhou, Claude, Claude, Claude], [store.WhoIn("site", Zhou), store.WhoIn("notes", Crew), store.WhoIn(null, Zhou), store.WhoIn(null, Liaison), store.WhoIn(null, Crew), store.WhoIn(null, null)]);
+        Assert.Equal([ProjectHub, ProjectHub, Zhou, Claude, Claude, Claude], [store.WhoIn("site", Zhou), store.WhoIn("notes", Crew), store.WhoIn(null, Zhou), store.WhoIn(null, ProjectHub), store.WhoIn(null, Crew), store.WhoIn(null, null)]);
         Assert.Equal(("临时对话", "官网", "旧项目"), (store.Place(null), store.Place("site"), store.Place("gone", "旧项目")));
-        // Read again once an employee or an Agent changes: 接口人 may have been put on one, or taken off it.
+        // Read again once an employee or an Agent changes: 项目主控 may have been put on one, or taken off it.
         foreach (var notice in new StreamNotice[] { new StreamNotice.Thing(StreamNotice.Things.Employees), new StreamNotice.Agent("a1") })
         {
             var asked = service.Asked.Count;

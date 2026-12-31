@@ -11,10 +11,10 @@ public sealed class StewardHandoffs(Json j) : Served(j)
     public Many<StewardDraft> Drafts { get; } = [.. j["drafts"].Array.Select(d => new StewardDraft(d))];
     /// <summary>What a chat in no project is called where a project is picked.</summary>
     public string Temporary { get; } = j["temporary"].Str;
-    /// <summary>接口人, whom work in a project goes to; null once deleted.</summary>
-    public Who? Liaison { get; } = Who.Of(j["liaison"]["who"]);
-    /// <summary>Why 接口人 can take no work now and where that is put right; null while they can.</summary>
-    public string? LiaisonProblem { get; } = j["liaison"]["problem"].String;
+    /// <summary>项目主控, whom work in a project goes to; null once deleted.</summary>
+    public Who? ProjectHub { get; } = Who.Of(j["projectHub"]["who"]);
+    /// <summary>Why 项目主控 can take no work now and where that is put right; null while they can.</summary>
+    public string? ProjectHubProblem { get; } = j["projectHub"]["problem"].String;
     /// <summary>What went out lately, the newest first.</summary>
     public Many<StewardDispatched> Dispatched { get; } = [.. j["dispatched"].Array.Select(d => new StewardDispatched(d))];
     public string DispatchedNote { get; } = j["dispatchedNote"].Str;
@@ -37,7 +37,7 @@ public sealed class StewardDraft(Json j) : Served(j)
     public string Title { get; } = j["title"].Str;
     /// <summary>The person's own words, which go with it.</summary>
     public string Words { get; } = j["words"].Str;
-    /// <summary>Where it goes and to whom, as written: 「交给 账本 的接口人」.</summary>
+    /// <summary>Where it goes and to whom, as written: 「交给 账本 项目的主控」.</summary>
     public string To { get; } = j["to"].Str;
     /// <summary>What happens to it where it goes, as written.</summary>
     public string How { get; } = j["how"].Str;

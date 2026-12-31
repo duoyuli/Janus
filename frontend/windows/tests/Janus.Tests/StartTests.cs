@@ -231,28 +231,28 @@ public sealed class StartTests
         records.Close();
     });
 
-    /// <summary>接口人 straight from a project: the start page there, set to it, the caret in the box even where that page is shown already, and nothing started. Gone from the setup, it is offered nowhere.</summary>
+    /// <summary>项目主控 straight from a project: the start page there, set to it, the caret in the box even where that page is shown already, and nothing started. Gone from the setup, it is offered nowhere.</summary>
     [Fact]
-    public void The_liaison_is_one_click_away_in_a_project() => OneThread.Run(async () =>
+    public void The_project_hub_is_one_click_away_in_a_project() => OneThread.Run(async () =>
     {
         var (service, root) = await Service();
-        Assert.Null(root.Liaison);
+        Assert.Null(root.ProjectHub);
         var records = new RecordStore(root);
         var start = new StartStore(root, records) { Text = "整理账本" };
         root.StartsWork = start;
-        Assert.Null(root.Liaison);
-        service.Says("/api/setup", """{"employees":[{"id":"liaison","name":"小林","fixed":true}],"projects":[{"id":"ledger","name":"账本","who":{"agent":"codex"}}],"liaison":{"employee":"liaison","line":"说要什么","talk":"和小林聊"}}""");
+        Assert.Null(root.ProjectHub);
+        service.Says("/api/setup", """{"employees":[{"id":"project-hub","name":"小林","fixed":true}],"projects":[{"id":"ledger","name":"账本","who":{"agent":"codex"}}],"projectHub":{"employee":"project-hub","line":"说要什么","talk":"和小林聊"}}""");
         await root.LoadSetup();
-        Assert.Equal(new Liaison("liaison", "说要什么", "和小林聊"), root.Liaison);
+        Assert.Equal(new ProjectHub("project-hub", "说要什么", "和小林聊"), root.ProjectHub);
         var written = 0;
         start.Prepared += () => written++;
-        root.Talk(root.Liaison!, "ledger");
-        root.Talk(root.Liaison!, "ledger");
-        Assert.Equal((new Screen.Start(new("ledger")), new Who.Single(new(One.Kind.Employee, "liaison")), "ledger", "整理账本", 2), (root.Screen, start.Who, start.Project?.Id, start.Text, written));
+        root.Talk(root.ProjectHub!, "ledger");
+        root.Talk(root.ProjectHub!, "ledger");
+        Assert.Equal((new Screen.Start(new("ledger")), new Who.Single(new(One.Kind.Employee, "project-hub")), "ledger", "整理账本", 2), (root.Screen, start.Who, start.Project?.Id, start.Text, written));
         Assert.DoesNotContain(service.Sent, s => s.Path == "/api/start");
-        service.Says("/api/setup", """{"employees":[],"projects":[],"liaison":null}""");
+        service.Says("/api/setup", """{"employees":[],"projects":[],"projectHub":null}""");
         await root.LoadSetup();
-        Assert.Null(root.Liaison);
+        Assert.Null(root.ProjectHub);
         records.Close();
     });
 

@@ -212,7 +212,7 @@ public sealed partial class SessionBar : View
         if (run.Project is { } project && root.Project(project.Id) is not null)
         {
             yield return Menus.Item(L.Text("在这个项目里新建"), () => root.Open(new Screen.Start(new(project.Id))));
-            if (root.Liaison is { } liaison) yield return Menus.Item(liaison.Talk, () => root.Talk(liaison, project.Id));
+            if (root.ProjectHub is { } projectHub) yield return Menus.Item(projectHub.Talk, () => root.Talk(projectHub, project.Id));
         }
         yield return Menus.Item(L.Text("在文件资源管理器中显示"), () => root.Services.Effects.Reveal(view.Workdir), enabled: Directory.Exists(view.Workdir));
         yield return new MenuFlyoutSeparator();
