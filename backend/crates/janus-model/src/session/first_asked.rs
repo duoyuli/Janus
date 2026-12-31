@@ -139,23 +139,15 @@ impl Returned {
         why.map(|w| w.text(name, Returned::of_approval(d), l)).unwrap_or_default()
     }
 
-    /// `question.returned`'s data (`d`) for a request `first` had: one from before it said whether that was the
-    /// lead says so too.
-    pub fn from(first: Option<&FirstAsked>, d: &Value) -> Value {
-        let mut d = d.clone();
-        if first.is_some_and(|f| f.chat.is_none()) {
-            d["lead"] = json!(true);
-        }
-        d
-    }
-
     /// `question.returned` for request `key`, a question or an `approval`, which `first` did not answer.
     pub fn event(self, key: &str, approval: bool, first: &FirstAsked) -> Ev {
         let mut data = json!({ "key": key, "why": self.as_str(), "name": first.name });
         if approval {
             data["approval"] = json!(true);
         }
-        let data = Returned::from(Some(first), &data);
+        if first.chat.is_none() {
+            data["lead"] = json!(true);
+        }
         let said = Returned::said(&data, Lang::Zh).unwrap_or_default();
         ev(EventKind::QuestionReturned, Actor::Janus, said).to(Actor::User).data(data)
     }

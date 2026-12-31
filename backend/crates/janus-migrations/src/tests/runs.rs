@@ -1588,3 +1588,67 @@ fn a_goal_a_loop_handed_out_names_the_loop() {
         assert_eq!(serde_json::from_str::<Value>(&d).unwrap(), want, "{id}");
     }
 }
+
+/// Version 171: a request the run's own lead left to the person says it was the lead (`lead`), by whom that request
+/// says heard it first; one a chat or a Loop had, and one nobody is known to have had, stay as they were.
+#[test]
+fn a_request_the_lead_left_says_it_was_the_lead() {
+    let asks = |kind, key: &str, first: Value| (kind, json!({ "key": key, "firstAsked": first }), false);
+    let back =
+        |key: &str, lead| ("question.returned", json!({ "key": key, "why": "unanswered", "name": "林舟" }), lead);
+    let lead = json!({ "name": "林舟" });
+    let chat = json!({ "chat": "c1", "name": "接口人" });
+    let log = [
+        asks("approval.requested", "a1", lead.clone()),
+        back("a1", true),
+        asks("question.escalated", "q1", lead.clone()),
+        back("q1", true),
+        asks("approval.requested", "a2", chat.clone()),
+        back("a2", false),
+        // Asked again under one key, the last one before it is the one that came back.
+        asks("question.escalated", "q2", lead.clone()),
+        asks("question.escalated", "q2", chat),
+        back("q2", false),
+        asks("question.escalated", "q2", lead),
+        ("approval.requested", json!({ "key": "a3" }), false),
+        back("a3", false),
+        back("gone", false),
+    ];
+    let path = temp_path("returned-by-lead");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 169);
+    for (seq, (kind, data, _)) in (1..).zip(&log) {
+        conn.execute(
+            "INSERT INTO events (owner, record_id, seq, ts, type, actor, text, data) VALUES ('run', 'r-1', ?1, 0, ?2, 'janus', '', ?3)",
+            params![seq, kind, data.to_string()],
+        )
+        .unwrap();
+    }
+    // The same key in another record is another request.
+    let (_, elsewhere, _) = back("a1", false);
+    conn.execute(
+        "INSERT INTO events (owner, record_id, seq, ts, type, actor, text, data) VALUES ('run', 'r-2', 9, 0, 'question.returned', 'janus', '', ?1)",
+        [elsewhere.to_string()],
+    )
+    .unwrap();
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let now = |record: &str, seq: i64| -> Value {
+        let sql = "SELECT data FROM events WHERE record_id = ?1 AND seq = ?2";
+        let d: String = conn.query_row(sql, params![record, seq], |r| r.get(0)).unwrap();
+        serde_json::from_str(&d).unwrap()
+    };
+    for (seq, (_, was, lead)) in (1..).zip(&log) {
+        let mut want = was.clone();
+        if *lead {
+            want["lead"] = json!(true);
+        }
+        assert_eq!(now("r-1", seq), want, "{seq}");
+    }
+    assert_eq!(now("r-2", 9), elsewhere);
+    let mut conn = Connection::open(&path).unwrap();
+    let tx = conn.transaction().unwrap();
+    assert_eq!(crate::steps::runs::returned_requests_say_it_was_the_lead(&tx).unwrap(), 0, "nothing is left to do");
+}

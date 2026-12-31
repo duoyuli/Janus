@@ -72,6 +72,8 @@ AGENT_WORK = 165
 # From this data version on every Loop is the liaison's; one that only told the person has that in its prompt.
 LIAISON_WATCHES = 168
 ONLY_TELLS = "只告诉我的早报"
+# A release from this data version on tells whose request came back to the person, by name alone before 171.
+RETURNS_REQUESTS = 164
 # The data version from which a release works in the folder itself when it is clean; before, always in a copy.
 IN_FOLDER = 160
 # A snooze still on whenever the test runs (2100-01-01).
@@ -352,12 +354,17 @@ def insert_unwritable_rows(home, version, teams):
     # A run the person accepted, whose acceptance brought back what its delivery had held.
     if version >= 95 and {"record_id", "owner"} <= {row[1] for row in db.execute("PRAGMA table_info(events)")}:
         db.execute("INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES ('run-acc', '旧目标', '/tmp', ?, 'accepted', 4)", (snap,))
-        for seq, kind, actor, text, data in (
-                (1, "run.delivered", "janus", "交付", {"headline": "做完了", "summary": "做完了", "merge": {"state": "held", "note": "没有放进 main"}}),
-                (2, "run.accepted", "user", "核对证据后验收通过", {"repo": "/tmp", "branch": "main", "commit": "0123456789", "result": "0123456789"})):
+        # On its way it asked for an approval its lead had first and left to the person.
+        returned = [] if version < RETURNS_REQUESTS else [
+            ("approval.requested", "m1", "rm -rf build", {"key": "a1", "title": "rm -rf build", "firstAsked": {"name": "PMO"}}),
+            ("question.returned", "janus", "审批转给你：PMO看过了，留给你决定", {"key": "a1", "why": "unanswered", "name": "PMO", "approval": True}),
+            ("approval.granted", "user", "允许", {"key": "a1"})]
+        for seq, (kind, actor, text, data) in enumerate(returned + [
+                ("run.delivered", "janus", "交付", {"headline": "做完了", "summary": "做完了", "merge": {"state": "held", "note": "没有放进 main"}}),
+                ("run.accepted", "user", "核对证据后验收通过", {"repo": "/tmp", "branch": "main", "commit": "0123456789", "result": "0123456789"})], 1):
             db.execute("INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner) VALUES ('run-acc', ?, 4, ?, ?, ?, ?, 'run')",
                        (seq, kind, actor, text, json.dumps(data, ensure_ascii=False)))
-        written.add("accepted")
+        written.update({"accepted"} | ({"returned"} if returned else set()))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'steward_follow_ups'").fetchone():
         for id_, text in (("fu-open", "周五前回复王总的报价"), ("fu-done", "下周一交季度总结")):
             db.execute("INSERT INTO steward_follow_ups (id, text, created_at) VALUES (?, ?, ?)", (id_, text, int(time.time() * 1000)))
@@ -454,6 +461,9 @@ def check_records(project, rows, teams):
         check(run["run"]["status"] == "delivered" and len(merged) == 1 and merged[0]["data"]["branch"] == "main",
               f"验收过的任务升级后是已交付，验收时合并到哪里还在（{run['run']['status']}，{[e['type'] for e in run['events']]}）")
         check("run-acc" not in {e["run"] for e in api("GET", "/api/inbox")["pending"]}, "验收过的任务升级后不会又出现在收件箱里")
+        if "returned" in rows:
+            back = [e["data"].get("lead") for e in run["events"] if e["type"] == "question.returned"]
+            check(back == [True], f"负责人没有答、转给用户的审批，升级后写明是负责人（{back}）")
     if "memories" in rows:
         kept = {m["id"]: m for m in api("GET", f"/api/projects/{project}/memories")["memories"]}
         check(set(kept) == {"m-" + t for t in teams} and all((m["body"], m["recordId"]) == ("先停掉旧的服务。", "run-old") for m in kept.values()),
