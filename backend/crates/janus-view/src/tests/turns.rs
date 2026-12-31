@@ -423,27 +423,61 @@ fn the_levels_differ_where_a_running_turn_is() {
     assert_eq!(kinds(&log, &shown_rows(&summary, &HashMap::from([(*id, true)]))), ["head:open", "activity:4:-"]);
 }
 
-/// Janus's own board tools show once: an agent's echo of them is hidden, whichever way the agent
-/// names them; a running call that came back shows as done; and what sits beside the conversation
-/// (plan, controls, commands, usage) is not in it.
+/// Janus's own tools show once, by Janus's record: an agent's report of the same call is no row and no
+/// count, however the agent titles it (`data.mcp` says whose it is), while its calls to another server stay,
+/// Codex's included, whose input looks the same; a running call that came back shows as done.
 #[test]
-fn echoes_and_side_facts_are_left_out() {
+fn an_agents_report_of_a_janus_call_is_left_out() {
+    let ask = json!({ "server": "janus", "tool": "ask" });
+    let codex = "{\"arguments\":{\"question\":\"留吗\"},\"server\":\"janus\",\"tool\":\"ask\"}";
+    // Title, kind and input as each agent reports it: Codex, Claude Code, Pi, Grok, OpenCode, Antigravity.
+    for (title, kind, input) in [
+        ("janus: ask", "execute", codex),
+        ("janus: ask", "other", "{\"question\":\"留吗\"}"),
+        ("mcp__janus__ask", "other", "{\"question\":\"留吗\"}"),
+        ("janus__ask", "other", "{\"tool_name\":\"janus__ask\"}"),
+        ("execute", "other", "{\"code\":\"return await tools.janus_r1.ask({})\"}"),
+        ("MCP Tool ask", "execute", "{\"ServerName\":\"janus\"}"),
+    ] {
+        let mut log = Log::default();
+        let own = json!({ "callId": "c1", "tool": kind, "input": input, "mcp": ask, "status": "completed" });
+        log.add(ev("tool.started").actor("m1").subtask("T1").text(title).data(json!({ "callId": "c1", "tool": kind })));
+        add(
+            &mut log,
+            "tool.completed",
+            json!({ "tool": "janus.ask", "args": { "question": "留吗" }, "output": "送到" }),
+        );
+        log.add(ev("tool.call").actor("m1").subtask("T1").text(title).data(own));
+        let evs: Vec<&Event> = log.events.iter().collect();
+        let shown = turns::shown(&evs, &RunState::default(), &[]);
+        assert_eq!(shown.iter().map(|e| e.seq).collect::<Vec<_>>(), [2], "{title}");
+        assert_eq!(Stats::of(&shown, ""), Stats::default(), "{title}");
+    }
     let mut log = Log::default();
-    let call = |kind: &str, text: &str, tool: &str| {
-        ev(kind).actor("lead").text(text).data(json!({ "tool": tool, "input": "{\"timeout_sec\":45}", "callId": "c1" }))
-    };
-    log.add(call("tool.call", "mcp__janus__wait", "other"));
-    log.add(call("tool.started", "mcp.janus.wait", "other"));
-    log.add(call("tool.started", "调用 janus.wait，等待返回", "janus.wait"));
-    log.add(call("tool.call", "Read calc.py", "read"));
+    let other = json!({ "tool": "execute", "mcp": { "server": "notion", "tool": "search" },
+        "input": "{\"arguments\":{},\"server\":\"notion\",\"tool\":\"search\"}", "callId": "c1", "status": "completed" });
+    add(&mut log, "tool.call", other);
+    // A library's server of the same name, reached through the router, is not Janus's.
+    let routed =
+        json!({ "tool": "other", "mcp": { "server": "janus", "tool": "ask", "via": "router" }, "callId": "c2" });
+    add(&mut log, "tool.call", routed);
+    let evs: Vec<&Event> = log.events.iter().collect();
+    assert_eq!(turns::shown(&evs, &RunState::default(), &[]).len(), 2);
+}
+
+/// What sits beside the conversation (its plan) is not in it; a board tool still running is, by Janus's own
+/// record, until it came back.
+#[test]
+fn side_facts_are_left_out() {
+    let mut log = Log::default();
     log.add(ev("member.plan").actor("lead").data(json!({ "entries": [] })));
+    log.add(ev("tool.started").actor("lead").data(json!({ "tool": "janus.wait", "callId": "c1" })));
     let evs: Vec<&Event> = log.events.iter().collect();
-    let shown: Vec<i64> = turns::shown(&evs, &RunState::default(), &[]).iter().map(|e| e.seq).collect();
-    assert_eq!(shown, [4], "the board tool's own record came back as done (the read's call id), so it is left out too");
-    let mut log = Log::default();
-    log.add(call("tool.started", "调用 janus.wait，等待返回", "janus.wait"));
+    let seqs = |evs: &[&Event]| turns::shown(evs, &RunState::default(), &[]).iter().map(|e| e.seq).collect::<Vec<_>>();
+    assert_eq!(seqs(&evs), [2]);
+    log.add(ev("tool.completed").actor("lead").data(json!({ "tool": "janus.wait", "callId": "c1" })));
     let evs: Vec<&Event> = log.events.iter().collect();
-    assert_eq!(turns::shown(&evs, &RunState::default(), &[]).len(), 1, "Janus's own record stays");
+    assert_eq!(seqs(&evs), [3]);
 }
 
 /// A call cancelled with its turn shows only when it gave something back; one started and never
