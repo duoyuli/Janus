@@ -3,7 +3,7 @@
 //! work, which chat dispatched it. A record keeps nothing of this itself: its state is its own log's.
 
 use super::board::request_fact;
-use super::lines::{Sender, SentBy, Speaker, Stage, label};
+use super::lines::{Sender, SentBy, Speaker, how_far, label};
 use super::pages::Pages;
 use super::turns::{Role, role};
 use super::words::approver;
@@ -243,8 +243,8 @@ impl Fold {
             return running.then(|| super::acts::label(last, true, &self.state, w).0);
         }
         let run = &self.state.run;
-        let input = run.relative(&text(&d["input"]));
-        let (verb, what, _) = label(&text(&d["tool"]), &input, &last.text, Stage::of(running), &run.workdir, w.lang);
+        let (_, stage, input) = how_far(&self.state, &self.asked, last, running);
+        let (verb, what, _) = label(&text(&d["tool"]), &run.relative(&input), &last.text, stage, &run.workdir, w.lang);
         Some([verb, what].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "))
     }
 }
