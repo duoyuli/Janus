@@ -69,6 +69,20 @@ fn what_changed_between_two_versions() {
     assert!(compare(&root, &two, &two, Lang::Zh).unwrap().is_empty());
 }
 
+/// A line keeps its indent, which may be all that changed; one that is very long is cut.
+#[test]
+fn a_change_of_an_indent_is_seen() {
+    let root = janus_base::testkit::scratch::dir("looks_indent");
+    let one = ok(publish(&root, new("报告", page(&format!("<ul>\n  <li>一\n{}", "长".repeat(700)))), Lang::Zh));
+    let two = ok(publish(&root, next(&one.artifact, 1, page("<ul>\n\t  <li>一\n")), Lang::Zh));
+    let changed = compare(&root, &one, &two, Lang::Zh).unwrap();
+    let rows: Vec<_> = changed[0].rows.iter().map(|r| (r.kind, r.text.as_str())).collect();
+    let long = "长".repeat(600) + "…";
+    let same = (RowKind::Same, "<ul>");
+    let removed = [(RowKind::Removed, "  <li>一"), (RowKind::Removed, long.as_str())];
+    assert_eq!(rows, [&[same], &removed[..], &[(RowKind::Added, "\t  <li>一")]].concat());
+}
+
 /// One file that opens on its own has the version's files in it, a stylesheet's too; what is elsewhere, another
 /// page and what is no file of it stay as they are.
 #[test]

@@ -154,7 +154,12 @@ fn rows(a: &str, b: &str, lang: Lang) -> Vec<Row> {
             continue;
         }
         flush(&mut out, &mut skipped);
-        out.push(Row { kind: *kind, text: janus_base::text::clip(line, MAX_LINE) });
+        // Its indent is kept: it may be all that changed.
+        let text = match line.char_indices().nth(MAX_LINE) {
+            Some((cut, _)) => format!("{}…", &line[..cut]),
+            None => line.to_string(),
+        };
+        out.push(Row { kind: *kind, text });
     }
     flush(&mut out, &mut skipped);
     out
