@@ -1,5 +1,5 @@
 //! One project at a glance (`status` with its name or id): its folder and shared context; its chats with
-//! 接口人, each with the work it dispatched, the goal runs and the chats besides, each with what was
+//! 项目主控, each with the work it dispatched, the goal runs and the chats besides, each with what was
 //! said or delivered last, for the conversation's agent alone; its Loops, and what waits on the person.
 //! Each has its id, to look into with `status`.
 
@@ -11,9 +11,9 @@ use janus_base::text::one_line;
 use janus_model::inbox::InboxEntry;
 use janus_model::record::SoloKind;
 
-/// How many chats with 接口人, how many of what each dispatched, and how many other runs and chats it
+/// How many chats with 项目主控, how many of what each dispatched, and how many other runs and chats it
 /// lists: those at work first, then the newest.
-const LIAISON_SHOWN: usize = 6;
+const PROJECT_HUB_SHOWN: usize = 6;
 const DISPATCHED_SHOWN: usize = 5;
 const OTHERS_SHOWN: usize = 8;
 const WAITING_SHOWN: usize = 10;
@@ -27,7 +27,7 @@ const LOOKED: usize = 300;
 const SAID: usize = 160;
 
 impl Steward {
-    /// How `project` stands: what its 接口人, its teams and single people are at, and to a wake that may
+    /// How `project` stands: what its 项目主控, its teams and single people are at, and to a wake that may
     /// read what is in chats, what each came to.
     pub(super) fn project_overview(&self, wake: &Wake, project: &Project, l: Lang) -> Result<String> {
         let whole = self.may_read_chats(wake)?;
@@ -38,11 +38,12 @@ impl Steward {
         };
         let (goals, more_goals) = of(RecordKind::Goal)?;
         let (chats, more_chats) = of(RecordKind::Solo(SoloKind::Chat))?;
-        let (liaison, single): (Vec<RecordRow>, Vec<RecordRow>) = chats.into_iter().partition(RecordRow::dispatches);
-        let liaison = at_work_first(liaison);
+        let (project_hub, single): (Vec<RecordRow>, Vec<RecordRow>) =
+            chats.into_iter().partition(RecordRow::dispatches);
+        let project_hub = at_work_first(project_hub);
         // What a chat listed dispatched is listed under it, and not again.
         let listed: std::collections::HashSet<String> =
-            liaison.iter().take(LIAISON_SHOWN).map(|r| r.id.clone()).collect();
+            project_hub.iter().take(PROJECT_HUB_SHOWN).map(|r| r.id.clone()).collect();
         let apart = |r: &RecordRow| !r.origin.chat_id().is_some_and(|chat| listed.contains(chat));
         let part = |rows: Vec<RecordRow>, shown: usize, more: bool| -> Result<Part> {
             let lines = rows.iter().take(shown).map(|r| self.project_line(r, whole, l)).collect::<Result<_>>()?;
@@ -59,7 +60,7 @@ impl Steward {
         let earlier = Part { lines, total: earlier.len(), more: more_goals };
         let goals = part(goals, OTHERS_SHOWN, more_goals)?;
         let single = part(at_work_first(single.into_iter().filter(|r| apart(r)).collect()), OTHERS_SHOWN, more_chats)?;
-        let liaison = part(liaison, LIAISON_SHOWN, more_chats)?;
+        let project_hub = part(project_hub, PROJECT_HUB_SHOWN, more_chats)?;
         let loops: Vec<String> = self
             .ports
             .solos
@@ -100,7 +101,7 @@ impl Steward {
             out.push(tr!(l, "共享资料：\n{shared}", "Shared context:\n{shared}"));
         }
         out.extend([
-            liaison.text(&tr!(l, "和接口人的对话", "Chats with the liaison"), l),
+            project_hub.text(&tr!(l, "和主控的对话", "Chats with the hub"), l),
             goals.text(&tr!(l, "其他团队任务", "Other team runs"), l),
             single.text(&tr!(l, "其他单人对话", "Other chats with one person"), l),
             loops.text(&tr!(l, "值班", "Loops"), l),

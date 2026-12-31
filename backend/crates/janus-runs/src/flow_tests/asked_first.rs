@@ -86,7 +86,7 @@ async fn whoever_answers_first_settles_the_question() {
         let before = answers(&h, &run).len();
         let theirs = req(json!({ "type": "answer", "key": key, "subtask": "", "answer": "用户" }));
         let (person, agent) =
-            tokio::join!(request_action(&h.runs, &run, &theirs), h.runs.answer_from_chat("c1", &run, &key, "接口人"));
+            tokio::join!(request_action(&h.runs, &run, &theirs), h.runs.answer_from_chat("c1", &run, &key, "项目主控"));
         let now = answers(&h, &run);
         assert_eq!(now.len(), before + 1, "one answer stands");
         let stood = now.last().unwrap()["answer"].as_str().unwrap().to_string();
@@ -94,7 +94,7 @@ async fn whoever_answers_first_settles_the_question() {
         assert_eq!(answer, stood, "the chat is told the answer that stands");
         match person.unwrap() {
             ActionReply::Done => assert_eq!(stood, "用户"),
-            _ => assert_eq!(stood, "接口人", "the person is told it was answered"),
+            _ => assert_eq!(stood, "项目主控", "the person is told it was answered"),
         }
     }
     let _ = std::fs::remove_dir_all(&h.dir);

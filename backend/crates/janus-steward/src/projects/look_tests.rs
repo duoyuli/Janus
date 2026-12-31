@@ -55,10 +55,10 @@ fn agent(name: &str) -> Value {
     snapshot
 }
 
-/// 接口人, by the name the person gave it.
+/// 项目主控, by the name the person gave it.
 fn desk(name: &str) -> Value {
     let mut desk = agent(name);
-    desk["fixed"] = json!("liaison");
+    desk["fixed"] = json!("project-hub");
     desk
 }
 
@@ -72,7 +72,7 @@ fn turn(log: &mut Log, asked: &str, printed: &str, said: &str) {
     log.add(ev("member.message").actor("lead").data(json!({ "text": said })));
 }
 
-/// The chats the person started with 接口人, with an Agent and a Loop's session alike: the outline first,
+/// The chats the person started with 项目主控, with an Agent and a Loop's session alike: the outline first,
 /// then one entry in full by its number, with those around it, whatever they are; without the Agent
 /// sessions source, and never to speak in. An entry's number has no #, which is a question's. What an
 /// agent or a tool said is quoted line by line; what the person said is not.
@@ -266,7 +266,7 @@ async fn who_agreed_before_is_told_before_a_chat_is_read() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// One project at a glance: its chat with 接口人 with what that dispatched under it, the other runs and
+/// One project at a glance: its chat with 项目主控 with what that dispatched under it, the other runs and
 /// chats beside it, none twice, nothing of another project.
 #[tokio::test]
 async fn a_project_is_seen_whole() {
@@ -293,7 +293,7 @@ async fn a_project_is_seen_whole() {
     let (seen, error) = call(&app, &mut asking(), Tool::Status, json!({ "id": "Site" })).await;
     assert!(!error, "{seen}");
     let at = |what: &str| seen.find(what).unwrap_or_else(|| panic!("{what}: {seen}"));
-    let (desk, runs, chats) = (at("和接口人的对话（1）"), at("其他团队任务（1）"), at("其他单人对话（1）"));
+    let (desk, runs, chats) = (at("和主控的对话（1）"), at("其他团队任务（1）"), at("其他单人对话（1）"));
     for (what, from, to) in [
         ("派出去两件", desk, runs),
         ("  - r-below", desk, runs),

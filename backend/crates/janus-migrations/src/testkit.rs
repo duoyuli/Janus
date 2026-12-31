@@ -194,6 +194,9 @@ pub fn rewind(conn: &Connection, version: u32) {
             }
         }
     }
+    if version < 173 {
+        before_project_hub(conn);
+    }
     if version < 170 && has("steward_messages", "calls") {
         conn.execute_batch("ALTER TABLE steward_messages DROP COLUMN calls;").unwrap();
     }
@@ -468,6 +471,26 @@ pub fn before_solos(conn: &Connection) {
          UPDATE configs SET data = json_remove(json_set(data, '$.run', json_extract(data, '$.solo')), '$.solo')
            WHERE kind = 'loop' AND json_extract(data, '$.solo') IS NOT NULL;",
     )
+    .unwrap();
+}
+
+/// Version 173 renamed the default 接口人 to 项目主控: its record and its versions have the name and the
+/// id of before again.
+fn before_project_hub(conn: &Connection) {
+    let versions: bool = conn
+        .query_row("SELECT COUNT(*) > 0 FROM sqlite_master WHERE name = 'employee_revisions'", [], |r| r.get(0))
+        .unwrap();
+    let back = "data = json_set(data, '$.name', iif(data ->> '$.name' = '项目主控', '接口人', data ->> '$.name'))";
+    if versions {
+        let sql =
+            format!("UPDATE employee_revisions SET employee_id = 'liaison', {back} WHERE employee_id = 'project-hub'");
+        conn.execute(&sql, []).unwrap();
+    }
+    conn.execute_batch(&format!(
+        "UPDATE configs SET {back} WHERE kind = 'employee' AND id = 'project-hub';
+         UPDATE configs SET id = 'liaison', data = json_set(data, '$.id', 'liaison', '$.seed.id', 'liaison')
+           WHERE kind = 'employee' AND id = 'project-hub';"
+    ))
     .unwrap();
 }
 

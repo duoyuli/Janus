@@ -1,6 +1,6 @@
 //! Drafts: the goal the steward writes waits for the person's go, given in the app or in their own
 //! words (「派3」), which Janus reads before the model wakes; sent, it goes with the person's words as they
-//! were to whom `Steward::goes_to` says: as the first message of a chat with 接口人 or an Agent, or as a
+//! were to whom `Steward::goes_to` says: as the first message of a chat with 项目主控 or an Agent, or as a
 //! goal of a team's; or it is declined or runs out. In a project whose work the person lets go without asking
 //! (`Settings::auto_dispatch`) it goes at once, and waits as a draft only when it could not start.
 
@@ -265,9 +265,9 @@ impl Steward {
     }
 
     /// Whether what `d` hands an Agent or a team may start as `but`, or go on as it: outside a Git
-    /// repository one piece at a time is done in the folder. The liaison changes nothing itself.
+    /// repository one piece at a time is done in the folder. The project hub changes nothing itself.
     pub(super) fn room_for(&self, d: &Dispatch, but: &str) -> Result<()> {
-        if d.to.project.is_empty() || self.is_liaison(&d.to.who)? {
+        if d.to.project.is_empty() || self.is_project_hub(&d.to.who)? {
             return Ok(());
         }
         match self.ports.solos.folder_taken(&d.to.project, but)? {
@@ -334,7 +334,7 @@ impl Steward {
         d.state == DispatchState::Draft && now - d.created_at < DRAFT_LIFE && self.place_there(&d.to.project)
     }
 
-    /// Where draft `d` went as run or chat `run`, and how that stands: 「交给 X 的接口人，进行中。」.
+    /// Where draft `d` went as run or chat `run`, and how that stands: 「交给 X 的项目主控，进行中。」.
     pub(super) fn went_to(&self, d: &Dispatch, run: &str, l: Lang) -> Result<String> {
         let to = self.passed(d, l).goes(l);
         let state = match self.k.db.record(run)? {
@@ -397,11 +397,11 @@ impl Steward {
             Some(id) => self.library.find_project(id)?.context("没有这个项目")?.id,
         };
         // Whom it was for holds where it was written; elsewhere the person says who again, and work for the
-        // liaison is for whoever takes work on there.
-        let liaison = self.is_liaison(&d.to.who)?;
+        // project hub is for whoever takes work on there.
+        let project_hub = self.is_project_hub(&d.to.who)?;
         let who = match &edit.who {
             Some(who) => Some(who.clone()),
-            None if liaison => None,
+            None if project_hub => None,
             None if d.to.project == was => Some(d.to.who.clone()),
             None => {
                 bail!(zh!(

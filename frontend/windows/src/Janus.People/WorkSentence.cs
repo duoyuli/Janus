@@ -36,7 +36,7 @@ public static class WorkSentence
         return token;
     }
 
-    /// <summary>Who does it, where 接口人 does not see to that: an Agent, or one of the teams kept.</summary>
+    /// <summary>Who does it, where 项目主控 does not see to that: an Agent, or one of the teams kept.</summary>
     /// <param name="teams">Teams are offered: not in a loose chat, which one Agent alone has.</param>
     public static DropDownButton Named(AppStore store, string name, Face face, Who? who, bool teams, Action<Who> pick)
     {

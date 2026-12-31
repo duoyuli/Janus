@@ -24,7 +24,7 @@ pub struct LoopGlance {
     pub title: String,
     /// Whether the person paused its clock.
     pub paused: bool,
-    /// Whether no Loop can work now: the liaison, who does them all, cannot.
+    /// Whether no Loop can work now: the project hub, who does them all, cannot.
     pub stopped: bool,
     /// Whether its session is at work on a wake now.
     pub awake: bool,
@@ -122,7 +122,7 @@ pub enum HandedOverFor {
     /// Someone else watches.
     Watcher,
     /// How it hands work out changed: before, when the person set who gets what it finds; and once, when
-    /// Loops came to hand it out as the liaison does.
+    /// Loops came to hand it out as the project hub does.
     Dispatches,
     /// The one who watches was set up another way, or has other things from the library.
     Settings(Vec<WatcherSetting>),

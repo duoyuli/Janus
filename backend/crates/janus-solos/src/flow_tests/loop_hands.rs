@@ -1,10 +1,10 @@
-//! A Loop is the project's liaison that wakes on a schedule: what it hands out and what of that wakes it,
+//! A Loop is the project hub that wakes on a schedule: what it hands out and what of that wakes it,
 //! what it is told of the project's work, what keeps it from working; and what the Loop's page reads of its
 //! wakes.
 
 use super::*;
 use crate::loops::LoopInput;
-use crate::testkit::{cron, loop_input, make_liaison, new_loop, wake_prompts};
+use crate::testkit::{cron, loop_input, make_project_hub, new_loop, wake_prompts};
 use janus_base::lang::Lang;
 use janus_base::sys::RealPath;
 use janus_base::testkit::git;
@@ -79,11 +79,11 @@ fn shown(h: &Harness, id: &str) -> Value {
     h.solos.loop_shown(h.solos.loop_view(&h.solos.loop_def(id).unwrap()).unwrap(), Lang::Zh)
 }
 
-/// It is the liaison in its own session, with the liaison's tools and two to ask the person with. It is told
+/// It is the project hub in its own session, with the project hub's tools and two to ask the person with. It is told
 /// how to judge a merge; whoever it may not hand work to is refused, and nothing is left behind.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_loop_is_the_liaison_and_hands_work_to_an_agent_or_a_team() {
-    let h = watching("loops-liaison");
+async fn a_loop_is_the_project_hub_and_hands_work_to_an_agent_or_a_team() {
+    let h = watching("loops-project-hub");
     let db = &h.solos.k.db;
     let mut twin = db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
     (twin["id"], twin["name"]) = (json!("twin"), json!("重名"));
@@ -321,7 +321,7 @@ async fn a_loop_hears_of_work_stopped_before_it_began() {
 }
 
 /// Each wake has the project's work with it, whoever handed it out: what the steward handed to an Agent
-/// directly, which the Loop only looks at, and not the liaison's own chats. Nor is what the person began.
+/// directly, which the Loop only looks at, and not the project hub's own chats. Nor is what the person began.
 #[tokio::test(flavor = "multi_thread")]
 async fn each_wake_has_all_the_work_handed_out_in_the_project() {
     let h = watching("loops-list");
@@ -421,10 +421,10 @@ async fn work_the_person_talks_to_is_theirs() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A Loop someone else watched, as from before the liaison did them all, wakes in a session of the
-/// liaison's own, told what was said before; the person's prompt or name for it changes nothing about it.
+/// A Loop someone else watched, as from before the project hub did them all, wakes in a session of the
+/// project hub's own, told what was said before; the person's prompt or name for it changes nothing about it.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_loop_someone_else_watched_wakes_in_a_new_session_of_the_liaisons() {
+async fn a_loop_someone_else_watched_wakes_in_a_new_session_of_the_project_hubs() {
     let h = watching("loops-hand-over");
     let (id, solo) = slept_loop(&h, json!({ "prompt": "看看 CI" })).await;
     let sessions = |how: &str| h.calls().lines().filter(|l| l.starts_with(&format!("layer {how} "))).count();
@@ -433,9 +433,9 @@ async fn a_loop_someone_else_watched_wakes_in_a_new_session_of_the_liaisons() {
     h.solos.update_loop(&id, named).await.unwrap();
     assert!(h.solos.solo(&solo).is_some() && !has(&events(&h.solos, &solo), "loop.handed_over"));
 
-    make_liaison(&h.solos, "m1");
+    make_project_hub(&h.solos, "m1");
     h.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
-    wait_until(&h.solos, &solo, "the liaison's wake", |e| count(e, "loop.slept") == 2).await;
+    wait_until(&h.solos, &solo, "the project hub's wake", |e| count(e, "loop.slept") == 2).await;
     let row = h.solos.k.db.record(&solo).unwrap().unwrap();
     assert_eq!(row.snapshot["members"][0]["employee"], "m1");
     let handed = data_of(&events(&h.solos, &solo), "loop.handed_over");
@@ -449,10 +449,10 @@ async fn a_loop_someone_else_watched_wakes_in_a_new_session_of_the_liaisons() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// While the liaison cannot work, no Loop can: each says it has stopped, why and what to do, and none can be
+/// While the project hub cannot work, no Loop can: each says it has stopped, why and what to do, and none can be
 /// made. Its Agent put right, they go on.
 #[tokio::test(flavor = "multi_thread")]
-async fn without_a_liaison_that_works_every_loop_has_stopped() {
+async fn without_a_project_hub_that_works_every_loop_has_stopped() {
     let h = watching("loops-stopped");
     let (id, solo) = slept_loop(&h, json!({ "prompt": "看看 CI", "schedule": cron("0 9 * * *") })).await;
     let state = || shown(&h, &id)["pill"].clone();

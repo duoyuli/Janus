@@ -1,4 +1,4 @@
-//! The default employees that always stay: 老友, 招聘顾问 and 接口人, whom other parts of Janus lead
+//! The default employees that always stay: 老友, 招聘顾问 and 项目主控, whom other parts of Janus lead
 //! to. The person changes everything about them but where they are listed: they are not deleted,
 //! archived or merged away, and their group, 「对话」, comes first and keeps its name. They are told
 //! by the default they came from (`SeedMark`), never by a name, which the person may change. One
@@ -94,28 +94,30 @@ impl Library {
         Ok(at_work.into_iter().find(|e| e.fixed() == Some(Fixed::Recruiter) && !e.agent.is_empty()))
     }
 
-    /// 接口人 as `lang` calls it, archived or not, with an Agent or none; `None` once deleted.
-    pub fn liaison(&self, lang: Lang) -> Result<Option<Employee>> {
-        Ok(self.everyone(lang)?.into_iter().find(|e| e.fixed() == Some(Fixed::Liaison)))
+    /// 项目主控 as `lang` calls it, archived or not, with an Agent or none; `None` once deleted.
+    pub fn project_hub(&self, lang: Lang) -> Result<Option<Employee>> {
+        Ok(self.everyone(lang)?.into_iter().find(|e| e.fixed() == Some(Fixed::ProjectHub)))
     }
 }
 
-/// The way straight into a new chat with 接口人 in a project (`liaison` of `GET /api/setup`): who
+/// The way straight into a new chat with 项目主控 in a project (`projectHub` of `GET /api/setup`): who
 /// it is, what it does in a line, and what a menu calls it.
 #[derive(Serialize)]
-pub struct LiaisonEntry {
+pub struct ProjectHubEntry {
     pub employee: String,
     pub line: String,
     pub talk: String,
 }
 
-/// 接口人 of `employees`, `None` once it is archived or gone.
-pub fn liaison(employees: &[EmployeeView], lang: Lang) -> Option<LiaisonEntry> {
-    let of = |e: &Employee| e.fixed() == Some(Fixed::Liaison) && !e.archived();
+/// 项目主控 of `employees`, `None` once it is archived or gone.
+pub fn project_hub(employees: &[EmployeeView], lang: Lang) -> Option<ProjectHubEntry> {
+    let of = |e: &Employee| e.fixed() == Some(Fixed::ProjectHub) && !e.archived();
     let e = employees.iter().map(|v| &v.employee).find(|e| of(e))?;
     let line = lang.pick("说要什么，它派人做并核对", "It gets what you ask done and checked");
-    Some(LiaisonEntry {
-        employee: e.id.clone(), line: line.into(), talk: tr!(lang, "和{}聊", "Chat with {}", e.name)
+    Some(ProjectHubEntry {
+        employee: e.id.clone(),
+        line: line.into(),
+        talk: tr!(lang, "和{}聊", "Chat with {}", e.name),
     })
 }
 

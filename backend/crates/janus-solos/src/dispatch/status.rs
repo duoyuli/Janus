@@ -153,7 +153,7 @@ impl Solos {
                 tr!(l, "值班「{title}」派的，只能看；", "from the Loop “{title}”, only to look at; ")
             }
             RecordOrigin::Chat { .. } | RecordOrigin::User => {
-                l.pick("接口人派的，只能看；", "from the liaison, only to look at; ").into()
+                l.pick("主控派的，只能看；", "from the hub, only to look at; ").into()
             }
         };
         let (title, id, stands) = (one_line(&row_title(row, l), 80), &row.id, self.stands(by, row)?);

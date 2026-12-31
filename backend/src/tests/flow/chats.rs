@@ -155,7 +155,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let mut partner = employee("合伙人", true);
     partner["reason"] = json!("律所要有人牵头");
     // Who it is is not its to say.
-    partner["seed"] = janus_library::testkit::seed("liaison");
+    partner["seed"] = janus_library::testkit::seed("project-hub");
     let (_, err) = call("propose_employees", json!({ "employees": [partner, employee("律师", false)] })).await;
     assert!(!err);
     let newer = h.app.solos.open_proposal(&id).unwrap().unwrap();

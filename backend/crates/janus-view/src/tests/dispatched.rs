@@ -21,7 +21,7 @@ fn came_back(why: HandedWhy, said: &str, l: Lang) -> String {
         "id": "m1", "text": "做完了", "delivery": "pending", "handed": handed(why, said),
     })));
     log.add(ev("message.routed").to("lead").data(json!({ "id": "m1", "delivery": "prompt" })));
-    let v = log.view_in(l, true, &json!({ "members": [{ "id": "lead", "name": "接口人", "lead": true }] }));
+    let v = log.view_in(l, true, &json!({ "members": [{ "id": "lead", "name": "项目主控", "lead": true }] }));
     let line = v.lines.values().find_map(|line| match line {
         Line::HandedBack { line, .. } => Some(line.clone()),
         _ => None,
@@ -99,7 +99,7 @@ fn asks_approval() -> Log {
     log.add(ev("approval.requested").actor("lead").data(json!({
         "key": "a1", "toolCallId": "c1", "title": input, "command": input,
         "options": [{ "optionId": "y", "name": "Allow", "kind": "allow_once" }, { "optionId": "n", "name": "No", "kind": "reject_once" }],
-        "firstAsked": { "chat": "hub", "name": "接口人" },
+        "firstAsked": { "chat": "hub", "name": "项目主控" },
     })));
     log
 }
@@ -124,11 +124,11 @@ fn an_approval_someone_else_has_first_asks_nothing_above_the_composer() {
         other => panic!("{other:?}"),
     };
     let v = log.view_in(Lang::Zh, true, &members());
-    assert_eq!((above(&v), badge(&v).as_str()), (vec![], "等接口人审批"));
-    assert_eq!(badge(&log.view_in(Lang::En, true, &members())), "Waiting for 接口人");
+    assert_eq!((above(&v), badge(&v).as_str()), (vec![], "等项目主控审批"));
+    assert_eq!(badge(&log.view_in(Lang::En, true, &members())), "Waiting for 项目主控");
 
     log.add(ev("question.returned").to("user").data(json!({
-        "key": "a1", "why": "unanswered", "name": "接口人", "approval": true,
+        "key": "a1", "why": "unanswered", "name": "项目主控", "approval": true,
     })));
     let v = log.view_in(Lang::Zh, true, &members());
     assert_eq!((above(&v), badge(&v).as_str()), (vec!["a1".to_string()], "等你审批"));
@@ -148,7 +148,7 @@ fn a_call_that_waits_to_be_approved_does_not_run() {
     call(&mut log, "tool.started", json!({ "callId": "c1", "tool": "execute", "input": "Terminal", "live": true }));
     log.add(ev("approval.requested").actor("lead").data(json!({
         "key": "a1", "toolCallId": "c1", "title": "Terminal", "command": "npm install",
-        "firstAsked": { "chat": "hub", "name": "接口人" },
+        "firstAsked": { "chat": "hub", "name": "项目主控" },
     })));
     let line = |log: &Log, l: Lang| {
         let v = log.view_in(l, true, &members());
@@ -161,8 +161,8 @@ fn a_call_that_waits_to_be_approved_does_not_run() {
             other => panic!("{other:?}"),
         }
     };
-    assert_eq!(line(&log, Lang::Zh), ["要运行", "npm install", "等接口人审批", "", "运行 1 条命令"]);
-    assert_eq!(line(&log, Lang::En), ["Wants to run", "npm install", "Waiting for 接口人", "", "Ran 1 command"]);
+    assert_eq!(line(&log, Lang::Zh), ["要运行", "npm install", "等项目主控审批", "", "运行 1 条命令"]);
+    assert_eq!(line(&log, Lang::En), ["Wants to run", "npm install", "Waiting for 项目主控", "", "Ran 1 command"]);
     let asks = "要运行 npm install";
     assert_eq!(doing(&log, Lang::Zh).as_deref(), Some(asks));
 
@@ -208,16 +208,16 @@ fn a_call_that_was_not_approved_never_ran() {
 #[test]
 fn an_approval_that_came_back_says_why_and_whose_it_is() {
     let cases = [
-        ("unanswered", "接口人看过了，留给你决定", "接口人 read it and leaves it to you"),
-        ("took_long", "接口人一直没有审批", "接口人 has not decided for a while"),
-        ("out_of_quota", "接口人的 Agent 额度用完了，批不了", "接口人's Agent is out of quota and cannot decide"),
-        ("gone", "接口人的对话停了，批不了", "接口人's chat has stopped and cannot decide"),
-        ("paused", "接口人暂停了，批不了", "接口人 is paused and cannot decide"),
-        ("restarted", "接口人还没审批，Janus 就重启了", "Janus restarted before 接口人 decided"),
+        ("unanswered", "项目主控看过了，留给你决定", "项目主控 read it and leaves it to you"),
+        ("took_long", "项目主控一直没有审批", "项目主控 has not decided for a while"),
+        ("out_of_quota", "项目主控的 Agent 额度用完了，批不了", "项目主控's Agent is out of quota and cannot decide"),
+        ("gone", "项目主控的对话停了，批不了", "项目主控's chat has stopped and cannot decide"),
+        ("paused", "项目主控暂停了，批不了", "项目主控 is paused and cannot decide"),
+        ("restarted", "项目主控还没审批，Janus 就重启了", "Janus restarted before 项目主控 decided"),
     ];
     for (why, zh, en) in cases {
         let mut log = asks_approval();
-        let back = json!({ "key": "a1", "why": why, "name": "接口人", "approval": true });
+        let back = json!({ "key": "a1", "why": why, "name": "项目主控", "approval": true });
         log.add(ev("question.returned").to("user").data(back));
         for (l, said, mode) in [
             (Lang::Zh, zh, "小林的权限模式要求这一步由你决定"),
@@ -240,12 +240,12 @@ fn an_approval_that_came_back_says_why_and_whose_it_is() {
 fn only_the_first_word_hands_the_work_out() {
     let by = |mut log: Log| {
         for (id, text) in [("m1", "改导出"), ("m2", "列名也改"), ("m3", "旧的先留着")] {
-            let d = json!({ "id": id, "text": text, "delivery": "pending", "by": "chat", "byName": "接口人" });
+            let d = json!({ "id": id, "text": text, "delivery": "pending", "by": "chat", "byName": "项目主控" });
             log.add(ev("user.message").actor("janus").to("lead").text(text).data(d));
             log.add(ev("message.routed").to("lead").data(json!({ "id": id, "delivery": "prompt" })));
         }
         let mut words = Words::of(Lang::Zh, &members(), jiff::tz::TimeZone::UTC);
-        words.sender = Some(Speaker::Named { name: "接口人".into(), people: vec![], back: true });
+        words.sender = Some(Speaker::Named { name: "项目主控".into(), people: vec![], back: true });
         words.works = Some("小林".into());
         let v = fold(&log.events).view(true, false, &words, Layout::default());
         let said = v.lines.into_values().filter_map(|line| match line {
@@ -256,8 +256,8 @@ fn only_the_first_word_hands_the_work_out() {
     };
     let mut chat = Log::default();
     chat.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "" })));
-    assert_eq!(by(chat), ["接口人派给小林", "接口人告诉小林", "接口人告诉小林"]);
-    assert_eq!(by(goal_run()), ["接口人告诉小林"; 3]);
+    assert_eq!(by(chat), ["项目主控派给小林", "项目主控告诉小林", "项目主控告诉小林"]);
+    assert_eq!(by(goal_run()), ["项目主控告诉小林"; 3]);
 }
 
 /// What the steward says for the person is under its own name, without what it told the agent of whose words
@@ -358,7 +358,7 @@ fn a_decision_says_what_was_picked_only_when_that_says_more() {
             .map(|k| json!({ "optionId": k, "name": k, "kind": k }))
             .into();
         log.add(ev("approval.requested").actor("lead").data(json!({
-            "key": "a1", "title": "rm -rf build", "options": options, "firstAsked": { "chat": "hub", "name": "接口人" },
+            "key": "a1", "title": "rm -rf build", "options": options, "firstAsked": { "chat": "hub", "name": "项目主控" },
         })));
         let mut d = json!({ "key": "a1", "option": option, "label": option, "by": "chat" });
         if let Some(note) = note {
@@ -374,10 +374,10 @@ fn a_decision_says_what_was_picked_only_when_that_says_more() {
     let (yes, no) = ("approval.granted", "approval.denied");
     let kept = "旧的导出先留着";
     let of = |answer: &str, note: &str| (answer.to_string(), note.to_string());
-    assert_eq!(settled(no, "reject_once", Some(kept), Lang::Zh), of("接口人拒绝了", ""));
-    assert_eq!(settled(no, "reject_once", None, Lang::En), of("接口人 denied it", ""));
-    assert_eq!(settled(no, "reject_always", None, Lang::Zh), of("接口人拒绝了：始终拒绝", ""));
-    assert_eq!(settled(yes, "allow_once", Some(kept), Lang::Zh), of("接口人批准了：允许一次", ""));
+    assert_eq!(settled(no, "reject_once", Some(kept), Lang::Zh), of("项目主控拒绝了", ""));
+    assert_eq!(settled(no, "reject_once", None, Lang::En), of("项目主控 denied it", ""));
+    assert_eq!(settled(no, "reject_always", None, Lang::Zh), of("项目主控拒绝了：始终拒绝", ""));
+    assert_eq!(settled(yes, "allow_once", Some(kept), Lang::Zh), of("项目主控批准了：允许一次", ""));
 }
 
 /// What the page of a record says of it being stopped by whoever `by` is, in its conversation: `kind` of an
@@ -410,10 +410,16 @@ fn stopped(run: bool, kind: &str, by: Value, l: Lang) -> Vec<String> {
 /// always did.
 #[test]
 fn stopped_work_says_who_stopped_it_and_why() {
-    let chat = json!({ "by": "chat", "byName": "接口人", "reason": "先不改了" });
+    let chat = json!({ "by": "chat", "byName": "项目主控", "reason": "先不改了" });
     let (lp, steward) = (json!({ "by": "loop", "byName": "看看 CI" }), json!({ "by": "steward", "reason": "先想想" }));
     let cases = [
-        (false, "session.interrupted", &chat, "‖ 接口人停下了这一轮：先不改了", "‖ 接口人 stopped this turn: 先不改了"),
+        (
+            false,
+            "session.interrupted",
+            &chat,
+            "‖ 项目主控停下了这一轮：先不改了",
+            "‖ 项目主控 stopped this turn: 先不改了",
+        ),
         (false, "session.interrupted", &lp, "‖ 值班「看看 CI」停下了这一轮", "‖ The Loop “看看 CI” stopped this turn"),
         (
             false,
@@ -422,13 +428,13 @@ fn stopped_work_says_who_stopped_it_and_why() {
             "‖ 管家停下了这一轮：先想想",
             "‖ The steward stopped this turn: 先想想",
         ),
-        (true, "run.cancelled", &chat, "■ 接口人停下了这个任务：先不改了", "■ 接口人 stopped this run: 先不改了"),
+        (true, "run.cancelled", &chat, "■ 项目主控停下了这个任务：先不改了", "■ 项目主控 stopped this run: 先不改了"),
         (
             true,
             "run.round_stopped",
             &chat,
-            "■ 接口人停下了这一轮，之前交付的结果不变：先不改了",
-            "■ 接口人 stopped this round; what was delivered before stands: 先不改了",
+            "■ 项目主控停下了这一轮，之前交付的结果不变：先不改了",
+            "■ 项目主控 stopped this round; what was delivered before stands: 先不改了",
         ),
     ];
     for (run, kind, by, zh, en) in cases {
@@ -566,7 +572,7 @@ fn a_loops_question_is_its_digital_employees() {
         })));
         log
     };
-    let by = json!({ "members": [{ "id": "lead", "name": "接口人", "lead": true }] });
+    let by = json!({ "members": [{ "id": "lead", "name": "项目主控", "lead": true }] });
     let said = |log: &Log, l: Lang| {
         let v = log.view_in(l, true, &by);
         let open = v.board.pending.iter().find(|o| o.you).expect("it waits for the person");
@@ -575,8 +581,8 @@ fn a_loops_question_is_its_digital_employees() {
     };
     let told = |a: &str, b: &str| (a.to_string(), b.to_string());
     let log = ask("loop");
-    assert_eq!(said(&log, Lang::Zh), told("接口人等你拍板：直接改，还是只列出来？", "你回答以后它接着做。"));
-    let en = told("接口人 needs your call: 直接改，还是只列出来？", "It goes on once you answer.");
+    assert_eq!(said(&log, Lang::Zh), told("项目主控等你拍板：直接改，还是只列出来？", "你回答以后它接着做。"));
+    let en = told("项目主控 needs your call: 直接改，还是只列出来？", "It goes on once you answer.");
     assert_eq!(said(&log, Lang::En), en);
     let team = said(&ask("goal"), Lang::Zh);
     assert!(team.0.starts_with("负责人等你拍板：") && team.1.starts_with("负责人在等这个决定期间"), "{team:?}");

@@ -123,7 +123,7 @@ mod tests {
     #[test]
     fn a_loop_nobody_can_do_says_so() {
         let clock = Clock { now: 0, zone: jiff::tz::TimeZone::UTC };
-        let why = Problem::user("值班停了", "接口人还没有绑定 Agent");
+        let why = Problem::user("值班停了", "项目主控还没有绑定 Agent");
         let of = |phase: &str| {
             let view = json!({ "schedule": { "cron": "0 * * * *" }, "status": { "phase": phase, "nextWakeAt": 5 } });
             shown(view, Some(&why), Lang::Zh, &clock)
@@ -131,7 +131,7 @@ mod tests {
         for phase in ["sleeping", "failed"] {
             let v = of(phase);
             assert_eq!(v["pill"], json!({ "text": "停了", "tone": "red" }));
-            assert_eq!(v["stopped"]["fix"], "接口人还没有绑定 Agent");
+            assert_eq!(v["stopped"]["fix"], "项目主控还没有绑定 Agent");
             assert!(v["wakesAt"].is_null() && v["wakes"].is_null(), "{v}");
         }
         let paused = of("paused");

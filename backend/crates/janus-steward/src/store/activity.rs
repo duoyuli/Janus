@@ -188,10 +188,10 @@ pub struct SourceCount {
 
 /// Who a dispatch went to and where, by name as it was then (`to`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "to", rename_all = "lowercase")]
+#[serde(tag = "to", rename_all = "snake_case")]
 pub enum PassedTo {
-    /// The liaison of a project, who has others do it.
-    Liaison { project: String },
+    /// The hub of a project, who has others do it.
+    ProjectHub { project: String },
     /// A team in a project.
     Team { project: String, team: String },
     /// A chat with an Agent, or with a digital employee a follow-up was passed to; in no project it is a
@@ -200,11 +200,11 @@ pub enum PassedTo {
 }
 
 impl PassedTo {
-    /// Whom it is with, as a sentence names them: 「Site 的接口人」, 「和 Codex 的临时对话」.
+    /// Whom it is with, as a sentence names them: 「Site 的项目主控」, 「和 Codex 的临时对话」.
     pub fn words(&self, l: Lang) -> String {
         match self {
-            PassedTo::Liaison { project } => {
-                tr!(l, "「{project}」项目的接口人", "the liaison of the {project} project")
+            PassedTo::ProjectHub { project } => {
+                tr!(l, "「{project}」项目的主控", "the hub of the {project} project")
             }
             PassedTo::Team { project, team } if team.is_empty() => {
                 tr!(l, "「{project}」项目", "the {project} project")
@@ -221,11 +221,11 @@ impl PassedTo {
         }
     }
 
-    /// Where it goes, told apart at a glance: to the liaison, straight to whom the person named, or to
+    /// Where it goes, told apart at a glance: to the project hub, straight to whom the person named, or to
     /// a temporary chat.
     pub fn goes(&self, l: Lang) -> String {
         let to = match self {
-            PassedTo::Liaison { project } => Destination::Liaison { project },
+            PassedTo::ProjectHub { project } => Destination::ProjectHub { project },
             PassedTo::Team { project, team } => Destination::Named { project, who: team, team: true },
             PassedTo::Chat { with, project: Some(project) } => Destination::Named { project, who: with, team: false },
             PassedTo::Chat { with, project: None } => Destination::Temporary { who: with },
@@ -236,8 +236,8 @@ impl PassedTo {
     /// The same for the model, after the id: where it is done, then who does it and what they are.
     pub fn place(&self, l: Lang) -> String {
         match self {
-            PassedTo::Liaison { project } => {
-                tr!(l, "在项目「{project}」，交给接口人", "in the project {project}, to its liaison")
+            PassedTo::ProjectHub { project } => {
+                tr!(l, "在项目「{project}」，交给主控", "in the project {project}, to its hub")
             }
             PassedTo::Team { project, team } => {
                 tr!(l, "在项目「{project}」，交给团队「{team}」", "in the project {project}, to the team {team}")
@@ -617,7 +617,7 @@ mod tests {
         let gone = Activity::new(
             ActivityData::Stopped(StoppedLog {
                 run: "r".into(),
-                to: PassedTo::Liaison { project: "T".into() },
+                to: PassedTo::ProjectHub { project: "T".into() },
                 reason: Some("w".into()),
                 rework: false,
             }),
@@ -626,7 +626,7 @@ mod tests {
         );
         assert_eq!(
             serde_json::from_str::<Value>(&gone.stored().unwrap()).unwrap(),
-            serde_json::json!({ "run": "r", "to": "liaison", "project": "T", "reason": "w", "rework": false })
+            serde_json::json!({ "run": "r", "to": "project_hub", "project": "T", "reason": "w", "rework": false })
         );
     }
 

@@ -309,7 +309,7 @@ def steward_settings(ctx, c):
 
 @scenario("steward-handoffs", menus=True)
 def steward_handoffs(ctx, c):
-    """管家转交、今天、跟进：起草的目标列在对话末尾和「今天」，改目标、改在哪里做；换了地方要重新选交给谁，选好才能派出，对话以改过的目标开头；没点名的交给项目的接口人，不能选人，挪到临时对话再挪回来还是接口人；接口人接不了活时卡片写着原因，也派不出去；不用了的不开对话，点「还是要做」就回来；跟进能做完、重新打开、不算跟进，也能交给人；「今天」列出交出去的，点开就是那个对话"""
+    """管家转交、今天、跟进：起草的目标列在对话末尾和「今天」，改目标、改在哪里做；换了地方要重新选交给谁，选好才能派出，对话以改过的目标开头；没点名的交给项目主控，不能选人，挪到临时对话再挪回来还是主控；主控接不了活时卡片写着原因，也派不出去；不用了的不开对话，点「还是要做」就回来；跟进能做完、重新打开、不算跟进，也能交给人；「今天」列出交出去的，点开就是那个对话"""
     server = begin(ctx)
     ctx.hire()
     ctx.checked()
@@ -357,7 +357,7 @@ def steward_handoffs(ctx, c):
     chat = chats()[0]["id"]
     words = opening(chat)
     text = words["data"].get("text", words["text"])
-    c(text.startswith(changed) and "调研一下 Safari 白屏" in text and chats()[0].get("project") == "ledger" and members(chat) != ["liaison"], "对话在账本里，直接和选的 Agent，以改过的目标开头，带着你的原话")
+    c(text.startswith(changed) and "调研一下 Safari 白屏" in text and chats()[0].get("project") == "ledger" and members(chat) != ["project-hub"], "对话在账本里，直接和选的 Agent，以改过的目标开头，带着你的原话")
     listed = st["steward"]["projects"]["dispatched"][0]
     c(listed["solo"] == chat and listed["title"] in st["clickable"] and "等你确认" not in st["texts"], f"「今天」列出交出去的（{listed['title']}）")
     app.do("shot steward-today", f"click {listed['title']}")
@@ -365,31 +365,31 @@ def steward_handoffs(ctx, c):
     app.until(lambda s: s["screen"] == f"solo:{chat}", "点开就是那个对话")
     app.do("back")
 
-    # With nobody named it is the project's 接口人's, whom the person does not pick.
-    ctx.liaison()
-    app.until(lambda s: s["steward"]["projects"]["liaison"]["problem"] is None, "接口人能接活")
+    # With nobody named it is the project's 项目主控's, whom the person does not pick.
+    ctx.project_hub()
+    app.until(lambda s: s["steward"]["projects"]["projectHub"]["problem"] is None, "主控能接活")
     tell(app, call("dispatch", {"goal": "把去年的账归档", "project": "账本"}))
-    settled = lambda s: "接口人" in s["texts"] and not any(x.startswith("谁来做：") for x in s["clickable"])  # noqa: E731
-    st = app.until(lambda s: drafts(s) and not s["stewardWorking"] and settled(s), "没点名的交给接口人，不能选人")
+    settled = lambda s: "项目主控" in s["texts"] and not any(x.startswith("谁来做：") for x in s["clickable"])  # noqa: E731
+    st = app.until(lambda s: drafts(s) and not s["stewardWorking"] and settled(s), "没点名的交给主控，不能选人")
     c(drafts(st)[0]["how"] in st["texts"], f"写着交过去以后怎样（{drafts(st)[0]['how']}）")
     app.do("click 在哪里：账本", "click 临时对话")
     app.until(lambda s: "谁来做：Claude Code" in s["clickable"] and "派出" in s["clickable"], "挪到临时对话，人换成 Agent")
     app.do("click 在哪里：临时对话", "click 账本")
-    app.until(lambda s: "在哪里：账本" in s["clickable"] and settled(s), "挪回来，又是接口人")
-    # Not on an Agent any more, 接口人 takes nothing: the card says why, and so does the service.
-    ctx.liaison("")
-    st = app.until(lambda s: s["steward"]["projects"]["liaison"]["problem"], "接口人没有 Agent 了")
-    problem = st["steward"]["projects"]["liaison"]["problem"]
-    st = app.until(lambda s: problem in s["texts"], "卡片写着原因", "shot steward-draft-liaison")
+    app.until(lambda s: "在哪里：账本" in s["clickable"] and settled(s), "挪回来，又是主控")
+    # Not on an Agent any more, 项目主控 takes nothing: the card says why, and so does the service.
+    ctx.project_hub("")
+    st = app.until(lambda s: s["steward"]["projects"]["projectHub"]["problem"], "主控没有 Agent 了")
+    problem = st["steward"]["projects"]["projectHub"]["problem"]
+    st = app.until(lambda s: problem in s["texts"], "卡片写着原因", "shot steward-draft-project-hub")
     code, why = ctx.api_error("POST", f"/api/steward/dispatches/{drafts(st)[0]['id']}/send", {})
-    c(code == 400 and problem in why and len(chats()) == 1, f"卡片写着接口人现在接不了活的原因，也派不出去（{problem}）")
-    ctx.liaison()
-    app.until(lambda s: s["steward"]["projects"]["liaison"]["problem"] is None and problem not in s["texts"], "给接口人选好 Agent，原因没有了")
+    c(code == 400 and problem in why and len(chats()) == 1, f"卡片写着主控现在接不了活的原因，也派不出去（{problem}）")
+    ctx.project_hub()
+    app.until(lambda s: s["steward"]["projects"]["projectHub"]["problem"] is None and problem not in s["texts"], "给主控选好 Agent，原因没有了")
     app.do("click 派出")
-    app.until(lambda s: not drafts(s), "派给接口人了")
-    wait(lambda: len(chats()) == 2, "开了和接口人的对话", 30)
-    c(["liaison"] in [members(x["id"]) for x in chats()], "对话是和接口人的")
-    c(all(drawn(app.picture(p)) for p in ("steward-draft-moved", "steward-draft-liaison")), "换了地方的草稿、接口人接不了活的草稿（steward-draft-moved.png、steward-draft-liaison.png）")
+    app.until(lambda s: not drafts(s), "派给主控了")
+    wait(lambda: len(chats()) == 2, "开了和主控的对话", 30)
+    c(["project-hub"] in [members(x["id"]) for x in chats()], "对话是和主控的")
+    c(all(drawn(app.picture(p)) for p in ("steward-draft-moved", "steward-draft-project-hub")), "换了地方的草稿、主控接不了活的草稿（steward-draft-moved.png、steward-draft-project-hub.png）")
 
     # One not wanted, looked for from 今天 while the panel covers the conversation.
     tell(app, call("dispatch", {"goal": "整理旧账", "project": "账本"}))
@@ -436,7 +436,7 @@ def steward_handoffs(ctx, c):
     st = app.until(lambda s: s["sheet"] is None and any(f["sent"] for f in s["steward"]["followUps"]["open"]), "交出去了，表单关上")
     sent = next(f for f in st["steward"]["followUps"]["open"] if f["text"] == report)["sent"]
     words = opening(sent["solo"])
-    c(words["data"].get("text", words["text"]) == "把报表发给王总，附上说明" and members(sent["solo"]) == ["liaison"] and f"{sent['open']}：{sent['to']}" in st["clickable"] and f"交给…「{report}」" not in st["clickable"],
+    c(words["data"].get("text", words["text"]) == "把报表发给王总，附上说明" and members(sent["solo"]) == ["project-hub"] and f"{sent['open']}：{sent['to']}" in st["clickable"] and f"交给…「{report}」" not in st["clickable"],
       f"对话以改过的话开头，跟进写着交给了谁（{sent['to']}，{sent['line']}），不能再交一次")
     app.do("shot steward-passed-on")
     c(all(drawn(app.picture(p)) for p in ("steward-sought", "steward-follow-ups", "steward-pass-on", "steward-passed-on")),

@@ -71,10 +71,10 @@ public sealed class DispatchedTests
     public void What_the_chat_told_the_one_who_does_it_is_not_the_persons()
     {
         var said = Assert.IsType<Line.Bubbles>(Line.Of(Json.Parse("""
-            {"kind":"bubbles","items":[{"text":"改 CSV 导出","by":{"line":"接口人派给 m1","people":[{"id":"hub","name":"接口人"}]}},{"text":"列名改成中文","by":null},{"text":"旧的"}]}
+            {"kind":"bubbles","items":[{"text":"改 CSV 导出","by":{"line":"项目主控派给 m1","people":[{"id":"hub","name":"项目主控"}]}},{"text":"列名改成中文","by":null},{"text":"旧的"}]}
             """)));
-        Assert.Equal(["接口人派给 m1", null, null], said.Items.Select(b => b.By?.Line));
-        Assert.Equal("接口人", said.Items[0].By!.People.Single().Name);
+        Assert.Equal(["项目主控派给 m1", null, null], said.Items.Select(b => b.By?.Line));
+        Assert.Equal("项目主控", said.Items[0].By!.People.Single().Name);
         // The steward has no page to lead back to, and the person's own words stand apart from what it wrote.
         var goal = new RecordView(Json.Parse("""{"page":{"goalBy":{"line":"管家派给团队「产品研发」","people":[],"words":"修一下白屏","back":false}}}""")).GoalBy!;
         Assert.Equal(("管家派给团队「产品研发」", 0, "修一下白屏", false), (goal.Line, goal.People.Count, goal.Words, goal.Back));

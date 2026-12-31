@@ -35,7 +35,7 @@ package struct Employee: Hashable, Identifiable {
     /// What keeps it from being deleted: where it is used, what to do and the buttons that go there;
     /// nil when nothing does.
     package var inUse: Problem? { Problem(json["inUse"]) }
-    /// One of the default ones that always stay (「老友」「招聘顾问」「接口人」): it is not deleted,
+    /// One of the default ones that always stay (「老友」「招聘顾问」「项目主控」): it is not deleted,
     /// archived or put in another group, as the server says.
     package var fixed: Bool { json["fixed"].truthy }
     /// Whether a team can take it in (it is bound to an Agent), as the server says.
@@ -77,9 +77,9 @@ package struct Employee: Hashable, Identifiable {
     package var modelLine: String? { json["modelLine"].string }
 }
 
-/// The way straight into a new chat with 接口人 in a project (`liaison` of `GET /api/setup`), in the
+/// The way straight into a new chat with 项目主控 in a project (`projectHub` of `GET /api/setup`), in the
 /// server's words: what it does, and what a menu calls it.
-package struct Liaison: Hashable {
+package struct ProjectHub: Hashable {
     package let employee: String
     package let line: String
     package let talk: String

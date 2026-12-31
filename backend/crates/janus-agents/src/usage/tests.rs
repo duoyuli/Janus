@@ -414,15 +414,15 @@ fn a_wait_is_counted_for_whoever_had_the_request() {
     at(3, 3_000, "approval.requested", "m1", first("a1", json!({ "name": "林一" })));
     at(4, 5_000, "approval.granted", "lead", json!({ "key": "a1", "by": "lead" }));
     at(5, 6_000, "question.asked", "m1", json!({ "key": "q1" }));
-    at(6, 7_000, "question.escalated", "lead", first("q1", json!({ "name": "接口人", "chat": "c1" })));
-    at(7, 17_000, "question.returned", "janus", json!({ "key": "q1", "why": "took_long", "name": "接口人" }));
+    at(6, 7_000, "question.escalated", "lead", first("q1", json!({ "name": "项目主控", "chat": "c1" })));
+    at(7, 17_000, "question.returned", "janus", json!({ "key": "q1", "why": "took_long", "name": "项目主控" }));
     at(8, 22_000, "question.answered", "user", json!({ "key": "q1", "answer": "行" }));
     let l = ledger(&e);
     let rows = |lang: Lang| super::words::words(&l, lang).rows.into_iter().map(|r| r.value).collect::<Vec<_>>();
     let (zh, en) = (rows(Lang::Zh), rows(Lang::En));
     let said = |rows: &[String], what: &str| rows.iter().any(|v| v.ends_with(what));
-    assert!(said(&zh, "其中等你 5 秒、等接口人 10 秒、等负责人 3 秒"), "{zh:?}");
-    assert!(said(&en, "waiting for you 5 sec, 接口人 10 sec, the lead 3 sec"), "{en:?}");
+    assert!(said(&zh, "其中等你 5 秒、等项目主控 10 秒、等负责人 3 秒"), "{zh:?}");
+    assert!(said(&en, "waiting for you 5 sec, 项目主控 10 sec, the lead 3 sec"), "{en:?}");
 }
 
 #[test]

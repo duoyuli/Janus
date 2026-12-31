@@ -1,6 +1,6 @@
 ---
-name: 接口人
-nameEn: Liaison
+name: 项目主控
+nameEn: Project Hub
 duty: 听你说要什么，问清楚之后派给 Agent 或团队做，核对过结果再告诉你
 group: 对话
 ---

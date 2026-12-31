@@ -105,7 +105,7 @@ public sealed class BaseTests
         using var chinese = new InLanguage(AppLanguage.Chinese);
         // Two values set apart stay so; two side by side are set as one would write them.
         Assert.Equal(("审阅 账本", "给 Codex"), (L.Spaced("%@ %@", ["审阅", "账本"]), L.Spaced("%@%@", ["给", "Codex"])));
-        Assert.Equal("接口人：做完了", L.Spaced("%@：%@", ["接口人", "做完了"]));
+        Assert.Equal("项目主控：做完了", L.Spaced("%@：%@", ["项目主控", "做完了"]));
         Assert.Equal("打开 「账本」 · 3 件", L.Spaced("打开 %@ · %lld 件", ["「账本」", "3"]));
     }
 

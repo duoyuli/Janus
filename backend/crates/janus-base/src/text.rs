@@ -625,7 +625,7 @@ mod tests {
 
     #[test]
     fn latin_names_stand_apart_in_a_chinese_line() {
-        assert_eq!(joined_zh(&["接口人", "派给", "Claude Code"]), "接口人派给 Claude Code");
+        assert_eq!(joined_zh(&["项目主控", "派给", "Claude Code"]), "项目主控派给 Claude Code");
         assert_eq!(joined_zh(&["Codex", "交回给", "研发A组", "："]), "Codex 交回给研发A组：");
         assert_eq!(joined_zh(&["", "派给", "求伯君"]), "派给求伯君");
     }
@@ -644,7 +644,7 @@ mod tests {
         assert_eq!(said("账本/草稿"), "和 账本/草稿 说，账本/草稿开始 T1");
         assert_eq!(crate::zh!("第{times}次，{} 件", times + 9), "第 3 次，12 件");
         assert_eq!(crate::zh!("{} {}", "审阅", "账本"), "审阅 账本", "two values set apart stay so");
-        assert_eq!(crate::zh!("{}：{}\n{}", "接口人", "Mac 上", "数据 平台"), "接口人：Mac 上\n数据 平台");
+        assert_eq!(crate::zh!("{}：{}\n{}", "项目主控", "Mac 上", "数据 平台"), "项目主控：Mac 上\n数据 平台");
         assert_eq!(crate::tr!(crate::lang::Lang::En, "{} 开始", "{} starts", "林一"), "林一 starts");
     }
 
@@ -789,7 +789,7 @@ mod tests {
         assert_eq!(first_line(""), "");
         assert_eq!(short_sha("0123456789"), "01234567");
         assert_eq!(short_sha("abc"), "abc");
-        assert_eq!([capitalized("the lead"), capitalized("接口人"), capitalized("")], ["The lead", "接口人", ""]);
+        assert_eq!([capitalized("the lead"), capitalized("项目主控"), capitalized("")], ["The lead", "项目主控", ""]);
         assert_eq!(span(59_000, Lang::Zh), "59 秒");
         assert_eq!(span(120_000, Lang::Zh), "2 分钟");
         assert_eq!(span(120_000, Lang::En), "2 min");

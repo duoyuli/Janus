@@ -518,7 +518,7 @@ pub trait RecordsDb {
     fn dispatched_by_chat(&self, chat_id: &str) -> Result<Vec<RecordRow>>;
 
     /// The newest `limit` goal runs and chats someone handed out in `project` for the person (the
-    /// steward, a liaison, a Loop), newest first; not the steward's own chats with a liaison, which
+    /// steward, a project hub, a Loop), newest first; not the steward's own chats with a project hub, which
     /// hands out in turn.
     fn handed_out_in(&self, project: &str, limit: usize) -> Result<Vec<RecordRow>>;
 

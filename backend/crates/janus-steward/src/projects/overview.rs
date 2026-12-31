@@ -172,8 +172,8 @@ impl Steward {
         let roster = self.library.roster(l);
         out.push(tr!(
             l,
-            "能派给谁（不写 to 就交给项目的接口人）：\n{roster}",
-            "Who work can go to (left out: the project's liaison):\n{roster}"
+            "能派给谁（不写 to 就交给项目的主控）：\n{roster}",
+            "Who work can go to (left out: the project's hub):\n{roster}"
         ));
         out.push(tr!(l, "Janus 自身：\n{}", "Janus itself:\n{}", self.janus_lines(l)?.join("\n")));
         Ok(out.join("\n\n"))
@@ -249,7 +249,7 @@ fn project_words(name: String, l: Lang) -> String {
 pub(super) fn loop_line(d: &LoopGlance, l: Lang) -> String {
     let resting = match (d.paused, d.stopped) {
         (true, _) => l.pick("（暂停了）", " (paused)"),
-        (_, true) => l.pick("（停了，接口人现在用不了）", " (stopped: the liaison cannot work now)"),
+        (_, true) => l.pick("（停了，主控现在用不了）", " (stopped: the hub cannot work now)"),
         _ => "",
     };
     tr!(l, "- 值班 {} · {}{resting}", "- Loop {} · {}{resting}", d.id, d.title)

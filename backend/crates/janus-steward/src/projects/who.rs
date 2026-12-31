@@ -1,4 +1,4 @@
-//! Where a piece of work is done and who does it: in a project its liaison, or the Agent or the team
+//! Where a piece of work is done and who does it: in a project its hub, or the Agent or the team
 //! the person named; in none an Agent. A project as the steward names it, by id or name; and what each is
 //! called.
 
@@ -25,46 +25,46 @@ impl Steward {
     }
 
     /// Whom work the steward hands off goes to: whoever was `asked` for, an Agent or a team; else in
-    /// project `project` its liaison, who has the background to tell how big it is and who should do it,
+    /// project `project` its hub, who has the background to tell how big it is and who should do it,
     /// and in none the default Agent. A team works in a project only.
     // @project-doc docs/decisions/20261223-steward_handoff.md#to_whom
     pub(crate) fn goes_to(&self, project: &str, asked: Option<Who>) -> Result<Who> {
         let Some(who) = asked else {
             return match project {
                 "" => Ok(self.default_agent()?.into()),
-                _ => Ok(Who::Employee(self.liaison_ready()?.id)),
+                _ => Ok(Who::Employee(self.project_hub_ready()?.id)),
             };
         };
         match &who {
             Who::Agent(_) => self.can_work(&who),
             Who::Preset(_) | Who::Team(_) if project.is_empty() => bail!("团队要在项目里做，请写项目"),
             Who::Preset(_) | Who::Team(_) => self.can_work(&who),
-            Who::Employee(id) if !project.is_empty() && self.liaison_ready()?.id == *id => Ok(who),
-            Who::Employee(_) => bail!("只能交给 Agent 或团队；项目里不指定，就交给接口人"),
+            Who::Employee(id) if !project.is_empty() && self.project_hub_ready()?.id == *id => Ok(who),
+            Who::Employee(_) => bail!("只能交给 Agent 或团队；项目里不指定，就交给项目主控"),
         }
     }
 
-    /// Whether `who` is the liaison, whatever the person calls it.
-    pub(super) fn is_liaison(&self, who: &Who) -> Result<bool> {
-        Ok(self.library.liaison(self.k.language())?.is_some_and(|e| *who == Who::Employee(e.id)))
+    /// Whether `who` is the project hub, whatever the person calls it.
+    pub(super) fn is_project_hub(&self, who: &Who) -> Result<bool> {
+        Ok(self.library.project_hub(self.k.language())?.is_some_and(|e| *who == Who::Employee(e.id)))
     }
 
-    /// 接口人, when a chat with it can start now; else why not and where the person puts it right.
-    /// Told by what it is, whatever the person calls it (`Library::liaison`).
-    pub(crate) fn liaison_ready(&self) -> Result<Employee> {
+    /// 项目主控, when a chat with it can start now; else why not and where the person puts it right.
+    /// Told by what it is, whatever the person calls it (`Library::project_hub`).
+    pub(crate) fn project_hub_ready(&self) -> Result<Employee> {
         let l = self.k.language();
-        let Some(e) = self.library.liaison(l)? else {
+        let Some(e) = self.library.project_hub(l)? else {
             bail!(tr!(
                 l,
-                "接口人已经删除，项目里的事没有人接：在 Janus 里打开项目，可以直接和 Agent 或团队开始",
-                "The liaison was deleted, so nobody takes work in a project: open the project in Janus to start with an Agent or a team directly"
+                "项目主控已经删除，项目里的事没有人接：在 Janus 里打开项目，可以直接和 Agent 或团队开始",
+                "The project hub was deleted, so nobody takes work in a project: open the project in Janus to start with an Agent or a team directly"
             ));
         };
         // Named only once the person calls it something else.
-        let title = tr!(l, "接口人", "Liaison");
+        let title = tr!(l, "项目主控", "Project Hub");
         let desk = match e.name == title {
-            true => tr!(l, "接口人", "The liaison"),
-            false => tr!(l, "接口人「{}」", "The liaison “{}”", e.name),
+            true => tr!(l, "项目主控", "The project hub"),
+            false => tr!(l, "项目主控「{}」", "The project hub “{}”", e.name),
         };
         if e.archived() {
             bail!(tr!(
@@ -136,9 +136,10 @@ impl Steward {
     pub(crate) fn passed(&self, d: &Dispatch, l: Lang) -> PassedTo {
         let who = self.who_name(&d.to.who, l);
         let project = (!d.to.project.is_empty()).then(|| self.project_name(&d.to.project, l));
-        let liaison = janus_base::config::logged(self.is_liaison(&d.to.who), "reading the liaison").unwrap_or(false);
+        let project_hub =
+            janus_base::config::logged(self.is_project_hub(&d.to.who), "reading the project hub").unwrap_or(false);
         match (project, d.to.target()) {
-            (Some(project), _) if liaison => PassedTo::Liaison { project },
+            (Some(project), _) if project_hub => PassedTo::ProjectHub { project },
             (project, DispatchTarget::Chat) => PassedTo::Chat { with: who, project },
             (project, DispatchTarget::Team) => PassedTo::Team { project: project.unwrap_or_default(), team: who },
         }
@@ -161,49 +162,49 @@ mod tests {
     use crate::testkit::steward;
     use janus_library::testkit::people;
 
-    /// Work in a project nobody is named for goes to 接口人 whatever the person calls it. When it can take none, the
+    /// Work in a project nobody is named for goes to 项目主控 whatever the person calls it. When it can take none, the
     /// refusal says why and where to put it right, and nobody else gets the work.
     #[test]
-    fn work_in_a_project_goes_to_the_liaison_or_nobody() {
+    fn work_in_a_project_goes_to_the_project_hub_or_nobody() {
         use janus_store::ConfigKind;
-        let app = steward(&janus_base::testkit::scratch::dir("steward-liaison-ready"));
+        let app = steward(&janus_base::testkit::scratch::dir("steward-project-hub-ready"));
         let refused = |what: &str| {
             let why = app.goes_to("site", None).unwrap_err().to_string();
             assert!(why.contains(what), "{why}");
         };
         people(&app.library, &[("ada", false)]);
         app.library.sync_seeds().unwrap();
-        let mut desk = app.k.db.get_config(ConfigKind::Employee, "liaison").unwrap().unwrap();
+        let mut desk = app.k.db.get_config(ConfigKind::Employee, "project-hub").unwrap().unwrap();
         let mut put = |key: &str, to: Value| {
             desk[key] = to;
-            app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, 2).unwrap();
+            app.k.db.put_config(ConfigKind::Employee, "project-hub", &desk, 2).unwrap();
         };
         put("archivedAt", Value::Null);
-        refused("接口人还没有绑定 Agent，不能接项目里的事：请到「数字员工」页");
+        refused("项目主控还没有绑定 Agent，不能接项目里的事：请到「数字员工」页");
         put("agent", json!("gone"));
         refused("现在用不了");
         put("agent", json!("codex-1"));
-        let mut renamed = json!(app.library.employee("liaison").unwrap());
+        let mut renamed = json!(app.library.employee("project-hub").unwrap());
         renamed["name"] = json!("小林");
         app.library.save_employee(&janus_base::testkit::input(renamed)).unwrap();
-        let liaison = Who::Employee("liaison".into());
-        assert_eq!(app.goes_to("site", None).unwrap(), liaison);
-        assert_eq!(app.goes_to("site", Some(liaison.clone())).unwrap(), liaison);
+        let project_hub = Who::Employee("project-hub".into());
+        assert_eq!(app.goes_to("site", None).unwrap(), project_hub);
+        assert_eq!(app.goes_to("site", Some(project_hub.clone())).unwrap(), project_hub);
         // Named by the person, an Agent gets it itself, there and in no project; a digital employee does not.
         let agent = Who::Agent("codex-1".into());
         assert_eq!(app.goes_to("site", Some(agent.clone())).unwrap(), agent);
         assert_eq!(app.goes_to("", Some(agent.clone())).unwrap(), agent);
-        for (project, who) in [("site", Who::Employee("ada".into())), ("", liaison)] {
+        for (project, who) in [("site", Who::Employee("ada".into())), ("", project_hub)] {
             let why = app.goes_to(project, Some(who)).unwrap_err().to_string();
             assert!(why.contains("只能交给 Agent 或团队"), "{why}");
         }
         let why = app.goes_to("", Some(Who::Preset("p".into()))).unwrap_err().to_string();
         assert_eq!(why, "团队要在项目里做，请写项目");
-        let mut desk = app.k.db.get_config(ConfigKind::Employee, "liaison").unwrap().unwrap();
+        let mut desk = app.k.db.get_config(ConfigKind::Employee, "project-hub").unwrap().unwrap();
         desk["archivedAt"] = json!(5);
-        app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, 3).unwrap();
+        app.k.db.put_config(ConfigKind::Employee, "project-hub", &desk, 3).unwrap();
         refused("「小林」已归档，不能接项目里的事：请到「数字员工」页把它恢复");
-        app.k.db.conn().execute("DELETE FROM configs WHERE id = 'liaison'", []).unwrap();
-        refused("接口人已经删除");
+        app.k.db.conn().execute("DELETE FROM configs WHERE id = 'project-hub'", []).unwrap();
+        refused("项目主控已经删除");
     }
 }

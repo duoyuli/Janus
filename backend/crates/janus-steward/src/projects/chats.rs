@@ -1,5 +1,5 @@
 //! Chats the steward starts, in a project or in none (a temporary one, in a directory of its own),
-//! with the liaison or an Agent; and what each turn of one it started said, while the person has not taken it
+//! with the project hub or an Agent; and what each turn of one it started said, while the person has not taken it
 //! over.
 
 use super::*;

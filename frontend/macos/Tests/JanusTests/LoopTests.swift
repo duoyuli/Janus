@@ -19,7 +19,7 @@ struct LoopDraftTests {
                           "schedule": ["cron": "5 20 * * 0"], "scheduleShape": ["kind": "weekly", "day": 0, "hour": 20, "minute": 5]]
         let draft = LoopDraft(loop)
         #expect(draft.when.often == .weekly && draft.when.weekday == 0)
-        // 接口人 does every Loop: who does it is nothing to send, and the server refuses fields it does not know.
+        // 项目主控 does every Loop: who does it is nothing to send, and the server refuses fields it does not know.
         #expect(draft.body == ["name": "看 CI", "prompt": "看主分支", "schedule": ["cron": "5 20 * * 0"]])
         #expect(LoopDraft(["id": "l2", "schedule": .null]).when.schedule == nil, "one that looks only when called")
         // An expression of no common shape is kept as it was written.
@@ -65,13 +65,13 @@ struct LoopsPageTests {
     #expect(LoopLane.past(of: day, now: now).map(\.state) == [.quiet, .quiet, .awake, .failed, .dispatched])
 }
 
-/// 接口人 out of reach stops every Loop: it is said once, where the Loops are.
+/// 项目主控 out of reach stops every Loop: it is said once, where the Loops are.
 @MainActor struct StoppedLoopsTests {
     @Test func theLoopsSayWhyTheyStopped() {
         let stores = AppStores.forTests()
         #expect(stores.loops.stopped == nil)
-        stores.loops.read = .init(loops: [["id": "l1"]], stopped: Problem(["title": "接口人用不了，值班都停了", "owner": "user"]))
-        #expect(stores.loops.stopped?.title == "接口人用不了，值班都停了" && stores.loops.loops.count == 1)
+        stores.loops.read = .init(loops: [["id": "l1"]], stopped: Problem(["title": "项目主控用不了，值班都停了", "owner": "user"]))
+        #expect(stores.loops.stopped?.title == "项目主控用不了，值班都停了" && stores.loops.loops.count == 1)
     }
 }
 
@@ -113,7 +113,7 @@ private final class SessionServer: ServedReplay, @unchecked Sendable {
     }
 }
 
-/// Whether Loops work hangs on 接口人 and its Agent, which is no event of a Loop's session: open on screen,
+/// Whether Loops work hangs on 项目主控 and its Agent, which is no event of a Loop's session: open on screen,
 /// it is read again when either changes. A chat is not.
 @MainActor struct StoppedLoopSessionTests {
     /// Kept to the end of the tests: a record holds its store `unowned`.
@@ -123,7 +123,7 @@ private final class SessionServer: ServedReplay, @unchecked Sendable {
         for _ in 0..<300 where !what() { try await Task.sleep(for: .milliseconds(10)) }
     }
 
-    @Test(arguments: ["loop", "chat"]) func itsPageIsReadAgainWhenTheLiaisonMayHaveChanged(kind: String) async throws {
+    @Test(arguments: ["loop", "chat"]) func itsPageIsReadAgainWhenTheProjectHubMayHaveChanged(kind: String) async throws {
         let server = SessionServer(JSON(kind))
         let stores = AppStores.forTests(API(replay: server))
         Self.kept.append(stores)

@@ -1,4 +1,4 @@
-//! The tools several roles hold (`CommonTool`): the steward, the liaison, a Loop, a goal run's lead and
+//! The tools several roles hold (`CommonTool`): the steward, the project hub, a Loop, a goal run's lead and
 //! its collaborators each have those they need. A tool has one name, one set of parameters and one
 //! meaning, whoever holds it, so what they are and what is said of them in general is written here
 //! alone; a role adds only its own sentences (`CommonTool::definition`), and reads the arguments as they

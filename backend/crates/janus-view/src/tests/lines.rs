@@ -626,7 +626,7 @@ fn a_command_to_approve_is_shown_to_the_letter() {
             other => panic!("{other:?}"),
         }
     };
-    for with in [None, Some("接口人")] {
+    for with in [None, Some("项目主控")] {
         for title in [command.clone(), format!("`{command}`")] {
             let (text, _, shown, _) = read(&title, with);
             assert_eq!((text.as_str(), shown.as_str()), ("", command.as_str()), "{with:?}: said once");

@@ -46,21 +46,21 @@ public sealed partial class StewardStore
     /// <summary>Where a piece of work is done, in words; <paramref name="known"/> is what the server called the project, for one that is not there.</summary>
     public string Place(string? project, string known = "") => project is null ? View?.Handoffs.Temporary ?? "" : Root.Project(project)?.Name ?? known;
 
-    /// <summary>Who does a piece of work once it moves to <paramref name="project"/>: 接口人; in a temporary chat, which one person alone can have, whoever it was when that is one other
-    /// than 接口人, else the one the server names.</summary>
+    /// <summary>Who does a piece of work once it moves to <paramref name="project"/>: 项目主控; in a temporary chat, which one person alone can have, whoever it was when that is one other
+    /// than 项目主控, else the one the server names.</summary>
     public Who? WhoIn(string? project, Who? was) =>
-        project is not null ? View?.Handoffs.Liaison ?? was : was is Who.Single && was != View?.Handoffs.Liaison ? was : View?.FollowUps.TemporaryWho;
+        project is not null ? View?.Handoffs.ProjectHub ?? was : was is Who.Single && was != View?.Handoffs.ProjectHub ? was : View?.FollowUps.TemporaryWho;
 
-    /// <summary>Whether <paramref name="to"/> goes to 接口人, who comes with the project.</summary>
-    public bool ToLiaison(Handoff to) => to is { Project: not null, Who: { } who } && who == View?.Handoffs.Liaison;
+    /// <summary>Whether <paramref name="to"/> goes to 项目主控, who comes with the project.</summary>
+    public bool ToProjectHub(Handoff to) => to is { Project: not null, Who: { } who } && who == View?.Handoffs.ProjectHub;
 
-    /// <summary>Put <paramref name="draft"/> into <paramref name="project"/>, null for a temporary chat. What was for 接口人 is for the one there; whom the person named, they named for
+    /// <summary>Put <paramref name="draft"/> into <paramref name="project"/>, null for a temporary chat. What was for 项目主控 is for the one there; whom the person named, they named for
     /// where it was, and pick again.</summary>
     public void Move(StewardDraft draft, string? project)
     {
         var (to, was) = (Choice(draft), draft.Written);
         if (to.Project == project) return;
-        Choose(draft, to with { Project = project, Who = project == was.Project ? was.Who : was.Who is { } who && who == View?.Handoffs.Liaison ? WhoIn(project, who) : null });
+        Choose(draft, to with { Project = project, Who = project == was.Project ? was.Who : was.Who is { } who && who == View?.Handoffs.ProjectHub ? WhoIn(project, who) : null });
     }
 
     /// <summary>Who does <paramref name="draft"/> as it stands, in words; null while the person has yet to pick.</summary>
@@ -71,7 +71,7 @@ public sealed partial class StewardStore
     }
 
     /// <summary>That work goes to <paramref name="who"/> in <paramref name="place"/>, as <paramref name="to"/> says.</summary>
-    public string Goes(Handoff to, string place, string who) => to.Project is null ? L.Text($"和 {who} 的 {place}") : ToLiaison(to) ? L.Text($"交给 {place} 的 {who}") : L.Text($"在 {place} 里交给 {who}");
+    public string Goes(Handoff to, string place, string who) => to.Project is null ? L.Text($"和 {who} 的 {place}") : ToProjectHub(to) ? L.Text($"交给 {place} 的 {who}") : L.Text($"在 {place} 里交给 {who}");
 
     /// <summary>Where <paramref name="draft"/> goes and to whom as it stands: in the server's words, but for what the person changed.</summary>
     public string Goes(StewardDraft draft)
@@ -88,7 +88,7 @@ public sealed partial class StewardStore
     {
         var (to, was) = (Choice(draft), draft.Written);
         if (Doer(draft) is null) return (L.Text("换了地方，重新选一下交给谁。"), true);
-        if ((ToLiaison(to) || to is { Who: null, Project: not null }) && View?.Handoffs.LiaisonProblem is { } problem) return (problem, true);
+        if ((ToProjectHub(to) || to is { Who: null, Project: not null }) && View?.Handoffs.ProjectHubProblem is { } problem) return (problem, true);
         return to.Who == was.Who && to.Project is null == was.Project is null && draft.How.Length > 0 ? (draft.How, false) : null;
     }
 
@@ -130,7 +130,7 @@ public sealed partial class StewardStore
 
     public Task Drop(FollowUp followUp) => Change(api => api.Delete($"/api/steward/follow-ups/{Api.Q(followUp.Id)}"), L.Text("没删掉"));
 
-    /// <summary>Open a follow-up to pass on: to whom Janus suggests, else to 接口人 in its project.</summary>
+    /// <summary>Open a follow-up to pass on: to whom Janus suggests, else to 项目主控 in its project.</summary>
     public void PassOn(FollowUp followUp)
     {
         var to = followUp.Suggested;

@@ -573,9 +573,9 @@ fn januss_own_records_tell_answers_refusals_and_calls_apart() {
 fn the_goal_a_chat_gave_is_not_the_persons_word() {
     let (app, _, _) = reading("own-dispatched");
     let desk = json!({ "members": [{
-        "id": "lead", "name": "接口人", "duty": "", "agent": "fake", "agentName": "Codex", "lead": true, "model": "",
+        "id": "lead", "name": "项目主控", "duty": "", "agent": "fake", "agentName": "Codex", "lead": true, "model": "",
         "effort": "", "session": {}, "permission": "", "kind": "codex", "prompt": "", "employeePrompt": "",
-        "resources": [], "employee": "liaison", "employeeVersion": null, "fixed": "liaison",
+        "resources": [], "employee": "project-hub", "employeeVersion": null, "fixed": "project-hub",
     }] });
     app.k.db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "对账", "/work/site", &desk, 700).unwrap();
     begin(&app, "g1", RecordKind::Goal, "把对账拆开做");
@@ -584,7 +584,7 @@ fn the_goal_a_chat_gave_is_not_the_persons_word() {
     read(&app);
     let run = kept(&app).into_iter().find(|s| s.key.contains("g1")).unwrap();
     assert_eq!(entries(&app, run.n), ["replied 把对账拆开做"]);
-    assert_eq!(app.sessions_db(|c| Ok(db::heads(c, run.n)?.remove(0).who)).unwrap().unwrap(), "接口人");
+    assert_eq!(app.sessions_db(|c| Ok(db::heads(c, run.n)?.remove(0).who)).unwrap().unwrap(), "项目主控");
 }
 
 /// So it is with what a Loop dispatched and says there.

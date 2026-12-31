@@ -1,4 +1,4 @@
-//! Who does what every Loop is for, the liaison, and what is said when it cannot: a Loop does not wake then
+//! Who does what every Loop is for, the project hub, and what is said when it cannot: a Loop does not wake then
 //! (`crate::loops`), and is not asked by what it handed out (`crate::chat`).
 
 use crate::Solos;
@@ -9,9 +9,9 @@ use janus_base::tr;
 use janus_library::employee::Employee;
 
 impl Solos {
-    /// The liaison, who does what every Loop is for, called as `l` calls it.
+    /// The project hub, who does what every Loop is for, called as `l` calls it.
     pub(crate) fn watcher(&self, l: Lang) -> Result<Employee> {
-        match self.library.liaison(l)?.filter(|e| !e.archived()) {
+        match self.library.project_hub(l)?.filter(|e| !e.archived()) {
             Some(e) if !e.agent.is_empty() => Ok(e),
             Some(e) => bail!(tr!(
                 l,
@@ -20,8 +20,8 @@ impl Solos {
                 e.name
             )),
             None => bail!(l.pick(
-                "值班由接口人来做，现在没有接口人：到「数字员工」页把它恢复，值班就会恢复",
-                "Loops are done by the liaison, and there is none now: bring it back on the Digital Employees page and they go on",
+                "值班由项目主控来做，现在没有主控：到「数字员工」页把它恢复，值班就会恢复",
+                "Loops are done by the project hub, and there is none now: bring it back on the Digital Employees page and they go on",
             )),
         }
     }
@@ -34,7 +34,7 @@ impl Solos {
             Ok(e) => e,
             Err(why) => return Some(Problem::user(title, why.to_string())),
         };
-        let agents = janus_base::config::logged(self.agents.agents(), "reading the liaison's Agent")?;
+        let agents = janus_base::config::logged(self.agents.agents(), "reading the project hub's Agent")?;
         let agent = agents.into_iter().find(|a| a.agent.id == e.agent);
         let name = agent.as_ref().map_or(&e.agent, |a| &a.agent.name);
         let trouble = agent.as_ref().and_then(|a| a.problem(l));

@@ -129,7 +129,7 @@ impl Solo {
             status: st.status,
             live: true,
             in_project: self.project.is_some(),
-            liaison: self.hub.members().iter().any(|m| m.fixed.is_some_and(Fixed::dispatches)),
+            project_hub: self.hub.members().iter().any(|m| m.fixed.is_some_and(Fixed::dispatches)),
             busy: st.main.idle_since().is_none() && !st.main.parking(),
         }
     }
@@ -155,8 +155,8 @@ impl Solos {
     pub fn stored_facts(&self, row: &RecordRow) -> SoloFacts {
         let kind = row.kind.solo().expect("asked of the Solos' own records");
         let in_project = janus_session::project_of(row).is_some();
-        let liaison = Fixed::among(&row.snapshot["members"]).any(Fixed::dispatches);
-        SoloFacts { kind, status: row.status, live: false, in_project, liaison, busy: false }
+        let project_hub = Fixed::among(&row.snapshot["members"]).any(Fixed::dispatches);
+        SoloFacts { kind, status: row.status, live: false, in_project, project_hub, busy: false }
     }
 }
 

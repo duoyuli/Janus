@@ -4,13 +4,13 @@ from app import drawn
 from lib import wait
 from scenarios import scenario
 
-FIXED = ("friend", "recruiter", "liaison")
+FIXED = ("friend", "recruiter", "project-hub")
 KEPT = "是 Janus 自带的"
 
 
 @scenario("employees-fixed", own=True, budget=60)
 def employees_fixed(ctx, c):
-    """「对话」组排在最上面；老友、招聘顾问、接口人改得了名字、职责、指令和 Agent，不能删除、归档、换分组，改了名也一样，这一组也不能改名；界面上没有这些按钮；自己的人照样能放进这一组、移出去、归档和删除"""
+    """「对话」组排在最上面；老友、招聘顾问、项目主控改得了名字、职责、指令和 Agent，不能删除、归档、换分组，改了名也一样，这一组也不能改名；界面上没有这些按钮；自己的人照样能放进这一组、移出去、归档和删除"""
     with ctx.private("employees-fixed") as ctx:
         t = ctx.team("employees-fixed", members=("m1",))
         served = lambda: ctx.api("GET", "/api/setup?lang=zh")  # noqa: E731
@@ -27,8 +27,8 @@ def employees_fixed(ctx, c):
         mine = ctx.api("POST", "/api/setup/employees", {"name": "自己人", "duty": "陪聊", "group": "对话", "agent": t.member_agent["id"]})["id"]
         c(mine in served()["employeeGroups"][0]["employees"] and not people()[mine]["fixed"], "自己的人能放进「对话」组，不会因此变成固定的")
 
-        ctx.api("POST", "/api/setup/employees", save("liaison", name="小林", duty="管账本", prompt="先问清楚。", agent=t.member_agent["id"]))
-        now = people()["liaison"]
+        ctx.api("POST", "/api/setup/employees", save("project-hub", name="小林", duty="管账本", prompt="先问清楚。", agent=t.member_agent["id"]))
+        now = people()["project-hub"]
         c((now["name"], now["duty"], now["prompt"], now["agent"]) == ("小林", "管账本", "先问清楚。", t.member_agent["id"]) and now["fixed"], "名字、职责、指令和 Agent 都能改，改了还是固定的")
         for id_ in FIXED:
             for what, method, path, body in (("删除", "DELETE", f"/api/setup/employees/{id_}", None), ("归档", "POST", f"/api/employees/{id_}/archive", None),
@@ -54,11 +54,11 @@ def employees_fixed(ctx, c):
 
 def in_app(ctx, c, mine):
     app = ctx.app
-    st = app.until(lambda s: s["employeeGroups"] and s["employeeGroups"][0]["title"] == "对话", "应用读到分组", "reload", "size 1280x860", "appearance light", "open settings:employees", "employee liaison", "shot employees-fixed")
+    st = app.until(lambda s: s["employeeGroups"] and s["employeeGroups"][0]["title"] == "对话", "应用读到分组", "reload", "size 1280x860", "appearance light", "open settings:employees", "employee project-hub", "shot employees-fixed")
     c(st["employeeGroups"][0]["fixed"], "应用：「对话」组在最上面")
     app.do("appearance dark", "size 820x700", "shot employees-fixed-dark", "appearance system", "size 1280x860")
-    c(drawn(app.picture("employees-fixed")) and drawn(app.picture("employees-fixed-dark")), "应用：接口人的设置，头部没有「归档」，分组只写着（employees-fixed.png、employees-fixed-dark.png）")
-    for id_ in ("friend", "recruiter", "liaison"):
+    c(drawn(app.picture("employees-fixed")) and drawn(app.picture("employees-fixed-dark")), "应用：项目主控的设置，头部没有「归档」，分组只写着（employees-fixed.png、employees-fixed-dark.png）")
+    for id_ in ("friend", "recruiter", "project-hub"):
         st = app.do(f"row-menu employee:{id_}")
         c(st["rightClicked"] == ["试聊", "导出为文件…"], f"应用：{id_} 的菜单里没有归档和删除（{st['rightClicked']}）")
     st = app.do(f"row-menu employee:{mine}")

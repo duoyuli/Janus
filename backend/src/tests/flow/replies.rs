@@ -93,7 +93,7 @@ async fn answers(h: &Harness) -> Value {
         "rowInCopy": row_in_copy,
         "inbox": read(h, "/api/inbox?lang=zh").await,
         "draftForOne": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": project, "who": who })).await,
-        "draftForLiaison": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": "ws", "who": { "employee": "liaison" } })).await,
+        "draftForProjectHub": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": "ws", "who": { "employee": "project-hub" } })).await,
         "draftForTeam": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": "ws", "who": team })).await,
         "started": started,
         "record": record,
@@ -120,11 +120,11 @@ struct Dispatching {
 
 async fn dispatching(h: &Harness) -> Dispatching {
     let desk = janus_library::testkit::test_employee(
-        "liaison",
-        json!({ "name": "接口人", "agent": "fake", "seed": janus_library::testkit::seed("liaison") }),
+        "project-hub",
+        json!({ "name": "项目主控", "agent": "fake", "seed": janus_library::testkit::seed("project-hub") }),
     );
-    h.app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, now_ms()).unwrap();
-    let begin = json!({ "project": "ws", "who": { "employee": "liaison" }, "text": "对账的两个问题" });
+    h.app.k.db.put_config(ConfigKind::Employee, "project-hub", &desk, now_ms()).unwrap();
+    let begin = json!({ "project": "ws", "who": { "employee": "project-hub" }, "text": "对账的两个问题" });
     let desk = post_ok(h, "/api/start?lang=zh", begin).await["id"].as_str().unwrap().to_string();
     wait_until(&h.app, &desk, "the reply", |e| rests_after(e, 1)).await;
     let work = NewChat { who: One::Agent("fake".into()), project: "ws".into(), ..Default::default() };
@@ -132,7 +132,8 @@ async fn dispatching(h: &Harness) -> Dispatching {
     h.app.k.db.set_title(&work, LogOwner::Solo, "改 CSV 导出").unwrap();
     let solo = |id: &str| h.app.solos.solo(id).unwrap();
     let sessions = &h.app.sessions;
-    let said = sessions.post_from_dispatcher(&*solo(&work), HandedBy::Chat("接口人"), "改 CSV 导出 [write export.md]");
+    let said =
+        sessions.post_from_dispatcher(&*solo(&work), HandedBy::Chat("项目主控"), "改 CSV 导出 [write export.md]");
     sessions.send_steer(&*solo(&work), SendTo::LEAD, Steer::Message(said)).unwrap();
     let dispatched = json!(WorkDispatched { id: work.clone(), owner: LogOwner::Solo });
     sessions.emit(&*solo(&desk), ev(EventKind::WorkDispatched, Actor::Lead, "").data(dispatched));
@@ -168,7 +169,7 @@ async fn dispatching(h: &Harness) -> Dispatching {
     let asks = NewChat { who: One::Agent("fake".into()), project: "ws".into(), ..Default::default() };
     let asks = h.app.solos.start_chat(asks, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();
     h.app.k.db.set_title(&asks, LogOwner::Solo, "写说明").unwrap();
-    let said = sessions.post_from_dispatcher(&*solo(&asks), HandedBy::Chat("接口人"), "写说明 [ask-diff]");
+    let said = sessions.post_from_dispatcher(&*solo(&asks), HandedBy::Chat("项目主控"), "写说明 [ask-diff]");
     sessions.send_steer(&*solo(&asks), SendTo::LEAD, Steer::Message(said)).unwrap();
     // The chat reads it first and leaves it.
     wait_until(&h.app, &asks, "the approval come to the person", |e| has(e, "question.returned")).await;

@@ -203,7 +203,7 @@ pub(super) enum Sender {
 /// Over what a chat, a Loop, the steward or a run's lead said in a record, there and on that record's page.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct SentBy {
-    /// 「接口人派给求伯君」.
+    /// 「项目主控派给求伯君」.
     pub line: String,
     /// The chat's digital employee, or the lead; nobody for a Loop or the steward.
     pub people: Vec<Face>,
@@ -233,8 +233,8 @@ impl Speaker {
         Speaker::Named { name: w.lang.pick("负责人", "The lead").into(), people: vec![w.face("lead")], back: false }
     }
 
-    /// Over what they say to `to`: as they hand the work out (「接口人派给求伯君」), else since
-    /// (「接口人告诉求伯君」).
+    /// Over what they say to `to`: as they hand the work out (「项目主控派给求伯君」), else since
+    /// (「项目主控告诉求伯君」).
     fn says(&self, hands_out: bool, to: &str, l: Lang) -> SentBy {
         let (name, people, back) = match self {
             Speaker::Line(by) => return by.clone(),
@@ -271,7 +271,7 @@ pub struct ToolLine {
     /// `改了 2 个文件`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub files: String,
-    /// `等你审批`, `等接口人审批` while the agent waits for someone to approve this call.
+    /// `等你审批`, `等项目主控审批` while the agent waits for someone to approve this call.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub asks: String,
     /// What the opened call leaves out of its whole input or output (`data.full`), one line each.

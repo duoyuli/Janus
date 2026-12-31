@@ -88,7 +88,7 @@ pub(crate) struct Drafted {
     pub who_name: String,
     /// Whether it is a team's work, not a chat.
     pub team: bool,
-    /// Whether others can do it together with them: everyone but 接口人, who hands work out.
+    /// Whether others can do it together with them: everyone but 项目主控, who hands work out.
     pub takes_others: bool,
     /// Where it works; `None` for a temporary chat.
     pub place: Option<Place>,

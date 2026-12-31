@@ -219,7 +219,7 @@ internal sealed partial class Sidebar : View
         return Menus.On(head, () => Store.Project(p.Id) is { } project ? ProjectMenu.Of(Store, project) : []);
     }
 
-    /// <summary>What can be started in a project: a chat with 接口人, with anyone or a team, and a Loop.</summary>
+    /// <summary>What can be started in a project: a chat with 项目主控, with anyone or a team, and a Loop.</summary>
     private StackPanel Adds(SidebarView.Group p, Action close)
     {
         Button Row(string title, string detail, FrameworkElement lead, Action go) => PickList.Row(title, detail, on: false, enabled: true, lead, () =>
@@ -227,10 +227,10 @@ internal sealed partial class Sidebar : View
             close();
             go();
         });
-        var liaison = Store.Liaison;
-        var who = liaison is null ? null : Store.Person(new(One.Kind.Employee, liaison.Employee));
+        var projectHub = Store.ProjectHub;
+        var who = projectHub is null ? null : Store.Person(new(One.Kind.Employee, projectHub.Employee));
         return Parts.Column(0, PickList.Section(L.Text($"在 {p.Name} 里新建")),
-            liaison is null || who is null ? null : Row(who.Name, liaison.Line, new Avatar(Store, who, 20), () => Store.Talk(liaison, p.Id)),
+            projectHub is null || who is null ? null : Row(who.Name, projectHub.Line, new Avatar(Store, who, 20), () => Store.Talk(projectHub, p.Id)),
             Row(L.Text("对话或团队任务"), L.Text("选一个人是对话，选几个人是团队"), Mark(Icon.Plus), () => Store.Open(new Screen.Start(new(p.Id)))),
             Row(L.Text("值班"), L.Text("让一个人按时间来看一眼"), Mark(Icon.Clock), () => Store.Show(new LoopSheet(p.Id))));
 
