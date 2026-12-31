@@ -4,10 +4,13 @@
 use super::*;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
-use janus_kernel::records::RecordsDb;
+use janus_kernel::records::solos::SolosDb;
+use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_library::project::ProjectInput;
+use janus_model::chat::NewChat;
 use janus_model::record::{RecordKind, SoloKind};
-use janus_model::who::Who;
+use janus_model::who::{One, Who};
+use janus_session::messages::HandedBy;
 
 /// Project 「账本」, a Git repository under a `chats` folder: the scripted agent answers there as in a
 /// chat, and leads as in any copy of it.
@@ -80,6 +83,69 @@ async fn those_who_chat_alone_bring_others_in_and_are_not_brought() {
     let (code, said) = bring_in(&h, &id, pair("lead")).await;
     assert_eq!(code, 200, "{said}");
     assert_eq!(h.app.k.db.record(&id).unwrap().unwrap().kind, RecordKind::Goal);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Whoever handed the chat out, what others come in for is the person's own goal, not said to be from them; the first
+/// thing they said there still handed the chat out.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_goal_others_are_brought_in_for_is_the_persons() {
+    let h = harness("crew-dispatched", &[("lead", false), ("m1", true)], json!({}));
+    let (project, _) = ledger(&h);
+    let desk = talked(&h, "m1", "").await;
+    let page = async |of: &str, id: &str, lang: &str| -> Value {
+        let (status, view) = get(&h.app, &format!("/api/{of}/{id}/view?lang={lang}")).await;
+        assert_eq!(status, 200, "{view}");
+        serde_json::from_str(&view).unwrap()
+    };
+    let over = |view: &Value| -> Vec<String> {
+        let lines = view["lines"].as_object().unwrap().values().filter(|l| l["kind"] == "bubbles");
+        let said = lines.flat_map(|l| l["items"].as_array().unwrap().clone());
+        let mut by: Vec<_> = said.filter_map(|b| b["by"]["line"].as_str().map(str::to_owned)).collect();
+        // One message is of several events, each with the words over it.
+        by.dedup();
+        by
+    };
+    for (origin, from, line) in [
+        (RecordOrigin::Steward { dispatch_key: None }, None, "管家派给 lead"),
+        (RecordOrigin::Chat { chat_id: desk }, Some(HandedBy::Chat("m1")), "m1 派给 lead"),
+        (
+            RecordOrigin::Loop { loop_id: "gone".into(), dispatch_key: None, source_url: None },
+            Some(HandedBy::Loop("分拣")),
+            "来自已删除的值班「分拣」",
+        ),
+    ] {
+        let text = if from.is_none() { "税额差一分" } else { "" };
+        let c = NewChat {
+            who: One::Employee("lead".into()),
+            project: project.clone(),
+            text: text.into(),
+            ..NewChat::default()
+        };
+        let id = h.app.solos.start_chat(c, origin).unwrap();
+        if let Some(from) = from {
+            // As a dispatch does.
+            h.app.k.db.set_solo_title_if_none(&id, "税额差一分").unwrap();
+            let solo = h.app.solos.solo(&id).unwrap();
+            let said = h.app.sessions.post_from_dispatcher(&*solo, from, "税额差一分");
+            let said = janus_session::Steer::Message(said);
+            h.app.sessions.send_steer(&*solo, janus_session::SendTo::LEAD, said).unwrap();
+        }
+        wait_until(&h.app, &id, "the first reply", |e| has(e, "member.message")).await;
+        idle(&h, &id).await;
+        assert_eq!(over(&page("solos", &id, "zh").await), [line]);
+
+        let (status, said) = bring_in(&h, &id, pair("lead")).await;
+        assert_eq!(status, 200, "{said}");
+        wait_until(&h.app, &id, "the goal", |e| prompts(e).iter().any(|(c, _)| c == "goal")).await;
+        for lang in ["zh", "en"] {
+            let view = page("runs", &id, lang).await;
+            assert!(view["page"]["goalBy"].is_null(), "{line}: {}", view["page"]["goalBy"]);
+        }
+        assert_eq!(over(&page("runs", &id, "zh").await), [line], "it did hand the chat out, to whom it was with");
+        act(&h, &id, json!({ "type": "cancel" }));
+        wait_status(&h.app, &id, "cancelled").await;
+    }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

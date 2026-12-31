@@ -415,13 +415,15 @@ pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>
     out.into_iter().map(|(_, p)| p).collect()
 }
 
-/// The person's newest message to a conversation, taken back or not: no other message of theirs
-/// came after it. What their steward passed on is not theirs to write anew.
+/// The person's newest message to a conversation, taken back or not: nothing of theirs came after it, and
+/// their steward has not spoken for them since. What it passes on is not theirs to write anew, and is what the agent
+/// goes by from then on.
 pub fn last_from_person<'a>(st: &'a RunState, subtask: Option<&str>, member: Option<&str>) -> Option<&'a MsgView> {
     st.msgs
         .iter()
-        .filter(|m| m.by == Actor::User && !m.of_steward && in_session(st, m, subtask, member))
+        .filter(|m| m.by == Actor::User && in_session(st, m, subtask, member))
         .max_by_key(|m| m.seq)
+        .filter(|m| !m.of_steward)
 }
 
 /// The message the person can take back in a conversation: their newest one there, unless they

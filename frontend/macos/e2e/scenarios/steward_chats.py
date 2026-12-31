@@ -17,7 +17,7 @@ from stand_in_steward import stand_in_sidecar
 
 @scenario("steward_chats", own=True, budget=90)
 def steward_chats(ctx, c):
-    """管家把不属于任何项目的事交给临时对话：草稿写着和哪个 Agent，数字员工和团队都被拒；在应用里从草稿的卡片派出后，管家开的对话以目标和用户原话开头，侧栏标着来自管家；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；「今天」的「交出去的」列出它；用户在对话里自己说了话就算接手，之后不再写回；写了项目的草稿交给接口人，写文件夹的路径被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；项目记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「项目记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；对话做到一半时 Janus 重启，管家的对话里写明没做完，再重启一次不重复，再说一句它就接着做；对话的 Agent 登录失效、额度用完时各写一条，写明先怎么处理，处理好再说一句就接着做；应用显示的每一块都和服务端的视图一致"""
+    """管家把不属于任何项目的事交给临时对话：草稿写着和哪个 Agent，数字员工和团队都被拒；在应用里从草稿的卡片派出后，管家开的对话以目标和用户原话开头，侧栏标着来自管家；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；「今天」的「交出去的」列出它；用户在对话里自己说了话就算接手，之后不再写回；管家再说一句以后，用户早先那条不能再撤回，在空输入框按 Esc 也不停下这一轮；写了项目的草稿交给接口人，写文件夹的路径被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；项目记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「项目记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；对话做到一半时 Janus 重启，管家的对话里写明没做完，再重启一次不重复，再说一句它就接着做；对话的 Agent 登录失效、额度用完时各写一条，写明先怎么处理，处理好再说一句就接着做；用户往这个对话里拉人以后，新目标不写成管家派的；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-chats") as ctx:
         run(ctx, c)
 
@@ -98,6 +98,21 @@ def run(ctx, c):
     wait(lambda: ctx.replied(chat, "我自己接着问"), "用户自己说的这一轮有回复", 60)
     time.sleep(2)
     c(len(notes(server())) == 1, "用户在对话里自己说了话，就算接手，这一轮不再写回管家的对话")
+
+    # What the steward says after them is what the agent is at: Esc takes back nothing, and stops nothing.
+    offer = lambda: ctx.api("GET", f"{ctx.at(chat)}/view?session=member:lead")["sessions"]["member:lead"]["retract"]
+    mine = offer()
+    ask(ctx, "让它顺便看看 iOS", call("send", {"to": chat, "text": "[slow] 顺便看看 iOS"}))
+    wait(lambda: any("顺便看看 iOS" in e["data"]["prompt"] for e in ctx.run(chat).has("session.prompt")), "管家的话成了新的一轮", 30)
+    code, why = ctx.api_error("POST", f"{ctx.at(chat)}/actions", {"type": "retract", "member": "lead", "id": mine["id"]})
+    c(mine["text"] == "我自己接着问" and offer() is None and code == 400, f"管家又说了一句以后，用户早先那条不能再撤回（{code}：{why[:40]}）")
+    if app:
+        app.until(lambda s: (s.get("run") or {}).get("id") == chat and s["run"]["conversations"]["member:lead"]["retract"] is None, "应用也没有可撤回的",
+                  f"open solo:{chat}")
+        app.do("draft member:lead ", "press escape")
+        time.sleep(1)
+        c(not ctx.run(chat).has("message.retracted") and not ctx.run(chat).has("session.interrupted"), "应用：在空输入框按 Esc，管家交代的这一轮照常做")
+    ctx.run(chat).act("interrupt", member="lead")
 
     # A project may be named, a folder's path is refused; its work is 接口人's, not its default
     # Agent's. A draft declined in the app opens no chat.
@@ -217,3 +232,19 @@ def run(ctx, c):
         ask(ctx, "好了", call("send", {"to": cut, "text": "好了，接着查"}))
         wait(lambda: "回复：" in of_cut(server())[-1]["text"], "处理好以后再说一句就接着做", 60)
     same_view(ctx, "应用的对话里也写着这两条", lambda a: [m["text"] for m in of_cut(a)], *page(""), want=bool)
+
+    # The person brings another in: what they do from here on is the person's goal, below what the steward began with.
+    said_by = lambda view: [b["by"]["line"] for line in view["lines"].values() if line["kind"] == "bubbles" for b in line["items"] if b["by"]]
+    alone = said_by(ctx.api("GET", f"/api/solos/{cut}/view?lang=zh"))
+    crew = {"lead": {"agent": agent}, "seats": [{"agent": agent}, {"employee": m1}]}
+    chat_act = lambda **body: ctx.api_error("POST", f"/api/solos/{cut}/actions", body)[0] == 200
+    wait(lambda: chat_act(type="project", project="steward-chats-notes"), "管家开的对话放进项目", 30)
+    wait(lambda: chat_act(type="crew", team=crew), "拉一名数字员工进来", 30)
+    ctx.owners.pop(cut, None)
+    view = ctx.api("GET", f"/api/runs/{cut}/view?lang=zh")
+    c(alone[0].startswith("管家派给") and said_by(view) == alone and view["page"].get("goalBy") is None and "把前面聊的这件事做完" in view["run"]["goal"],
+      f"拉人以后，目标是用户自己的，不写管家派的；前面管家说的话照旧（{alone[0]}；{view['run']['goal'][:30]}）")
+    if app:
+        app.until(lambda s: (s.get("run") or {}).get("id") == cut and s["screen"] == f"run:{cut}", "应用打开变成任务的对话", f"open run:{cut}", "page talk",
+                  "shot steward-chats-crew")
+        c(drawn(app.picture("steward-chats-crew")), "应用：变成任务的对话画出来了（steward-chats-crew.png）")

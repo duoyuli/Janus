@@ -16,7 +16,7 @@ use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_kernel::Kernel;
 use janus_kernel::records::numbers::NumbersDb;
-use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
+use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::Library;
 use janus_library::employee::Face;
 use janus_library::employee::looks::Looks;
@@ -90,8 +90,8 @@ impl Pages {
         let live = until.is_none() && self.records.live(id);
         let facts = self.records.facts(&row);
         let from = self.dispatched_from(&row, lang)?;
-        words.sent_by = from.as_ref().map(|f| f.sent_by.clone());
-        words.told_by = from.as_ref().map(|f| f.told_by.clone());
+        words.sender = from.as_ref().map(|f| f.by.clone());
+        words.works = Some(self.library.who_does(&row, lang)?);
         words.dispatches = row.dispatches();
         words.sender_deleted = from.as_ref().is_some_and(|f| f.record.is_none());
         words.reports = row.origin.chat_id().is_some() && !words.sender_deleted && !self.k.db.taken_over(id)?;
@@ -121,11 +121,6 @@ impl Pages {
         let work = row.kind.copy_dir(&self.k.cfg.layout, id);
         let mut show = |f: &Fold, replaying: bool| -> Result<RecordView> {
             self.views.quota_choices(&row, &f.state, &mut words)?;
-            let steward = matches!(row.origin, RecordOrigin::Steward { .. });
-            if steward || f.state.msgs.iter().any(|m| m.of_steward) {
-                let (sent, told) = self.steward_in(&row, lang)?;
-                (words.steward_sent, words.steward_told) = (Some(sent), Some(told));
-            }
             let mut view = f.view(live, replaying, &words, layout.clone());
             view.state.report_problems_with_logs(id);
             view.docs = f.docs(&work, &self.k.cfg.host_home);
@@ -133,9 +128,7 @@ impl Pages {
             view.token_note = words.token_note(token_reference);
             view.page = f.page(&view, &words, layout.session.as_deref());
             if row.kind == RecordKind::Goal {
-                let own = f.state.run.passed.as_ref().map(|p| p.words.clone()).unwrap_or_default();
-                let by_steward = words.steward_sent.clone().filter(|_| steward);
-                view.page.goal_by = words.sent_by.clone().or(by_steward.map(|by| SentBy { words: own, ..by }));
+                view.page.goal_by = SentBy::of_goal(&f.state, &words);
             }
             Ok(view)
         };

@@ -3,7 +3,7 @@
 //! look at, and the answers one click gives. Written here once for every client.
 
 use super::board::BoardFacts;
-use super::lines::SentBy;
+use super::lines::Speaker;
 use super::review::Review;
 use super::timeline::Person;
 use super::{PermissionKind, RunState, text, truthy};
@@ -70,13 +70,10 @@ pub struct Words {
     pub numbers: HashMap<(String, String), i64>,
     /// The requests of the records it dispatched, by the same.
     pub asked: HashMap<(String, String), Asked>,
-    /// For a record another chat dispatched: that it did, over what it said here to hand it out.
-    pub sent_by: Option<SentBy>,
-    /// The same, over what it said here since.
-    pub told_by: Option<SentBy>,
-    /// Over what the steward said here: to hand it out, and since.
-    pub steward_sent: Option<SentBy>,
-    pub steward_told: Option<SentBy>,
+    /// The chat or the Loop that dispatched it.
+    pub sender: Option<Speaker>,
+    /// What whoever works on it is called, on its own page: what is said there is said to them.
+    pub works: Option<String>,
     /// The chat or the Loop that dispatched it is deleted.
     pub sender_deleted: bool,
     /// A chat another one dispatched, which hears what comes of it until the person writes here.
@@ -173,10 +170,8 @@ impl Words {
             id: String::new(),
             numbers: HashMap::new(),
             asked: HashMap::new(),
-            sent_by: None,
-            told_by: None,
-            steward_sent: None,
-            steward_told: None,
+            sender: None,
+            works: None,
             sender_deleted: false,
             reports: false,
             zone,
