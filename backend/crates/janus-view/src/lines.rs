@@ -721,7 +721,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             )
         }
         EventKind::BoardPosted => Some(Line::Act(acts::posted(e, l))),
-        EventKind::ResultSubmitted => Some(Line::Submitted(Submitted::of(e, d, w))),
+        EventKind::ResultSubmitted => Some(Line::Submitted(Submitted::of(e, d, st, w))),
         EventKind::WorkMerged => {
             let id = text(&d["id"]);
             let work = w.dispatched.get(&id).map(|g| Span::record(&g.title, &id, g.owner));

@@ -564,6 +564,52 @@ fn what_a_loop_asks_stands_once() {
     assert_eq!(said(&view(&log)), (2, vec!["收回了 2 个提问 · 你刚才在对话里答过了".to_string()]));
 }
 
+/// Which time it is counts what whoever does it did themselves: one who takes a subtask over did not do it before,
+/// and one who gets it back did.
+#[test]
+fn which_time_it_is_counts_only_their_own() {
+    let mut log = goal_run();
+    let result = |n: i64| ev("result.submitted").subtask("T1").attempt(n).data(json!({ "summary": "列好了" }));
+    log.add(result(1).actor("researcher"));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "列好了" })));
+    for (n, who) in [(2, "implementer"), (3, "implementer"), (4, "researcher"), (5, "researcher")] {
+        let given = json!({ "reason": "lead.reassign", "session": "new", "member": who });
+        log.add(ev("subtask.reopened").subtask("T1").data(given));
+        log.add(ev("attempt.started").to(who).subtask("T1").attempt(n).data(json!({ "session": format!("s{n}") })));
+        log.add(result(n).actor(who));
+        log.add(ev("subtask.succeeded").subtask("T1").attempt(n).data(json!({ "summary": "列好了" })));
+    }
+    let said = |v: &RecordView| {
+        let p = posts(v);
+        let starts: Vec<_> = p.iter().filter(|p| p.kind == PostKind::Start).map(|p| p.text.clone()).collect();
+        let again: Vec<_> = p.iter().filter_map(|p| p.submitted.as_ref()).map(|s| s.again.clone()).collect();
+        (starts, again)
+    };
+    let (starts, again) = said(&view(&log));
+    assert_eq!(
+        starts,
+        [
+            "researcher 开始 T1",
+            "implementer 接手 T1",
+            "implementer 第 2 次做 T1",
+            "researcher 第 2 次做 T1",
+            "researcher 第 3 次做 T1"
+        ]
+    );
+    assert_eq!(again, ["", "", "第 2 次", "第 2 次", "第 3 次"]);
+    let (starts, again) = said(&view_in(&log, Lang::En));
+    assert_eq!(
+        starts[1..],
+        [
+            "implementer takes over T1",
+            "implementer starts T1 again",
+            "researcher starts T1 again",
+            "researcher starts T1 again, 3 times now"
+        ]
+    );
+    assert_eq!(again[2..], ["Attempt 2", "Attempt 2", "Attempt 3"]);
+}
+
 /// Given to another, a subtask's earlier start and result keep the name of whoever did them.
 #[test]
 fn what_was_done_keeps_the_name_of_who_did_it() {
@@ -576,7 +622,7 @@ fn what_was_done_keeps_the_name_of_who_did_it() {
     let v = view(&log);
     let p = posts(&v);
     let starts: Vec<_> = p.iter().filter(|p| p.kind == PostKind::Start).map(|p| p.text.as_str()).collect();
-    assert_eq!(starts, ["researcher 开始 T1", "implementer 第 2 次做 T1"]);
+    assert_eq!(starts, ["researcher 开始 T1", "implementer 接手 T1"]);
     let results: Vec<_> = p.iter().filter(|p| p.kind == PostKind::Result).map(|p| p.by.as_str()).collect();
     assert_eq!(results, ["researcher", "implementer"]);
 }

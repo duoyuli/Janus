@@ -236,7 +236,7 @@ impl FeedFold {
                     continue;
                 }
                 EventKind::ResultSubmitted => {
-                    so_far.submitted.insert(id(), Submitted::of(e, d, w));
+                    so_far.submitted.insert(id(), Submitted::of(e, d, st, w));
                     continue;
                 }
                 _ => {}
@@ -463,9 +463,12 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
             let who = name(p.by.as_str());
             let n = e.attempt.unwrap_or(1);
             let from = so_far.handed.remove(&id).unwrap_or_default();
-            p.text = match n > 1 {
-                true => tr!(l, "{who} 第 {n} 次做 {id}", "{who} starts attempt {n} at {id}"),
-                false => tr!(l, "{who} 开始 {id}", "{who} starts {id}"),
+            // How often they were at it themselves: another may have tried before them.
+            p.text = match st.own_attempts(&id, n) {
+                1 if n > 1 => tr!(l, "{who} 接手 {id}", "{who} takes over {id}"),
+                1 => tr!(l, "{who} 开始 {id}", "{who} starts {id}"),
+                2 => tr!(l, "{who} 第 2 次做 {id}", "{who} starts {id} again"),
+                own => tr!(l, "{who} 第 {own} 次做 {id}", "{who} starts {id} again, {own} times now"),
             };
             if !from.is_empty() {
                 let from = from.join(w.and());
@@ -500,7 +503,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
                 (p.title, p.tone) = (title.into(), Some(Tone::Green));
                 return Some(p);
             }
-            let handed_in = so_far.submitted.remove(&id).unwrap_or_else(|| Submitted::of(e, d, w));
+            let handed_in = so_far.submitted.remove(&id).unwrap_or_else(|| Submitted::of(e, d, st, w));
             // What the subtask came to is the event's.
             let text = text(&d["summary"]);
             so_far.concluded.insert(id.clone(), text.clone());

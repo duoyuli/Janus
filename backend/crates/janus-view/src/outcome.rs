@@ -37,13 +37,14 @@ pub struct Submitted {
 
 impl Submitted {
     /// As `result.submitted` (`e`) has it.
-    pub(super) fn of(e: &Event, d: &Value, w: &Words) -> Submitted {
+    pub(super) fn of(e: &Event, d: &Value, st: &RunState, w: &Words) -> Submitted {
         let l = w.lang;
         let id = e.subtask.clone().unwrap_or_default();
         let unchanged = texts(&d["unchanged"]).join(w.and());
         Submitted {
             title: tr!(l, "交了 {id} 的结果", "Handed in {id}"),
-            again: match e.attempt {
+            // Under its author's name: how many times they were at it, not how many it took.
+            again: match e.attempt.map(|n| st.own_attempts(&id, n)) {
                 Some(n) if n > 1 => tr!(l, "第 {n} 次", "Attempt {n}"),
                 _ => String::new(),
             },
