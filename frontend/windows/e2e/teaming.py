@@ -317,7 +317,7 @@ def team_reading(ctx, c):
 @scenario("team-asks")
 def team_asks(ctx, c):
     """任务里的审批和提问：负责人的对话里和子任务的会话里都有卡片，标题上点「等你处理」逐个找到；批准一次、拒绝一次、答一次提问，都和服务端一致"""
-    t = team(ctx, {"T1": ["permission"], "T2": ["permission"]})
+    t = team(ctx, {"T1": ["permission-marks"], "T2": ["permission-marks"]})
     run = t.run("做一个账本，能导出")
     app = ctx.open()
     app.ready()
@@ -366,6 +366,8 @@ def team_asks(ctx, c):
     c(wait(lambda: pressed(first, "approval.granted"), "服务端记下批准") and not pressed(first, "approval.denied"), f"在负责人的对话里批准了 {first}，服务端记的是批准")
     c(run.wait_event("subtask.succeeded", subtask=first)["data"]["summary"] == "picked a1", f"{first} 的 Agent 收到的是「Allow once」，接着做完了")
     st = app.until(lambda s: settled(first) and settled(first) in s["texts"], "卡片换成处理结果", show=lambda s: s["texts"])
+    command = "rm -f *_old*.csv && wc -l `ls *.tmp`"
+    c(command in st["texts"], f"答完以后，卡片上的命令仍一个字不变（{[x for x in st['texts'] if 'csv' in x]}）")
     c(any(x["key"] == keys[second] for x in served(ctx, run.id)["cards"]), f"原地写着怎么处理的（{settled(first)}），{second} 的还在等")
 
     app.do("size 1024x768", "appearance dark", f"page subtask:{second}")
