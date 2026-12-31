@@ -3,7 +3,7 @@ using Janus.Wire;
 
 namespace Janus.State;
 
-/// <summary>Settings › 数字员工和团队: the digital employees as they are listed and changed, their pictures, their history, who is archived, 招聘顾问's suggestions, whole groups at once. The server
+/// <summary>Settings › 团队: the digital employees as they are listed and changed, their pictures, their history, who is archived, 招聘顾问's suggestions, whole groups at once. The server
 /// does the work; what it changed is the root's setup, read again there.</summary>
 // @project-doc docs/architecture/20261227-windows_app.md#layers
 public sealed partial class EmployeesStore : Observable, IStreamListener

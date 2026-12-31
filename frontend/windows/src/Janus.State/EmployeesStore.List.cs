@@ -3,7 +3,7 @@ using Janus.Wire;
 
 namespace Janus.State;
 
-/// <summary>Who is in the list of Settings › 数字员工和团队, in its order, and what is done to many of them at once.</summary>
+/// <summary>Who is in the list of Settings › 团队, in its order, and what is done to many of them at once.</summary>
 public sealed partial class EmployeesStore
 {
     /// <summary>Which of them the list shows.</summary>
