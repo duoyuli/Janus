@@ -583,8 +583,11 @@ def write_projects(ws, fake, old_version):
     closed = tried("关掉管家在这个项目里做事", "PUT", "/api/steward/settings", {"projects": {"e2e": False}}) is not None
     if not closed:
         api("PUT", "/api/steward/settings", {"autoDispatch": {"e2e": True}})
+    if old_version >= LIAISON_WATCHES:
+        api("POST", "/api/setup/employees", dict(employees["liaison"], agent="claude"))
     for name, to in (("早报", {"preset": "p-e2e"}), (ONLY_TELLS, None)):
-        api("POST", "/api/projects/e2e/loops", {"name": name, "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "by": lead, "to": to, "wakeNow": False})
+        who = {"by": lead, "to": to} if old_version < LIAISON_WATCHES else {}
+        api("POST", "/api/projects/e2e/loops", {"name": name, "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "wakeNow": False, **who})
     api("PUT", "/api/steward/settings", {"api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "briefAt": ""})
     api("POST", "/api/steward/consent", {"agree": True})
     api("POST", "/api/steward/sources", {"kind": "sessions", "records": [{"of": "claude", "path": write_session(fake)}]})
