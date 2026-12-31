@@ -116,3 +116,41 @@ struct ShownTests {
         #expect(many.progress == "做完 1/6" && many.subtasks.map(\.folded) == [false, true] && many.subtasks[1].again == "接着原来的会话")
     }
 }
+
+extension RealWindow {
+    /// A line that opens to more does so where it is clicked: on its words, on the room beside them, at its arrow.
+    /// A place in it still opens what it names.
+    @Test @MainActor func aLineOpensWhereverItIsClicked() async throws {
+        let act = Shown.Act(["icon": "pencil", "spans": [["text": "改了 "], ["text": "T1", "open": ["kind": "subtask", "id": "T1"]], ["text": " 的结论："]], "said": "只导今年",
+                             "body": ["kind": "change", "parts": [["label": "原来", "text": "全部导出"], ["label": "改成", "text": "只导今年"]]]])
+        var (height, went): (CGFloat, [Shown.Open]) = (0, [])
+        let doors = WorkDoors(store: AppStores.forTests().root, open: { went.append($0) }, stop: { _, _ in })
+        let size = CGSize(width: 600, height: 300)
+        let line = ActLine(act: act, doors: doors).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        let host = NSHostingView(rootView: line.frame(width: size.width, height: size.height, alignment: .top))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        func settle() async { for _ in 0..<10 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(30)) } }
+        /// Whether a click `x` from the left turned the line over.
+        func turned(_ x: CGFloat) async throws -> Bool {
+            let before = height
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: size.height - 9), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+            await settle()
+            return abs(height - before) > 10
+        }
+        await settle()
+        for (x, what) in [(5.0, "the arrow"), (24, "the icon"), (48, "its first words"), (130, "what was said"), (560, "the room beside them")] {
+            let (opened, closed) = (try await turned(x), try await turned(x))
+            #expect(opened && closed, "\(what): \(opened), \(closed)")
+        }
+        #expect(went.isEmpty)
+        let link = try await turned(72)
+        #expect(!link && went == [.subtask("T1")], "\(link), \(went)")
+    }
+}

@@ -77,24 +77,23 @@ package struct ActLine: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 chevron
-                Image(systemName: act.icon).font(.icon(.small)).frame(width: 14).accessibilityHidden(true)
+                Image(systemName: act.icon).font(.icon(.small)).frame(width: 14).allowsHitTesting(false).accessibilityHidden(true)
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     if let who {
-                        Face(who.person, size: 16).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
-                        Text(verbatim: " \(who.name) ").layoutPriority(2)
+                        Face(who.person, size: 16).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }.allowsHitTesting(false)
+                        words(" \(who.name) ").layoutPriority(2)
                     }
-                    if let subtask { place(subtask, .subtask(subtask)); Text(verbatim: " ") }
+                    if let subtask { place(subtask, .subtask(subtask)); words(" ") }
                     ForEach(Array(act.spans.enumerated()), id: \.offset) { _, s in
-                        if let to = s.open { place(s.text, to) } else { Text(verbatim: s.text).lineLimit(act.said.isEmpty && act.spans.count == 1 ? 3 : 1).layoutPriority(2) }
+                        if let to = s.open { place(s.text, to) } else { words(s.text).lineLimit(act.said.isEmpty && act.spans.count == 1 ? 3 : 1).layoutPriority(2) }
                     }
-                    if !act.said.isEmpty { Text(verbatim: act.said).foregroundStyle(color == .you ? color : .dim).lineLimit(1).cutShort(act.said, $cut).layoutPriority(1) }
-                    if !act.tail.isEmpty { Text(verbatim: " · \(act.tail)").lineLimit(1).layoutPriority(3) }
+                    if !act.said.isEmpty { words(act.said).foregroundStyle(color == .you ? color : .dim).lineLimit(1).cutShort(act.said, $cut).layoutPriority(1) }
+                    if !act.tail.isEmpty { words(" · \(act.tail)").lineLimit(1).layoutPriority(3) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { if folds { open.toggle() } }
             }
             .font(.note).foregroundStyle(color)
+            .background { ground }
             .help(act.line)
             .accessibilityElement(children: .contain)
             .accessibilityLabel([who?.name, subtask, act.line].compactMap { $0 }.joined(separator: " "))
@@ -117,6 +116,16 @@ package struct ActLine: View {
 
     /// Whether what it opens to has all that was said.
     private var saysAll: Bool { if case .text = act.body { true } else { false } }
+
+    /// Under the whole line, so a click anywhere on it does what the arrow does; its links are above.
+    @ViewBuilder private var ground: some View {
+        if folds {
+            Button { open.toggle() } label: { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain).focusable(false).accessibilityHidden(true)
+        }
+    }
+
+    /// Words of the line: a click on them goes to `ground`.
+    private func words(_ text: String) -> some View { Text(verbatim: text).allowsHitTesting(false) }
 
     @ViewBuilder private var chevron: some View {
         if folds {
