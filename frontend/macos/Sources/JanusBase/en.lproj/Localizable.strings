@@ -898,6 +898,8 @@
 "撤销这次整理？" = "Undo this consolidation?";
 "它改写的记忆回到整理之前，删掉的恢复，新写的移到「整理删掉的」。之后又被改过的记忆不动。" = "The memories it rewrote go back to how they were, the ones it removed come back, and the ones it wrote move to Removed by consolidation. Memories changed since are left alone.";
 "撤销" = "Undo";
+"%@，按 ⌘Z 撤销" = "%@. Press ⌘Z to undo";
+"%@，按 Ctrl+Z 撤销" = "%@. Press Ctrl+Z to undo";
 "现在整理" = "Consolidate Now";
 "类型" = "Kind";
 "标题" = "Title";

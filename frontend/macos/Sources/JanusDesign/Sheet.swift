@@ -75,7 +75,7 @@ package struct SheetLayout<Lead: View, Trailing: View, Content: View, Footer: Vi
                 .padding(.horizontal, Sheet.inset).padding(.vertical, 14)
         }
         .overlay(alignment: .topTrailing) {
-            if let notices, let t = notices.toast { Toast(text: t) { notices.hideToast() }.padding(12) }
+            if let notices, let t = notices.toast { Toast(text: t, store: notices).padding(12) }
         }
         .background(Color.pane)
         .janusLook()
