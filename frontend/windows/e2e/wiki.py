@@ -215,7 +215,9 @@ def wiki(ctx, c):
     app.ready("英文界面连上服务")
     app.until(lambda s: "Wiki" in s["clickable"], "管家页", "open steward")
     st = app.until(lambda s: "Expand People" in s["clickable"], "重新打开后，收起的还收着", "steward-tab wiki", "shot steward-wiki-english")
-    c(drawn(app.picture("steward-wiki-english")) and "张三" not in st["texts"] and not st["unknown"], "英文的目录（steward-wiki-english.png）")
+    # The conversation names 张三 too: only the list is looked at.
+    st = app.do("steward-full")
+    c(drawn(app.picture("steward-wiki-english")) and "Expand People" in st["clickable"] and "张三" not in st["texts"] and not st["unknown"], "英文的目录（steward-wiki-english.png）")
 
 
 def folds(app, c, groups):
