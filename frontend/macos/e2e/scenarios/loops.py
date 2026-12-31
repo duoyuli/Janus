@@ -231,7 +231,7 @@ def watch(ctx, c):
       and 'set model "deep"' in t.fake.calls(), "接口人换了模型，下一次开工接着原来的会话用新的模型")
     said = kinds("loop.retuned")
     line = ctx.api("GET", f"{ctx.at(run)}/view?lang=zh")["lines"][str(said[-1]["seq"])]["text"]
-    c(len(said) == 1 and not kinds("loop.handed_over") and line == f"↪ Janus：{name} 的设置改过（模型），接着原来的会话用新的",
+    c(len(said) == 1 and not kinds("loop.handed_over") and line == f"↪ Janus：{name}的设置改过（模型），接着原来的会话用新的",
       f"会话里写一行说明为什么换了（{line}）")
     ctx.ui(c, run, lambda r, s: any(row["id"] == said[-1]["seq"] for row in r["conversation"]["rows"]), "值班的会话里画出这一行说明")
 
@@ -245,7 +245,7 @@ def watch(ctx, c):
       "资源库里加了 Skill，下一次开工接着原来的会话用上它")
     said = kinds("loop.retuned")
     line = ctx.api("GET", f"{ctx.at(run)}/view?lang=zh")["lines"][str(said[-1]["seq"])]["text"]
-    c(len(said) == 2 and not kinds("loop.handed_over") and line == f"↪ Janus：资源库里给 {name} 用的变了（Skill），接着原来的会话用新的",
+    c(len(said) == 2 and not kinds("loop.handed_over") and line == f"↪ Janus：资源库里给{name}用的变了（Skill），接着原来的会话用新的",
       f"会话里写明是资源库变了（{line}）")
 
     # The run it dispatched ends: the Loop wakes to judge it, told how it ended.
