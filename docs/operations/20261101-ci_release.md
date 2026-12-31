@@ -105,7 +105,7 @@ Dependabot 每周给每类依赖开一个合并的 Pull Request，安全更新�
    - Mac 的还没跑，就先 `git fetch --tags`，再跑 `just e2e --packaged --real`，两个参数都不能省，中间不改工作区。
    - 偶发失败先对照 `LESSONS.md` 的未解决项。
 6. [打测过的标记](20261228-release_flow.md#tested)，再打标签。
-7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 5 个附件和随后补上的 [Windows 文件](20261228-release_flow.md#windows_release)都在。GitHub 一直排不到或用不了时，[在本机发](20261229-release_local.md)。
+7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 4 个附件和随后补上的 [Windows 文件](20261228-release_flow.md#windows_release)都在。GitHub 一直排不到或用不了时，[在本机发](20261229-release_local.md)。
 
 ### 稳定版
 
