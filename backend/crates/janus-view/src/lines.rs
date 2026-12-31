@@ -525,14 +525,22 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                 sub: Some(if truthy(&d["kept"]) {
                     tr!(
                         l,
-                        "{lead} 接着当负责人，和 {others} 一起做完 · 前面的对话都保留",
-                        "{lead} goes on as the lead, with {others} · everything said so far stays"
+                        "{} · 前面的对话都保留",
+                        "{} · everything said so far stays",
+                        l.pick(
+                            &joined_zh(&[&lead, "接着当负责人，和", &others, "一起做完"]),
+                            &format!("{lead} goes on as the lead, with {others}")
+                        )
                     )
                 } else {
                     tr!(
                         l,
-                        "{lead} 当负责人，和 {others} 一起做完 · 它读前面最近的对话",
-                        "{lead} leads, with {others} · it reads the last things said above"
+                        "{} · 它读前面最近的对话",
+                        "{} · it reads the last things said above",
+                        l.pick(
+                            &joined_zh(&[&lead, "当负责人，和", &others, "一起做完"]),
+                            &format!("{lead} leads, with {others}")
+                        )
                     )
                 }),
                 git: None,

@@ -241,6 +241,7 @@ public sealed partial class RequestCard : View
     private void Approval(StackPanel about, StackPanel controls, Action? showAsked, IReadOnlyList<CallDiff> diffs)
     {
         Add(about, card.Text, Face.Note);
+        Add(about, card.Reason, Face.Note, Theme.Dim);
         Add(about, card.Warning, Face.Note, Theme.You);
         // Docked, all of what it asks scrolls together.
         var tallest = docked ? double.PositiveInfinity : 240;

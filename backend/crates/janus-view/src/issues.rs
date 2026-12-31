@@ -3,6 +3,7 @@
 
 use super::words::Words;
 use janus_base::pill::{Pill, Tone};
+use janus_base::text::joined_zh;
 use janus_base::tr;
 use janus_model::run::issues::{Issue, IssueKind, Required, Standing};
 use serde::Serialize;
@@ -44,8 +45,8 @@ pub(super) fn detail(i: &Issue, w: &Words) -> String {
     let l = w.lang;
     let (basis, by) = (&i.basis, w.name(&i.by));
     let from = match i.kind {
-        IssueKind::Fault => tr!(l, "{by} 发现", "Found by {by}"),
-        IssueKind::Gap => tr!(l, "{by} 自己写明", "Stated by {by}"),
+        IssueKind::Fault => tr!(l, "{}", "Found by {}", l.pick(&joined_zh(&[&by, "发现"]), &by)),
+        IssueKind::Gap => tr!(l, "{}", "Stated by {}", l.pick(&joined_zh(&[&by, "自己写明"]), &by)),
     };
     let mut parts = vec![tr!(l, "依据：{basis}", "Basis: {basis}"), from];
     if let Some(Required { critique, how }) = &i.required {

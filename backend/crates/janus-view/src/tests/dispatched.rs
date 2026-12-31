@@ -125,3 +125,33 @@ fn an_approval_someone_else_has_first_asks_nothing_above_the_composer() {
     let labels: Vec<_> = v.cards[0].facts.iter().map(|(label, _)| label.as_str()).collect();
     assert_eq!(labels, ["原因"]);
 }
+
+/// Why an approval came to the person is said of an approval, and of whom, on the card and where it was asked.
+#[test]
+fn an_approval_that_came_back_says_why_and_whose_it_is() {
+    let cases = [
+        ("unanswered", "接口人看过了，留给你决定", "接口人 read it and leaves it to you"),
+        ("took_long", "接口人一直没有审批", "接口人 has not decided for a while"),
+        ("out_of_quota", "接口人的 Agent 额度用完了，批不了", "接口人's Agent is out of quota and cannot decide"),
+        ("gone", "接口人的对话停了，批不了", "接口人's chat has stopped and cannot decide"),
+        ("paused", "接口人暂停了，批不了", "接口人 is paused and cannot decide"),
+        ("restarted", "接口人还没审批，Janus 就重启了", "Janus restarted before 接口人 decided"),
+    ];
+    for (why, zh, en) in cases {
+        let mut log = asks_approval();
+        let back = json!({ "key": "a1", "why": why, "name": "接口人", "approval": true });
+        log.add(ev("question.returned").to("user").data(back));
+        for (l, said, mode) in [
+            (Lang::Zh, zh, "小林的权限模式要求这一步由你决定"),
+            (Lang::En, en, "小林's permission mode leaves this step to you"),
+        ] {
+            let v = log.view_in(l, true, &members());
+            assert_eq!((v.cards[0].reason.as_str(), v.cards[0].facts[0].1.as_str()), (said, mode));
+            let asked = v.lines.values().find_map(|line| match line {
+                Line::Asked(asked) => Some(asked.came.clone()),
+                _ => None,
+            });
+            assert_eq!(asked.as_deref(), Some(said));
+        }
+    }
+}

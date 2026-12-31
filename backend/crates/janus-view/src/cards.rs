@@ -5,8 +5,9 @@
 use super::words::Words;
 use super::{DiffView, PermissionKind};
 use super::{Request, RequestKind, RunState, list, text, texts, truthy};
+use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
-use janus_base::text::show_hidden;
+use janus_base::text::{joined_zh, show_hidden};
 use janus_base::tr;
 use janus_library::employee::Face;
 use janus_model::pending::Approval;
@@ -402,11 +403,10 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             if r.first.is_none() {
                 c.facts.push((
                     l.pick("原因", "Reason").into(),
-                    l.pick(
-                        "这个数字员工的权限模式要求这一步由你决定",
-                        "This digital employee's permission mode leaves this step to you",
-                    )
-                    .into(),
+                    match l {
+                        Lang::Zh => joined_zh(&[&name, "的权限模式要求这一步由你决定"]),
+                        Lang::En => format!("{name}'s permission mode leaves this step to you"),
+                    },
                 ));
             }
             c.actions = open
@@ -484,7 +484,10 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
         }
     }
     if let Some(first) = &r.first {
-        c.pill = Pill { text: tr!(l, "先问了 {}", "{} has it first", first.name), tone: Tone::Gray };
+        c.pill = Pill {
+            text: tr!(l, "{}", "{} has it first", l.pick(&joined_zh(&["先问了", &first.name]), &first.name)),
+            tone: Tone::Gray,
+        };
         c.footnote = super::words::first_has_it(&first.name, l);
     }
     let returned = Returned::told(&d["returned"], l);

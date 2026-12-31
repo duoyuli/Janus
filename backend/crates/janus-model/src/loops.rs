@@ -7,6 +7,7 @@ use crate::record::events::EventKind;
 use crate::record::log::{Ev, ev};
 use crate::who::One;
 use janus_base::lang::Lang;
+use janus_base::text::joined_zh;
 use janus_base::tr;
 use janus_base::wire_enum;
 use serde::{Deserialize, Serialize};
@@ -91,11 +92,21 @@ impl WatcherSetting {
         let (library, own): (Vec<_>, Vec<_>) = settings.iter().partition(|s| s.of_library());
         let list = |s: Vec<&WatcherSetting>| s.iter().map(|s| s.words(l)).collect::<Vec<_>>().join(l.list_sep());
         let (own, library) = (list(own), list(library));
-        let set = tr!(l, "{name} 的设置改过（{own}）", "{name}'s settings changed ({own})");
+        let set = tr!(
+            l,
+            "{}（{own}）",
+            "{} ({own})",
+            l.pick(&joined_zh(&[name, "的设置改过"]), &format!("{name}'s settings changed"))
+        );
         match (own.is_empty(), library.is_empty()) {
             (false, true) => set,
             (true, _) => {
-                tr!(l, "资源库里给 {name} 用的变了（{library}）", "The library changed for {name} ({library})")
+                tr!(
+                    l,
+                    "{}（{library}）",
+                    "{} ({library})",
+                    l.pick(&joined_zh(&["资源库里给", name, "用的变了"]), &format!("The library changed for {name}"))
+                )
             }
             (false, false) => {
                 tr!(l, "{set}，资源库里给这位用的也变了（{library}）", "{set}, and so did the library ({library})")
@@ -133,8 +144,9 @@ impl HandedOver {
         match &self.why {
             HandedOverFor::Watcher => tr!(
                 l,
-                "改由 {name} 值班，用新的会话，带上之前的对话",
-                "{name} watches from now on, in a new session told what was said before"
+                "{}，用新的会话，带上之前的对话",
+                "{} from now on, in a new session told what was said before",
+                l.pick(&joined_zh(&["改由", name, "值班"]), &format!("{name} watches"))
             ),
             HandedOverFor::Dispatches => l
                 .pick(

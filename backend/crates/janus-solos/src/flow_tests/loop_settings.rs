@@ -194,7 +194,7 @@ async fn a_wake_is_with_the_watcher_as_they_are_set_up_now() {
     let line = s.events().into_iter().rfind(|e| e.kind.as_str() == "loop.handed_over").unwrap();
     assert_eq!(
         (line.actor.as_str(), line.text.as_str()),
-        ("janus", "新名字 的设置改过（指令），用新的会话，带上之前的对话")
+        ("janus", "新名字的设置改过（指令），用新的会话，带上之前的对话")
     );
 
     save(&s.h, |e| (e.agent, e.model, e.effort) = ("cx".into(), "plain".into(), String::new()));

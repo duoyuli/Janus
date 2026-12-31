@@ -8,6 +8,7 @@ use super::Member;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
+use janus_base::text::joined_zh;
 use janus_base::tr;
 use janus_kernel::records::RecordRow;
 use janus_library::project::Project;
@@ -208,7 +209,7 @@ pub fn row_title(row: &RecordRow, lang: Lang) -> String {
     if row.kind == RecordKind::Solo(SoloKind::Chat) {
         let snapshot = RecordSnapshot::of(&row.snapshot).unwrap_or_default();
         let name = snapshot.members().first().map(|m| m.name.as_str()).unwrap_or_default();
-        return tr!(lang, "和 {name} 的新对话", "New chat with {name}");
+        return tr!(lang, "{}", "New chat with {}", lang.pick(&joined_zh(&["和", name, "的新对话"]), name));
     }
     janus_model::record::goal_title(&row.goal)
 }

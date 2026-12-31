@@ -448,7 +448,7 @@ fn a_waiting_request_has_its_card() {
     assert_eq!(c.kind, CardKind::Approval);
     assert_eq!(c.title, "「researcher」等你拍板：写 a.rs");
     assert_eq!(c.command, "$ touch a.rs");
-    assert_eq!(c.facts[1], ("原因".to_string(), "这个数字员工的权限模式要求这一步由你决定".to_string()));
+    assert_eq!(c.facts[1], ("原因".to_string(), "researcher 的权限模式要求这一步由你决定".to_string()));
     assert_eq!(c.impact, "Agent 在等你选择；选项由 Agent 提供，按它自己的含义生效。");
     assert_eq!(c.actions.len(), 2);
     assert!(c.actions[0].prominent && !c.actions[1].prominent);
@@ -457,7 +457,7 @@ fn a_waiting_request_has_its_card() {
     // The same card in English: every word of Janus's own is the view's, none the event's.
     let en = log.view_in(Lang::En, true, &json!({}));
     let c = en.cards.iter().find(|c| c.key == "a-1").unwrap();
-    assert_eq!(c.facts[1].1, "This digital employee's permission mode leaves this step to you");
+    assert_eq!(c.facts[1].1, "researcher's permission mode leaves this step to you");
     assert!(c.impact.starts_with("The Agent waits for your choice"), "{}", c.impact);
     match &en.lines[&5] {
         Line::Asked(a) => assert_eq!(a.line, "researcher asks you for approval"),
@@ -772,7 +772,7 @@ fn a_chats_conversation_marks_where_it_went_on() {
     assert!(put.starts_with("放进项目「账本」 · ") && put.ends_with("，1 个文件一起搬了过来"), "{put}");
     let crew = marked(3);
     assert!(crew.starts_with("拉人进来 · "), "{crew}");
-    assert!(crew.ends_with("Claude Code 接着当负责人，和 测试、前端 一起做完 · 前面的对话都保留"), "{crew}");
+    assert!(crew.ends_with("Claude Code 接着当负责人，和测试、前端一起做完 · 前面的对话都保留"), "{crew}");
     assert_eq!(v.state.run.kind, RecordKind::Goal);
 }
 
@@ -800,8 +800,8 @@ fn a_changed_team_is_one_line() {
     };
     let zh = read(Lang::Zh);
     assert!(zh.iter().all(|(text, _)| text.starts_with("队伍改了 · ")), "{zh:?}");
-    assert_eq!(zh[0].1, "前端 加入");
-    assert!(zh[1].1.contains("测试 加入") && zh[1].1.contains("前端 离开"), "{zh:?}");
+    assert_eq!(zh[0].1, "前端加入");
+    assert!(zh[1].1.contains("测试加入") && zh[1].1.contains("前端离开"), "{zh:?}");
     assert!(zh[1].1.ends_with("负责人会把新人排进来") && !zh[2].1.contains("新人"), "{zh:?}");
     assert!(read(Lang::En)[1].1.ends_with("the lead will bring the new people in"));
 }
@@ -904,11 +904,11 @@ fn a_loops_changed_watcher_reads_in_the_readers_language() {
     assert_eq!(
         read(&zh),
         [
-            "↪ Janus：李雷 的设置改过（Agent、指令），用新的会话，带上之前的对话",
-            "↪ Janus：李雷 的设置改过（模型、推理强度），接着原来的会话用新的",
-            "↪ Janus：资源库里给 李雷 用的变了（Skill），接着原来的会话用新的",
-            "↪ Janus：李雷 的设置改过（模型），资源库里给这位用的也变了（Skill、MCP 服务器），用新的会话，带上之前的对话",
-            "↪ 你：改由 李雷 值班，用新的会话，带上之前的对话",
+            "↪ Janus：李雷的设置改过（Agent、指令），用新的会话，带上之前的对话",
+            "↪ Janus：李雷的设置改过（模型、推理强度），接着原来的会话用新的",
+            "↪ Janus：资源库里给李雷用的变了（Skill），接着原来的会话用新的",
+            "↪ Janus：李雷的设置改过（模型），资源库里给这位用的也变了（Skill、MCP 服务器），用新的会话，带上之前的对话",
+            "↪ 你：改由李雷值班，用新的会话，带上之前的对话",
             "↪ 你：改了怎么派活，用新的会话，带上之前的对话",
             "↪ 你：改由 李雷 值班",
         ]

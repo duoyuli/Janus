@@ -18,7 +18,7 @@ use crate::session::status::{Parked, StatusNote};
 use crate::session::withdrawal::Withdrawal;
 use crate::tools::{CallEnd, CalledTool};
 use janus_base::lang::Lang;
-use janus_base::text::clip;
+use janus_base::text::{clip, joined_zh};
 use janus_base::tr;
 use serde::Deserialize;
 use serde_json::Value;
@@ -64,7 +64,7 @@ pub fn said(e: &Event, l: Lang) -> String {
         EventKind::RunCrew => {
             let members = d["members"].as_array().map(Vec::as_slice).unwrap_or_default();
             let lead = members.iter().find(|m| m["lead"] == true).map(|m| text(&m["name"])).unwrap_or_default();
-            tr!(l, "拉人进来，{lead} 当负责人", "Others brought in; {lead} leads")
+            tr!(l, "拉人进来，{}", "Others brought in; {} leads", l.pick(&joined_zh(&[&lead, "当负责人"]), &lead))
         }
         EventKind::RunCrewChanged => CrewChanged::deserialize(d).map_or_else(|_| e.text.clone(), |c| c.text(l)),
         // Janus's own pause: who broke off again; the person's own reads as written.

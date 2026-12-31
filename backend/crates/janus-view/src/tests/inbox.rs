@@ -353,10 +353,10 @@ fn a_question_someone_else_has_first_waits_for_nobody_here() {
     assert!(entries(&log, RecordStatus::Running).is_empty());
     let v = log.view();
     let held = v.board.pending.iter().find(|o| o.decision == "q-lead-1").expect("the page still says it");
-    assert!(!held.you && held.sub.contains("先交给 小林"), "{}", held.sub);
+    assert!(!held.you && held.sub.contains("先交给小林"), "{}", held.sub);
     assert!(!v.capsule.text.contains("待处理"), "{}", v.capsule.text);
     let c = &v.cards[0];
-    assert!(c.answerable && c.reply.is_some() && c.pill.text == "先问了 小林" && c.pill.tone == Tone::Gray);
+    assert!(c.answerable && c.reply.is_some() && c.pill.text == "先问了小林" && c.pill.tone == Tone::Gray);
 
     // A restart keeps it: the lead's question outlives the session that asked.
     log.add(ev("run.interrupted").data(json!({ "after": "goes_on" })));
@@ -369,7 +369,7 @@ fn a_question_someone_else_has_first_waits_for_nobody_here() {
     let e = entries(&log, RecordStatus::Running);
     assert_eq!(e.len(), 1);
     assert_eq!(e[0].key, "r1/o2question");
-    assert!(e[0].sub.contains("小林 的 Agent 额度用完了") && e[0].actions.len() == 2, "{}", e[0].sub);
+    assert!(e[0].sub.contains("小林的 Agent 额度用完了") && e[0].actions.len() == 2, "{}", e[0].sub);
     let c = &log.view().cards[0];
     assert!(c.reason.contains("要定范围") && c.reason.contains("额度用完了"), "{}", c.reason);
     let en = entries_in(&log, RecordStatus::Running, Lang::En);
@@ -392,7 +392,7 @@ fn an_approval_the_lead_has_first_waits_for_nobody_here() {
     })));
     assert!(entries(&log, RecordStatus::Running).is_empty());
     let c = &log.view().cards[0];
-    assert!(c.pill.text == "先问了 小林" && c.actions.len() == 2, "the person may still decide it");
+    assert!(c.pill.text == "先问了小林" && c.actions.len() == 2, "the person may still decide it");
     log.add(ev("question.returned").subtask("T1").to("user").data(json!({
         "key": "a1", "why": "took_long", "name": "小林", "approval": true,
     })));

@@ -70,6 +70,17 @@ private func long(_ lines: Int) -> JSON { JSON((1...lines).map { "第 \($0) 行"
     }
 }
 
+/// An approval that whoever handed the work out left to the person says so on its card, as a question does.
+@Test @MainActor func aCardSaysWhyItCameToThePerson() {
+    func height(_ kind: String, _ reason: String) -> CGFloat {
+        let (run, st) = waiting(card: ["kind": JSON(kind), "text": "要删掉构建目录", "reason": JSON(reason)])
+        return NSHostingView(rootView: RequestCard(run: run, st: st, card: st.cards[0]).frame(width: 600)).fittingSize.height
+    }
+    for kind in ["approval", "question"] {
+        #expect(height(kind, "接口人看过了，留给你决定") > height(kind, "") + 10, "\(kind)")
+    }
+}
+
 /// The button of an Agent out of quota says who goes on, so that shows in the smallest window before anything
 /// is scrolled. A long name is cut short: the button stays one line, with room beside it.
 @Test @MainActor func theQuotaButtonSaysWhoGoesOn() async throws {

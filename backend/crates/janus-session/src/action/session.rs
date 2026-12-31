@@ -7,6 +7,7 @@ use crate::Sessions;
 use crate::messages::{HandedBy, OpenQuestion, ReadWith};
 use crate::{Ask, ControlVia, Decision, Holder, InputAction, Note, SendTo, Sender, SessionControl, Steer, status_ev};
 use anyhow::{Result, anyhow, bail};
+use janus_base::text::joined_zh;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::quote::{quoted, quoted_note};
@@ -84,7 +85,7 @@ impl Sessions {
                     (None, true) => "批准执行这一次".into(),
                     (None, false) => "拒绝执行".into(),
                 };
-                let text = if decided.by.agent() { format!("{} {text}", decided.name) } else { text };
+                let text = if decided.by.agent() { joined_zh(&[&decided.name, &text]) } else { text };
                 let kind = if *allow { EventKind::ApprovalGranted } else { EventKind::ApprovalDenied };
                 let mut data = json!({ "key": key, "option": option, "label": label });
                 decided.by.mark(&mut data);

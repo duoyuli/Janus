@@ -58,6 +58,7 @@ def dispatch(ctx, c):
     whose = {(i["who"], tuple((p["name"], p.get("agentKind")) for p in i["people"])) for i in now.values()}
     c(whose == {(AGENT_NAME, ((AGENT_NAME, "claude"),))}, f"两件都写着是 Agent 自己在做，头像用它的图标，不是用它的数字员工（{whose}）")
     c("来自：升级依赖" in st["texts"] and "打开这件活" in st["clickable"], "审批写着来自哪件活")
+    c({f"{HUB}看过了，留给你决定", f"原因：{AGENT_NAME} 的权限模式要求这一步由你决定"} <= set(st["texts"]), "写着为什么轮到用户、是谁的权限模式要求的")
     asking = st["asking"][0]
     c("来自：升级依赖" in asking["read"] and "打开这件活" in asking["whole"], f"不滚动就看得到来自哪件活，也打得开（{asking}）")
     label = next(r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] for r in p["records"] if r["id"] == hub)["under"]["label"]

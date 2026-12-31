@@ -10,7 +10,7 @@ use super::{PermissionKind, RunState, text, truthy};
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::problem::{Owner, Problem, Target};
-use janus_base::text::{clip, span};
+use janus_base::text::{clip, joined_zh, span};
 use janus_base::tr;
 use janus_library::employee::Face;
 use janus_library::employee::looks::Looks;
@@ -103,7 +103,10 @@ pub(super) fn lead_answers(l: Lang) -> &'static str {
 
 /// A question the chat that dispatched the run has: whose it is to answer, and that the person may.
 pub(super) fn first_has_it(name: &str, l: Lang) -> String {
-    tr!(l, "先交给 {name} 回答了，你也可以直接答", "{name} has it first; you can answer it yourself too")
+    match l {
+        Lang::Zh => joined_zh(&["先交给", name, "回答了，你也可以直接答"]),
+        Lang::En => format!("{name} has it first; you can answer it yourself too"),
+    }
 }
 
 impl Words {

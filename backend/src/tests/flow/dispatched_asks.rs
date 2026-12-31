@@ -175,7 +175,7 @@ async fn a_question_the_chat_leaves_waits_for_the_person_once() {
     let card = shown["cards"].as_array().unwrap().iter().find(|c| c["of"]["id"] == run.as_str()).unwrap();
     assert_eq!(card["key"], format!("{run}/{key}"));
     assert_eq!((&card["of"]["owner"], &card["of"]["by"]["id"]), (&json!("run"), &json!("lead")), "{card}");
-    assert!(card["reason"].as_str().unwrap().contains("接口人 看过了，留给你回答"), "{card}");
+    assert!(card["reason"].as_str().unwrap().contains("接口人看过了，留给你回答"), "{card}");
     let above = shown["sessions"]["member:lead"]["requests"].as_array().unwrap();
     assert!(above.iter().any(|r| r["key"] == card["key"] && r["row"].is_null()), "{above:?}");
 
@@ -275,7 +275,7 @@ async fn an_approval_the_chat_leaves_is_the_persons_wherever_they_answer_it() {
     let card = shown["cards"].as_array().unwrap().iter().find(|c| c["of"]["id"] == work.as_str()).unwrap().clone();
     assert!(card["diffs"][0]["path"].as_str().unwrap().ends_with("team.md"), "{card}");
     assert!(!card["diffs"][0]["lines"].as_array().unwrap().is_empty());
-    assert!(card["reason"].as_str().unwrap().contains("接口人 看过了"), "{card}");
+    assert!(card["reason"].as_str().unwrap().contains("接口人看过了，留给你决定"), "{card}");
 
     let at = format!("/api/solos/{work}/actions");
     let answer = |n: usize| post(&h.app, &at, card["actions"][n]["body"].clone());

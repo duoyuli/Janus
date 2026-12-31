@@ -189,6 +189,7 @@ struct ApprovalAsk: View {
         let diffs = card.of == nil ? st.diffs[card.seq] ?? [] : card.diffs
         AskShell(run: run, card: card) {
             if !card.text.isEmpty { Text(card.text).font(.note).fixedSize(horizontal: false, vertical: true).selectable() }
+            if !card.reason.isEmpty { Text(verbatim: card.reason).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
             if !card.warning.isEmpty { Text(card.warning).font(.note).foregroundStyle(Color.you).fixedSize(horizontal: false, vertical: true) }
             if !card.command.isEmpty { CodeBlock(text: card.command).background(Color.pane, in: RoundedRectangle(cornerRadius: Radius.control)) }
             ForEach(diffs.indices, id: \.self) { i in

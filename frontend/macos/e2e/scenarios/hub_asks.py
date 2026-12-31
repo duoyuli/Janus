@@ -109,6 +109,10 @@ def hub_asks(ctx, c):
             got, err = send(t, chat, number, words)
             c(err and not work.has("approval.granted"), f"答 {number}「{words}」被拒（{got}）")
         c(not pending(ctx, work), "接口人还没定时，收件箱里没有这次审批")
+        own = lambda of: ctx.api("GET", f"{ctx.at(of.id)}/view?lang=zh")
+        seen = own(work)
+        says = [line["asks"] for line in seen["lines"].values() if line["kind"] == "tool" and line.get("asks")]
+        c(not seen["sessions"]["member:lead"]["requests"] and says == ["等接口人审批"], f"那件活自己的对话里也不要用户批，只写着等谁（{says}）")
         got, err = send(t, chat, named, "允许一次")
         granted = work.wait_event("approval.granted")
         c(not err and granted["data"]["by"] == "chat" and "接口人" in granted["text"] and not work.has("question.returned"), f"接口人批准了，记录里写着是它（{granted['text']}）")
@@ -126,7 +130,7 @@ def hub_asks(ctx, c):
         taken = handed_out(ctx, t, chat, goal="再写说明\n[ask-diff]", to=t.agent())
         taken.wait_event("question.returned")
         card = cards_of(ctx, chat, taken)[0]
-        c("留给你" in card["reason"] and len(pending(ctx, taken)) == 1, f"接口人没定的审批回到用户，写着为什么（{card['reason']}）")
+        c("接口人看过了，留给你决定" == card["reason"] and len(pending(ctx, taken)) == 1, f"接口人没定的审批回到用户，写着为什么（{card['reason']}）")
         here = lambda s: [x for x in s["run"]["cards"] if x["of"] == taken.id]
         if ctx.app:
             ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat.id and here(s), "接口人的对话里有它的卡片", f"open solo:{chat.id}")

@@ -10,7 +10,7 @@
 use super::{RequestKind, RunState, SubtaskShown, SubtaskView, Words, text, turn_over};
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
-use janus_base::text::duration;
+use janus_base::text::{duration, joined_zh};
 use janus_base::tr;
 use janus_model::employee::hue::Hue;
 use janus_model::record::Actor;
@@ -584,7 +584,7 @@ impl TimelineFold {
             }
             [one] => {
                 let who = words.name(one);
-                tr!(l, "{who} 在做", "{who} is working")
+                tr!(l, "{}", "{} is working", l.pick(&joined_zh(&[&who, "在做"]), &who))
             }
             [_, ..] => {
                 let n = working.len();
