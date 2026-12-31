@@ -28,6 +28,7 @@ use janus_base::text::{capitalized, clip, one_line};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::{RecordRow, RecordsDb};
+use janus_model::dispatch::{StoppedBy, Stopper};
 use janus_model::json::text;
 use janus_model::json::texts;
 use janus_model::pending::PendingFact;
@@ -187,6 +188,12 @@ fn message_kind(e: &Event) -> Option<TeamMessageKind> {
         }
         // Of a chat alone (`team_message_of_event`), and only in the middle of a turn (`waits_on`).
         EventKind::RunInterrupted => TeamMessageKind::Failed,
+        // What it stopped itself it says in its own reply.
+        EventKind::RunCancelled
+            if e.data.as_ref().and_then(Stopper::of).is_some_and(|s| s.by == StoppedBy::Steward) =>
+        {
+            return None;
+        }
         EventKind::RunCancelled => TeamMessageKind::Stopped,
         EventKind::MemberStatus if turn_ended(e) => TeamMessageKind::Replied,
         // A wait over, or a lead moving again, is not told: its entry just goes.
@@ -938,6 +945,18 @@ mod tests {
         assert!(!other_writes(looped, TeamMessageKind::Failed) && !other_writes(looped, TeamMessageKind::Question));
         assert!(!other_writes(RecordKind::Solo(SoloKind::Consolidation), TeamMessageKind::SeatWait));
         assert!(!other_writes(RecordKind::Solo(SoloKind::Chat), TeamMessageKind::SeatWait));
+    }
+
+    /// A run stopped is told, but not one the steward stopped: its reply says so.
+    #[test]
+    fn what_the_steward_stopped_itself_is_not_told() {
+        let told = |by: Option<StoppedBy>| {
+            let by = by.map(|by| Stopper { by, by_name: String::new(), reason: None });
+            let e = Stopper::event(by.as_ref(), janus_model::dispatch::Stopped::Run);
+            message_kind(&e.into_event("r1", janus_model::record::LogOwner::Run))
+        };
+        assert_eq!(told(Some(StoppedBy::Steward)), None);
+        assert_eq!([told(None), told(Some(StoppedBy::Chat))], [Some(TeamMessageKind::Stopped); 2]);
     }
 
     /// A chat's log, a word an event: `user:a` what the person or the steward says, `back:a` what came back,
