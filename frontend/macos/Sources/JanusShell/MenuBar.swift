@@ -78,8 +78,8 @@ enum MenuBarMark {
     }()
 }
 
-/// The menu under Janus's menu bar icon: the way back to the window, and what the Dock and the
-/// app menu used to offer.
+/// The menu under Janus's menu bar icon: what waits, the way back to the window, and what is of use
+/// with no window open. The rest is in the window and the app's own menus.
 package struct StatusMenu: View {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
@@ -96,12 +96,7 @@ package struct StatusMenu: View {
         Button(L.text("打开 Janus")) { show() }
         if active > 0 { Text(L.text("\(active) 件事在干活")) }
         Divider()
-        Button(L.text("新建")) { show(); store?.open(.start(.anywhere)) }.disabled(store == nil)
-        Button(L.text("新建临时对话")) { show(); store?.open(.start(.loose)) }.disabled(store == nil)
-        Button(L.text("设置…")) { show(); store?.openSettings(store?.settingsTab ?? .general) }.disabled(store == nil)
         Button(L.text("检查更新…")) { show(); store?.checkForUpdates() }.disabled(store == nil)
-        Button(L.text("打开日志")) { model.openLogs() }
-        Divider()
         Button(L.text("退出 Janus")) { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 
