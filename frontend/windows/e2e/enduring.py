@@ -84,7 +84,7 @@ def busy_clipboard(ctx, c):
     app.do("fill 反馈问题 " + "长" * 3000)
     app.do("click 去 GitHub 提交")
     st = app.until(lambda s: any(t.startswith("没复制上") for t in s["toasts"]), "说明没复制上", timeout=10)
-    c(not st["opened"] and len(st["feedback"]) == 3000, "放不进剪贴板时不打开网页，写的还在")
+    c(not st["opened"] and len(st["feedback"]) == 3000 and "反馈问题" in [f["name"] for f in st["fields"]], "放不进剪贴板时不打开网页，写的还在，输入框没收起")
     app.do("clipboard free", "click 去 GitHub 提交")
     st = app.until(lambda s: s["opened"], "再试就打开了")
     c("长" * 50 in st["copied"] and st["feedback"] == "" and not st["unknown"], f"正文在剪贴板里（{st['unknown']}）")

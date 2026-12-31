@@ -71,6 +71,9 @@ struct StewardWiki: View {
         return top + (whole ? rest : rest.filter(open))
     }
 
+    /// How many the list does not show until the rest is asked for: the page `open` beside it is there already.
+    static func left(_ group: JSON, open: (JSON) -> Bool) -> Int { group["rest"].array.count { !open($0) } }
+
     /// The pages: the person's own, then each kind under its name, folded or with its latest few and the
     /// rest at a click.
     private func pages(_ wiki: JSON) -> some View {
@@ -85,9 +88,10 @@ struct StewardWiki: View {
                 if q.isEmpty || !shown.isEmpty {
                     WikiKind(group: g, open: open, toggle: q.isEmpty ? { withAnimation(Motion.quick) { steward.foldWiki(kind) } } : nil)
                     ForEach(shown, id: \.["name"].str) { WikiListRow(steward: steward, page: $0) }
-                    if open, !whole, let more = g["more"].string {
+                    let left = Self.left(g, open: steward.shows)
+                    if open, !whole, left > 0 {
                         Button { withAnimation(Motion.quick) { _ = self.whole.insert(kind) } } label: {
-                            Text(more).font(.note).foregroundStyle(Color.faint).wikiRow()
+                            Text(L.text("还有 \(left) 个")).font(.note).foregroundStyle(Color.faint).wikiRow()
                         }
                         .buttonStyle(.plain)
                         .hoverable(Radius.control)

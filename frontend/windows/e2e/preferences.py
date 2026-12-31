@@ -351,6 +351,8 @@ def preferences(ctx, c):
     url = urlsplit(st["opened"][-1])
     q = parse_qs(url.query)
     c(url.netloc == "github.com" and q["title"] == ["打不开 + 没反应 & 重启也一样"] and "Windows" in q["body"][0] and st["feedback"] == "", f"标题是写下的第一行，附上版本和系统，写的话清空（{q['body'][0].splitlines()[-1]}）")
+    st = app.until(lambda s: "反馈问题" not in [f["name"] for f in s["fields"]], "提交后输入框收起")
+    c(st["focused"] == "反馈问题" and "会附上" not in texts(st), f"键盘回到那一行（「{st['focused']}」）")
     c(drawn(app.picture("about")), "关于（about.png）")
 
     app.do("open settings:general", "click 语言")

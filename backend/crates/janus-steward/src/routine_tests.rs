@@ -336,7 +336,8 @@ async fn a_routine_by_items_wakes_once_for_a_batch() {
     assert!((0..3).all(|i| prompt.contains(&format!("bug-{i}"))) && !prompt.contains("other"), "{prompt}");
     assert!(!tick_wakes(&app).await, "read");
     // The page says what it was written for; once those are gone, it says nothing of them.
-    let meta = || app.routine_drafts_view(n, None, Lang::Zh).unwrap()["draft"]["meta"].as_str().unwrap().to_string();
+    let meta =
+        || app.routine_drafts_view(n, None, Lang::Zh).unwrap().unwrap()["draft"]["meta"].as_str().unwrap().to_string();
     assert!(meta().contains("因为收到「") && meta().contains("等 3 条"), "{}", meta());
     app.k.db.conn().execute("DELETE FROM steward_items", []).unwrap();
     assert!(!meta().contains("因为收到") && meta().contains("也放进了对话"), "{}", meta());
@@ -392,7 +393,7 @@ async fn done_now_it_does_not_move_its_time() {
     assert_eq!(drafts(&app).len(), 1);
     app.act_on_routine(n, RoutineAct::Resume).unwrap();
     assert!(!tick_wakes(&app).await, "what it missed while paused is not made up for");
-    let shown = app.routine_drafts_view(n, None, Lang::Zh).unwrap();
+    let shown = app.routine_drafts_view(n, None, Lang::Zh).unwrap().unwrap();
     assert_eq!(shown["draft"]["text"], "本周做完了登录");
     assert!(shown["draft"]["meta"].as_str().unwrap().ends_with("你让它写的，也放进了对话"), "{shown}");
 }
@@ -429,12 +430,12 @@ async fn clearing_keeps_routines_and_forgetting_does_not() {
     app.back_done().await;
     app.clear_steward_messages().unwrap();
     assert!(drafts(&app).is_empty());
-    let kept = app.routine_drafts_view(n, None, Lang::Zh).unwrap()["draft"].clone();
+    let kept = app.routine_drafts_view(n, None, Lang::Zh).unwrap().unwrap()["draft"].clone();
     assert_eq!(kept["text"], "本周做完了登录");
     assert!(kept["meta"].as_str().unwrap().ends_with("你让它写的"), "no longer in the conversation: {kept}");
     assert_eq!(state(&app, n), RoutineState::Active);
     app.forget_steward().unwrap();
-    assert!(app.k.db.routines().unwrap().is_empty() && app.routine_drafts_view(n, None, Lang::Zh).is_err());
+    assert!(app.k.db.routines().unwrap().is_empty() && app.routine_drafts_view(n, None, Lang::Zh).unwrap().is_none());
 }
 
 /// The briefs page lists the daily brief, then what waits for the person, then the rest, each with how it
@@ -478,7 +479,7 @@ async fn the_briefs_page_lists_all_it_writes() {
     let quiet = row(&app, slow);
     assert!(quiet["fresh"] == false && quiet["failed"] == false && quiet["canWrite"] == true, "{quiet}");
     assert!(quiet["note"]["text"].as_str().unwrap().contains("没有值得写的：没有新的"), "{quiet}");
-    let none = app.routine_drafts_view(slow, None, Lang::Zh).unwrap();
+    let none = app.routine_drafts_view(slow, None, Lang::Zh).unwrap().unwrap();
     assert_eq!(none, json!({ "days": [], "draft": null }), "a time with nothing to write is no day of it");
 }
 
@@ -498,13 +499,13 @@ async fn what_it_wrote_is_new_until_looked_at() {
         let rows = app.steward_view(Lang::Zh, None).unwrap()["briefRows"].clone();
         rows.as_array().unwrap().iter().map(|r| r["fresh"].as_bool().unwrap()).collect::<Vec<_>>()
     };
-    let shown = app.routine_drafts_view(n, None, Lang::Zh).unwrap();
+    let shown = app.routine_drafts_view(n, None, Lang::Zh).unwrap().unwrap();
     assert_eq!(fresh(), [true, true, true]);
     let days = shown["days"].as_array().unwrap();
     assert!(days.len() == 2 && days.iter().all(|d| d["day"].as_str().unwrap().contains(':')), "two of a day: {shown}");
     let older = days[1]["id"].as_str().unwrap();
-    assert_eq!(app.routine_drafts_view(n, Some(older), Lang::Zh).unwrap()["draft"]["id"], older);
-    let gone = app.routine_drafts_view(other, Some(older), Lang::Zh).unwrap();
+    assert_eq!(app.routine_drafts_view(n, Some(older), Lang::Zh).unwrap().unwrap()["draft"]["id"], older);
+    let gone = app.routine_drafts_view(other, Some(older), Lang::Zh).unwrap().unwrap();
     assert_ne!(gone["draft"]["id"], older, "another's draft is not shown as its own");
 
     app.see_brief(older).unwrap();

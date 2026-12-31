@@ -79,10 +79,13 @@ public sealed partial class AppStore
     public string FeedbackText { get; set => Set(ref field, value); } = "";
 
     /// <summary>GitHub's page for a new issue with what the person wrote, which is cleared.</summary>
-    public async Task SendFeedback()
+    /// <returns>Whether all that is written went: not where the page did not open, nor with more written since.</returns>
+    public async Task<bool> SendFeedback()
     {
         var written = FeedbackText;
-        if (await Send(written, "") && FeedbackText == written) FeedbackText = "";
+        if (!await Send(written, "") || FeedbackText != written) return false;
+        FeedbackText = "";
+        return true;
     }
 
     /// <summary>Whether GitHub's page opened: not without what the person is to paste there.</summary>

@@ -304,7 +304,10 @@ async fn routine_drafts(
     Params(q): Params<DraftsQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    reply(app.routine_drafts_view(n, q.draft.as_deref(), lang)?)
+    match app.routine_drafts_view(n, q.draft.as_deref(), lang)? {
+        Some(view) => reply(view),
+        None => Err(ApiError::not_found(crate::routines::gone(n))),
+    }
 }
 
 /// `act` on a routine or a proposal (`RoutineAct`).

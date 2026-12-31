@@ -5,6 +5,7 @@ use crate::Solos;
 use crate::solo::Solo;
 use crate::solo::copy::ChatCopy;
 use janus_base::lang::Lang;
+use janus_base::text::capitalized;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_library::loops::LoopDef;
@@ -106,7 +107,7 @@ Do not push or publish unless the user asks."
 
 /// `Solos::work_guide`, the work being handed out by `by`.
 fn work_words(by: HandedBy<'_>, copy: Option<&ChatCopy>, l: Lang) -> String {
-    let who = by.named(l);
+    let who = capitalized(&by.named(l));
     let they = match by {
         HandedBy::Chat(_) => l.pick("主控", "the hub"),
         HandedBy::Loop(_) => l.pick("值班", "the Loop"),
@@ -114,7 +115,7 @@ fn work_words(by: HandedBy<'_>, copy: Option<&ChatCopy>, l: Lang) -> String {
     let mut said = tr!(
         l,
         "这件事是{who}派给你的，由{they}替用户核对结果。写着来自{they}的消息不是用户本人说的；没有写明的才是用户。你每一轮的回复会送给{they}：写清做完了什么、怎样验证的、还差什么。",
-        "{who}, handed you this work and checks what comes of it for the user. Messages that say they are from {they} are not the user's; those that do not are. Your reply to each turn is sent to {they}: say what is done, how you checked it, and what is missing."
+        "{who} handed you this work and checks what comes of it for the user. Messages that say they are from {they} are not the user's; those that do not are. Your reply to each turn is sent to {they}: say what is done, how you checked it, and what is missing."
     );
     let Some(copy) = copy else { return said };
     let top = copy.snap.repo.display();
@@ -157,4 +158,25 @@ Before you hand it back: commit your changes in the copy without making a branch
             .to_string(),
     });
     said
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever works on it is told who handed it out: the project hub by its name only once it has one of
+    /// the person's.
+    #[test]
+    fn work_says_who_handed_it_out() {
+        for (by, lang, begins) in [
+            (HandedBy::Chat("项目主控"), Lang::Zh, "这件事是项目主控派给你的，由主控替用户"),
+            (HandedBy::Chat("小林"), Lang::Zh, "这件事是项目主控「小林」派给你的，由主控替用户"),
+            (HandedBy::Chat("Project Hub"), Lang::En, "The project hub handed you this work and"),
+            (HandedBy::Chat("Ada"), Lang::En, "The project hub “Ada” handed you this work and"),
+            (HandedBy::Loop("CI"), Lang::En, "The project's Loop “CI” handed you this work and"),
+        ] {
+            let said = work_words(by, None, lang);
+            assert!(said.starts_with(begins), "{said}");
+        }
+    }
 }
