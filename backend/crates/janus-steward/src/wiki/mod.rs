@@ -741,7 +741,6 @@ impl Steward {
                 "fresh": (fresh > 0).then(|| tr!(l, "{fresh} 新", "{fresh} new")),
                 "top": top,
                 "rest": rest,
-                "more": (!rest.is_empty()).then(|| tr!(l, "还有 {} 个", "{} more", rest.len())),
             }));
         }
         // The first look is the one before any went well (`organized_until`).

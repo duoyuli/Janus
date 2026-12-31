@@ -70,7 +70,7 @@ public sealed record WikiRow(string Name, string Title, bool Unseen, bool Privat
     public static WikiRow Of(Json j) => new(j["name"].Str, j["title"].Str, j["unseen"].Truthy, j["private"].Truthy);
 }
 
-/// <summary>The pages of one kind: the first few, and the rest behind <see cref="More"/>.</summary>
+/// <summary>The pages of one kind: the first few, and the rest at a click.</summary>
 public sealed class WikiGroup(Json j) : Served(j)
 {
     private readonly Many<WikiRow> top = [.. j["top"].Array.Select(WikiRow.Of)], rest = [.. j["rest"].Array.Select(WikiRow.Of)];
@@ -80,8 +80,6 @@ public sealed class WikiGroup(Json j) : Served(j)
     public int Count { get; } = j["count"].Int ?? 0;
     /// <summary>How many of them, listed or not, the steward changed since the person last opened them, in a word; null for none.</summary>
     public string? Fresh { get; } = j["fresh"].String;
-    /// <summary>What the button for the rest says; null where there is none.</summary>
-    public string? More { get; } = j["more"].String;
 
     /// <summary>The ones listed: none once <paramref name="folded"/>, all of them once <paramref name="whole"/>, and those found wherever they are while something is looked for. The page that is
     /// <paramref name="open"/> always is.</summary>
@@ -91,6 +89,9 @@ public sealed class WikiGroup(Json j) : Served(j)
         if (folded) return [.. top.Concat(rest).Where(r => r.Name == open)];
         return [.. top, .. whole ? rest : rest.Where(r => r.Name == open)];
     }
+
+    /// <summary>How many the list does not show until the rest is asked for: the page that is <paramref name="open"/> is there already.</summary>
+    public int Left(string? open) => rest.Count(r => r.Name != open);
 }
 
 /// <summary>A page that is named somewhere, to open.</summary>
