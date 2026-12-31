@@ -290,6 +290,48 @@ fn a_loops_message_is_under_its_name() {
     }
 }
 
+/// What the lead tells a collaborator is the lead's, by what it is there, never drawn as the person's: as it
+/// goes in and while it waits to.
+#[test]
+fn what_the_lead_tells_a_collaborator_is_under_the_lead() {
+    let snapshot = json!({ "members": [
+        { "id": "lead", "name": "林一", "lead": true, "employee": "e1" }, { "id": "researcher", "name": "周然" },
+    ] });
+    for (lang, line, waits) in [
+        (Lang::Zh, "负责人告诉周然", "负责人告诉周然 · 排队 · 这一轮结束后发送"),
+        (Lang::En, "The lead told 周然", "The lead told 周然 · Queued · Sends after this turn"),
+    ] {
+        for how in ["steer", "prompt", "next"] {
+            let mut log = goal_run();
+            let of = |e: janus_model::testkit::E| e.to("researcher").subtask("T1");
+            let d = json!({ "id": "m1", "text": "表头加月份", "delivery": "pending" });
+            log.add(of(ev("user.message").actor("lead").text("表头加月份").data(d)));
+            log.add(of(ev("message.routed").data(json!({ "id": "m1", "delivery": how }))));
+            if how == "next" {
+                log.add(of(ev("message.delivered").data(json!({ "ids": ["m1"] }))));
+            }
+            let v = log.view_in(lang, true, &snapshot);
+            let rows = &v.sessions[&crate::sessions::subtask_key("T1")].rows;
+            let shown: Vec<_> = rows
+                .iter()
+                .filter_map(|r| if let Row::Item { seq, .. } = r { v.lines.get(seq) } else { None })
+                .filter_map(|l| if let Line::Bubbles { items } = l { Some(items) } else { None })
+                .collect();
+            let [items] = shown[..] else { panic!("{how}: {shown:?}") };
+            let by = items[0].by.as_ref().expect("whose it is");
+            assert_eq!((by.line.as_str(), by.back, items[0].via.as_str()), (line, false, ""), "{how}");
+            assert_eq!((by.people[0].name.as_str(), by.people[0].id.as_str()), ("林一", "e1"));
+        }
+        let mut log = goal_run();
+        let d = json!({ "id": "m1", "text": "表头加月份", "delivery": "pending" });
+        log.add(ev("user.message").actor("lead").to("researcher").subtask("T1").data(d));
+        log.add(ev("message.routed").to("researcher").subtask("T1").data(json!({ "id": "m1", "delivery": "queued" })));
+        let v = log.view_in(lang, true, &snapshot);
+        let pending = &v.sessions[&crate::sessions::subtask_key("T1")].pending;
+        assert_eq!(pending.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(), [waits]);
+    }
+}
+
 /// What Janus tells the agent of a chat or a Loop is not the person's word: no bubble, not waiting to
 /// go in either, while the person's own messages stay, one delivered together with it too.
 #[test]
@@ -559,6 +601,73 @@ fn a_waiting_request_has_its_card() {
         Line::Asked(a) => assert_eq!(a.line, "researcher asks you for approval"),
         other => panic!("{other:?}"),
     }
+}
+
+/// A command is shown to the letter wherever it is asked about, however long: nothing in it is a mark, and
+/// the folder in it stays. Its title is said apart only where it says something else.
+#[test]
+fn a_command_to_approve_is_shown_to_the_letter() {
+    let command = format!(r#"rm -rf /tmp/x/ *_old*.csv && python3 -c "print(__name__)" `pwd` {}"#, "a_b ".repeat(80));
+    let read = |title: &str, with: Option<&str>| {
+        let mut log = goal_run();
+        let mut d = json!({
+            "key": "a-1", "title": title, "command": janus_base::text::clip(&command, 240),
+            "rawInput": { "command": command },
+            "options": [{ "optionId": "y", "name": "允许", "kind": "allow_once" }],
+        });
+        if let Some(name) = with {
+            d["firstAsked"] = json!({ "name": name });
+        }
+        log.add(ev("approval.requested").actor("researcher").subtask("T1").data(d));
+        let v = log.view();
+        let card = v.cards.iter().find(|c| c.key == "a-1").map(|c| c.command.clone());
+        match &v.lines[&5] {
+            Line::Asked(a) => (a.text.clone(), a.markdown, a.command.clone(), card),
+            other => panic!("{other:?}"),
+        }
+    };
+    for with in [None, Some("接口人")] {
+        for title in [command.clone(), format!("`{command}`")] {
+            let (text, _, shown, _) = read(&title, with);
+            assert_eq!((text.as_str(), shown.as_str()), ("", command.as_str()), "{with:?}: said once");
+        }
+        let (text, markdown, shown, card) = read("清掉 __old__ 的导出", with);
+        assert_eq!((text.as_str(), markdown, shown.as_str()), ("清掉 __old__ 的导出", false, command.as_str()));
+        assert!(card.is_none_or(|c| c == format!("$ {command}")), "the card it is answered with");
+    }
+}
+
+/// What the dispatcher said along with its decision is a message of the work's own conversation: its card there
+/// does not say it again. The card in the dispatcher's does, and so does a collaborator's, which has no such
+/// message.
+#[test]
+fn what_is_said_with_a_decision_stands_once() {
+    let read = |by: &str, subtask: Option<&str>, kind: &str| {
+        let mut log = goal_run();
+        let of = |e: janus_model::testkit::E| match subtask {
+            Some(t) => e.actor("researcher").subtask(t),
+            None => e.actor("lead"),
+        };
+        let (asked, ended) = match kind {
+            "approval" => ("approval.requested", "approval.denied"),
+            _ => ("question.escalated", "question.answered"),
+        };
+        log.add(of(ev(asked)).data(json!({ "key": "k", "title": "Bash", "command": "ls", "question": "要不要？" })));
+        let seq = log.events.len() as i64;
+        let said = json!({ "key": "k", "by": by, "note": "旧的先留着" });
+        log.add(of(ev(ended)).data(said));
+        let v = log.view();
+        let Line::Asked(own) = &v.lines[&seq] else { panic!("{:?}", v.lines[&seq]) };
+        let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
+        let there = fold(&log.events).asked_elsewhere("k", &words).unwrap();
+        (own.note.clone(), there.note)
+    };
+    let kept = "旧的先留着".to_string();
+    for by in ["chat", "loop"] {
+        assert_eq!(read(by, None, "approval"), (String::new(), kept.clone()), "{by}");
+        assert_eq!(read(by, None, "question"), (kept.clone(), kept.clone()), "{by}: an answer is no message");
+    }
+    assert_eq!(read("lead", Some("T1"), "approval").0, kept, "nothing else says it to the person");
 }
 
 /// An approval names the call it asks about: that call's line says it waits for the person, and

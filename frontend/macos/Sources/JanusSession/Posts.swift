@@ -86,7 +86,7 @@ package struct PostRow: View {
 
     /// Plain words: the agent's own, or Janus's line, and the lines under them.
     @ViewBuilder private var words: some View {
-        if !post.text.isEmpty { MarkdownText(text: post.text) }
+        if !post.text.isEmpty { Written(text: post.text, markdown: post.markdown) }
         lines
     }
 
@@ -94,7 +94,7 @@ package struct PostRow: View {
         if !post.lines.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(post.lines.enumerated()), id: \.offset) { _, l in
-                    MarkdownLine("· " + l).font(.note).foregroundStyle(Color.dim).selectable()
+                    Text(verbatim: "· " + l).font(.note).foregroundStyle(Color.dim).selectable()
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

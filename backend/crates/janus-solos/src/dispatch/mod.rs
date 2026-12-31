@@ -75,7 +75,7 @@ impl Hands {
     /// Where a goal run it starts comes from.
     fn goal_origin(&self) -> Origin {
         match &self.of_loop {
-            Some(id) => Origin::Loop { id: id.clone() },
+            Some(id) => Origin::Loop { id: id.clone(), name: self.name.clone() },
             None => Origin::Chat { id: self.place.clone() },
         }
     }

@@ -131,7 +131,6 @@
 "共享资料" = "Shared Context";
 "关闭" = "Close";
 "关闭后，这次的修改不会保存。" = "Closing will discard the changes you made.";
-"其中等待你 %@" = "Waiting for you: %@";
 "每行一个 KEY=value，可以直接贴 export 行；写 KEY= 表示清空。" = "One KEY=value per line; export lines paste fine. KEY= clears it.";
 "只写变量名的行保留原值；删掉整行就移除。" = "A name alone keeps the saved value; delete the line to remove it.";
 "由 Claude Code 在试运行时验证环境变量" = "Claude Code verifies these settings during the trial run";
@@ -196,7 +195,6 @@
 "在当前回放位置，这个子任务还不存在。" = "This subtask did not exist at the selected replay position.";
 "在渲染后的文档和 Markdown 源文本之间切换" = "Switch between the rendered document and the Markdown source";
 "在预览中打开" = "Open in Preview";
-"总时长：从任务创建到最后一条事件；等你的时间单独列出" = "Total time from run creation to the latest event; time waiting on you is listed separately";
 "备注" = "Note";
 "复制、在 Finder 中显示或用其他应用打开" = "Copy, show in Finder, or open in another app";
 "复制交付摘要" = "Copy Delivery Summary";

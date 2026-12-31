@@ -4,7 +4,7 @@
 //! clients draw the lines (`GET /api/usage`).
 
 use crate::usage::period_usage::PeriodUsage;
-use crate::usage::{Cost, Tokens};
+use crate::usage::{Cost, Tokens, model_name};
 use janus_base::lang::Lang;
 use janus_base::text::{compact, num};
 use janus_base::tr;
@@ -149,7 +149,8 @@ pub fn summary(usage: &PeriodUsage, issued: i64, zone: &TimeZone, lang: Lang) ->
         notes.push(first);
         let unpriced = estimate.unpriced_turns;
         if unpriced > 0 {
-            let models = estimate.unpriced_models.join(lang.pick("、", ", "));
+            let models: Vec<&str> = estimate.unpriced_models.iter().map(|m| model_name(m, lang)).collect();
+            let models = models.join(lang.pick("、", ", "));
             notes.push(tr!(
                 lang,
                 "{unpriced} 轮没有价格（{models}），没有计入估算。",
@@ -176,7 +177,7 @@ pub fn summary(usage: &PeriodUsage, issued: i64, zone: &TimeZone, lang: Lang) ->
                 "amount": amount(g.estimate, &g.tokens, g.turns, lang),
                 "totalText": g.tokens.total.map_or(not_reported.to_string(), num),
                 "models": g.models.iter().map(|m| json!({
-                    "model": m.model,
+                    "model": model_name(&m.model, lang),
                     "amount": amount(m.estimate, &m.tokens, m.turns, lang),
                     "totalText": m.tokens.total.map_or(not_reported.to_string(), num),
                 })).collect::<Vec<_>>(),
@@ -296,7 +297,7 @@ mod tests {
             ..Default::default()
         };
         let claude = Tokens { total: Some(15_400), ..Default::default() };
-        let usage = PeriodUsage {
+        let mut usage = PeriodUsage {
             from: 0,
             to: DAY,
             runs: 2,
@@ -360,5 +361,17 @@ mod tests {
             Some(2),
             "every turn priced and every session reported: only the estimate's and the total's notes"
         );
+
+        // A turn whose Agent named no model says so in the reader's language.
+        usage.agents[0].models[0].model = String::new();
+        usage.estimate.as_mut().unwrap().unpriced_models = vec![String::new()];
+        for (l, said) in [(Zh, "未知模型"), (En, "Unknown model")] {
+            let r = summary(&usage, 0, &TimeZone::UTC, l);
+            assert_eq!(r["groups"][0]["models"][0]["model"], said);
+            assert!(
+                r["notes"][1].as_str().unwrap().contains(said) && r["text"].as_str().unwrap().contains(said),
+                "{r}"
+            );
+        }
     }
 }

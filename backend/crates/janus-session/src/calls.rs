@@ -6,6 +6,7 @@
 use super::turn::{summarize_input, summarize_output};
 use janus_base::paths::Written;
 use janus_base::text::{clip, tail};
+use janus_model::pending::command_text;
 use janus_model::tools::CallEnd;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -83,7 +84,7 @@ fn full_input(raw: &Value) -> String {
     match raw {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
-        v => super::turn::command_text(v).unwrap_or_else(|| serde_json::to_string_pretty(v).unwrap_or_default()),
+        v => command_text(v).unwrap_or_else(|| serde_json::to_string_pretty(v).unwrap_or_default()),
     }
 }
 

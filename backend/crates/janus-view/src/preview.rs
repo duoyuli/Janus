@@ -7,8 +7,10 @@
 use super::lines::Stage;
 use super::sessions::{member_key, subtask_key};
 use super::text;
+use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
+use janus_model::session::goal_settle::unmarked_so_far;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -124,7 +126,9 @@ impl Previews {
                     return vec![];
                 }
                 let s = self.sessions.entry(k.clone()).or_default();
-                s.text = text(&f["text"]);
+                let said = text(&f["text"]);
+                let leads = k.1.is_none() && k.0 == Actor::Lead.as_str();
+                s.text = leads.then(|| unmarked_so_far(&said)).flatten().unwrap_or(said);
                 s.thought = text(&f["thought"]);
                 s.seq = seq;
             }

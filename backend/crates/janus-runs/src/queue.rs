@@ -509,7 +509,7 @@ fn origin_row(origin: &Origin) -> crate::store::OriginRow<'_> {
     let row = crate::store::OriginRow { origin: origin.kind(), loop_id: None, key: None, source: None, chat_id: None };
     match origin {
         Origin::User => row,
-        Origin::Loop { id } => crate::store::OriginRow { loop_id: Some(id), ..row },
+        Origin::Loop { id, .. } => crate::store::OriginRow { loop_id: Some(id), ..row },
         Origin::Steward { key } => crate::store::OriginRow { key: Some(key), ..row },
         Origin::Chat { id } => crate::store::OriginRow { chat_id: Some(id), ..row },
     }

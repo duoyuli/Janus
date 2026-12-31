@@ -1,6 +1,6 @@
 //! The project Loops. Data version 134: a Loop says who watches and who gets what it finds, and a chat may
 //! be one a Loop opened. Data version 168: the liaison does what every Loop is for, and hands work out as
-//! in a chat.
+//! in a chat. Data version 171: a team's goal keeps what the Loop that handed it out is called.
 
 use super::super::try_edit_configs;
 use super::add_columns;
@@ -145,4 +145,39 @@ fn what_came_back_reads_as_now(tx: &Transaction) -> Result<usize> {
         changed += 1;
     }
     Ok(changed)
+}
+
+/// A Loop's prompt as its title had it then: at most 30 characters, marked when cut.
+fn opening(line: &str) -> String {
+    let cut: String = line.chars().take(30).collect();
+    if cut.len() == line.len() { cut } else { format!("{}…", cut.trim_end()) }
+}
+
+/// Data version 171: the goal of each team a Loop handed work to says what that Loop is called (`run.queued`'s
+/// `data.origin.name`), as an Agent's messages do: by the name it has now, for one still there.
+pub fn goals_name_their_loop(tx: &Transaction) -> Result<usize> {
+    let queued: Vec<(i64, String, String)> = tx
+        .prepare(
+            "SELECT e.rowid, e.data, c.data FROM events e
+             JOIN runs r ON r.id = e.record_id AND r.origin = 'loop'
+             JOIN configs c ON c.kind = 'loop' AND c.id = r.loop_id
+             WHERE e.type = 'run.queued' AND json_valid(e.data) AND json_valid(c.data)
+               AND json_extract(e.data, '$.origin.name') IS NULL",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut named = 0;
+    for (rowid, data, def) in queued {
+        let (mut data, def): (Value, Value) = (serde_json::from_str(&data)?, serde_json::from_str(&def)?);
+        // As it was called then (`LoopDef::title`): its name, or the first line of its prompt.
+        let text = |k: &str| def[k].as_str().unwrap_or_default().trim();
+        let first = || text("prompt").lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default();
+        let title = if text("name").is_empty() { opening(first()) } else { text("name").to_string() };
+        if title.is_empty() || !data["origin"].is_object() {
+            continue;
+        }
+        data["origin"]["name"] = json!(title);
+        named += tx.execute("UPDATE events SET data = ?1 WHERE rowid = ?2", params![data.to_string(), rowid])?;
+    }
+    Ok(named)
 }

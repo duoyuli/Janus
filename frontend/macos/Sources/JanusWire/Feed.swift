@@ -44,6 +44,8 @@ package struct Post: Equatable, Identifiable {
     let group: Bool
     package let title: String
     package let text: String
+    /// `text` is Markdown, an agent's; anything else stands as it is written.
+    package let markdown: Bool
     /// A result in one line; empty when it says nothing beyond its title.
     package let brief: String
     package let lines: [String]
@@ -69,6 +71,7 @@ package struct Post: Equatable, Identifiable {
         group = j["group"].bool ?? false
         title = j["title"].str
         text = j["text"].str
+        markdown = j["markdown"].truthy
         brief = j["brief"].str
         lines = j["lines"].strings
         drawn = !j["act"].isNull ? .act(Shown.Act(j["act"]))

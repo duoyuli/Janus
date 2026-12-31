@@ -6,7 +6,7 @@ use crate::record::Actor;
 use crate::record::events::EventKind;
 use crate::record::log::{Ev, ev};
 use janus_base::lang::Lang;
-use janus_base::text::joined_zh;
+use janus_base::text::{capitalized, joined_zh};
 use janus_base::{tr, wire_enum};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -37,10 +37,31 @@ impl FirstAsked {
         self.of_loop.as_deref().unwrap_or(&self.name)
     }
 
+    /// What the person reads for whoever has it, within a sentence: the run's own lead by what it is there, as
+    /// wherever its collaborators ask it something, anyone else by name.
+    pub fn called(&self, l: Lang) -> &str {
+        match self.chat {
+            Some(_) => &self.name,
+            None => the_lead(l),
+        }
+    }
+
+    /// `called`, where a sentence begins.
+    pub fn called_first(&self, l: Lang) -> String {
+        match self.chat {
+            Some(_) => self.name.clone(),
+            None => capitalized(the_lead(l)),
+        }
+    }
+
     /// Whether it is `chat` (a chat, or a Loop's session) that heard it.
     pub fn is(&self, chat: &str) -> bool {
         self.chat.as_deref() == Some(chat)
     }
+}
+
+fn the_lead(l: Lang) -> &'static str {
+    l.pick("负责人", "the lead")
 }
 
 wire_enum! {
@@ -61,6 +82,11 @@ wire_enum! {
         /// Janus restarted before it answered.
         Restarted = "restarted",
     }
+}
+
+/// Whether it was the lead that `question.returned` (`d`) came back from.
+fn by_lead(d: &Value) -> bool {
+    d["lead"] == true
 }
 
 impl Returned {
@@ -102,8 +128,25 @@ impl Returned {
 
     /// The same, as `question.returned` (`d`) has it; empty for no such event.
     pub fn told(d: &Value, l: Lang) -> String {
+        let said = Returned::within(d, l);
+        if by_lead(d) { capitalized(&said) } else { said }
+    }
+
+    /// `told`, within a sentence.
+    fn within(d: &Value, l: Lang) -> String {
+        let name = if by_lead(d) { the_lead(l) } else { d["name"].as_str().unwrap_or_default() };
         let why = d["why"].as_str().and_then(Returned::parse);
-        why.map(|w| w.text(d["name"].as_str().unwrap_or_default(), Returned::of_approval(d), l)).unwrap_or_default()
+        why.map(|w| w.text(name, Returned::of_approval(d), l)).unwrap_or_default()
+    }
+
+    /// `question.returned`'s data (`d`) for a request `first` had: one from before it said whether that was the
+    /// lead says so too.
+    pub fn from(first: Option<&FirstAsked>, d: &Value) -> Value {
+        let mut d = d.clone();
+        if first.is_some_and(|f| f.chat.is_none()) {
+            d["lead"] = json!(true);
+        }
+        d
     }
 
     /// `question.returned` for request `key`, a question or an `approval`, which `first` did not answer.
@@ -112,6 +155,7 @@ impl Returned {
         if approval {
             data["approval"] = json!(true);
         }
+        let data = Returned::from(Some(first), &data);
         let said = Returned::said(&data, Lang::Zh).unwrap_or_default();
         ev(EventKind::QuestionReturned, Actor::Janus, said).to(Actor::User).data(data)
     }
@@ -123,7 +167,7 @@ impl Returned {
 
     /// The whole line of `question.returned` (`d`); none when it says no why.
     pub fn said(d: &Value, l: Lang) -> Option<String> {
-        let why = Some(Returned::told(d, l)).filter(|w| !w.is_empty())?;
+        let why = Some(Returned::within(d, l)).filter(|w| !w.is_empty())?;
         Some(match Returned::of_approval(d) {
             true => tr!(l, "审批转给你：{why}", "The approval is yours now: {why}"),
             false => tr!(l, "问题转给你：{why}", "The question is yours now: {why}"),

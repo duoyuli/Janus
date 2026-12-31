@@ -187,9 +187,9 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
         var state = Parts.Text(asked.State.Text, Face.Note, asked.You ? Theme.You : Theme.Faint);
         var head = Parts.Row(8, 1, who is null ? null : new Avatar(Root, who, 20), line, asked.Code.Length == 0 ? null : Parts.Text(asked.Code, Face.MonoText, Theme.Faint), state);
         return Card(Parts.Column(8,
-            head, asked.From.Count == 0 ? null : Line(asked.From, Theme.Dim), asked.Text.Length == 0 ? null : Markdown(asked.Text), asked.Command.Length == 0 ? null : Code.Block(asked.Command, 160),
+            head, asked.From.Count == 0 ? null : Line(asked.From, Theme.Dim), asked.Text.Length == 0 ? null : asked.Markdown ? Markdown(asked.Text) : Read(asked.Text, Theme.Ink, Face.Text), asked.Command.Length == 0 ? null : Code.Block(asked.Command, 160),
             asked.Answer.Length > 0 || asked.Options.Count == 0 ? null : Read(L.Text($"可选：{string.Join(" / ", asked.Options.Select(o => o == asked.Recommend ? L.Text($"{o}（建议）") : o))}")),
-            Said(asked.Why, Theme.Faint), Said(asked.Came, Theme.Faint), Said(asked.Answer, Theme.Dim), asked.Note.Length == 0 ? null : Markdown(asked.Note, Theme.Dim)), $"{asked.Line} · {asked.State.Text}");
+            Said(asked.Why, Theme.Faint), Said(asked.Came, Theme.Faint), Said(asked.Answer, Theme.Dim), Said(asked.Note, Theme.Dim)), $"{asked.Line} · {asked.State.Text}");
     }
 
     /// <summary>In the conversation, of one that is answered over the box.</summary>

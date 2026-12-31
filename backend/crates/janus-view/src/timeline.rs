@@ -566,7 +566,7 @@ impl TimelineFold {
                 // Whom it waits for, as long as it does.
                 let now = subtask.as_deref().filter(|_| p.doing == Doing::Wait(Wait::First) && ended_at.is_none());
                 if let Some((first, kind)) = now.and_then(|id| st.first_asked(st.subtask(id)?)) {
-                    pill.text = super::asked::waits_for(&first.name, kind, l);
+                    pill.text = super::asked::waits_for(first.called(l), kind, l);
                 }
                 Segment { subtask, attempt, title, started_at, ended_at, state, pill }
             })
@@ -666,7 +666,7 @@ fn pill(doing: Doing, state: SegmentState, l: Lang) -> Pill {
                 Wait::First => l.pick("等回答", "Waiting for an answer"),
                 Wait::Seat => l.pick("等空位", "Waiting for a Seat"),
             };
-            (text, Tone::Amber)
+            (text, if w.on_person() { Tone::Amber } else { Tone::Gray })
         }
         (_, SegmentState::Working | SegmentState::Waiting) => (l.pick("干活中", "Working"), Tone::Blue),
         (_, SegmentState::Done) => (l.pick("做完", "Done"), Tone::Green),

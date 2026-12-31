@@ -96,6 +96,23 @@ struct ShownTests {
         #expect(Shown.Asked(["command": "git push"]).what == "git push")
     }
 
+    /// Only what the server says is Markdown is drawn as it: a command, a path or the person's own words are not.
+    @Test func whatIsNotMarkdownIsSaidToBe() {
+        #expect(Shown.Asked(["text": "重试几次？", "markdown": true]).markdown && !Shown.Asked(["text": "rm *_old*.csv"]).markdown)
+        #expect(Post(["seq": 1, "kind": "rework", "text": "- I1：漏了", "markdown": true]).markdown && !Post(["seq": 2, "kind": "message", "text": "看 __init__.py"]).markdown)
+    }
+
+    /// Where there is no room for the whole line, the number of a subtask in it stays: the words after it are cut.
+    @Test @MainActor func aSubtaskInALineKeepsItsNumber() throws {
+        func drawn(_ id: String) throws -> Data {
+            let act = Shown.Act(["icon": "arrowshape.turn.up.right", "spans": [["text": "Janus told it: upstream "], ["text": JSON(id), "open": ["kind": "subtask", "id": JSON(id)]], ["text": " is being reworked and may change"]]])
+            let line = ActLine(act: act, doors: WorkDoors(store: AppStores.forTests().root, open: { _ in }, stop: { _, _ in }))
+            return try #require(ImageRenderer(content: line.frame(width: 250)).nsImage?.tiffRepresentation)
+        }
+        let (one, again, other) = (try drawn("T1"), try drawn("T1"), try drawn("T4"))
+        #expect(one == again && one != other)
+    }
+
     /// A post is drawn as what it says it is; a card's subtasks past the first few wait for a click.
     @Test func aPostIsDrawnAsWhatItIs() {
         let merged = Post(["seq": 1, "kind": "merged", "by": "janus", "brought": ["title": "合并到了 main", "files": "改了 2 个文件", "undoLine": "想撤回，运行", "undo": "git revert a1"]])
@@ -108,5 +125,91 @@ struct ShownTests {
         #expect(f.still == "之前的还在：I1" && f.resolved == "确认已经解决：I2" && f.tone == .amber)
         let many = Post(["seq": 3, "kind": "dispatch", "progress": "做完 1/6", "subtasks": [["id": "T1"], ["id": "T6", "folded": true, "again": "接着原来的会话"]]])
         #expect(many.progress == "做完 1/6" && many.subtasks.map(\.folded) == [false, true] && many.subtasks[1].again == "接着原来的会话")
+    }
+}
+
+extension RealWindow {
+    /// `view` in a window of its own at its real size, clicked as the person clicks it.
+    @MainActor private final class Clicked {
+        let size: CGSize
+        let window: NSWindow
+        private(set) var height: CGFloat = 0
+
+        init(_ view: some View, width: CGFloat) {
+            size = CGSize(width: width, height: 400)
+            window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: view.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] in self?.height = $0 }
+                .frame(width: width, height: size.height, alignment: .top))
+            window.makeKeyAndOrderFront(nil)
+        }
+
+        func settle() async {
+            for _ in 0..<10 { window.contentView?.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(30)) }
+        }
+
+        /// A click `x` from the left and `y` from the top.
+        func click(_ x: CGFloat, _ y: CGFloat) throws {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: size.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+        }
+
+        /// Whether a click `x` from the left turned a line over.
+        func turned(_ x: CGFloat) async throws -> Bool {
+            let before = height
+            try click(x, 9)
+            await settle()
+            return abs(height - before) > 10
+        }
+    }
+
+    /// A line that opens to more does so where it is clicked: on its words, on the room beside them, at its arrow.
+    /// A place in it still opens what it names.
+    @Test @MainActor func aLineOpensWhereverItIsClicked() async throws {
+        let act = Shown.Act(["icon": "pencil", "spans": [["text": "改了 "], ["text": "T1", "open": ["kind": "subtask", "id": "T1"]], ["text": " 的结论："]], "said": "只导今年",
+                             "body": ["kind": "change", "parts": [["label": "原来", "text": "全部导出"], ["label": "改成", "text": "只导今年"]]]])
+        var went: [Shown.Open] = []
+        let doors = WorkDoors(store: AppStores.forTests().root, open: { went.append($0) }, stop: { _, _ in })
+        let line = Clicked(ActLine(act: act, doors: doors), width: 600)
+        defer { line.window.close() }
+        await line.settle()
+        for (x, what) in [(5.0, "the arrow"), (24, "the icon"), (48, "its first words"), (130, "what was said"), (560, "the room beside them")] {
+            let (opened, closed) = (try await line.turned(x), try await line.turned(x))
+            #expect(opened && closed, "\(what): \(opened), \(closed)")
+        }
+        #expect(went.isEmpty)
+        let link = try await line.turned(72)
+        #expect(!link && went == [.subtask("T1")], "\(link), \(went)")
+    }
+
+    /// What was changed is said once where the line opens: under what it was and what it is.
+    @Test @MainActor func aChangeIsSaidOnceWhereItsLineOpens() async throws {
+        let now = String(repeating: "Exports only the current year. ", count: 6)
+        let doors = WorkDoors(store: AppStores.forTests().root, open: { _ in }, stop: { _, _ in })
+        func opened(_ said: String) async throws -> CGFloat {
+            let act = Shown.Act(["icon": "pencil", "spans": [["text": "Revised: "]], "said": JSON(said), "body": ["kind": "change", "parts": [["label": "Before", "text": "All"], ["label": "Now", "text": JSON(now)]]]])
+            let line = Clicked(ActLine(act: act, doors: doors), width: 420)
+            defer { line.window.close() }
+            await line.settle()
+            #expect(try await line.turned(5))
+            return line.height
+        }
+        #expect(try await opened(now) == opened("This year"))
+    }
+
+    /// With no other work to name, 「看改动」 begins where the lines above and below it do.
+    @Test @MainActor func aMergeWithNoWorkToNameKeepsItsEdge() async throws {
+        var seen = 0
+        let doors = WorkDoors(store: AppStores.forTests().root, open: { _ in }, stop: { _, _ in })
+        let brought = Shown.Brought(["title": "Janus 提交到了 main", "why": "验收通过", "undoLine": "想撤回，运行", "undo": "git revert a1"])
+        let card = Clicked(BroughtCard(brought: brought, doors: doors, changes: { seen += 1 }), width: 500)
+        defer { card.window.close() }
+        await card.settle()
+        // The card's side, the room its symbol takes, and a little into the first letter.
+        for y in stride(from: 4, to: card.height, by: 4) { try card.click(16 + 28 + 4, y) }
+        await card.settle()
+        #expect(seen > 0)
     }
 }

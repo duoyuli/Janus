@@ -276,7 +276,7 @@ fn a_subtask_tried_again_says_which_attempt_it_is_on() {
 }
 
 /// An approval the lead has first waits for the lead, not the person, wherever the collaborator's status is
-/// written; passed on, it waits for the person.
+/// written, and is nothing for the person to see to; passed on, it waits for the person.
 #[test]
 fn an_approval_the_lead_has_first_waits_for_the_lead() {
     let mut log = goal_run();
@@ -294,14 +294,14 @@ fn an_approval_the_lead_has_first_waits_for_the_lead() {
             pill(&track.segments.last().unwrap().pill),
         )
     };
-    let all = |text: &str| {
-        let p = (text.to_string(), Tone::Amber);
+    let all = |text: &str, tone: Tone| {
+        let p = (text.to_string(), tone);
         (p.clone(), p.clone(), text.to_string(), p)
     };
-    assert_eq!(said(&log, Lang::Zh), all("等林舟审批"));
-    assert_eq!(said(&log, Lang::En), all("Waiting for 林舟"));
+    assert_eq!(said(&log, Lang::Zh), all("等负责人审批", Tone::Gray));
+    assert_eq!(said(&log, Lang::En), all("Waiting for the lead", Tone::Gray));
     log.add(ev("question.returned").subtask("T1").data(json!({ "key": "a-1", "why": "unanswered", "name": "林舟" })));
-    assert_eq!(said(&log, Lang::Zh), all("等你审批"));
+    assert_eq!(said(&log, Lang::Zh), all("等你审批", Tone::Amber));
 }
 
 /// Once the run is over the lead's line says how it ended, not what it was last at.

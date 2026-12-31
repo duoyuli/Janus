@@ -318,9 +318,13 @@ pub struct Asked {
     /// The work it is of, when that is another record: 「来自「登录页扫码」」.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub from: Vec<Span>,
-    /// What is asked, as whoever asks wrote it.
+    /// What is asked, as whoever asks wrote it. Empty for an approval whose `command` says it.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
-    /// What an approval would run.
+    /// `text` is Markdown. An approval's is not: it names a step, a command or a path as it is written.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub markdown: bool,
+    /// What an approval would run, to the letter.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub command: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -337,7 +341,7 @@ pub struct Asked {
     /// Who settled it and with what: 「接口人回答：用轮询」; empty while it is open.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub answer: String,
-    /// What went with the answer.
+    /// What went with the answer, in the words of whoever gave it: drawn as it is written, like `answer`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub note: String,
     /// It waits for the person now.

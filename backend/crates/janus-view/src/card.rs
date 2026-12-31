@@ -124,7 +124,7 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
             let asked = cur
                 .filter(|_| !lead)
                 .and_then(|c| st.first_asked(c))
-                .map(|(first, kind)| super::asked::waits_for(&first.name, kind, l));
+                .map(|(first, kind)| super::asked::waits_for(first.called(l), kind, l));
             let phase = if asked.is_some() { MemberStatus::WaitingForMember } else { phase };
             // Once the run is over nobody is at what they last said they were; the lead may still answer the
             // person after a delivery.
@@ -225,7 +225,7 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
                 } else if no_quota {
                     janus_agents::quota::pill(l)
                 } else if let Some(asked) = asked {
-                    Pill { text: asked, tone: Tone::Amber }
+                    Pill { text: asked, tone: Tone::Gray }
                 } else {
                     w.phase_pill(phase)
                 },

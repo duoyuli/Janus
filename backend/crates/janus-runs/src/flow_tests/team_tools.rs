@@ -297,7 +297,7 @@ async fn a_run_goes_on_from_outside_and_stops_a_round_at_a_time() {
 async fn stopping_on_the_page_stops_the_round_of_whatever_was_dispatched() {
     let of = [
         ("chat", Origin::Chat { id: "c1".into() }, true),
-        ("loop", Origin::Loop { id: "l1".into() }, true),
+        ("loop", Origin::Loop { id: "l1".into(), name: "看看 CI".into() }, true),
         ("steward", Origin::Steward { key: "k1".into() }, true),
         ("person", Origin::User, false),
     ];

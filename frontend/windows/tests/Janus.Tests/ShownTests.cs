@@ -64,10 +64,13 @@ public sealed class ShownTests
     public void How_a_question_was_answered_is_said_with_it()
     {
         var asked = Read<Line.Asked>("""
-            {"kind":"asked","key":"q1","code":"#4","by":"researcher","line":"researcher 问你","text":"重试几次？","options":["3 次","5 次"],"recommend":"3 次","came":"先问了负责人，它转出来",
+            {"kind":"asked","key":"q1","code":"#4","by":"researcher","line":"researcher 问你","text":"重试几次？","markdown":true,"options":["3 次","5 次"],"recommend":"3 次","came":"先问了负责人，它转出来",
              "from":[{"text":"来自「"},{"text":"登录页","open":{"kind":"record","id":"r_82","owner":"solo"}},{"text":"」"}],"state":{"text":"已回答","tone":"green"},"answer":"你回答：3 次","note":"以后可以改","you":false}
             """).What;
         Assert.Equal(("#4", "researcher 问你", "来自「登录页」", "先问了负责人，它转出来"), (asked.Code, asked.Line, Shown.Span.Words(asked.From), asked.Came));
+        Assert.True(asked.Markdown);
+        // An approval's words name a step as it is written.
+        Assert.False(Read<Line.Asked>("""{"kind":"asked","text":"删掉 __old__"}""").What.Markdown);
         Assert.Equal((new Pill("已回答", Tone.Green), "你回答：3 次", "以后可以改", false), (asked.State, asked.Answer, asked.Note, asked.You));
     }
 
@@ -96,6 +99,9 @@ public sealed class ShownTests
         // One from before is its words.
         var old = Read("""{"seq":2,"kind":"result","by":"dev","title":"做完了 T1","text":"好了"}""");
         Assert.Equal((Post.Kinds.Note, "好了", null, null), (old.Kind, old.Text, old.Submitted, old.Asked));
+        // Only what the server says is Markdown is drawn as it: a path or the person's own words are not.
+        Assert.False(old.Markdown);
+        Assert.True(Read("""{"seq":5,"kind":"rework","text":"- I1：漏了","markdown":true}""").Markdown);
     }
 
     [Fact]

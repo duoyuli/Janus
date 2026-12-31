@@ -18,7 +18,7 @@
 //!   own cost instead (`turnCost`), which is added up. Currencies never mix and nothing is
 //!   estimated from tokens.
 //! - **Missing stays `None`** and is written 「未上报」 / 「部分上报」, never 0.
-//! - **Time** is wall-clock; waiting for a person is kept apart as `wait_ms`.
+//! - **Time** is wall-clock; waiting for an answer is kept apart, by whom it was waited for (`waits`).
 //! - The ledger is a pure function of the events, so a full read, a replay prefix, a restart and a
 //!   historic run give the same numbers. It never changes scheduling, budgets, states or delivery,
 //!   and its reminders change nothing.
@@ -28,6 +28,7 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::event_data::ReopenReason;
+use janus_model::session::first_asked::FirstAsked;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -391,8 +392,11 @@ pub struct Spend {
     pub model_first: bool,
 }
 
-/// The model name of a turn the agent did not report by model and whose session named none.
-pub const UNKNOWN_MODEL: &str = "未知模型";
+/// What a model is called for the reader; `model` is empty for a turn the agent did not report by model and
+/// whose session named none.
+pub fn model_name(model: &str, l: Lang) -> &str {
+    if model.is_empty() { l.pick("未知模型", "Unknown model") } else { model }
+}
 
 /// Tokens and turns on one model, in a usage breakdown.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -573,8 +577,8 @@ pub struct Scope {
     pub cost: Cost,
     /// Wall-clock span; `None` when the range has no records, not 0.
     pub duration_ms: Option<i64>,
-    /// Time spent waiting for a person or the lead; `None` when nothing was waited on.
-    pub wait_ms: Option<i64>,
+    /// Time spent waiting for an answer or a decision, by whose it was; nobody that was not waited for.
+    pub waits: Vec<Waited>,
     pub sessions: usize,
     pub reported_sessions: usize,
     pub missing_sessions: usize,
@@ -591,7 +595,7 @@ impl Scope {
         id: &str,
         sessions: impl Iterator<Item = &'a Session>,
         duration_ms: Option<i64>,
-        wait_ms: Option<i64>,
+        waits: Vec<Waited>,
     ) -> Scope {
         let mut s = Scope::new(id);
         for session in sessions {
@@ -609,17 +613,62 @@ impl Scope {
         }
         s.completeness = Completeness::of(s.reported_sessions, s.missing_sessions);
         s.duration_ms = duration_ms;
-        s.wait_ms = wait_ms;
+        s.waits = waits;
         s
     }
 }
 
-/// A wait for a person or the lead, with the subtask and member it held up.
+/// Who has a request that holds a session up.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Holder {
+    Person,
+    /// The run's own lead.
+    Lead,
+    /// Whoever dispatched the record: a chat's digital employee, or a Loop, by name.
+    Dispatcher(String),
+}
+
+impl Holder {
+    /// Whose a request is that went to `first`, before it comes to the person.
+    fn of(first: Option<FirstAsked>) -> Holder {
+        match first {
+            None => Holder::Person,
+            Some(first) if first.chat.is_none() => Holder::Lead,
+            Some(first) => Holder::Dispatcher(first.dispatcher().into()),
+        }
+    }
+}
+
+/// How long `by` was waited for.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Waited {
+    pub by: Holder,
+    pub ms: i64,
+}
+
+/// A wait for `by`, with the subtask and member it held up.
 #[derive(Clone)]
 struct Wait {
+    by: Holder,
     ms: i64,
     subtask: Option<String>,
     actor: String,
+}
+
+/// A request nobody answered yet: who has it, and since when.
+#[derive(Clone)]
+struct OpenWait {
+    by: Holder,
+    since: i64,
+    subtask: Option<String>,
+    actor: String,
+}
+
+impl OpenWait {
+    fn until(self, ts: i64) -> Wait {
+        Wait { by: self.by, ms: ts.saturating_sub(self.since), subtask: self.subtask, actor: self.actor }
+    }
 }
 
 /// A run's whole ledger. Every number comes from the same events.
@@ -807,7 +856,7 @@ struct Scan {
     subtasks: Vec<String>,
     subtask_span: HashMap<String, (i64, i64)>,
     waits: Vec<Wait>,
-    open_waits: HashMap<String, (i64, Option<String>, String)>,
+    open_waits: HashMap<String, OpenWait>,
     /// Collaborators the orchestration named, including ones that never opened a session.
     collaborators: HashSet<String>,
     run_cancelled: Option<i64>,
@@ -902,15 +951,28 @@ impl Scan {
                     }
                 }
             }
-            // Requests that hold a session until a person or the lead answers.
+            // Requests that hold a session until whoever has them answers: a collaborator's question is its lead's.
             EventKind::QuestionAsked | EventKind::ApprovalRequested | EventKind::InputRequested => {
                 if let Some(key) = data["key"].as_str().filter(|k| !k.is_empty()) {
-                    self.open_waits.insert(key.to_string(), (e.ts, e.subtask.clone(), e.actor.clone()));
+                    let asks_lead = e.kind() == EventKind::QuestionAsked;
+                    let by = if asks_lead { Holder::Lead } else { Holder::of(FirstAsked::of(data)) };
+                    let (subtask, actor) = (e.subtask.clone(), e.actor.clone());
+                    self.open_waits.insert(key.to_string(), OpenWait { by, since: e.ts, subtask, actor });
+                }
+            }
+            // It went on to somebody else, or came to the person.
+            kind @ (EventKind::QuestionEscalated | EventKind::QuestionReturned) => {
+                if let Some(open) = data["key"].as_str().and_then(|k| self.open_waits.get_mut(k)) {
+                    let escalated = kind == EventKind::QuestionEscalated;
+                    let by = if escalated { Holder::of(FirstAsked::of(data)) } else { Holder::Person };
+                    let (subtask, actor) = (open.subtask.clone(), open.actor.clone());
+                    let before = std::mem::replace(open, OpenWait { by, since: e.ts, subtask, actor });
+                    self.waits.push(before.until(e.ts));
                 }
             }
             kind if EventKind::SETTLES_REQUEST.contains(&kind) => {
-                if let Some((start, subtask, actor)) = data["key"].as_str().and_then(|k| self.open_waits.remove(k)) {
-                    self.waits.push(Wait { ms: e.ts.saturating_sub(start), subtask, actor });
+                if let Some(open) = data["key"].as_str().and_then(|k| self.open_waits.remove(k)) {
+                    self.waits.push(open.until(e.ts));
                 }
             }
             _ => {}
@@ -961,7 +1023,7 @@ impl Scan {
     /// reading, or several.
     fn usage(&mut self, e: &Event, data: &Value, cost: Option<(String, f64)>) {
         let actor = session_actor(e).to_string();
-        let model = self.current_model.get(&actor).cloned().unwrap_or_else(|| UNKNOWN_MODEL.into());
+        let model = self.current_model.get(&actor).cloned().unwrap_or_default();
         let (spend, turn) = if data["source"] == RECORDS_SOURCE {
             self.costs.records(e, &actor, data, &model)
         } else if self.costs.recorded(e, &actor) {
@@ -1069,12 +1131,19 @@ impl Scan {
             next_start.insert(key.0.as_str(), a.started_ms);
         }
         // A request nobody answered yet waits until the last event.
-        for (start, subtask, actor) in std::mem::take(&mut self.open_waits).into_values() {
-            self.waits.push(Wait { ms: end.saturating_sub(start), subtask, actor });
-        }
+        self.waits.extend(std::mem::take(&mut self.open_waits).into_values().map(|open| open.until(end)));
         let waits = &self.waits;
-        let wait_of = |pred: &dyn Fn(&Wait) -> bool| -> Option<i64> {
-            waits.iter().filter(|w| pred(w)).map(|w| w.ms).reduce(|a, b| a + b)
+        // The person's first, then whoever else had one, the longest first.
+        let wait_of = |pred: &dyn Fn(&Wait) -> bool| -> Vec<Waited> {
+            let mut by: Vec<Waited> = vec![];
+            for w in waits.iter().filter(|w| pred(w)) {
+                match by.iter_mut().find(|x| x.by == w.by) {
+                    Some(x) => x.ms += w.ms,
+                    None => by.push(Waited { by: w.by.clone(), ms: w.ms }),
+                }
+            }
+            by.sort_by_key(|w| (w.by != Holder::Person, -w.ms));
+            by
         };
 
         let mut sessions: Vec<Session> = self
@@ -1166,7 +1235,7 @@ impl Scan {
                         .iter()
                         .filter(|s| s.subtask.as_deref() == Some(b.subtask.as_str()) && s.attempt == Some(b.n)),
                     None,
-                    None,
+                    vec![],
                 );
                 Attempt {
                     subtask: b.subtask.clone(),

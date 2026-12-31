@@ -82,7 +82,9 @@ public static class Shown
         /// <summary>The record it comes from, where that is another.</summary>
         public Many<Span> From { get; } = Span.All(j["from"]);
         public string Text { get; } = j["text"].Str;
-        /// <summary>What an approval lets run.</summary>
+        /// <summary>The words are Markdown. An approval's are not: they name a step, a command or a path as it is written.</summary>
+        public bool Markdown { get; } = j["markdown"].Truthy;
+        /// <summary>What an approval lets run, to the letter.</summary>
         public string Command { get; } = j["command"].Str;
         public Many<string> Options { get; } = [.. j["options"].Strings];
         public string Recommend { get; } = j["recommend"].Str;

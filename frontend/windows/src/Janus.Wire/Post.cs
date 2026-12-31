@@ -23,6 +23,8 @@ public sealed class Post(Json j) : Served(j)
     public bool You { get; } = j["you"].Truthy;
     public string Title { get; } = j["title"].Str;
     public string Text { get; } = j["text"].Str;
+    /// <summary>The words are Markdown, an agent's; anything else stands as it is written.</summary>
+    public bool Markdown { get; } = j["markdown"].Truthy;
     /// <summary>A result in one line; empty when it says nothing beyond its title.</summary>
     public string Brief { get; } = j["brief"].Str;
     public Many<string> Lines { get; } = [.. j["lines"].Strings];

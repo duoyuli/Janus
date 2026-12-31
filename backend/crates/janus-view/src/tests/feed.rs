@@ -200,6 +200,7 @@ fn a_collaborators_approval_waits_in_the_group_and_says_how_it_ended() {
     let v = view(&log);
     let asked = asked_of(&ask(&v)).clone();
     assert_eq!((asked.line.as_str(), asked.text.as_str(), asked.you), ("researcher 请你审批", "pip install x", true));
+    assert!(!asked.markdown, "what it calls the step is no Markdown");
     log.add(ev("approval.granted").actor("user").to("researcher").subtask("T1").data(json!({ "key": "a1" })));
     assert_eq!(asked_of(&ask(&view(&log))).answer, "你批准了");
     // The lead's own approval is in its conversation already.
@@ -215,7 +216,7 @@ fn results_handoffs_rework_and_conflicts_are_posts_everyone_sees() {
             .actor("janus")
             .to("lead")
             .subtask("T1")
-            .data(json!({ "other": "T2", "paths": ["a.py"], "owned": true })),
+            .data(json!({ "other": "T2", "paths": ["__init__.py"], "owned": true })),
     );
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({
         "summary": "列好了", "traceGaps": ["没有看到改动"],
@@ -229,7 +230,8 @@ fn results_handoffs_rework_and_conflicts_are_posts_everyone_sees() {
     let p = posts(&v);
     let kinds: Vec<&str> = p.iter().map(|p| p.kind.as_str()).collect();
     assert_eq!(kinds, ["dispatch", "start", "conflict", "result", "start", "rework"]);
-    assert_eq!(p[2].text, "T1 改了 T2 负责的 a.py，已提醒它别再改");
+    assert_eq!(p[2].text, "T1 改了 T2 负责的 __init__.py，已提醒它别再改");
+    assert!(!p[2].markdown, "a path is written as it is");
     let handed_in = p[3].submitted.as_ref().unwrap();
     assert_eq!((handed_in.title.as_str(), handed_in.text.as_str()), ("交了 T1 的结果", "列好了"));
     assert_eq!(p[3].lines, ["对不上：没有看到改动"]);
@@ -263,7 +265,7 @@ fn a_message_to_a_collaborator_is_the_persons_words_or_a_line_of_the_leads() {
     let v = view(&log);
     let all = posts(&v);
     let msgs: Vec<&&Post> = all.iter().filter(|p| p.kind == PostKind::Message).collect();
-    assert_eq!((msgs[0].by.as_str(), msgs[0].text.as_str()), ("user", "顺便看下 b.py"));
+    assert_eq!((msgs[0].by.as_str(), msgs[0].text.as_str(), msgs[0].markdown), ("user", "顺便看下 b.py", false));
     assert_eq!((msgs[1].by.as_str(), act_of(msgs[1]).as_str()), ("lead", "告诉 T1：先别改文档"));
     assert_eq!(topic(&v, "T1"), ["start", "message", "message"]);
 }
@@ -625,4 +627,56 @@ fn what_was_done_keeps_the_name_of_who_did_it() {
     assert_eq!(starts, ["researcher 开始 T1", "implementer 接手 T1"]);
     let results: Vec<_> = p.iter().filter(|p| p.kind == PostKind::Result).map(|p| p.by.as_str()).collect();
     assert_eq!(results, ["researcher", "implementer"]);
+}
+
+/// The marker a lead confirms its goal with is Janus's own: the conversation shows what it said besides, and has no
+/// line of one that said nothing else, nor what stands for its last words.
+#[test]
+fn the_marker_of_a_done_goal_is_not_shown() {
+    let says = |log: &mut Log, text: &str| {
+        log.add(ev("member.message").actor("lead").data(json!({ "text": text })));
+    };
+    let mut log = goal_run();
+    says(&mut log, "两件都验收了。");
+    let before = group(&view(&log));
+    says(&mut log, "GOAL_DONE");
+    let v = view(&log);
+    assert_eq!(group(&v), before, "nothing was said");
+    assert_eq!(v.state.lead_reply.as_ref().unwrap().text, "两件都验收了。");
+    says(&mut log, "GOAL_DONE\n\n## 结论\n\n登录页能用了。");
+    let v = view(&log);
+    let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
+    let layout = Layout { detail: true, session: Some(member_key("lead")), events: true, open: vec![] };
+    let all = serde_json::to_string(&fold(&log.events).view(true, false, &words, layout).events).unwrap();
+    assert!(all.contains("登录页能用了。") && !all.contains("GOAL_DONE"), "{all}");
+    assert_eq!(v.state.lead_reply.as_ref().unwrap().text, "## 结论\n\n登录页能用了。");
+}
+
+/// In the group a line of what a collaborator did goes on after its name; in its subtask's topic it stands alone.
+#[test]
+fn what_a_collaborator_did_goes_on_after_its_name() {
+    let mut log = goal_run();
+    log.add(
+        ev("board.posted")
+            .actor("researcher")
+            .subtask("T1")
+            .data(json!({ "kind": "progress", "text": "read the callers" })),
+    );
+    log.add(
+        ev("issue.raised")
+            .actor("researcher")
+            .data(json!({ "id": "I1", "subtask": "T1", "kind": "fault", "what": "It overflows", "basis": "ran it" })),
+    );
+    log.add(ev("result.amended").actor("lead").subtask("T1").data(json!({ "text": "Three callers." })));
+    let v = view_in(&log, Lang::En);
+    let acts = |posts: Vec<&Post>| -> Vec<String> {
+        posts
+            .into_iter()
+            .filter(|p| p.act.is_some())
+            .map(|p| act_of(p).split(':').next().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(acts(posts(&v)), ["posted progress", "reported issue I1", "Revised the conclusion of T1"]);
+    let alone = acts(v.feed.topics["T1"].iter().collect());
+    assert_eq!(alone, ["Posted progress", "Reported issue I1", "Revised the conclusion of T1"]);
 }

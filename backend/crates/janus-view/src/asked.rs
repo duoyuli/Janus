@@ -7,7 +7,7 @@ use super::words::Words;
 use super::{RunState, data, text, texts};
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
-use janus_base::text::{joined_zh, show_hidden};
+use janus_base::text::joined_zh;
 use janus_base::tr;
 use janus_model::pending::Approval;
 use janus_model::record::Actor;
@@ -55,7 +55,7 @@ enum End {
 /// Whom a request is with.
 enum With {
     Lead,
-    First(String),
+    First(FirstAsked),
     Person,
     /// Settled, or gone with whoever asked.
     Nobody,
@@ -112,7 +112,7 @@ impl AskedFold {
             K::InputRequested => self.all.push(fact(AskedKind::Form, false)),
             K::QuestionReturned => {
                 if let Some(f) = self.open(&key) {
-                    f.returned = Some(d.clone());
+                    f.returned = Some(Returned::from(f.first.as_ref(), d));
                 }
             }
             kind @ (K::QuestionAnswered | K::ApprovalGranted | K::ApprovalDenied | K::InputAnswered) => {
@@ -148,9 +148,11 @@ impl AskedFold {
         !call.is_empty() && asked.is_some_and(|f| !granted(f))
     }
 
-    /// The request event `seq` put to someone, or passed on.
+    /// The request event `seq` put to someone, or passed on, where the record that asks shows it.
     pub(super) fn at(&self, seq: i64, st: &RunState, w: &Words) -> Option<Asked> {
-        self.all.iter().find(|f| f.seq == seq || f.passed == Some(seq)).map(|f| f.asked(st, w))
+        let f = self.all.iter().find(|f| f.seq == seq || f.passed == Some(seq))?;
+        let asked = f.asked(st, w);
+        Some(if f.note_is_a_message() { Asked { note: String::new(), ..asked } } else { asked })
     }
 
     /// Request `key`, the newest of that key.
@@ -177,6 +179,15 @@ impl AskedFold {
 }
 
 impl Fact {
+    /// Whether what was said along with the decision is a message of this record too (`add_to_decision`): the
+    /// dispatcher's word to its main session. A collaborator has it from Janus, which its conversation leaves out.
+    fn note_is_a_message(&self) -> bool {
+        self.kind == AskedKind::Approval
+            && self.subtask.is_none()
+            && matches!(&self.end, Some(End::Settled { d, .. })
+                if matches!(d["by"].as_str().and_then(By::parse), Some(By::Chat | By::Loop)))
+    }
+
     fn with(&self, st: &RunState) -> With {
         if self.end.is_some() {
             return With::Nobody;
@@ -187,7 +198,7 @@ impl Fact {
             return if open.is_some_and(|q| q.key == self.key && q.is_leads()) { With::Lead } else { With::Nobody };
         }
         match st.inbox.iter().find(|r| r.key == self.key) {
-            Some(r) => r.first.as_ref().map_or(With::Person, |first| With::First(first.name.clone())),
+            Some(r) => r.first.as_ref().map_or(With::Person, |first| With::First(first.clone())),
             None => With::Nobody,
         }
     }
@@ -201,7 +212,7 @@ impl Fact {
         // Whom it is put to: the person once whoever had it first gave it back.
         let whom = match &self.first {
             _ if self.leads => lead.to_string(),
-            Some(first) if self.returned.is_none() => first.name.clone(),
+            Some(first) if self.returned.is_none() => first.called(l).into(),
             _ => l.pick("你", "you").into(),
         };
         let line = match (l, self.kind) {
@@ -226,6 +237,8 @@ impl Fact {
         };
         let question = text(&self.d["question"]);
         let (question, why) = asks_and_why(&question, &why);
+        // An approval's title that says something else than its command, or is all there is.
+        let named = approval.as_ref().filter(|a| !a.titled_by_command());
         Asked {
             kind: self.kind,
             key: self.key.clone(),
@@ -234,14 +247,13 @@ impl Fact {
             line,
             from: vec![],
             text: match &approval {
-                Some(a) => a.title(l),
+                Some(_) => named.map(|a| a.title(l)).unwrap_or_default(),
                 None if self.kind == AskedKind::Form => text(&self.d["message"]),
                 None => question.into(),
             },
+            markdown: approval.is_none(),
             command: match &approval {
-                Some(_) if self.d["command"] != self.d["title"] => {
-                    show_hidden(&st.run.relative(&text(&self.d["command"])))
-                }
+                Some(a) if a.runs || a.command != a.title => st.run.told(a),
                 _ => String::new(),
             },
             // An approval's are on the card the person answers with.
@@ -269,7 +281,7 @@ impl Fact {
         let (text, tone) = match (with, &self.end) {
             (With::Person, _) => (waits(l.pick("你", "you")), Tone::Amber),
             (With::Lead, _) => (waits(l.pick("负责人", "the lead")), Tone::Gray),
-            (With::First(name), _) => (waits(name), Tone::Gray),
+            (With::First(first), _) => (waits(first.called(l)), Tone::Gray),
             (_, Some(End::Settled { kind, d, .. })) => match kind {
                 EventKind::ApprovalGranted => (l.pick("已批准", "Approved").into(), Tone::Green),
                 EventKind::ApprovalDenied => (l.pick("已拒绝", "Denied").into(), Tone::Gray),

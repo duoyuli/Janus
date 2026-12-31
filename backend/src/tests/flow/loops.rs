@@ -177,9 +177,12 @@ async fn a_loop_wakes_hands_out_a_run_and_sleeps() {
     assert!(h.app.solos.loops(None).unwrap().is_empty());
     // Its goal is still not the person's own words, and leads nowhere now.
     let gone = page("zh").await;
-    assert_eq!(gone["goalBy"], json!({ "line": "来自已删除的值班", "people": [], "back": false }));
+    assert_eq!(
+        gone["goalBy"],
+        json!({ "line": "来自已删除的值班「看看有什么新 issue」", "people": [], "back": false })
+    );
     assert!(gone["from"].is_null(), "{gone}");
-    assert_eq!(page("en").await["goalBy"]["line"], "From a deleted Loop");
+    assert_eq!(page("en").await["goalBy"]["line"], "From the deleted Loop “看看有什么新 issue”");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

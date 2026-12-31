@@ -10,6 +10,7 @@ use janus_base::pill::Pill;
 use janus_base::problem::Problem;
 use janus_model::chat::ChatChanges;
 use janus_model::dispatch::{HandedWhy, Passed};
+use janus_model::pending::Approval;
 use janus_model::record::Actor;
 use janus_model::record::crew::CrewChanged;
 use janus_model::record::quota::RanOut;
@@ -19,7 +20,7 @@ use janus_model::run::critique::{Critique, Critiques};
 use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::delivery::PromptChannel;
-use janus_model::session::first_asked::FirstAsked;
+use janus_model::session::first_asked::{FirstAsked, Returned};
 use janus_model::session::message::{MsgView, Retraction, Upstream, UpstreamChange};
 use janus_model::session::status::StatusNote;
 use janus_model::shown::AskedKind;
@@ -308,6 +309,11 @@ impl RunInfo {
     pub(super) fn relative(&self, t: &str) -> String {
         let all = std::iter::once(&self.workdir).chain(&self.worked_in);
         all.fold(t.to_string(), |t, dir| super::lines::in_workdir(&t, dir))
+    }
+
+    /// What approval `a` would do: a command to the letter, a path relative to where it works.
+    pub(super) fn told(&self, a: &Approval) -> String {
+        if a.runs { a.command.clone() } else { self.relative(&a.command) }
     }
 
     /// A merge-back's record (`run.merged`): whether it brought commits, and
@@ -880,7 +886,12 @@ impl RunState {
         self.sessions.apply(e, d);
         janus_model::record::quota::follow(&mut self.quota, e);
         if e.kind() == EventKind::MemberMessage && e.subtask.is_none() && e.actor() == Actor::Lead {
-            self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text: text(&d["text"]) });
+            let said = text(&d["text"]);
+            let said = janus_model::session::goal_settle::unmarked(&said).unwrap_or(said);
+            // Its goal confirmed and nothing said besides, what it said before stands.
+            let mut before = || self.lead_reply.take().map(|r| r.text).unwrap_or_default();
+            let text = if said.is_empty() { before() } else { said };
+            self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text });
         }
         match e.kind() {
             EventKind::SessionInterrupted if e.in_lead_session() => self.lead_stopped = !truthy(&d["finish"]),
@@ -1064,9 +1075,8 @@ impl RunState {
                 let key = text(&d["key"]);
                 let asks = |r: &&mut Request| matches!(r.kind, RequestKind::Question | RequestKind::Approval);
                 if let Some(r) = self.inbox.iter_mut().filter(asks).find(|r| r.key == key) {
-                    r.first = None;
+                    r.d["returned"] = Returned::from(r.first.take().as_ref(), d);
                     r.ts = e.ts;
-                    r.d["returned"] = d.clone();
                 }
             }
             EventKind::QuestionAnswered => {

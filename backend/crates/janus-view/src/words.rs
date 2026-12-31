@@ -7,6 +7,7 @@ use super::lines::Speaker;
 use super::review::Review;
 use super::timeline::Person;
 use super::{PermissionKind, RunState, text, truthy};
+use janus_agents::kinds::AgentKind;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::problem::{Owner, Problem, Target};
@@ -27,6 +28,7 @@ use janus_model::session::number;
 use janus_model::session::permission;
 use janus_model::session::status::MemberStatus;
 use janus_model::shown::Asked;
+use janus_model::shown::AskedKind;
 use janus_session::watch::StallReason;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -115,9 +117,10 @@ pub(super) fn lead_answers(l: Lang) -> &'static str {
 }
 
 /// A question the chat that dispatched the run has: whose it is to answer, and that the person may.
-pub(super) fn first_has_it(name: &str, l: Lang) -> String {
+pub(super) fn first_has_it(first: &FirstAsked, l: Lang) -> String {
+    let name = first.called_first(l);
     match l {
-        Lang::Zh => joined_zh(&["先交给", name, "回答了，你也可以直接答"]),
+        Lang::Zh => joined_zh(&["先交给", &name, "回答了，你也可以直接答"]),
         Lang::En => format!("{name} has it first; you can answer it yourself too"),
     }
 }
@@ -127,7 +130,7 @@ pub(super) fn first_has_it(name: &str, l: Lang) -> String {
 pub(super) fn approver(first: Option<&FirstAsked>, l: Lang) -> String {
     match first {
         None => l.pick("等你审批", "Needs approval").into(),
-        Some(first) => tr!(l, "等 {} 审批", "Waiting for {}", first.name),
+        Some(first) => super::asked::waits_for(first.called(l), AskedKind::Approval, l),
     }
 }
 
@@ -192,6 +195,13 @@ impl Words {
     /// Member `id`'s tile; everyone is grey and without a picture until `look` says.
     pub fn person(&self, id: &str) -> Person {
         self.people.get(id).cloned().unwrap_or_default()
+    }
+
+    /// Member `id` by its tile, over what it says.
+    pub fn face(&self, id: &str) -> Face {
+        let Person { hue, avatar, employee } = self.person(id);
+        let agent_kind = AgentKind::parse(&self.kind(id)).filter(|_| employee.is_empty());
+        Face { id: employee, name: self.name(id), hue, avatar, agent_kind }
     }
 
     /// What member `id`'s Agent is.
@@ -317,9 +327,9 @@ impl Words {
             RunningTool => (l.pick("用工具", "Using tools"), Tone::Blue),
             RunningTest => (l.pick("跑测试", "Running tests"), Tone::Blue),
             WaitingForInput => (l.pick("等你输入", "Needs input"), Tone::Amber),
-            WaitingForMember => (l.pick("等队友", "Waiting on a teammate"), Tone::Amber),
+            WaitingForMember => (l.pick("等队友", "Waiting on a teammate"), Tone::Gray),
             WaitingForApproval => (l.pick("等你审批", "Needs approval"), Tone::Amber),
-            WaitingForSeat => (l.pick("等空位", "Waiting for a Seat"), Tone::Amber),
+            WaitingForSeat => (l.pick("等空位", "Waiting for a Seat"), Tone::Gray),
             Error => (l.pick("出错了", "Error"), Tone::Red),
         };
         Pill { text: text.into(), tone }
@@ -350,7 +360,7 @@ impl Words {
         };
         let pill = |text: &str| Pill { text: text.into(), tone: Tone::Gray };
         if let Some((first, kind)) = st.first_asked(t) {
-            return Pill { text: super::asked::waits_for(&first.name, kind, l), tone: Tone::Amber };
+            return pill(&super::asked::waits_for(first.called(l), kind, l));
         }
         match st.run.status {
             _ if t.status.is_waiting_to_start() && st.left.contains(&t.member) => {
@@ -359,7 +369,7 @@ impl Words {
             _ if t.critique.is_some() && t.status == SubtaskShown::Running => {
                 Pill { text: l.pick("挑错中", "Critiquing").into(), tone: Tone::Violet }
             }
-            _ if st.waits_on_lead(t) => Pill { text: lead_answers(l).into(), tone: Tone::Amber },
+            _ if st.waits_on_lead(t) => pill(lead_answers(l)),
             _ if !waiting => self.subtask_pill(t.status),
             Some(RecordStatus::Running) if st.run.paused => pill(l.pick("已暂停", "Paused")),
             Some(RecordStatus::Interrupted) if st.run.stopped_paused => pill(l.pick("已暂停", "Paused")),
@@ -801,7 +811,7 @@ impl Words {
             };
             // Whose it is before the person, or why it came back from them.
             let who = match &o.first {
-                Some(first) => first_has_it(&first.name, l),
+                Some(first) => first_has_it(first, l),
                 None => Returned::told(&o.returned, l),
             };
             if !who.is_empty() {
