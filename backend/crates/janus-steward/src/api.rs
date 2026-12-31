@@ -56,7 +56,9 @@ pub fn routes() -> Router<Arc<Steward>> {
         .route("/api/steward/wiki/remote/answer", post(answer_remote))
         .route("/api/steward/suggestions/{id}/adopt", post(adopt_suggestion))
         .route("/api/steward/suggestions/{id}/dismiss", post(dismiss_suggestion))
-        .route("/api/steward/follow-ups/{id}", put(edit_follow_up).delete(drop_follow_up))
+        .route("/api/steward/follow-ups/{id}", put(edit_follow_up))
+        .route("/api/steward/follow-ups/settle", post(settle_follow_ups))
+        .route("/api/steward/follow-ups/settle/{id}/undo", post(undo_settled_follow_ups))
         .route("/api/steward/follow-ups/{id}/send", post(send_follow_up))
         .route("/api/steward/routines/{n}", put(save_routine))
         .route("/api/steward/routines/{n}/drafts", get(routine_drafts))
@@ -273,11 +275,15 @@ async fn edit_follow_up(
     UrlPath(id): UrlPath<String>,
     Body(ask): Body<crate::FollowUpMark>,
 ) -> ApiResult {
-    reply(app.mark_follow_up(&id, Some(ask.state))?)
+    reply(app.mark_follow_up(&id, ask.state)?)
 }
 
-async fn drop_follow_up(State(app): State<Arc<Steward>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.mark_follow_up(&id, None)?)
+async fn settle_follow_ups(State(app): State<Arc<Steward>>, Body(ask): Body<crate::SettleAsk>) -> ApiResult {
+    reply(app.settle_follow_ups(ask)?)
+}
+
+async fn undo_settled_follow_ups(State(app): State<Arc<Steward>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.undo_settled_follow_ups(&id)?)
 }
 
 async fn send_follow_up(

@@ -58,6 +58,8 @@ package final class StewardStore {
     package internal(set) var routineDrafts: Loadable<JSON> = .idle
     /// Which of its drafts; none for the latest.
     var stewardDraftShown: String?
+    /// What was ignored or deleted while the steward's page shows and not taken back, oldest first.
+    package private(set) var settledBatches: [SettledBatch] = []
 
     /// A follow-up opened to pass on: its goal, where it goes and who does it.
     package var stewardSend: FollowUpSend? {
@@ -80,6 +82,7 @@ package final class StewardStore {
         await root.load(self, \.read, "/api/steward\(brief)", context: L.text("读取管家失败")) { $0 }
         // Before anything else is read: what the briefs page shows may just have gone.
         settleBrief(before)
+        keepPicks()
         if stewardWikiName != nil { await loadWikiPage() }
         await loadRoutineDrafts()
         if stewardConnect?.flowId != nil { await reloadConnect() }
@@ -494,14 +497,83 @@ package final class StewardStore {
         stewardDraftShown = nil
     }
 
-    /// Mark a follow-up done, take it back (`dismissed`: not one to follow up), or open it again
-    /// (`open`).
+    /// Mark a follow-up done, or open it again.
     package func markFollowUp(_ id: String, _ state: FollowUpState) async {
         await root.mutate(.put, "/api/steward/follow-ups/\(API.q(id))", ["state": JSON(state.rawValue)], failed: L.text("没存上"), then: loadSteward)
     }
 
-    package func dropFollowUp(_ id: String) async {
-        await root.mutate(.delete, "/api/steward/follow-ups/\(API.q(id))", failed: L.text("没删掉"), then: loadSteward)
+    /// Ignore or delete follow-ups (rows of the view), one or many, as the person saw them. The notice of
+    /// it takes them back, and so does ⌘Z. Whether the server took it.
+    @discardableResult
+    package func settleFollowUps(_ rows: [JSON], as how: SettleAs) async -> Bool {
+        let place = shownTab
+        let ask: JSON = ["to": JSON(how.rawValue), "followUps": .array(rows.map { ["id": $0["id"], "state": $0["state"]] })]
+        guard let r = await root.mutate(.post, "/api/steward/follow-ups/settle", ask,
+                                        failed: how == .dismissed ? L.text("没忽略成") : L.text("没删掉"), then: loadSteward) else { return false }
+        guard let said = r["said"].string else { return true }
+        guard let id = r["undo"].string else {
+            root.show(said)
+            return true
+        }
+        settled(id, as: how, in: place)
+        root.show(said) { [weak self] in await self?.undoFollowUps(id) }
+        return true
+    }
+
+    /// Batch `id` was settled in tab `place`: ⌘Z takes it back, unless that went out of sight before the answer came.
+    func settled(_ id: String, as how: SettleAs, in place: StewardTab?) {
+        if place != nil, place == shownTab { settledBatches.append(SettledBatch(id: id, how: how)) }
+    }
+
+    /// The tab the person sees, if they see the steward's page.
+    var shownTab: StewardTab? { root.screen == .steward && !root.showingSettings ? root.stewardTab : nil }
+
+    /// Take back batch `id` of `settleFollowUps`.
+    package func undoFollowUps(_ id: String) async {
+        // Gone first, so ⌘Z right after the notice's 「撤销」 goes on to the one before.
+        settledBatches.removeAll { $0.id == id }
+        do {
+            let r = try await api.post("/api/steward/follow-ups/settle/\(API.q(id))/undo")
+            await loadSteward()
+            if let said = r["said"].string { root.show(said) }
+        } catch {
+            root.fail(error, context: L.text("没撤销成")) { [weak self] in await self?.undoFollowUps(id) }
+        }
+    }
+
+    /// ⌘Z no longer takes back what was settled: the list it was done in is out of sight.
+    func forgetSettled() { settledBatches = [] }
+
+    /// Every follow-up on the page, top to bottom.
+    private var followUpRows: [JSON] {
+        let all = view?["followUps"] ?? .null
+        return all["open"].array + all["settled"].array
+    }
+
+    /// The rows picked, in the page's order.
+    package var pickedFollowUps: [JSON] {
+        guard let ids = stewardPanels.picking?.ids else { return [] }
+        return followUpRows.filter { ids.contains($0["id"].str) }
+    }
+
+    /// A click on follow-up `id` while some are picked, with ⇧ held (`range`) or not.
+    package func turnFollowUp(_ id: String, range: Bool) {
+        stewardPanels.picking?.turn(id, range: range, in: followUpRows.map(\.["id"].str))
+    }
+
+    /// ⌘A.
+    package func pickAllFollowUps() { stewardPanels.picking?.pick(followUpRows.map(\.["id"].str)) }
+
+    /// Ignore or delete what is picked, and be done picking once the server took it.
+    package func settlePicked(as how: SettleAs) async {
+        if await settleFollowUps(pickedFollowUps, as: how) { stewardPanels.picking = nil }
+    }
+
+    /// The page was read again: what is gone from it is no longer picked, and with nothing left there is
+    /// nothing to pick.
+    private func keepPicks() {
+        let order = followUpRows.map(\.["id"].str)
+        if order.isEmpty { stewardPanels.picking = nil } else { stewardPanels.picking?.keep(order) }
     }
 
     /// Open follow-up `row` (a row of `followUps.open` or `brief.send`) to pass on: in the project it
@@ -709,6 +781,8 @@ package final class StewardPanels {
     package var plansOpen: Set<String> = []
     /// What the briefs page shows.
     package internal(set) var brief = BriefPick.daily
+    /// The follow-ups picked, while the person picks some to ignore or delete together.
+    package var picking: FollowUpPicks?
     /// The changes of a plan the person left out, by plan.
     package var changesLeft: [String: Set<Int>] = [:]
     /// The sources opened to what they read and brought in, by id.

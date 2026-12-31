@@ -64,6 +64,29 @@ internal static partial class Hand
         await Task.Delay(100);
     }
 
+    /// <summary>What is pressed goes <paramref name="down"/> the page's pixels from the middle of <paramref name="on"/>, as a hand moves it: with steps on the way.</summary>
+    public static async Task Drag(MainWindow window, FrameworkElement on, double down)
+    {
+        await PressDown(window, on);
+        GetCursorPos(out var from);
+        var far = down * window.Page.XamlRoot.RasterizationScale;
+        for (var i = 1; i <= 12; i++)
+        {
+            MoveHeld(from.X, from.Y + (int)(far * i / 12));
+            await Task.Delay(25);
+        }
+        await Task.Delay(200);
+    }
+
+    /// <summary>As the mouse itself sends it: while a button is held, a page hears nothing of a pointer put elsewhere with `SetCursorPos`.</summary>
+    private static void MoveHeld(int x, int y)
+    {
+        const uint move = 0x0001, absolute = 0x8000;
+        // In parts of 65536 of the main screen, rounded up to come out at the same pixel.
+        int Part(int at, int size) => (int)Math.Ceiling(at * 65536.0 / size);
+        Send(new Input { Dx = Part(x, GetSystemMetrics(0)), Dy = Part(y, GetSystemMetrics(1)), MouseFlags = move | absolute });
+    }
+
     public static async Task Release()
     {
         Send(new Input { MouseFlags = LeftUp });
@@ -158,6 +181,8 @@ internal static partial class Hand
     private struct Input
     {
         [FieldOffset(0)] public uint Kind;
+        [FieldOffset(8)] public int Dx;
+        [FieldOffset(12)] public int Dy;
         [FieldOffset(8)] public ushort Key;
         [FieldOffset(10)] public ushort Scan;
         [FieldOffset(12)] public uint KeyFlags;
@@ -177,6 +202,8 @@ internal static partial class Hand
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetCursorPos(out Place p);
+    [LibraryImport("user32")]
+    private static partial int GetSystemMetrics(int which);
     [LibraryImport("user32")]
     private static partial nint WindowFromPoint(Place p);
     [LibraryImport("user32")]

@@ -387,7 +387,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     assert_eq!(view["followUps"]["open"][0]["sent"]["to"], "「ws」项目里和 Fake 的对话");
 
     // Done, it does not go.
-    h.app.steward.mark_follow_up(&id, Some(FollowUpState::Done)).unwrap();
+    h.app.steward.mark_follow_up(&id, FollowUpState::Done).unwrap();
     h.app.holding.delete_record(&again).await.unwrap();
     let done = send(json!({ "who": { "employee": "m1" }, "goal": "整理" })).unwrap_err();
     assert!(done.to_string().contains("已经处理过了"), "{done}");

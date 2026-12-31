@@ -78,7 +78,7 @@ extension AppStore: ProblemHost {
     /// Since when the service has been gone, while that is to be said.
     package var serviceLostShown: Date? { serviceLostClosed ? nil : serviceLostAt }
     package func closeServiceLost() { serviceLostClosed = true }
-    package func hideToast() { toast = nil }
+    package var toastUndoes: Bool { toastUndo != nil }
 
     /// Does what a problem's button says. `retry` and `resume` are the place's own: a card shown
     /// with no retry has none.

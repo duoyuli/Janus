@@ -33,9 +33,10 @@ fn the_liaison_joins_the_defaults() {
            VALUES ('r', 'g', '/w', '{\"members\":[{\"id\":\"lead\"}]}', 'delivered', 0);",
     )
     .unwrap();
+    // Rewinding takes the order of projects away, and version 175 makes it again.
     let others = |conn: &Connection| -> Vec<(String, String)> {
         conn.prepare(
-            "SELECT kind || id, json_remove(data, '$.canDispatch', '$.proposeEmployees') FROM configs WHERE id NOT IN ('liaison', 'project-hub') ORDER BY 1",
+            "SELECT kind || id, json_remove(data, '$.canDispatch', '$.proposeEmployees') FROM configs WHERE id NOT IN ('liaison', 'project-hub') AND kind != 'project_order' ORDER BY 1",
         )
         .unwrap()
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))

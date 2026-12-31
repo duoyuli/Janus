@@ -71,7 +71,18 @@ package final class SidebarModel: StreamListener {
     package private(set) var whole: [Whole: RecordPager] = [:]
     private let api: API
 
-    init(api: API) { self.api = api }
+    // MARK: The order of the projects (`ProjectDrag.swift`)
+
+    let store: AppStore
+    var press = Press.none
+    /// The project that was just moved, for the list to scroll to.
+    var shownProject: String?
+    /// Where each project's name is, from the start of the list's room, while it is built.
+    @ObservationIgnored package internal(set) var heads: [String: CGRect] = [:]
+    /// The window's own, for 「撤销」 in the menu bar.
+    @ObservationIgnored package weak var undo: UndoManager?
+
+    init(store: AppStore) { (self.store, api) = (store, store.api) }
 
     package func fold(_ id: String) {
         if folded.contains(id) { folded.remove(id) } else { folded.insert(id) }
@@ -113,6 +124,8 @@ struct Sidebar: View {
     let stores: AppStores
     private var store: AppStore { stores.root }
     private var model: SidebarModel { stores.sidebar }
+    @Environment(\.undoManager) private var undo
+    @GestureState private var pressed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -124,17 +137,7 @@ struct Sidebar: View {
             .frame(height: 34).contentShape(Rectangle()).gesture(WindowDragGesture())
             .padding(.bottom, 8)
             entries
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    switch model.grouping {
-                    case .project: byProject
-                    case .state: byState
-                    }
-                    if let left = store.sidebar.leftovers { leftovers(left) }
-                }
-                .padding(.bottom, 10)
-            }
-            .scrollIndicators(.never)
+            list
             SidebarNotices(stores: stores)
             if let list = store.sidebar.getStarted, !store.onFirstPage { GetStartedCard(store: store, list: list) }
             SidebarRow(title: L.text("设置"), help: L.text("设置（⌘,）"), action: { store.openSettings(store.settingsTab) }) {
@@ -149,6 +152,48 @@ struct Sidebar: View {
         .frame(width: model.shownWidth)
         .frame(maxHeight: .infinity, alignment: .top)
         .overlay(alignment: .trailing) { SidebarEdge(model: model) }
+    }
+
+    /// The name of the space the list's rows and a drag through them are measured in.
+    nonisolated static let list = "sidebar.list"
+
+    private var list: some View {
+        GeometryReader { room in
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        switch model.grouping {
+                        case .project: byProject
+                        case .state: byState
+                        }
+                        if let left = store.sidebar.leftovers { leftovers(left) }
+                    }
+                    .padding(.bottom, 10)
+                }
+                .scrollIndicators(.never)
+                .onChange(of: model.shownProject) {
+                    guard let id = model.shownProject else { return }
+                    model.shownProject = nil
+                    scroll.scrollTo(ProjectHead.Place(id: id))
+                }
+            }
+            // It stays as it is under the names, to come back to.
+            .opacity(model.drag == nil ? 1 : 0)
+            .overlay { if let drag = model.drag { DraggedProjects(drag: drag, projects: store.sidebar.projects) } }
+            .coordinateSpace(.named(Self.list))
+            // On the room and not on a row, which the list may take apart while it is dragged.
+            .simultaneousGesture(DragGesture(minimumDistance: ProjectDrag.threshold, coordinateSpace: .named(Self.list))
+                .updating($pressed) { _, pressed, _ in pressed = true }
+                .onChanged { model.pointer(from: $0.startLocation, at: $0.location, height: room.size.height) }
+                .onEnded { _ in model.letGo() })
+        }
+        .probedPage(.list)
+        .onChange(of: pressed) { if !pressed { model.pressEnded() } }
+        .onChange(of: model.grouping) { if model.drag != nil { model.dropDrag() } }
+        .onChange(of: store.sidebar.projects.map(\.id)) { _, ids in if let drag = model.drag, !ids.contains(drag.id) { model.dropDrag() } }
+        .onChange(of: undo, initial: true) { model.undo = undo }
+        .onChange(of: store.showingSettings || model.grouping == .state) { _, hidden in if hidden { model.forgetMoves() } }
+        .onDisappear { model.forgetMoves() }
     }
 
     @ViewBuilder private var entries: some View {
@@ -180,7 +225,7 @@ struct Sidebar: View {
         }
         ForEach(side.cloning) { CloningRow(store: store, clone: $0) }
         ForEach(side.projects) { p in
-            ProjectHead(stores: stores, group: p, folded: model.folded.contains(p.id))
+            ProjectHead(stores: stores, group: p, folded: model.folded.contains(p.id)).id(ProjectHead.Place(id: p.id))
             if !model.folded.contains(p.id) { inside(p) }
         }
         SidebarHead(title: L.text("临时对话")) {
@@ -512,8 +557,14 @@ private struct LeftoversHead: View {
 }
 
 /// A project's name over what was done in it, a title: a click opens its page, the mark after it folds
-/// what is in it, the plus starts something there.
-private struct ProjectHead: View {
+/// what is in it, the plus starts something there. Dragged, or with ⌥↑ and ⌥↓, the project moves.
+struct ProjectHead: View {
+    /// What the list scrolls to.
+    struct Place: Hashable { let id: String }
+    static let height: CGFloat = 34
+    /// The room over it.
+    static let gap: CGFloat = 6
+
     let stores: AppStores
     let group: SidebarView.Group
     let folded: Bool
@@ -521,25 +572,46 @@ private struct ProjectHead: View {
     @Local private var plusId = UUID()
     @Local private var projectHubId = UUID()
     @Local private var foldId = UUID()
+    /// It has the keyboard, for ⌥↑ and ⌥↓: from a click on it on.
+    @FocusState private var focused: Bool
+    /// The ring round it: not for a click, which the person sees.
+    @Local private var ring = false
+    @Local private var clicked = false
     private var store: AppStore { stores.root }
+    private var model: SidebarModel { stores.sidebar }
 
     var body: some View {
         let on = store.screen == .project(group.id) || store.screen == .start(.project(group.id)) || store.screen == .memory(group.id)
         HStack(spacing: 0) {
             let name = Text(group.name).font(.section).lineLimit(1).padding(.leading, 8)
-            Button { store.open(.project(group.id)) } label: {
+            Button {
+                guard model.clicks else { return }
+                clicked = !focused
+                focused = true
+                store.open(.project(group.id))
+            } label: {
                 // Room after the name for the mark, which lies over it.
                 HStack(spacing: 0) { name; Color.clear.frame(width: 28, height: 1) }
-                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .focused($focused).focusEffectDisabled(!ring)
+            .onChange(of: focused) { (ring, clicked) = (focused && !clicked, false) }
+            .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { key in
+                guard key.modifiers.intersection([.option, .command, .shift, .control]) == .option else { return .ignored }
+                ring = true
+                model.move(group.id, by: key.key == .upArrow ? -1 : 1)
+                return .handled
+            }
+            .help(L.text("\(group.name)\n拖动可以调整顺序，也可以按 ⌥↑ 或 ⌥↓"))
+            .accessibilityActions { MoveProject(model: model, id: group.id) }
             .overlay(alignment: .leading) {
                 HStack(spacing: 0) { name.hidden(); mark(on: on) }
             }
             if folded, group.waiting > 0 {
                 Text(verbatim: "\(group.waiting)").font(.fine.weight(.semibold)).foregroundStyle(Color.you).padding(.trailing, 4)
             }
-            IconButton(symbol: "plus", label: L.text("在 \(group.name) 里新建"), color: .faint(on: on)) { adding.toggle() }
+            IconButton(symbol: "plus", label: L.text("在 \(group.name) 里新建"), color: .faint(on: on)) { if model.clicks { adding.toggle() } }
                 .probedButton(L.text("在 \(group.name) 里新建"), id: plusId) { adding.toggle() }
                 .picker(isPresented: $adding, width: 270, upTo: 360) {
                     PickSection(L.text("在 \(group.name) 里新建"))
@@ -562,12 +634,14 @@ private struct ProjectHead: View {
         .padding(.trailing, 2)
         .background(on ? Color.picked : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
         .hoverable(Radius.control)
-        .padding(.top, 6)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Sidebar.list)) } action: { model.heads[group.id] = $0 }
+        .onDisappear { model.heads[group.id] = nil }
+        .padding(.top, Self.gap)
         .contextMenu { if let p = store.project(group.id) { ProjectMenu(stores: stores, project: p) } }
     }
 
     private func mark(on: Bool) -> some View {
-        let label = folded ? L.text("展开 \(group.name)") : L.text("折叠 \(group.name)"), fold = { stores.sidebar.fold(group.id) }
+        let label = folded ? L.text("展开 \(group.name)") : L.text("折叠 \(group.name)"), fold = { if model.clicks { model.fold(group.id) } }
         return Button(action: fold) {
             Image(systemName: "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint(on: on))
                 .turns(-90, when: folded)

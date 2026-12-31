@@ -3,6 +3,7 @@
 
 use crate::Steward;
 use crate::made_up_tests::{looks, minutes_pass, with_an_item};
+use crate::settling::tests::settle;
 use crate::store::wiki::FollowUpState;
 use crate::store::wiki::WikiDb;
 use crate::testkit::steward as test_app;
@@ -64,6 +65,8 @@ async fn a_body_of_the_wrong_shape_is_refused() {
         ),
         (M::POST, "/api/steward/wiki/page/restore", json!({ "name": "我" })),
         (M::PUT, &tick, json!({})),
+        (M::POST, "/api/steward/follow-ups/settle", json!({ "to": "done", "followUps": [] })),
+        (M::POST, "/api/steward/follow-ups/settle", json!({ "to": "deleted", "followUps": [{ "id": f }] })),
         (M::POST, &pass, json!({ "who": { "employee": "ada" } })),
         (M::POST, &pass, json!({ "goal": "x", "team": "ws" })),
         (M::POST, "/api/steward/dispatches/d1/send", json!({ "agent": "codex-1" })),
@@ -673,10 +676,11 @@ async fn a_follow_up_is_done_then_reported_and_can_be_taken_back() {
     app.undo_steward(kept["id"].as_str().unwrap()).await.unwrap();
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert!(view["followUps"]["open"].as_array().unwrap().is_empty(), "{view}");
-    // Taken back, as from the follow-ups page: not one to follow up, so not noted again.
-    assert_eq!(view["followUps"]["settled"][0]["closed"], "撤销了：不算跟进");
+    // Ignored, as from the follow-ups page, so not noted again.
+    let closed = view["followUps"]["settled"][0]["closed"].as_str().unwrap();
+    assert!(closed.starts_with("忽略于"), "{closed}");
     let again = say(&app, r#"call add_follow_up {"text":"周五前回复王总的报价"}"#).await;
-    assert!(again.contains("用户撤销或删掉过这一条"), "{again}");
+    assert!(again.contains("用户忽略或删掉过这一条"), "{again}");
 }
 
 /// The person ticks a follow-up off as the steward closes it, both having read it open: the one
@@ -687,16 +691,16 @@ async fn a_follow_up_settled_twice_at_once_keeps_the_first() {
     let (app, _d) = ready("follow-up-race");
     say(&app, r#"call add_follow_up {"text":"给王总发报价"}"#).await;
     let read = app.k.db.follow_ups(0).unwrap().remove(0);
-    app.mark_follow_up(&read.id, Some(FollowUpState::Done)).unwrap();
+    app.mark_follow_up(&read.id, FollowUpState::Done).unwrap();
     let closed = Standing::Closed { at: 1, why: "已经发了".into() };
-    assert!(!app.k.db.settle_follow_up(&read.id, read.state(), &closed).unwrap());
+    let late = crate::settling::Resettle { id: read.id.clone(), from: read.standing, to: closed };
+    assert!(app.k.db.resettle_follow_ups(vec![late]).unwrap().is_empty());
     assert_eq!(app.k.db.follow_up(&read.id).unwrap().unwrap().state(), FollowUpState::Done);
     let again = say(&app, &format!(r#"call close_follow_up {{"id":"{}","why":"已经发了"}}"#, read.id)).await;
     assert!(again.contains("已经关掉了"), "{again}");
 }
 
-/// What the person settles stays settled: marked done, taken back (not one to follow up) or
-/// deleted, a follow-up is not reminded of, not in the brief's materials, listed to the steward
+/// What the person settles stays settled: marked done, ignored or deleted, a follow-up is not reminded of, not in the brief's materials, listed to the steward
 /// as settled, and not noted again; a deleted one is in no list. One opened again is open.
 #[tokio::test]
 async fn what_the_person_settles_stays_settled() {
@@ -718,11 +722,11 @@ async fn what_the_person_settles_stays_settled() {
     }
     assert!(app.brief_materials(0, Lang::Zh).unwrap().contains("记了：给王总发报价"), "noted, so far");
 
-    app.mark_follow_up(&done, Some(FollowUpState::Done)).unwrap();
-    app.mark_follow_up(&dismissed, Some(FollowUpState::Dismissed)).unwrap();
-    app.mark_follow_up(&deleted, None).unwrap();
-    assert!(app.mark_follow_up(&done, Some(FollowUpState::Closed)).is_err(), "the steward's to close");
-    assert!(app.mark_follow_up(&deleted, Some(FollowUpState::Open)).is_err(), "deleted is gone");
+    app.mark_follow_up(&done, FollowUpState::Done).unwrap();
+    settle(&app, SettleAs::Dismissed, &[(&dismissed, FollowUpState::Open)]);
+    settle(&app, SettleAs::Deleted, &[(&deleted, FollowUpState::Open)]);
+    assert!(app.mark_follow_up(&done, FollowUpState::Closed).is_err(), "the steward's to close");
+    assert!(app.mark_follow_up(&deleted, FollowUpState::Open).is_err(), "deleted is gone");
 
     app.remind_due_follow_ups().unwrap();
     assert!(app.k.db.messages(0).unwrap().iter().all(|m| m.kind != crate::store::MessageKind::Due), "no reminder");
@@ -748,7 +752,7 @@ async fn what_the_person_settles_stays_settled() {
     let now = started(&app)["now"].as_str().unwrap().to_string();
     assert!(
         now.contains("最近处理过的跟进")
-            && now.contains("- 参加周会（用户撤销了，不算跟进）")
+            && now.contains("- 参加周会（用户忽略了）")
             && now.contains("- 回复广告邮件（用户删掉了）"),
         "{now}"
     );
@@ -759,7 +763,7 @@ async fn what_the_person_settles_stays_settled() {
     assert_eq!(app.k.db.follow_ups(0).unwrap().len(), 2, "nothing new noted");
 
     // Opened again, it is open: listed and on the button's line.
-    app.mark_follow_up(&dismissed, Some(FollowUpState::Open)).unwrap();
+    app.mark_follow_up(&dismissed, FollowUpState::Open).unwrap();
     let f = app.steward_view(Lang::Zh, None).unwrap()["followUps"].clone();
     assert!(f["open"][0]["text"] == "参加周会" && f["open"][0]["closed"].is_null(), "{f}");
     assert_eq!(f["line"], "1 条要跟进 · 1 条过期");
@@ -818,7 +822,7 @@ async fn the_steward_closes_and_changes_follow_ups_and_both_undo() {
     assert!(back.iter().any(|(t, done, _)| t == "周三前把接口文档发给小李" && !done), "the words put back: {back:?}");
     assert!(rows(&app).iter().any(|f| f["due"].is_string()), "and its due time");
     // The person marks it done: theirs, not the steward's.
-    app.mark_follow_up(&quote, Some(FollowUpState::Done)).unwrap();
+    app.mark_follow_up(&quote, FollowUpState::Done).unwrap();
     let done = rows(&app).into_iter().find(|f| f["id"] == quote.as_str()).unwrap();
     assert!(done["state"] == "done" && done["closed"].as_str().unwrap().starts_with("完成于"), "{done}");
 }
@@ -1141,7 +1145,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     say(&app, r#"call edit_page {"page":"我","kind":"me","add":[{"section":"习惯","text":"下周三到周五在上海出差"}]}"#)
         .await;
     let f = app.k.db.follow_ups(0).unwrap()[0].id.clone();
-    app.mark_follow_up(&f, Some(FollowUpState::Done)).unwrap();
+    app.mark_follow_up(&f, FollowUpState::Done).unwrap();
     let brief = app.steward_view(Lang::Zh, None).unwrap()["brief"].clone();
     let after: Vec<&str> = brief["after"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
     assert_eq!(

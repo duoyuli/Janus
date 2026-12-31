@@ -1082,6 +1082,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家定期写的都放在简报页：记下每日简报和另外让它写的草稿看过没有（seen），以前的都算看过；草稿记下是因为哪些条目写的（items），以前的没有记；每日简报的开关（briefOn）和时间（briefAt）分开存，关着的留着默认的时间；以前的简报开头只写「简报」和日期的标题去掉，页面上已经有了",
         steps: &[Step::Custom(steps::steward_briefs::all_on_the_briefs_page)],
     },
+    Migration {
+        version: 175,
+        name: "项目可以排顺序：新设置 project_order 按 id 记下现在侧栏里的顺序，新建的在最上面；没有项目的不记",
+        steps: &[Step::Existing(steps::projects::the_order_they_show_in)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

@@ -78,12 +78,14 @@ private struct StewardDesk: View {
             } panel: {
                 if let tab = store.stewardTab { StewardPanel(store: store, steward: steward, view: view, tab: tab, over: narrow) { bar = $0 }.pane() }
             }
-            .onEsc(perform: store.tourStage != nil ? nil : full ? { store.stewardPanelFull = false } : narrow && store.stewardTab != nil ? { store.stewardTab = nil } : nil)
+            .onEsc(perform: store.tourStage != nil ? nil : steward.stewardPanels.picking != nil ? { steward.stewardPanels.picking = nil } : full ? { store.stewardPanelFull = false } : narrow && store.stewardTab != nil ? { store.stewardTab = nil } : nil)
             .onChange(of: steward.stewardPanels.draftSought) { _, draft in
                 if draft != nil { stepAside(narrow) }
             }
             .onChange(of: steward.stewardPanels.writes) { stepAside(narrow) }
             .onAppear { store.placeSteward(narrow: narrow) }
+            .pickAllKey(steward.stewardPanels.picking != nil) { steward.pickAllFollowUps() }
+            .undoesFollowUps(steward)
         }
     }
 
@@ -157,6 +159,9 @@ private struct StewardPanel: View {
                     .frame(maxWidth: PanelRoom.text, alignment: .leading)
                     .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
                     .frame(maxWidth: .infinity)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if tab == .followUps, let picks = steward.stewardPanels.picking { PickBar(steward: steward, picks: picks) }
             }
             // Each tab starts at its own top.
             .id(tab)

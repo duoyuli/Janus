@@ -112,6 +112,12 @@ extension Snapshots {
                         "loose": records(store.sidebar.loose), "looseMore": JSON(store.sidebar.looseMore),
                         "cloning": JSON.array(store.sidebar.cloning.map { ["id": JSON($0.id), "name": JSON($0.name), "failed": JSON($0.failed), "line": JSON($0.line), "why": JSON($0.why)] }),
                         "kept": JSON.array(store.sidebar.kept.map { ["id": JSON($0.id), "line": JSON($0.line), "files": JSON.array($0.files.map { JSON($0) })] }),
+                        // Where the projects' names are in the main window, as `click-at` counts, and the one being dragged with where it would land.
+                        "heads": .object(side.heads.mapValues { r in
+                            let list = probes.list
+                            return ["x": .number(list.minX + r.midX), "y": .number(list.minY + r.midY)]
+                        }),
+                        "drag": side.drag.map { ["id": JSON($0.id), "gap": JSON($0.gap), "top": .number($0.top)] } ?? .null, "undo": JSON(side.undo?.undoActionName ?? ""),
                         // The groups asked to list everything, with what they read.
                         "whole": .object(Dictionary(uniqueKeysWithValues: side.whole.map { g, pager in
                             (sidebarGroup(g), records(pager.records))
@@ -153,6 +159,8 @@ extension Snapshots {
             // routine wrote, as read.
             "stewardBriefPick": steward.stewardPanels.brief == .daily ? "daily" : steward.stewardPanels.brief == .add ? "add" : { if case .item(let n) = steward.stewardPanels.brief { JSON(n) } else { .null } }(),
             "stewardRoutineDrafts": steward.routineDrafts.value ?? .null,
+            // The follow-ups picked to ignore or delete together, in the page's order; null while none are being picked.
+            "stewardPicked": steward.stewardPanels.picking == nil ? .null : .array(steward.pickedFollowUps.map { $0["id"] }),
             "stewardSourcesOpen": JSON.array(steward.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
             "stewardKeptSessions": steward.keptSessions.value ?? .null,
             // The drafts as they go when sent, with what the person changed, and the plans open.

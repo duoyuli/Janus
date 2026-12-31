@@ -36,7 +36,9 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
         set
         {
             placed = true;
-            if (Set(ref field, value) && value is null) Full = false;
+            if (!Set(ref field, value)) return;
+            LeaveFollowUps();
+            if (value is null) Full = false;
         }
     } = StewardTab.Today;
 
@@ -177,6 +179,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
         if (await Change(api => api.Delete("/api/steward"), L.Text("没删掉")) is null) return;
         (Tab, Full, Tried, Draft, Images, Changes, Writing) = (StewardTab.Today, false, null, "", [], Changes.Clear(), Writing.Clear());
         Declined = [];
+        LeaveFollowUps();
         (Unfolded, Aside, Planned, LeftOut, Brief) = ([], [], [], LeftOut.Clear(), null);
         wants.Clear();
         (BriefPage, Drafts, draft) = (new BriefPage.Daily(), new Loadable<RoutineDrafts>.Idle(), null);

@@ -27,7 +27,11 @@ package protocol Probes: AnyObject {
 }
 
 /// The parts of the main window a test measures.
-package enum PagePart: String { case sidebar, page }
+package enum PagePart: String {
+    case sidebar, page
+    /// The list of the projects in the sidebar.
+    case list
+}
 
 private struct ProbesKey: EnvironmentKey {
     static let defaultValue: (any Probes)? = nil

@@ -81,6 +81,8 @@ package final class AppStore {
     /// The projects with what was done in them lately, the loose chats and what waits or works, as
     /// the sidebar shows them (`GET /api/sidebar`).
     package var sidebar = SidebarView()
+    /// The projects the person moved that the server has not answered for (`AppStore+ProjectOrder.swift`).
+    @ObservationIgnored var projectMoves = ProjectMoves()
     /// The time zone Janus keeps time in, with the zones to choose from (`GET /api/time-zone`).
     package var timeZone: JSON?
     /// The time zone panel of Settings › 通用: open or not, and what is typed in its search.
@@ -119,6 +121,8 @@ package final class AppStore {
     /// The run the window shows, if it shows one.
     package var shownRun: String? { screen?.record?.id }
     package var toast: String?
+    /// What 「撤销」 of that notice does, where what it says was done can be taken back.
+    package private(set) var toastUndo: (@MainActor () async -> Void)?
     /// Why the server is not on its configured address (a taken port), if it is not.
     package var serverNotice: String?
     /// The goal run or chat whose title is edited in place in a list (right click › 重命名), by id.
@@ -253,7 +257,7 @@ package final class AppStore {
     /// the pages that list records of their own unless the server told of a change (`told`).
     func loadSidebar(told: Bool) async {
         let before = sidebar
-        await refresh(self, \.sidebar, "/api/sidebar", context: L.text("读取侧栏失败"), retry: { [weak self] in await self?.loadRuns() }, SidebarView.init)
+        await refresh(self, \.sidebar, "/api/sidebar", context: L.text("读取侧栏失败"), retry: { [weak self] in await self?.loadRuns() }) { [weak self] in self?.projectMoves.on(SidebarView($0)) ?? SidebarView($0) }
         guard told || sidebar != before else { return }
         // An open run waiting in the queue moves up when a run ahead of it starts or goes, which
         // writes nothing to its own log: read its place again.
@@ -294,6 +298,9 @@ package final class AppStore {
     /// The Agent work goes to where nothing says otherwise (`defaultWho`): a temporary chat's, and
     /// what a new project starts with. Nil while no Agent can work.
     package var defaultAgent: String?
+    /// The project work starts in until the person picks one (`defaultProject`): not the first of their list,
+    /// which moving one would change. Nil without any.
+    package var defaultProject: String?
     /// The server's limits on a team (`GET /api/setup` `limits`): how many of one digital
     /// employee work at once, and how long a project's shared context may be.
     var setupLimits: JSON = .null
@@ -321,6 +328,7 @@ package final class AppStore {
             projectHub = ProjectHub(s["projectHub"])
             leads = s["leads"].array.compactMap { One($0) }
             defaultAgent = s["defaultWho"]["agent"].string
+            defaultProject = s["defaultProject"].string
             setupLimits = s["limits"]
             byAgent = s["byAgent"]
         } catch { if !readOrder.superseded("setup", n) { fail(error, context: L.text("读取设置失败"), reading: "setup") } }
@@ -517,13 +525,27 @@ package final class AppStore {
 
     // MARK: Toast
 
-    package func show(_ msg: String) {
+    /// Tells what was done for a moment. `undo` takes it back: the notice then has 「撤销」.
+    package func show(_ msg: String, undo: (@MainActor () async -> Void)? = nil) {
         toast = msg
+        toastUndo = undo
         toastTask?.cancel()
         toastTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 3_400_000_000)
-            if !Task.isCancelled { self?.toast = nil }
+            if !Task.isCancelled { self?.hideToast() }
         }
+    }
+
+    package func hideToast() {
+        toast = nil
+        toastUndo = nil
+    }
+
+    /// 「撤销」 on the notice, which goes at once: a second click finds nothing to take back.
+    package func undoToast() async {
+        guard let undo = toastUndo else { return }
+        hideToast()
+        await undo()
     }
 }
 

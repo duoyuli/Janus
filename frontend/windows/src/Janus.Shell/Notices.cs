@@ -25,7 +25,7 @@ internal sealed partial class Notices : View
         (this.store, this.sheet) = (store, sheet);
         if (sheet is not null) cards.MaxWidth = double.PositiveInfinity;
         Content = cards;
-        Watch(store, Draw, nameof(AppStore.Toast), nameof(AppStore.Problems), nameof(AppStore.ServiceLostAt), nameof(AppStore.Sheet));
+        Watch(store, Draw, nameof(AppStore.Toast), nameof(AppStore.ToastUndo), nameof(AppStore.Problems), nameof(AppStore.ServiceLostAt), nameof(AppStore.Sheet));
     }
 
     private void Draw()
@@ -36,7 +36,12 @@ internal sealed partial class Notices : View
             cards.Show(all);
             return;
         }
-        if (store.Toast is { } toast) all.Add(new("toast", toast, () => Told(Card(Parts.Text(toast, wrap: true)), toast)));
+        if (store.Toast is { } toast)
+        {
+            var undoes = store.ToastUndo is not null;
+            // The card is gone before a screen reader gets to its button, so the key that does the same is said.
+            all.Add(new("toast", (toast, undoes), () => Told(Card(undoes ? Undoable(toast) : Parts.Text(toast, wrap: true)), undoes ? L.Text($"{toast}，按 Ctrl+Z 撤销") : toast)));
+        }
         if (store.ServiceLostAt is { } since)
         {
             var left = Patience - (DateTime.UtcNow - since);
@@ -46,6 +51,13 @@ internal sealed partial class Notices : View
         }
         all.AddRange(store.ProblemsIn(sheet).Select(p => new Keyed(p.Key ?? $"asked {p.Problem.Title} {p.Problem.Context}", p, () => Told(Trouble(p), p.Problem.Title))));
         cards.Show(all);
+    }
+
+    private Grid Undoable(string toast)
+    {
+        var undo = Parts.Link(L.Text("撤销"), () => _ = store.UndoToast());
+        undo.VerticalAlignment = VerticalAlignment.Center;
+        return Parts.Row(12, 0, Parts.Text(toast, wrap: true), undo);
     }
 
     private async void Later(TimeSpan wait)

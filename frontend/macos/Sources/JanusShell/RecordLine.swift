@@ -84,6 +84,19 @@ struct ProjectMenu: View {
         Button(L.text("项目记忆")) { store.open(.memory(project.id)) }
         Button(L.text("在 Finder 中显示")) { reveal(URL(fileURLWithPath: project.path)) }
         Divider()
+        MoveProject(model: stores.sidebar, id: project.id)
+        Divider()
         Button(L.text("删除项目…"), role: .destructive) { Task { _ = await store.delete(project) } }
+    }
+}
+
+/// Moves a project one place in the sidebar's list, where there is one.
+struct MoveProject: View {
+    let model: SidebarModel
+    let id: String
+
+    var body: some View {
+        Button(L.text("上移")) { model.move(id, by: -1) }.disabled(!model.canMove(id, by: -1))
+        Button(L.text("下移")) { model.move(id, by: 1) }.disabled(!model.canMove(id, by: 1))
     }
 }

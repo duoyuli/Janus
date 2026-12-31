@@ -51,6 +51,8 @@ public static class Theme
     public static readonly SolidColorBrush OnAccent = Of("#ffffff", "#18191b", Role.OnAccent);
     /// <summary>The row of the page one is on.</summary>
     public static readonly SolidColorBrush Picked = Of("#e5e1d6", "#eeeef01c", Role.Marked);
+    /// <summary>A row picked together with others, its box ticked.</summary>
+    public static readonly SolidColorBrush Chosen = Of("#356eb624", "#eeeef024", Role.Marked);
     /// <summary>What is under the pointer, and what is pressed.</summary>
     public static readonly SolidColorBrush Over = Of("#35332e0d", "#eeeef00f", Role.Touched);
     public static readonly SolidColorBrush Pressed = Of("#35332e14", "#eeeef017", Role.Marked);

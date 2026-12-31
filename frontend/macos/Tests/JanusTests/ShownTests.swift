@@ -150,10 +150,13 @@ extension RealWindow {
 
         /// A click `x` from the left and `y` from the top.
         func click(_ x: CGFloat, _ y: CGFloat) throws {
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: size.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
-            }
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { try mouse(type, CGPoint(x: x, y: y)) }
+        }
+
+        /// The mouse at `at`, from the top left.
+        func mouse(_ type: NSEvent.EventType, _ at: CGPoint) throws {
+            window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: at.x, y: size.height - at.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
         }
 
         /// What it looks like now.

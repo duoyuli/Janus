@@ -185,6 +185,9 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 175 {
+        conn.execute("DELETE FROM configs WHERE kind = 'project_order'", []).unwrap();
+    }
     if version < 174 {
         for (table, column) in
             [("steward_messages", "seen"), ("steward_routine_runs", "seen"), ("steward_routine_runs", "items")]

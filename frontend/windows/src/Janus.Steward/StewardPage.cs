@@ -34,9 +34,19 @@ public sealed partial class StewardPage : View
         var leave = new KeyboardAccelerator { Key = VirtualKey.Escape };
         leave.Invoked += (_, e) => e.Handled = StepBack();
         KeyboardAccelerators.Add(leave);
+        // In a field it is the field's. Anywhere else it picks, as Esc leaves: what had the keyboard may be gone.
+        var all = new KeyboardAccelerator { Key = VirtualKey.A, Modifiers = VirtualKeyModifiers.Control };
+        all.Invoked += (_, e) =>
+        {
+            if (store.Root.Sheet is not null || store.Picking is null || TextField.Typing(XamlRoot)) return;
+            store.PickAll();
+            e.Handled = true;
+        };
+        KeyboardAccelerators.Add(all);
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         Watch(store, Draw, nameof(StewardStore.Read), nameof(StewardStore.Tab), nameof(StewardStore.Full), nameof(StewardStore.Written), nameof(StewardStore.Seeks));
         Watch(store.Root, Taken, nameof(AppStore.StewardAt));
+        Unloaded += (_, _) => { if (!IsLoaded) store.LeaveFollowUps(); };
         _ = store.Load();
     }
 
@@ -106,11 +116,12 @@ public sealed partial class StewardPage : View
         return row;
     }
 
-    /// <summary>Esc: a panel with the whole page goes back beside the conversation, one over the conversation closes.</summary>
+    /// <summary>Esc: picking follow-ups ends first; then a panel with the whole page goes back beside the conversation, one over the conversation closes.</summary>
     private bool StepBack()
     {
         if (store.Tab is null || desk is null) return false;
-        if (store.Full) store.Full = false;
+        if (store.Picking is not null) store.StopPicking();
+        else if (store.Full) store.Full = false;
         else if (desk.Narrow) store.Tab = null;
         else return false;
         return true;

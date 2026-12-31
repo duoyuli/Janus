@@ -257,3 +257,51 @@ async fn a_cloned_project_is_in_the_sidebar_from_the_start() {
     assert!(row["why"].as_str().is_some_and(|w| w.contains("gone")), "{row}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The order the person puts the projects in is the one of every list of them: the sidebar, the setup
+/// the pickers read and the steward's handoffs. Where something starts by itself stays: with nothing
+/// picked in the oldest project, and the first steps in the newest. A list from before a project was
+/// deleted still moves one; what cannot be done is refused in the person's language, and changes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_projects_are_in_the_persons_order_wherever_they_are_listed() {
+    let h = harness("project-order", &[("lead", false), ("m1", true)], json!({}));
+    let (a, b, c) = (project(&h, "甲").id, project(&h, "乙").id, project(&h, "丙").id);
+    let lists = async || {
+        let (side, setup) = (read(&h, "/api/sidebar?lang=zh").await, read(&h, "/api/setup?lang=zh").await);
+        let steward = read(&h, "/api/steward?lang=zh").await;
+        let side_ids: Vec<String> = ids(&side["projects"]).into_iter().map(Into::into).collect();
+        assert_eq!(ids(&setup["projects"]), side_ids);
+        assert_eq!(ids(&steward["projects"]["rows"]), side_ids);
+        assert_eq!(setup["defaultProject"], "ws", "the oldest, wherever it is in the list");
+        let steps = side["getStarted"]["steps"].as_array().unwrap().iter();
+        let begin = steps.filter_map(|s| s["go"]["project"].as_str()).next().map(String::from);
+        (side_ids, begin)
+    };
+    let (before, begin) = lists().await;
+    assert_eq!(before, [&c, &b, &a, "ws"]);
+    let put = |id: &str, between: Value| {
+        let path = format!("/api/projects/{id}/place?lang=en");
+        async { post(&h.app, &{ path }, between).await }
+    };
+
+    let (status, order) = put("ws", json!({ "after": null, "before": c })).await;
+    assert_eq!((status, &order["ids"]), (200, &json!(["ws", c, b, a])));
+    assert_eq!(lists().await, (vec!["ws".to_string(), c.clone(), b.clone(), a.clone()], begin.clone()));
+    // Another project was deleted meanwhile: the other neighbour says where.
+    h.app.library.begin_deletion(&b).unwrap();
+    let (status, _) = put("ws", json!({ "after": b, "before": a })).await;
+    assert_eq!((status, lists().await.0), (200, vec![c.clone(), "ws".to_string(), a.clone()]));
+
+    for (id, between, refused, said) in [
+        (b.as_str(), json!({ "before": c }), 404, "This project is no longer there"),
+        ("ws", json!({ "after": b, "before": b }), 409, "The projects next to it were just deleted"),
+        ("ws", json!({}), 400, "Give after or before"),
+        ("ws", json!({ "to": 1 }), 400, ""),
+    ] {
+        let (status, answer) = put(id, between.clone()).await;
+        assert_eq!(status, refused, "{between}: {answer}");
+        assert!(answer["message"].as_str().unwrap().contains(said), "{answer}");
+    }
+    assert_eq!(lists().await.0, [c, "ws".into(), a]);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -3,6 +3,7 @@
 //! the person wrote, the follow-ups noted for the person, and when it last changed each page
 //! and the person last opened it (the pages it changed that they have not seen).
 
+use crate::settling::Resettle;
 use janus_store::Db;
 
 use anyhow::Result;
@@ -73,13 +74,12 @@ pub struct Suggestion {
 }
 
 wire_enum! {
-    /// Where a follow-up stands. Every state but `Open` keeps it from being noted again: the
-    /// person settled it, or said it was not one.
+    /// Where a follow-up stands. Every state but `Open` keeps it from being noted again.
     pub enum FollowUpState {
         Open = "open",
         /// The person did it.
         Done = "done",
-        /// The person took it back: not something to follow up (the steward read it wrongly).
+        /// The person ignored it (「忽略」): not something to follow up.
         Dismissed = "dismissed",
         /// The steward closed it, on what it learned (`closed_why`).
         Closed = "closed",
@@ -89,7 +89,7 @@ wire_enum! {
 }
 
 impl FollowUpState {
-    /// Settled by the person: done, taken back or deleted.
+    /// Settled by the person: done, ignored or deleted.
     pub fn by_person(self) -> bool {
         matches!(self, Self::Done | Self::Dismissed | Self::Deleted)
     }
@@ -104,7 +104,7 @@ pub enum Standing {
     Done {
         at: i64,
     },
-    /// The person took it back, at `at`.
+    /// The person ignored it, at `at`.
     Dismissed {
         at: i64,
     },
@@ -120,18 +120,6 @@ pub enum Standing {
 }
 
 impl Standing {
-    /// What the person puts a follow-up in from the page, now: open again, done, taken back or
-    /// deleted. Closing is the steward's, with its grounds.
-    pub fn by_person(state: FollowUpState, at: i64) -> Option<Standing> {
-        Some(match state {
-            FollowUpState::Open => Standing::Open,
-            FollowUpState::Done => Standing::Done { at },
-            FollowUpState::Dismissed => Standing::Dismissed { at },
-            FollowUpState::Deleted => Standing::Deleted { at },
-            FollowUpState::Closed => return None,
-        })
-    }
-
     pub fn state(&self) -> FollowUpState {
         match self {
             Standing::Open => FollowUpState::Open,
@@ -340,9 +328,10 @@ pub trait WikiDb {
     /// Drop follow-up `id` for good while it is open: whether it was.
     fn drop_open_follow_up(&self, id: &str) -> Result<bool>;
 
-    /// Put follow-up `id` in `to`, while it is still in state `from`: whether it was (none
-    /// changed it meanwhile).
-    fn settle_follow_up(&self, id: &str, from: FollowUpState, to: &Standing) -> Result<bool>;
+    /// Put each follow-up where it is asked to stand, all in one transaction: those that stood as
+    /// `from` says, which come back. One changed meanwhile stays as it is. Every change of where a
+    /// follow-up stands goes through here.
+    fn resettle_follow_ups(&self, asked: Vec<Resettle>) -> Result<Vec<Resettle>>;
 
     /// Change the words and due time of open follow-up `id`, while they are still `was`: whether
     /// they were.
@@ -355,7 +344,7 @@ pub trait WikiDb {
     /// Every follow-up no longer open, deleted ones too, closed since `since`, latest first.
     fn closed_follow_ups(&self, since: i64) -> Result<Vec<FollowUp>>;
 
-    /// The follow-ups a new one must not repeat: the open ones, those the person took back or
+    /// The follow-ups a new one must not repeat: the open ones, those the person ignored or
     /// deleted, and the rest closed since `closed_since`.
     fn follow_ups_not_to_repeat(&self, closed_since: i64) -> Result<Vec<FollowUp>>;
 
@@ -537,12 +526,30 @@ impl WikiDb for Db {
         Ok(n > 0)
     }
 
-    fn settle_follow_up(&self, id: &str, from: FollowUpState, to: &Standing) -> Result<bool> {
-        let n = self.conn().execute(
-            "UPDATE steward_follow_ups SET state = ?3, closed_at = ?4, closed_why = ?5 WHERE id = ?1 AND state = ?2",
-            params![id, from.as_str(), to.state().as_str(), to.closed_at(), to.why()],
-        )?;
-        Ok(n > 0)
+    fn resettle_follow_ups(&self, asked: Vec<Resettle>) -> Result<Vec<Resettle>> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let mut changed = vec![];
+        for c in asked {
+            // One settled without a time reads as settled at 0 (`Standing::of`).
+            let n = tx.execute(
+                "UPDATE steward_follow_ups SET state = ?4, closed_at = ?5, closed_why = ?6
+                 WHERE id = ?1 AND state = ?2 AND (?3 IS NULL OR COALESCE(closed_at, 0) = ?3)",
+                params![
+                    c.id,
+                    c.from.state().as_str(),
+                    c.from.closed_at(),
+                    c.to.state().as_str(),
+                    c.to.closed_at(),
+                    c.to.why()
+                ],
+            )?;
+            if n > 0 {
+                changed.push(c);
+            }
+        }
+        tx.commit()?;
+        Ok(changed)
     }
 
     fn reword_follow_up(&self, id: &str, (text, due): (&str, Option<i64>), was: (&str, Option<i64>)) -> Result<bool> {

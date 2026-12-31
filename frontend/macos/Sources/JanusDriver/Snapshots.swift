@@ -42,7 +42,8 @@ import SwiftUI
 ///     artifact-links [version] (the links for other devices of that card, as its phone button shows them) | artifact-link-copy <n> (「复制链接」 of the nth, from 0)
 ///     other-devices on|off (Settings › 通用 › 在别的设备上看 Artifact)
 ///     report-open [issues] (the first page on the open run's delivery card, or the one that lists what is unresolved, as its 「打开」 opens it in the browser)
-///     click <label> (a button on screen that is probed) | click-at <x,y> | double-click-at <x,y> | right-click <x,y> [item] (the mouse at a place in the main window, from its right and bottom edges when negative; a right click lists the menu that opens as `rightClicked`, and runs `item`)
+///     click <label> (a button on screen that is probed) | click-at <x,y> | double-click-at <x,y> | shift-click-at <x,y> | right-click <x,y> [item] (the mouse at a place in the main window, from its right and bottom edges when negative; a right click lists the menu that opens as `rightClicked`, and runs `item`)
+///     drag <x,y> <x,y>… [held] (the mouse pressed at the first, over the others, let go at the last) | release <x,y> (of one held) | key option-up|option-down|up|escape|command-a|command-z|command-shift-z (in the main window, no text having the cursor)
 ///     row-menu employee:<id>|preset:<id> [item] (the menu of a row in Settings › 团队: listed as `rightClicked`, and `item` run)
 ///     tour | tour-next | tour-click | tour-end [setup] | tour-mark | tour-seal | tour-save (the demonstration: Snapshots+Tour.swift)
 @MainActor
@@ -567,6 +568,12 @@ package final class Snapshots {
         case "click": await probes.click(arg)
         case "click-at": click(at: arg)
         case "double-click-at": click(at: arg, times: 2)
+        case "shift-click-at": await shiftClick(at: arg)
+        case "drag":
+            let p = arg.split(separator: " ").map(String.init)
+            await drag(p.filter { $0 != "held" }, held: p.last == "held")
+        case "release": release(at: arg)
+        case "key": key(arg, dragging: side.drag != nil)
         case "row-menu":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if let whose = p.first { rightClicked = rowMenu(whose, choose: p.count > 1 ? p[1] : nil, store: store, agents: agents) }

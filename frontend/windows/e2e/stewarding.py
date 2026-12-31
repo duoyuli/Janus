@@ -350,9 +350,195 @@ def steward_settings(ctx, c):
     c(drawn(app.picture("steward-english")) and drawn(app.picture("steward-settings-english")), "英文，1024×768（steward-english.png、steward-settings-english.png）")
 
 
+@scenario("steward-follow-ups")
+def steward_follow_ups(ctx, c):
+    """管家的跟进选几条一起忽略或删除：「选择」把圆圈换成方框，点整行选中，Ctrl+A 全选，空格和 Shift+空格用键盘选一段，Esc 和「取消」退出，焦点回到「选择」；按钮写着各会动几条；选着时别处删掉的不再选中，其余留着；做完的提示里能撤销，Ctrl+Z 也能，删掉的和原来忽略的各回到原来的样子；选着时别处忽略了一条，「忽略」只动剩下的"""
+    server = begin(ctx)
+    set_up(ctx)
+    app = ctx.open()
+    app.ready()
+    app.until(lambda s: s["screen"] == "steward", "管家页", "appearance light", "open steward")
+    report, pay, noise = "周五前把报表发给王总", "月底前交房租", "看一眼天气"
+    texts = ["续订域名", "看抽奖活动结果", "回物业的通知"]
+    for text in (report, pay, noise, *texts):
+        tell(app, call("add_follow_up", {"text": text, "due": "2099-02-01" if text in texts else "2099-01-01"}))
+        app.until(lambda s: any(f["text"] == text for f in s["steward"]["followUps"]["open"]) and not s["stewardWorking"], f"记下「{text}」")
+    # By the mouse, which takes the keyboard out of the box, where Ctrl+Z is for its text.
+    app.do("steward-tab followUps", f"mouse {noise}的更多操作", "click 忽略")
+    app.until(lambda s: f"重新打开：{noise}" in s["clickable"] and "忽略了 1 条" in s["toasts"], "有一条忽略了的")
+    app.do("key ctrl-z")
+    app.until(lambda s: f"做完了：{noise}" in s["clickable"] and "恢复了 1 条" in s["toasts"], "单条忽略也能用 Ctrl+Z 撤销")
+    app.do(f"click {noise}的更多操作", "click 忽略")
+    app.until(lambda s: f"重新打开：{noise}" in s["clickable"], "又忽略了")
+
+    listed = lambda: [f for k in ("open", "settled") for f in server.view()["followUps"][k]]  # noqa: E731
+    stands = lambda: {f["text"]: f["state"] for f in listed()}  # noqa: E731
+    ids, order, before = {f["text"]: f["id"] for f in listed()}, [f["id"] for f in listed()], stands()
+    app.do("click 选择")
+    st = app.until(lambda s: s["stewardPicked"] == [] and texts[0] in s["clickable"], "进入选择，一条都没选")
+    c("做完了：" + texts[0] not in st["clickable"] and "点一下选中，按住 Shift 选一段" in st["texts"], "圆圈换成了方框，底下说怎么选")
+    c("忽略" not in st["clickable"] and "删除" not in st["clickable"], "一条都没选时不能忽略也不能删除")
+    app.do(f"click {texts[0]}")
+    app.until(lambda s: s["stewardPicked"] == [ids[texts[0]]], "点一条就选中")
+    app.do("key ctrl-a")
+    st = app.until(lambda s: s["stewardPicked"] == order, "Ctrl+A 全选")
+    n = sum(s == "open" for s in before.values())
+    c({f"忽略 {n} 条", f"删除 {len(before)} 条"} <= set(st["clickable"]), f"按钮写着各会动几条（{n}、{len(before)}）")
+    app.do("shot steward-picking", "appearance dark", "shot steward-picking-dark", "appearance light", "key escape")
+    st = app.until(lambda s: s["stewardPicked"] is None, "Esc 退出选择")
+    c(st["stewardTab"] == "followUps" and stands() == before and st["focused"] == "选择", f"跟进还开着，什么也没动，焦点回到「选择」（{st['focused']}）")
+
+    # The keyboard alone: from the first row, Space, two rows down, Shift+Space.
+    app.do("click 选择", "key space")
+    app.until(lambda s: s["stewardPicked"] == order[:1], "空格选中第一条")
+    app.do("key tab", "key tab", "key shift-space")
+    app.until(lambda s: s["stewardPicked"] == order[:3], "Shift+空格选一段")
+    app.do("click 取消")
+    app.until(lambda s: s["stewardPicked"] is None, "「取消」退出选择")
+
+    # Ignored together, and back; one of those picked is gone elsewhere meanwhile.
+    app.do("click 选择", *(f"click {t}" for t in texts))
+    app.until(lambda s: len(s["stewardPicked"] or []) == 3, "选了三条")
+    ctx.api("POST", "/api/steward/follow-ups/settle", {"to": "deleted", "followUps": [{"id": ids[texts[2]], "state": "open"}]})
+    app.until(lambda s: sorted(s["stewardPicked"] or []) == sorted(ids[t] for t in texts[:2]), "别处删掉的不再选中，其余还选着")
+    app.do("click 忽略 2 条")
+    st = app.until(lambda s: s["stewardPicked"] is None and "忽略了 2 条" in s["toasts"] and "撤销" in s["clickable"], "忽略了两条，提示里有「撤销」")
+    c([stands()[t] for t in texts[:2]] == ["dismissed"] * 2, "服务端记着忽略")
+    app.do("shot steward-ignored", "click 撤销")
+    app.until(lambda s: "恢复了 2 条" in s["toasts"], "撤销了")
+    c([stands()[t] for t in texts[:2]] == ["open"] * 2, "都回到要跟进的")
+
+    # Deleted with one ignored before, which comes back ignored.
+    app.do("click 选择", f"click {texts[0]}", f"click {noise}", "click 删除 2 条")
+    st = app.until(lambda s: "删除了 2 条" in s["toasts"] and s["stewardPicked"] is None, "删除了两条")
+    c(texts[0] not in stands() and noise not in stands() and st["focused"] == "选择", f"从列表里去掉了，焦点回到「选择」（{st['focused']}）")
+    app.do("key ctrl-z")
+    app.until(lambda s: s["toasts"].count("恢复了 2 条") == 2, "Ctrl+Z 撤销")
+    c((stands()[texts[0]], stands()[noise]) == ("open", "dismissed"), "各回到原来的样子：一条开着，一条忽略")
+
+    # One ignored elsewhere after it was picked stays picked, and only the other is left to ignore.
+    app.do("click 选择", f"click {texts[0]}", f"click {texts[1]}")
+    ctx.api("POST", "/api/steward/follow-ups/settle", {"to": "dismissed", "followUps": [{"id": ids[texts[0]], "state": "open"}]})
+    st = app.until(lambda s: "忽略 1 条" in s["clickable"] and "删除 2 条" in s["clickable"], "别处忽略了一条，「忽略」只动剩下的")
+    c(len(st["stewardPicked"]) == 2, "它还选着")
+    app.do("click 忽略 1 条")
+    app.until(lambda s: "忽略了 1 条" in s["toasts"] and s["stewardPicked"] is None, "忽略了剩下的一条")
+    c([stands()[t] for t in texts[:2]] == ["dismissed"] * 2, "两条都忽略了")
+    c(all(drawn(app.picture(p)) for p in ("steward-picking", "steward-picking-dark", "steward-ignored")), "选择时和忽略后的样子（steward-picking.png、steward-picking-dark.png、steward-ignored.png）")
+    wrong = app.do()["unknown"]
+    c(not wrong, f"没有不认的命令，执行中没有出错（{wrong}）")
+
+
+@scenario("undo-order")
+def undo_order(ctx, c):
+    """Ctrl+Z 按做的先后撤销，不管是在侧栏移动项目还是删除跟进，也不管焦点在哪边：最近做的先撤，再按一次撤前一件；倒过来做也一样；菜单写着会撤哪一件；换了栏、离开管家页，跟进就不再撤，移动过的项目还能撤；收起侧栏、按状态分组，移动也不再撤；打开设置，两件都不再撤；在输入框里归输入框"""
+    server = begin(ctx)
+    set_up(ctx)
+    ctx.hire()
+    for id_, name in (("ledger", "账本"), ("site", "官网"), ("notes", "笔记")):
+        ctx.project(id_, id_, name)
+    app = ctx.open()
+    app.ready()
+    app.until(lambda s: s["screen"] == "steward", "管家页", "appearance light", "open steward")
+    texts = ["续订域名", "看抽奖活动结果"]
+
+    def note():
+        for text in texts:
+            tell(app, call("add_follow_up", {"text": text}))
+            app.until(lambda s: any(f["text"] == text for f in s["steward"]["followUps"]["open"]) and not s["stewardWorking"], f"记下「{text}」")
+
+    note()
+    left = lambda: sorted(f["text"] for f in server.view()["followUps"]["open"])  # noqa: E731
+    order = lambda: [p["id"] for p in ctx.api("GET", "/api/sidebar")["projects"]]  # noqa: E731
+    start, moved = ["notes", "site", "ledger"], ["ledger", "notes", "site"]
+
+    def comes(ids, ups, undo, what):
+        # Not only that it comes to this: a step too many would be taken a moment later.
+        now = lambda s: ([p["id"] for p in s["sidebar"]["projects"]], order(), sorted(f["text"] for f in s["steward"]["followUps"]["open"]), left(), s["sidebar"]["undo"])  # noqa: E731
+        wanted = (ids, ids, sorted(ups), sorted(ups), undo)
+        app.until(lambda s: now(s) == wanted, what, show=lambda s: (now(s), s["focused"], s["unknown"]))
+        time.sleep(0.5)
+        st = app.do()
+        c(now(st) == wanted, f"{what}（焦点在「{st['focused']}」）")
+        return st
+
+    def delete():
+        app.do("click 选择", *(f"click {t}" for t in texts))
+        app.do("mouse 删除 2 条")
+
+    def drag():
+        app.do("drag -150 账本", "mouse-up")
+
+    comes(start, texts, None, "开始时没有能撤的")
+    app.do("steward-tab followUps")
+    delete()
+    comes(start, [], "删除跟进", "删除了两条跟进")
+    drag()
+    comes(moved, [], "移动项目", "再把账本拖到最上面")
+    st = app.do("click 窗口菜单", "click 显示", "shot-screen undo-order-menu")
+    c("撤销移动项目" in st["clickable"] and drawn(app.picture("undo-order-menu")), "窗口菜单写着会撤哪一件（undo-order-menu.png）")
+    app.do("key escape", "key escape")
+    c(app.do()["stewardTab"] == "followUps", "菜单关上了，跟进还开着")
+    app.do("key ctrl-z")
+    comes(start, [], "删除跟进", "Ctrl+Z 先撤移动，跟进还没回来")
+    app.do("key ctrl-z")
+    comes(start, texts, None, "再按一次，跟进回来")
+
+    drag()
+    comes(moved, texts, "移动项目", "倒过来：先移动")
+    delete()
+    comes(moved, [], "删除跟进", "再删除")
+    app.until(lambda s: "撤销" not in s["clickable"], "提示已经消失")
+    app.do("key ctrl-z")
+    comes(moved, texts, "移动项目", "Ctrl+Z 先把跟进放回来，项目没动")
+    app.do("key ctrl-z")
+    comes(start, texts, None, "再按一次，项目回到原处")
+    app.do("key ctrl-y")
+    comes(moved, texts, "移动项目", "Ctrl+Y 重做移动")
+
+    delete()
+    comes(moved, [], "删除跟进", "又删除了跟进")
+    app.do("steward-tab wiki")
+    comes(moved, [], "移动项目", "换到另一栏，跟进不再能撤，移动还能")
+    c("abc" in str(app.do("type abc")["fields"]), "在输入框里打了字")
+    c("abc" not in str(app.do("key ctrl-z")["fields"]), "Ctrl+Z 撤掉了打的字")
+    comes(moved, [], "移动项目", "项目没有动")
+    app.do("mouse 收件箱", "key ctrl-z")
+    comes(start, [], None, "离开管家页，Ctrl+Z 撤的是看得见的项目顺序")
+    app.do("key ctrl-z")
+    comes(start, [], None, "没有能撤的时，按了也没有变化")
+    drag()
+    comes(moved, [], "移动项目", "又移了一次")
+    st = app.do("sidebar group state", "key ctrl-z")
+    c(st["sidebar"]["undo"] is None and order() == moved, "按状态分组时，Ctrl+Z 不动看不见的顺序")
+    app.do("sidebar group project", "key ctrl-z")
+    comes(moved, [], None, "分回项目以后也不再撤")
+    app.do("drag 150 账本", "mouse-up")
+    comes(start, [], "移动项目", "再移一次，又能撤了")
+    app.do("sidebar closed", "key ctrl-z")
+    comes(start, [], None, "收起侧栏，Ctrl+Z 不动看不见的项目")
+
+    # Others: the steward does not note again what the person deleted.
+    texts = ["回物业的通知", "交房租"]
+    app.until(lambda s: s["screen"] == "steward", "回到管家页", "sidebar open", "open steward", "steward-tab followUps")
+    note()
+    drag()
+    comes(moved, texts, "移动项目", "打开设置之前，先移动")
+    delete()
+    comes(moved, [], "删除跟进", "再删除，两件都能撤")
+    st = app.do("open settings:general", "key ctrl-z")
+    c(st["settings"], "设置打开了")
+    comes(moved, [], None, "在设置里按 Ctrl+Z，两件都没有动")
+    app.until(lambda s: not s["settings"], "关上设置", "back")
+    app.do("key ctrl-z")
+    comes(moved, [], None, "关上设置以后也不再撤")
+    wrong = app.do()["unknown"]
+    c(not wrong, f"没有不认的命令，执行中没有出错（{wrong}）")
+
+
 @scenario("steward-handoffs", menus=True)
 def steward_handoffs(ctx, c):
-    """管家转交、今天、跟进：起草的目标列在对话末尾和「今天」，改目标、改在哪里做；换了地方要重新选交给谁，选好才能派出，对话以改过的目标开头；没点名的交给项目主控，不能选人，挪到临时对话再挪回来还是主控；主控接不了活时卡片写着原因，也派不出去；不用了的不开对话，点「还是要做」就回来；跟进能做完、重新打开、不算跟进，也能交给人；「今天」列出交出去的，点开就是那个对话"""
+    """管家转交、今天、跟进：起草的目标列在对话末尾和「今天」，改目标、改在哪里做；换了地方要重新选交给谁，选好才能派出，对话以改过的目标开头；没点名的交给项目主控，不能选人，挪到临时对话再挪回来还是主控；主控接不了活时卡片写着原因，也派不出去；不用了的不开对话，点「还是要做」就回来；跟进能做完、重新打开、忽略，也能交给人；「今天」列出交出去的，点开就是那个对话"""
     server = begin(ctx)
     ctx.hire()
     ctx.checked()
@@ -451,7 +637,7 @@ def steward_handoffs(ctx, c):
     c(len(chats()) == 2 and drawn(app.picture("steward-declined")), "没有派出的那一行（steward-declined.png）")
     app.do("size 1100x720")
 
-    # Follow-ups: settled, opened again, said to be none.
+    # Follow-ups: settled, opened again, ignored.
     report, noise, pay = "周五前把报表发给王总", "看一眼天气", "月底前交房租"
     for text in (report, noise, pay):
         tell(app, call("add_follow_up", {"text": text, "due": "2099-01-01"}))
@@ -464,9 +650,9 @@ def steward_handoffs(ctx, c):
     c("处理过的" in st["texts"] and pay in ups("settled") and pay not in ups("open"), "服务端也记着做完了")
     app.do(f"click 重新打开：{pay}")
     app.until(lambda s: f"做完了：{pay}" in s["clickable"], "又打开了")
-    app.do(f"click {noise}的更多操作", "click 不算跟进，以后不再记")
-    st = app.until(lambda s: f"重新打开：{noise}" in s["clickable"], "不算跟进")
-    c(sorted(ups("open")) == sorted([report, pay]), "服务端的跟进里没有它了")
+    app.do(f"click {noise}的更多操作", "click 忽略")
+    st = app.until(lambda s: f"重新打开：{noise}" in s["clickable"], "忽略了")
+    c(sorted(ups("open")) == sorted([report, pay]) and "忽略了 1 条" in st["toasts"], "服务端的跟进里没有它了，提示说忽略了 1 条")
 
     # One passed on: the goal is read, and changed, before it goes.
     app.do(f"click 交给…「{report}」")

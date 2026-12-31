@@ -290,3 +290,28 @@ fn whoever_has_started_is_not_shown_the_first_steps() {
     upgrade();
     assert_eq!(shown(), Some(json!({ "shown": "kept" })), "run again, it changes nothing");
 }
+
+/// Version 175: the projects keep the order the sidebar had them in, the newest first; one whose data
+/// does not read has its place too. Without a project, and in a new database, nothing is kept.
+#[test]
+fn projects_keep_the_order_they_showed_in() {
+    let stored = |conn: &Connection| -> Option<String> {
+        conn.query_row("SELECT data FROM configs WHERE kind = 'project_order'", [], |r| r.get(0)).optional().unwrap()
+    };
+    let path = temp_path("project-order");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(stored(&conn), None, "a new database");
+    rewind(&conn, 174);
+    open_db(&path).unwrap();
+    assert_eq!(stored(&conn), None, "no project");
+
+    // In the order they were made, which is neither that of their ids nor of their names.
+    for (id, data) in [("w2", r#"{"id":"w2","name":"b"}"#), ("w3", "not json"), ("w1", r#"{"id":"w1","name":"a"}"#)] {
+        conn.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES ('project', ?1, ?2, 0)", [id, data])
+            .unwrap();
+    }
+    rewind(&conn, 174);
+    open_db(&path).unwrap();
+    assert_eq!(stored(&conn).as_deref(), Some(r#"{"ids":["w1","w3","w2"]}"#));
+}
