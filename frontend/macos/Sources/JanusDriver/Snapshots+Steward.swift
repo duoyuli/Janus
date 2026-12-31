@@ -13,7 +13,7 @@ extension Snapshots {
         let steward = stores.steward
         switch command {
         // The steward's page as the person uses it: a tab of the panel beside the conversation
-        // (`steward-tab today|followUps|routines|briefs|wiki|sources|activity`, `steward-tab` closes the
+        // (`steward-tab today|followUps|briefs|wiki|sources|activity`, `steward-tab` closes the
         // panel, `steward-full` gives it the page or puts it back), a source opened to what it reads (`steward-source-open <id>`), a brief (`steward-brief <id>`, `latest`), undoing an activity
         // entry (`steward-undo <id>`), a follow-up marked as its buttons do (`steward-follow-up
         // <id> done|dismissed|open|delete`),
@@ -39,12 +39,12 @@ extension Snapshots {
         case "steward-name": await steward.setStewardName(arg)
         // The daily brief's time, with the channels it also goes to switched on, and the organizing
         // interval and the nightly review's hour, as the briefs page's panel and the wiki save them
-        // (`steward-brief-at 07:45`, `off`, `off briefWechat`; `steward-organize-minutes 30`, `0`;
+        // (`steward-brief-at 07:45`, `on`, `off`, `off briefWechat`; `steward-organize-minutes 30`, `0`;
         // `steward-revisit-at 05:00`).
         case "steward-brief-at":
             let p = arg.split(separator: " ").map(String.init)
             let at = p.first ?? ""
-            await steward.setStewardBrief(at: at == "off" ? "" : at, to: Dictionary(uniqueKeysWithValues: p.dropFirst().map { ($0, true) }))
+            await steward.setStewardBrief(on: at == "off" ? false : at == "on" ? true : nil, at: at.contains(":") ? at : nil, to: Dictionary(uniqueKeysWithValues: p.dropFirst().map { ($0, true) }))
         case "steward-organize-minutes": await steward.setStewardOrganize(minutes: Int(arg) ?? 0)
         case "steward-revisit-at": await steward.setStewardRevisit(at: arg)
         // How hard its model thinks, picked in Settings › 管家 (`steward-thinking medium`).
@@ -190,7 +190,8 @@ extension Snapshots {
             steward.stewardSend = to
         case "steward-follow-up-confirm": await steward.confirmFollowUpSend()
         // A routine or a proposal as its buttons do (`steward-routine <n>
-        // agree|decline|pause|resume|delete|run`), opened to its history (`steward-routine <n> open`),
+        // agree|decline|pause|resume|delete|run`), shown on the briefs page (`steward-routine <n> open`), how to
+        // ask for another shown there (`steward-brief-add`),
         // its form shown (`steward-routine <n> edit`), and saved with some of its fields changed
         // (`steward-routine-save <n> <JSON: name, look, deliver, trigger>`).
         case "steward-routine":
@@ -203,6 +204,7 @@ extension Snapshots {
             } else if p[1] == "edit" {
                 steward.stewardRoutine = steward.view?["routines"]["list"].array.first { $0["n"].int == n }
             }
+        case "steward-brief-add": steward.addBrief(over: arg == "over")
         case "steward-routine-save":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             guard p.count == 2, let n = Int(p[0]), let changed = try? JSON.parse(Data(p[1].utf8)),

@@ -51,9 +51,11 @@ package final class StewardStore {
     /// say when there are none (`empty`).
     package var keptSessions: Loadable<JSON> = .idle
 
-    /// What each routine opened in the panel has done, by its number (`GET
-    /// /api/steward/routines/{n}/runs`), read again with the steward's view.
-    package internal(set) var routineRuns: [Int: JSON] = [:]
+    /// What the routine shown on the briefs page wrote (`GET /api/steward/routines/{n}/drafts`), with whose
+    /// it is (`of`); read again with the steward's view.
+    package internal(set) var routineDrafts: Loadable<JSON> = .idle
+    /// Which of its drafts; none for the latest.
+    var stewardDraftShown: String?
 
     /// A follow-up opened to pass on: its goal, where it goes and who does it.
     package var stewardSend: FollowUpSend? {
@@ -72,10 +74,11 @@ package final class StewardStore {
     }
 
     package func loadSteward() async {
-        let brief = stewardBrief.map { "?brief=\(API.q($0))" } ?? ""
+        let brief = stewardBrief.map { "?brief=\(API.q($0))" } ?? "", before = view
         await root.load(self, \.read, "/api/steward\(brief)", context: L.text("读取管家失败")) { $0 }
         if stewardWikiName != nil { await loadWikiPage() }
-        await loadRoutineRuns()
+        settleBrief(before)
+        await loadRoutineDrafts()
         if stewardConnect?.flowId != nil { await reloadConnect() }
     }
 
@@ -109,11 +112,13 @@ package final class StewardStore {
         await saveStewardSettings(["name": JSON(name)])
     }
 
-    /// The daily brief's time (`HH:MM`, or empty for none), and where else it goes (`to`, each
-    /// `briefTo` row's field and choice). Whether the server took it.
+    /// Whether the daily brief is written, its time (`HH:MM`), and where else it goes (`to`, each
+    /// `briefTo` row's field and choice), those given. Whether the server took it.
     @discardableResult
-    package func setStewardBrief(at: String, to: [String: Bool] = [:]) async -> Bool {
-        var body: JSON = ["briefAt": JSON(at)]
+    package func setStewardBrief(on: Bool? = nil, at: String? = nil, to: [String: Bool] = [:]) async -> Bool {
+        var body: JSON = [:]
+        if let on { body["briefOn"] = JSON(on) }
+        if let at { body["briefAt"] = JSON(at) }
         for (field, on) in to { body[field] = JSON(on) }
         return await saveStewardSettings(body)
     }
@@ -430,11 +435,46 @@ package final class StewardStore {
         await root.mutate(.delete, "/api/steward/messages", failed: L.text("没清空"), then: loadSteward)
     }
 
-    /// Show brief `id` (none: the latest) in the panel.
+    /// Show the daily brief `id` (none: the latest) in the panel.
     package func showStewardBrief(_ id: String?) async {
+        stewardPanels.brief = .daily
         stewardBrief = id
         root.stewardTab = .briefs
         await loadSteward()
+    }
+
+    /// Show the latest of what a row of the briefs page stands for.
+    package func openBrief(_ pick: BriefPick) async {
+        switch pick {
+        case .daily: await showStewardBrief(nil)
+        case .item(let n): await openRoutine(n)
+        case .add: stewardPanels.brief = .add
+        }
+    }
+
+    /// Say how another is asked for: beside the conversation, whose box takes the keyboard; over it
+    /// (`over`), the page has a way there.
+    package func addBrief(over: Bool) {
+        stewardPanels.brief = .add
+        root.stewardTab = .briefs
+        if !over { stewardPanels.write() }
+    }
+
+    /// The person looked at brief or draft `id`: it is not new any more. Said once and not retried: it stays
+    /// new until they look again.
+    func sawBrief(_ id: String) async {
+        _ = try? await api.post("/api/steward/briefs/\(API.q(id))/seen")
+    }
+
+    /// What the briefs page shows may be gone since `before`: a change agreed to goes on to what it changed,
+    /// anything else to the daily brief.
+    private func settleBrief(_ before: JSON?) {
+        guard case .item(let n) = stewardPanels.brief, let rows = view?["briefRows"].array else { return }
+        let has = { (n: Int) in rows.contains { $0["n"].int == n } }
+        guard !has(n) else { return }
+        let changed = before?["routines"]["proposals"].array.first { $0["n"].int == n }?["replaces"].int
+        stewardPanels.brief = changed.map { has($0) ? .item($0) : .daily } ?? .daily
+        stewardDraftShown = nil
     }
 
     /// Mark a follow-up done, take it back (`dismissed`: not one to follow up), or open it again
@@ -561,10 +601,13 @@ package final class StewardStore {
     }
 
     func forgetSteward() async {
-        guard confirm(L.text("删除管家的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、存下的会话、个人 Wiki、跟进、例行、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), ok: L.text("全部删除")) else { return }
+        guard confirm(L.text("删除管家的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、存下的会话、个人 Wiki、跟进、简报、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), ok: L.text("全部删除")) else { return }
         await root.mutate(.delete, "/api/steward", failed: L.text("没删掉"), then: loadSteward)
         root.stewardTab = .today
+        stewardPanels.brief = .daily
         stewardBrief = nil
+        stewardDraftShown = nil
+        routineDrafts = .idle
         stewardWikiName = nil
         stewardWikiPage = nil
         stewardSend = nil
@@ -647,8 +690,8 @@ package final class StewardPanels {
     package private(set) var writes = 0
     /// The tidying plans opened to their changes, by id.
     package var plansOpen: Set<String> = []
-    /// The routines opened to what they say and did, by number.
-    package var routinesOpen: Set<Int> = []
+    /// What the briefs page shows.
+    package internal(set) var brief = BriefPick.daily
     /// The changes of a plan the person left out, by plan.
     package var changesLeft: [String: Set<Int>] = [:]
     /// The sources opened to what they read and brought in, by id.
@@ -689,9 +732,26 @@ package enum FollowUpState: String, CaseIterable {
 }
 
 /// What a row of the steward's activity offers (`action` of `backend/crates/janus-steward/src/view/activity.rs`):
-/// undoing what it did, or looking at the brief it wrote.
+/// undoing what it did, or looking at the brief it wrote, the daily one or one of a routine's.
 enum ActivityAction: String, CaseIterable {
-    case undo, brief
+    case undo, brief, routine
+}
+
+/// What a row of the briefs page is (`BriefKind` in `backend/crates/janus-steward/src/view/briefs.rs`).
+enum BriefKind: String, CaseIterable {
+    case daily, proposal, routine
+
+    /// Of row `r`; nil for one this app does not know.
+    static func of(_ r: JSON) -> BriefKind? { BriefKind(rawValue: r["kind"].str) }
+}
+
+/// What the briefs page shows beside its list: the daily brief, what a routine wrote or a proposal, by its
+/// number, or how to ask for another.
+package enum BriefPick: Hashable {
+    case daily, item(Int), add
+
+    /// What `row` of `briefRows` stands for.
+    init(row: JSON) { self = row["n"].int.map(BriefPick.item) ?? .daily }
 }
 
 /// How often the steward tidies a folder (`TidyEvery` in `backend/crates/janus-steward/src/lib.rs`).

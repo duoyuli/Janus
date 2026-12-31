@@ -10,15 +10,6 @@ package enum RoutineAct: String, CaseIterable {
     case agree, decline, pause, resume, delete, run
 }
 
-/// Whether a routine is done when its time comes (`RoutineState` in
-/// `backend/crates/janus-steward/src/store/routines.rs`), of those the page lists.
-enum RoutineState: String {
-    case active, paused
-
-    /// Of routine `r`; nil for one this app does not know.
-    static func of(_ r: JSON) -> RoutineState? { RoutineState(rawValue: r["state"].str) }
-}
-
 /// What starts a routine (`kind` of its `trigger`, `Trigger` in
 /// `backend/crates/janus-steward/src/store/routines.rs`).
 enum RoutineTrigger: String, CaseIterable {
@@ -83,7 +74,7 @@ package struct RoutineDraft: Equatable {
         if trigger == .items, needsSource { return sourcesHint }
         if trigger == .items, sources.isEmpty, picks.isEmpty { return L.text("先选信息源，或写几个关键词") }
         if empty(look) { return L.text("先写看什么") }
-        return empty(deliver) ? L.text("先写交什么") : nil
+        return empty(deliver) ? L.text("先写写成什么样") : nil
     }
 }
 
@@ -98,7 +89,7 @@ extension StewardStore {
     package func actOnRoutine(_ n: Int, _ act: RoutineAct) async {
         let failed = switch act {
         case .agree: L.text("没能生效")
-        case .run: L.text("没开始做")
+        case .run: L.text("没开始写")
         case .decline, .pause, .resume, .delete: L.text("没存上")
         }
         await root.mutate(.post, "/api/steward/routines/\(n)/\(act.rawValue)", failed: failed, then: loadSteward)
@@ -109,31 +100,29 @@ extension StewardStore {
         await root.mutate(.put, "/api/steward/routines/\(n)", body, failed: L.text("没存上"), then: loadSteward) != nil
     }
 
-    /// Show routine `n` in the panel, opened to its history.
-    package func openRoutine(_ n: Int) async {
-        root.stewardTab = .routines
-        stewardPanels.routinesOpen.insert(n)
-        await loadRoutineRuns()
+    /// Show what routine `n` wrote on the briefs page: draft `draft`, or the latest.
+    package func openRoutine(_ n: Int, draft: String? = nil) async {
+        stewardPanels.brief = .item(n)
+        stewardDraftShown = draft
+        root.stewardTab = .briefs
+        await loadRoutineDrafts()
     }
 
-    /// Open routine `n` to its history, or close it.
-    package func toggleRoutine(_ n: Int) async {
-        if stewardPanels.routinesOpen.remove(n) == nil { await openRoutine(n) }
+    /// What routine `n` wrote, as last read.
+    func drafts(of n: Int) -> Loadable<JSON> {
+        if let of = routineDrafts.value?["of"].int, of != n { return .loading }
+        return routineDrafts
     }
 
-    /// Read the history of the routines opened again (`GET /api/steward/routines/{n}/runs`); one
-    /// that is gone is closed.
-    func loadRoutineRuns() async {
-        for n in stewardPanels.routinesOpen {
-            do {
-                let r = try await api.get("/api/steward/routines/\(n)/runs")
-                if routineRuns[n] != r { routineRuns[n] = r }
-            } catch let e as APIError where e.status != 0 {
-                stewardPanels.routinesOpen.remove(n)
-                routineRuns[n] = nil
-            } catch {
-                // Not reached: what was read stays, and the page says the service is away.
-            }
+    /// Read again what the routine shown wrote (`GET /api/steward/routines/{n}/drafts`).
+    func loadRoutineDrafts() async {
+        guard case .item(let n) = stewardPanels.brief, view?["routines"]["list"].array.contains(where: { $0["n"].int == n }) != false else { return }
+        if routineDrafts.value?["of"].int != n { routineDrafts = .idle }
+        let draft = stewardDraftShown.map { "?draft=\(API.q($0))" } ?? ""
+        await root.load(self, \.routineDrafts, "/api/steward/routines/\(n)/drafts\(draft)", context: L.text("读取这一份失败")) {
+            var read = $0
+            read["of"] = JSON(n)
+            return read
         }
     }
 }
