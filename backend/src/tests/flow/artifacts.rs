@@ -356,6 +356,15 @@ async fn the_agent_answers_on_the_page() {
     let on_v2 = Frame::open(&h.app, v2["versions"]["list"][0]["path"].as_str().unwrap()).await.now().await;
     assert_eq!(on_v2["comments"]["threads"][0]["here"], true, "and on the one that answered it: {on_v2}");
 
+    // Words kept but not sent are not among what it answers: the thread stays open, and it is told so.
+    f.does(json!({ "do": "reply", "thread": 1, "text": "再大一点" })).await;
+    let again = json!({ "artifact": artifact, "replies": [{ "thread": 1, "text": "好了", "resolved": true }] });
+    let (text, err) = c.call("publish_artifact", again).await;
+    assert!(!err && text == "已回答评论 #1。#1 没有标为已解决：用户在那里还写了话，没有发给你。", "{text}");
+    let open = f.now().await;
+    let t = &open["comments"]["threads"][0];
+    assert_eq!((&t["resolved"], &t["unsent"], &t["entries"][2]["unsent"]), (&json!(false), &json!(1), &json!(true)));
+
     // The looks into the versions, for the frame's menu.
     let changed = f.get(".changes?from=1&to=2").await;
     let rows = &changed["files"][0]["rows"];

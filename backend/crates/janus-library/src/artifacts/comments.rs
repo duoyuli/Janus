@@ -131,6 +131,10 @@ pub struct Entry {
     pub edits: u32,
     /// The artifact's newest version when it was written.
     pub newest: u32,
+    /// The agent answered the thread after it was sent these words of the person's. Where it stands in the thread does
+    /// not say so: one written but not sent before the answer came is not answered by it.
+    #[serde(default)]
+    pub answered: bool,
 }
 
 /// A conversation on the page: its first comment is what it is about.
@@ -237,26 +241,25 @@ impl Entry {
 }
 
 impl Thread {
-    /// The person's comments its reader has yet to answer: those after its last answer.
-    fn open(&self) -> &[Entry] {
-        let answered = self.entries.iter().rposition(|e| e.by == Author::Agent).map_or(0, |i| i + 1);
-        &self.entries[answered..]
+    /// The person's comments its reader has yet to answer.
+    fn open(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().filter(|e| e.by == Author::Person && !e.answered)
     }
 
     /// Those of them not sent, or changed since.
     pub fn unsent<'a>(&'a self, heard: &'a HashMap<Sent, Stage>) -> impl Iterator<Item = &'a Entry> {
-        self.open().iter().filter(|e| !heard.contains_key(&e.sent_as()))
+        self.open().filter(|e| !heard.contains_key(&e.sent_as()))
     }
 
     /// What sending this one thread sends: what was not sent, and what was sent and came to nothing.
     pub fn to_send<'a>(&'a self, heard: &'a HashMap<Sent, Stage>) -> impl Iterator<Item = &'a Entry> {
-        self.open().iter().filter(|e| heard.get(&e.sent_as()).is_none_or(|s| s.over()))
+        self.open().filter(|e| heard.get(&e.sent_as()).is_none_or(|s| s.over()))
     }
 
-    /// How what was sent of it is coming along; none with nothing sent since the last answer. The one that is
+    /// How what was sent of it is coming along; none with all that was sent answered. The one that is
     /// furthest from an end says it.
     pub fn stage(&self, heard: &HashMap<Sent, Stage>) -> Option<Stage> {
-        let stages: Vec<Stage> = self.open().iter().filter_map(|e| heard.get(&e.sent_as()).copied()).collect();
+        let stages: Vec<Stage> = self.open().filter_map(|e| heard.get(&e.sent_as()).copied()).collect();
         if stages.contains(&Stage::Working) { Some(Stage::Working) } else { stages.last().copied() }
     }
 
@@ -267,7 +270,8 @@ impl Thread {
     pub fn shown_on(&self, here: u32, versions: &[Version]) -> bool {
         let started = self.entries.first().map_or(0, |e| e.newest);
         let answered = self.entries.iter().any(|e| e.by == Author::Agent && e.newest == here);
-        let waits = !self.resolved && !self.open().is_empty() && versions.last().is_some_and(|v| v.version == here);
+        let waits =
+            !self.resolved && self.open().next().is_some() && versions.last().is_some_and(|v| v.version == here);
         here == self.version
             || (here > started && (answered || waits))
             // Of a version that is gone.
@@ -289,7 +293,7 @@ impl Comments {
 
     fn entry(&mut self, by: Author, said: Said, newest: u32) -> Entry {
         self.entries_made += 1;
-        Entry { id: self.entries_made, by, said, at: now_ms(), edits: 0, newest }
+        Entry { id: self.entries_made, by, said, at: now_ms(), edits: 0, newest, answered: false }
     }
 
     /// The person starts a thread on version `version`; `newest` is the artifact's newest. Its number.
@@ -338,18 +342,21 @@ impl Comments {
     }
 
     /// The person changes the words of comment `entry` of thread `id`, one of theirs; what was sent of it is no
-    /// longer what it says.
+    /// longer what it says, so the thread is open again.
     pub fn edit(&mut self, id: u32, entry: u32, text: String, lang: Lang) -> std::result::Result<(), String> {
         let new = Said::Text { text };
         if let Some(why) = new.refused(lang) {
             return Err(why);
         }
-        let theirs = self.thread(id, lang)?.entries.iter_mut().find(|e| e.id == entry && e.by == Author::Person);
+        let thread = self.thread(id, lang)?;
+        let theirs = thread.entries.iter_mut().find(|e| e.id == entry && e.by == Author::Person);
         match theirs {
             Some(e) if matches!(e.said, Said::Text { .. }) => {
                 if e.said != new {
                     e.said = new;
                     e.edits += 1;
+                    e.answered = false;
+                    thread.resolved = false;
                 }
                 Ok(())
             }
@@ -407,16 +414,24 @@ impl Comments {
     }
 
     /// The agent gives `answers`, already checked (`answers_refused`), with `newest` the newest version. One that
-    /// only resolves says nothing, and leaves nothing waiting.
-    pub fn answer(&mut self, answers: &[Answer], newest: u32) {
+    /// only resolves says nothing. It answers what it was sent (`heard`), and a thread with words of the person's
+    /// that it was not stays open, also when it resolves it: the numbers of those.
+    pub fn answer(&mut self, answers: &[Answer], newest: u32, heard: &HashMap<Sent, Stage>) -> Vec<u32> {
+        let mut left_open = vec![];
         for a in answers {
             let said = Said::Text { text: a.text.trim().to_string() };
             let entry = self.entry(Author::Agent, said, newest);
             if let Some(t) = self.threads.iter_mut().find(|t| t.id == a.thread) {
+                t.entries.iter_mut().for_each(|e| e.answered |= heard.contains_key(&e.sent_as()));
                 t.entries.push(entry);
-                t.resolved |= a.resolved;
+                let more = t.open().next().is_some();
+                t.resolved |= a.resolved && !more;
+                if a.resolved && more {
+                    left_open.push(t.id);
+                }
             }
         }
+        left_open
     }
 }
 

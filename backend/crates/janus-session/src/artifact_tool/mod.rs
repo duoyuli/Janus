@@ -522,23 +522,33 @@ impl Sessions {
         let root = self.dirs(h).artifacts();
         let artifact = self.answers_given(h, artifact, answers)?;
         let newest = published.or_else(|| store::versions(&root, artifact).last().map(|v| v.version)).unwrap_or(1);
-        self.comments
+        let heard = self.comments_heard(&h.hub().id, artifact).map_err(|e| format!("{e:#}"))?;
+        let left_open = self
+            .comments
             .change(&root, artifact, |c| match c.answers_refused(answers, lang) {
                 Some(why) => Err(why),
-                None => {
-                    c.answer(answers, newest);
-                    Ok(())
-                }
+                None => Ok(c.answer(answers, newest, &heard)),
             })
             .map_err(|e| format!("{e:#}"))??;
-        let numbers =
-            |all: Vec<&Answer>| all.iter().map(|a| format!("#{}", a.thread)).collect::<Vec<_>>().join(lang.list_sep());
-        let (all, done) = (numbers(answers.iter().collect()), numbers(answers.iter().filter(|a| a.resolved).collect()));
-        Ok(if done.is_empty() {
+        let numbers = |of: &dyn Fn(&Answer) -> bool| {
+            let those = answers.iter().filter(|a| of(a)).map(|a| format!("#{}", a.thread));
+            those.collect::<Vec<_>>().join(lang.list_sep())
+        };
+        let open = |a: &Answer| left_open.contains(&a.thread);
+        let (all, done, still) = (numbers(&|_| true), numbers(&|a| a.resolved && !open(a)), numbers(&open));
+        let mut said = if done.is_empty() {
             tr!(lang, "已回答评论 {all}。", "Answered {all}.")
         } else {
             tr!(lang, "已回答评论 {all}，标为已解决的：{done}。", "Answered {all}; resolved: {done}.")
-        })
+        };
+        if !still.is_empty() {
+            said.push_str(&tr!(
+                lang,
+                "{still} 没有标为已解决：用户在那里还写了话，没有发给你。",
+                " {still} stays open: the person wrote more there that has not been sent to you."
+            ));
+        }
+        Ok(said)
     }
 
     /// How each comment sent from `artifact` of record `run_id` is coming along (`heard`).

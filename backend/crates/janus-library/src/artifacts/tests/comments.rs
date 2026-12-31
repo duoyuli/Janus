@@ -94,15 +94,13 @@ impl Site {
         (mine.iter().map(|t| t.id).collect(), other.iter().map(|t| (t.id, t.home)).collect())
     }
 
-    fn answers(&self, answers: Value, newest: u32) -> std::result::Result<(), String> {
+    /// The agent answers; the threads it resolved that stay open.
+    fn answers(&self, answers: Value, newest: u32) -> std::result::Result<Vec<u32>, String> {
         let answers: Vec<Answer> = serde_json::from_value(answers).unwrap();
         self.desk
             .change(&self.root, &self.id, |c| match c.answers_refused(&answers, Lang::Zh) {
                 Some(why) => Err(why),
-                None => {
-                    c.answer(&answers, newest);
-                    Ok(())
-                }
+                None => Ok(c.answer(&answers, newest, &self.friend.heard(&self.id).unwrap())),
             })
             .unwrap()
     }
@@ -148,6 +146,45 @@ async fn comments_are_sent_at_once_or_together() {
     s.does(1, json!({ "do": "reply", "thread": 1, "text": "还是小", "send": true })).await.unwrap();
     assert!(!s.shown(1).await.threads[0].resolved);
     assert_eq!(s.friend.got.lock().unwrap()[2].1[0].entries.len(), 1, "what was answered is not sent again");
+}
+
+/// What the person wrote but did not send before the agent answered what came before it is still to be sent, however
+/// the answer closes the thread; so are words changed since they were sent. What they close themselves is not.
+#[tokio::test]
+async fn an_answer_is_to_what_was_sent() {
+    let s = Site::new("comments_unsent_reply");
+    s.friend.at(Stage::Working);
+    s.does(1, json!({ "do": "start", "anchor": spot(), "text": "大一点", "send": true })).await.unwrap();
+    s.does(1, json!({ "do": "start", "text": "太暗", "send": true })).await.unwrap();
+    s.does(1, json!({ "do": "reply", "thread": 1, "text": "再粗一点" })).await.unwrap();
+    s.does(1, json!({ "do": "edit", "thread": 2, "entry": 2, "text": "太亮" })).await.unwrap();
+    let done =
+        json!([{ "thread": 1, "text": "大了", "resolved": true }, { "thread": 2, "text": "亮了", "resolved": true }]);
+    assert_eq!(s.answers(done.clone(), 1).unwrap(), [1, 2]);
+    let now = s.shown(1).await;
+    assert_eq!((now.unsent, now.threads[0].unsent, now.threads[1].unsent), (2, 1, 1));
+    assert!(now.threads.iter().all(|t| !t.resolved && t.stage.is_none()), "{now:?}");
+    let unsent: Vec<_> = now.threads[0].entries.iter().map(|e| e.unsent).collect();
+    assert_eq!(unsent, [false, true, false], "only the one it was not sent");
+
+    s.does(1, json!({ "do": "send" })).await.unwrap();
+    let sent: Vec<u32> = Part::sent(&s.friend.got.lock().unwrap()[2].1).iter().map(|s| s.entry).collect();
+    assert_eq!(sent, [3, 2]);
+    // It stands before an answer in its thread, and goes the way of any other that was sent.
+    assert_eq!(s.shown(1).await.threads[0].stage.as_ref().unwrap().kind, Stage::Working);
+    s.friend.at(Stage::Failed);
+    s.does(1, json!({ "do": "send", "thread": 1 })).await.unwrap();
+    assert_eq!(s.friend.got.lock().unwrap()[3].1[0].entries.len(), 1, "what was answered is not sent again");
+    assert_eq!(s.answers(done, 1).unwrap(), [0; 0]);
+    let now = s.shown(1).await;
+    assert!(now.unsent == 0 && now.threads.iter().all(|t| t.resolved), "{now:?}");
+
+    s.does(1, json!({ "do": "edit", "thread": 1, "entry": 3, "text": "再细一点" })).await.unwrap();
+    let t = &s.shown(1).await.threads[0];
+    assert!(!t.resolved && t.unsent == 1, "changed after it was answered, it is open again");
+    s.does(1, json!({ "do": "resolve", "thread": 1, "resolved": true })).await.unwrap();
+    assert_eq!(s.shown(1).await.unsent, 0);
+    assert!(s.does(1, json!({ "do": "send" })).await.is_err());
 }
 
 /// What came to nothing can be sent again, what is under way cannot, and words changed since are sent anew.
@@ -300,7 +337,8 @@ fn the_agent_reads_where_each_comment_is() {
          表单 #4「报名」\n```json\n{\n  \"days\": [\n    \"一\"\n  ]\n}\n```\n\n\
          处理完用 publish_artifact 的 replies 按编号逐条回答，可以和新版本一起发，不用改页面时只给 replies。"
     );
-    c.answer(&[Answer { thread: 2, text: "调亮了".into(), resolved: true }], 2);
+    let heard: HashMap<Sent, Stage> = Part::sent(&all(&c)).into_iter().map(|s| (s, Stage::Working)).collect();
+    c.answer(&[Answer { thread: 2, text: "调亮了".into(), resolved: true }], 2, &heard);
     c.reply(1, "再大一点".into(), 2, Lang::En).unwrap();
     let more = Part { thread: c.threads[0].clone(), entries: c.threads[0].entries[1..].to_vec() };
     let said = told::message("the page", &[more], Lang::En);
@@ -308,8 +346,6 @@ fn the_agent_reads_where_each_comment_is() {
         said.starts_with("The person sent 1 comment(s) from the page:\n\nComment #1 · on `main > h1`, which reads \"v1\", going on from before\n再大一点\n\n"),
         "{said}"
     );
-    let heard: HashMap<Sent, Stage> =
-        Part::sent(&all(&c)[..1]).into_iter().take(1).map(|s| (s, Stage::Working)).collect();
     let listed = told::threads(&c, &heard, "你", Lang::Zh);
     assert!(
         listed.contains(
