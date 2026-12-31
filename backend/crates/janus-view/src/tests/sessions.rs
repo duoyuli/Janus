@@ -21,7 +21,6 @@ fn sessions(st: &RunState, live: bool, replaying: bool) -> BTreeMap<String, Sess
             lang: Lang::Zh,
             detail: false,
             reports: false,
-            name: "研究员",
             member: &|id| id.to_string(),
             words: &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC),
             stopped: None,
@@ -37,6 +36,25 @@ fn session(log: &Log, key: &str, live: bool, replaying: bool) -> SessionView {
         .view(live, replaying, &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()), Layout::default())
         .sessions[key]
         .clone()
+}
+
+/// Under a Loop's conversation the field names who hears it, as the page signs what they say: not the Loop, whose title may be
+/// the whole of what it is to do.
+#[test]
+fn a_loops_composer_names_who_hears_it() {
+    let mut log = chat_opened();
+    log.events[0].data.as_mut().unwrap()["kind"] = json!("loop");
+    let members = json!({ "members": [{ "id": "lead", "name": "接口人", "lead": true }] });
+    let field = |l: Lang, live: bool| {
+        let mut words = Words::of(l, &members, jiff::tz::TimeZone::UTC);
+        words.title = "看看有没有对不上的账".into();
+        let v = fold(&log.events).view(live, false, &words, Layout::default());
+        v.sessions["member:lead"].mode.placeholder.clone()
+    };
+    assert_eq!(field(Lang::Zh, true), "发消息给接口人");
+    assert_eq!(field(Lang::En, true), "Message 接口人");
+    assert_eq!(field(Lang::Zh, false), "发送后重新打开和接口人的会话");
+    assert_eq!(field(Lang::En, false), "Sending reopens the session with 接口人");
 }
 
 /// A chat's composer: a plain message while the session waits, cutting in while it works, and a
