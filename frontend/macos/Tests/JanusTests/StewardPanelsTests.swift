@@ -48,6 +48,17 @@ import Testing
     #expect(listed(true, false) == ["乙"] && listed(false, false) == ["甲", "乙"])
 }
 
+/// A page past the first five that is open is listed already: 「还有 N 个」 does not count it, and with no
+/// other there is nothing to ask for.
+@MainActor @Test(arguments: [(5, nil, 0), (6, nil, 1), (6, 6, 0), (7, 7, 1), (7, 1, 2)] as [(Int, Int?, Int)])
+func whatIsLeftDoesNotCountThePageThatIsOpen(pages: Int, open: Int?, left: Int) {
+    let rows = { (of: Range<Int>) in JSON.array(of.map { ["name": JSON("人/\($0)"), "title": JSON("\($0)")] }) }
+    let group: JSON = ["kind": "person", "top": rows(1..<6), "rest": rows(6..<pages + 1)]
+    let shows = { (p: JSON) in p["name"].str == open.map { "人/\($0)" } }
+    let listed = { (whole: Bool) in StewardWiki.listed(group, folded: false, whole: whole, open: shows).count }
+    #expect(StewardWiki.left(group, open: shows) == left && listed(true) - listed(false) == left)
+}
+
 /// In a narrow window the steward's page starts without the panel that would cover the conversation,
 /// unless a tab was opened before it was there: the first tab, which it starts on, counts as well.
 @MainActor @Test func theStewardsPanelStaysWhereItWasPut() {

@@ -94,13 +94,14 @@ internal sealed partial class StewardWiki : View
             none = false;
             yield return new("kind " + g.Kind, (g.Label, g.Count, g.Fresh, folded, seeks), () => Kind(g, folded, seeks));
             foreach (var row in listed) yield return Row(row);
-            if (seeks || folded || whole || g.More is not { } more) continue;
-            yield return new("more " + g.Kind, more, () => Line(Parts.Text(more, Face.Note, Theme.Faint), L.Text($"{g.Label}：{more}"), on: false, () =>
+            if (seeks || folded || whole || g.Left(wiki.Name) is not (> 0 and var left)) continue;
+            var more = L.Text($"还有 {left} 个");
+            yield return new("more " + g.Kind, (g, listed), () => Line(Parts.Text(more, Face.Note, Theme.Faint), L.Text($"{g.Label}：{more}"), on: false, () =>
             {
                 unfolded.Add(g.Kind);
                 Draw();
                 // The first of those that came has the keyboard, in the place of the button.
-                (pages.Of("page " + g.Listed("", whole: true).First(r => !listed.Contains(r)).Name) as Button)?.Focus(FocusState.Programmatic);
+                if (g.Listed("", whole: true).FirstOrDefault(r => !listed.Contains(r)) is { } first) (pages.Of("page " + first.Name) as Button)?.Focus(FocusState.Programmatic);
             }));
         }
         if (none && view.Empty is null) yield return new("none", null, () => Parts.Text(L.Text("没有这样的页"), Face.Note, Theme.Faint, wrap: true));

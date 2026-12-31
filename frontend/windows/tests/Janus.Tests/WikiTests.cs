@@ -58,6 +58,22 @@ public sealed class WikiTests
         Assert.Null(new StewardView(Json.Parse("{}")).Wiki.Organize);
     }
 
+    /// <summary>A page past the first five that is open is listed already: 「还有 N 个」 does not count it, and with no other there is nothing to ask for.</summary>
+    [Theory]
+    [InlineData(5, null, 0)]
+    [InlineData(6, null, 1)]
+    [InlineData(6, 6, 0)]
+    [InlineData(7, 7, 1)]
+    [InlineData(7, 1, 2)]
+    public void What_is_left_does_not_count_the_page_that_is_open(int pages, int? open, int left)
+    {
+        Json Rows(IEnumerable<int> of) => Json.List(of.Select(n => Json.Of(("name", $"人/{n}"), ("title", $"{n}"))));
+        var group = new WikiGroup(Json.Of(("kind", "person"), ("top", Rows(Enumerable.Range(1, 5))), ("rest", Rows(Enumerable.Range(6, pages - 5)))));
+        var name = open is { } n ? $"人/{n}" : null;
+        Assert.Equal(left, group.Left(name));
+        Assert.Equal(left, group.Listed("", whole: true).Count - group.Listed("", open: name).Count);
+    }
+
     [Fact]
     public void The_journal_starts_folded_and_what_the_person_folds_is_kept()
     {
