@@ -581,7 +581,7 @@ extension Snapshots {
 
     /// A group of the sidebar as the `sidebar` command names it: a project's id, or `loose`.
     private func sidebarGroup(_ g: SidebarModel.Whole) -> String {
-        switch g { case .project(let id): id; case .loose: "loose"; case .leftovers: "leftovers" }
+        switch g { case .project(let id): id; case .loose: "loose"; case .leftovers: "leftovers"; case .under(let id): "under:\(id)" }
     }
 
     /// The panel's part as the `page` command names it.

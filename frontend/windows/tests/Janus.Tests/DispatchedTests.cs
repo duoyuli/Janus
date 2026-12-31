@@ -297,6 +297,47 @@ public sealed class DispatchedTests
         hub.Close();
     });
 
+    /// <summary>All of it is listed under the chat once asked for, and follows what changes; folded and opened again it starts with the latest.</summary>
+    [Fact]
+    public void All_of_it_is_listed_under_its_chat_once_asked_for() => Run(async () =>
+    {
+        var service = new FakeService();
+        void Has(params string[] ids) => service.Answers["/api/records"] = request =>
+        {
+            Assert.Contains("chat=hub&", request.RequestUri!.Query, StringComparison.Ordinal);
+            return (HttpStatusCode.OK, $$"""{"records":[{{string.Join(',', ids.Select(id => $$"""{"id":"{{id}}"}"""))}}],"next":null}""");
+        };
+        var side = new SidebarModel(new Defaults(), service.Api);
+        Many<RecordRow> latest = [new(Json.Parse("""{"id":"w3"}""")), new(Json.Parse("""{"id":"w2"}"""))];
+        string Shown() => string.Join(' ', side.Shown("hub", latest).Select(r => r.Id));
+        var told = 0;
+        side.Changed += what => told += what == nameof(SidebarModel.Whole) ? 1 : 0;
+        side.Unfold("hub");
+
+        // What cannot be read leaves the latest where they are, with why, and is read once it can be.
+        service.Gone = true;
+        await side.ShowAll("hub");
+        Assert.Equal(("w3 w2", true, true), (Shown(), side.Whole("hub")!.Problem is not null, told > 0));
+        service.Gone = false;
+        Has("w3", "w2", "w1");
+        await side.Whole("hub")!.Retry();
+        Assert.Equal(("w3 w2 w1", null), (Shown(), side.Whole("hub")!.Problem));
+        Has("w4", "w3", "w2", "w1");
+        await side.ListsRead();
+        Assert.Equal("w4 w3 w2 w1", Shown());
+
+        side.Unfold("hub");
+        side.Unfold("hub");
+        Assert.Equal(("w3 w2", null), (Shown(), side.Whole("hub")));
+        await side.ShowAll("hub");
+        Has();
+        await side.ListsRead();
+        Assert.Null(side.Whole("hub"));
+        var asked = service.Asked.Count;
+        await side.ListsRead();
+        Assert.Equal(asked, service.Asked.Count);
+    });
+
     [Fact]
     public void In_the_sidebar_it_is_under_its_chat_and_folded_until_that_is_opened()
     {
@@ -305,12 +346,12 @@ public sealed class DispatchedTests
         Assert.Equal((1, 2, null), (hub.Under!.Waiting, hub.Under.More, alone.Under));
         Assert.Equal(["hub", "w1", "alone"], side.All.Select(r => r.Id));
         var defaults = new Defaults();
-        var kept = new SidebarModel(defaults);
+        var kept = new SidebarModel(defaults, new FakeService().Api);
         Assert.Empty(kept.Unfolded);
         kept.Unfold("hub");
-        Assert.Equal(["hub"], new SidebarModel(defaults).Unfolded);
+        Assert.Equal(["hub"], new SidebarModel(defaults, new FakeService().Api).Unfolded);
         kept.Unfold("hub");
-        Assert.Empty(new SidebarModel(defaults).Unfolded);
+        Assert.Empty(new SidebarModel(defaults, new FakeService().Api).Unfolded);
     }
 
     [Fact]

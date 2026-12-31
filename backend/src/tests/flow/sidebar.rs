@@ -131,6 +131,60 @@ async fn a_chat_is_at_work_only_in_a_turn() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What a chat dispatched is below it: the ten latest and every one that waits on the person, the rest
+/// counted, and all of it on a list of its own, a page at a time.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_chat_dispatched_is_listed_below_it() {
+    let h = harness("sidebar-under", &[("lead", false), ("m1", true)], json!({}));
+    let (db, of) = (&h.app.k.db, snapshot(Some("ws"), false));
+    db.insert_record("hub", CHAT, "对账", "/tmp", &of, 0).unwrap();
+    db.insert_record("other", CHAT, "别的", "/tmp", &of, 1).unwrap();
+    let from = RecordOrigin::Chat { chat_id: "hub".into() };
+    for i in 0..14 {
+        let (id, at) = (format!("w{i:02}"), 10 + i);
+        if i % 2 == 0 {
+            db.insert_record(&id, RecordKind::Goal, "做一件事", "/tmp", &of, at).unwrap();
+            db.conn().execute("UPDATE runs SET origin = 'chat', chat_id = 'hub' WHERE id = ?1", [&id]).unwrap();
+            db.set_run_status(&id, if i == 0 { RecordStatus::Failed } else { RecordStatus::Cancelled }).unwrap();
+        } else {
+            db.insert_solo(&id, (SoloKind::Chat, &from), "一件小事", "/tmp", &of, at).unwrap();
+        }
+    }
+    // The person took this one over from the chat, so that it failed is theirs to hear.
+    let said = janus_model::record::log::ev(
+        janus_model::record::events::EventKind::UserMessage,
+        janus_model::record::Actor::User,
+        "我来看",
+    );
+    db.insert_event(&said.into_event("w00", janus_model::record::LogOwner::Run)).unwrap();
+    let newest = (0..14).rev().map(|i| format!("w{i:02}")).collect::<Vec<_>>();
+
+    let sidebar = read(&h, "/api/sidebar?lang=zh").await;
+    let ws = at(&sidebar, "projects", "ws");
+    assert_eq!((ids(&ws["records"]), &ws["more"]), (vec!["other", "hub"], &json!(0)));
+    let under = &ws["records"][1]["under"];
+    let mut listed = newest[..10].to_vec();
+    listed.push("w00".into());
+    assert_eq!((ids(&under["records"]), &under["more"]), (listed.iter().map(String::as_str).collect(), &json!(3)));
+    assert_eq!(
+        (&under["waiting"], &under["label"]),
+        (&json!(1), &json!("失败了")),
+        "the failed one waits, however old"
+    );
+
+    let (mut seen, mut path) = (vec![], "/api/records?chat=hub&limit=5".to_string());
+    loop {
+        let page = read(&h, &path).await;
+        seen.extend(ids(&page["records"]).into_iter().map(str::to_owned));
+        let Some(next) = page["next"].as_str() else { break };
+        path = format!("/api/records?chat=hub&limit=5&cursor={next}");
+    }
+    assert_eq!(seen, newest);
+    assert_eq!(read(&h, "/api/records?chat=gone").await["records"], json!([]));
+    assert_eq!(get(&h.app, "/api/records?chat=hub&project=ws").await.0, 400);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The records page newest first with goal runs and chats in one order, each once; a project's, the
 /// temporary chats' and a Loop's are lists of their own.
 #[tokio::test(flavor = "multi_thread")]

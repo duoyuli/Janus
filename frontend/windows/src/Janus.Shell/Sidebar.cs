@@ -48,7 +48,7 @@ internal sealed partial class Sidebar : View
         Watch(Store.Services.Updater, Draw, nameof(Updater.Status));
         // What the steward is called and how much waits there is said here before its page is opened.
         if (!stores.Steward.Read.Asked) _ = stores.Steward.Load();
-        Watch(Model, Draw, nameof(SidebarModel.Grouping), nameof(SidebarModel.Folded), nameof(SidebarModel.Unfolded));
+        Watch(Model, Draw, nameof(SidebarModel.Grouping), nameof(SidebarModel.Folded), nameof(SidebarModel.Unfolded), nameof(SidebarModel.Whole));
     }
 
     private Screen? On => Store.ShowingSettings ? null : Store.Screen;
@@ -93,12 +93,37 @@ internal sealed partial class Sidebar : View
             {
                 yield return Record(r, Place.Inside);
                 if (r.Under is not { } under || !Model.Unfolded.Contains(r.Id)) continue;
-                foreach (var given in under.Records) yield return Record(given, under.More == 0 && given == under.Records[^1] ? Place.UnderLast : Place.Under);
-                if (under.More > 0) yield return Row(new("more under " + r.Id, L.Text($"还有 {under.More} 件")) { Faint = true, Place = Place.UnderLast }, new Screen.Record(r.Id, r.Owner));
+                foreach (var given in HandedOut(r.Id, under)) yield return given;
             }
         }
         yield return new("loose", null, () => Head(L.Text("临时对话"), Parts.Symbol(Icon.Plus, L.Text("新建临时对话"), () => Store.Open(new Screen.Start(StartPlace.InNone)), Theme.Faint)));
         foreach (var r in side.Loose) yield return Record(r);
+    }
+
+    /// <summary>The work chat <paramref name="chat"/> handed out, on a line that ends at the last of what is there: those the server lists, or every one once asked for.</summary>
+    private IEnumerable<Keyed> HandedOut(string chat, UnderRecord under)
+    {
+        var (all, shown) = (Model.Whole(chat), Model.Shown(chat, under.Records));
+        var goesOn = all?.Problem is null && (all is { Loaded: true } ? all.Next is not null : under.More > 0);
+        for (var i = 0; i < shown.Count; i++) yield return Record(shown[i], goesOn || i < shown.Count - 1 ? Place.Under : Place.UnderLast);
+        if (all?.Problem is { } problem)
+            yield return new("unread under " + chat, problem, () => new Border { Child = ProblemView.Note(problem, Store, all.Retry), Margin = new(Hung, 6, 0, 6) });
+        else if (all is { Loaded: true })
+        {
+            if (all.Next is { } next) yield return new("reading under " + chat, next, () => Stood(RecordsPart.More(all), Place.UnderLast));
+        }
+        else if (under.More > 0)
+            yield return Row(new("more under " + chat, L.Text($"还有 {under.More} 件")) { Faint = true, Help = L.Text("在这里列出其余的"), Place = Place.UnderLast }, () => _ = Rest(chat, under.Records));
+    }
+
+    /// <summary>List the rest of what chat <paramref name="chat"/> handed out after those <paramref name="listed"/>: the first that comes has the keyboard, in the place of the row that was clicked.</summary>
+    private async Task Rest(string chat, Many<RecordRow> listed)
+    {
+        await Model.ShowAll(chat);
+        if (Model.Whole(chat) is not { Loaded: true } all || all.Records.FirstOrDefault(r => listed.All(l => l.Id != r.Id)) is not { } first) return;
+        Draw();
+        UpdateLayout();
+        (list.Of("record " + first.Id) as FrameworkElement)?.Descendant<Button>(_ => true)?.Focus(FocusState.Programmatic);
     }
 
     private IEnumerable<Keyed> ByState()

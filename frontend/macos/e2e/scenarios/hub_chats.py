@@ -25,7 +25,7 @@ def desk_project(ctx, name, agent):
 
 @scenario("hub-chats", own=True, budget=120)
 def hub_chats(ctx, c):
-    """项目主控对话把活派出去：别的数字员工在同一个项目里没有派活的工具，设置接口里写了也没有；主控的设置里没有派活的开关；它的对话不能拉人进来，右上角只有头像；输入框写着只看不改；派出的每件活在对话里是一张卡片，状态在原卡片上更新，侧栏收在主控下面；那件活的审批显示在主控的对话里，在哪处答掉两处都收；做完的结果收成一行，点开看全文；对话顶部一行写着几件在做、几件等你，都做完就没有；「打开」在右侧看那件活，能铺满、能直接说话，Esc 一层层回到原处；停止先确认"""
+    """项目主控对话把活派出去：别的数字员工在同一个项目里没有派活的工具，设置接口里写了也没有；主控的设置里没有派活的开关；它的对话不能拉人进来，右上角只有头像；输入框写着只看不改；派出的每件活在对话里是一张卡片，状态在原卡片上更新，侧栏收在主控下面；那件活的审批显示在主控的对话里，在哪处答掉两处都收；做完的结果收成一行，点开看全文；侧栏在它下面列最近十件，点「还有几件」就地列出其余的；对话顶部一行写着几件在做、几件等你，都做完就没有；「打开」在右侧看那件活，能铺满、能直接说话，Esc 一层层回到原处；停止先确认"""
     with ctx.private("hub-chats") as ctx:
         t = ctx.team("hub-chats", members=("m1",))
         desk, worker = t.project_hub(), t.agent()
@@ -132,6 +132,23 @@ def hub_chats(ctx, c):
             ctx.app.until(lambda s: s["run"]["id"] == chat.id and s["run"]["loaded"], "项目主控的对话", f"open solo:{chat.id}", "size 820x700", "shot hub-stop-line", f"click {words}", "shot hub-stop-open", "size 1280x860")
             ctx.app.until(lambda s: s["run"]["id"] == asks and s["run"]["loaded"], "那件活自己的页", f"open solo:{asks}", "shot hub-stopped-own")
             c(all(drawn(ctx.app.picture(p)) for p in ("hub-stop-line", "hub-stop-open", "hub-stopped-own")), "应用：停下的原因一行放不下，点箭头看全文（hub-stop-line.png、hub-stop-open.png、hub-stopped-own.png）")
+            rest_in_app(ctx, c, chat, board, worker, [asks, goes])
+
+
+def rest_in_app(ctx, c, chat, board, worker, first):
+    """Past the ten latest under the chat in the sidebar, a click lists the rest where it is."""
+    app, list_ = ctx.app, lambda s: [x["id"] for x in s["sidebar"]["whole"].get(f"under:{chat.id}", [])]
+    all_ = [*first, *(hand_out(board, worker, f"小事 {n}", "看一眼就行") for n in range(1, 12))][::-1]
+    if chat.id not in app.do("open inbox")["sidebar"]["unfolded"]:
+        app.do(f"sidebar under {chat.id}")
+    row = lambda s: next(x for p in s["sidebar"]["projects"] for x in p["records"] if x["id"] == chat.id)["under"]
+    st = app.until(lambda s: [x["id"] for x in row(s)["records"]] == all_[:10] and row(s)["more"] == 3, "侧栏列最近十件，其余的写着有几件", "shot hub-side-more")
+    st = app.until(lambda s: list_(s) == all_, "点一下，其余的都列出来", "click 还有 3 件", "shot hub-side-rest")
+    c(st["screen"] == "inbox" and all(drawn(app.picture(p)) for p in ("hub-side-more", "hub-side-rest")), f"应用：点「还有 3 件」列出其余的，还在原来的页面（{st['screen']}，hub-side-more.png、hub-side-rest.png）")
+    all_.insert(0, hand_out(board, worker, "小事 12", "看一眼就行"))
+    app.until(lambda s: list_(s) == all_, "又派出的一件出现在最上面，每件一行")
+    st = app.do(f"sidebar under {chat.id}", f"sidebar under {chat.id}")
+    c(not list_(st) and chat.id in st["sidebar"]["unfolded"], "应用：收起再展开，回到最近十件")
 
 
 def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
