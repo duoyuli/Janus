@@ -16,8 +16,8 @@
 - **一个信息源同一时间只有一次收集。** 本机信息源改设置也排在同一把锁后面，所以刚关掉的目录不会被正在进行的收集写回来。
 - **会话的条目只有用户说的话**，归纳只看条目；整个会话[另外存下](#whole_sessions)。Janus 自己的对话和任务从 Janus 的记录读，不读 Agent 的会话文件，那里是 Janus 写给 Agent 的说明。
 - 每个条目记着来自信息源的哪一处（[`Place`](../../backend/crates/janus-steward/src/store/mod.rs)），不再读的目录按它删；删除信息源时，条目、跳过的记录、收拾方案和登录一起删。
-- **用户删掉 Janus 的对话、任务或项目，从它收的条目一起删**，和删除一个存下的会话走同一个函数（[`drop_session_items`](../../backend/crates/janus-steward/src/sessions/mod.rs)）。收集途中删的不会写回来；后台归纳手里有它时，这一次不再改 Wiki 和跟进，剩下的去掉它重新归纳；例行手里有它时，草稿不收，去掉它重做（[`Wake::lost`](../../backend/crates/janus-steward/src/agent/tools.rs)）。
-- 已经写成的 Wiki、跟进、例行草稿和简报不跟着条目删。引用另存了标题、原话和一份正文，条目没了，出处照样显示，删除管家的全部数据时才清掉（[`Citation`](../../backend/crates/janus-steward/src/store/wiki.rs)）。
+- **用户删掉 Janus 的对话、任务或项目，从它收的条目一起删**，和删除一个存下的会话走同一个函数（[`drop_session_items`](../../backend/crates/janus-steward/src/sessions/mod.rs)）。收集途中删的不会写回来；后台归纳手里有它时，这一次不再改 Wiki 和跟进，剩下的去掉它重新归纳；正在写的草稿用到它时，草稿不收，去掉它重写（[`Wake::lost`](../../backend/crates/janus-steward/src/agent/tools.rs)）。
+- 已经写成的 Wiki、跟进、草稿和简报不跟着条目删。引用另存了标题、原话和一份正文，条目没了，出处照样显示，删除管家的全部数据时才清掉（[`Citation`](../../backend/crates/janus-steward/src/store/wiki.rs)）。
 - 会话、系统通知和每个本机应用只能各有一个信息源，两个会把同一件事收两遍。
 
 <a id="whole_sessions"></a>
