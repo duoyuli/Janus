@@ -431,6 +431,7 @@ def team_said(ctx, c):
     card = shown(st, "asked")[0]
     c(not card["you"] and "负责人" in card["asked"] and not card["answer"] and card["code"] and any(card["asked"] in x for x in st["texts"]), f"卡片写着谁问谁、第几号，不用你答（{card}）")
     c(not st["run"]["mentions"] and "回答" not in st["clickable"], "没有要你点的按钮")
+    c(st["run"]["conversation"]["going"] is None, f"负责人这一轮还短，它在忙什么只写在开头（{st['run']['conversation']}）")
     app.do("shot said-asked")
     run.answer("T2", "用 SQLite，一个文件")
     st = app.until(lambda s: shown(s, "asked")[0]["answer"], "负责人答了", show=drawn_rows)
@@ -438,6 +439,11 @@ def team_said(ctx, c):
     c("用 SQLite，一个文件" in card["answer"] and any(card["answer"] in x for x in st["texts"]) and card["answer"] == posts("asked")[0]["answer"], f"同一张卡片写上了谁答的、答了什么（{card['answer']}）")
     run.wait_event("subtask.succeeded", subtask="T2")
     run.wait_event("subtask.succeeded", subtask="T1")
+    # The lead's turn has grown past the window: what it is at stands at the end of the page too.
+    st = app.until(lambda s: s["run"]["conversation"]["going"], "负责人这一轮的开头滚出去以后，页底写着它在忙", "size 1200x520", show=lambda s: s["run"]["conversation"])
+    going = st["run"]["conversation"]["going"]
+    c(going.startswith("正在工作 · ") and any(going.split(" · ")[0] in x for x in st["texts"]), f"页底那一行（{going}）")
+    app.do("shot said-going", "size 1200x780")
     words = "把金额的单位写进说明"
     text, err = run.lead().call("send", {"to": "T1", "text": words})
     c(not err, f"负责人给 T1 带话（{text[:60]}）")

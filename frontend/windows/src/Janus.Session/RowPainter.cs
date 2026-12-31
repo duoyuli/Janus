@@ -92,22 +92,30 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     }
 
     /// <summary>What the turn is at, a light passing over it; after a while without a word from the agent, that too.</summary>
-    private Grid Going(Row.Head head)
+    private Grid Going(Row.Head head, bool counts = true)
     {
         var quiet = talk.Session.Quiet is { } q ? Parts.Ticking(() => q.At(Format.NowMs()) ?? "", Face.Note, Theme.Faint) : null;
         if (quiet is not null) ToolTipService.SetToolTip(quiet, talk.Session.Quiet!.Help);
         // Where there is no room for both, what it is at is cut short: how long nothing came is said nowhere else.
-        var line = Parts.Row(8, 0, Shimmer.Over(Parts.Ticking(() => Running(head), Face.Note, Theme.Dim)), quiet);
+        var line = Parts.Row(8, 0, Shimmer.Over(Parts.Ticking(() => Running(head, counts), Face.Note, Theme.Dim)), quiet);
         line.HorizontalAlignment = HorizontalAlignment.Left;
         return line;
     }
 
+    /// <summary>The same line without its counts, for the end of the page while the one at the top of the turn is out of view.</summary>
+    public Keyed AtEnd(Row.Head head) => new("going", (head.Start, head.Step, talk.Session.Quiet, Live(head.Step)), () =>
+    {
+        var line = Going(head, counts: false);
+        line.Margin = new(0, Space(Gap.Block), 0, 0);
+        return line;
+    });
+
     /// <summary>`正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log`, the clock running.</summary>
-    private string Running(Row.Head head)
+    private string Running(Row.Head head, bool counts)
     {
         var took = Format.Dur(Math.Max(0, Format.NowMs() - head.Start));
         var step = head.Step is { Line: Line.Tool tool } call ? Said(tool, Live(call)).Words : "";
-        return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), head.Stats, step }.Where(s => !string.IsNullOrEmpty(s)));
+        return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), counts ? head.Stats : "", step }.Where(s => !string.IsNullOrEmpty(s)));
     }
 
     /// <summary>What work that was handed out came to, one line until it is opened. Opened, the line names the work: what it says is right under it.</summary>

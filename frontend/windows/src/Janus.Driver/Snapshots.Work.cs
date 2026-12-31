@@ -185,7 +185,7 @@ public sealed partial class Snapshots
             ("lastReply", Strings(Reader.Read(view.LastSaid).Select(Named))),
             ("conversation", Reading(talks.FirstOrDefault())), ("beside", Reading(talks.Skip(1).LastOrDefault())));
 
-        static Json Reading(Transcript? talk) => talk is null ? Json.Null : Json.Of(("following", talk.Following), ("below", talk.Below), ("top", talk.Top), ("made", talk.Made));
+        static Json Reading(Transcript? talk) => talk is null ? Json.Null : Json.Of(("following", talk.Following), ("below", talk.Below), ("top", talk.Top), ("made", talk.Made), ("going", talk.Going));
     }
 
     private static Json Talk(RecordModel run, Conversation talk)

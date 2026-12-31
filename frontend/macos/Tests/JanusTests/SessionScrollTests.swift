@@ -1,5 +1,7 @@
 import AppKit
 @testable import JanusBase
+@testable import JanusDesign
+@testable import JanusDriver
 @testable import JanusSession
 @testable import JanusState
 @testable import JanusWire
@@ -121,5 +123,53 @@ extension RealWindow {
         for n in 205...208 { events.append(reply(n)); host.rootView = view(); await settle() }
         await settleAtEnd()
         #expect(gapBelow() < 2, "at the bottom, new replies are followed")
+    }
+
+    /// What the running turn is at stands at the end of the page once the turn's own line went out of view, and
+    /// only then: not twice in a short turn, not at the detail level, whose end says it anyway, nor once the
+    /// turn is over.
+    @Test @MainActor func aLongTurnSaysAtTheEndWhatItIsAt() async throws {
+        let run = RecordModel(id: "long-turn", owner: .run, store: testStore)
+        let probes = DriverProbes()
+        func view(posts: Int, running: Bool = true, detail: Bool = false) -> AnyView {
+            let events = [Event(["seq": 2, "ts": 2000, "type": "tool.started", "actor": "lead", "text": "", "data": ["tool": "issues", "callId": "c"]])]
+            let head: JSON = ["kind": "head", "id": -9, "turn": 1, "member": "lead", "running": .bool(running), "open": false, "start": .number(L.nowMs() - 5000), "end": 0,
+                              "stats": "看进展 2 次", "summary": "工作了 1 分", "step": running ? 2 : .null, "gap": "none"]
+            let rows = [head] + (0..<posts).map { i -> JSON in
+                ["kind": "post", "id": JSON(-100 - i), "gap": "round", "post": ["seq": JSON(10 + i), "ts": 1000, "kind": "note", "by": "dev", "title": "", "text": JSON("第 \(i) 条"), "you": false]]
+            }
+            let st = Served.Record(["run": ["status": "running", "goal": "长的一轮"],
+                                    "lines": ["2": ["kind": "tool", "board": true, "verb": "", "what": "正在记问题", "mono": false, "state": "waiting", "icon": "flag"]],
+                                    "sessions": ["member:lead": ["events": [2], "open": true, "busy": .bool(running), "working": .bool(detail), "composer": "managed", "rows": .array(rows)]]], events: events)
+            return AnyView(SessionCard(run: run, st: st, title: "负责人", info: st.session(.member("lead")), target: .member("lead"))
+                .frame(width: 700, height: 600).environment(\.probes, probes))
+        }
+        let host = NSHostingView(rootView: view(posts: 2))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        window.isReleasedWhenClosed = false
+        window.ignoresMouseEvents = true
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.close() }
+        func going(_ wanted: Bool) async -> String? {
+            let deadline = Date().addingTimeInterval(4)
+            repeat {
+                host.layoutSubtreeIfNeeded()
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            } while (probes.conversation["going"].string != nil) != wanted && Date() < deadline
+            return probes.conversation["going"].string
+        }
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        #expect(await going(false) == nil, "the turn's own line is in view")
+        host.rootView = view(posts: 40)
+        let said = try #require(await going(true), "out of view, what it is at stands at the end")
+        #expect(said.hasSuffix(" · 正在记问题") && !said.contains("看进展"), "\(said)")
+        host.rootView = view(posts: 40, detail: true)
+        #expect(await going(false) == nil, "at the detail level the end says it anyway")
+        host.rootView = view(posts: 40)
+        #expect(await going(true) != nil)
+        host.rootView = view(posts: 40, running: false)
+        #expect(await going(false) == nil, "the turn is over")
     }
 }

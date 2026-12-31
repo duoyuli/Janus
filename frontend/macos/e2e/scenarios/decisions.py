@@ -106,6 +106,14 @@ def decisions(ctx, c):
     text, err = lead.call("ask", {"question": "要不要顺便发版？"})
     c(not err, "负责人又交出一个问题，没等回答就交付")
     unanswered = run.wait_event("question.escalated", actor="lead", data__question="要不要顺便发版？")["data"]["key"]
+    if ctx.app:
+        # The lead's turn has grown past the window: what it is at stands at the end of the page, not only on its first line.
+        long = ctx.app.until(lambda s: s["run"]["id"] == run.id and s["run"]["conversation"]["going"], "负责人这一轮的开头滚出去以后，页底写着它在忙",
+                             f"open {ctx.owner(run.id)}:{run.id}", "page talk", "density summary", "size 1000x640", f"shot {run.id}-going",
+                             show=lambda s: s["run"]["conversation"])["run"]["conversation"]
+        head = next(r for r in ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["sessions"]["member:lead"]["rows"] if r["kind"] == "head" and r["running"])
+        c(long["going"].startswith("正在工作 · ") and head["stats"] and head["stats"] not in long["going"] and next(r for r in long["rows"] if r["id"] == head["id"])["bottom"] <= long["offset"] + 40,
+          f"应用：那一行只写在忙什么，不再数一遍做过的（{long['going']}；开头写着 {head['stats']}）")
     t.fake.finish_lead("先交付，T3 的问题请用户回答")
     q = run.wait_event("question.escalated", subtask="T3")
     c(q, "负责人结束后，协作者的提问转给用户")
@@ -140,6 +148,8 @@ def decisions(ctx, c):
     ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("stage") == "delivered"
            and len(r["review"]["decisions"]) == 1 and "要不要顺便发版？" in r["review"]["decisions"][0],
            "交付卡片上是这个提问的卡片，在那里回答，交付照样完成")
+    if ctx.app:
+        ctx.app.until(lambda s: s["run"]["id"] == run.id and s["run"]["conversation"]["going"] is None, "这一轮结束，页底那一行就没有了", "page talk", "size 1280x860")
     # Answered after the delivery: nobody reads the board, so the answer goes to the lead as a message.
     run.act("answer", key=unanswered, subtask="", answer="发")
     told = wait(lambda: [m for m in run.has("user.message", actor="janus", to="lead")
