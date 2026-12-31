@@ -126,7 +126,10 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
                 .and_then(|c| st.first_asked(c))
                 .map(|(first, kind)| super::asked::waits_for(&first.name, kind, l));
             let phase = if asked.is_some() { MemberStatus::WaitingForMember } else { phase };
-            let note = a.map(|a| a.note_in(l)).unwrap_or_default();
+            // Once the run is over nobody is at what they last said they were; the lead may still answer the
+            // person after a delivery.
+            let talks = *lead && st.run.is_done() && !st.lead_turn().idle;
+            let note = a.filter(|_| !finished || talks).map(|a| a.note_in(l)).unwrap_or_default();
             let no_quota = !finished && cur.is_none() && st.quota.iter().any(|w| w.members.contains(id));
             let line = if left {
                 l.pick("离开了队伍", "Left the team").into()
@@ -142,8 +145,15 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
                     w.lead_rests(rest)
                 } else if !note.is_empty() {
                     note.to_string()
-                } else if st.run.status == Some(RecordStatus::Delivered) {
-                    l.pick("已交付", "Delivered").into()
+                } else if finished {
+                    match st.run.status {
+                        Some(RecordStatus::Cancelled) => l.pick("已停止", "Stopped"),
+                        Some(RecordStatus::Failed) => l.pick("没有做成", "Did not finish"),
+                        Some(RecordStatus::Interrupted) if st.run.stopped_paused => l.pick("已暂停", "Paused"),
+                        Some(RecordStatus::Interrupted) => l.pick("已中断", "Interrupted"),
+                        _ => l.pick("已交付", "Delivered"),
+                    }
+                    .into()
                 } else {
                     l.pick("按依赖调度子任务", "Scheduling subtasks by dependency").into()
                 }

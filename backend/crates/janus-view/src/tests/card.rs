@@ -303,3 +303,27 @@ fn an_approval_the_lead_has_first_waits_for_the_lead() {
     log.add(ev("question.returned").subtask("T1").data(json!({ "key": "a-1", "why": "unanswered", "name": "林舟" })));
     assert_eq!(said(&log, Lang::Zh), all("等你审批"));
 }
+
+/// Once the run is over the lead's line says how it ended, not what it was last at.
+#[test]
+fn a_run_that_is_over_leaves_nobody_at_anything() {
+    let asks = |log: &mut Log| {
+        let d = json!({ "tool": "janus.ask", "callId": "c1", "args": { "question": "发不发？" } });
+        log.add(ev("tool.started").actor("lead").data(d));
+    };
+    let line = |log: &Log, l: Lang| log.view_in(l, true, &snapshot()).members[0].line.clone();
+    let mut log = goal_run();
+    asks(&mut log);
+    assert_eq!(line(&log, Lang::Zh), "正在提问");
+    for (end, zh, en) in [
+        ("run.cancelled", "已停止", "Stopped"),
+        ("run.failed", "没有做成", "Did not finish"),
+        ("run.interrupted", "已中断", "Interrupted"),
+        ("run.delivered", "已交付", "Delivered"),
+    ] {
+        let mut log = goal_run();
+        asks(&mut log);
+        log.add(ev(end).actor("lead").data(json!({ "summary": "好了" })));
+        assert_eq!((line(&log, Lang::Zh).as_str(), line(&log, Lang::En).as_str()), (zh, en), "{end}");
+    }
+}
