@@ -105,7 +105,7 @@ public sealed partial class AuditPane : View
     private static DropDownButton Choice(string label, IReadOnlyList<(string Id, string Name)> all, string now, Action<string> pick)
     {
         var shown = all.FirstOrDefault(o => o.Id == now).Name ?? now;
-        var button = Parts.Choice(shown, $"{label}：{shown}", all.Select(o => Parts.Pick(o.Name, o.Id == now, () => pick(o.Id))));
+        var button = Parts.Choice(shown, L.Text($"{label}：{shown}"), all.Select(o => Parts.Pick(o.Name, o.Id == now, () => pick(o.Id))));
         ((TextBlock)button.Content).MaxWidth = 150;
         return button;
     }

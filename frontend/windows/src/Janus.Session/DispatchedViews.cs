@@ -32,7 +32,7 @@ internal sealed partial class DispatchedStrip : View
 
     private Border Strip(DispatchedWork work)
     {
-        var line = Parts.FoldLine(Parts.Line(0, Said(work.Line, Face.Note, Theme.Dim), work is { Line.Length: > 0, WaitingLine.Length: > 0 } ? Said(L.Text("，"), Face.Note, Theme.Dim) : null, Said(work.WaitingLine, Face.NoteStrong, Theme.You)), work.Lines, open, () =>
+        var line = Parts.FoldLine(Parts.Line(0, Said(work.Line, Face.Note, Theme.Dim), work is { Line.Length: > 0, WaitingLine.Length: > 0 } ? Parts.Between(L.Text("，"), Face.Note, Theme.Dim) : null, Said(work.WaitingLine, Face.NoteStrong, Theme.You)), work.Lines, open, () =>
         {
             open = !open;
             Draw();

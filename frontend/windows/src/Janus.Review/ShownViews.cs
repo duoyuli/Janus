@@ -103,7 +103,7 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
         if (who is not null)
         {
             line.Children.Add(new Avatar(Root, who, 16));
-            line.Children.Add(Turns(Piece($" {who.Name} ", ink), turn));
+            line.Children.Add(Turns(Parts.Between($" {who.Name} ", Face.Note, ink, wrap: true), turn));
         }
         if (subtask is not null) Add(line, new(subtask, new Shown.Place.Subtask(subtask)), ink, turn);
         foreach (var span in act.Spans) Add(line, span, ink, turn);
@@ -114,7 +114,7 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
             line.Children.Add(said);
             line.Yields.Add(said);
         }
-        if (act.Tail.Length > 0) line.Children.Add(Turns(Piece($" · {act.Tail}", ink), turn));
+        if (act.Tail.Length > 0) line.Children.Add(Turns(Parts.Between($" · {act.Tail}", Face.Note, ink, wrap: true), turn));
         return line;
     }
 
@@ -130,7 +130,7 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
     {
         if (span.Open is not { } to)
         {
-            line.Children.Add(Turns(Piece(span.Text, ink), turn));
+            line.Children.Add(Turns(Parts.Between(span.Text, Face.Note, ink, wrap: true), turn));
             return;
         }
         var name = Named(span.Text, to);
@@ -144,17 +144,10 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
         var words = Parts.Text(name, face ?? Face.Note, Theme.Ink);
         (words.TextDecorations, words.MaxWidth) = (Windows.UI.Text.TextDecorations.Underline, Name);
         var button = Parts.Bare(words, L.Text($"打开 {name}"), () => doors.Go(to));
-        (button.Padding, button.VerticalAlignment) = (new(2, 0, 2, 1), VerticalAlignment.Center);
+        // What shows under the pointer reaches past the name, over the words beside it: the name itself stands as close to them as any word.
+        (button.Padding, button.BorderThickness, button.Margin, button.VerticalAlignment) = (new(3, 0, 3, 1), new(0), new(-3, 0, -3, 0), VerticalAlignment.Center);
         ToolTipService.SetToolTip(button, L.Text($"打开 {name}"));
         return button;
-    }
-
-    /// <summary>Words between others: a space at an end is room, which a text by itself does not take.</summary>
-    private static TextBlock Piece(string words, Brush ink)
-    {
-        var piece = Parts.Text(words.Trim(), Face.Note, ink, wrap: true);
-        piece.Margin = new(words.StartsWith(' ') ? 4 : 0, 0, words.EndsWith(' ') ? 4 : 0, 0);
-        return piece;
     }
 
     /// <summary>A click on the words does what the arrow before them does.</summary>
@@ -205,7 +198,7 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
         var words = L.Text("在输入框上方回答");
         // Not the card's title, which says who waits for whom a second time.
         var what = asked.Text.Length > 0 ? asked.Text : asked.Command;
-        var line = Parts.Row(6, 1, Parts.Symbol(Icon.ArrowDown, 11, Theme.You), Parts.Text($"{asked.Line}：{what.Split('\n')[0]}", Face.Note, Theme.You), Parts.Text($"· {words}", Face.Note, Theme.You));
+        var line = Parts.Row(6, 1, Parts.Symbol(Icon.ArrowDown, 11, Theme.You), Parts.Text(L.Text($"{asked.Line}：{what.Split('\n')[0]}"), Face.Note, Theme.You), Parts.Text($"· {words}", Face.Note, Theme.You));
         line.HorizontalAlignment = HorizontalAlignment.Left;
         ToolTipService.SetToolTip(line, what);
         return line;

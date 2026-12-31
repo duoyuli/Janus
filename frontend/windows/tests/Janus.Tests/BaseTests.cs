@@ -125,6 +125,13 @@ public sealed class BaseTests
     }
 
     [Fact]
+    public void A_problem_reported_in_english_has_no_chinese_punctuation()
+    {
+        using var english = new InLanguage(AppLanguage.English);
+        Assert.Equal("Install failed: No network\nTry again", (new Problem("No network", "Try again", "") { Context = "Install failed" }).Report);
+    }
+
+    [Fact]
     public void A_panel_leaves_the_conversation_room_and_goes_over_it_where_there_is_none()
     {
         Assert.False(PanelRoom.Narrow(820));

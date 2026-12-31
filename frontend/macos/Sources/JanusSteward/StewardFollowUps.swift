@@ -53,7 +53,7 @@ struct FollowUpRow: View {
                 if row["sent"].exists {
                     Button { store.openHandedOff(row["sent"]) } label: { Text(row["sent"]["line"].str) }
                         .buttonStyle(.textLink).font(.note)
-                        .help("\(row["sent"]["open"].str)：\(row["sent"]["to"].str)")
+                        .help(L.text("\(row["sent"]["open"].str)：\(row["sent"]["to"].str)"))
                 }
                 if row["sendable"].truthy {
                     Button(L.text("交给…")) { steward.prepareFollowUpSend(row) }

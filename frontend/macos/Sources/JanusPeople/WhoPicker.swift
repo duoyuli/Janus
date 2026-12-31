@@ -118,7 +118,7 @@ package struct AgentField: View {
         .accessibilityValue(person?.name ?? "")
         .probedButton(label, id: probe) { open.toggle() }
         // Who is chosen, for a scenario to read: nothing else says what a form holds before it is saved.
-        .probedButton("\(label)：\(person?.name ?? "")", id: chosen) { open.toggle() }
+        .probedButton(L.text("\(label)：\(person?.name ?? "")"), id: chosen) { open.toggle() }
         .picker(isPresented: $open, width: 330) {
             AgentList(store: store, agent: agent) {
                 agent = $0

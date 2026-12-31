@@ -57,6 +57,14 @@ struct LoopsPageTests {
     }
 }
 
+/// What a wake handed out is seen on the timeline, however soon after it the Loop looked again.
+@Test func aWakeThatHandedSomethingOutIsDrawnOverTheNextThatFoundNothing() {
+    let now = 1_767_000_000_000.0
+    let wake = { (minutesAgo: Double, state: String) -> JSON in ["at": .number(now - minutesAgo * 60_000), "state": .string(state)] }
+    let day: JSON = ["past": [wake(800, "dispatched"), wake(10, "dispatched"), wake(9, "quiet"), wake(8, "failed"), wake(7, "awake"), wake(6, "quiet")]]
+    #expect(LoopLane.past(of: day, now: now).map(\.state) == [.quiet, .quiet, .awake, .failed, .dispatched])
+}
+
 /// 接口人 out of reach stops every Loop: it is said once, where the Loops are.
 @MainActor struct StoppedLoopsTests {
     @Test func theLoopsSayWhyTheyStopped() {

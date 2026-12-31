@@ -203,7 +203,7 @@ struct ReplayBar: View {
             IconButton(symbol: "chevron.right", label: L.text("下一条事件"), size: .small, help: L.text("下一条事件（→）")) { run.replay = min(n, pos + 1) }
                 .keyboardShortcut(.rightArrow, modifiers: [])
             Text(verbatim: "\(pos) / \(n)").font(.mono).foregroundStyle(Color.dim).fixedSize()
-            Text(verbatim: e.map { "\(L.clock($0.ts)) · \(run.who($0.actor).name)：\(L.short($0.text.isEmpty ? $0.raw["type"].str : $0.text, 60))" } ?? "").font(.note).foregroundStyle(Color.dim).lineLimit(1)
+            Text(verbatim: e.map { "\(L.clock($0.ts)) · \(L.text("\(run.who($0.actor).name)：\(L.short($0.text.isEmpty ? $0.raw["type"].str : $0.text, 60))"))" } ?? "").font(.note).foregroundStyle(Color.dim).lineLimit(1)
             Spacer(minLength: 0)
             Button(L.text("回到实时")) { run.replay = nil }.buttonStyle(.primary).controlSize(.small).help(L.text("退出回放（Esc）"))
         }

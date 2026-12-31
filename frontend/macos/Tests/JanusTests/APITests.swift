@@ -30,8 +30,9 @@ import Testing
 @Test func reportingAProblemWritesWhatFailedAndItsDetails() {
     var p = Problem(title: "找不到 Claude Code 的程序", fix: "点「检查」。", owner: .user, detail: "No such file or directory")
     p.context = "没法开始检查"
-    #expect(p.report == "没法开始检查：找不到 Claude Code 的程序\n点「检查」。\n\n\(L.text("详细信息："))\nNo such file or directory")
-    #expect(p.line == "找不到 Claude Code 的程序：点「检查」。")
+    let failed = expectedCopy("没法开始检查：找不到 Claude Code 的程序", "没法开始检查: 找不到 Claude Code 的程序")
+    #expect(p.report == "\(failed)\n点「检查」。\n\n\(L.text("详细信息："))\nNo such file or directory")
+    #expect(p.line == expectedCopy("找不到 Claude Code 的程序：点「检查」。", "找不到 Claude Code 的程序: 点「检查」。"))
 }
 
 /// The logs the server names for a problem come back as it sent them, to be handed back when the

@@ -78,7 +78,7 @@ public sealed record Problem(string Title, string Fix = "", string Detail = "")
     {
         get
         {
-            List<string> lines = [Context is null ? Title : $"{Context}：{Title}"];
+            List<string> lines = [Context is null ? Title : L.Text($"{Context}：{Title}")];
             if (Fix.Length > 0) lines.Add(Fix);
             if (HasDetail) lines.AddRange(["", L.Text("详细信息："), Detail]);
             return string.Join('\n', lines);
