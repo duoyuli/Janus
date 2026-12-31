@@ -1,4 +1,4 @@
-//! Routines (例行): what the person asks once and the steward does from then on, by the clock or
+//! Routines, which the person finds on the briefs page under their own names: what they ask once and the steward does from then on, by the clock or
 //! when what came in fits. The steward proposes one from what they said (`propose`), the person
 //! agrees with the app's button or in their own words (「同意3」), which Janus reads before the model
 //! wakes; the model has no tool for it. Done (`doing`), it only reads and drafts
@@ -12,6 +12,7 @@ mod view;
 pub(crate) use doing::Drafting;
 pub(crate) use prompts::conversation as conversation_prompt;
 pub(crate) use propose::{bare_yes, definitions, to_routines};
+pub(crate) use view::Stands;
 
 use crate::Steward;
 use crate::agent::back::BackJob;
@@ -52,8 +53,8 @@ wire_enum! {
 }
 
 /// What the person or the steward asked for cannot be done: the routine is not there.
-fn gone(n: i64) -> String {
-    format!("没有编号 {n} 的例行")
+pub(crate) fn gone(n: i64) -> String {
+    format!("没有编号 {n} 的这一份")
 }
 
 impl Steward {
@@ -110,7 +111,7 @@ impl Steward {
             name: part("名字", &terms.name, NAME_MAX)?,
             trigger,
             look: part("看什么", &terms.look, WORDS_MAX)?,
-            deliver: part("交什么", &terms.deliver, WORDS_MAX)?,
+            deliver: part("写成什么", &terms.deliver, WORDS_MAX)?,
         })
     }
 
@@ -208,7 +209,7 @@ impl Steward {
     fn move_routine(&self, n: i64, to: RoutineState) -> Result<Routine> {
         let was = self.kept_routine(n)?;
         if was.state == to || !self.k.db.set_routine(n, was.state, to, now_ms())? {
-            bail!("这条例行已经是这样了");
+            bail!("这一份已经是这样了");
         }
         if to != RoutineState::Active {
             self.stop_routine(n);
@@ -228,14 +229,14 @@ impl Steward {
     pub(crate) fn routine_undo_blocked(&self, n: i64, to: RoutineState) -> Result<Option<String>> {
         Ok(match self.k.db.routine(n)? {
             Some(r) if r.state == to => None,
-            _ => Some("这条例行之后又变过".into()),
+            _ => Some("这一份之后又变过".into()),
         })
     }
 
     /// Put routine `n` back from `to` to `from`.
     pub(crate) fn undo_routine_change(&self, n: i64, from: RoutineState, to: RoutineState) -> Result<()> {
         if !self.k.db.set_routine(n, to, from, now_ms())? {
-            bail!("这条例行之后又变过");
+            bail!("这一份之后又变过");
         }
         if from != RoutineState::Active {
             self.stop_routine(n);

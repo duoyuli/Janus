@@ -50,16 +50,12 @@ struct StewardWiki: View {
         if let empty = wiki["empty"].string {
             EmptyNote(empty)
         } else {
-            HStack(alignment: .top, spacing: 18) {
-                pages(wiki).frame(width: 184)
-                Group {
-                    if let page = steward.stewardWikiPage, steward.stewardWikiName != nil {
-                        StewardWikiPage(store: store, steward: steward, page: page)
-                    } else {
-                        EmptyNote(L.text("在左边选一页看"))
-                    }
+            ListBeside { pages(wiki) } content: {
+                if let page = steward.stewardWikiPage, steward.stewardWikiName != nil {
+                    StewardWikiPage(store: store, steward: steward, page: page)
+                } else {
+                    EmptyNote(L.text("在左边选一页看"))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .task {
                 if steward.stewardWikiName == nil, let me = wiki["me"]["name"].string { await steward.openWikiPage(me) }
@@ -172,7 +168,7 @@ private struct WikiListRow: View {
                         .frame(width: 12).padding(.leading, 8).accessibilityHidden(true)
                 }
             }
-            .background(picked ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+            .pickedRow(picked)
         }
         .buttonStyle(.plain)
         .hoverable(Radius.control)

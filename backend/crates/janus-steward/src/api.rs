@@ -26,6 +26,7 @@ pub fn routes() -> Router<Arc<Steward>> {
         .route("/api/steward/brief", post(brief))
         .route("/api/steward/organize", post(organize))
         .route("/api/steward/briefs/{id}", delete(drop_brief))
+        .route("/api/steward/briefs/{id}/seen", post(brief_seen))
         .route("/api/steward/messages", post(message).delete(clear_messages))
         .route("/api/steward/images/{message}/{n}", get(image))
         .route("/api/steward/sources", post(add_source))
@@ -58,7 +59,7 @@ pub fn routes() -> Router<Arc<Steward>> {
         .route("/api/steward/follow-ups/{id}", put(edit_follow_up).delete(drop_follow_up))
         .route("/api/steward/follow-ups/{id}/send", post(send_follow_up))
         .route("/api/steward/routines/{n}", put(save_routine))
-        .route("/api/steward/routines/{n}/runs", get(routine_runs))
+        .route("/api/steward/routines/{n}/drafts", get(routine_drafts))
         .route("/api/steward/routines/{n}/{act}", post(act_on_routine))
         .route("/api/steward/wechat", delete(wechat_disconnect))
         .route("/api/steward/wechat/connect", post(wechat_connect))
@@ -74,6 +75,12 @@ pub fn routes() -> Router<Arc<Steward>> {
 pub(super) struct ViewQuery {
     /// The brief the page shows; the latest when none.
     brief: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct DraftsQuery {
+    /// The draft shown whole; the latest when none, or when it is gone.
+    draft: Option<String>,
 }
 
 async fn view(State(app): State<Arc<Steward>>, Params(q): Params<ViewQuery>, Wording(lang): Wording) -> ApiResult {
@@ -123,6 +130,12 @@ async fn image(State(app): State<Arc<Steward>>, UrlPath((message, n)): UrlPath<(
 
 async fn clear_messages(State(app): State<Arc<Steward>>) -> ApiResult {
     reply(app.clear_steward_messages()?)
+}
+
+/// The person looked at brief or draft `id`: it and those before it are not new any more.
+async fn brief_seen(State(app): State<Arc<Steward>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    app.see_brief(&id)?;
+    ok()
 }
 
 async fn drop_brief(State(app): State<Arc<Steward>>, UrlPath(id): UrlPath<String>) -> ApiResult {
@@ -284,15 +297,24 @@ async fn save_routine(
     reply(app.save_routine(n, terms)?)
 }
 
-async fn routine_runs(State(app): State<Arc<Steward>>, UrlPath(n): UrlPath<i64>, Wording(lang): Wording) -> ApiResult {
-    reply(app.routine_history(n, lang)?)
+/// What routine `n` wrote: the days there are, and one of them whole.
+async fn routine_drafts(
+    State(app): State<Arc<Steward>>,
+    UrlPath(n): UrlPath<i64>,
+    Params(q): Params<DraftsQuery>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    match app.routine_drafts_view(n, q.draft.as_deref(), lang)? {
+        Some(view) => reply(view),
+        None => Err(ApiError::not_found(crate::routines::gone(n))),
+    }
 }
 
 /// `act` on a routine or a proposal (`RoutineAct`).
 async fn act_on_routine(State(app): State<Arc<Steward>>, UrlPath((n, act)): UrlPath<(i64, String)>) -> ApiResult {
     match crate::routines::RoutineAct::parse(&act) {
         Some(act) => reply(app.act_on_routine(n, act)?),
-        None => Err(ApiError::not_found(format!("例行没有这个操作：{act}"))),
+        None => Err(ApiError::not_found(format!("没有这个操作：{act}"))),
     }
 }
 

@@ -492,8 +492,8 @@ def check_old_settings(home, seeded, lead, project, folder):
         view = api("GET", "/api/steward")
         s = view["setup"]
         check((s["name"], s["api"], s["baseUrl"], s["model"]) == (want["name"], want["api"], want["baseUrl"], want["model"])
-              and s["consented"] and s["briefAt"] == "",
-              f"管家的名字、模型、接口和同意升级后不变（{s['name']}，{s['model']}，同意于 {s['consented']}）")
+              and s["consented"] and s["briefOn"] is False,
+              f"管家的名字、模型、接口、同意和关着的每日简报升级后不变（{s['name']}，{s['model']}，同意于 {s['consented']}）")
         db = sqlite3.connect(home_db(home))
         row = json.loads(db.execute("SELECT data FROM configs WHERE kind = 'steward'").fetchone()[0])
         db.close()
@@ -631,7 +631,8 @@ def renamed_since(wrote, old_version):
     for then in {**RENAMED, **PEOPLE}:
         text = text.replace(f'"employee": "{then}"', f'"employee": "{current_id(then)}"')
     # The title of a chat nobody named is worked out as it is shown, and once had spaces around a Chinese name.
-    text = text.replace('"title": "和 测试员 的新对话"', '"title": "和测试员的新对话"')
+    for name in ("测试员", "接口人"):
+        text = text.replace(f'"title": "和 {name} 的新对话"', f'"title": "和{name}的新对话"')
     # Nobody named 接口人, 项目主控 since data version 173, whose chat goes by its name.
     text = text.replace("接口人的新对话", "项目主控的新对话")
     now = json.loads(text)

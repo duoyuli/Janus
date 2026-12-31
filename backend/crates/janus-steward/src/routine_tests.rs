@@ -54,13 +54,19 @@ fn outcomes(app: &Steward, n: i64) -> Vec<Option<RoutineOutcome>> {
     app.k.db.routine_runs(n, false, 50).unwrap().iter().map(|r| r.end.as_ref().map(|e| e.outcome)).collect()
 }
 
+/// Routine or proposal `n` as the briefs page lists it.
+fn row(app: &Steward, n: i64) -> Value {
+    let rows = app.steward_view(Lang::Zh, None).unwrap()["briefRows"].clone();
+    rows.as_array().unwrap().iter().find(|r| r["n"] == n).unwrap().clone()
+}
+
 fn drafts(app: &Steward) -> Vec<String> {
     let all = app.k.db.messages(0).unwrap();
     all.into_iter().filter(|m| m.kind == MessageKind::Routine).map(|m| m.text).collect()
 }
 
 fn no_brief(app: &Steward) {
-    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
 }
 
 /// A proposal holds only once the person agrees, by its number or a bare yes to the one just
@@ -78,13 +84,16 @@ async fn only_the_person_agrees_to_a_routine() {
     say(&app, "好").await;
     assert_eq!(state(&app, n), RoutineState::Proposed);
     let holds = say(&app, &format!("同意{n}")).await;
-    assert!(holds.contains("「周报」生效了") && holds.contains("每天 00:00") && holds.contains("下次："), "{holds}");
+    assert!(
+        holds.contains("以后定期写「周报」") && holds.contains("每天 00:00") && holds.contains("下次："),
+        "{holds}"
+    );
     assert_eq!(state(&app, n), RoutineState::Active);
     assert!(say(&app, &format!("同意 {n}")).await.contains("已经处理过"));
 
     let next = proposed(&app, daily("别的")).await;
     let said = say(&app, "好的").await;
-    assert!(said.contains("生效了"), "{said}");
+    assert!(said.contains("以后定期写"), "{said}");
     assert_eq!(state(&app, next), RoutineState::Active);
     let third = proposed(&app, daily("又一条")).await;
     say(&app, &format!("不同意{third}")).await;
@@ -136,7 +145,7 @@ async fn a_bare_yes_to_a_draft_and_a_proposal_settles_neither() {
     let turned_down = say(&app, "不派1").await;
     assert_ne!(state_of_draft(), Some(DispatchState::Draft), "{turned_down}");
     assert_eq!(state(&app, n), RoutineState::Proposed, "the number is the draft's");
-    assert!(say(&app, &format!("同意{n}")).await.contains("生效了"));
+    assert!(say(&app, &format!("同意{n}")).await.contains("以后定期写"));
 }
 
 /// A run's approval and a proposal can have the same number, and both are answered with 「同意」: 「#N」 is the
@@ -175,10 +184,10 @@ async fn words_to_an_approval_do_not_agree_to_a_proposal() {
     // The bare yes first: only that one follows the proposal.
     for words in ["同意".into(), format!("同意 #{n}"), format!("同意#{}", n + 1), format!("同意{}", n + 1)] {
         let said = say(&app, &words).await;
-        assert!(!said.contains("提议") && !said.contains("生效"), "{words}: {said}");
+        assert!(!said.contains("提议") && !said.contains("定期写"), "{words}: {said}");
         assert_eq!(state(&app, n), RoutineState::Proposed, "{words}");
     }
-    assert!(say(&app, &format!("同意{n}")).await.contains("生效了"), "the number as Janus gives it");
+    assert!(say(&app, &format!("同意{n}")).await.contains("以后定期写"), "the number as Janus gives it");
 }
 
 /// What cannot be a routine is refused with why, and leaves no proposal.
@@ -191,7 +200,7 @@ async fn a_routine_that_would_not_do_is_refused() {
         (json!({ "name": "x", "look": "a", "deliver": "b" }), "至少写一样"),
         (json!({ "name": "x", "sources": ["没有的"], "look": "a", "deliver": "b" }), "没有这个信息源"),
         (json!({ "name": "x", "cron": "0 9 * * *", "words": ["y"], "look": "a", "deliver": "b" }), "只能写一种"),
-        (json!({ "name": "x", "cron": "0 9 * * *", "look": "a" }), "交什么"),
+        (json!({ "name": "x", "cron": "0 9 * * *", "look": "a" }), "写成什么"),
         (json!({ "name": "x", "cron": "0 9 * * *", "look": "a", "deliver": "b", "change": 99 }), "没有编号 99"),
     ] {
         let said = say(&app, &format!("call propose_routine {terms}")).await;
@@ -261,8 +270,10 @@ async fn a_routine_by_the_clock_is_done_once_each_time() {
     assert_eq!(drafts(&app), ["本周做完了登录"]);
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let shown = view["messages"].as_array().unwrap().last().unwrap().clone();
-    assert_eq!((&shown["kind"], &shown["parts"]["title"]), (&json!("routine"), &json!("例行「周报」的草稿")));
-    assert!(view["routines"]["list"][0]["last"]["text"].as_str().unwrap().contains("写了草稿"));
+    assert_eq!((&shown["kind"], &shown["parts"]["title"]), (&json!("routine"), &json!("周报")));
+    assert_eq!(shown["parts"]["routine"], n);
+    let row = row(&app, n);
+    assert!(row["fresh"] == true && row["note"].is_null(), "written and not looked at: {row}");
 
     time_passes(&app, 3 * DAY);
     restart(&app);
@@ -280,18 +291,19 @@ async fn a_routine_that_failed_is_made_up_for_once() {
     no_brief(&app);
     let n = agreed(&app, daily("看看\nfail 模型不通")).await;
     let last = || {
-        let v = app.steward_view(Lang::Zh, None).unwrap();
-        assert_eq!(v["routines"]["list"][0]["last"]["ok"], false);
-        v["routines"]["list"][0]["last"]["text"].as_str().unwrap().to_string()
+        let row = row(&app, n);
+        assert!(row["failed"] == true && row["note"]["ok"] == false, "{row}");
+        assert_eq!(row["line"], "上次没写成 · 每天 00:00");
+        row["note"]["text"].as_str().unwrap().to_string()
     };
     time_passes(&app, DAY);
     assert!(tick_wakes(&app).await && !tick_wakes(&app).await, "tried once");
-    assert!(last().contains("没做成") && last().contains("下次打开 Janus"), "{}", last());
+    assert!(last().contains("上次没写成") && last().contains("下次打开 Janus"), "{}", last());
     for made in [true, false, false] {
         restart(&app);
         assert_eq!(tick_wakes(&app).await, made);
     }
-    assert!(last().contains("到下次的时间照常做"), "{}", last());
+    assert!(last().contains("到下次的时间照常写"), "{}", last());
     assert_eq!(outcomes(&app, n), [Some(RoutineOutcome::Failed); 2]);
     assert!(drafts(&app).is_empty());
 }
@@ -323,6 +335,12 @@ async fn a_routine_by_items_wakes_once_for_a_batch() {
     let prompt = started(&app)["prompt"].as_str().unwrap().to_string();
     assert!((0..3).all(|i| prompt.contains(&format!("bug-{i}"))) && !prompt.contains("other"), "{prompt}");
     assert!(!tick_wakes(&app).await, "read");
+    // The page says what it was written for; once those are gone, it says nothing of them.
+    let meta =
+        || app.routine_drafts_view(n, None, Lang::Zh).unwrap().unwrap()["draft"]["meta"].as_str().unwrap().to_string();
+    assert!(meta().contains("因为收到「") && meta().contains("等 3 条"), "{}", meta());
+    app.k.db.conn().execute("DELETE FROM steward_items", []).unwrap();
+    assert!(!meta().contains("因为收到") && meta().contains("也放进了对话"), "{}", meta());
 }
 
 /// Doing a routine, the model may read and draft. Everything that acts is refused and not offered,
@@ -375,8 +393,9 @@ async fn done_now_it_does_not_move_its_time() {
     assert_eq!(drafts(&app).len(), 1);
     app.act_on_routine(n, RoutineAct::Resume).unwrap();
     assert!(!tick_wakes(&app).await, "what it missed while paused is not made up for");
-    let runs = app.routine_history(n, Lang::Zh).unwrap();
-    assert_eq!((&runs["runs"][0]["how"], &runs["runs"][0]["draft"]), (&json!("你点的"), &json!("本周做完了登录")));
+    let shown = app.routine_drafts_view(n, None, Lang::Zh).unwrap().unwrap();
+    assert_eq!(shown["draft"]["text"], "本周做完了登录");
+    assert!(shown["draft"]["meta"].as_str().unwrap().ends_with("你让它写的，也放进了对话"), "{shown}");
 }
 
 /// Paused or deleted while it is at it, it stops there and leaves no draft; what the steward did
@@ -411,8 +430,104 @@ async fn clearing_keeps_routines_and_forgetting_does_not() {
     app.back_done().await;
     app.clear_steward_messages().unwrap();
     assert!(drafts(&app).is_empty());
-    assert_eq!(app.routine_history(n, Lang::Zh).unwrap()["runs"][0]["draft"], "本周做完了登录");
+    let kept = app.routine_drafts_view(n, None, Lang::Zh).unwrap().unwrap()["draft"].clone();
+    assert_eq!(kept["text"], "本周做完了登录");
+    assert!(kept["meta"].as_str().unwrap().ends_with("你让它写的"), "no longer in the conversation: {kept}");
     assert_eq!(state(&app, n), RoutineState::Active);
     app.forget_steward().unwrap();
-    assert!(app.k.db.routines().unwrap().is_empty() && app.routine_history(n, Lang::Zh).is_err());
+    assert!(app.k.db.routines().unwrap().is_empty() && app.routine_drafts_view(n, None, Lang::Zh).unwrap().is_none());
+}
+
+/// The briefs page lists the daily brief, then what waits for the person, then the rest, each with how it
+/// stands.
+#[tokio::test]
+async fn the_briefs_page_lists_all_it_writes() {
+    let (app, d) = ready("brief-rows");
+    let rows = || app.steward_view(Lang::Zh, None).unwrap()["briefRows"].as_array().unwrap().clone();
+    let [only] = &rows()[..] else { panic!("the daily brief is always there: {:?}", rows()) };
+    assert_eq!((&only["kind"], &only["line"], &only["n"]), (&json!("daily"), &json!("每天 08:30"), &Value::Null));
+    app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
+    assert_eq!((&rows()[0]["line"], &rows()[0]["on"]), (&json!("每天 08:30 · 已暂停"), &json!(false)));
+
+    let n = agreed(&app, daily(DRAFTS)).await;
+    let first = row(&app, n)["note"]["text"].as_str().unwrap().to_string();
+    assert!(first.starts_with("还没写过，第一次：明天 00:00"), "{first}");
+    let waits = proposed(&app, daily("别的")).await;
+    let kinds: Vec<Value> = rows().iter().map(|r| r["kind"].clone()).collect();
+    assert_eq!(kinds, ["daily", "proposal", "routine"], "what waits comes before the rest");
+    assert_eq!(row(&app, waits)["line"], "等你同意");
+    assert!(app.act_on_routine(waits, RoutineAct::Run).is_err(), "nothing is written before the person agrees");
+
+    app.act_on_routine(n, RoutineAct::Pause).unwrap();
+    let paused = row(&app, n);
+    assert_eq!((&paused["line"], &paused["on"]), (&json!("每天 00:00 · 已暂停"), &json!(false)));
+    assert_eq!(paused["note"]["text"], "还没写过，打开开关后才会写");
+
+    // While it is written the row says so, and it cannot be asked for again.
+    let gate = d.join("gate");
+    let look = format!("看看\nwait {}\ncall nothing_to_draft {{\"why\":\"没有新的\"}}", gate.display());
+    let slow = agreed(&app, daily(&look)).await;
+    app.act_on_routine(slow, RoutineAct::Run).unwrap();
+    until_doing(&app, crate::agent::work::Job::Routine).await;
+    let busy = row(&app, slow);
+    assert_eq!(
+        (&busy["line"], &busy["canWrite"], &busy["note"]["busy"]),
+        (&json!("正在写…"), &json!(false), &json!(true))
+    );
+    std::fs::write(&gate, "").unwrap();
+    app.back_done().await;
+    let quiet = row(&app, slow);
+    assert!(quiet["fresh"] == false && quiet["failed"] == false && quiet["canWrite"] == true, "{quiet}");
+    assert!(quiet["note"]["text"].as_str().unwrap().contains("没有值得写的：没有新的"), "{quiet}");
+    let none = app.routine_drafts_view(slow, None, Lang::Zh).unwrap().unwrap();
+    assert_eq!(none, json!({ "days": [], "draft": null }), "a time with nothing to write is no day of it");
+}
+
+/// What it wrote is new until the person looks at it, which only their looking says: reading the page's data
+/// does not. Looking at one is having seen those before it, and nothing of another's.
+#[tokio::test]
+async fn what_it_wrote_is_new_until_looked_at() {
+    let (app, _d) = ready("brief-seen");
+    let n = agreed(&app, daily(DRAFTS)).await;
+    let other = agreed(&app, json!({ "name": "月报", "cron": "0 0 1 * *", "look": DRAFTS, "deliver": "一份" })).await;
+    for routine in [n, n, other] {
+        app.act_on_routine(routine, RoutineAct::Run).unwrap();
+        app.back_done().await;
+    }
+    app.steward_brief().await.unwrap();
+    let fresh = || {
+        let rows = app.steward_view(Lang::Zh, None).unwrap()["briefRows"].clone();
+        rows.as_array().unwrap().iter().map(|r| r["fresh"].as_bool().unwrap()).collect::<Vec<_>>()
+    };
+    let shown = app.routine_drafts_view(n, None, Lang::Zh).unwrap().unwrap();
+    assert_eq!(fresh(), [true, true, true]);
+    let days = shown["days"].as_array().unwrap();
+    assert!(days.len() == 2 && days.iter().all(|d| d["day"].as_str().unwrap().contains(':')), "two of a day: {shown}");
+    let older = days[1]["id"].as_str().unwrap();
+    assert_eq!(app.routine_drafts_view(n, Some(older), Lang::Zh).unwrap().unwrap()["draft"]["id"], older);
+    let gone = app.routine_drafts_view(other, Some(older), Lang::Zh).unwrap().unwrap();
+    assert_ne!(gone["draft"]["id"], older, "another's draft is not shown as its own");
+
+    app.see_brief(older).unwrap();
+    assert_eq!(fresh(), [true, true, true], "a newer one is still to be looked at");
+    app.see_brief(days[0]["id"].as_str().unwrap()).unwrap();
+    assert_eq!(fresh(), [true, false, true]);
+    let brief = app.k.db.brief_before(i64::MAX).unwrap().unwrap();
+    app.see_brief(&brief.id).unwrap();
+    app.see_brief("no-such-one").unwrap();
+    assert_eq!(fresh(), [false, false, true]);
+
+    // Its row in the activity opens the draft while the routine is there.
+    let opens = || {
+        let days = app.steward_view(Lang::Zh, None).unwrap()["activity"].clone();
+        let rows: Vec<Value> =
+            days.as_array().unwrap().iter().flat_map(|d| d["rows"].as_array().unwrap().clone()).collect();
+        rows.iter().filter(|r| r["action"] == "routine").map(|r| r["routine"].as_i64().unwrap()).collect::<Vec<_>>()
+    };
+    assert_eq!(opens(), [other, n, n]);
+    app.act_on_routine(n, RoutineAct::Delete).unwrap();
+    assert_eq!(opens(), [other]);
+    let messages = app.steward_view(Lang::Zh, None).unwrap()["messages"].clone();
+    let of_deleted = messages.as_array().unwrap().iter().find(|m| m["id"] == older).unwrap()["parts"].clone();
+    assert_eq!((&of_deleted["routine"], &of_deleted["title"]), (&Value::Null, &json!("周报")));
 }

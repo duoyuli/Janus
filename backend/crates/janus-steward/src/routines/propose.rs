@@ -51,8 +51,8 @@ pub(crate) fn definitions(l: Lang) -> Vec<Value> {
             Tool::ProposeRoutine,
             tr!(
                 l,
-                "提议一条例行：用户要你以后一直照做的事。用户同意才生效，你不能替他同意。什么时候做二选一：按时间写 cron；按新收进的内容写 sources（信息源的名字或 id，空着是任何信息源）和 words（内容里有任何一个就算，中英文和常见的不同写法都列上）。look 写到时候看哪些东西，deliver 写交出什么样的草稿。改一条已有的，或改还没同意的提议，把它的编号写进 change，其余各项照改完的样子写全。",
-                "Propose a routine: something the person wants you to do from now on. It holds only once they agree, and you cannot agree for them. When it is done is one of two: by the clock, `cron`; or as items come in, `sources` (names or ids; empty for any) and `words` (an item holding any of them counts: list both languages and the usual spellings). `look` says what to look at then, `deliver` what draft to write. To change one there is, or a proposal not agreed to yet, give its number in `change`, and everything else as it is to be."
+                "提议以后定期写一份东西：用户要你一直照做的。用户同意才生效，你不能替他同意。什么时候做二选一：按时间写 cron；按新收进的内容写 sources（信息源的名字或 id，空着是任何信息源）和 words（内容里有任何一个就算，中英文和常见的不同写法都列上）。look 写到时候看哪些东西，deliver 写交出什么样的草稿。改一条已有的，或改还没同意的提议，把它的编号写进 change，其余各项照改完的样子写全。",
+                "Propose something to write regularly: what the person wants from you from now on. It holds only once they agree, and you cannot agree for them. When it is done is one of two: by the clock, `cron`; or as items come in, `sources` (names or ids; empty for any) and `words` (an item holding any of them counts: list both languages and the usual spellings). `look` says what to look at then, `deliver` what draft to write. To change one there is, or a proposal not agreed to yet, give its number in `change`, and everything else as it is to be."
             ),
             json!({
                 "name": { "type": "string", "description": tr!(l, "短名字，如「周报」", "A short name, as in \"Weekly report\"") },
@@ -69,8 +69,8 @@ pub(crate) fn definitions(l: Lang) -> Vec<Value> {
             Tool::SetRoutine,
             tr!(
                 l,
-                "按用户这一轮说的，暂停（pause）、恢复（resume）、删除（delete）一条例行，或让它现在做一次（run）。n 是例行的编号。",
-                "As the person says this turn: pause a routine, resume it, delete it, or do it once now (run). `n` is its number."
+                "按用户这一轮说的，暂停（pause）、恢复（resume）、删除（delete）你在定期写的一份，或现在写一份（run）。n 是它的编号。",
+                "As the person says this turn: pause something you write regularly, resume it, delete it, or write one now (run). `n` is its number."
             ),
             json!({
                 "n": { "type": "integer" },
@@ -82,8 +82,8 @@ pub(crate) fn definitions(l: Lang) -> Vec<Value> {
             Tool::WriteDraft,
             tr!(
                 l,
-                "交出这次例行的草稿，写全文，用 Markdown。它会作为一条消息放进和用户的对话，不会发给别人。一次只交一份，再交就替换。",
-                "Hand in this routine's draft, whole, in Markdown. It becomes a message in the conversation with the person and goes to nobody else. One a time: another replaces it."
+                "交出这一份的全文，用 Markdown，开头不写标题和日期，界面上已经有了。它放在简报页和你们的对话里，不会发给别人。一次只交一份，再交就替换。",
+                "Hand in this one, whole, in Markdown, with no title or date at its top: the page has them. It goes on the briefs page and in the conversation with the person, and to nobody else. One a time: another replaces it."
             ),
             json!({ "text": { "type": "string" } }),
             &["text"],
@@ -92,8 +92,8 @@ pub(crate) fn definitions(l: Lang) -> Vec<Value> {
             Tool::NothingToDraft,
             tr!(
                 l,
-                "这次没有值得写的：why 用一句话说明。用户不会被打扰，只在这条例行的历史里看得到。",
-                "Nothing is worth writing this time: `why` in one sentence. The person is not disturbed; only this routine's history says so."
+                "这次没有值得写的：why 用一句话说明。用户不会被打扰，只在简报页的这一份上看得到。",
+                "Nothing is worth writing this time: `why` in one sentence. The person is not disturbed; only its place on the briefs page says so."
             ),
             json!({ "why": { "type": "string" } }),
             &["why"],
@@ -112,7 +112,7 @@ impl Steward {
     }
 
     fn propose_routine(&self, wake: &Wake, args: &Value, l: Lang) -> Result<String> {
-        let said = wake.said.as_ref().context("只有用户在对话里要你做时才能提议例行")?;
+        let said = wake.said.as_ref().context("只有用户在对话里要你做时才能提议")?;
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         let list = |k: &str| -> Vec<String> {
             args[k].as_array().into_iter().flatten().filter_map(|v| v.as_str()).map(str::to_string).collect()
@@ -146,7 +146,7 @@ impl Steward {
         };
         Ok(tr!(
             l,
-            "已提议（编号 {n}），用户同意才生效。在回答里把这几样照实念给用户核对：\n- 什么时候：{when}{next}\n- 看什么：{}\n- 交什么：{}\n再说：到时候只写草稿，不会发出去；在应用里点「同意」，或回复「{agree}」；要改就直接说。不要说已经生效。这条回答里不要提问，也不要写问号：有问号时，用户只回「好」不算同意。",
+            "已提议（编号 {n}），用户同意才生效。在回答里把这几样照实念给用户核对：\n- 什么时候：{when}{next}\n- 看什么：{}\n- 写成：{}\n再说：到时候只写草稿，不会发出去；在应用里点「同意」，或回复「{agree}」；要改就直接说。不要说已经生效。这条回答里不要提问，也不要写问号：有问号时，用户只回「好」不算同意。",
             "Proposed (number {n}); it holds only once the person agrees. In your answer, read these back to them as they are:\n- When: {when}{next}\n- Looks at: {}\n- Writes: {}\nThen say: it only drafts, nothing is sent; press Agree in the app or reply \"{agree}\"; to change it, just say so. Do not say it holds already. Ask nothing in this answer and use no question mark: with one, a bare \"ok\" does not agree to it.",
             terms.look,
             terms.deliver
@@ -170,7 +170,7 @@ impl Steward {
 
     fn set_routine_tool(&self, wake: &Wake, args: &Value, l: Lang) -> Result<String> {
         wake.said.as_ref().context("只有回答用户的消息时才能这样做")?;
-        let n = args["n"].as_i64().context("n 要写例行的编号")?;
+        let n = args["n"].as_i64().context("n 要写它的编号")?;
         let act = args["to"].as_str().and_then(RoutineAct::parse);
         let to = match act {
             Some(RoutineAct::Pause) => RoutineState::Paused,
@@ -180,8 +180,8 @@ impl Steward {
                 self.me.upgrade().context("管家正在退出")?.run_routine_now(n)?;
                 return Ok(tr!(
                     l,
-                    "已经开始做。写好的草稿 Janus 会放进对话；没有可写的，在「例行」页的历史里看得到。",
-                    "Begun. Janus puts the draft into the conversation once written; with nothing to write, its history on the Routines page says so."
+                    "已经开始写。写好后 Janus 放进对话和简报页；没有可写的，在简报页的这一份上看得到。",
+                    "Begun. Janus puts it in the conversation and on the Briefs page once written; with nothing to write, its place on the Briefs page says so."
                 ));
             }
             Some(RoutineAct::Agree | RoutineAct::Decline) | None => {
@@ -257,7 +257,7 @@ impl Steward {
             }
         };
         let text = match proposal {
-            None => tr!(l, "没有编号 {} 的例行提议。", "There is no routine proposal {}.", n.unwrap_or_default()),
+            None => tr!(l, "没有编号 {} 的提议。", "There is no proposal {}.", n.unwrap_or_default()),
             Some(p) if p.state != RoutineState::Proposed => {
                 tr!(l, "提议 {} 已经处理过了，没有改。", "Proposal {} was dealt with already; nothing changed.", p.n)
             }
@@ -292,19 +292,19 @@ impl Steward {
         let (name, when) = (&r.terms.name, self.routine_when(&r.terms.trigger, l)?);
         let next = match r.state {
             RoutineState::Paused => {
-                Some(tr!(l, "它还暂停着，恢复后才会做", "It is still paused and is done once resumed"))
+                Some(tr!(l, "它还暂停着，打开后才会写", "It is still paused and is written once turned on"))
             }
             _ => self.routine_next_words(&r.terms.trigger, l),
         };
         let next = next.map(|n| tr!(l, "{n}。", "{n}. ")).unwrap_or_default();
         let head = match changed {
-            true => tr!(l, "例行「{name}」改好了", "The routine \"{name}\" is changed"),
-            false => tr!(l, "例行「{name}」生效了", "The routine \"{name}\" holds from now on"),
+            true => tr!(l, "「{name}」改好了", "“{name}” is changed"),
+            false => tr!(l, "好，以后定期写「{name}」", "“{name}” is written from now on"),
         };
         Ok(tr!(
             l,
-            "{head}。\n- 什么时候：{when}\n- 看什么：{}\n- 交什么：{}\n\n{next}写好的草稿放进对话，不会发出去。在「例行」页能暂停、修改、删除，也能现在做一次。",
-            "{head}.\n- When: {when}\n- Looks at: {}\n- Writes: {}\n\n{next}Drafts go into the conversation and are sent nowhere. Pause, change or delete it, or do it once now, on the Routines page.",
+            "{head}。\n- 什么时候：{when}\n- 看什么：{}\n- 写成：{}\n\n{next}写好放进对话和简报页，不会发出去。在简报页能暂停、修改、删除，也能现在写一份。",
+            "{head}.\n- When: {when}\n- Looks at: {}\n- Writes: {}\n\n{next}It goes into the conversation and on the Briefs page, and is sent nowhere. Pause, change or delete it, or write one now, on the Briefs page.",
             r.terms.look,
             r.terms.deliver
         ))

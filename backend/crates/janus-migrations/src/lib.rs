@@ -1077,6 +1077,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "默认数字员工「接口人」改名「项目主控」，id 从 liaison 变成 project-hub：它自己和每一版、预设、项目、值班、任务和对话、管家的派活、招聘顾问的建议和头像都跟着换，成员里记的是哪一位（fixed）和操作记录里交给谁（to）也换；还叫「接口人」的换名，用户改过的名字不变，记录里写着谁说的、谁停的、先问了谁，和是谁写的记忆，也写新名字，说过的话不变。新 id 已经被占用时留在原来的 id 上",
         steps: &[Step::Home(steps::project_hub::the_liaison_is_the_project_hub)],
     },
+    Migration {
+        version: 174,
+        name: "管家定期写的都放在简报页：记下每日简报和另外让它写的草稿看过没有（seen），以前的都算看过；草稿记下是因为哪些条目写的（items），以前的没有记；每日简报的开关（briefOn）和时间（briefAt）分开存，关着的留着默认的时间；以前的简报开头只写「简报」和日期的标题去掉，页面上已经有了",
+        steps: &[Step::Custom(steps::steward_briefs::all_on_the_briefs_page)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

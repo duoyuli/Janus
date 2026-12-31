@@ -7,7 +7,7 @@ import SwiftUI
 
 /// The conversation with the steward: the person's messages and its replies by day, each reply with
 /// what it noted (to take back right there), what Janus wrote between them (a run's question, the
-/// day's brief, a follow-up come due), then the drafts and the routines proposed waiting for the person's go, and the box to
+/// day's brief, a follow-up come due), then the drafts and what it proposes to write waiting for the person's go, and the box to
 /// write in. A reply takes as long as the steward's work; the box stays open meanwhile, and what is
 /// sent then goes into that work.
 package struct StewardConversation: View {
@@ -38,7 +38,7 @@ package struct StewardConversation: View {
     private var thread: some View {
         let messages = view["messages"].array
         let drafts = view["projects"]["drafts"].array
-        let routines = view["routines"]["proposals"].array
+        let proposals = view["routines"]["proposals"].array
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -56,7 +56,7 @@ package struct StewardConversation: View {
                             .id("draft-" + d["id"].str)
                     }
                     ForEach(steward.stewardPanels.declined, id: \.id) { DeclinedDraft(steward: steward, id: $0.id, title: $0.title) }
-                    ForEach(routines, id: \.["n"].int) { RoutineProposal(steward: steward, proposal: $0) }
+                    ForEach(proposals, id: \.["n"].int) { RoutineProposal(steward: steward, proposal: $0) }
                     if view["working"].string != nil {
                         HStack(spacing: 8) {
                             StewardFace(size: 20)
@@ -77,7 +77,7 @@ package struct StewardConversation: View {
             // A long conversation opens at its end; a short one starts at the top.
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .onChange(of: messages.count + drafts.count + routines.count) { withAnimation(Motion.quick) { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: messages.count + drafts.count + proposals.count) { withAnimation(Motion.quick) { proxy.scrollTo("end", anchor: .bottom) } }
             .task(id: steward.stewardPanels.draftSought) {
                 guard let id = steward.stewardPanels.draftSought else { return }
                 withAnimation(Motion.quick) { proxy.scrollTo("draft-" + id, anchor: .center) }
@@ -120,7 +120,7 @@ package struct StewardConversation: View {
     }
 
     private func clear() {
-        if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进、简报和例行都留着。"), ok: L.text("清空")) {
+        if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。"), ok: L.text("清空")) {
             Task { await steward.clearStewardMessages() }
         }
     }

@@ -68,7 +68,7 @@ async fn a_brief_that_failed_is_made_up_for_once_when_janus_opens() {
 async fn a_failure_promises_another_try_only_when_there_is_one() {
     use crate::store::activity::Timed;
     let (app, _d) = ready("brief-promise");
-    app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
     let midnight = app.k.clock().today().0;
     let once_more = |what| app.once_more(what, &app.steward_settings().unwrap()).unwrap();
     let on_time = |what| {
@@ -77,9 +77,9 @@ async fn a_failure_promises_another_try_only_when_there_is_one() {
     };
     on_time(Timed::Brief);
     assert!(once_more(Timed::Brief), "it came to nothing");
-    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
     assert!(!once_more(Timed::Brief), "turned off");
-    app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
     say(&app, "你好").await;
     app.steward_brief().await.unwrap();
     assert!(!once_more(Timed::Brief), "written today");
@@ -96,7 +96,7 @@ async fn a_failure_promises_another_try_only_when_there_is_one() {
 async fn a_brief_missed_or_failed_comes_when_janus_opens() {
     use crate::store::activity::Timed;
     let (app, _d) = ready("brief-back");
-    app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
     let midnight = app.k.clock().today().0;
     // It was tried at its time and Janus was killed half way.
     let cut_off = janus_kernel::when::Try { slot: midnight, at: midnight + 1, made_up: false };
@@ -131,7 +131,7 @@ pub(crate) fn with_an_item(name: &str, text: &str) -> (Arc<Steward>, PathBuf) {
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("note.md"), text).unwrap();
     folder(&app, &f);
-    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
     (app, d)
 }
 

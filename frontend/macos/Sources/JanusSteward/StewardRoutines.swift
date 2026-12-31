@@ -5,147 +5,62 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-/// 例行: what the person asked the steward once to do from then on. The proposals waiting first,
-/// then each routine with when it is done, what came of the last time, and once opened what it
-/// looks at, what it writes and its history (`routines` of the view).
-struct StewardRoutines: View {
-    let store: AppStore
-    let steward: StewardStore
-    let routines: JSON
+// What the person asked the steward once to write from then on, a routine in the code: what it proposes,
+// how it is written, the draft in the conversation and the form that changes it. Its place is the briefs page
+// (`StewardBriefs`), where it goes by its name.
 
-    var body: some View {
-        let list = routines["list"].array, proposals = routines["proposals"].array
-        if !proposals.isEmpty {
-            BlockTitle(L.text("等你同意"), waiting: proposals.count).padding(.bottom, 6)
-            VStack(spacing: 10) {
-                ForEach(proposals, id: \.["n"].int) { RoutineProposal(steward: steward, proposal: $0) }
-            }
-            .padding(.bottom, 26)
-        }
-        BlockTitle(L.text("例行")) {
-            IconButton(symbol: "questionmark.circle", label: L.text("例行怎么用"), size: .regular, help: routines["note"].str) {}
-        }
-        .padding(.bottom, 6)
-        if list.isEmpty { EmptyNote(routines["empty"].str) }
-        ForEach(list, id: \.["n"].int) { RoutineRow(store: store, steward: steward, routine: $0) }
-    }
-}
-
-/// A routine the steward proposed, or a change of one, as it understood it: the person reads when,
+/// What the steward proposes to write, or a change of it, as it understood it: the person reads when,
 /// what it looks at and what it writes, and agrees or not. To have it another way they say so.
 struct RoutineProposal: View {
+    /// On a card of its own, or as what the briefs page shows, with its name unless that is over it.
+    enum Place { case card, named, unnamed }
+
     let steward: StewardStore
     /// A row of `routines.proposals`.
     let proposal: JSON
+    var page = Place.card
 
     var body: some View {
-        let n = proposal["n"].int ?? 0
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(L.text("例行提议 \(n)：\(proposal["name"].str)")).font(.strong).fixedSize(horizontal: false, vertical: true)
-                if let changes = proposal["changes"].string { Text(changes).font(.note).foregroundStyle(Color.dim) }
+        let n = proposal["n"].int ?? 0, name = proposal["name"].str
+        let words = VStack(alignment: .leading, spacing: 10) {
+            if page == .card {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(name).font(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    if let changes = proposal["changes"].string { Text(changes).font(.note).foregroundStyle(Color.dim) }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    if page == .named { Text(name).font(.paneTitle).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
+                    Text(verbatim: [L.text("管家提议的，你同意才开始"), proposal["changes"].string].compactMap(\.self).joined(separator: " · "))
+                        .font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
+                }
             }
             RoutineTerms(routine: proposal)
             HStack(spacing: 8) {
                 AsyncButton(L.text("同意")) { await steward.actOnRoutine(n, .agree) }.buttonStyle(.primary)
                 AsyncButton(L.text("不要")) { await steward.actOnRoutine(n, .decline) }.buttonStyle(.fill)
-                Button(L.text("要改，跟它说")) { steward.write(L.text("例行提议 \(n)：")) }.buttonStyle(.textLink).font(.note)
+                Button(L.text("要改，跟它说")) { steward.write(L.text("关于「\(name)」：")) }.buttonStyle(.textLink).font(.note)
             }
             .controlSize(.small)
         }
-        .padding(.horizontal, 16).padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.youGround, in: RoundedRectangle(cornerRadius: Radius.pane))
+        if page == .card {
+            words.padding(.horizontal, 16).padding(.vertical, 14).background(Color.youGround, in: RoundedRectangle(cornerRadius: Radius.pane))
+        } else {
+            words
+        }
     }
 }
 
-/// When a routine is done, what it looks at and what it writes.
-private struct RoutineTerms: View {
+/// When a routine is written, what it looks at and what it writes.
+struct RoutineTerms: View {
     let routine: JSON
 
     var body: some View {
-        let next = routine["next"].string.map { L.text("\(routine["when"].str)，\($0)") }
+        let next = routine["next"].string.map { "\(routine["when"].str) · \($0)" }
         Labelled(rows: [(L.text("什么时候"), next ?? routine["when"].str),
                         (L.text("看什么"), routine["look"].str),
-                        (L.text("交什么"), routine["deliver"].str)])
-    }
-}
-
-private struct RoutineRow: View {
-    let store: AppStore
-    let steward: StewardStore
-    /// A row of `routines.list`.
-    let routine: JSON
-
-    private var n: Int { routine["n"].int ?? 0 }
-
-    var body: some View {
-        let open = steward.stewardPanels.routinesOpen.contains(n)
-        let paused = RoutineState.of(routine) == .paused
-        Line { Task { await steward.toggleRoutine(n) } } content: {
-            VStack(alignment: .leading, spacing: 1) {
-                TwoLines(routine["name"].str, [routine["when"].string, routine["next"].string].compactMap(\.self).joined(separator: " · "))
-                if let last = routine["last"]["text"].string {
-                    Text(last).font(.note).foregroundStyle(routine["last"]["ok"].truthy ? Color.faint : .you)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        } trail: {
-            if let doing = routine["doing"].string {
-                Text(doing).font(.note).foregroundStyle(Color.dim)
-            } else {
-                AsyncButton(L.text("现在做一次")) { await steward.actOnRoutine(n, .run) }.buttonStyle(.line).controlSize(.small)
-            }
-            MoreMenu {
-                Button(L.text("修改…")) { steward.stewardRoutine = routine }
-                Button(paused ? L.text("恢复例行") : L.text("暂停")) { Task { await steward.actOnRoutine(n, paused ? .resume : .pause) } }
-                Button(L.text("删除")) { delete() }
-            }
-        }
-        .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
-        if open { opened.padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 16) }
-    }
-
-    private func delete() {
-        if confirm(L.text("删除例行「\(routine["name"].str)」？"), L.text("以后不再做，它的历史也不再显示。已经放进对话的草稿留着。"), ok: L.text("删除")) {
-            Task { await steward.actOnRoutine(n, .delete) }
-        }
-    }
-
-    private var opened: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            RoutineTerms(routine: routine)
-            if let history = steward.routineRuns[n] {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L.text("做过的")).font(.note).foregroundStyle(Color.dim).accessibilityAddTraits(.isHeader)
-                    if history["runs"].array.isEmpty { Text(history["empty"].str).font(.note).foregroundStyle(Color.faint) }
-                    ForEach(history["runs"].array, id: \.["id"].str) { RoutineRunRow(run: $0) }
-                }
-            }
-        }
-    }
-}
-
-/// One time a routine was done: when, why then and what came of it; its draft opens under it.
-private struct RoutineRunRow: View {
-    let run: JSON
-    @Local private var open = false
-
-    var body: some View {
-        let line = "\(run["at"].str) · \(run["how"].str) · \(run["text"].str)"
-        VStack(alignment: .leading, spacing: 8) {
-            if let draft = run["draft"].string {
-                FoldButton(open: open) { withAnimation(Motion.quick) { open.toggle() } } label: { words(line) }
-                    .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
-                if open { RoutineDraftText(text: draft) }
-            } else {
-                words(line)
-            }
-        }
-    }
-
-    private func words(_ line: String) -> some View {
-        Text(line).font(.note).foregroundStyle(run["ok"].truthy ? Color.dim : .you).selectable().fixedSize(horizontal: false, vertical: true)
+                        (L.text("写成"), routine["deliver"].str)])
     }
 }
 
@@ -161,18 +76,23 @@ private struct RoutineDraftText: View {
     }
 }
 
-/// A draft in the conversation: which routine wrote it, with a way to that routine, and the draft.
+/// A draft in the conversation: when it was written and its name, which opens it on the briefs page while
+/// it is still written, and the draft.
 struct RoutineDraftCard: View {
     let steward: StewardStore
     let message: JSON
 
     var body: some View {
+        let parts = message["parts"], name = parts["title"].str
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 StewardFace(size: 20)
-                if let n = message["parts"]["routine"].int {
-                    Button(message["parts"]["title"].str) { Task { await steward.openRoutine(n) } }.buttonStyle(.textLink)
-                        .help(L.text("打开这条例行"))
+                Text(verbatim: "\(parts["when"].str) ·").fixedSize()
+                if let n = parts["routine"].int {
+                    Button(name) { Task { await steward.openRoutine(n, draft: message["id"].str) } }.buttonStyle(.textLink)
+                        .help(L.text("打开这一份"))
+                } else {
+                    Text(name)
                 }
             }
             .font(.note).foregroundStyle(Color.dim)
@@ -208,7 +128,7 @@ package struct StewardRoutineSheet: View {
 
     package var body: some View {
         let routines = steward.view?["routines"] ?? .null
-        SheetLayout(title: L.text("修改例行"), subtitle: routines["note"].str) {
+        SheetLayout(title: L.text("修改「\(original["name"].str)」"), subtitle: routines["note"].str) {
             VStack(alignment: .leading, spacing: 18) {
                 FormField(L.text("名字")) {
                     TextField(L.text("比如：周报"), text: $draft.name).field().accessibilityLabel(L.text("名字"))
@@ -231,8 +151,8 @@ package struct StewardRoutineSheet: View {
                 FormField(L.text("看什么")) {
                     TextArea(text: $draft.look, minHeight: 76, maxHeight: 200, label: L.text("看什么"))
                 }
-                FormField(L.text("交什么")) {
-                    TextArea(text: $draft.deliver, minHeight: 76, maxHeight: 200, label: L.text("交什么"))
+                FormField(L.text("写成")) {
+                    TextArea(text: $draft.deliver, minHeight: 76, maxHeight: 200, label: L.text("写成"))
                 }
             }
         } footer: {

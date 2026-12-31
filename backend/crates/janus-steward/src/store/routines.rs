@@ -118,6 +118,9 @@ pub struct RoutineRun {
     pub slot: Option<i64>,
     pub at: i64,
     pub made_up: bool,
+    /// The items it was done for, by id, as they came in for it; none for one by the clock, or from before
+    /// they were kept.
+    pub items: Vec<String>,
     /// None while it is under way, or cut off with Janus.
     pub end: Option<RoutineEnd>,
 }
@@ -142,7 +145,8 @@ pub struct RoutineRuns {
 
 const ROUTINE: &str = "SELECT n, name, trigger, look, deliver, state, replaces, said, via, created_at, since \
                        FROM steward_routines";
-const RUN: &str = "SELECT id, routine, slot, at, made_up, ended_at, outcome, words, until FROM steward_routine_runs";
+const RUN: &str =
+    "SELECT id, routine, slot, at, made_up, ended_at, outcome, words, until, items FROM steward_routine_runs";
 
 fn routine_of(r: &rusqlite::Row) -> rusqlite::Result<Routine> {
     Ok(Routine {
@@ -162,7 +166,15 @@ fn run_of(r: &rusqlite::Row) -> rusqlite::Result<RoutineRun> {
         (Some(at), Some(outcome)) => Some(RoutineEnd { at, outcome, words: r.get(7)?, until: r.get(8)? }),
         _ => None,
     };
-    Ok(RoutineRun { id: r.get(0)?, routine: r.get(1)?, slot: r.get(2)?, at: r.get(3)?, made_up: r.get(4)?, end })
+    Ok(RoutineRun {
+        id: r.get(0)?,
+        routine: r.get(1)?,
+        slot: r.get(2)?,
+        at: r.get(3)?,
+        made_up: r.get(4)?,
+        items: json(r, 9)?,
+        end,
+    })
 }
 
 /// The queries of the steward's routines.
@@ -213,11 +225,34 @@ pub trait RoutineDb {
     /// The newest runs of `n`, newest first; only those that wrote a draft with `drafts`.
     fn routine_runs(&self, n: i64, drafts: bool, limit: usize) -> Result<Vec<RoutineRun>>;
 
-    /// The names of the routines whose drafts are among messages `ids`, by message.
-    fn routine_names(&self, ids: &[&str]) -> Result<std::collections::HashMap<String, (i64, String)>>;
+    /// The drafts of `n`, newest first: each one's id and when it was written.
+    fn routine_drafts(&self, n: i64, limit: usize) -> Result<Vec<(String, i64)>>;
+
+    /// The run `id` whose draft it is; none when it wrote none.
+    fn routine_draft(&self, id: &str) -> Result<Option<RoutineRun>>;
+
+    /// The routines whose drafts are among messages `ids`, by message.
+    fn drafted_by(&self, ids: &[&str]) -> Result<std::collections::HashMap<String, Drafter>>;
+
+    /// The person looked at brief or draft `id`: it and those before it of its kind are not new any more.
+    /// Whether that changed anything.
+    fn brief_seen(&self, id: &str) -> Result<bool>;
+
+    /// What the person has not looked at yet: whether a daily brief is among it, and the routines with a
+    /// draft that is.
+    fn briefs_unseen(&self) -> Result<(bool, std::collections::HashSet<i64>)>;
 
     /// The items that came in after `from`, up to `to`, oldest first, each with when.
     fn items_between(&self, from: i64, to: i64) -> Result<Vec<(Item, i64)>>;
+}
+
+/// The routine that wrote a draft.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drafter {
+    pub n: i64,
+    pub name: String,
+    /// Whether it is still there (`RoutineState::kept`).
+    pub kept: bool,
 }
 
 fn change_in(tx: &rusqlite::Transaction, n: i64, terms: &RoutineTerms, at: i64) -> Result<bool> {
@@ -312,7 +347,7 @@ impl RoutineDb for Db {
             None => RoutineState::Active,
             Some(changed) => {
                 if !change_in(&tx, changed, &p.terms, at)? {
-                    bail!("要改的那条例行已经删掉了");
+                    bail!("要改的那一份已经删掉了");
                 }
                 RoutineState::Replaced
             }
@@ -356,8 +391,8 @@ impl RoutineDb for Db {
 
     fn begin_routine_run(&self, run: &RoutineRun) -> Result<()> {
         self.conn().execute(
-            "INSERT INTO steward_routine_runs (id, routine, slot, at, made_up) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![run.id, run.routine, run.slot, run.at, run.made_up],
+            "INSERT INTO steward_routine_runs (id, routine, slot, at, made_up, items) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![run.id, run.routine, run.slot, run.at, run.made_up, serde_json::to_string(&run.items)?],
         )?;
         Ok(())
     }
@@ -371,8 +406,8 @@ impl RoutineDb for Db {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         let ended = tx.execute(
-            "UPDATE steward_routine_runs SET ended_at = ?2, outcome = ?3, words = ?4, until = ?5 WHERE id = ?1",
-            params![id, end.at, end.outcome.as_str(), end.words, end.until],
+            "UPDATE steward_routine_runs SET ended_at = ?2, outcome = ?3, words = ?4, until = ?5, seen = ?6 WHERE id = ?1",
+            params![id, end.at, end.outcome.as_str(), end.words, end.until, end.outcome != RoutineOutcome::Drafted],
         )?;
         // Everything was forgotten meanwhile: nothing comes back.
         if ended == 0 {
@@ -410,7 +445,7 @@ impl RoutineDb for Db {
                 ],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
-            .context("读例行做过的记录")?;
+            .context("读以前写过的记录")?;
         let failed =
             tried.filter(|t| !t.done()).and_then(|t| t.slot.map(|slot| Try { slot, at: t.at, made_up: t.made_up }));
         Ok(RoutineRuns { last, failed, done_at, until })
@@ -424,14 +459,59 @@ impl RoutineDb for Db {
         )
     }
 
-    fn routine_names(&self, ids: &[&str]) -> Result<std::collections::HashMap<String, (i64, String)>> {
-        let rows: Vec<(String, (i64, String))> = self.rows(
-            "SELECT u.id, r.n, r.name FROM steward_routine_runs u JOIN steward_routines r ON r.n = u.routine
+    fn routine_drafts(&self, n: i64, limit: usize) -> Result<Vec<(String, i64)>> {
+        self.rows(
+            "SELECT id, COALESCE(ended_at, at) FROM steward_routine_runs WHERE routine = ?1 AND outcome = ?2
+             ORDER BY at DESC, id DESC LIMIT ?3",
+            params![n, RoutineOutcome::Drafted.as_str(), limit as i64],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    }
+
+    fn routine_draft(&self, id: &str) -> Result<Option<RoutineRun>> {
+        let conn = self.conn();
+        let drafted = RoutineOutcome::Drafted.as_str();
+        Ok(conn.query_row(&format!("{RUN} WHERE id = ?1 AND outcome = ?2"), params![id, drafted], run_of).optional()?)
+    }
+
+    fn drafted_by(&self, ids: &[&str]) -> Result<std::collections::HashMap<String, Drafter>> {
+        let rows: Vec<(String, Drafter)> = self.rows(
+            "SELECT u.id, r.n, r.name, r.state FROM steward_routine_runs u JOIN steward_routines r ON r.n = u.routine
              WHERE u.id IN (SELECT value FROM json_each(?1))",
             params![serde_json::to_string(ids)?],
-            |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))),
+            |r| {
+                let kept = wire(r, 3, RoutineState::parse)?.kept();
+                Ok((r.get(0)?, Drafter { n: r.get(1)?, name: r.get(2)?, kept }))
+            },
         )?;
         Ok(rows.into_iter().collect())
+    }
+
+    fn brief_seen(&self, id: &str) -> Result<bool> {
+        let conn = self.conn();
+        let brief = conn.execute(
+            "UPDATE steward_messages SET seen = 1 WHERE seen = 0 AND kind = ?2
+               AND at <= (SELECT at FROM steward_messages WHERE id = ?1 AND kind = ?2)",
+            params![id, super::MessageKind::Brief.as_str()],
+        )?;
+        let draft = conn.execute(
+            "UPDATE steward_routine_runs SET seen = 1 WHERE seen = 0
+               AND routine = (SELECT routine FROM steward_routine_runs WHERE id = ?1)
+               AND at <= (SELECT at FROM steward_routine_runs WHERE id = ?1)",
+            params![id],
+        )?;
+        Ok(brief + draft > 0)
+    }
+
+    fn briefs_unseen(&self) -> Result<(bool, std::collections::HashSet<i64>)> {
+        let daily = self.conn().query_row(
+            "SELECT EXISTS (SELECT 1 FROM steward_messages WHERE kind = ?1 AND seen = 0)",
+            params![super::MessageKind::Brief.as_str()],
+            |r| r.get(0),
+        )?;
+        let routines: Vec<i64> =
+            self.rows("SELECT DISTINCT routine FROM steward_routine_runs WHERE seen = 0", [], |r| r.get(0))?;
+        Ok((daily, routines.into_iter().collect()))
     }
 
     fn items_between(&self, from: i64, to: i64) -> Result<Vec<(Item, i64)>> {

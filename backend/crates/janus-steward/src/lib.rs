@@ -274,8 +274,9 @@ pub struct Settings {
     /// When the person accepted that what the sources hold is sent to the model; none until then,
     /// and nothing is collected or sent before it.
     pub consented_at: Option<i64>,
-    /// The local time of the daily brief; none for no brief.
-    pub brief_at: Option<DayMinute>,
+    /// Whether it writes the daily brief, and at what local time: one turned off keeps its time.
+    pub brief_on: bool,
+    pub brief_at: DayMinute,
     /// Whether each brief also goes to the person's WeChat, within WeChat's 24 hours.
     pub brief_wechat: bool,
     /// Every how many minutes it looks at what came in and keeps the wiki up to date (one of
@@ -321,7 +322,8 @@ impl Default for Settings {
             model: String::new(),
             thinking: ThinkingLevel::default(),
             consented_at: None,
-            brief_at: Some(DayMinute(8 * 60 + 30)),
+            brief_on: true,
+            brief_at: DayMinute(8 * 60 + 30),
             brief_wechat: false,
             organize_minutes: 30,
             revisit_at: DayMinute(3 * 60),
@@ -776,6 +778,8 @@ pub struct SettingsAsk {
     pub base_url: Option<String>,
     pub model: Option<String>,
     pub thinking: Option<ThinkingLevel>,
+    pub brief_on: Option<bool>,
+    /// `HH:MM`.
     pub brief_at: Option<String>,
     pub brief_wechat: Option<bool>,
     pub organize_minutes: Option<u32>,
@@ -917,10 +921,10 @@ impl Steward {
             s.thinking = level;
         }
         if let Some(at) = &ask.brief_at {
-            s.brief_at = match at.trim() {
-                "" => None,
-                at => Some(DayMinute::parse(at).context("简报时间要写成 HH:MM，例如 08:30")?),
-            };
+            s.brief_at = DayMinute::parse(at.trim()).context("简报时间要写成 HH:MM，例如 08:30")?;
+        }
+        if let Some(on) = ask.brief_on {
+            s.brief_on = on;
         }
         if let Some(on) = ask.brief_wechat {
             if on && !before.brief_wechat && self.k.db.wechat_link()?.is_none() {

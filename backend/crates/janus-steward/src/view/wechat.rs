@@ -16,8 +16,15 @@ pub(super) fn delivery(d: WechatDelivery, l: Lang) -> Option<Value> {
     }
 }
 
-/// How a brief went to WeChat, as its page says it: sent, waiting, or why not.
-pub(crate) fn brief_delivery(d: WechatDelivery, l: Lang) -> Value {
+/// How a brief or a draft went to WeChat, as its line on the page goes on: sent, waiting, or why not.
+pub(crate) fn brief_delivery(d: WechatDelivery, l: Lang) -> String {
+    let words = note_delivery(d, l)["text"].as_str().unwrap_or_default().to_string();
+    let mut rest = words.chars();
+    rest.next().map(|first| first.to_lowercase().chain(rest).collect()).unwrap_or_default()
+}
+
+/// How a note Janus wrote in the conversation went to WeChat, as its card says it.
+pub(crate) fn note_delivery(d: WechatDelivery, l: Lang) -> Value {
     match (d, why_unsent(d, l)) {
         (WechatDelivery::Pending | WechatDelivery::Sending, _) => json!({ "ok": false, "text": tr!(
             l,

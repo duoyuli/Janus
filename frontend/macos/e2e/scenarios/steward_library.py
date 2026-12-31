@@ -28,7 +28,7 @@ def run(ctx, c):
     count = lambda: sum(1 for l in open(starts).read().splitlines() if l.strip() == "start") if os.path.exists(starts) else 0
     tools_given = lambda: [t["name"] for t in json.load(open(os.path.join(ctx.home, "tmp", "steward", "start.json")))["tools"]]
 
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-library-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
     config = {"mcpServers": {"probe": {"command": ctx.python, "args": ["-B", FAKE_MCP], "env": {"FAKE_MCP_LOG": starts}}}}

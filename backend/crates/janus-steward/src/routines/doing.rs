@@ -242,6 +242,7 @@ impl Steward {
             slot: t.map(|t| t.slot),
             at: now_ms(),
             made_up: t.is_some_and(|t| t.made_up),
+            items: batch.items.iter().map(|it| it.id.clone()).collect(),
             end: None,
         };
         let (l, back) = (self.k.language(), self.back_era());
@@ -336,7 +337,7 @@ impl Steward {
         match wake.task {
             Task::Routine(d) if lost => Ok(Woke::Lost(d.noted)),
             Task::Routine(d) => Ok(Woke::Over(d)),
-            _ => bail!("例行的唤醒变成了别的"),
+            _ => bail!("写草稿的唤醒变成了别的"),
         }
     }
 

@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::store::activity::{PassedTo, RanEnd, RanLog};
-use crate::store::routines::RoutineState;
+use crate::store::routines::{Routine, RoutineDb, RoutineState};
 
 /// What activity row `e` says it did. Whether it can be undone now is `Steward::undo_blocked`.
 pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
@@ -48,14 +48,12 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
         ActivityData::RoutineChanged(r) => {
             let name = &r.name;
             match r.to {
-                RoutineState::Paused => tr!(l, "暂停了例行「{name}」", "Paused the routine \"{name}\""),
-                RoutineState::Deleted => tr!(l, "删掉了例行「{name}」", "Deleted the routine \"{name}\""),
-                _ => tr!(l, "恢复了例行「{name}」", "Resumed the routine \"{name}\""),
+                RoutineState::Paused => tr!(l, "暂停了「{name}」", "Paused {name}"),
+                RoutineState::Deleted => tr!(l, "删掉了「{name}」", "Deleted {name}"),
+                _ => tr!(l, "恢复了「{name}」", "Resumed {name}"),
             }
         }
-        ActivityData::RoutineDrafted(r) => {
-            tr!(l, "做例行「{}」，写了草稿", "Did the routine \"{}\" and wrote a draft", r.name)
-        }
+        ActivityData::RoutineDrafted(r) => tr!(l, "写了「{}」", "Wrote {}", r.name),
         ActivityData::Relayed(r) => tr!(l, "转给{}：{}", "Passed on to {}: {}", r.to.words(l), r.text),
         ActivityData::Answered(a) => {
             tr!(l, "替你回复了{}的 #{}：{}", "Replied to {} #{} for you: {}", a.to.words(l), a.n, a.answer)
@@ -190,7 +188,9 @@ pub(super) fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
         ActivityKind::FollowUp | ActivityKind::FollowUpChanged | ActivityKind::FollowUpClosed => {
             tr!(l, "跟进", "Follow-up")
         }
-        ActivityKind::Brief => tr!(l, "简报", "Brief"),
+        ActivityKind::Brief | ActivityKind::RoutineChanged | ActivityKind::RoutineDrafted => {
+            tr!(l, "简报", "Brief")
+        }
         ActivityKind::Revisited => tr!(l, "回看", "Revisit"),
         ActivityKind::Collected => tr!(l, "收集", "Collecting"),
         ActivityKind::Dispatched
@@ -203,7 +203,6 @@ pub(super) fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
             tr!(l, "转交", "Handoffs")
         }
         ActivityKind::TidyLooked | ActivityKind::Tidied => tr!(l, "收拾文件夹", "Tidy Folders"),
-        ActivityKind::RoutineChanged | ActivityKind::RoutineDrafted => tr!(l, "例行", "Routines"),
         ActivityKind::Used => tr!(l, "资源库", "Library"),
         ActivityKind::Ran => "Shell".to_string(),
         ActivityKind::Organized | ActivityKind::NothingNew | ActivityKind::Tried | ActivityKind::Checked => {
@@ -273,16 +272,44 @@ pub(super) fn kept(entries: &[&Activity], can_undo: impl Fn(&Activity) -> bool, 
 }
 
 impl Steward {
+    /// The drafts among `entries` whose routine is still there, by the row's id: the routine and the draft,
+    /// which was kept in the row's moment.
+    fn drafts_opened<'a>(
+        &self,
+        entries: &'a [Activity],
+        routines: &[Routine],
+    ) -> Result<std::collections::HashMap<&'a str, (i64, String)>> {
+        let mut out = std::collections::HashMap::new();
+        for r in routines.iter().filter(|r| r.state.kept()) {
+            let of_it: Vec<&Activity> = entries
+                .iter()
+                .filter(|e| matches!(&e.data, ActivityData::RoutineDrafted(d) if d.routine == r.n))
+                .collect();
+            if of_it.is_empty() {
+                continue;
+            }
+            let drafts = self.k.db.routine_drafts(r.n, ACTIVITY_MAX)?;
+            for e in of_it {
+                if let Some((id, _)) = drafts.iter().find(|(_, at)| *at == e.at) {
+                    out.insert(e.id.as_str(), (r.n, id.clone()));
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// 操作记录: what it did, by day, newest first, with the briefs it wrote; each row with what
     /// can be done about it (undo it, see the brief while it is kept).
     pub(super) fn activity_page(
         &self,
         entries: &[Activity],
         briefs: &[crate::store::Message],
+        routines: &[Routine],
         c: &Clock,
         l: Lang,
     ) -> Result<Value> {
         let look = self.undo_look();
+        let drafts = self.drafts_opened(entries, routines)?;
         let rows: Vec<(i64, Value)> = entries
             .iter()
             .filter_map(|e| {
@@ -303,14 +330,16 @@ impl Steward {
                     ActivityData::Ran(r) => ran_detail(r),
                     _ => None,
                 };
-                let (action, target) = match self.undo_blocked(e, &look) {
-                    None => (Some("undo"), Some(e.id.clone())),
-                    Some(_) => (None, None),
+                let draft = drafts.get(e.id.as_str());
+                let (action, target) = match (draft, self.undo_blocked(e, &look)) {
+                    (Some((_, id)), _) => (Some("routine"), Some(id.clone())),
+                    (None, None) => (Some("undo"), Some(e.id.clone())),
+                    (None, Some(_)) => (None, None),
                 };
                 Some((
                     e.at,
                     json!({ "id": e.id, "at": c.time(e.at), "kind": kind, "line": line, "detail": detail,
-                            "action": action, "target": target, "undone": e.undone_at.is_some(), "undo": undo_words(e.kind(), l) }),
+                            "action": action, "target": target, "routine": draft.map(|(n, _)| n), "undone": e.undone_at.is_some(), "undo": undo_words(e.kind(), l) }),
                 ))
             })
             .collect();

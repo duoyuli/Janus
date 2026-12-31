@@ -578,11 +578,15 @@ async fn a_routine_asked_in_wechat_is_agreed_to_there_and_drafts_there() {
     assert!(last(1).unwrap().contains(&format!("同意{n}")), "{:?}", last(1));
     write(46, &format!("同意{n}"));
     until("agreed", || last(2).is_some()).await;
-    assert!(last(2).unwrap().contains("「周报」生效了"), "{:?}", last(2));
+    assert!(last(2).unwrap().contains("以后定期写「周报」"), "{:?}", last(2));
     assert!(app.proposals().unwrap().is_empty());
     app.act_on_routine(n, RoutineAct::Run).unwrap();
     until("drafted there", || last(3).is_some()).await;
-    assert!(last(3).unwrap().contains("本周做完了登录"), "{:?}", last(3));
+    let draft = last(3).unwrap();
+    assert!(draft.starts_with("周报 · ") && draft.ends_with("本周做完了登录"), "{draft}");
+    let shown =
+        app.routine_drafts_view(n, None, Lang::Zh).unwrap().unwrap()["draft"]["meta"].as_str().unwrap().to_string();
+    assert!(shown.contains("你让它写的，也放进了对话"), "{shown}");
 
     app.wechat_disconnect().unwrap();
     app.act_on_routine(n, RoutineAct::Run).unwrap();
@@ -1193,9 +1197,11 @@ async fn a_picture_is_fetched_from_the_cdn_decrypted_and_shown_with_its_message(
     assert!(!app.k.cfg.layout.steward_images().join(&last.id).exists());
 }
 
-/// The brief page's word on whether brief `id` went to WeChat.
-fn brief_sent(app: &Steward, id: &str) -> Value {
-    app.steward_view(Lang::Zh, Some(id)).unwrap()["brief"]["sent"].clone()
+/// The brief page's word on whether brief `id` went to WeChat, at the end of its line.
+fn brief_sent(app: &Steward, id: &str) -> Option<String> {
+    let view = app.steward_view(Lang::Zh, Some(id)).unwrap();
+    let meta = view["brief"]["meta"].as_str().unwrap();
+    ["已发到微信", "还没发到微信", "没发到微信"].iter().find_map(|w| meta.find(w)).map(|at| meta[at..].to_string())
 }
 
 fn texts_sent(s: &Shared) -> Vec<(String, String)> {
@@ -1243,7 +1249,7 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     // Off, as it starts: the brief stays on the Mac.
     let first = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     assert_eq!(app.k.db.outbox(&first).unwrap().map(|(d, _)| d), None);
-    assert!(brief_sent(&app, &first).is_null());
+    assert!(brief_sent(&app, &first).is_none());
 
     // Chosen, within the 24 hours: it goes at once, in the latest message's context.
     app.save_steward_settings(typed(json!({ "briefWechat": true }))).unwrap();
@@ -1253,13 +1259,13 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     let brief = app.k.db.message(&second).unwrap().unwrap();
     assert_eq!(context, "ctx-1");
     assert!(text.starts_with("今天的简报 · ") && text.ends_with(&brief.text), "named, then whole: {text}");
-    until("noted", || brief_sent(&app, &second)["text"] == "已发到微信").await;
+    until("noted", || brief_sent(&app, &second).as_deref() == Some("已发到微信")).await;
 
     // Past them: it waits, and goes first when the person next writes, then the answer.
     context_aged(&app, 25);
     let third = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     assert_eq!(app.k.db.outbox(&third).unwrap().map(|(d, _)| d), Some(WechatDelivery::Pending));
-    assert!(brief_sent(&app, &third)["text"].as_str().unwrap().starts_with("还没发到微信"));
+    assert!(brief_sent(&app, &third).unwrap().starts_with("还没发到微信"));
     s.lock()
         .unwrap()
         .updates
@@ -1292,7 +1298,7 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     let fifth = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     app.wechat_disconnect().unwrap();
     assert_eq!(app.k.db.outbox(&fifth).unwrap().map(|(d, _)| d), Some(WechatDelivery::Disconnected));
-    assert_eq!(brief_sent(&app, &fifth)["text"], "没发到微信：微信已断开");
+    assert_eq!(brief_sent(&app, &fifth).as_deref(), Some("没发到微信：微信已断开"));
     assert!(!app.k.cfg.layout.steward_wechat().exists());
     let sixth = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     assert_eq!(
@@ -1645,6 +1651,19 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
     })
     .await;
     assert_eq!(outcome("n-q"), Some(WechatDelivery::Settled));
+    let said =
+        |id: &str| wechat_messages(&app).into_iter().find(|m| m["id"] == id).unwrap()["parts"]["delivery"].clone();
+    let together = wechat_messages(&app)
+        .into_iter()
+        .filter(|m| m["kind"] == "team" && m["id"] != "n-q")
+        .map(|m| m["parts"]["delivery"].clone());
+    for card in together {
+        assert_eq!(card, json!({ "ok": true, "text": "已和期间的其他消息合成一条发到微信" }));
+    }
+    assert_eq!(said("n-q"), json!({ "ok": false, "text": "没发到微信：已经处理过了" }));
+    // A brief says it at the end of a line, a card on its own.
+    assert_eq!(crate::view::brief_delivery(WechatDelivery::Sent, Lang::En), "sent to WeChat");
+    assert_eq!(crate::view::note_delivery(WechatDelivery::Sent, Lang::En)["text"], "Sent to WeChat");
 }
 
 /// Teams' notes caught up after a restart: those told in WeChat go in one message, one told in

@@ -252,7 +252,7 @@ def run(ctx, c):
     c(st["steward"]["setup"]["step"] == "model", "管家页先选模型")
     if app:
         c("steward" in st["screen"], "应用打开了管家页")
-    c(st["steward"]["setup"]["briefAt"] == "08:30", "没设过时默认每天 08:30 写简报（选模型这一步不再问）")
+    c((st["steward"]["setup"]["briefOn"], st["steward"]["setup"]["briefAt"]) == (True, "08:30"), "没设过时默认每天 08:30 写简报（选模型这一步不再问）")
     c(st["steward"]["name"] == "Janus", "没起名字时管家叫 Janus")
     same("应用的接口类型选项和服务端一致", lambda a: a["setup"]["apis"])
     c([a["label"] for a in st["steward"]["setup"]["apis"]] == ["OpenAI Chat Completions（/chat/completions）", "OpenAI Responses（/responses）", "Anthropic Messages（/v1/messages）"],
@@ -263,7 +263,7 @@ def run(ctx, c):
     # and today has none (checked every minute, from 90 s after it starts), so that brief could
     # land beside the one asked for below; it stays off until today's brief is written, and 08:30
     # comes back for the briefs page.
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": ""})
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": False})
     key = "sk-e2e-steward-0123456789"
     ctx.api("PUT", "/api/steward/settings", {"api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "key": key})
     view = ctx.api("GET", "/api/steward?lang=zh")
@@ -493,7 +493,7 @@ def run(ctx, c):
     same("应用的跟进页去掉了删掉的那条", lambda a: a["followUps"])
 
     ctx.api("POST", "/api/steward/brief", timeout=120)
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": "08:30"})
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": True})
     view = ctx.api("GET", "/api/steward?lang=zh")
     brief = view["brief"] or {}
     c(brief.get("text", "").startswith("今日简报：") and brief.get("title") == "今天的简报" and len(view["briefs"]) == 1,
@@ -605,18 +605,21 @@ def run(ctx, c):
     st = same("「现在收一遍」收完后按钮回来，和服务端一致", lambda a: a["look"])
     c(st["steward"]["look"] == {"label": "现在收一遍", "busy": False} and st["steward"]["working"] is None,
       "收完之后「现在收一遍」又能点；收集不算对话里的 Agent 在干活，对话里不写")
-    # When the brief is written: a button on the briefs page (not on the home page) opens a panel
-    # with the daily brief's switch and time, saved by 「保存」.
-    c(st["steward"]["setup"]["briefLine"] == "每天 08:30", "简报页的按钮写着「每天 08:30」")
+    # When the brief is written: the time at the top of the daily brief opens a panel with it,
+    # saved by 「保存」; the switch beside it only pauses, and the time stays.
+    daily = lambda a: (a["setup"]["briefOn"], a["setup"]["briefAt"], a["briefRows"][0])  # noqa: E731
+    c(daily(st["steward"])[2]["kind"] == "daily" and st["steward"]["briefRows"][0]["line"] == "每天 08:30", "简报页左边第一份是每日简报，写着「每天 08:30」")
     press(ctx, ["open steward", "steward-tab briefs", "steward-schedule open", "steward-brief-at 07:45"], "PUT", "/api/steward/settings", {"briefAt": "07:45"})
-    st = same("应用改了简报时间，和服务端一致", lambda a: (a["setup"]["briefAt"], a["setup"]["briefLine"]))
-    c(st["steward"]["setup"]["briefAt"] == "07:45" and st["steward"]["setup"]["briefLine"] == "每天 07:45",
-      "把每天写简报的时间改成 07:45，服务端存下了，按钮跟着改")
+    st = same("应用改了简报时间，和服务端一致", daily)
+    c(st["steward"]["setup"]["briefAt"] == "07:45" and st["steward"]["briefRows"][0]["line"] == "每天 07:45",
+      "把每天写简报的时间改成 07:45，服务端存下了，左边跟着改")
     if app:
         c(st["stewardScheduleOpen"] is True and st["settings"] is False, "应用：改时间在简报页的面板上，不在设置里")
-    press(ctx, ["open steward", "steward-brief-at off", "steward-schedule"], "PUT", "/api/steward/settings", {"briefAt": ""})
-    st = same("应用关掉了每日简报，和服务端一致", lambda a: (a["setup"]["briefAt"], a["setup"]["briefLine"]))
-    c(st["steward"]["setup"]["briefAt"] == "" and st["steward"]["setup"]["briefLine"] == "每日简报已关闭", "简报设置能关掉每日简报，按钮写「每日简报已关闭」")
+    press(ctx, ["open steward", "steward-brief-at off", "steward-schedule"], "PUT", "/api/steward/settings", {"briefOn": False})
+    st = same("应用关掉了每日简报，和服务端一致", daily)
+    c(st["steward"]["setup"]["briefOn"] is False and st["steward"]["briefRows"][0]["line"] == "每天 07:45 · 已暂停",
+      f"开关关掉后不再每天写，左边写着「已暂停」，时间还留着（{st['steward']['briefRows'][0]['line']}）")
+    c(ctx.api_error("PUT", "/api/steward/settings", {"briefAt": ""})[0] == 400, "时间不能存成空的")
 
     # A brief deleted from the briefs page is gone, but 记录 still says it was written.
     press(ctx, ["open steward", "steward-tab briefs", f"steward-drop-brief {brief['id']}"], "DELETE", f"/api/steward/briefs/{brief['id']}")

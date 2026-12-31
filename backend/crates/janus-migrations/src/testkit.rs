@@ -185,6 +185,15 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 174 {
+        for (table, column) in
+            [("steward_messages", "seen"), ("steward_routine_runs", "seen"), ("steward_routine_runs", "items")]
+        {
+            if has(table, column) {
+                conn.execute_batch(&format!("ALTER TABLE {table} DROP COLUMN {column};")).unwrap();
+            }
+        }
+    }
     if version < 173 {
         before_project_hub(conn);
     }

@@ -1333,8 +1333,8 @@ fn stored<T: Serialize>(list: &[T]) -> String {
 
 pub(crate) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result<()> {
     conn.execute(
-        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages, calls)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages, calls, seen)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             m.id,
             m.kind.as_str(),
@@ -1344,7 +1344,9 @@ pub(crate) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result
             stored(&m.images),
             stored(&m.looked),
             stored(&m.pages),
-            stored(&m.calls)
+            stored(&m.calls),
+            // A brief is new to the person until they look at it (`RoutineDb::brief_seen`).
+            m.kind != MessageKind::Brief
         ],
     )?;
     Ok(())

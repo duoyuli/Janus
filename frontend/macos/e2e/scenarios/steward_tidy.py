@@ -27,7 +27,7 @@ def run(ctx, c, trash):
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
-    ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
+    ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-tidy-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
 
