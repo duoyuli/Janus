@@ -7,6 +7,15 @@
 //! The files come with the call, from the version it is built on, or from the session's working
 //! directory by a path the agent names (`source`): only a plain file inside it, none hidden, so a
 //! folder the agent's own environment hides is not read through a publish.
+//!
+//! What the person and the agent say on a page is in `comments`, what its frame shows of them in `page`, what
+//! the agent reads of them in `told`; a version's source, what changed since another and its exports are in
+//! `looks`. None of these knows of Janus's sessions: who reads the comments is behind `comments::Reader`.
+
+pub mod comments;
+pub mod looks;
+pub mod page;
+pub mod told;
 
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;

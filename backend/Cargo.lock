@@ -1440,6 +1440,7 @@ dependencies = [
  "anyhow",
  "axum",
  "base64 0.23.1",
+ "flate2",
  "image",
  "janus-agents",
  "janus-base",
