@@ -40,6 +40,12 @@ pub(super) fn refused(e: &Event) -> bool {
     ended(e) == Some(CallEnd::Failed)
 }
 
+/// Whether call `e` answered `request`, so that its line has what was said with it.
+pub(super) fn answers(e: &Event, request: &(String, String), w: &Words) -> bool {
+    let to = || number::of(&target(&data(e)["args"])).and_then(|n| w.numbered(n));
+    purpose_of(e) == Some(Purpose::Say) && ended(e) == Some(CallEnd::Completed) && to().as_ref() == Some(request)
+}
+
 /// Where the calls of one turn are said, other than among its calls.
 #[derive(Debug, Default)]
 pub(super) struct Said {

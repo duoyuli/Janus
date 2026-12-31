@@ -740,7 +740,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                 return None;
             }
             if let Some(back) = m.filter(|m| st.shown_as_it_came(m)).and_then(|m| m.handed.as_ref()) {
-                return Some(handed_line(w, back));
+                return Some(handed_line(c, back));
             }
             let via = match super::delivery_of(d) {
                 Some(Delivery::Steer) => l.pick("插话 · 已插进这一轮", "Steered into this turn"),
@@ -770,7 +770,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         // A Loop's wake: when it started and why, then when it ended and when the next one is.
         EventKind::LoopWoke => woke_line(c, e, d),
         // What came of work a Loop dispatched: it wakes for it, or has it at its next wake.
-        EventKind::LoopDispatchEnded => HandedBack::deserialize(d).ok().map(|back| handed_line(w, &back)),
+        EventKind::LoopDispatchEnded => HandedBack::deserialize(d).ok().map(|back| handed_line(c, &back)),
         EventKind::LoopSlept => slept_line(c, e, d, woke),
         EventKind::LoopFailed => {
             let why = text(&d["error"]);
@@ -1060,7 +1060,7 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     }
     let m = st.msgs.iter().find(|m| m.id == text(&d["id"])).filter(|m| !st.left_out(m))?;
     if let Some(back) = &m.handed {
-        return (!st.shown_as_it_came(m)).then(|| handed_line(c.words, back));
+        return (!st.shown_as_it_came(m)).then(|| handed_line(c, back));
     }
     let item = if super::delivery_of(d) == Some(Delivery::Steer) {
         let who = l.pick("插话", "Steer");
@@ -1115,7 +1115,8 @@ fn upstream_line(c: &Ctx<'_>, ids: &[String]) -> Option<Line> {
 }
 
 /// What came of work the chat dispatched, as the person reads it.
-fn handed_line(w: &Words, back: &HandedBack) -> Line {
+fn handed_line(c: &Ctx<'_>, back: &HandedBack) -> Line {
+    let w = c.words;
     let l = w.lang;
     let (who, title) = (&back.who, &back.title);
     let given = w.dispatched.get(&back.id);
@@ -1132,7 +1133,15 @@ fn handed_line(w: &Words, back: &HandedBack) -> Line {
         HandedWhy::Failed => tr!(l, "「{title}」中断了：{said}", "“{title}” broke off: {said}"),
         HandedWhy::OutOfQuota => tr!(l, "「{title}」的额度用完了", "“{title}” is out of quota"),
     };
-    let asked = back.key.as_ref().and_then(|key| w.asked.get(&(back.id.clone(), key.clone())));
+    let request = back.key.as_ref().filter(|_| back.why == HandedWhy::Asked).map(|key| (back.id.clone(), key.clone()));
+    let asked = request.and_then(|r| {
+        let mut asked = w.asked.get(&r)?.clone();
+        // The line of the answer below has it.
+        if !asked.note.is_empty() && c.events.values().any(|e| super::acts::answers(e, &r, w)) {
+            asked.note.clear();
+        }
+        Some(asked)
+    });
     Line::HandedBack {
         id: back.id.clone(),
         people: given.map(|g| g.people.clone()).unwrap_or_default(),
@@ -1140,7 +1149,7 @@ fn handed_line(w: &Words, back: &HandedBack) -> Line {
         title: title.clone(),
         line,
         text: back.said.clone(),
-        asked: asked.filter(|_| back.why == HandedWhy::Asked).cloned(),
+        asked,
     }
 }
 
@@ -1151,7 +1160,7 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     // Each piece of work that came back, and each word of Janus's, is delivered apart (`told_apart`).
     let ids = texts(&d["ids"]);
     if let Some(m) = st.msgs.iter().find(|m| ids.contains(&m.id) && m.handed.is_some()) {
-        return m.handed.as_ref().filter(|_| !st.shown_as_it_came(m)).map(|back| handed_line(c.words, back));
+        return m.handed.as_ref().filter(|_| !st.shown_as_it_came(m)).map(|back| handed_line(c, back));
     }
     if let Some(told) = upstream_line(c, &ids) {
         return Some(told);
