@@ -520,3 +520,20 @@ fn work_in_the_folder_is_said_to_be_committed() {
     let cards: Vec<&str> = posts(&v).iter().filter_map(|p| p.brought.as_ref()).map(|b| b.title.as_str()).collect();
     assert_eq!(cards, ["Janus 提交到了 main"]);
 }
+
+/// Given to another, a subtask's earlier start and result keep the name of whoever did them.
+#[test]
+fn what_was_done_keeps_the_name_of_who_did_it() {
+    let mut log = goal_run();
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "列好了" })));
+    let given = json!({ "reason": "lead.reassign", "session": "new", "member": "implementer" });
+    log.add(ev("subtask.reopened").subtask("T1").data(given));
+    log.add(ev("attempt.started").to("implementer").subtask("T1").attempt(2).data(json!({ "session": "s2" })));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(2).data(json!({ "summary": "重新列了" })));
+    let v = view(&log);
+    let p = posts(&v);
+    let starts: Vec<_> = p.iter().filter(|p| p.kind == PostKind::Start).map(|p| p.text.as_str()).collect();
+    assert_eq!(starts, ["researcher 开始 T1", "implementer 第 2 次做 T1"]);
+    let results: Vec<_> = p.iter().filter(|p| p.kind == PostKind::Result).map(|p| p.by.as_str()).collect();
+    assert_eq!(results, ["researcher", "implementer"]);
+}
