@@ -76,6 +76,8 @@ public static class Shown
         public string Code { get; } = j["code"].Str;
         /// <summary>Who asks, a member's id.</summary>
         public string By { get; } = j["by"].Str;
+        /// <summary>Their face, where that page is not one of theirs: the steward's.</summary>
+        public Person? Face { get; } = j["face"].IsNull ? null : Person.Of(j["face"]);
         public string Line { get; } = j["line"].Str;
         /// <summary>The record it comes from, where that is another.</summary>
         public Many<Span> From { get; } = Span.All(j["from"]);

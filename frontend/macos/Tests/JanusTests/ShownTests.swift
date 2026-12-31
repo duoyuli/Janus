@@ -42,6 +42,8 @@ struct ShownTests {
         let other = ServedCard(["key": "w1/q2", "kind": "question", "of": ["id": "w1", "owner": "solo", "title": "改导出"]])
         #expect(asked.asks(own) && asked.asks(ofWork) && !asked.asks(other))
         #expect(!Shown.Asked(["code": "#4"]).asks(ServedCard(["key": "", "kind": "question"])), "one without a key has no card")
+        // Read once it is settled, it has no card, and still the face of who asked.
+        #expect(Shown.Asked(["line": "小周问你", "face": ["id": "e1", "name": "小周"]]).face?.name == "小周" && asked.face == nil)
     }
 
     /// Where it was asked, a question that waits on the person is its card, or a line when that is over the

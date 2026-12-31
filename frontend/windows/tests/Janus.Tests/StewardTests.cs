@@ -443,10 +443,11 @@ public sealed class StewardTests
         var asked = store.View!.Messages[0].Asked[0];
         Assert.Equal("小周", asked.About(store.View.Cards)?.Of?.By.Name);
         // The person answered, and the view read after it has the request no more.
-        service.Says(At, """{"messages":[]}""");
+        service.Says(At, """{"messages":[{"id":"m1","kind":"team","asked":[{"key":"q1","face":{"id":"e1","name":"小周"},"answer":"你回答：3 次"}]}]}""");
         await store.Asks.Answer(asked.Card(store.View.Cards)!, "3 次");
         Assert.Contains("POST /api/solos/s1/actions", service.Asked);
         Assert.Empty(store.View.Cards);
+        Assert.Equal("小周", store.View.Messages[0].Asked[0].Face?.Name);
     });
 
     [Fact]

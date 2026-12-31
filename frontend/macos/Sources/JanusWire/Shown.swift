@@ -103,6 +103,8 @@ package enum Shown {
         package let code: String
         /// Who asks, a member of the record whose page it is.
         package let by: String
+        /// Their face, where that page is not one of theirs: the steward's.
+        package let face: Person?
         package let line: String
         /// The work it is of, when that is another record.
         package let from: [Span]
@@ -126,6 +128,7 @@ package enum Shown {
             key = j["key"].str
             code = j["code"].str
             by = j["by"].str
+            face = j["face"].isNull ? nil : Person(j["face"])
             line = j["line"].str
             from = j["from"].array.map(Span.init)
             text = j["text"].str

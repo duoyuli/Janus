@@ -17,6 +17,7 @@ use janus_kernel::Kernel;
 use janus_kernel::records::numbers::NumbersDb;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::Library;
+use janus_library::employee::Face;
 use janus_library::employee::looks::Looks;
 use janus_model::employee::fixed::Fixed;
 use janus_model::record::events::EventKind;
@@ -44,6 +45,15 @@ pub struct Pages {
     sessions: Arc<Sessions>,
     pub(crate) records: Arc<dyn Records>,
     loops: Arc<dyn SoloStarts>,
+}
+
+/// The face among `people`, who work on `row`, of its member `member`: an employee's has their id, an Agent's
+/// own its Agent's.
+pub(super) fn face_of(row: &RecordRow, member: &str, people: &[Face]) -> Option<Face> {
+    let members = super::list(&row.snapshot["members"]);
+    let m = members.iter().find(|m| m["id"] == member || (member == "lead" && m["lead"] == true))?;
+    let id = [&m["employee"], &m["agent"]].into_iter().find_map(|v| v.as_str().filter(|v| !v.is_empty()))?;
+    people.iter().find(|f| f.id == id).cloned()
 }
 
 impl Pages {
@@ -191,14 +201,7 @@ impl Pages {
                 by: None,
                 folder: row.workdir.clone(),
             };
-            let members = super::list(&row.snapshot["members"]);
-            // An employee's face has their id, an Agent's own its Agent's.
-            let asks = |member: &str| {
-                let m = members.iter().find(|m| m["id"] == member || (member == "lead" && m["lead"] == true))?;
-                let id =
-                    [&m["employee"], &m["agent"]].into_iter().find_map(|v| v.as_str().filter(|v| !v.is_empty()))?;
-                of.people.iter().find(|f| f.id == id).cloned()
-            };
+            let asks = |member: &str| face_of(row, member, &of.people);
             let words = self.elsewhere(row, page);
             out.extend(self.views.current(&row.id, |f| f.cards_elsewhere(live, &words, &of, asks))?);
         }

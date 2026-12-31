@@ -12,10 +12,10 @@ use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_model::record::LogOwner;
-use janus_model::shown::{Act, AfterStop, Asked, Span, fill};
+use janus_model::shown::{Act, AfterStop, Span, fill};
 use janus_ports::AskNumber;
 use janus_session::row_title;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 /// What each reply did to records, by the reply's id.
@@ -25,10 +25,10 @@ pub(super) struct Handed {
     pub acts: HashMap<String, Vec<Act>>,
 }
 
-/// What the notes ask, by the note's id, and the cards the person answers with.
+/// What the notes ask, by the note's id, each with who asks it (`face`), and the cards the person answers with.
 #[derive(Default)]
 pub(super) struct Asks {
-    pub of: HashMap<String, Vec<Asked>>,
+    pub of: HashMap<String, Vec<Value>>,
     pub cards: Vec<Value>,
 }
 
@@ -149,6 +149,10 @@ impl Steward {
         let mut out = Asks { cards: shown.cards, ..Asks::default() };
         for (t, _) in asking() {
             if let Some(card) = shown.asked.remove(&t.n) {
+                let mut card = json!(card);
+                if let Some(face) = shown.faces.remove(&t.n) {
+                    card["face"] = face;
+                }
                 out.of.entry(t.message.clone()).or_default().push(card);
             }
         }

@@ -26,7 +26,7 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
         foreach (var (asked, i) in m.Asked.Select((a, i) => (a, i)))
         {
             var card = asked.About(view.Cards);
-            yield return Under($"{m.Id} asked {i}", (asked, card), () => asked.You && card is not null ? new RequestCard(store.Asks, card, diffs: card.Diffs) : shown.Asked(asked, card?.Of?.By));
+            yield return Under($"{m.Id} asked {i}", (asked, card), () => asked.You && card is not null ? new RequestCard(store.Asks, card, diffs: card.Diffs) : shown.Asked(asked, asked.Face));
         }
     }
 

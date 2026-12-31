@@ -3,7 +3,7 @@
 
 use crate::Words;
 use crate::dispatched::{Dispatcher, Item, Standing};
-use crate::pages::Pages;
+use crate::pages::{Pages, face_of};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::Pill;
@@ -114,6 +114,7 @@ impl WorkShown for Pages {
             of.entry(&a.record).or_default().push(a.clone());
         }
         let mut out = AsksShown::default();
+        let looks = self.library.looks()?;
         for row in self.k.db.records_of(&of.keys().copied().collect::<Vec<_>>())? {
             let Some(asks) = of.remove(row.id.as_str()) else { continue };
             // As on a page of its own, where only these have a number.
@@ -131,6 +132,8 @@ impl WorkShown for Pages {
                 let ours = |key: &str| asked.values().any(|a| a.you && key == format!("{}/{}", row.id, a.key));
                 out.cards.extend(self.cards_of(rows, &page)?.iter().filter(|c| ours(&c.key)).map(|c| json!(c)));
             }
+            let people = self.library.people_of(&row.snapshot, &looks);
+            out.faces.extend(asked.iter().filter_map(|(n, a)| Some((*n, json!(face_of(&row, &a.by, &people)?)))));
             out.asked.extend(asked);
         }
         Ok(out)

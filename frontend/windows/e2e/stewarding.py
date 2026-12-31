@@ -478,6 +478,8 @@ def steward_asks(ctx, c):
     key = wait(lambda: chat.has("approval.granted"), "那个对话收到了批准", 30)[0]["data"]["key"]
     st = app.until(lambda s: not asked(s)["you"] and "允许一次" not in s["clickable"], "卡片收成写着答了什么")
     c(key == ask["key"] and asked(st)["answer"] and asked(st)["answer"] in " ".join(st["texts"]), f"写着答了什么（{asked(st)['answer']}）")
+    app.do("shot steward-answered")
+    c((asked(st).get("face") or {}).get("name") == "Claude Code" and drawn(app.picture("steward-answered")), "答完以后仍是提问的人的头像（steward-answered.png）")
     wait(lambda: chat.has("member.message"), "它接着做完了", 60)
 
     # What the steward passes on and stops is a line each, whose name opens the chat.

@@ -134,6 +134,8 @@ def run(ctx, c):
     ask(ctx, f"#{n} 深灰", call("send", {"to": f"#{n}", "text": "深灰"}))
     c("深灰" in str(r.wait_event("question.answered").get("data")), "用户的回答经管家转给负责人")
     c(not asked()["you"] and "让管家转达" in asked()["answer"] and server()["cards"] == [], f"卡片写上了答案，不再等用户（{asked()['answer']}）")
+    c(asked()["face"] == card["of"]["by"] and not asked().get("note"), f"答完以后仍是提问的人的头像，也不露出写给 Agent 的话（{asked()['face']['name']}）")
+    shot(ctx, c, "steward-teams-answered", "应用：答完的卡片画出来了（steward-teams-answered.png）", "open steward", "steward-tab")
 
     # A collaborator asks for approval, which its lead leaves at the end of its turn: the note lists the
     # options, and the one the person picked goes back.

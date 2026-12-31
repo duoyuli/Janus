@@ -180,7 +180,7 @@ struct StewardAsked: View {
             if let work, let card {
                 RequestCard(run: work, st: work.shown, card: card)
             } else {
-                AskedCard(asked: asked, person: card?.of?.by, doors: steward.doors)
+                AskedCard(asked: asked, person: asked.face, doors: steward.doors)
             }
         }
         .task(id: card?.key) {

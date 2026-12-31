@@ -117,6 +117,8 @@ async fn what_a_record_asks_is_a_card_that_answers_it() {
     let note = view["messages"].as_array().unwrap().iter().rfind(|m| m["kind"] == "team").unwrap();
     let asked = &note["asked"][0];
     assert_eq!((&asked["you"], &asked["answer"]), (&json!(false), &json!("你回答：B")), "{asked}");
+    let lead = card["of"]["by"].clone();
+    assert!(lead["name"].is_string() && asked["face"] == lead, "answered, it still has the face of who asked: {asked}");
     assert_eq!(view["cards"], json!([]), "nothing left to answer");
 
     let (text, err) = tool(&h.app, &run, "lead", "ask", question("再用哪个？")).await;

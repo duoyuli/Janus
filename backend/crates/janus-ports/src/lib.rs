@@ -324,6 +324,8 @@ pub struct AskNumber {
 pub struct AsksShown {
     /// Each request's, by its number.
     pub asked: HashMap<i64, Asked>,
+    /// Who asks each, as their tile shows them, by the same.
+    pub faces: HashMap<i64, Value>,
     /// What the person answers those that wait for them with, as a chat's page has them for the work it
     /// handed out (`cards`).
     pub cards: Vec<Value>,
