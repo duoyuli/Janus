@@ -124,7 +124,7 @@ AREAS = (
     Area("管家：跟进和主动告诉", r"steward.*(follow_?ups|held|today)", ("steward-told",), ("steward-handoffs",)),
     Area("管家：转交和项目", r"steward.*(projects|handoff|draftcard)", ("steward_chats", "steward_teams", "steward_reads"), ("steward-handoffs", "steward-direct", "steward-asks")),
     Area("管家：资源库和 Shell", r"steward.*agent/(library|shell)", ("steward_library", "steward_shell")),
-    Area("管家", r"steward|assets/sidecar/", ("steward",), ("steward", "steward-settings")),
+    Area("管家", r"steward|assets/sidecar/", ("steward",), ("steward", "steward-long", "steward-settings")),
     Area("登录账号", r"/(login|sign_in)\.rs$", ("agent-login",)),
     Area("Pi", r"assets/pi/|kinds/pi/", ("pi",)),
     Area("运行组件", r"agents/src/runtimes/|agentruntime|runtimefact|runtimetext|logview", ("runtime-updates", "own_programs"), ("runtimes",), ("runtime-updates",)),

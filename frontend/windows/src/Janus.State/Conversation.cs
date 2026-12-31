@@ -11,7 +11,7 @@ public sealed class Conversation(SessionTarget target) : Observable
 
     private readonly Dictionary<int, bool> hand = [];
     private RecordView view = RecordView.Empty;
-    private int? from;
+    private readonly Stretch<Row, int> made = new(Batch, r => r.Id);
     /// <summary>A preview of what the view shown does not cover yet: it goes in with the one that does.</summary>
     private (int Seq, LivePreview? Preview)? next;
 
@@ -97,7 +97,11 @@ public sealed class Conversation(SessionTarget target) : Observable
         for (var i = 0; i < Rows.Count; i++)
         {
             if (Rows[i].Id != id) continue;
-            if (from is null || i < Start) StartAt(Math.Min(i, Start));
+            if (!made.Held || i < Start)
+            {
+                made.Reach(Rows, i);
+                Tell(nameof(Rows));
+            }
             Jump = (id, (Jump?.Times ?? 0) + 1);
             return;
         }
@@ -115,32 +119,28 @@ public sealed class Conversation(SessionTarget target) : Observable
     public IEnumerable<int> Opened => hand.Where(h => h.Value).Select(h => h.Key).Order();
 
     /// <summary>The place in <see cref="Rows"/> of the first one the page makes.</summary>
-    public int Start
-    {
-        get
-        {
-            var newest = Math.Max(0, Rows.Count - Batch);
-            if (from is not { } id) return newest;
-            for (var i = 0; i < Rows.Count; i++)
-                if (Rows[i].Id == id) return i;
-            return newest;
-        }
-    }
+    public int Start => made.Start(Rows);
 
     /// <summary>One batch more of what is older.</summary>
-    public void Earlier() => StartAt(Math.Max(0, Start - Batch));
+    public void Earlier()
+    {
+        made.Earlier(Rows);
+        Tell(nameof(Rows));
+    }
 
     /// <summary>The person reads further up: rows that arrive at the end no longer push the oldest out at the top.</summary>
     public void Hold()
     {
-        if (from is null && Rows.Count > 0) StartAt(Start);
+        if (made.Held || Rows.Count == 0) return;
+        made.Reach(Rows, Start);
+        Tell(nameof(Rows));
     }
 
     /// <summary>Back at the newest: only the newest batch is made from now on.</summary>
     public void Release()
     {
-        if (from is null) return;
-        from = null;
+        if (!made.Held) return;
+        made.Release();
         Tell(nameof(Rows));
     }
 
@@ -150,12 +150,6 @@ public sealed class Conversation(SessionTarget target) : Observable
         var turns = Rows.OfType<Row.Head>().ToList();
         // What the timeline has as its beginning and the turn's own are a moment apart.
         return (turns.LastOrDefault(t => t.Start <= at + 2000) ?? turns.FirstOrDefault())?.Id;
-    }
-
-    private void StartAt(int place)
-    {
-        from = Rows[place].Id;
-        Tell(nameof(Rows));
     }
 
     /// <summary>The person opened row <paramref name="id"/> or folded it.</summary>

@@ -29,12 +29,13 @@ public sealed partial class Snapshots
     private static Json Connecting(StewardConnect? c) => c is null ? Json.Null : Json.Of(("preset", c.Preset.Id), ("step", c.At.ToString().ToLowerInvariant()), ("flow", c.Flow?.Json ?? Json.Null),
         ("preview", c.Preview?.Json ?? Json.Null), ("want", c.Want), ("tools", Strings(c.Tools.Order())), ("busy", c.Busy), ("ready", c.Ready));
 
-    /// <summary>How the page lies: whether its panel goes over the conversation, and how much of the conversation is below what is seen, and the tabs in sight.</summary>
+    /// <summary>How the page lies: whether its panel goes over the conversation, and how much of the conversation is below what is seen, how far down that is, how many rows of it are made, and the tabs in sight.</summary>
     private Json StewardPage()
     {
         var talk = Buttons.Everything(window).OfType<ScrollViewer>().FirstOrDefault(v => AutomationProperties.GetName(v) == L.Text("对话"));
         return Json.Of(("over", Buttons.Everything(window).OfType<PanelBeside>().FirstOrDefault()?.Narrow is true),
-            ("scrolls", talk is null ? Json.Null : talk.ScrollableHeight), ("below", talk is null ? Json.Null : talk.ScrollableHeight - talk.VerticalOffset), ("tabs", Strings(Tabs())));
+            ("scrolls", talk is null ? Json.Null : talk.ScrollableHeight), ("below", talk is null ? Json.Null : talk.ScrollableHeight - talk.VerticalOffset), ("top", talk?.VerticalOffset),
+            ("made", talk is null ? Json.Null : Buttons.Everything(talk).OfType<KeyedPanel>().First().Children.Count), ("tabs", Strings(Tabs())));
     }
 
     private IEnumerable<string> Tabs()
