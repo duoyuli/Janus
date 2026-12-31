@@ -25,6 +25,21 @@ private func pageLines(containing text: String) throws -> [String] {
     #expect(found.isEmpty, "use Card: \(found)")
 }
 
+/// What folds is there or gone at once (`Disclosure.swift`), and so are the rows of a list: moved, the words of
+/// one that goes were drawn over those of the next. Only scrolling is moved by hand, and what stands out for a
+/// moment fades.
+@Test func whatFoldsIsNotMoved() throws {
+    let moved = try pages().flatMap { file in
+        file.code.enumerated().filter { $0.element.contains("withAnimation") && !$0.element.contains("scrollTo(") && !$0.element.contains("draftSought = nil") }.map { "\(file.name):\($0.offset + 1)" }
+    }
+    #expect(moved.isEmpty, "fold without withAnimation: \(moved)")
+    // The faces on the start page are pictures, each in a place of its own.
+    let lists = try pages().flatMap { file in
+        file.code.enumerated().filter { $0.element.contains(".animation(") && $0.element.contains(".map(") }.map { _ in file.name }
+    }
+    #expect(lists == ["StartView.swift"], "a list's rows are there at once: \(lists)")
+}
+
 /// A short inline label is a `Tag`: one shape, one ground.
 @Test func labelsAreDrawnByTag() throws {
     let found = try lines(containing: "in: RoundedRectangle(cornerRadius: Radius.chip)", except: ["Surfaces.swift"])

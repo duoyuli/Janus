@@ -156,7 +156,7 @@ private struct SourceRow: View {
                     if !source["tidy"].isNull { tidy(source["tidy"]) }
                     if kind == .sessions || kind == .connector {
                         Button {
-                            withAnimation(Motion.quick) { if open { steward.stewardPanels.sourcesOpen.remove(id) } else { steward.stewardPanels.sourcesOpen.insert(id) } }
+                            if open { steward.stewardPanels.sourcesOpen.remove(id) } else { steward.stewardPanels.sourcesOpen.insert(id) }
                         } label: {
                             HStack(spacing: 6) {
                                 Text(kind == .sessions ? L.text("读哪些目录，存了什么") : L.text("想收什么，收了什么"))

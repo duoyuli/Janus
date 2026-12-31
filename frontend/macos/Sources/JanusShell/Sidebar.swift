@@ -113,7 +113,6 @@ struct Sidebar: View {
     let stores: AppStores
     private var store: AppStore { stores.root }
     private var model: SidebarModel { stores.sidebar }
-    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -134,7 +133,6 @@ struct Sidebar: View {
                     if let left = store.sidebar.leftovers { leftovers(left) }
                 }
                 .padding(.bottom, 10)
-                .animation(still ? nil : Motion.quick, value: store.sidebar.rows.map(\.id) + model.folded.sorted() + model.unfolded.sorted() + [model.leftoversOpen ? "leftovers" : ""])
             }
             .scrollIndicators(.never)
             SidebarNotices(stores: stores)
@@ -494,7 +492,7 @@ private struct LeftoversHead: View {
         HStack(spacing: 0) {
             Button { model.leftoversOpen.toggle() } label: {
                 HStack(spacing: 0) {
-                    Image(systemName: "chevron.down").font(.icon(.small, .semibold)).rotationEffect(.degrees(open ? 0 : -90)).frame(width: 26, height: 26)
+                    Image(systemName: "chevron.down").font(.icon(.small, .semibold)).turns(-90, when: !open).frame(width: 26, height: 26)
                     Text(L.text("以前移除的项目留下的")).font(.note).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .foregroundStyle(Color.faint).contentShape(Rectangle())
@@ -572,7 +570,7 @@ private struct ProjectHead: View {
         let label = folded ? L.text("展开 \(group.name)") : L.text("折叠 \(group.name)"), fold = { stores.sidebar.fold(group.id) }
         return Button(action: fold) {
             Image(systemName: "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint(on: on))
-                .rotationEffect(.degrees(folded ? -90 : 0))
+                .turns(-90, when: folded)
                 .frame(width: 28, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -22,7 +22,7 @@ struct AboutSettingsView: View {
                     WayRow(L.text("重看新手引导"), help: L.text("复制一句话交给你电脑上的 Agent，由它配好 Janus")) { store.replayGuide() }
                     WayRow(L.text("开始使用清单"), help: L.text("从接入 Agent 到看第一个结果的几步，做到哪了自动打勾")) { Task { await store.showGetStarted() } }
                     WayRow(L.text("反馈问题"), help: L.text("到 GitHub 上提。第一行做标题。"), open: store.feedbackOpen, last: true) {
-                        withAnimation(Motion.quick) { if store.feedbackOpen { store.feedbackOpen = false } else { store.writeFeedback() } }
+                        if store.feedbackOpen { store.feedbackOpen = false } else { store.writeFeedback() }
                     }
                     .id(SettingsSection.feedback)
                     if store.feedbackOpen { FeedbackView(store: store) }
