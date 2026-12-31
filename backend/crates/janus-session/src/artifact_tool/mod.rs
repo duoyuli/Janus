@@ -1,9 +1,13 @@
 //! Artifacts on the `janus` server: an agent publishes a page for the person
-//! (`publish_artifact`), finds and reads what was published in its run (`read_artifact`), and what the person leaves on a version's page (comments
-//! and forms) comes back to the holder's main session as one message. A goal run's lead and a Solo's
-//! session have them, served beside their own tools (`artifact_call`); a collaborator does not. What
+//! (`publish_artifact`), answers what the person wrote on it (its `replies`), and finds and reads what was
+//! published in its run (`read_artifact`). What the person sends from a version's page (comments
+//! and forms) comes to the holder's main session as one message (`artifact_message`), and how each comes
+//! along is read off the session's log (`heard`). A goal run's lead and a Solo's
+//! session have the tools, served beside their own (`artifact_call`); a collaborator does not. What
 //! is stored, and how, is `janus_library::artifacts`; the page's frame is the service's
 //! (`api::artifacts`).
+
+mod heard;
 
 use crate::Holder;
 use crate::Sessions;
@@ -19,11 +23,11 @@ use base64::engine::general_purpose::STANDARD;
 use janus_artifact_kit::{check, guide};
 use janus_base::lang::Lang;
 use janus_base::text::clip;
-use janus_base::text::one_line;
 use janus_base::tr;
 use janus_base::wire_enum;
 use janus_kernel::records::RecordsDb;
-use janus_library::artifacts::{self as store, Content, Edit, NewFile, Publish, Version};
+use janus_library::artifacts::comments::{Answer, Carried, Part, Sent, Stage};
+use janus_library::artifacts::{self as store, Content, Edit, NewFile, Publish, Version, told};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -33,6 +37,7 @@ use janus_model::tools::{Tools, act_hints, read_hints};
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
+use std::collections::HashMap;
 use std::path::Path;
 
 wire_enum! {
@@ -45,19 +50,14 @@ wire_enum! {
 
 /// How much of a file `read_artifact` gives back at once.
 const READ_CHARS: usize = 200_000;
-/// What one send of comments from a page may hold: comments (written ones and forms), a written
-/// comment's characters, and a form's JSON.
-const MAX_COMMENTS: usize = 50;
-const MAX_COMMENT_CHARS: usize = 4000;
-const MAX_FORM_BYTES: usize = 64 * 1024;
 
 impl ArtifactTool {
     /// The lines `initialize` says of these tools: when to publish comes first, so an agent that
     /// only reads the server's instructions knows the tool is there.
     pub const LINES: &[(&str, &str)] = &[
         (
-            "publish_artifact：要交给用户一页能看、能点的东西（报告、图表、交互原型、对比表），或者要用户填一份表单时，把 HTML 发布成 Artifact，页面在用户的浏览器里打开；用户在页面上写的评论和填的表单会一起作为一条消息发给你。改了再发布同一个 artifact 得到新版本，只改几处文字也行。",
-            "publish_artifact: when you have something for the person to look at or click through (a report, a chart, an interactive prototype, a comparison), or a form for them to fill in, publish it as an HTML artifact; it opens in their browser, and the comments they write on the page and the forms they fill in come to you together as one message. Publish the same artifact again for a new version, whole files or just a few passages.",
+            "publish_artifact：要交给用户一页能看、能点的东西（报告、图表、交互原型、对比表），或者要用户填一份表单时，把 HTML 发布成 Artifact，页面在用户的浏览器里打开；用户在页面上写的评论和填的表单会作为消息发给你，用 replies 逐条回答。改了再发布同一个 artifact 得到新版本，只改几处文字也行。",
+            "publish_artifact: when you have something for the person to look at or click through (a report, a chart, an interactive prototype, a comparison), or a form for them to fill in, publish it as an HTML artifact; it opens in their browser, and the comments they write on the page and the forms they fill in come to you as messages; answer each with replies. Publish the same artifact again for a new version, whole files or just a few passages.",
         ),
         (
             "read_artifact：看这里发布过的 Artifacts，读某个版本。",
@@ -73,8 +73,8 @@ impl ArtifactTool {
         let mut d = match self {
             ArtifactTool::PublishArtifact => json!({
                 "description": t(
-                    "把一页 HTML 发布成 Artifact 交给用户：页面在用户的浏览器里打开，对话里也有一张卡片。适合报告、图表、交互原型、对比表这类要看、要点的东西，也适合要用户填的东西。用户可以在页面上点选位置写评论；页面里的 <form data-janus=\"表单名\"> 提交时不离开页面，填的内容和评论攒在一起，用户点「发给 Agent」后作为一条消息发给你。\n\n写新页面前先用 read_artifact 的 guide 读指南（start）：有报告、幻灯片、看板、对比、流程图和表单的模板，还有不联网也能用的样式和图表等库（_lib/）。\n\nhtml 是完整的页面；它用到的 CSS、JS、图片放进 files，按相对路径引用（不以 / 开头）。脚本生成的大页面、图片，用 files 的 from 从工作目录读（整页写成 {\"path\": \"index.html\", \"from\": \"report/index.html\"}），不要把内容贴进参数。页面在沙箱里运行，localStorage 和 cookie 用不了：要记住用户的操作，用 janus.save(值) 和 await janus.load()，新版本从前一版存下的接着用；不是表单的结果（选中的方案、排好的顺序）用 janus.submit(数据, 名字) 交上来，同样攒着等用户发出。\n\n每次发布是一个新版本，旧版本不变。改已发布的 Artifact 写上 artifact 和 base_version，只给改了的文件：没给的沿用上一版，remove 列出要删的；只改几处文字时，那个文件写 edits。单个文件不超过 16 MiB，一个版本不超过 64 MiB、255 个文件。",
-                    "Publish an HTML page as an artifact for the person: it opens in their browser, and a card shows it in the conversation. For things to look at or click through (reports, charts, interactive prototypes, comparisons) and for things for them to fill in. They can pick a spot on the page and comment on it; a <form data-janus=\"form name\"> in the page is kept when submitted, without leaving the page, together with the comments, and when they press Send to Agent it all comes to you as one message.\n\nBefore writing a new page read the guide, with guide: \"start\" in read_artifact: it has templates for reports, slides, dashboards, comparisons, diagrams and forms, and styles, charts and other libraries that load without a network (_lib/).\n\nhtml is the whole page; the CSS, JS and images it uses go in files, referenced by relative path (not starting with /). A large page or an image a script made is read from the working directory with from in files (the whole page as {\"path\": \"index.html\", \"from\": \"report/index.html\"}); do not paste its content into the call. The page runs in a sandbox without localStorage or cookies: to remember what the person did, use janus.save(value) and await janus.load(), and a new version starts from what the one before kept; hand in a result that is not a form (the option they picked, the order they set) with janus.submit(data, name), kept the same way until they send it.\n\nEach publish is a new version and older ones stay as they were. To change a published artifact give its artifact and base_version, with only the files that changed: the others are kept from the version before, and remove names those to drop; to change a few passages of a file, give it edits. At most 16 MiB a file, 64 MiB and 255 files a version."
+                    "把一页 HTML 发布成 Artifact 交给用户：页面在用户的浏览器里打开，对话里也有一张卡片。适合报告、图表、交互原型、对比表这类要看、要点的东西，也适合要用户填的东西。\n\n写新页面前先用 read_artifact 的 guide 读指南（start）：有报告、幻灯片、看板、对比、流程图和表单的模板，还有不联网也能用的样式和图表等库（_lib/）。\n\nhtml 是完整的页面；它用到的 CSS、JS、图片放进 files，按相对路径引用（不以 / 开头）。脚本生成的大页面、图片，用 files 的 from 从工作目录读（整页写成 {\"path\": \"index.html\", \"from\": \"report/index.html\"}），不要把内容贴进参数。页面在沙箱里运行，localStorage 和 cookie 用不了：要记住用户的操作，用 janus.save(值) 和 await janus.load()，新版本从前一版存下的接着用。\n\n用户可以在页面上写评论；页面里的 <form data-janus=\"表单名\"> 和 janus.submit(数据, 名字)（选中的方案、排好的顺序）交上来的内容和评论放在一起。用户发出后你收到一条消息，里面每条评论和表单都有编号：处理完用 replies 按编号回答，回答显示在页面上那一条下面。\n\n每次发布是一个新版本，旧版本不变。改已发布的 Artifact 写上 artifact 和 base_version，只给改了的文件：没给的沿用上一版，remove 列出要删的；只改几处文字时，那个文件写 edits。单个文件不超过 16 MiB，一个版本不超过 64 MiB、255 个文件。",
+                    "Publish an HTML page as an artifact for the person: it opens in their browser, and a card shows it in the conversation. For things to look at or click through (reports, charts, interactive prototypes, comparisons) and for things for them to fill in.\n\nBefore writing a new page read the guide, with guide: \"start\" in read_artifact: it has templates for reports, slides, dashboards, comparisons, diagrams and forms, and styles, charts and other libraries that load without a network (_lib/).\n\nhtml is the whole page; the CSS, JS and images it uses go in files, referenced by relative path (not starting with /). A large page or an image a script made is read from the working directory with from in files (the whole page as {\"path\": \"index.html\", \"from\": \"report/index.html\"}); do not paste its content into the call. The page runs in a sandbox without localStorage or cookies: to remember what the person did, use janus.save(value) and await janus.load(), and a new version starts from what the one before kept.\n\nThe person can comment on the page; what a <form data-janus=\"form name\"> in it or janus.submit(data, name) (the option they picked, the order they set) hands in is kept with the comments. Once they send them you get one message, in which each comment and form has a number: when done with it, answer it by its number with replies, which show under it on the page.\n\nEach publish is a new version and older ones stay as they were. To change a published artifact give its artifact and base_version, with only the files that changed: the others are kept from the version before, and remove names those to drop; to change a few passages of a file, give it edits. At most 16 MiB a file, 64 MiB and 255 files a version."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "title": s("标题，用户在卡片上看到的。不写时用页面的 <title>，改版时沿用上一版的。", "Its title, as the person sees it on the card. Left out, the page's <title>, or for a new version the one before's."),
@@ -92,14 +92,19 @@ impl ArtifactTool {
                             "new_text": s("换成的文字；空的就是删掉。", "What takes its place; empty deletes it.")
                         }, "required": ["old_text", "new_text"] } }
                     }, "required": ["path"] } },
+                    "replies": { "type": "array", "description": t("逐条回答页面上的评论和表单，要写 artifact。可以和新版本一起，也可以单独给，这时不出新版本。", "Answers to the comments and forms on the page, one by one; give artifact. Along with a new version, or on their own, which publishes none."), "items": { "type": "object", "properties": {
+                        "thread": n("评论或表单的编号。", "The comment's or form's number."),
+                        "text": s("回答，一两句话：改了什么，或者为什么不改。", "The answer, a sentence or two: what you changed, or why not."),
+                        "resolved": { "type": "boolean", "description": t("照办了写 true，这条评论标为已解决；要用户再看或再答的不写。", "true when it is done, which marks the comment as resolved; leave it out when the person has more to say.") }
+                    }, "required": ["thread", "text"] } },
                     "remove": { "type": "array", "items": { "type": "string" }, "description": t("改版时要删掉的上一版的文件，写相对路径。", "For a new version: the files of the version before to drop, by relative path.") }
                 } },
                 "annotations": act_hints()
             }),
             ArtifactTool::ReadArtifact => json!({
                 "description": t(
-                    "不写 artifact：列出这里发布过的 Artifacts，每个的 id、最新的版本、标题、说明和文件。写 artifact：读它的一个版本，先是标题、版本和文件清单，再是一个文本文件的内容，默认是最新版本的 index.html；文件长时按行分段读。改之前先读，改的时候把读到的版本号写进 base_version。写 guide：读写页面的指南、模板和库的用法。",
-                    "Without artifact: list the artifacts published here, each one's id, newest version, title, description and files. With artifact: read a version of it, its title, version and files, then one text file's content, by default the newest version's index.html; read a long file in parts, by line. Read before changing it, and give the version you read as base_version. With guide: read the guide to writing a page, its templates and its libraries."
+                    "不写 artifact：列出这里发布过的 Artifacts，每个的 id、最新的版本、标题、说明和文件。写 artifact：读它的一个版本，先是标题、版本和文件清单，再是一个文本文件的内容，默认是最新版本的 index.html，这时还列出页面上的评论和回答；文件长时按行分段读。改之前先读，改的时候把读到的版本号写进 base_version。写 guide：读写页面的指南、模板和库的用法。",
+                    "Without artifact: list the artifacts published here, each one's id, newest version, title, description and files. With artifact: read a version of it, its title, version and files, then one text file's content, by default the newest version's index.html, with the comments on the page and their answers; read a long file in parts, by line. Read before changing it, and give the version you read as base_version. With guide: read the guide to writing a page, its templates and its libraries."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "artifact": s("Artifact 的 id。", "The artifact's id."),
@@ -171,6 +176,20 @@ fn new_files(args: &Value, workdir: &Path, lang: Lang) -> std::result::Result<Ve
     Ok(files)
 }
 
+/// The answers a publish gives in the page's threads (`replies`).
+fn answers(args: &Value, lang: Lang) -> std::result::Result<Vec<Answer>, String> {
+    let read = |a: &Value| {
+        Answer::deserialize(a).map_err(|e| {
+            tr!(
+                lang,
+                "replies 的每一条写成 {{\"thread\": 编号, \"text\": \"回答\", \"resolved\": true}}：{e}",
+                "Give each of replies as {{\"thread\": number, \"text\": \"answer\", \"resolved\": true}}: {e}"
+            )
+        })
+    };
+    items(args, "replies", lang)?.iter().map(read).collect()
+}
+
 /// The replacements an item of `files` gives (`edits`) for the file `path`.
 fn edits_of(path: &str, edits: &[Value], lang: Lang) -> std::result::Result<Vec<Edit>, String> {
     if edits.is_empty() {
@@ -231,7 +250,12 @@ fn version_line(v: &Version, lang: Lang) -> String {
 /// What `read_artifact` without an artifact answers: every artifact published in the run, at its
 /// newest version. A call that says what to read in one, but not in which, is refused rather than
 /// answered with the list.
-fn list(root: &Path, args: &Value, lang: Lang) -> std::result::Result<String, String> {
+fn list(
+    root: &Path,
+    args: &Value,
+    open_line: impl Fn(&Version) -> String,
+    lang: Lang,
+) -> std::result::Result<String, String> {
     let given = args.as_object().into_iter().flatten().filter(|(k, v)| *k != "artifact" && !v.is_null());
     let given = given.map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(lang.list_sep());
     if !given.is_empty() {
@@ -245,7 +269,7 @@ fn list(root: &Path, args: &Value, lang: Lang) -> std::result::Result<String, St
     if all.is_empty() {
         return Ok(lang.pick("这里还没有发布过 Artifact。", "No artifact has been published here yet.").into());
     }
-    Ok(all.iter().map(|v| version_line(v, lang)).collect::<Vec<_>>().join("\n"))
+    Ok(all.iter().map(|v| version_line(v, lang) + &open_line(v)).collect::<Vec<_>>().join("\n"))
 }
 
 /// What `read_artifact` says first of version `v` (`newest` being the artifact's newest): its
@@ -299,57 +323,6 @@ fn lines_from(text: &str, path: &str, offset: usize, limit: Option<usize>, lang:
     out
 }
 
-/// One comment the person left on a page, as its frame sends it (`POST /artifact/…`): words written
-/// on a spot of the page or on the whole of it (`kind` `comment`), or what a form of the page handed
-/// in (`form`). The frame lists both as comments.
-#[derive(Debug, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum PageComment {
-    #[serde(rename = "comment")]
-    Text {
-        text: String,
-        #[serde(default)]
-        anchor: Option<Anchor>,
-    },
-    Form {
-        #[serde(default)]
-        label: String,
-        data: Value,
-    },
-}
-
-/// Where on a page a comment is: the element's CSS selector, the words picked out, and the
-/// element's opening HTML.
-#[derive(Debug, Default, Deserialize)]
-pub struct Anchor {
-    #[serde(default)]
-    pub selector: String,
-    #[serde(default)]
-    pub quote: String,
-    #[serde(default)]
-    pub html: String,
-}
-
-/// Why a send of comments cannot go, if it cannot.
-fn comments_refused(comments: &[PageComment]) -> Option<String> {
-    if comments.is_empty() {
-        return Some("没有要发的评论或表单".into());
-    }
-    if comments.len() > MAX_COMMENTS {
-        return Some(format!("一次最多发 {MAX_COMMENTS} 条"));
-    }
-    comments.iter().find_map(|n| match n {
-        PageComment::Text { text, .. } if text.trim().is_empty() => Some("评论不能是空的".to_string()),
-        PageComment::Text { text, .. } if text.chars().count() > MAX_COMMENT_CHARS => {
-            Some(format!("一条评论最多 {MAX_COMMENT_CHARS} 个字"))
-        }
-        PageComment::Form { data, .. } if serde_json::to_vec(data).map_or(0, |b| b.len()) > MAX_FORM_BYTES => {
-            Some(format!("一份表单最多 {} KB", MAX_FORM_BYTES / 1024))
-        }
-        _ => None,
-    })
-}
-
 /// Which page the person writes on, as its lead reads it: `e` published it, and `newest` is the
 /// artifact's newest version, said when the person was looking at an older one.
 fn whose_page(e: &Event, title: &str, artifact: &str, version: u32, newest: u32, lang: Lang) -> String {
@@ -368,54 +341,9 @@ fn whose_page(e: &Event, title: &str, artifact: &str, version: u32, newest: u32,
     tr!(lang, " Janus 列的「{title}」（{artifact} v{version}）上", "Janus's list \"{title}\" ({artifact} v{version})")
 }
 
-/// The message the comments on `title` (`artifact` v`version`) is to the agent: what came,
-/// then each comment with where it is, and each form with what was filled in.
-fn comments_message(whose: &str, comments: &[PageComment], lang: Lang) -> String {
-    let written = comments.iter().filter(|n| matches!(n, PageComment::Text { .. })).count();
-    let forms = comments.len() - written;
-    let what = match (written, forms) {
-        (c, 0) => tr!(lang, "{c} 条评论", "{c} comment(s)"),
-        (0, f) => tr!(lang, "{f} 份表单", "{f} form(s)"),
-        (c, f) => tr!(lang, "{c} 条评论和 {f} 份表单", "{c} comment(s) and {f} form(s)"),
-    };
-    let mut out = tr!(lang, "用户在{whose}发来 {what}：", "The person sent {what} from {whose}:");
-    let mut c = 0;
-    for comment in comments {
-        out.push_str("\n\n");
-        match comment {
-            PageComment::Text { text, anchor } => {
-                c += 1;
-                match anchor.as_ref().filter(|a| !a.selector.trim().is_empty()) {
-                    None => out.push_str(&tr!(lang, "评论 {c} · 整个页面", "Comment {c} · the whole page")),
-                    Some(a) => {
-                        let at = one_line(&a.selector, 300);
-                        out.push_str(&tr!(lang, "评论 {c} · 在 `{at}` 上", "Comment {c} · on `{at}`"));
-                        if !a.quote.trim().is_empty() {
-                            let quote = one_line(&a.quote, 500);
-                            out.push_str(&tr!(lang, "，选中了「{quote}」", ", picking out \"{quote}\""));
-                        }
-                        if !a.html.trim().is_empty() {
-                            let html = one_line(&a.html, 400);
-                            out.push_str(&tr!(lang, "\n元素：`{html}`", "\nElement: `{html}`"));
-                        }
-                    }
-                }
-                out.push('\n');
-                out.push_str(text.trim());
-            }
-            PageComment::Form { label, data } => {
-                let label = one_line(label, 120);
-                if label.is_empty() {
-                    out.push_str(lang.pick("表单", "Form"));
-                } else {
-                    out.push_str(&tr!(lang, "表单「{label}」", "Form \"{label}\""));
-                }
-                let body = serde_json::to_string_pretty(data).unwrap_or_default();
-                out.push_str(&format!("\n```json\n{body}\n```"));
-            }
-        }
-    }
-    out
+/// Whether an event of kind `kind` may change how what was sent of a page's comments is coming along.
+pub fn moves_comments(kind: EventKind) -> bool {
+    heard::read().contains(&kind)
 }
 
 impl Sessions {
@@ -460,12 +388,22 @@ impl Sessions {
                         )
                         .into());
                 }
+                let answers = answers(args, lang)?;
+                let changes = ["html", "files", "remove", "title", "description"].iter().any(|k| !args[*k].is_null());
+                if !answers.is_empty() && !changes {
+                    return self.answer_comments(h, artifact, &answers, None);
+                }
                 if let Some(id) = artifact.filter(|id| self.issues_page(&h.hub().id).as_deref() == Some(*id)) {
                     return Err(tr!(
                         lang,
-                        "{id} 是 Janus 列的「没解决的问题」，只能读，不能改；要给用户看别的，发布一个新的 Artifact",
-                        "{id} is Janus's list of what is unresolved: read it, but it cannot be changed. For anything else to show the user, publish a new artifact"
+                        "{id} 是 Janus 列的「没解决的问题」，只能读和用 replies 回答评论，不能改；要给用户看别的，发布一个新的 Artifact",
+                        "{id} is Janus's list of what is unresolved: read it and answer its comments with replies, but it cannot be changed. For anything else to show the user, publish a new artifact"
                     ));
+                }
+                // Before the version goes out: one published with its answers refused would leave the agent to
+                // publish it again.
+                if !answers.is_empty() {
+                    self.answers_given(h, artifact, &answers)?;
                 }
                 let remove = items(args, "remove", lang)?;
                 let p = Publish {
@@ -476,13 +414,26 @@ impl Sessions {
                     files: new_files(args, &h.hub().workdir, lang)?,
                     remove: remove.iter().filter_map(|r| r.as_str().map(String::from)).collect(),
                 };
-                self.publish_artifact(h, seat, p)
+                let (said, version) = self.publish_artifact(h, seat, p)?;
+                if answers.is_empty() {
+                    return Ok(said);
+                }
+                Ok(format!("{said}\n{}", self.answer_comments(h, artifact, &answers, Some(version))?))
             }
             ArtifactTool::ReadArtifact => {
                 if let Some(topic) = args["guide"].as_str().filter(|g| !g.trim().is_empty()) {
                     return guide::read(topic, lang);
                 }
-                let Some(artifact) = artifact else { return list(&root, args, lang) };
+                let Some(artifact) = artifact else {
+                    let open_line = |v: &Version| {
+                        let comments = self.comments.read(&root, &v.artifact).unwrap_or_default();
+                        match comments.threads.iter().filter(|t| !t.resolved).count() {
+                            0 => String::new(),
+                            n => tr!(lang, "\n  没解决的评论：{n} 条", "\n  Open comments: {n}"),
+                        }
+                    };
+                    return list(&root, args, open_line, lang);
+                };
                 let versions = store::versions(&root, artifact);
                 let Some(newest) = versions.last().map(|v| v.version) else {
                     return Err(tr!(
@@ -503,7 +454,17 @@ impl Sessions {
                     .map_err(|_| tr!(lang, "{path} 不是文本文件", "{path} is not a text file"))?;
                 let offset = args["offset"].as_u64().map_or(1, |n| n as usize);
                 let limit = args["limit"].as_u64().map(|n| n as usize);
-                Ok(format!("{}\n\n{}", version_head(v, newest, lang), lines_from(&text, path, offset, limit, lang)))
+                let mut out = version_head(v, newest, lang);
+                if path == store::ENTRY && offset <= 1 {
+                    let comments = self.comments.read(&root, artifact).map_err(|e| format!("{e:#}"))?;
+                    let heard = self.comments_heard(&h.hub().id, artifact).map_err(|e| format!("{e:#}"))?;
+                    let agent = lang.pick("你", "You");
+                    let threads = told::threads(&comments, &heard, agent, lang);
+                    if !threads.is_empty() {
+                        out.push_str(&format!("\n\n{threads}"));
+                    }
+                }
+                Ok(format!("{out}\n\n{}", lines_from(&text, path, offset, limit, lang)))
             }
         }
     }
@@ -514,17 +475,76 @@ impl Sessions {
         h: &H,
         seat: &SessionKey,
         p: Publish,
-    ) -> std::result::Result<String, String> {
+    ) -> std::result::Result<(String, u32), String> {
         let lang = h.hub().lang;
         let v = self.publish_version(h, h.seat_actor(seat), seat, p)?;
         let checked = checked(&self.dirs(h).artifacts(), &v, lang);
-        Ok(tr!(
+        let said = tr!(
             lang,
-            "已发布，用户在对话里看到它的卡片，页面在用户的浏览器里打开：\n{}\n要改就带上 artifact 和 base_version（这一版是 v{}）再发布。用户在页面上写的评论和填的表单会作为一条消息发给你。{checked}",
-            "Published; the person sees its card in the conversation, and the page opens in their browser:\n{}\nTo change it, publish again with its artifact and base_version (this is v{}). The comments the person writes on the page and the forms they fill in come to you as one message.{checked}",
+            "已发布，用户在对话里看到它的卡片，页面在用户的浏览器里打开：\n{}\n要改就带上 artifact 和 base_version（这一版是 v{}）再发布。用户在页面上写的评论和填的表单会作为消息发给你。{checked}",
+            "Published; the person sees its card in the conversation, and the page opens in their browser:\n{}\nTo change it, publish again with its artifact and base_version (this is v{}). The comments the person writes on the page and the forms they fill in come to you as messages.{checked}",
             version_line(&v, lang),
             v.version
-        ))
+        );
+        Ok((said, v.version))
+    }
+
+    /// The artifact `answers` are for, when they can be given; or why not.
+    fn answers_given<'a, H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        artifact: Option<&'a str>,
+        answers: &[Answer],
+    ) -> std::result::Result<&'a str, String> {
+        let lang = h.hub().lang;
+        let root = self.dirs(h).artifacts();
+        let Some(artifact) = artifact else {
+            return Err(lang
+                .pick("replies 要写明是哪个 artifact 上的评论", "replies needs the artifact whose comments they answer")
+                .into());
+        };
+        if store::versions(&root, artifact).is_empty() {
+            return Err(tr!(lang, "没有 Artifact {artifact}", "There is no artifact {artifact}"));
+        }
+        let mut comments = self.comments.read(&root, artifact).map_err(|e| format!("{e:#}"))?;
+        comments.answers_refused(answers, lang).map_or(Ok(artifact), Err)
+    }
+
+    /// Give `answers` in the threads of `artifact`'s page, with version `published` when one went out with them.
+    fn answer_comments<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        artifact: Option<&str>,
+        answers: &[Answer],
+        published: Option<u32>,
+    ) -> std::result::Result<String, String> {
+        let lang = h.hub().lang;
+        let root = self.dirs(h).artifacts();
+        let artifact = self.answers_given(h, artifact, answers)?;
+        let newest = published.or_else(|| store::versions(&root, artifact).last().map(|v| v.version)).unwrap_or(1);
+        self.comments
+            .change(&root, artifact, |c| match c.answers_refused(answers, lang) {
+                Some(why) => Err(why),
+                None => {
+                    c.answer(answers, newest);
+                    Ok(())
+                }
+            })
+            .map_err(|e| format!("{e:#}"))??;
+        let numbers =
+            |all: Vec<&Answer>| all.iter().map(|a| format!("#{}", a.thread)).collect::<Vec<_>>().join(lang.list_sep());
+        let (all, done) = (numbers(answers.iter().collect()), numbers(answers.iter().filter(|a| a.resolved).collect()));
+        Ok(if done.is_empty() {
+            tr!(lang, "已回答评论 {all}。", "Answered {all}.")
+        } else {
+            tr!(lang, "已回答评论 {all}，标为已解决的：{done}。", "Answered {all}; resolved: {done}.")
+        })
+    }
+
+    /// How each comment sent from `artifact` of record `run_id` is coming along (`heard`).
+    pub fn comments_heard(&self, run_id: &str, artifact: &str) -> Result<HashMap<Sent, Stage>> {
+        let Some(row) = self.k.db.record(run_id)? else { return Ok(HashMap::new()) };
+        Ok(heard::heard(&self.k.db.events_of_kinds(run_id, &heard::read())?, row.kind, artifact))
     }
 
     /// Store version `p` and record that `by` published it, in the session at `seat`.
@@ -577,21 +597,18 @@ impl Sessions {
         e.data.as_ref()?["artifact"].as_str().map(str::to_owned)
     }
 
-    /// What the person left on version `version` of `artifact`'s page (`POST /artifact/…`): their
-    /// comments and the forms they filled in, as one message to the session that publishes here (a
-    /// goal run's lead, a Solo's one session), whoever published this version, the same as a message typed in its conversation; the caller sends it as the person's action.
+    /// What the person sends from version `version` of `artifact`'s page: `parts` of its comments and forms, as one
+    /// message to the session that publishes here (a goal run's lead, a Solo's one session), whoever published this
+    /// version, the same as a message typed in its conversation; the caller sends it as the person's action.
     // @project-doc docs/domains/20261209-artifacts.md#comments
-    pub fn artifact_comments(
+    pub fn artifact_message(
         &self,
         run_id: &str,
         artifact: &str,
         version: u32,
-        comments: &[PageComment],
+        parts: &[Part],
     ) -> Result<ActionRequest, Refused> {
         let Some(row) = self.k.db.record(run_id)? else { return Err(Refused::NotFound) };
-        if let Some(why) = comments_refused(comments) {
-            return Err(Refused::Invalid(anyhow!(why)));
-        }
         let published = self.k.db.events_of(run_id, EventKind::ArtifactPublished, 0)?;
         let version_of = |e: &Event| {
             let d = e.data.as_ref().filter(|d| d["artifact"] == artifact)?;
@@ -604,9 +621,15 @@ impl Sessions {
         let title = e.data.as_ref().and_then(|d| d["title"].as_str()).unwrap_or("");
         let lang = Lang::of_snapshot(&row.snapshot);
         let whose = whose_page(e, title, artifact, version, newest, lang);
-        let text = comments_message(&whose, comments, lang);
         let to = SessionTarget { member: SessionKey::Lead.who().into(), subtask: String::new() };
-        let message = RecordAction::Message { text, images: vec![], to, by: By::Page, passed: None };
+        let message = RecordAction::Message {
+            text: told::message(&whose, parts, lang),
+            images: vec![],
+            to,
+            by: By::Page,
+            passed: None,
+            comments: Some(Carried { artifact: artifact.into(), sent: Part::sent(parts) }),
+        };
         Ok(ActionRequest { command_id: None, expected_sequence: None, action: message })
     }
 }

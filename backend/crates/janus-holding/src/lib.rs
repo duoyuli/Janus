@@ -1,6 +1,6 @@
 //! Where goal runs and Solos meet for the person (`Holding`): the lists (`lists`), the
 //! sidebar (`sidebar`) with the first steps of a new Janus (`get_started`), the inbox,
-//! where an action on either goes (`dispatch`), deleting one or an agent (`delete`) or a project with all that was done in it (`projects`), and closing
+//! who reads the comments on an artifact's page (`page_reader`), where an action on either goes (`dispatch`), deleting one or an agent (`delete`) or a project with all that was done in it (`projects`), and closing
 //! the idlest session when someone waits for a seat. Each kind answers
 //! for its own records through `janus_ports::Holds`, and serves its own sessions' MCP servers
 //! (`janus_session::serve::SessionServers`).
@@ -11,8 +11,11 @@ mod dispatch;
 pub mod get_started;
 pub mod inbox;
 mod lists;
+mod page_reader;
 pub mod projects;
 mod sidebar;
+
+pub use page_reader::PageReader;
 
 use janus_agents::Agents;
 use janus_base::lang::Lang;

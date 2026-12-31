@@ -263,6 +263,7 @@ impl Thread {
     /// Whether version `here` shows it: the one it was started on, the one that was the newest when its reader
     /// answered it, and, while it waits for an answer, the newest now. The last two only when that version came
     /// after the thread, so what was said of an old version is not brought to one that was there already.
+    // @project-doc docs/domains/20261209-artifacts.md#comments_by_version
     pub fn shown_on(&self, here: u32, versions: &[Version]) -> bool {
         let started = self.entries.first().map_or(0, |e| e.newest);
         let answered = self.entries.iter().any(|e| e.by == Author::Agent && e.newest == here);

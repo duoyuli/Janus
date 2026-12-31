@@ -95,7 +95,8 @@ about 16 s whose output streams in; "[computer:works|denied|down]" first calls t
 Codex reports it: answered, turned down by macOS, or not started at all; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
 "propose taken|refused"; "[artifact]" first publishes a page with a stylesheet, a form and a saved count with
-janus.publish_artifact, the next "[artifact]" in the same session a new version of it built on the one before, and logs "artifact taken|refused <artifact> v<n>"; a lead
+janus.publish_artifact, the next "[artifact]" in the same session a new version of it built on the one before, and logs "artifact taken|refused <artifact> v<n>"; "[answer]" in comments from
+the page answers each of them there, along with that new version when "[artifact]" is there too, and resolves them with "[done]"; a lead
 whose lead-go report holds "[artifact]" publishes it the same way before replying).
 A Loop's session (its system layer opens "You are the Loop of the project", or 「你是项目…的值班」 in Chinese) answers each wake
 with "看过了：<first line>"; on its first wake it titles the session ("标题：<the prompt's last line>",
@@ -279,10 +280,24 @@ CALLS = itertools.count(1)
 ARTIFACTS = {}
 
 
-def publish_artifact(sid):
-    """Publish a page with a stylesheet, or a new version of the one this session published. The
-    page runs a script, has a form handed in to the frame, keeps a count with janus.save, and draws a
-    chart with a library that comes with Janus. It names no viewport, which the checks tell its agent."""
+def replies_to(text):
+    """What to answer the comments of the page with that `text` brings, thread by thread."""
+    done = "[done]" in text
+    return [{"thread": int(n), "text": f"{'改好了' if done else '收到'}：#{n}", "resolved": done}
+            for n in re.findall(r"^(?:评论|表单|Comment|Form) #(\d+)", text, re.M)]
+
+
+def answer_comments(sid, text):
+    """Answer the comments `text` brings, with no new version (logged "answered taken|refused")."""
+    _, err = tool(sid, "publish_artifact", {"artifact": ARTIFACTS[sid][0], "replies": replies_to(text)})
+    log(f"answered {'refused' if err else 'taken'}")
+
+
+def publish_artifact(sid, replies=()):
+    """Publish a page with a stylesheet, or a new version of the one this session published, with
+    `replies` to its comments. The page runs a script, has a form handed in to the frame, keeps a count with
+    janus.save, and draws a chart with a library that comes with Janus. It names no viewport, which the checks
+    tell its agent."""
     last = ARTIFACTS.get(sid)
     version = last[1] + 1 if last else 1
     html = (f'<title>季度报告</title><link rel="stylesheet" href="site.css"><h1 id="t">季度报告 v{version}</h1>'
@@ -300,6 +315,8 @@ def publish_artifact(sid):
     if last:
         args["artifact"] = last[0]
         args["base_version"] = last[1]
+    if replies:
+        args["replies"] = list(replies)
     text, err = tool(sid, "publish_artifact", args)
     found = re.search(r"\b(a[0-9a-f]{16}) v(\d+)", text)
     if found and not err:
@@ -1109,7 +1126,9 @@ def prompt(msg):
         if changed:
             change(sid, changed.group(1).split(","))
         if "[artifact]" in text:
-            publish_artifact(sid)
+            publish_artifact(sid, replies_to(text) if "[answer]" in text else ())
+        elif "[answer]" in text:
+            answer_comments(sid, text)
         pi_failed = re.search(r"\[pi-fail:(\w+)\]", text)
         if pi_failed:
             return pi_fails(sid, pi_failed.group(1))

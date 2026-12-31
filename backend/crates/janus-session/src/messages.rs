@@ -9,6 +9,7 @@ use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::zh;
+use janus_library::artifacts::comments::Carried;
 use janus_model::dispatch::{HandedBack, Passed, StoppedBy, Stopper};
 use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
@@ -116,6 +117,9 @@ impl Sessions {
             with.by.mark(d);
             if let Some(passed) = with.passed {
                 d["passed"] = json!(passed);
+            }
+            if let Some(comments) = with.comments {
+                d["comments"] = json!(comments);
             }
             if !with.questions.is_empty() {
                 d["questions"] = json!(with.questions.iter().map(|q| &q.key).collect::<Vec<_>>());
@@ -890,6 +894,7 @@ pub(crate) struct ReadWith<'a> {
     pub questions: &'a [OpenQuestion],
     pub by: By,
     pub passed: Option<&'a Passed>,
+    pub comments: Option<&'a Carried>,
 }
 
 /// The person's message `text` as its agent reads it: after the one they took back that the agent

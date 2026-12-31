@@ -62,7 +62,7 @@
 - 不是表单的结果：`janus.submit(数据, "名字")`，例如排好的顺序。
 - 记住用户做到哪：`janus.save(值)` 和 `await janus.load()`。localStorage 和 cookie 在页面里用不了。
 
-表单和 `janus.submit` 的内容先攒着，用户点「发给 Agent」后，和评论作为一条消息发给你。
+表单和 `janus.submit` 的内容与评论放在一起，用户可以写一条发一条，也可以攒着一起发，发出后作为一条消息给你。每条评论和表单都有编号：改完用 `publish_artifact` 的 `replies` 按编号逐条回答，照办了的标 `resolved`，用户在页面上那一条下面看到；不用出新版本时，只给 `replies`。
 
 ## 发布以后
 

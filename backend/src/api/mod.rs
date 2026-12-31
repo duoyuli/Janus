@@ -90,7 +90,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(records(&app))
         .route("/api/other-devices", get(other_devices::setting).put(other_devices::choose))
         .merge(artifacts::pages())
-        .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/.devices", get(artifacts::devices))
+        .merge(artifacts::this_mac())
         .fallback(async || ApiError::not_found("没有这个接口"))
         .merge(janus_runs::api::routes().with_state(app.runs.clone()))
         .merge(janus_solos::api::routes().with_state(app.solos.clone()))

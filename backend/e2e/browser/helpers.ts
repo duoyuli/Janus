@@ -1,19 +1,23 @@
 // What the browser tests share: the chat and the run browser.py made, the service read as the Mac app reads
 // it, and pictures.
 
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type FrameLocator, type Page } from "@playwright/test";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-type Published = { chat: string; artifact: string };
+export type Published = { chat: string; artifact: string };
 
 export const data = JSON.parse(process.env.JANUS_BROWSER_DATA ?? "{}") as {
-  artifactChat: string;
-  artifact: string;
+  /** The chat whose page is commented on, and the one whose agent answers there. */
+  comments: Published;
+  answers: Published;
   /** The chats that publish more versions, one in Chinese and one in English. */
   versions: Published;
   english: Published;
   /** The one whose page is opened on another device. */
   devices: Published;
+  /** Where the stand-in agents of those chats look for what a test tells them. */
+  fake: string;
   run: string;
   issues: string;
 };
@@ -28,6 +32,35 @@ export async function service(request: APIRequestContext, path: string): Promise
   return res.json();
 }
 
+/** The address of the page's newest version, as the app opens it. */
+export async function linkOf(request: APIRequestContext, at: Published): Promise<string> {
+  return (await service(request, `/api/solos/${at.chat}/artifacts/${at.artifact}/link`)).path;
+}
+
+/** What the agent of chat `at` was sent. */
+export async function told(request: APIRequestContext, at: Published): Promise<string[]> {
+  const { events } = await service(request, `/api/solos/${at.chat}`);
+  return events.filter((e: any) => e.type === "user.message").map((e: any) => e.data?.text ?? "");
+}
+
+/** Lets the agent that holds its turn (`[hold]`) go on. */
+export function goOn() {
+  writeFileSync(join(data.fake, "chat-go"), "");
+}
+
+/** What the frame says of itself (`window.__janusFrame`). */
+export async function frame(page: Page): Promise<{ version: number; live: number; commenting: boolean; drawer: boolean; card: number | string | null; threads: any[]; unsent: number; forms: any[]; pins: number[]; scrolled: { x: number; y: number } }> {
+  return page.evaluate(() => (window as any).__janusFrame.state());
+}
+
+/** Opens a page's frame and waits until it was told of the comments; the page inside it. */
+export async function openPage(page: Page, path: string): Promise<FrameLocator> {
+  await page.goto(path);
+  await expect.poll(async () => (await frame(page)).live).toBeGreaterThan(0);
+  // The version gone on from stays over the new one, inert, until that is there.
+  return page.frameLocator("iframe:not([inert])");
+}
+
 /** Has the agent of chat `at` publish the next version of its artifact, `version`. */
 export async function publish(request: APIRequestContext, at: Published, version: number) {
   const headers = { authorization: `Bearer ${process.env.JANUS_BROWSER_TOKEN}` };
@@ -35,7 +68,7 @@ export async function publish(request: APIRequestContext, at: Published, version
   const res = await request.post(`/api/solos/${at.chat}/actions`, { headers, data: said });
   expect(res.ok(), `${res.status()} ${await res.text()}`).toBeTruthy();
   await expect
-    .poll(async () => (await service(request, `/api/solos/${at.chat}/artifacts/${at.artifact}/link`)).path)
+    .poll(() => linkOf(request, at))
     .toContain(`/${at.artifact}/${version}/`);
 }
 

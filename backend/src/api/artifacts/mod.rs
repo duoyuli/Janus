@@ -3,9 +3,13 @@
 //! (`pages`, served by both listeners): Janus's frame around the page (`shell`), with the addresses of the
 //! artifact's other versions, which the frame asks for again when the person comes back to it
 //! (`versions`); the page's files in a sandbox (`page`), with a small script put into each HTML file
-//! that lets the page talk to the frame (`Assets::artifact_frame`); and, on this Mac, the way to
-//! send the person's comments on the page to the agent (`comments`) and the links that open it on
-//! other devices (`devices`).
+//! that lets the page talk to the frame (`Assets::artifact_frame`); and, on this Mac alone, the comments on the page
+//! and the looks into its versions (`frame`), and the links that open it on other devices (`devices`).
+
+mod frame;
+mod words;
+
+pub(super) use frame::this_mac;
 
 use crate::app::App;
 use axum::extract::{Path as UrlPath, State};
@@ -16,16 +20,15 @@ use axum::{Extension, Router};
 use janus_access::guard::same_secret;
 use janus_access::other_devices::{CameFrom, Switch};
 use janus_artifact_kit::libs;
-use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::tr;
-use janus_kernel::http::{ApiError, ApiResult, Body, ok};
+use janus_holding::PageReader;
+use janus_kernel::http::{ApiError, ApiResult};
 use janus_kernel::records::RecordRow;
-use janus_library::artifacts::{self as store, ENTRY, Version};
+use janus_library::artifacts::comments::Reader;
+use janus_library::artifacts::{self as store, ENTRY, Version, looks};
 use janus_model::record::LogOwner;
 use janus_session::action::stored_record;
-use janus_session::artifact_tool::PageComment;
-use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -40,6 +43,14 @@ const SANDBOX: &str = "sandbox allow-scripts allow-forms allow-popups allow-moda
 /// be made from it; the frame, which the page cannot read, is what knows them all.
 fn page_token(local: &str, run: &str, artifact: &str, version: u32) -> String {
     let said = format!("artifact\0{local}\0{run}\0{artifact}\0{version}");
+    janus_base::util::hex(&Sha256::digest(said.as_bytes())[..16])
+}
+
+/// The key a frame on this Mac shows for what only it may ask (`frame`): derived like a page's, from other words, so
+/// no page's address gives it. The frame holds it in its own document, which the page inside cannot read; the frame of
+/// another device is given none.
+fn frame_key(local: &str, run: &str, artifact: &str) -> String {
+    let said = format!("artifact frame\0{local}\0{run}\0{artifact}");
     janus_base::util::hex(&Sha256::digest(said.as_bytes())[..16])
 }
 
@@ -72,7 +83,7 @@ fn stored(app: &App, row: &RecordRow, artifact: &str) -> Vec<Version> {
 /// (`other_devices::pages`), so what each answers goes by `CameFrom`.
 pub(super) fn pages() -> Router<Arc<App>> {
     Router::new()
-        .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(shell).post(comments))
+        .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(shell))
         // A hidden name, which no file of a page can have (`janus_library::artifacts::clean_path`).
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/.versions", get(versions))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}", get(page))
@@ -86,9 +97,11 @@ pub(super) fn newest(app: &App, id: &str, artifact: &str) -> Result<String, ApiE
 }
 
 /// Where an artifact opens, for the app to open in the browser: the address of its newest
-/// version's frame, where the person can go to the others.
+/// version's frame, where the person can go to the others; and whether one is in front of them that goes on to a new
+/// version by itself, so the app that opens each new version opens no second one.
 pub(super) async fn link(State(app): State<Arc<App>>, UrlPath((id, artifact)): UrlPath<(String, String)>) -> ApiResult {
-    Ok(axum::Json(json!({ "path": newest(&app, &id, &artifact)? })).into_response())
+    let shown = app.sessions.comments.is_watched(&artifact);
+    Ok(axum::Json(json!({ "path": newest(&app, &id, &artifact)?, "shown": shown })).into_response())
 }
 
 /// The versions of `artifact` as the frame of version `here` lists them, newest first: each with
@@ -102,7 +115,7 @@ fn listed(app: &App, row: &RecordRow, all: &[Version], here: u32) -> Result<Valu
     for v in all.iter().rev() {
         list.push(json!({
             "version": v.version, "path": address(app, row, &v.artifact, v.version)?, "title": v.title,
-            "description": v.description, "at": clock.date_time(v.ts, lang),
+            "description": v.description, "at": clock.date_time(v.ts, lang), "file": looks::file_name(v),
             "newest": v.version == newest, "here": v.version == here,
         }));
     }
@@ -144,9 +157,8 @@ fn for_the_frame(body: Value) -> Response {
     (headers, axum::Json(body)).into_response()
 }
 
-/// The frame around a version's page: its title, the versions to switch between, the page in a
-/// sandboxed iframe, and the panel of what is to be sent (or, where nothing may be sent from, where
-/// to go to comment), in the run's language. Its own scripts and styles run under a
+/// The frame around a version's page: the page in a sandboxed iframe that fills the window, with the bar that floats
+/// over it, in the run's language. Its own scripts and styles run under a
 /// nonce and nothing else; it loads nothing from elsewhere and may not be framed.
 // @project-doc docs/domains/20261209-artifacts.md#page_frame
 pub(super) async fn shell(
@@ -160,39 +172,20 @@ pub(super) async fn shell(
     let all = stored(&app, &row, &artifact);
     let v = all.iter().find(|v| v.version == version).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
     let lang = Lang::of_snapshot(&row.snapshot);
-    let t = |zh, en| lang.pick(zh, en);
-    let data = json!({
-        "title": v.title, "version": version, "versions": listed(&app, &row, &all, version)?, "page": ENTRY, "key": format!("{}/{artifact}", row.id),
-        // The links for other devices are asked for on this Mac, where the person passes them on.
-        "mayComment": from.may_comment(), "devices": from == CameFrom::ThisMac && app.other_devices.switch() != Switch::Missing,
-        "text": {
-            "versions": t("切换版本", "Switch version"),
-            "newest": t("最新", "Latest"),
-            "here": t("正在看", "Viewing"),
-            "toNewest": t("看最新版", "View latest"),
-            "comment": t("评论", "Comment"),
-            "commenting": t("点页面上的元素，或选中一段文字，在那里写评论。按 Esc 退出。", "Click an element of the page, or select some words, to comment there. Esc to stop."),
-            "pending": t("待发送", "To send"),
-            "empty": t("还没有评论。点「评论」在页面上选位置，或在下面写整体意见；页面里的表单提交后也会出现在这里。", "No comments yet. Press Comment to pick a spot on the page, or write on the whole page below; forms the page hands in show here too."),
-            "whole": t("整体意见", "On the whole page"),
-            "wholePlaceholder": t("对整个页面的意见（可以不写）", "Anything on the page as a whole (optional)"),
-            "commentPlaceholder": t("写评论：这里要怎么改", "Your comment: what to change here"),
-            "remove": t("删除", "Remove"),
-            "form": t("表单", "Form"),
-            "formAdded": t("表单已加入待发送，点「发给 Agent」一起发出。", "The form is kept with the rest: press Send to Agent to send it all."),
-            "send": t("发给 Agent", "Send to Agent"),
-            "sending": t("正在发送…", "Sending…"),
-            "sent": t("已发给 Agent。页面改了会有新的版本。", "Sent to the agent. A page it changes gets a new version."),
-            "failed": t("没发出去：", "Not sent: "),
-            "viewOnly": here!(lang, "这里只能看。要评论，在装着 Janus 的 Mac 上打开这一页。", "View only here. To comment, open this page on the Mac that runs Janus."),
-            "formNotSent": here!(lang, "表单没有发出去。要填写，在装着 Janus 的 Mac 上打开这一页。", "The form was not sent. To fill it in, open this page on the Mac that runs Janus."),
-            "devices": t("在别的设备上打开", "Open on another device"),
-            "copy": t("复制链接", "Copy link"),
-            "copied": t("已复制", "Copied"),
-            "devicesFailed": t("没能拿到链接，确认 Janus 开着，再试一次。", "Couldn't get the links. Make sure Janus is running and try again."),
-            "notice": t("页面里的脚本会运行，也可能访问网络。", "The page's scripts run, and may reach the network."),
-        }
+    let mac = from == CameFrom::ThisMac;
+    let agent = if mac { PageReader { holding: &app.holding, row: &row }.name() } else { "Agent".into() };
+    let mut data = json!({
+        "title": v.title, "version": version, "versions": listed(&app, &row, &all, version)?, "page": ENTRY,
+        // What the browser keeps of the artifact (drafts, forms, the page's own state) goes by this.
+        "artifact": format!("{}/{artifact}", row.id),
+        "text": words::of(&agent, lang),
     });
+    // Another device gets the page and its versions: no key, so no comments and nothing it could change.
+    if mac {
+        data["key"] = json!(frame_key(&app.access.local_token()?, &row.id, &artifact));
+        // The links for other devices are asked for on this Mac, where the person passes them on.
+        data["devices"] = json!(app.other_devices.switch() != Switch::Missing);
+    }
     let nonce = janus_base::util::hex(&janus_base::util::random_bytes::<16>()?);
     // Inside a <script>, `<` is written as an escape so no text of the page's ends the element.
     let data = data.to_string().replace('<', "\\u003c");
@@ -208,7 +201,7 @@ pub(super) async fn shell(
     );
     let csp = format!(
         "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; frame-src 'self'; connect-src 'self'; \
-         img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+         img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     );
     let headers = [
         (header::CONTENT_TYPE, "text/html; charset=utf-8".to_string()),
@@ -294,11 +287,6 @@ pub(super) async fn page(
     Ok((headers, bytes).into_response())
 }
 
-#[derive(Deserialize)]
-pub(super) struct Comments {
-    comments: Vec<PageComment>,
-}
-
 /// Whether the page a request comes from is Janus's own, the frame: the page inside it has an
 /// opaque origin (`Origin: null`), and another site has its own. `None` when the request names none,
 /// as the browser's does when the person opens an address and when the frame reads its own.
@@ -316,27 +304,6 @@ fn not_from_elsewhere(headers: &HeaderMap) -> Result<(), ApiError> {
         Some(false) => Err(ApiError::forbidden("只能在 Janus 打开的页面里看")),
         _ => Ok(()),
     }
-}
-
-/// What the person left on a version's page, sent from its frame: to the session that publishes
-/// here (a goal run's lead, a Solo's one session), as one message.
-pub(super) async fn comments(
-    State(app): State<Arc<App>>,
-    Extension(from): Extension<CameFrom>,
-    UrlPath((_, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
-    headers: HeaderMap,
-    Body(c): Body<Comments>,
-) -> ApiResult {
-    let row = opened(&app, &id, &artifact, version, &token)?;
-    if !from.may_comment() {
-        return Err(ApiError::forbidden(here!("在别的设备上只能看，要评论请在装着 Janus 的 Mac 上打开这一页")));
-    }
-    if from_the_frame(&headers) != Some(true) {
-        return Err(ApiError::forbidden("只能从 Janus 打开的页面发送"));
-    }
-    let message = app.sessions.artifact_comments(&row.id, &artifact, version, &c.comments)?;
-    app.holding.request_action(&row.id, &message).await?;
-    ok()
 }
 
 #[cfg(test)]

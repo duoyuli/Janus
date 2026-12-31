@@ -300,7 +300,14 @@ impl Steward {
         );
         let to = SessionTarget { member: "lead".into(), subtask: String::new() };
         let passed = Passed { text: text.to_string(), words: said.text.trim().to_string() };
-        let action = RecordAction::Message { text: message, images: vec![], to, by: By::Steward, passed: Some(passed) };
+        let action = RecordAction::Message {
+            text: message,
+            images: vec![],
+            to,
+            by: By::Steward,
+            passed: Some(passed),
+            comments: None,
+        };
         // One that never started has no session to hear anything: it only starts again.
         let broke_off = matches!(row.status, RecordStatus::Failed | RecordStatus::Interrupted);
         let again =
@@ -491,7 +498,8 @@ impl Steward {
         self.pass_into(&held, action).await?;
         if let Some((text, passed)) = more {
             let (to, by, passed) = (session, By::Steward, Some(passed));
-            self.pass_into(&held, RecordAction::Message { text, images: vec![], to, by, passed }).await?;
+            self.pass_into(&held, RecordAction::Message { text, images: vec![], to, by, passed, comments: None })
+                .await?;
         }
         let passed = self.held_to(&held);
         let to = passed.words(l);

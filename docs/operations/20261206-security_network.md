@@ -26,7 +26,7 @@ Janus 在网络上暴露什么、谁能访问，以及 Agent 发布的页面怎�
 
 - **Windows 上还没有这项。** [`Features::other_devices`](../../backend/crates/janus-base/src/sys/features.rs) 为假，存的设置是打开也不监听，两个应用和 Artifact 页面都不提它。原因见[决策](../decisions/20261223-artifacts.md#other_devices)。
 - 这个监听只装 Artifact 页面的路由（[`pages`](../../backend/src/api/other_devices.rs)），别的路径没有路由，带着本机令牌也一样是 404。新接口默认就不在上面，要加先写决策。
-- 只能看，不能把评论和表单发给 Agent。这件事只由 [`CameFrom::may_comment`](../../backend/crates/janus-access/src/other_devices.rs) 决定：发给 Agent 的话会让它在这台 Mac 上动手，而链接会被转发，还是明文传输。
+- 只能看页面，不能评论，也看不到已有的评论和 Agent 的名字。发给 Agent 的话会让它在这台 Mac 上动手，而链接会被转发，还是明文传输。这些路由（[`this_mac`](../../backend/src/api/artifacts/frame.rs)）不在这个监听上，不靠逐条判断。
 - 关掉时，设置请求返回之前监听已经停了；设置读不出来当作关掉。端口被占不影响 Janus 启动（[`OtherDevices::follow`](../../backend/crates/janus-access/src/other_devices.rs)）。
 - 连接有上限，闲置的会断开，免得网络上的人占满 Janus 能打开的文件。
 - **明确接受**：流量是 HTTP 明文，局域网里能抓包的人看得到页面和地址；拿到链接的人能看这个 Artifact 的每一版，不能单独收回；IPv6 地址可能从公网连得到，这时只靠钥匙。
@@ -39,13 +39,14 @@ Janus 在网络上暴露什么、谁能访问，以及 Agent 发布的页面怎�
 <a id="artifacts"></a>
 ## Artifact 页面
 
-Agent 发布的页面带着脚本在用户的浏览器里运行，外面是 Janus 的外壳。隔离靠下面几条（[`artifacts.rs`](../../backend/src/api/artifacts.rs)）：
+Agent 发布的页面带着脚本在用户的浏览器里运行，外面是 Janus 的外壳。隔离靠下面几条（[`artifacts/mod.rs`](../../backend/src/api/artifacts/mod.rs)）：
 
 - **页面碰不到 Janus**。它在没有 `allow-same-origin` 的沙箱里，是不透明的源，读不到外壳的内容、存储和别的版本的地址，也调不了 `/api/`。应用里没有内嵌的网页视图。
-- **地址就是钥匙**。每一版的钥匙由本机令牌派生（[`page_token`](../../backend/src/api/artifacts.rs)），推不回令牌，也推不出别的版本；本机令牌换掉才失效。地址不进事件和视图。外壳知道每一版的地址，所以这些响应不许跨源读取。
-- **自带的库和页面一样在沙箱里**。`_lib/` 下的文件只在知道页面地址时给，对每一页都相同，不含任何人的数据，所以能缓存一小时（[`library`](../../backend/src/api/artifacts.rs)）。
-- **话由用户发**。页面交上来的表单先列在外壳里，用户点了才发给 Agent；发送只认外壳自己的源，页面和别的网站发的都拒绝。Janus 放进页面的脚本和页面权限一样，最坏是评论的位置写错。
+- **地址就是钥匙**。每一版的钥匙由本机令牌派生（[`page_token`](../../backend/src/api/artifacts/mod.rs)），推不回令牌，也推不出别的版本；本机令牌换掉才失效。地址不进事件和视图。外壳知道每一版的地址，所以这些响应不许跨源读取。
+- **评论只归外壳**。读写评论、看源代码、对比和导出还要另一把钥匙（[`frame_key`](../../backend/src/api/artifacts/mod.rs)），由本机令牌另外派生，写在外壳自己的 HTML 里：页面读不到外壳，知道自己的地址也推不出它。写入还只认外壳自己的源，别的网站拿到钥匙也写不了。
+- **自带的库和页面一样在沙箱里**。`_lib/` 下的文件只在知道页面地址时给，对每一页都相同，不含任何人的数据，所以能缓存一小时（[`library`](../../backend/src/api/artifacts/mod.rs)）。
+- **话由用户发**。外壳只听自己这个 iframe 的消息。页面交上来的表单先列在评论里，用户点了才发给 Agent；页面只知道图钉在哪，不知道评论写了什么。Janus 放进页面的脚本和页面权限一样，最坏是评论的位置写错。
 - **发布只读工作目录**。`from` 只能是工作目录里不隐藏的普通文件；指到外面的链接和硬链接都退回，因为它们可能是目录外的文件（[`source`](../../backend/crates/janus-library/src/artifacts/mod.rs)）。没有放开的开关，本机环境里不带的路径不能借发布绕过。
 - Janus 自己发布的「没解决的问题」走同样的存储和沙箱，里面的 Agent 文字按文字转义。
 - **明确接受**：Agent 的权限模式不让它读的工作目录文件，能借发布读到；检查和打开文件之间，在工作目录里干活的 Agent 能把路径换成指到外面的链接，它本来就读得到那些文件。
-- **明确接受**：页面能加载外部资源、向外部发请求，和 Agent 本身能联网是同一类风险；在这台 Mac 上拿到地址的人还能给 Agent 发评论。
+- **明确接受**：页面能加载外部资源、向外部发请求，和 Agent 本身能联网是同一类风险；在这台 Mac 上拿到地址的程序能打开外壳、取得钥匙，也就能给 Agent 发评论。

@@ -8,8 +8,6 @@ use janus_access::other_devices::Switch;
 use janus_base::paths::Written;
 use janus_kernel::records::RecordsDb;
 use janus_library::artifacts::{self as store, NewFile, Publish};
-use janus_session::action::{By, RecordAction};
-use janus_session::artifact_tool::PageComment;
 
 /// A chat publishes a page with a stylesheet, then a new version giving only the page, then one
 /// that replaces passages of the page and gives the stylesheet whole; each is on record in its conversation (`artifact.published`), listed and
@@ -148,7 +146,7 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
         body.contains("<title>季度报告 · v1</title>") && body.contains(&format!("<script nonce=\"{nonce}\">")),
         "{body:.300}"
     );
-    assert!(body.contains("\"page\":\"index.html\"") && body.contains("发给 Agent"), "the run's words");
+    assert!(body.contains("\"page\":\"index.html\"") && body.contains("添加评论"), "the run's words");
 
     let r = browser.get(at(&format!("{v1}index.html"))).send().await.unwrap();
     let csp = header(&r, "content-security-policy");
@@ -188,55 +186,183 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
     }
     assert_eq!(browser.get(format!("{base}/link")).send().await.unwrap().status(), 401, "without the local token");
 
-    // Comments come from the frame: the page inside it (`Origin: null`), another site, or a request
-    // with no origin are refused, and so is a forged address.
-    let comments = json!({ "comments": [
-        { "kind": "comment", "text": "标题再大一点", "anchor": { "selector": "h1", "quote": "Q4", "html": "<h1>Q4</h1>" } },
-        { "kind": "form", "label": "确认", "data": { "ok": "yes" } }
-    ] });
-    let addr = h.app.k.cfg.addr.to_string();
-    let post = |path: &str, origin: Option<&str>| {
-        let mut r = browser.post(at(path)).header("content-type", "application/json").body(comments.to_string());
-        if let Some(o) = origin {
-            r = r.header("origin", o);
-        }
-        r.send()
-    };
-    let own = format!("http://{addr}");
-    for (path, origin) in [(&v1, Some("null")), (&v1, Some("https://evil.example")), (&v1, None)] {
-        assert_eq!(post(path, origin).await.unwrap().status(), 403, "{origin:?}");
-    }
-    let forged = v1.replace(&token, &"0".repeat(token.len()));
-    assert_eq!(post(&forged, Some(&own)).await.unwrap().status(), 404);
-    let empty = browser
-        .post(at(&v1))
-        .header("origin", &own)
-        .header("content-type", "application/json")
-        .body(r#"{"comments":[]}"#);
-    assert_eq!(empty.send().await.unwrap().status(), 400);
-    assert!(
-        !events(&h.app, &c.id).iter().any(|e| e.kind.as_str() == "user.message" && e.text.contains("页面上")),
-        "nothing sent"
-    );
-    let r = post(&v1, Some(&own)).await.unwrap();
-    assert_eq!(r.status(), 200, "{}", r.text().await.unwrap());
+    // What the person writes is kept with the artifact and goes to the agent when they say so.
+    let f = Frame::open(&h.app, &v1).await;
+    let spot = json!({ "path": "h1", "label": "h1", "quote": "Q4", "html": "<h1>Q4</h1>", "x": 0.5, "y": 0.5 });
+    let kept = f.does(json!({ "do": "start", "anchor": spot, "text": "标题再大一点" })).await;
+    assert_eq!((&kept["done"]["thread"], &kept["comments"]["unsent"]), (&json!(1), &json!(1)), "{kept}");
+    let from_page = |e: &Event| e.kind() == EventKind::UserMessage && e.text.contains("页面上");
+    assert!(!events(&h.app, &c.id).iter().any(from_page), "nothing sent yet");
+    let sent = f.does(json!({ "do": "send", "forms": [{ "label": "确认", "data": { "ok": "yes" } }] })).await;
+    assert_eq!(sent["comments"]["unsent"], 0, "{sent}");
     let said = format!(
         "用户在你发布的 Artifact「季度报告」（{artifact} v1，最新的是 v2）的页面上发来 1 条评论和 1 份表单：\n\n\
-         评论 1 · 在 `h1` 上，选中了「Q4」\n元素：`<h1>Q4</h1>`\n标题再大一点\n\n表单「确认」\n```json\n{{\n  \"ok\": \"yes\"\n}}\n```"
+         评论 #1 · 在 `h1` 上，那里写着「Q4」\n元素：`<h1>Q4</h1>`\n标题再大一点\n\n表单 #2「确认」\n```json\n{{\n  \"ok\": \"yes\"\n}}\n```\n\n\
+         处理完用 publish_artifact 的 replies 按编号逐条回答，可以和新版本一起发，不用改页面时只给 replies。"
     );
-    let heard = |e: &[Event]| {
-        e.iter().any(|e| e.kind.as_str() == "user.message" && e.data.as_ref().is_some_and(|d| d["text"] == said))
+    // It is the page's, not the person's words in the conversation, and names the comments it carries.
+    let heard = |e: &Event| {
+        e.data.as_ref().is_some_and(|d| {
+            d["text"] == said
+                && d["by"] == "page"
+                && d["comments"]["artifact"] == artifact
+                && d["comments"]["sent"].as_array().is_some_and(|s| s.len() == 2)
+        })
     };
-    wait_until(&h.app, &c.id, "the comments as the person's message", heard).await;
+    wait_until(&h.app, &c.id, "the comments as one message", |e| e.iter().any(heard)).await;
     let opening = said.lines().next().unwrap().to_string();
     wait_until(&h.app, &c.id, "the reply to the comments", |e| replied(e, &opening)).await;
-    let refused = h.app.sessions.artifact_comments(&c.id, &artifact, 3, &[]);
+    let refused = h.app.sessions.artifact_message(&c.id, &artifact, 3, &[]);
     assert!(matches!(refused, Err(Refused::Invalid(_))));
-    // The comments are the page's, not the person's words in the conversation: they carry no
-    // open questions of the session's (`Sessions::message`).
-    let page: Vec<PageComment> = serde_json::from_value(comments["comments"].clone()).unwrap();
-    let sent = h.app.sessions.artifact_comments(&c.id, &artifact, 1, &page).unwrap();
-    assert!(matches!(sent.action, RecordAction::Message { by: By::Page, .. }));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Only the frame on this Mac reads and writes what is on the page: not a script of the page inside it, which knows the
+/// page's own address, nor another site, nor whoever has a wrong key, another artifact's or none; and nothing they are
+/// given names it.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_frame_reads_and_writes_the_comments() {
+    let h = harness("chat-artifact-frame-key", &[("lead", false), ("m1", true)], json!({}));
+    let c = tool_chat(&h, false).await;
+    let mut pages = vec![];
+    for title in ["季度报告", "别的页面"] {
+        let (text, _) = c.call("publish_artifact", json!({ "title": title, "html": "<h1>one</h1>" })).await;
+        let id = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap().to_string();
+        pages.push(Frame::open(&h.app, &opens(&h.app, &format!("solos/{}", c.id), &id).await).await);
+    }
+    let (f, other) = (&pages[0], &pages[1]);
+    let own = format!("http://{}", h.app.k.cfg.addr);
+    let start = json!({ "do": "start", "text": "只能从外框写", "send": true });
+    let browser = reqwest::Client::builder().no_proxy().build().unwrap();
+    let ask = async |method: &str, path: String, key: Option<&str>, origin: Option<&str>| {
+        let url = format!("{own}{path}");
+        let mut r = if method == "POST" { browser.post(url).json(&start) } else { browser.get(url) };
+        if let Some(key) = key {
+            r = r.header("x-janus-frame", key);
+        }
+        if let Some(origin) = origin {
+            r = r.header("origin", origin);
+        }
+        r.send().await.unwrap().status().as_u16()
+    };
+    let (path, key) = (f.path.as_str(), f.key.as_str());
+    let token = path.trim_end_matches('/').rsplit('/').next().unwrap();
+    let zeros = "0".repeat(32);
+    let reads = [".live", ".source", ".changes?from=1&to=1", ".export?as=html", ".export?as=zip"];
+    // Of the page (`Origin: null`), even had it the key; of another site; a wrong key: another artifact's, the one in the
+    // page's address, made up, none.
+    for (key, origin) in [
+        (Some(key), Some("null")),
+        (Some(key), Some("https://evil.example")),
+        (Some(other.key.as_str()), Some(own.as_str())),
+        (Some(token), Some(own.as_str())),
+        (Some(zeros.as_str()), Some(own.as_str())),
+        (None, Some(own.as_str())),
+        (None, None),
+    ] {
+        assert_eq!(ask("POST", format!("{path}.comments"), key, origin).await, 403, "{key:?} {origin:?}");
+        for read in reads {
+            assert_eq!(ask("GET", format!("{path}{read}"), key, origin).await, 403, "{read}: {key:?} {origin:?}");
+        }
+    }
+    assert_eq!(ask("POST", format!("{path}.comments"), Some(key), None).await, 403, "a write says where it is from");
+    let forged = path.replace(token, &zeros);
+    for name in [".comments", ".live"] {
+        let method = if name == ".live" { "GET" } else { "POST" };
+        assert_eq!(ask(method, format!("{forged}{name}"), Some(key), Some(&own)).await, 404, "{name}");
+    }
+    assert_eq!(f.now().await["comments"]["threads"], json!([]), "none of them wrote anything");
+    assert!(
+        !events(&h.app, &c.id).iter().any(|e| e.data.as_ref().is_some_and(|d| d.to_string().contains("只能从外框写")))
+    );
+
+    // The key is in the frame's document alone, which no other origin may read.
+    f.does(json!({ "do": "start", "text": "只有外框看得到" })).await;
+    let get = async |name: &str| browser.get(format!("{own}{path}{name}")).send().await.unwrap();
+    let frame = get("").await;
+    assert!(frame.headers().get("access-control-allow-origin").is_none());
+    assert!(!frame.text().await.unwrap().contains("只有外框看得到"), "the frame asks for the comments with its key");
+    for name in ["index.html", ".versions"] {
+        let body = get(name).await.text().await.unwrap();
+        assert!(!body.contains(key) && !body.contains("只有外框看得到"), "{name}");
+    }
+    assert_eq!(get(".comments.json").await.status(), 404);
+    // Kept as a file, a page is never shown at Janus's address, where it would run as Janus's own.
+    let r = browser.get(format!("{own}{path}.export?as=html")).header("x-janus-frame", key).send().await.unwrap();
+    let header = |name: &str| r.headers()[name].to_str().unwrap();
+    assert_eq!((header("content-type"), header("content-disposition")), ("application/octet-stream", "attachment"));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The agent answers a comment where it was written, with a new version or without, and the open frame is told at each
+/// step: sent, worked on, answered. An answer to a comment that is not there publishes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_agent_answers_on_the_page() {
+    let h = harness("chat-artifact-replies", &[("lead", false), ("m1", true)], json!({}));
+    let c = tool_chat(&h, false).await;
+    let (text, _) = c.call("publish_artifact", json!({ "title": "季度报告", "html": "<h1>one</h1>" })).await;
+    let artifact = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap().to_string();
+    let v1 = opens(&h.app, &format!("solos/{}", c.id), &artifact).await;
+    let f = Frame::open(&h.app, &v1).await;
+    let shown = async || {
+        let url = format!("http://{}/api/solos/{}/artifacts/{artifact}/link", h.app.k.cfg.addr, c.id);
+        let r = crate::api::as_this_mac(&h.app.k.cfg.layout).get(url).send().await.unwrap();
+        r.json::<Value>().await.unwrap()["shown"] == true
+    };
+    assert!(!shown().await);
+    let mut live = f.live(true).await;
+    assert_eq!(live.next().await["comments"]["threads"], json!([]));
+    assert!(shown().await, "the app opens no second page beside one that goes on to the new version");
+
+    f.does(json!({ "do": "start", "text": "改成 two", "send": true })).await;
+    f.does(json!({ "do": "start", "text": "为什么是 one？" })).await;
+    let state = |v: &Value, i: usize| v["comments"]["threads"][i]["stage"]["kind"].as_str().unwrap_or("").to_string();
+    // The stand-in agent echoes what it reads and answers nothing on the page.
+    let done = live.until(|v| state(v, 0) == "unanswered").await;
+    assert_eq!(done["comments"]["threads"][0]["stage"]["again"], true);
+    assert_eq!(state(&done, 1), "", "the other is not sent");
+
+    let (text, _) = c.call("read_artifact", json!({})).await;
+    assert!(text.ends_with("没解决的评论：2 条"), "{text}");
+    let (text, _) = c.call("read_artifact", json!({ "artifact": artifact })).await;
+    let listed = "评论 #2 · 整个页面（写在 v1）\n用户（还没发给你）：为什么是 one？";
+    assert!(text.contains("评论 #1 · 整个页面（写在 v1）\n用户：改成 two") && text.contains(listed), "{text}");
+
+    let two =
+        |replies: Value| json!({ "artifact": artifact, "base_version": 1, "html": "<h1>two</h1>", "replies": replies });
+    let published = || events(&h.app, &c.id).iter().filter(|e| e.kind() == EventKind::ArtifactPublished).count();
+    for (args, why) in [
+        (two(json!([{ "thread": 1, "text": "改了" }, { "thread": 9, "text": "?" }])), "没有评论 #9"),
+        (two(json!([{ "id": 1, "text": "改了" }])), "replies 的每一条写成"),
+        (json!({ "replies": [{ "thread": 1, "text": "改了" }] }), "哪个 artifact"),
+        (json!({ "artifact": "a0000000000000000", "replies": [{ "thread": 1, "text": "改了" }] }), "没有 Artifact"),
+    ] {
+        let (text, err) = c.call("publish_artifact", args).await;
+        assert!(err && text.contains(why), "{why}: {text}");
+    }
+    assert_eq!(published(), 1, "refused, nothing went out");
+
+    let only = json!({ "artifact": artifact, "replies": [{ "thread": 2, "text": "第一版是草稿。" }] });
+    let (text, err) = c.call("publish_artifact", only).await;
+    assert!(!err && text == "已回答评论 #2。", "{text}");
+    assert_eq!(published(), 1, "an answer alone is no new version");
+    let answered = live.until(|v| v["comments"]["threads"][1]["entries"].as_array().unwrap().len() == 2).await;
+    assert_eq!(answered["comments"]["threads"][1]["entries"][1]["text"], "第一版是草稿。");
+    let (text, err) = c.call("publish_artifact", two(json!([{ "thread": 1, "text": "改了", "resolved": true }]))).await;
+    assert!(!err && text.contains(" v2「") && text.ends_with("已回答评论 #1，标为已解决的：#1。"), "{text}");
+    let v2 = live.until(|v| v["comments"]["threads"][0]["resolved"] == true).await;
+    assert_eq!(v2["versions"]["list"][0]["version"], 2, "with the version it came with");
+    assert_eq!(v2["comments"]["threads"][0]["here"], true, "still on the version it was written on");
+    let on_v2 = Frame::open(&h.app, v2["versions"]["list"][0]["path"].as_str().unwrap()).await.now().await;
+    assert_eq!(on_v2["comments"]["threads"][0]["here"], true, "and on the one that answered it: {on_v2}");
+
+    // The looks into the versions, for the frame's menu.
+    let changed = f.get(".changes?from=1&to=2").await;
+    let rows = &changed["files"][0]["rows"];
+    assert_eq!((&rows[0]["kind"], &rows[1]["kind"]), (&json!("removed"), &json!("added")), "{changed}");
+    assert_eq!(f.get(".source").await["files"][0]["text"], "<h1>one</h1>", "without the frame's script");
+    drop(live);
+    wait_for(async || !shown().await).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -446,7 +572,8 @@ async fn other_devices_view_an_artifact_and_reach_nothing_else() {
 
     let (status, frame) = got(&v1).await;
     assert!(status == 200 && frame.contains(&v2), "the frame, with the versions to switch between");
-    assert!(frame.contains(r#""mayComment":false"#) && frame.contains(r#""devices":false"#), "{frame}");
+    let data = in_frame(&frame);
+    assert!(data["key"].is_null() && data["devices"].is_null() && data["text"]["agent"] == "Agent", "{data}");
     let (status, versions) = got(&format!("{v1}.versions")).await;
     assert!(status == 200 && versions.contains(&v2) && !versions.contains(&other), "{versions}");
     for (path, says) in [(&v1, "one"), (&v2, "two")] {
@@ -454,7 +581,7 @@ async fn other_devices_view_an_artifact_and_reach_nothing_else() {
         assert!(status == 200 && page.contains(says), "{page}");
     }
     let mine = mac.get(format!("{here}{v1}")).send().await.unwrap().text().await.unwrap();
-    assert!(mine.contains(r#""mayComment":true"#) && mine.contains(r#""devices":true"#));
+    assert!(in_frame(&mine)["key"].is_string() && in_frame(&mine)["devices"] == true);
 
     // Not found, as this Mac's own programs ask too: with the local token, a loopback name for a
     // host, the key of another artifact or version.
@@ -473,6 +600,10 @@ async fn other_devices_view_an_artifact_and_reach_nothing_else() {
         "/artifact/".into(),
         format!("/artifact/solo/{}/", c.id),
         format!("{v1}.devices"),
+        format!("{v1}.live"),
+        format!("{v1}.source"),
+        format!("{v1}.changes?from=1&to=2"),
+        format!("{v1}.export?as=html"),
         format!("{v1}../../2/{}/index.html", key(&v1)),
         v1.replace(&key(&v1), &"0".repeat(32)),
         v1.replace(&key(&v1), &key(&v2)),
@@ -483,23 +614,26 @@ async fn other_devices_view_an_artifact_and_reach_nothing_else() {
         assert_eq!(r.status(), 404, "{path} with the local token");
     }
 
-    // A comment is refused, as the frame there would send it and as the one on this Mac does.
-    let said = json!({ "comments": [{ "kind": "comment", "text": "从手机上写的" }] });
-    let send =
-        |path: &str, origin: &str| device.post(format!("{base}{path}")).header("origin", origin).json(&said).send();
+    // Nothing is written from there, even with the key of the frame on this Mac; nor is what was written here seen.
+    let f = Frame::open(&h.app, &v1).await;
+    f.does(json!({ "do": "start", "text": "在 Mac 上写的" })).await;
+    let said = json!({ "do": "start", "text": "从手机上写的", "send": true });
     for origin in [&base, &here] {
-        let r = send(&v1, origin).await.unwrap();
-        assert_eq!(r.status(), 403);
-        assert!(
-            r.json::<Value>().await.unwrap()["message"]
-                .as_str()
-                .unwrap()
-                .contains(&janus_base::here!("装着 Janus 的 Mac"))
-        );
+        for path in [v1.clone(), format!("{v1}.comments")] {
+            let r = device.post(format!("{base}{path}")).header("origin", origin).header("x-janus-frame", &f.key);
+            let status = r.json(&said).send().await.unwrap().status().as_u16();
+            assert!(matches!(status, 404 | 405), "{path}: {status}");
+        }
     }
-    assert_eq!(send(&v1.replace(&key(&v1), &"0".repeat(32)), &base).await.unwrap().status(), 404);
+    let r = device.get(format!("{base}{v1}.live")).header("x-janus-frame", &f.key).send().await.unwrap();
+    assert_eq!(r.status(), 404);
+    for path in [v1.clone(), format!("{v1}.versions"), format!("{v1}index.html")] {
+        let body = got(&path).await.1;
+        assert!(!body.contains("在 Mac 上写的") && !body.contains(&f.key), "{path}");
+    }
     let heard = |e: &Event| e.data.as_ref().is_some_and(|d| d.to_string().contains("从手机上写的"));
     assert!(!events(&h.app, &c.id).iter().any(heard), "nothing of it reached the chat");
+    assert_eq!(f.now().await["comments"]["threads"].as_array().unwrap().len(), 1);
 
     // The links are for the app and the frame on this Mac.
     let links = read(mac.get(format!("{here}/api/{solo}/artifacts/{artifact}/devices"))).await;
@@ -619,7 +753,7 @@ async fn a_system_without_other_devices_listens_to_itself_alone() {
     let artifact = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap();
     let page = opens(&h.app, &format!("solos/{}", c.id), artifact).await;
     let frame = reqwest::get(format!("http://{}{page}", h.app.k.cfg.addr)).await.unwrap().text().await.unwrap();
-    assert!(frame.contains(r#""devices":false"#) && frame.contains(r#""mayComment":true"#), "{frame}");
+    assert!(in_frame(&frame)["devices"] == false && in_frame(&frame)["key"].is_string());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -768,14 +902,10 @@ async fn answers_on_the_page_of_the_unresolved_reach_the_lead() {
     let app = served_app(&h.dir, |_| {});
     app.recover().unwrap();
     assert!(app.runs.run(&run).is_none(), "nobody has the lead's session open");
-    let base = format!("http://{}", app.k.cfg.addr);
     let path = opens(&app, &format!("runs/{run}"), &artifact).await;
     let answer = json!({ "I1 C1 发现的第 1 个问题": ["要改", "空的时候写「暂无」"] });
-    let form = json!({ "comments": [{ "kind": "form", "label": "没解决的问题", "data": answer }] });
-    let r = reqwest::Client::builder().no_proxy().build().unwrap().post(format!("{base}{path}"));
-    let r = r.header("origin", &base).header("content-type", "application/json").body(form.to_string());
-    let r = r.send().await.unwrap();
-    assert_eq!(r.status(), 200, "{}", r.text().await.unwrap());
+    let f = Frame::open(&app, &path).await;
+    f.does(json!({ "do": "send", "forms": [{ "label": "没解决的问题", "data": answer }] })).await;
     wait_until(&app, &run, "the answer to the lead", |e| {
         e.iter().any(|e| {
             let said = e.data.as_ref().and_then(|d| d["text"].as_str()).unwrap_or_default();
@@ -786,6 +916,12 @@ async fn answers_on_the_page_of_the_unresolved_reach_the_lead() {
         })
     })
     .await;
+    // The lead answers there as on a page of its own, which settles no issue either.
+    let replies = json!([{ "thread": 1, "text": "好，写「暂无」", "resolved": true }]);
+    let (text, err) =
+        tool(&app, &run, "lead", "publish_artifact", json!({ "artifact": artifact, "replies": replies })).await;
+    assert!(!err && text.contains("已回答评论 #1"), "{text}");
+    assert_eq!(f.now().await["comments"]["threads"][0]["resolved"], true);
     assert_eq!(count(&app, EventKind::IssueResolved) + count(&app, EventKind::RunMerged), 0);
     assert_eq!(head(&h.repo), tip, "nothing of it is on the branch");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -802,9 +938,10 @@ async fn opens(app: &App, record: &str, artifact: &str) -> String {
 /// The person comments `text` on version `version` of `artifact`'s page in goal run `run`: it is
 /// on record as a message to the lead, and to no subtask.
 async fn comment(h: &Harness, run: &str, artifact: &str, version: u32, text: &str) {
-    let said: Vec<PageComment> = serde_json::from_value(json!([{ "kind": "comment", "text": text }])).unwrap();
-    let sent = h.app.sessions.artifact_comments(run, artifact, version, &said).unwrap();
-    h.app.runs.action(&h.app.runs.run(run).unwrap(), &sent.action).unwrap();
+    let path = opens(&h.app, &format!("runs/{run}"), artifact).await;
+    assert!(path.contains(&format!("/{artifact}/{version}/")), "{path}");
+    let sent = Frame::open(&h.app, &path).await.does(json!({ "do": "start", "text": text, "send": true })).await;
+    assert_eq!(sent["done"]["problem"], Value::Null, "{sent}");
     let to_lead = |e: &Event| {
         e.kind.as_str() == "user.message"
             && e.to.as_deref() == Some("lead")
@@ -812,4 +949,96 @@ async fn comment(h: &Harness, run: &str, artifact: &str, version: u32, text: &st
             && e.data.as_ref().is_some_and(|d| d["text"].as_str().is_some_and(|t| t.contains(text)))
     };
     wait_until(&h.app, run, "the comments to the lead", |e| e.iter().any(to_lead)).await;
+}
+
+/// Wait until `is`.
+async fn wait_for(is: impl AsyncFn() -> bool) {
+    for _ in 0..200 {
+        if is().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("it never came to be");
+}
+
+/// What the frame `html` is given to draw.
+fn in_frame(html: &str) -> Value {
+    let data = html.split("<script id=\"janus-page\"").nth(1).unwrap();
+    serde_json::from_str(&data[data.find('>').unwrap() + 1..data.find("</script>").unwrap()]).unwrap()
+}
+
+/// The frame of a version as the browser on this Mac has it open: its address, and the key in its document.
+pub(super) struct Frame {
+    base: String,
+    pub(super) path: String,
+    pub(super) key: String,
+    browser: reqwest::Client,
+}
+
+impl Frame {
+    pub(super) async fn open(app: &App, path: &str) -> Frame {
+        let browser = reqwest::Client::builder().no_proxy().build().unwrap();
+        let base = format!("http://{}", app.k.cfg.addr);
+        let html = browser.get(format!("{base}{path}")).send().await.unwrap().text().await.unwrap();
+        let key = in_frame(&html)["key"].as_str().unwrap().to_string();
+        Frame { base, path: path.into(), key, browser }
+    }
+
+    /// What the person does there: what it answered, once done.
+    pub(super) async fn does(&self, act: Value) -> Value {
+        let r = self.browser.post(format!("{}{}.comments", self.base, self.path)).header("x-janus-frame", &self.key);
+        let r = r.header("origin", &self.base).json(&act).send().await.unwrap();
+        let (status, answer) = (r.status(), r.json::<Value>().await.unwrap());
+        assert_eq!(status, 200, "{answer}");
+        answer
+    }
+
+    async fn get(&self, name: &str) -> Value {
+        let r = self.browser.get(format!("{}{}{name}", self.base, self.path)).header("x-janus-frame", &self.key);
+        r.send().await.unwrap().json().await.unwrap()
+    }
+
+    /// What it shows now.
+    pub(super) async fn now(&self) -> Value {
+        self.live(false).await.next().await
+    }
+
+    async fn live(&self, follows: bool) -> Live {
+        let url = format!("{}{}.live?follows={follows}", self.base, self.path);
+        let r = self.browser.get(url).header("x-janus-frame", &self.key).send().await.unwrap();
+        assert_eq!(r.status(), 200);
+        Live { r, read: String::new() }
+    }
+}
+
+/// What an open frame is told, one after another.
+struct Live {
+    r: reqwest::Response,
+    read: String,
+}
+
+impl Live {
+    async fn next(&mut self) -> Value {
+        loop {
+            if let Some(end) = self.read.find("\n\n") {
+                let event: String = self.read.drain(..end + 2).collect();
+                if let Some(data) = event.trim().strip_prefix("data: ") {
+                    return serde_json::from_str(data).unwrap();
+                }
+                continue;
+            }
+            let more = tokio::time::timeout(Duration::from_secs(20), self.r.chunk()).await.expect("nothing came");
+            self.read.push_str(std::str::from_utf8(&more.unwrap().expect("the stream ended")).unwrap());
+        }
+    }
+
+    async fn until(&mut self, is: impl Fn(&Value) -> bool) -> Value {
+        loop {
+            let now = self.next().await;
+            if is(&now) {
+                return now;
+            }
+        }
+    }
 }

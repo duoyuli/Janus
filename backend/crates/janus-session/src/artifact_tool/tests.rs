@@ -1,56 +1,31 @@
 use super::*;
 use janus_model::record::LogOwner;
 
-fn comments(v: Value) -> Vec<PageComment> {
-    serde_json::from_value(v).unwrap()
-}
-
-/// A batch from a page is one message: what came, each comment with where it is on the page, a
-/// comment on the whole page, and each form with what was filled in as JSON, in the order it was filled in.
+/// The agent is told whose page the person writes on, and which version is the newest when it is not the one.
 #[test]
-fn the_comments_are_one_message_saying_where_each_is() {
-    let batch = comments(json!([
-        { "kind": "comment", "text": " 标题再大一点 ", "anchor": { "selector": "h1#t", "quote": "季度报告 v1", "html": "<h1 id=\"t\">季度报告 v1</h1>" } },
-        { "kind": "comment", "text": "配色太暗" },
-        { "kind": "form", "label": "报名", "data": { "name": "张三", "days": ["一", "三"] } }
-    ]));
+fn the_message_says_whose_page_it_is() {
     let by = |who: Actor| ev(EventKind::ArtifactPublished, who, "").into_event("r1", LogOwner::Run);
-    let whose = whose_page(&by(Actor::Lead), "季度报告", "a0123456789abcdef", 1, 1, Lang::Zh);
-    let said = comments_message(&whose, &batch, Lang::Zh);
-    assert_eq!(
-        said,
-        "用户在你发布的 Artifact「季度报告」（a0123456789abcdef v1）的页面上发来 2 条评论和 1 份表单：\n\n\
-         评论 1 · 在 `h1#t` 上，选中了「季度报告 v1」\n元素：`<h1 id=\"t\">季度报告 v1</h1>`\n标题再大一点\n\n\
-         评论 2 · 整个页面\n配色太暗\n\n\
-         表单「报名」\n```json\n{\n  \"name\": \"张三\",\n  \"days\": [\n    \"一\",\n    \"三\"\n  ]\n}\n```"
-    );
-    let form = comments(json!([{ "kind": "form", "data": { "pick": "B" } }]));
-    let whose = whose_page(&by(Actor::Lead), "Plan", "a0123456789abcdef", 2, 3, Lang::En);
-    let said = comments_message(&whose, &form, Lang::En);
-    assert!(
-        said.starts_with("The person sent 1 form(s) from the page of the artifact you published, \"Plan\""),
-        "{said}"
-    );
-    assert!(said.contains("\n\nForm\n```json"), "{said}");
-    let whose = whose_page(&by(Actor::Janus), "没解决的问题", "a0123456789abcdef", 1, 1, Lang::Zh);
-    assert_eq!(whose, " Janus 列的「没解决的问题」（a0123456789abcdef v1）上", "not the lead's own page");
+    let whose = |who, title, version, l| whose_page(&by(who), title, "a0123456789abcdef", version, 3, l);
+    let mine = whose(Actor::Lead, "季度报告", 3, Lang::Zh);
+    assert_eq!(mine, "你发布的 Artifact「季度报告」（a0123456789abcdef v3）的页面上");
+    let older = whose(Actor::Lead, "Plan", 2, Lang::En);
+    assert_eq!(older, "the page of the artifact you published, \"Plan\" (a0123456789abcdef v2; the newest is v3)");
+    let listed = whose(Actor::Janus, "没解决的问题", 3, Lang::Zh);
+    assert_eq!(listed, " Janus 列的「没解决的问题」（a0123456789abcdef v3）上", "not the lead's own page");
 }
 
-/// What a batch may not be: empty, too many, an empty or too long comment, a form too big.
+/// An answer names its comment by number and nothing else; what it does not know is not passed over.
 #[test]
-fn a_batch_is_checked() {
-    assert!(comments_refused(&[]).is_some());
-    assert!(comments_refused(&comments(json!([{ "kind": "comment", "text": " " }]))).is_some());
-    let long = "字".repeat(MAX_COMMENT_CHARS + 1);
-    assert!(comments_refused(&comments(json!([{ "kind": "comment", "text": long }]))).is_some());
-    let big = "x".repeat(MAX_FORM_BYTES);
-    assert!(comments_refused(&comments(json!([{ "kind": "form", "data": { "v": big } }]))).is_some());
-    let many: Vec<Value> = (0..=MAX_COMMENTS).map(|_| json!({ "kind": "comment", "text": "x" })).collect();
-    assert!(comments_refused(&comments(Value::Array(many))).is_some());
-    assert!(
-        comments_refused(&comments(json!([{ "kind": "form", "data": {} }, { "kind": "comment", "text": "x" }])))
-            .is_none()
-    );
+fn answers_are_read_strictly() {
+    let given = |replies: Value| answers(&json!({ "replies": replies }), Lang::Zh);
+    let ok = given(json!([{ "thread": 3, "text": "改好了", "resolved": true }, { "thread": 4, "text": "为什么？" }]));
+    assert_eq!(ok.unwrap().iter().map(|a| (a.thread, a.resolved)).collect::<Vec<_>>(), [(3, true), (4, false)]);
+    for wrong in
+        [json!([{ "comment": 3, "text": "x" }]), json!([{ "thread": 3, "text": "x", "resolve": true }]), json!("好")]
+    {
+        assert!(given(wrong.clone()).is_err(), "{wrong}");
+    }
+    assert!(answers(&json!({}), Lang::Zh).unwrap().is_empty());
 }
 
 /// Each file of a publish is given one way: whole, or as the passages to replace, each with what it

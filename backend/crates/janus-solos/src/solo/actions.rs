@@ -41,8 +41,8 @@ impl Solos {
                 self.answered_by(solo, key, *by);
                 Ok(())
             }
-            RecordAction::Message { text, images, to, by, passed } => {
-                let said = Said { text, images, by: *by, passed: passed.as_ref() };
+            RecordAction::Message { text, images, to, by, passed, comments } => {
+                let said = Said { text, images, by: *by, passed: passed.as_ref(), comments: comments.as_ref() };
                 self.sessions.message(&**solo, said, to, &to.member, |text| {
                     self.title_by_first_message(solo, text)?;
                     Ok(false)

@@ -6,9 +6,9 @@ nobody confirmed it; what whoever did the work says is missing goes back only wh
 import os
 
 from app import drawn
-from lib import http, read_file, subtask, wait
+from lib import read_file, subtask, wait
 from scenarios import scenario
-from scenarios.artifacts import opened, page_html
+from scenarios.artifacts import Frame, opened, page_html
 
 
 @scenario("critique")
@@ -87,8 +87,7 @@ def critique(ctx, c):
     # The person answers one of them on the page: the lead gets the issue's id and words with the answer, and
     # nothing is settled or merged by it.
     name = f"{left[0]['id']} {left[0]['what']}"
-    answer = {"comments": [{"kind": "form", "label": "没解决的问题", "data": {name: ["要改", "写上单位"]}}]}
-    http(ctx.addr, "POST", link, answer, local=False, headers={"Origin": f"http://{ctx.addr}"})
+    Frame(ctx, link).act({"do": "send", "forms": [{"label": "没解决的问题", "data": {name: ["要改", "写上单位"]}}]})
     told = wait(lambda: [e["data"]["text"] for e in run.has("user.message", to="lead") if "写上单位" in e["data"].get("text", "")], "负责人收到回复")
     c(name in told[0] and "要改" in told[0] and told[0].startswith("用户在 Janus 列的「没解决的问题」"), f"回复送到负责人，写明是哪一条（{told[0]}）")
     c(len(run.has("issue.resolved")) == 1 and not run.has("run.merged") and not os.path.exists(f"{t.repo}/notes.md"),

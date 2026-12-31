@@ -88,11 +88,11 @@ impl Runs {
             (
                 "{{how}}",
                 lang.pick(
-                    "想说哪几条就回哪几条，也可以用上面的「评论」点着写。加入待发送后点「发给 Agent」，负责人会收到。",
-                    "Answer the ones you have something to say on, or pick a spot with Comment above. Once added, press Send to Agent and the lead gets it.",
+                    "想说哪几条就回哪几条，也可以用右下角的「添加评论」点着写。点「加入评论」后，在右下角的「评论」里发给负责人。",
+                    "Answer the ones you have something to say on, or pick a spot with Add comments at the bottom right. Once added, send them to the lead from Comments there.",
                 ),
             ),
-            ("{{add}}", lang.pick("加入待发送", "Add to What Is Sent")),
+            ("{{add}}", lang.pick("加入评论", "Add to Comments")),
             ("{{clear}}", lang.pick("清空", "Clear")),
             ("{{items}}", &listed),
         ] {

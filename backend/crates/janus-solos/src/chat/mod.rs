@@ -120,7 +120,7 @@ impl Solos {
         self.open_solo(solo.clone());
         if !text.trim().is_empty() || !images.is_empty() {
             let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-            let first = RecordAction::Message { text: text.clone(), images, to, by: said_by, passed };
+            let first = RecordAction::Message { text: text.clone(), images, to, by: said_by, passed, comments: None };
             // The chat is there either way, so its id goes back and the page opens on it; the
             // person reads there why the first message did not go, with what it said.
             if let Err(err) = self.solo_action(&solo, &first) {

@@ -16,6 +16,7 @@ use axum::http::StatusCode;
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_kernel::http::ApiError;
+use janus_library::artifacts::comments::Carried;
 use janus_model::dispatch::{Passed, Stopper};
 use janus_model::record::Actor;
 use janus_model::record::ops::{self, RecordOp};
@@ -139,6 +140,9 @@ pub enum RecordAction {
         /// What `text` passes on for the person, from their steward.
         #[serde(skip)]
         passed: Option<Passed>,
+        /// The comments on an artifact's page it carries.
+        #[serde(skip)]
+        comments: Option<Carried>,
     },
     /// A new goal for a goal run's lead, which it works toward from its next turn (`/goal`).
     Goal {

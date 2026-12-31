@@ -330,7 +330,7 @@ fn queries_name_stored_words_through_their_enum() {
     assert!(
         ["running", "chat", "memory.recalled", "user_deleted", "user"].iter().all(|w| words.contains(&w.to_string()))
     );
-    let not_janus = ["backend/src/api/artifacts.rs", "backend/crates/janus-steward/src/sources/notifications.rs"];
+    let not_janus = ["backend/src/api/artifacts/mod.rs", "backend/crates/janus-steward/src/sources/notifications.rs"];
     let mut found = Vec::new();
     for path in service_sources() {
         if rel(&path).starts_with("backend/crates/janus-migrations/") || not_janus.contains(&rel(&path).as_str()) {

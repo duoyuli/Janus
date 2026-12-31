@@ -22,10 +22,10 @@ mod checks;
 mod computer_use;
 pub mod config;
 pub mod converse;
-pub mod ends;
 pub mod crew;
 mod ctx;
 pub mod delete;
+pub mod ends;
 pub mod first_asked;
 pub mod history;
 mod holder;
@@ -76,6 +76,7 @@ pub use watch::{LOOP_REPEAT, Watch};
 use janus_agents::Agents;
 use janus_kernel::Kernel;
 use janus_library::Library;
+use janus_library::artifacts::comments::Desk;
 use std::sync::Arc;
 
 /// The session layer as the service holds it: the kernel, the agents and the library it stands
@@ -93,6 +94,8 @@ pub struct Sessions {
     pub files: acp::updates::FileIndex,
     /// Configuration checks running now, see `start_check`.
     pub checks: checks::CheckState,
+    /// What the person and the agents say on the pages of the artifacts.
+    pub comments: Arc<Desk>,
     /// 「关于你」, from the steward's wiki.
     about_you: Arc<dyn AboutYouSource>,
     /// Held while a record's members change (`changing_members`).
@@ -125,6 +128,7 @@ impl Sessions {
             checks: Default::default(),
             changing_members: Default::default(),
             returning: Default::default(),
+            comments: Default::default(),
             about_you,
             said,
         })

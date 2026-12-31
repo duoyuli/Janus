@@ -43,15 +43,6 @@ pub enum CameFrom {
     OtherDevices,
 }
 
-impl CameFrom {
-    /// Whether what is left on a page from here may go to the agent. Not from another device: a link
-    /// is passed around and travels unencrypted, and what goes to an agent has it act on this Mac.
-    /// The one place that decides it: the frame offers, and the service takes, what this says.
-    pub fn may_comment(self) -> bool {
-        self == CameFrom::ThisMac
-    }
-}
-
 /// Whether other devices may open the Artifact pages: one row; none means they may.
 #[derive(Serialize, Deserialize)]
 struct Setting {

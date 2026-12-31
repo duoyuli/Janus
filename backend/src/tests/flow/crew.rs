@@ -332,12 +332,12 @@ async fn a_chats_artifact_links_open_it_once_it_is_a_run() {
     }
 
     // A comment from the page that was open all along, and one from another device.
-    let send = async |base: &str, text: &str| {
-        let said = json!({ "comments": [{ "kind": "comment", "text": text }] });
-        browser.post(format!("{base}{v2}")).header("origin", base).json(&said).send().await.unwrap().status().as_u16()
-    };
-    assert_eq!(send(&elsewhere, "从手机上写的").await, 403);
-    assert_eq!(send(&here, "合计再核一遍").await, 200);
+    let frame = super::artifacts::Frame::open(&h.app, &v2).await;
+    let said = json!({ "do": "start", "text": "从手机上写的", "send": true });
+    let there = browser.post(format!("{elsewhere}{v2}.comments")).header("origin", &elsewhere);
+    let there = there.header("x-janus-frame", &frame.key).json(&said).send().await.unwrap();
+    assert!(!there.status().is_success());
+    frame.does(json!({ "do": "start", "text": "合计再核一遍", "send": true })).await;
     let heard = |e: &[Event], text: &str| {
         e.iter()
             .any(|e| e.kind.as_str() == "user.message" && e.data.as_ref().is_some_and(|d| d.to_string().contains(text)))

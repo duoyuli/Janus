@@ -1,36 +1,31 @@
-// A published page in the frame Janus serves around it, opened at the address the Mac app opens in
-// the browser. The person comments on an element and on
-// some words, fills in the page's form, writes a comment on the whole page, and sends it all; the agent
-// gets one message saying where each comment is. What the page keeps with janus.save is there after
-// a reload, and so are the comments not yet sent.
+// A published page in the frame Janus serves around it, opened at the address the app opens in the browser:
+// what the person writes on it, what the agent gets of it and answers there, the versions, the looks into them,
+// and what the page's own scripts, another site and another device cannot do.
 
 import { expect, test, type Page } from "@playwright/test";
-import { comeBack, data, publish, service, settled, shot } from "./helpers.ts";
+import { readFileSync } from "node:fs";
+import { comeBack, data, frame, goOn, linkOf, openPage, publish, service, settled, shot, told } from "./helpers.ts";
 
-type Frame = {
-  commenting: boolean;
-  panel: boolean;
-  comments: { n: number; kind: string; text: string; label: string; anchor: { selector: string; quote: string } | null; data: any }[];
-  whole: string;
-  ready: number;
-  status: string;
+const tool = (page: Page, name: string) => page.getByRole("toolbar").getByRole("button", { name });
+const drawer = (page: Page) => page.getByRole("complementary", { name: "评论" });
+// One that was closed stays a moment, inert, while it fades.
+const card = (page: Page) => page.locator('[role=dialog][aria-label="添加评论"]:not([inert])');
+const more = async (page: Page, name: string) => {
+  await tool(page, "更多").click();
+  await settled(page);
+  await page.getByRole("menuitem", { name }).click();
 };
 
-async function frame(page: Page): Promise<Frame> {
-  return page.evaluate(() => (window as any).__janusFrame.state());
-}
-
-test("comment on a published page, fill its form and send it all to the agent", async ({ page, request }) => {
-  const { path } = await service(request, `/api/solos/${data.artifactChat}/artifacts/${data.artifact}/link`);
-  expect(path).toMatch(/\/$/);
-  await page.goto(path);
+test("comment on spots, an area and the whole of a page, fill its form and send it all to the agent", async ({ page, request, browser }) => {
+  const at = data.comments;
+  const path = await linkOf(request, at);
+  const inner = await openPage(page, path);
   await expect(page).toHaveTitle("季度报告 · v1");
-  await expect(page.locator(".title")).toHaveText("季度报告");
-  await expect(page.locator("span.version")).toHaveText("v1");
-  await expect(page.locator(".version-btn"), "one version: nothing to switch").toBeHidden();
-  const inner = page.frameLocator("iframe");
   await expect(inner.locator("#t")).toHaveText("季度报告 v1");
   await expect(inner.locator("#js")).toHaveText("跑了");
+  const [window, held] = [page.viewportSize()!, (await page.locator("iframe:not([inert])").boundingBox())!];
+  expect([held.x, held.y, held.width, held.height], "the page fills the window").toEqual([0, 0, window.width, window.height]);
+  await expect(tool(page, "版本"), "one version: nothing to switch").toHaveCount(0);
 
   // What the page keeps lasts across a reload, kept by the frame for the page.
   await inner.locator("#more").click();
@@ -39,198 +34,413 @@ test("comment on a published page, fill its form and send it all to the agent", 
   await page.reload();
   await expect(inner.locator("#clicks")).toHaveText("2");
 
-  // Kept before versions had their own, and too much for the browser to hold twice: still there.
+  // Kept before versions had their own, and too much for the browser to hold twice: still there. And what was
+  // written before comments were kept on the server, and not sent, goes there.
   const together = await page.evaluate(() => {
     const own = Object.keys(localStorage).find((k) => k.endsWith(":v1:state"))!;
     const before = own.replace(":v1:", ":");
     const kept = localStorage.getItem(own)! + " ".repeat(3_000_000);
     localStorage.removeItem(own);
     localStorage.setItem(before, kept);
+    localStorage.setItem(own.replace(":state", ":comments"), JSON.stringify({ comments: [{ id: 1, kind: "comment", text: "以前写的", anchor: { selector: "#summary", quote: "同比增长 12%", html: "", label: "" } }], whole: "" }));
     return before;
   });
   await page.reload();
   await expect(inner.locator("#clicks")).toHaveText("2");
   expect(await page.evaluate((k) => localStorage.getItem(k), together)).toBeNull();
+  await expect.poll(async () => (await frame(page)).threads.map((t) => t.entries[0].text)).toEqual(["以前写的"]);
+  await tool(page, "评论").last().click();
+  await drawer(page).locator(".item").click();
+  await card(page).getByRole("button", { name: "删除" }).click();
+  await card(page).getByRole("button", { name: "确定删除？" }).click();
+  await expect.poll(async () => (await frame(page)).threads.length).toBe(0);
+  await expect(card(page)).toBeHidden();
 
   // Comment mode: a click on the heading is a comment on it, not a click on the page.
-  await page.getByRole("button", { name: "评论" }).click();
-  await expect(page.locator(".hint")).toBeVisible();
-  await inner.locator("#t").click();
-  await expect.poll(async () => (await frame(page)).comments.length).toBe(1);
-  let f = await frame(page);
-  expect(f.panel).toBe(true);
-  expect(f.comments[0]?.anchor?.selector).toBe("#t");
-  await page.locator("[data-comment]").first().fill("标题再大一点");
+  await tool(page, "添加评论").click();
+  await expect(page.locator(".toast")).toContainText("点一处，或拖出一块区域写评论");
+  await inner.locator("#more").hover();
+  await expect(page.locator(".hover")).toBeVisible();
+  await shot(page, "comment-mode");
+  await inner.locator("#t").click({ position: { x: 60, y: 10 } });
+  await expect(card(page).locator(".where")).toHaveText("季度报告 v1");
+  await expect(card(page).getByRole("button", { name: "评论", exact: true }), "nothing to keep yet").toBeDisabled();
+  await card(page).getByRole("textbox").fill("标题再大一点");
+  await shot(page, "comment-write");
+  await card(page).getByRole("button", { name: "评论", exact: true }).click();
+  await expect(page.locator(".pin")).toHaveText(["2"]);
 
-  // Words selected on the page: a comment on them.
+  // An area dragged out.
+  const spot = (await inner.locator("#summary").boundingBox())!;
+  await page.mouse.move(spot.x + 40, spot.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(spot.x + 120, spot.y + 8);
+  await page.mouse.move(spot.x + 200, spot.y + 15);
+  await expect(page.locator(".dragbox")).toBeVisible();
+  await shot(page, "comment-area");
+  await page.mouse.up();
+  await expect(card(page).locator(".where")).toContainText("框出的区域");
+  await card(page).getByRole("textbox").fill("这个数字核对一下");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect.poll(async () => (await frame(page)).pins.sort()).toEqual([2, 3]);
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await frame(page)).commenting).toBe(false);
+
+  // Words selected before are what the next comment is on.
   await inner.locator("#summary").evaluate((el) => {
     const range = document.createRange();
     range.setStart(el.firstChild!, 5);
     range.setEnd(el.firstChild!, 13);
-    const sel = document.getSelection()!;
-    sel.removeAllRanges();
-    sel.addRange(range);
-    el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(range);
   });
-  await expect.poll(async () => (await frame(page)).comments.length).toBe(2);
-  f = await frame(page);
-  expect(f.comments[1]?.anchor).toMatchObject({ selector: "#summary", quote: "同比增长 12%" });
-  await page.locator("[data-comment]").nth(1).fill("这个数字核对一下");
+  await tool(page, "添加评论").click();
+  await expect(card(page).locator(".quote")).toHaveText("同比增长 12%");
   await page.keyboard.press("Escape");
-  await expect.poll(async () => (await frame(page)).commenting).toBe(false);
+  await expect(card(page)).toBeHidden();
+  await page.keyboard.press("Escape");
 
-  // The page's form is handed in to the frame, the page stays where it is.
+  // The page's form waits in the browser, the page stays where it is. And the whole page.
   await inner.locator("input[name=owner]").fill("王五");
   await inner.locator("select[name=plan]").selectOption("B");
   await inner.getByRole("button", { name: "提交" }).click();
-  await expect.poll(async () => (await frame(page)).comments.length).toBe(3);
-  f = await frame(page);
-  expect(f.comments[2]).toMatchObject({ kind: "form", label: "确认", data: { owner: "王五", plan: "B" } });
+  await expect(drawer(page).locator(".item.form dd")).toHaveText(["王五", "B"]);
+  expect((await frame(page)).forms).toEqual([{ label: "确认", data: { owner: "王五", plan: "B" } }]);
   await expect(inner.locator("#t")).toHaveText("季度报告 v1");
-  await page.locator("#janus-whole").fill("整体再简洁些");
-  await expect.poll(async () => (await frame(page)).ready).toBe(4);
+  await drawer(page).getByPlaceholder("评论整个页面").fill("整体再简洁些");
+  await drawer(page).getByRole("button", { name: "评论", exact: true }).click();
+  await expect(drawer(page).getByRole("button", { name: "（4）" })).toBeVisible();
+  await expect(drawer(page).getByRole("tab", { name: "未解决" })).toHaveText("未解决 4");
+  await shot(page, "comments-unsent");
 
-  // Not sent yet: still there after a reload, numbered on the page.
-  await page.reload();
-  await expect.poll(async () => (await frame(page)).ready).toBe(4);
-  await expect(page.locator(".comment")).toHaveCount(3);
-  await expect(page.locator(".where")).toHaveText(["季度报告 v1", "「同比增长 12%」", "表单「确认」"]);
-  await expect(page.locator(".comment").nth(2).locator("dd")).toHaveText(["王五", "B"]);
-  await shot(page, "artifact-comments");
+  // Another browser has them too, and what is only in this one stays here.
+  const other = await (await browser.newContext({ locale: "zh-CN" })).newPage();
+  await openPage(other, path);
+  await expect.poll(async () => (await frame(other)).threads.length).toBe(3);
+  expect((await frame(other)).forms).toEqual([]);
+  // Changed there, it is changed here, without being asked for.
+  await other.locator(".pin", { hasText: "2" }).click();
+  await card(other).locator(".msg").hover();
+  await card(other).getByRole("button", { name: "编辑" }).click();
+  await card(other).getByRole("textbox", { name: "编辑" }).fill("标题再大一点，用深绿");
+  await card(other).getByRole("button", { name: "保存" }).click();
+  await expect(drawer(page).locator(".item[data-thread='2'] .first")).toHaveText("标题再大一点，用深绿");
+  await other.context().close();
 
-  await page.getByRole("button", { name: "发给 Agent" }).click();
-  await expect(page.locator(".status")).toHaveText(/已发给 Agent/);
+  // By who wrote it, and by its words.
+  await drawer(page).getByPlaceholder("搜索评论").fill("数字");
+  await expect(drawer(page).locator(".item")).toHaveCount(1);
+  await expect(drawer(page).locator(".item .first")).toHaveText("这个数字核对一下");
+  await drawer(page).getByPlaceholder("搜索评论").fill("");
+  await drawer(page).locator(".chips button").last().click();
+  await expect(drawer(page).locator(".empty")).toHaveText("没有符合的评论。");
+  await drawer(page).getByRole("button", { name: "所有人" }).click();
+
+  await drawer(page).getByRole("button", { name: "（4）" }).dblclick();
+  await expect(page.locator(".toast")).toContainText("已发给");
   await expect(inner.locator("#sent")).toHaveText("已发送");
-  f = await frame(page);
-  expect([f.ready, f.comments.length, f.whole]).toEqual([0, 0, ""]);
+  await expect.poll(async () => [(await frame(page)).unsent, (await frame(page)).forms.length]).toEqual([0, 0]);
+  await expect(drawer(page).locator(".err:not(:empty)")).toHaveCount(0);
+  const message = (await told(request, at)).find((t) => t.includes("的页面上发来")) ?? "";
+  expect(message).toContain(`用户在你发布的 Artifact「季度报告」（${at.artifact} v1）的页面上发来 3 条评论和 1 份表单：`);
+  expect(message).toContain("评论 #2 · 在 `#t` 上，那里写着「季度报告 v1」\n元素：`<h1 id=\"t\">季度报告 v1</h1>`\n标题再大一点，用深绿");
+  expect(message).toContain("评论 #3 · 在 `#summary` 里框出的一块");
+  expect(message).toContain("评论 #4 · 整个页面\n整体再简洁些");
+  expect(message).toContain('表单 #5「确认」\n```json\n{\n  "owner": "王五",\n  "plan": "B"\n}\n```');
+  // It said something and answered nothing here: the frame says so, and a comment can go again.
+  await expect(drawer(page).locator(".item[data-thread='2'] .note")).toContainText("没有在这里回答");
+  await drawer(page).locator(".item[data-thread='2']").click();
+  await expect(card(page).getByRole("button", { name: "再发一次" })).toBeVisible();
 
-  const said = (await service(request, `/api/solos/${data.artifactChat}`)).events.filter((e: any) => e.type === "user.message").map((e: any) => e.data?.text ?? "");
-  const message = said.find((t: string) => t.includes("的页面上发来")) ?? "";
-  expect(message).toContain(`用户在你发布的 Artifact「季度报告」（${data.artifact} v1）的页面上发来 3 条评论和 1 份表单：`);
-  expect(message).toContain("评论 1 · 在 `#t` 上\n元素：`<h1 id=\"t\">季度报告 v1</h1>`\n标题再大一点");
-  expect(message).toContain("评论 2 · 在 `#summary` 上，选中了「同比增长 12%」");
-  expect(message).toContain("评论 3 · 整个页面\n整体再简洁些");
-  expect(message).toContain('表单「确认」\n```json\n{\n  "owner": "王五",\n  "plan": "B"\n}\n```');
+  // Resolved by the person, and open again.
+  await card(page).getByRole("button", { name: "标为已解决" }).click();
+  await drawer(page).getByRole("tab", { name: "已解决" }).click();
+  await expect(drawer(page).locator(".item")).toHaveCount(1);
+  await expect(page.locator(".pin.resolved")).toHaveText("2");
+  await shot(page, "comments-resolved");
+  await drawer(page).locator(".item").click();
+  await card(page).getByRole("button", { name: "重新打开" }).click();
+  await expect(drawer(page).getByRole("tab", { name: "已解决" })).toHaveText("已解决 0");
 });
 
-test("switch between the versions of a page, each keeping what was left on it", async ({ page, request }) => {
-  const at = data.versions;
-  const open = async () => (await service(request, `/api/solos/${at.chat}/artifacts/${at.artifact}/link`)).path as string;
-  const first = await open();
-  await page.goto(first);
-  const inner = page.frameLocator("iframe");
-  const button = page.locator(".version-btn");
-  const older = page.locator(".older");
-  const menu = page.getByRole("menu", { name: "切换版本" });
-  const rows = menu.getByRole("menuitem");
-  await inner.locator("#more").click();
-  await expect(inner.locator("#clicks")).toHaveText("1");
-  await page.getByRole("button", { name: "待发送" }).click();
-  await page.locator("#janus-whole").fill("第一版的意见");
-
-  // Published while the page is open: nothing moves; back at the tab, it says so and leads there.
-  await publish(request, at, 2);
-  await expect(older).toBeHidden();
-  await comeBack(page);
-  await expect(older).toContainText("正在看 v1，最新的是 v2");
-  expect(new URL(page.url()).pathname).toBe(first);
-  await expect(page.locator("#janus-whole")).toHaveValue("第一版的意见");
-  await shot(page, "versions-came");
-  await page.getByRole("link", { name: "看最新版" }).click();
+test("the agent answers on the page, with a new version, while the person goes on writing", async ({ page, request }) => {
+  const at = data.answers;
+  const first = await linkOf(request, at);
+  let inner = await openPage(page, first);
+  await tool(page, "添加评论").click();
+  await inner.locator("#t").click({ position: { x: 60, y: 10 } });
+  await card(page).getByRole("textbox").fill("[hold] [artifact] [answer] [done] 标题再大一点");
+  await card(page).getByRole("button", { name: /^发给/ }).click();
+  await expect(page.locator(".pin.working")).toHaveText("1");
+  await page.keyboard.press("Escape");
+  await page.locator(".pin").click();
+  await expect(card(page).locator(".run")).toContainText("正在处理");
+  await shot(page, "answer-working");
+  // Words being written, and a field of the page half filled in.
+  await inner.locator("input[name=owner]").fill("王五");
+  await card(page).getByPlaceholder("回复…").fill("再问一句");
+  expect((await service(request, `/api/solos/${at.chat}/artifacts/${at.artifact}/link`)).shown, "it is in front of the person: the app opens no second one").toBe(true);
+  goOn();
   await expect(page).toHaveTitle("季度报告 · v2");
   await expect(inner.locator("#t")).toHaveText("季度报告 v2");
-  await expect(older).toBeHidden();
-  expect((await frame(page)).ready, "v1's comment stays with v1").toBe(0);
+  expect(new URL(page.url()).pathname).toBe(await linkOf(request, at));
+  await expect(inner.locator("input[name=owner]")).toHaveValue("王五");
+  await expect(card(page).getByPlaceholder("回复…")).toHaveValue("再问一句");
+  await expect(card(page).locator(".msg[data-by=agent] .text")).toHaveText("改好了：#1");
+  await expect(page.locator(".pin.resolved")).toHaveText("1");
+  await shot(page, "answer-came");
+  // Written on: open again, and answered with no new version.
+  await card(page).getByPlaceholder("回复…").fill("[answer] 再问一句");
+  await card(page).getByRole("button", { name: /^发给/ }).click();
+  await expect(card(page).locator(".msg[data-by=agent] .text")).toHaveText(["改好了：#1", "收到：#1"]);
+  await expect(card(page).locator(".run")).toBeHidden();
+  expect((await told(request, at)).at(-1)).toContain("评论 #1");
+  expect((await frame(page)).version).toBe(2);
+  await page.keyboard.press("Escape");
 
-  // v2 starts from what v1 kept, and from then on they are apart: v1 looked at again and
-  // clicked on changes nothing of v2's.
+  // One more, written on v2 and kept.
+  await tool(page, "评论").last().click();
+  await drawer(page).getByPlaceholder("评论整个页面").fill("换个配色");
+  await drawer(page).getByRole("button", { name: "评论", exact: true }).click();
+  await expect(drawer(page).locator(".item[data-thread='2']")).toContainText("换个配色");
+
+  // An old version stays where it is when a newer one comes, and says so.
+  inner = await openPage(page, first);
+  await expect(page.locator(".older")).toContainText("正在看 v1，最新的是 v2");
+  expect((await service(request, `/api/solos/${at.chat}/artifacts/${at.artifact}/link`)).shown, "nobody has the newest open").toBe(false);
+  await publish(request, at, 3);
+  await expect(page.locator(".older")).toContainText("正在看 v1，最新的是 v3");
+  await expect(inner.locator("#t")).toHaveText("季度报告 v1");
+  // A thread of another version opens there.
+  await tool(page, "评论").last().click();
+  await drawer(page).getByRole("button", { name: "其他版本（1）" }).click();
+  await drawer(page).locator(".item[data-thread='2']").click();
+  await expect(page).toHaveTitle("季度报告 · v3");
+  await expect(card(page).locator(".text")).toHaveText("换个配色");
+  await page.goBack();
+  await expect(page).toHaveTitle("季度报告 · v1");
+
+  // One that did not come to an end says so, and can be sent again.
+  await openPage(page, await linkOf(request, at));
+  await tool(page, "评论").last().click();
+  await drawer(page).getByPlaceholder("评论整个页面").fill("[fail] 配色再深一点");
+  await drawer(page).getByRole("button", { name: /^发给/ }).last().click();
+  await expect(drawer(page).locator(".item[data-thread='3'] .note.bad")).toContainText("没处理成");
+  await drawer(page).locator(".item[data-thread='3']").click();
+  await expect(card(page).getByRole("button", { name: "再发一次" })).toBeEnabled();
+  await shot(page, "answer-failed");
+});
+
+test("switch between the versions of a page and look into them", async ({ page, request }) => {
+  const at = data.versions;
+  const first = await linkOf(request, at);
+  const inner = await openPage(page, first);
+  const button = page.locator(".ver");
+  const rows = page.getByRole("menu", { name: "版本" }).getByRole("menuitemradio");
+  await inner.locator("#more").click();
+  await expect(inner.locator("#clicks")).toHaveText("1");
+
+  // Published while the page is open: it goes on to it, and starts from what the one before kept. From then on they
+  // are apart: v1 looked at again and clicked on changes nothing of v2's.
+  await publish(request, at, 2);
+  await expect(page).toHaveTitle("季度报告 · v2");
+  await expect(page.locator(".toast")).toHaveText("已更新到 v2");
   await expect(inner.locator("#clicks")).toHaveText("1");
   await inner.locator("#more").click();
   await expect(inner.locator("#clicks")).toHaveText("2");
-  await page.getByRole("button", { name: "待发送" }).click();
-  await page.locator("#janus-whole").fill("第二版的意见");
-  await page.locator("#janus-whole").blur();
-
   await publish(request, at, 3);
-  await page.goto(await open());
   await expect(page).toHaveTitle("季度报告 · v3");
-  await shot(page, "versions-newest-light");
+  await expect(inner.locator("#t")).toHaveText("季度报告 v3");
   await button.click();
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toContainText(/v3最新正在看今天 \d\d:\d\d第 3 版/);
-  await expect(rows.nth(1)).toContainText(/v2待发送 1今天/);
-  await expect(rows.nth(2)).toContainText(/v1待发送 1今天/);
-  await shot(page, "versions-list-light");
-  await page.emulateMedia({ colorScheme: "dark" });
-  await shot(page, "versions-list-dark");
-  // A click in the page closes it.
-  await inner.locator("#summary").click();
-  await expect(menu).toBeHidden();
-  await shot(page, "versions-newest-dark");
-
-  // By the keyboard: down to the oldest and there.
-  await button.focus();
-  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(0)).toContainText(/v3最新第 3 版今天 \d\d:\d\d/);
   await expect(rows.nth(0)).toBeFocused();
+  await shot(page, "versions-menu");
+  // A click in the page closes it. By the keyboard: down to the oldest and there.
+  await settled(page);
+  await inner.locator("#summary").click();
+  await expect(rows).toHaveCount(0);
+  await button.focus();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
-  await expect(menu).toBeHidden();
   await expect(button).toBeFocused();
   await page.keyboard.press("Enter");
-  await page.keyboard.press("ArrowDown");
-  await expect(rows.nth(1)).toBeFocused();
+  await expect(rows.nth(0)).toBeFocused();
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await expect(page).toHaveTitle("季度报告 · v1");
-  await expect(older).toContainText("正在看 v1，最新的是 v3");
-  await expect(page.locator("#janus-whole")).toHaveValue("第一版的意见");
-  await expect(inner.locator("#clicks")).toHaveText("1");
-  await shot(page, "versions-old-dark");
-  await page.emulateMedia({ colorScheme: "light" });
-  await shot(page, "versions-old-light");
+  await expect(page.locator(".older")).toContainText("正在看 v1，最新的是 v3");
+  await shot(page, "versions-old");
   await inner.locator("#more").click();
-  await expect(inner.locator("#clicks")).toHaveText("2");
   await inner.locator("#more").click();
   await expect(inner.locator("#clicks")).toHaveText("3");
+  await page.goBack();
+  await expect(page).toHaveTitle("季度报告 · v3");
+  await expect(inner.locator("#clicks"), "v3 started from v2's").toHaveText("2");
+  await page.goForward();
+  await page.getByRole("button", { name: "看最新版" }).click();
+  await expect(page).toHaveTitle("季度报告 · v3");
 
-  // The page's own script knows its version's address alone: what the frame knows it cannot read.
-  const got = await inner.locator("#t").evaluate(async () => {
-    const read = (path: string) => fetch(path).then((r) => r.text(), () => "refused");
-    return [await read("./"), await read(".versions"), (await read("site.css")).slice(0, 2)];
-  });
-  expect(got).toEqual(["refused", "refused", "h1"]);
+  // The source, and what changed.
+  const side = page.getByRole("complementary");
+  await more(page, "查看源代码");
+  await expect(side.getByRole("tab")).toHaveText(["index.html", "site.css"]);
+  await expect(side.locator(".src-code")).toContainText('<h1 id="t">季度报告 v3</h1>');
+  expect(await side.locator(".src-code").textContent(), "as it was published").not.toContain("window.janus");
+  await side.getByRole("tab", { name: "site.css" }).click();
+  await expect(side.locator(".src-code")).toHaveText("h1 { color: #11845a }");
+  await shot(page, "source");
+  await page.keyboard.press("Escape");
+  await expect(side).toHaveCount(0);
+  await more(page, "对比两个版本");
+  await expect(side.locator(".dl.added")).toContainText("季度报告 v3");
+  await expect(side.locator(".dl.removed")).toContainText("季度报告 v2");
+  await side.getByRole("combobox", { name: "从" }).selectOption("1");
+  await expect(side.locator(".dl.removed")).toContainText("季度报告 v1");
+  await shot(page, "compare");
+  await side.getByRole("combobox", { name: "从" }).selectOption("3");
+  await expect(side.locator(".empty")).toHaveText("这两个版本没有不同");
+  await page.keyboard.press("Escape");
+  await expect(side).toHaveCount(0);
 
-  await page.setViewportSize({ width: 390, height: 760 });
-  await button.click();
-  const box = (await menu.boundingBox())!;
-  expect(box.x >= 0 && box.x + box.width <= 390, "the list fits a narrow window").toBe(true);
-  await shot(page, "versions-list-narrow");
-  await page.keyboard.press("ArrowUp");
+  // Words in the page.
+  await more(page, "页面内查找");
+  await page.getByRole("searchbox", { name: "页面内查找" }).fill("季度");
+  await expect(page.locator(".fcnt")).toHaveText("1 / 2");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveTitle("季度报告 · v2");
-  await expect(inner.locator("#clicks"), "v2's as it was").toHaveText("2");
-  await expect(page.locator("#janus-whole")).toHaveValue("第二版的意见");
-  await page.setViewportSize({ width: 1280, height: 820 });
+  await expect(page.locator(".fcnt")).toHaveText("2 / 2");
+  await shot(page, "find");
+  await page.getByRole("searchbox", { name: "页面内查找" }).fill("没有这个");
+  await expect(page.locator(".fcnt")).toHaveText("没找到");
+  await page.keyboard.press("Escape");
 
-  // Sent from an old version: the agent is told which, and that it is not the newest.
-  await page.getByRole("button", { name: "发给 Agent" }).click();
-  await expect(page.locator(".status")).toHaveText(/已发给 Agent/);
-  const said = (await service(request, `/api/solos/${at.chat}`)).events.filter((e: any) => e.type === "user.message").map((e: any) => e.data?.text ?? "");
-  expect(said.find((t: string) => t.includes("第二版的意见"))).toContain(`（${at.artifact} v2，最新的是 v3）的页面上发来 1 条评论`);
+  // Its looks and its width.
+  await tool(page, "更多").click();
+  for (const width of [1280, 700, 400]) {
+    await page.locator(`[data-choice=width] [data-value="${width}"]`).click();
+    expect((await page.locator("iframe:not([inert])").boundingBox())!.width).toBe(width);
+    await shot(page, `width-${width}`);
+  }
+  await page.locator('[data-choice=width] [data-value="0"]').click();
+  await page.getByRole("button", { name: "深色" }).click();
+  await expect.poll(() => inner.locator("html").evaluate((el) => [el.dataset.theme, matchMedia("(prefers-color-scheme: dark)").matches])).toEqual(["dark", true]);
+  await shot(page, "dark");
+  await page.reload();
+  await expect(page.locator("html"), "kept").toHaveAttribute("data-theme", "dark");
+  await tool(page, "更多").click();
+  await page.getByRole("button", { name: "跟随系统" }).click();
+  await expect.poll(() => inner.locator("html").evaluate((el) => el.dataset.theme ?? "")).toBe("");
+  await page.keyboard.press("Escape");
+
+  // Kept as files.
+  for (const [name, ends] of [["导出 HTML", ".html"], ["导出 ZIP", ".zip"]] as const) {
+    const coming = page.waitForEvent("download");
+    await more(page, name);
+    const file = await coming;
+    expect(file.suggestedFilename()).toMatch(new RegExp(`^季度报告.*\\${ends}$`));
+    const bytes = readFileSync(await file.path());
+    if (ends === ".html") expect(bytes.toString(), "its style is in it").toContain(Buffer.from("h1 { color: #11845a }").toString("base64"));
+    else expect(bytes.subarray(0, 2).toString()).toBe("PK");
+  }
+
+  // The bar gets out of the way of what lies under it.
+  await tool(page, "收起工具条").click();
+  expect((await page.locator(".bar").boundingBox())!.width).toBeLessThan(20);
+  await shot(page, "bar-away");
+  await page.reload();
+  await tool(page, "展开工具条").click();
+  await expect(tool(page, "更多")).toBeVisible();
+});
+
+test("neither the page's scripts nor another site read or write anything of the frame's", async ({ page, request, browser, baseURL }) => {
+  const at = data.versions;
+  const path = await linkOf(request, at);
+  const inner = await openPage(page, path);
+  const before = (await frame(page)).threads.length;
+
+  // The page's own script: what the frame knows it cannot read, and what the frame asks for it is refused.
+  const got = await inner.locator("#t").evaluate(async () => {
+    const read = (path: string, init?: RequestInit) => fetch(path, init).then((r) => r.text(), () => "refused");
+    const start = { method: "POST", body: JSON.stringify({ do: "start", text: "页面自己写的", send: true }) };
+    let parent = "read";
+    try {
+      parent = window.parent.document.title;
+    } catch {
+      parent = "refused";
+    }
+    return [parent, await read("./"), await read(".versions"), await read(".live"), await read(".source"), await read(".comments", start), await read(".comments", { ...start, headers: { "x-janus-frame": "0".repeat(32), "content-type": "application/json" } }), (await read("site.css")).slice(0, 2)];
+  });
+  expect(got).toEqual([...Array(7).fill("refused"), "h1"]);
+  // Nor does it get the frame to write for it: a spot picked while the person is not commenting is nothing, words
+  // in it are not taken, and a form only waits for the person.
+  await inner.locator("#t").evaluate(() => {
+    const say = (m: object) => window.parent.postMessage({ janus: 1, ...m }, "*");
+    say({ type: "pick", anchor: { path: "#t", label: "x", quote: "", html: "", x: 0, y: 0 }, text: "页面自己写的", at: { x: 1, y: 1 } });
+    say({ type: "constructor" });
+    say({ type: "send" });
+    say({ type: "form", label: "页面交的", data: { a: 1 } });
+  });
+  await expect.poll(async () => (await frame(page)).forms.length).toBe(1);
+  await expect(card(page)).toHaveCount(0);
+  await drawer(page).getByRole("button", { name: "不要了" }).click();
+  // Nor a frame within the page: only the page itself is heard.
+  await inner.locator("body").evaluate(async (body) => {
+    const child = document.createElement("iframe");
+    child.srcdoc = `<script>top.postMessage({ janus: 1, type: "form", label: "里面的", data: 1 }, "*")</script>`;
+    const loaded = new Promise((done) => (child.onload = done));
+    body.append(child);
+    await loaded;
+  });
+  // The page is told where the comments are, never what they say.
+  await drawer(page).getByPlaceholder("评论整个页面").fill("只有用户看得到");
+  await inner.locator("body").evaluate(() => {
+    (window as any).heard = [];
+    addEventListener("message", (e) => (window as any).heard.push(JSON.stringify(e.data)));
+  });
+  await drawer(page).getByRole("button", { name: "评论", exact: true }).click();
+  await expect.poll(async () => (await frame(page)).threads.length).toBe(before + 1);
+  await expect.poll(() => inner.locator("body").evaluate(() => (window as any).heard.length)).toBeGreaterThan(0);
+  expect(await inner.locator("body").evaluate(() => (window as any).heard.join())).not.toContain("只有用户看得到");
+  expect((await frame(page)).forms, "nothing of the frame within the page").toEqual([]);
+
+  // Another site, with the right address and even the right key.
+  const key = await page.evaluate(() => JSON.parse(document.getElementById("janus-page")!.textContent!).key as string);
+  const elsewhere = await (await browser.newContext()).newPage();
+  await elsewhere.route("http://evil.example/**", (r) => r.fulfill({ contentType: "text/html", body: "<p>另一个网站</p>" }));
+  await elsewhere.goto("http://evil.example/");
+  const site = await elsewhere.evaluate(
+    async ([url, key]) => {
+      const send = (headers: Record<string, string>) => fetch(`${url}.comments`, { method: "POST", headers, body: JSON.stringify({ do: "start", text: "别的网站写的" }) }).then((r) => r.status, () => "refused");
+      return [await send({ "content-type": "application/json", "x-janus-frame": key! }), await send({})];
+    },
+    [new URL(path, baseURL).href, key],
+  );
+  expect(site.every((s) => s === "refused")).toBe(true);
+  await elsewhere.context().close();
+  // The frame's own window with a wrong key.
+  const wrong = await page.evaluate(async () => (await fetch(".comments", { method: "POST", headers: { "content-type": "application/json", "x-janus-frame": "0".repeat(32) }, body: JSON.stringify({ do: "start", text: "钥匙不对" }) })).status);
+  expect(wrong).toBe(403);
+  expect((await frame(page)).threads.length).toBe(before + 1);
+  expect((await told(request, at)).join()).not.toMatch(/页面自己写的|别的网站写的|钥匙不对/);
 });
 
 test("copy a link for another device, and look at the page there", async ({ page, request, browser, baseURL }) => {
   const at = data.devices;
   await publish(request, at, 2);
-  const path = (await service(request, `/api/solos/${at.chat}/artifacts/${at.artifact}/link`)).path as string;
+  const path = await linkOf(request, at);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto(path);
-  const open = page.getByRole("button", { name: "在别的设备上打开" });
+  await openPage(page, path);
+  await tool(page, "评论").last().click();
+  await drawer(page).getByPlaceholder("评论整个页面").fill("只在这台 Mac 上");
+  await drawer(page).getByRole("button", { name: "评论", exact: true }).click();
+  await drawer(page).getByRole("button", { name: "关闭" }).click();
+  const open = tool(page, "在别的设备上打开");
   const box = page.getByRole("dialog", { name: "在别的设备上打开" });
   await open.click();
   // This Mac's own networks, whichever it is on: a link each, or why there is none.
-  await expect(box.locator(".links-about")).toHaveText(/用浏览器打开对应的链接就能看|没有连上网络/);
+  await expect(box.locator(".about")).toHaveText(/用浏览器打开对应的链接就能看|没有连上网络/);
   await page.keyboard.press("Escape");
-  await expect(box).toBeHidden();
+  await expect(box).toHaveCount(0);
   await expect(open).toBeFocused();
 
   const links = [["局域网", "192.168.1.23"], ["Tailscale", "my-mac.tail1a2b3.ts.net"]].map(([network, host]) => ({ network, host, url: `http://${host}:7878${path}` }));
@@ -239,11 +449,12 @@ test("copy a link for another device, and look at the page there", async ({ page
   await expect(box.locator(".link")).toHaveCount(2);
   await expect(box.locator(".link").nth(1)).toContainText("Tailscalemy-mac.tail1a2b3.ts.net");
   await box.getByRole("button", { name: "复制链接 Tailscale" }).click();
-  await expect(box.locator(".link-copy")).toHaveText(["复制链接", "已复制"]);
+  await expect(box.locator(".copy")).toHaveText(["复制链接", "已复制"]);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(links[1]!.url);
+  await shot(page, "devices");
   await settled(page);
   await page.frameLocator("iframe").locator("#summary").click();
-  await expect(box).toBeHidden();
+  await expect(box).toHaveCount(0);
 
   // A phone, on the listener for other devices, which the test keeps on this Mac.
   const there = new URL(baseURL!);
@@ -254,48 +465,69 @@ test("copy a link for another device, and look at the page there", async ({ page
   await expect(seen).toHaveTitle("季度报告 · v2");
   const inner = seen.frameLocator("iframe");
   await expect(inner.locator("#t")).toHaveText("季度报告 v2");
-  await expect(seen.locator(".view-only")).toHaveText("这里只能看。要评论，在装着 Janus 的 Mac 上打开这一页。");
-  await expect(seen.getByRole("button"), "nothing to comment or pass on with").toHaveCount(1);
-  await shot(seen, "phone-newest");
-  await inner.locator("#more").tap();
-  await expect(inner.locator("#clicks")).toHaveText("1");
-  await inner.locator("form button").tap();
-  await expect(seen.locator(".view-only")).toHaveText("表单没有发出去。要填写，在装着 Janus 的 Mac 上打开这一页。");
-  await expect(seen.locator(".panel")).toBeHidden();
-  await seen.locator(".version-btn").tap();
+  await expect(seen.getByRole("toolbar").getByRole("button"), "nothing to comment or pass on with").toHaveCount(3);
+  expect(await seen.content(), "nor a word of what is said on it").not.toContain("只在这台 Mac 上");
+  await tool(seen, "更多").tap();
+  await expect(seen.getByRole("menuitem")).toHaveText(["页面内查找", "打印"]);
+  await shot(seen, "phone-more");
   await settled(seen);
-  await shot(seen, "phone-list");
-  await seen.getByRole("menuitem").nth(1).tap();
-  await expect(seen).toHaveTitle("季度报告 · v1");
-  await expect(seen.locator(".older")).toContainText("正在看 v1，最新的是 v2");
-  await shot(seen, "phone-old");
-  const refused = await seen.evaluate(async () => (await fetch(location.pathname, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comments: [{ kind: "comment", text: "手机上写的" }] }) })).status);
-  expect(refused, "the frame's own request is refused there").toBe(403);
+  await inner.locator("#more").tap();
+  await inner.locator("#more").tap();
+  await inner.locator("form button").tap();
+  await expect(seen.locator(".toast")).toHaveText("表单没有发出去。要填写，在装着 Janus 的 Mac 上打开这一页。");
+  await shot(seen, "phone");
+  // One published meanwhile is there once the person is back, and moves nothing.
+  await publish(request, at, 3);
+  await comeBack(seen);
+  await expect(seen.locator(".older")).toContainText("正在看 v2，最新的是 v3");
+  await seen.getByRole("button", { name: "看最新版" }).tap();
+  await expect(seen).toHaveTitle("季度报告 · v3");
+  const refused = await seen.evaluate(async () => {
+    const start = { method: "POST", headers: { "content-type": "application/json", "x-janus-frame": "0".repeat(32) }, body: JSON.stringify({ do: "start", text: "手机上写的" }) };
+    return [(await fetch(".comments", start)).status, (await fetch(".live")).status, (await fetch(".source")).status, (await fetch(".export?as=zip")).status];
+  });
+  expect(refused, "none of it is there").toEqual([405, 404, 404, 404]);
   await phone.close();
 });
 
-test("switch versions in English", async ({ page, request }) => {
+test("in English, in a narrow window", async ({ page, request }) => {
   const at = data.english;
+  await page.setViewportSize({ width: 400, height: 760 });
+  const inner = await openPage(page, await linkOf(request, at));
+  await tool(page, "Add comments").click();
+  await inner.locator("#t").click();
+  const box = page.getByRole("dialog", { name: "Add comments" });
+  await box.getByRole("textbox").fill("Make it bigger");
+  const at400 = async (name: string, el = box) => {
+    const b = (await el.boundingBox())!;
+    expect(b.x >= 0 && b.x + b.width <= 400, `${name} fits`).toBe(true);
+    await shot(page, `narrow-${name}`);
+  };
+  await at400("write");
+  await box.getByRole("button", { name: "Comment", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await tool(page, "Comments").last().click();
+  await expect(page.getByRole("tab", { name: "Open" })).toHaveText("Open 1");
+  await expect(page.getByRole("button", { name: /^Send to .*\(1\)$/ })).toBeVisible();
+  await shot(page, "narrow-comments");
+  await page.getByRole("complementary").getByRole("button", { name: "Close" }).click();
   await publish(request, at, 2);
-  await page.goto((await service(request, `/api/solos/${at.chat}/artifacts/${at.artifact}/link`)).path);
-  await page.locator(".version-btn").click();
-  const rows = page.getByRole("menu", { name: "Switch version" }).getByRole("menuitem");
-  await expect(rows.nth(0)).toContainText(/v2LatestViewingToday at/);
+  await expect(page).toHaveTitle("季度报告 · v2");
+  await page.locator(".ver").click();
+  const rows = page.getByRole("menu", { name: "Versions" }).getByRole("menuitemradio");
+  await expect(rows.nth(0)).toContainText(/v2Latest.*Today at/);
+  await at400("versions", page.getByRole("menu"));
   await settled(page);
   await rows.nth(1).click();
   await expect(page.locator(".older")).toHaveText("You are viewing v1. The latest is v2View latest");
-  await page.goBack();
-  await expect(page).toHaveTitle("季度报告 · v2");
-  await expect(page.getByRole("menu")).toBeHidden();
-  await page.goForward();
-  await page.locator(".version-btn").click();
-  await shot(page, "versions-list-english");
+  expect((await page.locator(".older").boundingBox())!.height, "on one line").toBeLessThan(50);
+  await tool(page, "More").click();
+  await at400("more", page.getByRole("menu"));
 });
 
 test("answer the unresolved issues of a delivery one by one on the page Janus lists them on", async ({ page, request }) => {
   const { path } = await service(request, `/api/runs/${data.run}/artifacts/${data.issues}/link`);
-  await page.goto(path);
-  const inner = page.frameLocator("iframe");
+  const inner = await openPage(page, path);
   await expect(inner.locator("h1")).toHaveText("没解决的问题");
   const listed = inner.locator("fieldset");
   await expect(listed.first()).toContainText("I1");
@@ -315,23 +547,21 @@ test("answer the unresolved issues of a delivery one by one on the page Janus li
   await first.getByLabel("要改").first().check();
   await first.locator("input[type=text]").fill("写上单位");
   await add.click();
-  await expect.poll(async () => (await frame(page)).comments.length).toBe(1);
-  expect((await frame(page)).comments[0]).toMatchObject({ kind: "form", data: { [name]: ["要改", "写上单位"] } });
-  await expect(page.locator(".comment dd")).toHaveText("要改 · 写上单位");
+  await expect.poll(async () => (await frame(page)).forms).toMatchObject([{ data: { [name]: ["要改", "写上单位"] } }]);
+  await expect(drawer(page).locator(".item.form dd")).toHaveText("要改, 写上单位");
   await shot(page, "issues-answered");
-  await page.getByRole("button", { name: "发给 Agent" }).click();
-  await expect(page.locator(".status")).toHaveText(/已发给 Agent/);
+  await drawer(page).getByRole("button", { name: "（1）" }).click();
+  await expect(page.locator(".toast")).toContainText("已发给");
   await expect(add).toBeDisabled();
 
-  const said = (await service(request, `/api/runs/${data.run}`)).events.filter((e: any) => e.type === "user.message").map((e: any) => e.data?.text ?? "");
-  const message = said.find((t: string) => t.includes("写上单位")) ?? "";
+  const { events } = await service(request, `/api/runs/${data.run}`);
+  const message = events.filter((e: any) => e.type === "user.message").map((e: any) => e.data?.text ?? "").find((t: string) => t.includes("写上单位")) ?? "";
   expect(message).toContain("用户在 Janus 列的「没解决的问题」");
   expect(message).toContain(name);
   expect(message).toContain("要改");
 });
 
 test("a published page draws with the libraries that come with Janus, and no network", async ({ page, request }) => {
-  const { path } = await service(request, `/api/solos/${data.artifactChat}/artifacts/${data.artifact}/link`);
   const outside: string[] = [];
   await page.route(/./, (route) => {
     const url = new URL(route.request().url());
@@ -339,8 +569,7 @@ test("a published page draws with the libraries that come with Janus, and no net
     outside.push(url.href);
     return route.abort();
   });
-  await page.goto(path);
-  const chart = page.frameLocator("iframe").locator("#chart");
+  const chart = (await openPage(page, await linkOf(request, data.devices))).locator("#chart");
   await expect(chart).toBeVisible();
   // Something is drawn on it, in the page's own series color.
   await expect
