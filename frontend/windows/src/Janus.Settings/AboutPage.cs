@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace Janus.Settings;
 
 /// <summary>Settings › 关于: the app itself: its version and its updates (`UpdatesView`), and help: the guide and the first steps again, and 反馈问题, a line or a few about a problem or a wish, sent
-/// on as a GitHub issue (`Feedback`). That one is a line until the person opens it. What was written stays while other pages show, open then, and is cleared once it goes.</summary>
+/// on as a GitHub issue (`Feedback`). That one is a line until the person opens it. What was written stays while other pages show, open then; once it goes it is cleared and the field put away.</summary>
 public sealed partial class AboutPage : View
 {
     private readonly AppStore root;
@@ -22,7 +22,7 @@ public sealed partial class AboutPage : View
     {
         root = stores.Root;
         field = new(L.Text("反馈问题"), root.FeedbackText, typed => root.FeedbackText = typed, L.Text("遇到了什么问题，或者想要什么。第一行做标题"), 120);
-        send = Parts.Primary(L.Text("去 GitHub 提交"), () => _ = root.SendFeedback());
+        send = Parts.Primary(L.Text("去 GitHub 提交"), () => _ = Send());
         ToolTipService.SetToolTip(send, L.Text("在浏览器打开 GitHub 的新建 issue 页，内容已填好，登录后点提交"));
         var goes = Parts.Text(L.Text($"会附上：{Feedback.Info(root.Services.Updater.Current)}"), Face.Note, Theme.Faint, wrap: true);
         goes.IsTextSelectionEnabled = true;
@@ -64,6 +64,14 @@ public sealed partial class AboutPage : View
         box.Child = open ? writing : null;
         arrow.Glyph = ((char)(open ? Icon.ChevronDown : Icon.ChevronRight)).ToString();
         AutomationProperties.SetItemStatus(feedback.Child, open ? L.Text("已展开") : L.Text("已收起"));
+    }
+
+    /// <summary>What was written goes, and the field with it: the keyboard is then on the line that opens it again.</summary>
+    private async Task Send()
+    {
+        if (!await root.SendFeedback()) return;
+        (feedback.Child as Button)?.Focus(FocusState.Programmatic);
+        Unfold(false);
     }
 
     /// <summary>The field that just came is on screen, with the keyboard in it.</summary>

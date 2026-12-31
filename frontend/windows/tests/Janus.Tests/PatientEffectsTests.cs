@@ -93,11 +93,11 @@ public sealed class PatientEffectsTests
         var service = new FakeService();
         var root = new AppStore(service.Api, new(new PatientEffects(service.Effects, _ => { }) { Pause = TimeSpan.FromMilliseconds(1) }, new())) { FeedbackText = new string('长', 3000) };
         service.Effects.HeldFor = int.MaxValue;
-        await root.SendFeedback();
+        Assert.False(await root.SendFeedback());
         Assert.Empty(service.Effects.Opened);
         Assert.NotEmpty(root.FeedbackText);
         service.Effects.HeldFor = 0;
-        await root.SendFeedback();
+        Assert.True(await root.SendFeedback());
         Assert.Single(service.Effects.Opened);
         Assert.Empty(root.FeedbackText);
     });
