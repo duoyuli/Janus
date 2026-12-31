@@ -280,7 +280,7 @@ Janus 不收费，模型的费用走你自己的 Agent 账号或 API。交给团
 ### 整体是怎么实现的？
 
 <p align="center">
-  <img src="docs/assets/architecture/architecture-zh.png" width="880" alt="Janus 技术架构图：上半是控制泳道，macOS 和 Windows 两个应用以及 janus 命令经 REST 请求和 SSE 事件流连到 Rust 编排器，编排器经 ACP 引擎在独立子进程里启动六种编码 Agent，Agent 通过看板 MCP 交回结构化回执；下半是三条轨道：项目（一个人的对话、团队任务、worktree 交付、值班、项目记忆）、管家（信息源、个人 Wiki、简报与跟进）和事实账本（事件先写 SQLite，再推出视图和收件箱）">
+  <img src="docs/assets/architecture/architecture-zh.png" width="880" alt="Janus 技术架构图：上半是控制泳道，macOS 和 Windows 两个应用以及 janus 命令经 REST 请求和 SSE 事件流连到 Rust 编排器，编排器经 ACP 引擎在独立子进程里启动六种编码 Agent，Agent 通过 Janus 的 MCP 工具交回结构化回执；下半是三条轨道：项目（一个人的对话、团队任务、worktree 交付、值班、项目记忆）、管家（信息源、个人 Wiki、简报与跟进）和事实账本（事件先写 SQLite，再推出视图和收件箱）">
 </p>
 
 - **一个编排器，接各家 Agent。** Rust 写的编排器通过 ACP（Agent Client Protocol）在独立的子进程里启动各个 Agent；Mac 和 Windows 各有一个原生应用，只负责展示。

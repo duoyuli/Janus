@@ -280,7 +280,7 @@ An error tells you what happened and what to do next. If it wasn't your doing, c
 ### How does it work inside?
 
 <p align="center">
-  <img src="docs/assets/architecture/architecture-en.png" width="880" alt="Architecture of Janus. The upper half is the control lane: the macOS and Windows apps and the janus command reach the Rust orchestrator over REST requests and an SSE event stream; the orchestrator starts six kinds of coding agents in separate child processes through its ACP engine, and the agents hand back structured receipts through the board MCP. The lower half has three tracks: projects (chats with one person, team tasks, worktree delivery, Loops, Project Memory), the Steward (sources, personal wiki, briefs and follow-ups) and the ledger of facts (events are written to SQLite first, then turned into views and the inbox)">
+  <img src="docs/assets/architecture/architecture-en.png" width="880" alt="Architecture of Janus. The upper half is the control lane: the macOS and Windows apps and the janus command reach the Rust orchestrator over REST requests and an SSE event stream; the orchestrator starts six kinds of coding agents in separate child processes through its ACP engine, and the agents hand back structured receipts through Janus's MCP tools. The lower half has three tracks: projects (chats with one person, team tasks, worktree delivery, Loops, Project Memory), the Steward (sources, personal wiki, briefs and follow-ups) and the ledger of facts (events are written to SQLite first, then turned into views and the inbox)">
 </p>
 
 - **One orchestrator for every agent.** Written in Rust, it starts each agent in a separate child process over ACP (Agent Client Protocol). The Mac and Windows apps are both native, and only display.
