@@ -11,7 +11,7 @@ from scenarios import listed, scenario
 @scenario("decisions", budget=45)
 def decisions(ctx, c):
     """表单和负责人的提问 到用户，在应用收件箱里就地处理；协作者的审批和提问先给负责人，它没处理就结束时转给用户"""
-    t = ctx.team("decisions", members=("m1", "m2", "m3"), script={"T1": ["permission"], "T2": ["elicit"], "T3": ["ask", "ok"]})
+    t = ctx.team("decisions", members=("m1", "m2", "m3"), script={"T1": ["permission"], "T2": ["elicit"], "T3": ["ask", "mute", "ok"]})
     run = t.run("需要用户决定的目标")
     lead = run.lead()
     run.orchestrate(subtask("T1", t.member("m1")), subtask("T2", t.member("m2")))
@@ -102,6 +102,14 @@ def decisions(ctx, c):
     run.orchestrate(subtask("T3", t.member("m3")))
     run.wait_event("question.asked", subtask="T3")
     waiting_on(ctx, c, run, "等负责人回答", "协作者的提问在负责人那里")
+    # What the lead says without answering is a turn of its own; T3 waits again after it.
+    text, err = lead.call("send", {"to": "T3", "text": "文件名带上月份"})
+    c(not err and "不算回答" in text, f"负责人先带一句话，不算回答（{text}）")
+    run.wait_event("member.status", subtask="T3", data__note="still_asking")
+    rows = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["sessions"]["subtask:T3"]["rows"]
+    heads = [r["running"] for r in rows if r["kind"] == "head"]
+    c(heads and not any(heads), f"那一轮结束后，T3 的会话不写正在工作（{heads}）")
+    waiting_on(ctx, c, run, "等负责人回答", "读完那句话以后")
     # A question the lead hands over and then delivers without: it stays with the delivery.
     text, err = lead.call("ask", {"question": "要不要顺便发版？"})
     c(not err, "负责人又交出一个问题，没等回答就交付")

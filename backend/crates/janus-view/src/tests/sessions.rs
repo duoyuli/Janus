@@ -633,6 +633,43 @@ fn a_collaborator_that_asked_waits_and_goes_on_from_the_answer() {
     assert_eq!(heads(&log.view(), &key), running);
 }
 
+/// Told something that is no answer, a collaborator that asked reads it in a turn of its own and then waits for
+/// the answer as before. One answered during that turn is at work.
+#[test]
+fn a_collaborator_told_something_meanwhile_waits_for_its_answer_again() {
+    let mut log = goal_run();
+    let work = |kind: &str, d: Value| ev(kind).actor("researcher").subtask("T1").data(d);
+    let asked = json!({ "key": "q1", "question": "上限多少？", "options": [], "blocking": true });
+    log.add(work("question.asked", asked).to("lead"));
+    let keys = [crate::sessions::subtask_key("T1"), member_key("researcher")];
+    let at_it = |log: &Log| -> Vec<bool> {
+        let v = log.view();
+        let running = |key: &String| heads(&v, key).last().is_some_and(|h| h.starts_with("running"));
+        keys.iter().map(|k| (running(k), v.sessions[k].busy)).inspect(|(r, b)| assert_eq!(r, b)).map(|b| b.0).collect()
+    };
+    let told = |log: &mut Log, id: &str| {
+        let d = json!({ "id": id, "text": "文件名带月份", "delivery": "pending" });
+        log.add(ev("user.message").actor("lead").to("researcher").subtask("T1").data(d));
+        let d = json!({ "id": id, "delivery": "prompt" });
+        log.add(ev("message.routed").to("researcher").subtask("T1").data(d));
+    };
+    let waits = json!({ "status": "waiting_for_member", "note": "still_asking" });
+    assert_eq!(at_it(&log), [false, false]);
+    told(&mut log, "m1");
+    log.add(work("member.message", json!({ "text": "知道了，还等上限。" })));
+    assert_eq!(at_it(&log), [true, true], "it reads it");
+    log.add(work("member.status", waits.clone()));
+    assert_eq!(at_it(&log), [false, false], "and waits again");
+    assert_eq!(log.state().subtask("T1").unwrap().status, SubtaskShown::WaitingForInput);
+
+    // The answer came as it was reading the next one: what it said of waiting is out of date.
+    told(&mut log, "m2");
+    let answer = json!({ "key": "q1", "answer": "1 万" });
+    log.add(ev("question.answered").actor("lead").subtask("T1").to("researcher").data(answer));
+    log.add(work("member.status", waits));
+    assert_eq!(at_it(&log), [true, true]);
+}
+
 /// The lead does a critique itself: at it from the attempt's start on, below its own turn that is over, and done
 /// once the critique is. Its own turn, waiting in a call meanwhile, goes on.
 #[test]

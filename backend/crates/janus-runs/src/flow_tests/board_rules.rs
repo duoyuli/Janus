@@ -329,6 +329,11 @@ async fn an_upstream_revision_reaches_a_subtask_between_attempts() {
         .map(|e| e.data.as_ref().unwrap()["prompt"].as_str().unwrap().to_string())
         .unwrap();
     assert!(second.contains("上一次尝试因为") && second.contains("接口改叫 v2"), "{second}");
+    let told = evs.iter().filter_map(|e| e.data.as_ref()).find(|d| d["upstream"].is_object()).unwrap();
+    assert_eq!(told["upstream"], json!({ "subtask": "T1", "change": "amended" }));
+    let delivered = |e: &&Event| e.kind.as_str() == "message.delivered";
+    let ids: Vec<&Value> = evs.iter().filter(delivered).map(|e| &e.data.as_ref().unwrap()["ids"]).collect();
+    assert_eq!(ids, [&json!([told["id"]])], "by itself, for the line of its own it has");
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }

@@ -20,7 +20,7 @@ use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::delivery::PromptChannel;
 use janus_model::session::first_asked::FirstAsked;
-use janus_model::session::message::{MsgView, Retraction};
+use janus_model::session::message::{MsgView, Retraction, Upstream, UpstreamChange};
 use janus_model::session::status::StatusNote;
 use janus_model::shown::AskedKind;
 use janus_model::tools::{CalledTool, JanusTool, janus_echo};
@@ -167,6 +167,7 @@ impl SessionTurn {
             EventKind::SessionInterrupted => SessionTurn { person: true, ..self },
             EventKind::SessionRetrying => SessionTurn { retrying: (!truthy(&d["over"])).then_some(e.seq), ..self },
             EventKind::MemberStatus if turn_over(d) => self.with_idle(true),
+            EventKind::MemberStatus if still_asking(d) => SessionTurn { asking: true, ..self },
             EventKind::UserMessage | EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Prompt) => {
                 // A new turn: a retry the service was stopped in is not this one's.
                 SessionTurn { idle: false, retrying: None, asking: false, ..self }
@@ -660,6 +661,10 @@ pub struct RunState {
     /// The issues of before that each critique found still there, by its id, as it last handed in.
     #[serde(skip)]
     pub(super) still_there: HashMap<String, Vec<String>>,
+    /// What each message about a revised conclusion (`UpstreamChange::Amended`) told of it, by its id: a later
+    /// revision has a message of its own.
+    #[serde(skip)]
+    pub(super) revisions: HashMap<String, String>,
     /// The newest event folded in.
     pub seq: i64,
     /// Each session's events (`sessions::target`), and each agent's own turn over its events.
@@ -694,6 +699,12 @@ impl RunState {
     pub(super) fn shown_as_it_came(&self, m: &MsgView) -> bool {
         matches!(m.delivery, Delivery::Queued | Delivery::Next)
             && m.handed.as_ref().is_some_and(|back| back.why == HandedWhy::Asked)
+    }
+
+    /// What message `m`, one of those left out, told a collaborator of the work its own builds on: a line of its
+    /// conversation. The lead's is the group, which says it in a line of its own.
+    pub(super) fn of_upstream<'a>(&self, m: &'a MsgView) -> Option<&'a Upstream> {
+        m.upstream.as_ref().filter(|_| self.left_out(m) && Actor::of(&m.to) != Actor::Lead)
     }
 
     /// Every failure's problem reported with run `id`'s logs (`problem::Logs::Run`).
@@ -1260,6 +1271,15 @@ impl RunState {
     /// happens while the person holds it, that session waits for them; what the lead's own turn
     /// ending means follows from the whole run (`follow_lead`).
     fn on_member_status(&mut self, e: &Event, d: &Value, t: Option<&str>) {
+        if still_asking(d) {
+            // The answer may have come while that turn was ending: then it is at work on it.
+            let Some(x) = t.and_then(|id| self.subtask_mut(id)) else { return };
+            if x.question.as_ref().is_none_or(|q| q.answer.is_some()) {
+                return;
+            }
+            x.session = x.session.map(|s| s.after(e, d));
+            self.sessions.follow(e, d);
+        }
         let single = self.run.kind.solo().is_some();
         let a = self.member(&e.actor);
         a.phase = MemberStatus::parse(&text(&d["status"])).unwrap_or_default();
@@ -1323,6 +1343,12 @@ impl RunState {
             {
                 self.run.goal_now = Some(goal.to_string());
             }
+            let upstream = Upstream::deserialize(&d["upstream"]).ok();
+            if let Some(up) = upstream.as_ref().filter(|up| up.change == UpstreamChange::Amended)
+                && let Some(now) = self.subtask(&up.subtask).and_then(|t| t.amendments.last().cloned())
+            {
+                self.revisions.insert(id.into(), now);
+            }
             self.msgs.push(MsgView {
                 id: id.into(),
                 text: text(&d["text"]),
@@ -1341,6 +1367,7 @@ impl RunState {
                 passed: Passed::of(d),
                 of_chat: By::chat_said(d),
                 of_loop: By::loop_said(d).then(|| text(&d["byName"])),
+                upstream,
             });
         } else if delivery_of(d) == Some(Delivery::Prompt) {
             self.prompted(e, d);

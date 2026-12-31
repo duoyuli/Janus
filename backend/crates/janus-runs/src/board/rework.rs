@@ -17,6 +17,7 @@ use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::{SubtaskDef, owns_clashes};
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::Delivery;
+use janus_model::session::message::{Upstream, UpstreamChange};
 use janus_model::tools::common::{Addressee, SendArgs, StopArgs, read};
 use janus_session::Ask;
 use janus_session::Note;
@@ -439,6 +440,7 @@ impl Runs {
         let heard = self.tell_takers(
             run,
             &takers,
+            &Upstream { subtask: subtask.into(), change: UpstreamChange::Reworked },
             &tr!(
                 lang,
                 "上游子任务 {subtask} 正在返工，它的结果和改过的文件可能会变，用到时先读最新内容。必须等它返工完才能继续时，用 ask 问负责人。",
@@ -468,15 +470,15 @@ impl Runs {
 
     /// Tell the takers of a changed result: a running one in its turn, one between attempts with
     /// a note its next attempt reads. Returns what the lead is told about who heard.
-    pub fn tell_takers(&self, run: &Arc<Run>, takers: &Takers, text: &str) -> String {
+    pub fn tell_takers(&self, run: &Arc<Run>, takers: &Takers, up: &Upstream, text: &str) -> String {
         let lang = run.hub.lang;
         let text = format!("[Janus] {text}");
         for (id, member, tx) in &takers.running {
-            let msg = self.sessions.post_message(run, Sender::Janus, member, id, &text, &[]);
+            let msg = self.sessions.post_upstream(run, member, id, &text, up);
             let _ = tx.send(Steer::Redirect(msg));
         }
         for (id, member) in &takers.between {
-            let msg = self.sessions.post_message(run, Sender::Janus, member, id, &text, &[]);
+            let msg = self.sessions.post_upstream(run, member, id, &text, up);
             self.sessions.route_message(run, member, id, 0, &msg.id, Delivery::Next);
             run.hub.st.lock().unwrap().notes.entry(member.clone()).or_default().push(Note::new(msg, id));
         }

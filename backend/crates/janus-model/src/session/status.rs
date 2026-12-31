@@ -68,6 +68,9 @@ wire_enum! {
         TurnOver = "turn_over",
         /// The turn is over while the person has taken over the session.
         TurnOverTakenOver = "turn_over_taken_over",
+        /// A collaborator's turn on something that was no answer is over, and it waits for the answer to its
+        /// question again.
+        StillAsking = "still_asking",
         /// Every agent seat is taken (`data.seats` of them).
         SeatsFull = "seats_full",
     }
@@ -106,6 +109,12 @@ impl StatusNote {
                 .pick(
                     "这一轮已结束，等待你的消息（人工接管中）",
                     "This turn is over, waiting for your message (taken over)",
+                )
+                .into(),
+            StatusNote::StillAsking => lang
+                .pick(
+                    "这一轮已结束，还在等提问的回答",
+                    "This turn is over, still waiting for the answer to its question",
                 )
                 .into(),
             StatusNote::SeatsFull => match lang {

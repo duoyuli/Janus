@@ -201,6 +201,13 @@ impl SessionFold {
         }
     }
 
+    /// Its agent's turn after `e`, which no conversation shows.
+    pub(super) fn follow(&mut self, e: &Event, d: &Value) {
+        if let Some(turn) = self.turns.get_mut(&e.actor) {
+            *turn = turn.after(e, d);
+        }
+    }
+
     /// Agent `a`'s turn over its own events, for the lead those outside any subtask; a session it never had is one that just opened.
     pub(super) fn turn(&self, a: &str) -> SessionTurn {
         self.turns.get(a).copied().unwrap_or(SessionTurn::OPENED)

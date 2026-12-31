@@ -6,7 +6,7 @@ use crate::dispatch::{HandedBack, Passed};
 use crate::record::Actor;
 use crate::session::delivery::Delivery;
 use janus_base::wire_enum;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// A message sent to a session, followed from being sent to its delivery.
 #[derive(Clone, Debug, Serialize)]
@@ -43,6 +43,26 @@ pub struct MsgView {
     /// The Loop that dispatched this record and says this, by name (`data.byName`).
     #[serde(skip)]
     pub of_loop: Option<String>,
+    /// What Janus tells a collaborator of the work its own builds on.
+    #[serde(skip)]
+    pub upstream: Option<Upstream>,
+}
+
+/// What happened to the result a collaborator's subtask builds on, as Janus tells it (`user.message`'s
+/// `data.upstream`). A revised conclusion is in the `result.amended` before it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Upstream {
+    pub subtask: String,
+    pub change: UpstreamChange,
+}
+
+wire_enum! {
+    pub enum UpstreamChange {
+        /// Its subtask is being worked on again.
+        Reworked = "reworked",
+        /// The lead revised its conclusion.
+        Amended = "amended",
+    }
 }
 
 impl MsgView {

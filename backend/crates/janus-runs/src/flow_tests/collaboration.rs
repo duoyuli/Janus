@@ -406,6 +406,32 @@ async fn finishing_a_subtask_answers_its_open_question() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What the lead says without answering is a turn of its own; once it ended, the record says the collaborator
+/// still waits for the answer. After the answer nothing says so any more.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_that_is_no_answer_ends_waiting_for_it_again() {
+    let h = harness("told-open-question", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "mute", "ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1 asked", |e| subtask_event(e, "question.asked", "T1")).await;
+    let waits = |evs: &[Event]| -> Vec<i64> {
+        let still = |e: &&Event| e.data.as_ref().is_some_and(|d| d["note"] == "still_asking");
+        evs.iter().filter(|e| e.kind.as_str() == "member.status").filter(still).map(|e| e.seq).collect()
+    };
+    let (text, err) = tool(&h.runs, &run, "lead", "send", json!({ "to": "T1", "text": "文件名带月份" })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.runs, &run, "it waits again", |e| !waits(e).is_empty()).await;
+    let evs = events(&h.runs, &run);
+    let routed = evs.iter().rfind(|e| subtask_event(std::slice::from_ref(e), "message.routed", "T1")).unwrap();
+    assert!(waits(&evs)[0] > routed.seq);
+    assert!(!subtask_event(&evs, "question.answered", "T1"), "the question stays open");
+    answer_question(&h.runs, &run, "T1", "用方案A").await;
+    wait_until(&h.runs, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    assert_eq!(waits(&events(&h.runs, &run)).len(), 1);
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Switching one of the session's options while its question waits for the lead switches it and
 /// leaves the question open: it is no takeover, and the lead's answer still goes in.
 #[tokio::test(flavor = "multi_thread")]

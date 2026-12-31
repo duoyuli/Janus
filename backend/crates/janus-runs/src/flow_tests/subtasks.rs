@@ -25,7 +25,8 @@ async fn amended_conclusions_reach_downstream_subtasks() {
     assert!(subtask_event(&evs, "result.amended", "A"));
     assert!(evs.iter().any(|e| e.kind.as_str() == "user.message"
         && e.subtask.as_deref() == Some("B")
-        && e.data.as_ref().is_some_and(|d| d["text"].as_str().unwrap_or("").contains("改用经典 8 邻域规则"))));
+        && e.data.as_ref().is_some_and(|d| d["text"].as_str().unwrap_or("").contains("改用经典 8 邻域规则")
+            && d["upstream"] == json!({ "subtask": "A", "change": "amended" }))));
 
     let (_, err) = tool(
         &h.runs,

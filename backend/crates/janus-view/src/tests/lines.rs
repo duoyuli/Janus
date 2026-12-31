@@ -362,6 +362,66 @@ fn what_janus_tells_a_team_is_no_bubble_of_the_persons() {
     assert!(bubbles(&log.view()).iter().all(|b| b == "先别合并") && !bubbles(&log.view()).is_empty());
 }
 
+/// What Janus told a collaborator of the work its own builds on is a line of Janus's in its conversation, however it
+/// went in, beside what others said to it and never in a bubble. The group has its own line of it.
+#[test]
+fn a_collaborators_conversation_says_what_janus_told_it_of_the_work_below() {
+    let says = |line: &Line| match line {
+        Line::Act(a) => a.spans.iter().map(|s| s.text.as_str()).chain([a.said.as_str()]).collect::<String>(),
+        Line::Bubbles { items } => items.iter().map(|b| b.text.clone()).collect(),
+        _ => String::new(),
+    };
+    let shown = |log: &Log, l: Lang, key: &str| -> Vec<String> {
+        let v =
+            fold(&log.events).view(true, false, &Words::of(l, &json!({}), jiff::tz::TimeZone::UTC), Layout::default());
+        let seqs =
+            v.sessions[key].rows.iter().filter_map(|r| if let Row::Item { seq, .. } = r { Some(*seq) } else { None });
+        seqs.filter_map(|s| v.lines.get(&s)).map(says).filter(|s| !s.is_empty()).collect()
+    };
+    let said = |log: &mut Log, to: &str, id: &str, change: &str| {
+        let up = json!({ "subtask": "T2", "change": change });
+        let d = json!({ "id": id, "text": "[Janus] 用 ask 问负责人", "delivery": "pending", "upstream": up });
+        log.add(ev("user.message").actor("janus").to(to).subtask("T1").data(d));
+    };
+    let routed = |log: &mut Log, to: &str, id: &str, how: &str| {
+        log.add(ev("message.routed").to(to).subtask("T1").data(json!({ "id": id, "delivery": how })));
+    };
+    let redone =
+        ["Janus 告诉它：上游 T2 正在返工，结果可能会变", "Janus told it: upstream T2 is being reworked and may change"];
+    let revised =
+        ["Janus 告诉它：上游 T2 的结论改了：共 13 处", "Janus told it: upstream T2's conclusion was revised: 共 13 处"];
+    let of_janus = |log: &Log, l: Lang| -> Vec<String> {
+        shown(log, l, "subtask:T1").into_iter().filter(|s| s.starts_with("Janus")).collect()
+    };
+    for how in ["steer", "prompt", "queued", "next"] {
+        let mut log = goal_run();
+        let before = shown(&log, Lang::Zh, "member:lead").len();
+        said(&mut log, "researcher", "j1", "reworked");
+        assert!(log.view().sessions["subtask:T1"].pending.is_empty(), "nothing of it over the composer");
+        routed(&mut log, "researcher", "j1", how);
+        log.add(ev("result.amended").actor("lead").subtask("T2").data(json!({ "text": "共 13 处" })));
+        said(&mut log, "researcher", "j2", "amended");
+        routed(&mut log, "researcher", "j2", how);
+        if matches!(how, "queued" | "next") {
+            assert!(of_janus(&log, Lang::Zh).is_empty(), "{how}: not told yet");
+            for id in ["j1", "j2"] {
+                log.add(ev("message.delivered").to("researcher").subtask("T1").data(json!({ "ids": [id] })));
+            }
+        }
+        // Revised again later: what it was told then stays.
+        log.add(ev("result.amended").actor("lead").subtask("T2").data(json!({ "text": "共 14 处" })));
+        assert_eq!(of_janus(&log, Lang::Zh), [redone[0], revised[0]], "{how}");
+        assert_eq!(of_janus(&log, Lang::En), [redone[1], revised[1]], "{how}");
+        assert!(!shown(&log, Lang::Zh, "subtask:T1").iter().any(|s| s.contains("ask")), "{how}");
+        assert_eq!(shown(&log, Lang::Zh, "member:lead").len(), before, "{how}: the group says it in its own words");
+    }
+    // The lead does it itself: its session is the group's.
+    let mut log = goal_run();
+    said(&mut log, "lead", "j1", "reworked");
+    routed(&mut log, "lead", "j1", "steer");
+    assert!(shown(&log, Lang::Zh, "member:lead").iter().all(|s| !s.starts_with("Janus")));
+}
+
 /// A message steered in that the agent never confirmed says it may have gone in, and to send it
 /// again if it had no effect: Janus does not.
 #[test]

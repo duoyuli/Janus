@@ -16,6 +16,7 @@ use janus_model::record::log::{Ev, Event, ev};
 use janus_model::record::quota::{self, RanOut};
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::{Delivery, PromptChannel};
+use janus_model::session::message::Upstream;
 use janus_model::session::status::*;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -72,6 +73,16 @@ impl Sessions {
         let (id, mut e) = message_event(Actor::Janus, "lead", "", text, &[]);
         if let Some(data) = &mut e.data {
             data["goOn"] = json!(true);
+        }
+        self.emit(h, e);
+        Msg { id, text: text.to_string(), from: Sender::Janus }
+    }
+
+    /// `post_message` for what Janus tells the collaborator `to`, at `subtask`, of the work its own builds on.
+    pub fn post_upstream<H: Holder + ?Sized>(&self, h: &H, to: &str, subtask: &str, text: &str, up: &Upstream) -> Msg {
+        let (id, mut e) = message_event(Actor::Janus, to, subtask, text, &[]);
+        if let Some(data) = &mut e.data {
+            data["upstream"] = json!(up);
         }
         self.emit(h, e);
         Msg { id, text: text.to_string(), from: Sender::Janus }
@@ -468,9 +479,10 @@ impl Sessions {
 }
 
 /// The ids of `msgs`, delivered together, as their events say it: each piece of dispatched work
-/// that came back is one of its own, since the conversation shows each as a row.
+/// that came back, and each word of Janus's own, is one of its own, since the conversation shows each as a row.
 fn told_apart(msgs: &[Msg]) -> Vec<Vec<&str>> {
-    msgs.chunk_by(|a, b| a.from != Sender::Dispatched && b.from != Sender::Dispatched)
+    let alone = |m: &Msg| matches!(m.from, Sender::Dispatched | Sender::Janus);
+    msgs.chunk_by(|a, b| !alone(a) && !alone(b))
         .map(|together| together.iter().map(|m| m.id.as_str()).collect())
         .collect()
 }

@@ -1,4 +1,4 @@
-//! The upgrade of the calls agents reported (171).
+//! The upgrade of the calls agents reported, and of what Janus told of upstream work (171).
 
 use super::*;
 
@@ -95,4 +95,59 @@ fn an_agents_report_of_a_janus_call_names_the_tool() {
         assert_eq!(data(seq as i64 + 1), want, "{title}");
     }
     assert_eq!(data(99), routed, "one that says whose it is stays");
+}
+
+/// Version 171: what Janus told a collaborator of the work its own builds on says which subtask and what happened to
+/// it; whatever else Janus or anybody else said stays as it was.
+#[test]
+fn what_janus_told_of_upstream_work_names_it() {
+    let said = [
+        ("janus", Some("T2"), "[Janus] 上游子任务 T1 正在返工，它的结果和改过的文件可能会变", Some(("T1", "reworked"))),
+        (
+            "janus",
+            Some("T2"),
+            "[Janus] The upstream subtask T1 is being reworked; its result",
+            Some(("T1", "reworked")),
+        ),
+        (
+            "janus",
+            Some("T2"),
+            "[Janus] 负责人修订了上游子任务 api-2 的结论，以修订为准：\n> 改",
+            Some(("api-2", "amended")),
+        ),
+        (
+            "janus",
+            Some("T2"),
+            "[Janus] The lead revised the conclusion of the upstream subtask T1, and the revision stands: v2",
+            Some(("T1", "amended")),
+        ),
+        ("janus", Some("T2"), "[Janus] 挑错结束了，上游子任务 T1 正在返工，", None),
+        ("janus", None, "[Janus] 上游子任务 T1 正在返工，", None),
+        ("lead", Some("T2"), "[Janus] 上游子任务 T1 正在返工，", None),
+        ("user", Some("T2"), "上游子任务 T1 正在返工，", None),
+    ];
+    let path = temp_path("upstream-told");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 169);
+    for (seq, (actor, subtask, text, _)) in said.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO events (owner, record_id, seq, ts, type, actor, subtask, text, data)
+               VALUES ('run', 'r-1', ?1, 0, 'user.message', ?2, ?3, '', ?4)",
+            params![seq as i64 + 1, actor, subtask, json!({ "id": "m", "text": text }).to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    for (seq, (_, _, text, up)) in said.iter().enumerate() {
+        let d: String =
+            conn.query_row("SELECT data FROM events WHERE seq = ?1", [seq as i64 + 1], |r| r.get(0)).unwrap();
+        let mut want = json!({ "id": "m", "text": text });
+        if let Some((subtask, change)) = up {
+            want["upstream"] = json!({ "subtask": subtask, "change": change });
+        }
+        assert_eq!(serde_json::from_str::<Value>(&d).unwrap(), want);
+    }
 }
