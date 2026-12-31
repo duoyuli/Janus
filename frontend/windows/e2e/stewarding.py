@@ -447,7 +447,7 @@ def steward_handoffs(ctx, c):
 
 @scenario("steward-asks", beside=True)
 def steward_asks(ctx, c):
-    """管家替你派的活在它的对话里看得到：点名 Agent 就直接派，是一张卡片，写着交给谁、现在怎样；那边等你批准时，卡片写着编号、是谁问的，在这里点一下就答了，答完写着答了什么；让管家带话和停下，各写成一行，点名字打开那个对话；看了几次进展写在回答下面，点开列出看了什么，没派出去的写成一行；浅色、深色和小窗口"""
+    """管家替你派的活在它的对话里看得到：点名 Agent 就直接派，是一张卡片，写着交给谁、现在怎样；那边等你批准时，卡片写着编号、是谁问的，在这里点一下就答了，答完写着答了什么；让管家带话和停下，各写成一行，点名字打开那个对话；停下时说到一半的话不当成回复，编号对不上时不写出内部的编号；写回来的话按 Markdown 画；看了几次进展写在回答下面，点开列出看了什么，没派出去的写成一行；浅色、深色和小窗口"""
     server = begin(ctx)
     ctx.hire()
     ctx.checked()
@@ -492,6 +492,26 @@ def steward_asks(ctx, c):
     app.do("shot steward-acts", "size 1024x768", "shot steward-acts-small", "size 1280x800")
     c(all(drawn(app.picture(p)) for p in ("steward-asked", "steward-asked-dark", "steward-acts", "steward-acts-small")), "等你批准的卡片，浅色和深色；一行话和小窗口（steward-asked.png、steward-asked-dark.png、steward-acts.png、steward-acts-small.png）")
 
+    # What it says comes back drawn as Markdown.
+    replies = lambda s: [m["parts"] for m in messages(s) if m["kind"] == "team" and m["parts"]["src"] == "回复"]  # noqa: E731
+    had = len(replies(app.do()))
+    tell(app, "写一下结果", call("send", {"to": work["id"], "text": "写好\n\n## 打印预览做好了\n\n- **openpyxl** 读 `a.xlsx`"}))
+    st = app.until(lambda s: len(replies(s)) == had + 1 and "打印预览做好了" in s["texts"], "写回来的标题单独是一行，没有记号", show=lambda s: s["texts"])
+    app.do("shot steward-markdown", "appearance dark", "shot steward-markdown-dark", "appearance light")
+    c(replies(st)[-1]["markdown"] and all(drawn(app.picture(p)) for p in ("steward-markdown", "steward-markdown-dark")), "写回来的话画成标题和列表，浅色和深色（steward-markdown.png、steward-markdown-dark.png）")
+
+    # Stopped in the middle of what it says, that is no reply; an id of nothing is not shown.
+    said_before = len(chat.has("member.message"))
+    tell(app, "再升级一次", call("send", {"to": work["id"], "text": "升级依赖 [work]"}))
+    wait(lambda: len(chat.has("member.message")) > said_before, "它说了半句", 30)
+    stops = len(chat.has("session.interrupted"))
+    tell(app, "先停", call("stop", {"id": work["id"], "reason": "不需要了"}), call("stop", {"id": "r_no"}))
+    wait(lambda: len(chat.has("session.interrupted")) > stops, "停下了", 30)
+    app.until(lambda s: any("没有停下那件活" in t for t in s["texts"]) and not s["stewardWorking"], "没停成的写成「那件活」", show=lambda s: s["texts"])
+    time.sleep(3)
+    st = app.do("shot steward-stopped")
+    c(len(replies(st)) == had + 1 and drawn(app.picture("steward-stopped")), "停下时说到一半的话不写成回复（steward-stopped.png）")
+
     # What it looked at is counted under the answer, to open; what it did not get done is said there.
     had = len(messages(app.do()))
     tell(app, "看看进展，再加个进度条", call("status", {}), call("status", {"id": work["id"]}), call("dispatch", {"project": "没有的项目", "goal": "给导出加进度条"}))
@@ -505,7 +525,7 @@ def steward_asks(ctx, c):
     seen = ctx.api("GET", f"/api/solos/{work['id']}/view?lang=zh")
     drawn_lines = [seen["lines"][str(r["seq"])] for r in seen["sessions"]["member:lead"]["rows"] if str(r.get("seq")) in seen["lines"]]
     told = [b["text"] for e in drawn_lines if e["kind"] == "bubbles" for b in e["items"] if b["by"]]
-    c("你的原话" in st["texts"] and told == ["[ask-diff] 把依赖升到最新", "写明升级了什么"], f"你的原话另起一段，不露出写给 Agent 的说明（{told}）")
+    c("你的原话" in st["texts"] and told[:2] == ["[ask-diff] 把依赖升到最新", "写明升级了什么"], f"你的原话另起一段，不露出写给 Agent 的说明（{told}）")
     app.do("shot steward-said", "appearance dark", "shot steward-said-dark", "appearance light")
     c(drawn(app.picture("steward-said")) and drawn(app.picture("steward-said-dark")), "管家派出的那段话，浅色和深色（steward-said.png、steward-said-dark.png）")
     st = app.do()

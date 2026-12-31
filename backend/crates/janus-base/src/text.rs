@@ -445,16 +445,32 @@ pub fn plain(t: &str) -> String {
         }
     }
     s.push_str(rest);
-    let s = s.replace("**", "").replace('`', "");
-    s.split('\n')
-        .map(|line| {
+    unmarked(&s)
+}
+
+/// `t` with its `**`, backticks, heading marks and code fences dropped, for where Markdown is not drawn. Links
+/// keep their targets, and code stays letter for letter.
+pub fn unmarked(t: &str) -> String {
+    let mut fenced = false;
+    let mut lines = vec![];
+    for line in t.split('\n') {
+        if line.trim_start().starts_with("```") && !line.trim_start().trim_start_matches('`').contains('`') {
+            fenced = !fenced;
+        } else if fenced {
+            lines.push(line.to_string());
+        } else {
             // With no space after them they are part of the words, as in `#42`.
             let said = line.trim_start_matches('#');
             let heading = said.len() < line.len() && (said.is_empty() || said.starts_with(char::is_whitespace));
-            if heading { said.trim_start() } else { line }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+            let parts: Vec<&str> = (if heading { said.trim_start() } else { line }).split('`').collect();
+            // Between a pair of backticks is code; the last backtick of an odd number opens none.
+            let code = |i: usize| i % 2 == 1 && i + 1 < parts.len();
+            lines.push(parts.iter().enumerate().fold(String::new(), |said, (i, part)| {
+                if code(i) { said + part } else { said + &part.replace("**", "") }
+            }));
+        }
+    }
+    lines.join("\n")
 }
 
 /// `parts` in one Chinese line, a space where one written in Latin letters or digits (「Claude Code」)
@@ -658,6 +674,11 @@ mod tests {
         assert_eq!(opening("## 都做完了\n| 项 | 值 |"), "都做完了", "nothing else but a table");
         assert_eq!((opening(""), opening("\n---\n")), (String::new(), String::new()));
         assert_eq!(plain("## 结论\n  缩进的一行\n#42 修好了\n#"), "结论\n  缩进的一行\n#42 修好了\n");
+        assert_eq!(plain("**改了** `src/**/*.rs`"), "改了 src/**/*.rs", "code stays as it is");
+        // Where a link cannot be opened by its words, its target stays.
+        assert_eq!(unmarked("## 好了\n见 [说明](https://a.b/c)"), "好了\n见 [说明](https://a.b/c)");
+        assert_eq!(unmarked("跑：\n```sh\n# 先装\nrm **/x\n```\n**完**"), "跑：\n# 先装\nrm **/x\n完");
+        assert_eq!(unmarked("一个 ` 和 **粗**"), "一个  和 粗");
     }
 
     #[test]

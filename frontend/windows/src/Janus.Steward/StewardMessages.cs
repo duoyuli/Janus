@@ -82,8 +82,7 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
 
     private StackPanel Reply(StewardMessage m)
     {
-        MarkdownView? words = null;
-        if (m.Text.Length > 0) (words = new(store.Root.Services.Effects, beside: beside)).Show(m.Text);
+        var words = m.Text.Length > 0 ? Markdown(m.Text) : null;
         var marks = new Flow { Across = 6 };
         foreach (var kept in m.Kept) marks.Children.Add(Kept(kept));
         foreach (var looked in m.Looked) marks.Children.Add(StewardParts.Mark(Parts.Text(looked, Face.Note, Theme.Dim)));
@@ -137,16 +136,19 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
         var head = Parts.Row(4, 1, Parts.Text(news.Head, Face.Note, Theme.Faint), title);
         if (asks && news.Words.Length == 0) return Parts.Column(2, head, Parts.Text(news.Source, Face.Note, Theme.Dim, wrap: true), Delivery(news.Delivery));
         return Parts.Column(6, head,
-            Card(Parts.Column(4, Parts.Text(news.Source, Face.Strong, wrap: true), news.Words.Length == 0 ? null : StewardParts.Readable(news.Words),
+            Card(Parts.Column(4, Parts.Text(news.Source, Face.Strong, wrap: true), news.Words.Length == 0 ? null : news.Markdown ? Markdown(news.Words) : StewardParts.Readable(news.Words),
                 news.To is { } page ? Open(page, page.Open, page.Open) : null, Delivery(news.Delivery))));
     }
 
     private StackPanel Summary(StewardMessage m) => Fold(m.Id, m.Line, () =>
+        Card(Parts.Column(8, m.Detail.Length == 0 ? null : Parts.Text(m.Detail, Face.Note, Theme.Faint, wrap: true), Markdown(m.Text))));
+
+    private MarkdownView Markdown(string text)
     {
         var words = new MarkdownView(store.Root.Services.Effects, beside: beside);
-        words.Show(m.Text);
-        return Card(Parts.Column(8, m.Detail.Length == 0 ? null : Parts.Text(m.Detail, Face.Note, Theme.Faint, wrap: true), words));
-    });
+        words.Show(text);
+        return words;
+    }
 
     private static Border Card(UIElement inside) => new() { Child = inside, Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14) };
 

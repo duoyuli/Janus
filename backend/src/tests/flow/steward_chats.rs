@@ -578,6 +578,11 @@ async fn why_a_chats_turn_broke_off_is_written_back_once() {
     assert!(text.contains("Fake 没有登录，或凭据失效了") && text.contains("重新登录"), "{text}");
     assert!(text.contains("处理好以后再说一句，它就接着做"), "{text}");
     away(&text);
+    // Its Agent is known to be signed out, which this says already.
+    h.app.steward.steward_tick().await.unwrap();
+    h.app.steward.steward_tick().await.unwrap();
+    let twice = h.app.k.db.messages(0).unwrap().into_iter().find(|m| m.kind == MessageKind::Trouble);
+    assert!(twice.is_none(), "{twice:?}");
     std::fs::remove_file(&signed_out).unwrap();
     send(&named, "登录好了").await;
     wait_replies(&h.app, 2).await;
@@ -612,6 +617,85 @@ async fn why_a_chats_turn_broke_off_is_written_back_once() {
     h.app.holding.request_action(&loose, &req(mine)).await.unwrap();
     wait_until(&h.app, &loose, "it fails for the person", |e| data_of(e, "run.failed").len() == 2).await;
     wait_broke(&h.app, 4).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Stopped by the steward, what an Agent had said so far is no reply: the steward's own answer says that it stopped.
+/// What it says when it goes on is one, also of words that waited behind the turn; and stopped by the person there,
+/// it is told as before.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_said_before_the_steward_stopped_it_is_no_reply() {
+    let h = super::steward_named::notes("steward-chat-stopped");
+    let tell = async |id: &str, text: &str| {
+        super::steward_named::ask(&h, text, "send", json!({ "to": id, "text": text })).await;
+    };
+    let said = |e: &[Event]| data_of(e, "member.message").len();
+    let over = |e: &[Event]| data_of(e, "member.status").iter().filter(|d| d["note"] == "turn_over").count();
+    super::steward_named::ask(
+        &h,
+        "让 Fake 升级依赖",
+        "dispatch",
+        json!({ "project": "笔记", "to": "Fake", "goal": "升级依赖 [work]" }),
+    )
+    .await;
+    let id = super::steward_named::last(&h);
+    wait_until(&h.app, &id, "it said something", |e| said(e) > 0).await;
+    super::steward_named::ask(&h, "先停", "stop", json!({ "id": id, "reason": "不需要了" })).await;
+    wait_until(&h.app, &id, "stopped", |e| over(e) == 1).await;
+    h.app.steward.catch_up_team_messages(0).unwrap();
+    assert!(replies(&h.app).is_empty(), "{:?}", replies(&h.app));
+
+    // More has it go on, and that is told.
+    tell(&id, "接着做").await;
+    let got = wait_replies(&h.app, 1).await;
+    assert!(got[0].text.contains("接着做"), "{got:?}");
+
+    // What waited behind the turn stopped is the next one.
+    tell(&id, "再升一个 [slow]").await;
+    wait_until(&h.app, &id, "at work", |e| {
+        data_of(e, "session.prompt").iter().any(|d| d["prompt"].as_str().is_some_and(|p| p.contains("[slow]")))
+    })
+    .await;
+    tell(&id, "顺便看看日志").await;
+    super::steward_named::ask(&h, "先停", "stop", json!({ "id": id })).await;
+    let got = wait_replies(&h.app, 2).await;
+    assert!(got[1].text.contains("顺便看看日志"), "{got:?}");
+
+    // The person stops it on its page.
+    let before = said(&events(&h.app, &id));
+    tell(&id, "再来一遍 [work]").await;
+    wait_until(&h.app, &id, "it said something", |e| said(e) > before).await;
+    act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
+    wait_replies(&h.app, 3).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What a chat said is drawn as the Markdown it is; of several told in one message, which is plain words, the marks go.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chats_reply_is_told_as_markdown() {
+    let h = super::steward_named::notes("steward-chat-markdown");
+    let ask = json!({ "project": "笔记", "to": "Fake", "goal": "看看打印预览" });
+    super::steward_named::ask(&h, "让 Fake 看看", "dispatch", ask).await;
+    let id = super::steward_named::last(&h);
+    wait_replies(&h.app, 1).await;
+    let text = "写好\n\n## 打印预览做好了\n\n- **openpyxl** 读 `src/**/*.xlsx`";
+    super::steward_named::ask(&h, "再写", "send", json!({ "to": id, "text": text })).await;
+    let got = wait_replies(&h.app, 2).await;
+    let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
+    let card = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == got[1].id.as_str()).unwrap();
+    assert_eq!(card["parts"]["markdown"], true, "{card}");
+    assert!(card["parts"]["words"].as_str().unwrap().contains("\n\n## 打印预览做好了\n\n- **openpyxl**"), "{card}");
+
+    // Both went by unseen, and are told in one.
+    let conn = h.app.k.db.conn();
+    conn.execute_batch("DELETE FROM steward_messages; DELETE FROM steward_team_messages;").unwrap();
+    drop(conn);
+    h.app.steward.catch_up_team_messages(0).unwrap();
+    let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
+    let told = view["messages"].as_array().unwrap().iter().find(|m| m["kind"] == "team").unwrap();
+    let words = told["parts"]["words"].as_str().unwrap();
+    assert!(words.contains("\n\n打印预览做好了\n\n- openpyxl 读 src/**/*.xlsx"), "{told}");
+    assert!(!told["parts"]["markdown"].as_bool().unwrap_or_default(), "{told}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

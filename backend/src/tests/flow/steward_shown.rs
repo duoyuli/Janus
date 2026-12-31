@@ -255,7 +255,7 @@ async fn an_answer_says_what_it_looked_at_and_did_not_get_done() {
     let said = say(&h.app, &undone.join("\n")).await;
     assert!(said.contains("没有叫「没有的项目」的项目"), "{said}");
     let failed = newest(&h, "reply").await;
-    assert_eq!(lines(&failed["acts"]), ["没有派出「修白屏」", "没有回答 #9：A", "没有停下「r-gone」"], "{failed}");
+    assert_eq!(lines(&failed["acts"]), ["没有派出「修白屏」", "没有回答 #9：A", "没有停下那件活"], "{failed}");
     assert!(failed["acts"].as_array().unwrap().iter().all(|a| a["tone"] == "amber"), "{failed}");
     assert_eq!(failed["calls"]["line"], "退回 1 次", "the stop refused twice is said once: {failed}");
 

@@ -352,7 +352,9 @@ private struct NewsCard: View {
             if asked.isEmpty || !parts["words"].str.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(parts["src"].str).font(.strong)
-                    if !parts["words"].str.isEmpty {
+                    if parts["markdown"].truthy {
+                        MarkdownText(text: parts["words"].str)
+                    } else if !parts["words"].str.isEmpty {
                         Text(parts["words"].str).selectable().fixedSize(horizontal: false, vertical: true)
                     }
                     if let open = parts["open"].string {
