@@ -31,10 +31,9 @@ public sealed partial class StewardSettings : View
     /// <summary>Bring the part asked for on screen, once it is there.</summary>
     private void Section()
     {
-        var part = store.Root.SettingsSection switch { SettingsSection.StewardWiki => "wiki", SettingsSection.StewardPrivacy => "privacy", _ => null };
-        if (part is null || !IsLoaded || store.View is null) return;
+        if (store.Root.SettingsSection is not SettingsSection.StewardPrivacy || !IsLoaded || store.View is null) return;
         store.Root.TakeSection();
-        body.Of(part)?.StartBringIntoView(new() { VerticalAlignmentRatio = 0, AnimationDesired = false });
+        body.Of("privacy")?.StartBringIntoView(new() { VerticalAlignmentRatio = 0, AnimationDesired = false });
     }
 
     private void Draw()
@@ -55,7 +54,7 @@ public sealed partial class StewardSettings : View
             new("wechat", null, () => Parts.Block(L.Text("微信"), new WechatSection(store))),
             new("wiki", null, () => Parts.Block("Wiki", new Border())),
             .. view.Keeping is var (organize, revisit) ? [
-                new("organize", (setup.OrganizeChoices, setup.OrganizeMinutes, organize, refused), () => Parts.Setting(L.Text("多久归纳一次"), organize, Choice(L.Text("多久归纳一次"),
+                new("organize", (setup.OrganizeChoices, setup.OrganizeMinutes, view.Wiki.Line, organize, refused), () => Parts.Setting(L.Text("多久归纳一次"), string.Join('\n', new[] { view.Wiki.Line, organize }.Where(s => s.Length > 0)), Choice(L.Text("多久归纳一次"),
                     setup.OrganizeChoices.Select(c => new Option($"{c.Minutes}", c.Label)), $"{setup.OrganizeMinutes}", v => ("organizeMinutes", int.Parse(v, System.Globalization.CultureInfo.InvariantCulture))))),
                 new("revisit", (setup.RevisitChoices, setup.RevisitAt, revisit, refused), () => Parts.Setting(L.Text("几点回看"), revisit,
                     Choice(L.Text("几点回看"), setup.RevisitChoices.Select(c => new Option(c.Id, c.Label)), setup.RevisitAt, v => ("revisitAt", v)))),

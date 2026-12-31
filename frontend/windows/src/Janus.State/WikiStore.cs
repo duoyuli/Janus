@@ -32,6 +32,21 @@ public sealed class WikiStore(StewardStore steward) : Observable, IStreamListene
     public Loadable<WikiPage> Read { get; private set => Set(ref field, value); } = new Loadable<WikiPage>.Idle();
     public WikiPage? Page => Read.Value;
 
+    // MARK: The list
+
+    private const string FoldedAt = "janus.wikiFolded";
+
+    /// <summary>The kinds whose pages are folded away on this computer. The journal is until the person opens it: it has a page a day.</summary>
+    public Many<string> Folded { get; private set => Set(ref field, value); } =
+        steward.Root.Services.Defaults[FoldedAt].IsNull ? ["journal"] : [.. steward.Root.Services.Defaults.Strings(FoldedAt)];
+
+    /// <summary>Fold the pages of <paramref name="kind"/>, or list them.</summary>
+    public void Fold(string kind)
+    {
+        Folded = SidebarModel.Turned(Folded, kind);
+        Root.Services.Defaults.Set(FoldedAt, Json.List(Folded.Select(f => (Json)f)));
+    }
+
     // MARK: Reading
 
     /// <summary>Show a page in the panel, by its path or any of its names.</summary>

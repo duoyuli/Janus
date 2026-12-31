@@ -7,8 +7,6 @@ public sealed class WikiView(Json j) : Served(j)
 {
     public sealed record Kind(string Id, string Label);
 
-    /// <summary>The folder its files are in.</summary>
-    public string Path { get; } = j["path"].Str;
     public WikiRow? Me { get; } = j["me"].IsNull ? null : WikiRow.Of(j["me"]);
     public Many<WikiGroup> Groups { get; } = [.. j["groups"].Array.Select(g => new WikiGroup(g))];
     /// <summary>What is said while there is no page.</summary>
@@ -80,11 +78,19 @@ public sealed class WikiGroup(Json j) : Served(j)
     public string Kind { get; } = j["kind"].Str;
     public string Label { get; } = j["label"].Str;
     public int Count { get; } = j["count"].Int ?? 0;
+    /// <summary>How many of them, listed or not, the steward changed since the person last opened them, in a word; null for none.</summary>
+    public string? Fresh { get; } = j["fresh"].String;
     /// <summary>What the button for the rest says; null where there is none.</summary>
     public string? More { get; } = j["more"].String;
 
-    /// <summary>The ones listed: all of them once <paramref name="unfolded"/>, and those found wherever they are while something is looked for.</summary>
-    public Many<WikiRow> Listed(string query, bool unfolded) => query.Trim().Length > 0 ? [.. top.Concat(rest).Where(r => WikiView.Matches(r, query))] : unfolded ? [.. top, .. rest] : top;
+    /// <summary>The ones listed: none once <paramref name="folded"/>, all of them once <paramref name="whole"/>, and those found wherever they are while something is looked for. The page that is
+    /// <paramref name="open"/> always is.</summary>
+    public Many<WikiRow> Listed(string query, bool folded = false, bool whole = false, string? open = null)
+    {
+        if (query.Trim().Length > 0) return [.. top.Concat(rest).Where(r => WikiView.Matches(r, query))];
+        if (folded) return [.. top.Concat(rest).Where(r => r.Name == open)];
+        return [.. top, .. whole ? rest : rest.Where(r => r.Name == open)];
+    }
 }
 
 /// <summary>A page that is named somewhere, to open.</summary>
