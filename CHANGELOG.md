@@ -11,7 +11,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 改进：「接口人」改名叫「项目主控」，做的事不变。升级后原来的对话、派出去的活、值班和草稿都接得上；你给它起过名字的，还用你起的。
 - 改进：管家的「例行」并进了「简报」。左边列着它定期写给你的每一份，每日简报、周报、某类 issue 的回复草稿都在一起，写着什么时候写；右边是写好的内容，可以翻以前的、暂停，也可以让它现在写一份。原来的例行都在，不用重新设。
 - 改进：简报里的「Wiki 的变化」收成一行，点开再看；重复的标题去掉了。
-- 改进：侧栏的层次更清楚。项目名是标题，里面的对话和任务缩进一级；主控派出的活挂在对话下面的竖线上，字小一号。有几件写在对话那一行的末尾，点它展开或收起。
+- 改进：侧栏的层次更清楚。项目名是标题，里面的对话和任务缩进一级；主控派出的活挂在对话下面的竖线上，字小一号。有几件写在对话那一行的末尾，点它展开或收起；先列最近 10 件，点「还有几件」在原处列出其余的。
 - 改进：Wiki 左侧的目录分出了层次。「我」在最上面，每一类能折叠，折叠后下次还是收着，日记默认收起；管家改过、你还没看的页名加粗，每一类写着有几页是新的。
 - 改进：Wiki 页底部的说明去掉了。上次和下次什么时候归纳，写在「设置 › 管家」的「多久归纳一次」下面；归纳或同步出错，仍在 Wiki 顶部提示。
 - 改进：「设置 › 关于」重新排过，分成版本、更新和帮助三块。反馈平时收着，点开才写；写了没发的会留着。
@@ -24,7 +24,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: the Liaison is now called the Project Hub. What it does is the same. After the update its chats, the work it handed out, its Loops and drafts all go on, and a name you gave it stays.
 - Improved: the steward's Routines are now part of Briefs. On the left is everything it writes for you regularly, the daily brief, a weekly report or draft replies to some issues, each with when it is written. On the right is what it wrote: look through earlier ones, pause it, or have one written now. The routines you had are all there, with nothing to set up again.
 - Improved: what changed in the wiki takes one line in a brief, and opens when you click it. The heading that was there twice is gone.
-- Improved: the sidebar shows more clearly what belongs to what. A project's name is a heading with its chats and tasks set in under it, and the work the project hub handed out hangs on a line below its chat in smaller type. The end of the chat's row says how many there are; click that to show or hide them.
+- Improved: the sidebar shows more clearly what belongs to what. A project's name is a heading with its chats and tasks set in under it, and the work the project hub handed out hangs on a line below its chat in smaller type. The end of the chat's row says how many there are; click that to show or hide them. The latest ten come first, and the rest are listed right there when you ask for them.
 - Improved: the list of pages in the wiki has levels too. Me is at the top, and every kind of page can be folded and stays that way, with the journal folded to start with. Pages the Steward changed and you haven't seen are in bold, and each kind says how many are new.
 - Improved: the notes at the bottom of the wiki are gone. When the Steward last went over what came in, and when it will next, is under how often it does so in Settings › Steward. If that or syncing fails, the top of the wiki still says so.
 - Improved: Settings › About is laid out anew in three parts: the version, updates and help. The feedback box stays closed until you open it, and keeps what you wrote but didn't send.
