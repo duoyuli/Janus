@@ -57,7 +57,11 @@ def reach_task(ctx, c):
                 st = app.do(*opens, f"shot reach-{name}-{page}")
                 if page == "subtask":
                     readable(c, st, offered, f"子任务会话，{name}%")
-                    reasoned(c, st, f"子任务会话，{name}%")
+                    # At twice the size three lines fit: what would run comes before who asks and why.
+                    if name == "150":
+                        reasoned(c, st, f"子任务会话，{name}%")
+                    else:
+                        c(any("rm -rf build" in t for asking in st["asking"] for t in asking["read"]), f"子任务会话，{name}%：不滚动就看得到要运行的命令（{st['asking']}）")
                     # Its own piece at the end of the line: cut with what the call runs, the narrow panel lost it.
                     c("· 等你审批" in st["texts"], f"子任务会话，{name}%：开头那行放不下时先截命令，留着「等你审批」（{[t for t in st['texts'] if '正在工作' in t or '等你审批' in t]}）")
                     # The card under it has it out of the picture until it is scrolled back to.

@@ -56,7 +56,10 @@ public sealed partial class RequestCard : View
             case AskCard.Kinds.Form: Form(about, controls); break;
             default: Session(about, controls); break;
         }
-        if (card.Facts.Count > 0) about.Children.Add(Parts.Column(4, [.. card.Facts.Select(f => Said(L.Text($"{f.Label}：{f.Value}"), Face.Note, Theme.Dim))]));
+        // An approval says after them that someone else had it first: folded, it keeps what runs, by whom and why in view.
+        List<string> facts = [.. card.Facts.Select(f => L.Text($"{f.Label}：{f.Value}"))];
+        if (card.Kind == AskCard.Kinds.Approval && card.Reason.Length > 0) facts.Add(card.Reason);
+        if (facts.Count > 0) about.Children.Add(Parts.Column(4, [.. facts.Select(f => Said(f, Face.Note, Theme.Dim))]));
         // Docked, what the options mean makes room for what is asked, by whom and why.
         if (card.Kind == AskCard.Kinds.Approval) Add(docked ? about : controls, string.Join('\n', new[] { card.Impact, card.Always }.Where(s => s.Length > 0)), Face.Note, Theme.Faint);
         // An approval has it at the end of its row of answers, and a conversation as its one answer.
@@ -84,8 +87,8 @@ public sealed partial class RequestCard : View
     private const double Around = 40;
     /// <summary>The row that says there is more.</summary>
     private const double More = 22;
-    /// <summary>How many lines under the title are seen without scrolling: enough to know what is asked for, by whom and why, and why it came to the person where someone else had it first.</summary>
-    private int Read => card.Reason.Length > 0 ? 4 : 3;
+    /// <summary>How many lines under the title are seen without scrolling: enough to know what is asked for, by whom and why.</summary>
+    private int Read => card.Kind == AskCard.Kinds.Approval ? Math.Max(3, new[] { card.Text, card.Warning, card.Command }.Count(s => s.Length > 0) + card.Facts.Count) : card.Reason.Length > 0 ? 4 : 3;
 
     public bool Docked => docked;
     /// <summary>What scrolls, and the title in it.</summary>
@@ -241,7 +244,6 @@ public sealed partial class RequestCard : View
     private void Approval(StackPanel about, StackPanel controls, Action? showAsked, IReadOnlyList<CallDiff> diffs)
     {
         Add(about, card.Text, Face.Note);
-        Add(about, card.Reason, Face.Note, Theme.Dim);
         Add(about, card.Warning, Face.Note, Theme.You);
         // Docked, all of what it asks scrolls together.
         var tallest = docked ? double.PositiveInfinity : 240;
