@@ -11,7 +11,7 @@ import Testing
 /// Whether the login session's screen is locked, or the display asleep (it sleeps before an idle
 /// screen locks): the window server then gives windows no display cycles, and scrolling a real
 /// window cannot be checked. A skip in the virtual machine fails the run.
-private var screenLocked: Bool {
+var screenLocked: Bool {
     (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
         || CGDisplayIsAsleep(CGMainDisplayID()) != 0
 }
@@ -95,16 +95,8 @@ extension RealWindow {
                      "the conversation must be much taller than its window (the fixture's rows were not drawn)")
         #expect(gapBelow() < 2, "a conversation opens at its newest item")
 
-        // The person's own scrolling: one trackpad swipe of `dy` points (positive is up), sent as the
-        // gesture's phases so SwiftUI takes it as the person scrolling.
         func swipe(_ dy: Int32) async throws {
-            for (phase, delta) in [(CGScrollPhase.began, Int32(0)), (.changed, dy / 2), (.changed, dy - dy / 2), (.ended, 0)] {
-                let cg = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
-                cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-                cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
-                chat.scrollWheel(with: try #require(NSEvent(cgEvent: cg)))
-                try? await Task.sleep(nanoseconds: 20_000_000)
-            }
+            try await RealWindow.swipe(chat, dy)
             await settle()
         }
 
