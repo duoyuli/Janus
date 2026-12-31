@@ -49,7 +49,7 @@ extension RecordModel {
 }
 
 /// Something done to work that is there already, in one line; what was said whole, or what was changed,
-/// a click away. Work it left going is listed under it as it is.
+/// a click away: what does not fit the line too. Work it left going is listed under it as it is.
 package struct ActLine: View {
     let act: Shown.Act
     let doors: WorkDoors
@@ -58,6 +58,8 @@ package struct ActLine: View {
     var subtask: String?
     @Local private var open = false
     @Local private var foldId = UUID()
+    /// What was said does not fit in the line.
+    @Local private var cut = false
 
     package init(act: Shown.Act, doors: WorkDoors, who: RecordModel.Who? = nil, subtask: String? = nil) {
         self.act = act
@@ -85,7 +87,7 @@ package struct ActLine: View {
                     ForEach(Array(act.spans.enumerated()), id: \.offset) { _, s in
                         if let to = s.open { place(s.text, to) } else { Text(verbatim: s.text).lineLimit(act.said.isEmpty && act.spans.count == 1 ? 3 : 1).layoutPriority(2) }
                     }
-                    if !act.said.isEmpty { Text(verbatim: act.said).foregroundStyle(color == .you ? color : .dim).lineLimit(1).layoutPriority(1) }
+                    if !act.said.isEmpty { Text(verbatim: act.said).foregroundStyle(color == .you ? color : .dim).lineLimit(1).cutShort(act.said, $cut).layoutPriority(1) }
                     if !act.tail.isEmpty { Text(verbatim: " · \(act.tail)").lineLimit(1).layoutPriority(3) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -96,18 +98,25 @@ package struct ActLine: View {
             .help(act.line)
             .accessibilityElement(children: .contain)
             .accessibilityLabel([who?.name, subtask, act.line].compactMap { $0 }.joined(separator: " "))
-            if open || !folds, let body = act.body { opened(body).padding(.leading, 38) }
+            if open, cut, !saysAll { Text(verbatim: act.said).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true).quoted().padding(.leading, 38) }
+            if open || !behind, let body = act.body { opened(body).padding(.leading, 38) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Whether there is more behind the line: work it left going is in view as it is.
-    private var folds: Bool {
+    /// Whether there is more to read than the line shows.
+    private var folds: Bool { behind || cut }
+
+    /// Whether what the line opens to is behind it: work it left going is in view as it is.
+    private var behind: Bool {
         switch act.body {
         case .text, .change: true
         case .work, nil: false
         }
     }
+
+    /// Whether what it opens to has all that was said.
+    private var saysAll: Bool { if case .text = act.body { true } else { false } }
 
     @ViewBuilder private var chevron: some View {
         if folds {
@@ -149,6 +158,28 @@ package struct ActLine: View {
             }
         }
     }
+}
+
+/// Tells whether `words`, held to one line by what this is on, take more room than they got.
+private struct CutShort: ViewModifier {
+    let words: String
+    @Binding var cut: Bool
+    @Local private var room: CGFloat = 0
+    @Local private var whole: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+            .background {
+                Text(verbatim: words).fixedSize().hidden().accessibilityHidden(true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { whole = $0 }
+            }
+            .onChange(of: whole > room + 1, initial: true) { _, now in cut = now }
+    }
+}
+
+extension View {
+    fileprivate func cutShort(_ words: String, _ cut: Binding<Bool>) -> some View { modifier(CutShort(words: words, cut: cut)) }
 }
 
 /// A name in a line that opens what it names.

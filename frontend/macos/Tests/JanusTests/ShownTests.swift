@@ -1,6 +1,12 @@
+import AppKit
 @testable import JanusBase
+@testable import JanusDesign
+@testable import JanusDriver
 @testable import JanusSession
+@testable import JanusShell
+@testable import JanusState
 @testable import JanusWire
+import SwiftUI
 import Testing
 
 /// What was done with the collaboration tools, as the server words it.
@@ -52,6 +58,34 @@ struct ShownTests {
         #expect(place(delivered: false) == "here q1")
         #expect(place(delivered: false, docked: ["q1"]) == "docked q1")
         #expect(place(delivered: true) == "read" && place(delivered: false, you: false) == "read")
+    }
+
+    /// What was said and does not fit the line opens to all of it; what fits has nothing to open.
+    @MainActor @Test func aLineTooNarrowForWhatWasSaidOpensToIt() async {
+        let act = Shown.Act(["icon": "stop", "spans": [["text": "停下「"], ["text": "改导出", "open": ["kind": "record", "id": "w1", "owner": "solo"]], ["text": "」："]],
+                             "said": "这个版本先不改导出，等表头定下来再说，免得做两遍", "tail": "之后还能接着做"])
+        func arrow(in width: CGFloat) async -> (shown: Bool, taller: Bool) {
+            let probes = DriverProbes()
+            let doors = WorkDoors(store: AppStores.forTests().root, open: { _ in }, stop: { _ in })
+            var height: CGFloat = 0
+            let view = ActLine(act: act, doors: doors).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            let size = CGSize(width: width, height: 300)
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let host = NSHostingView(rootView: view.environment(\.probes, probes).frame(maxHeight: .infinity, alignment: .top))
+            host.sizingOptions = []
+            window.contentView = host
+            func settle() async { for _ in 0..<6 { try? await Task.sleep(for: .milliseconds(5)); window.contentView?.layoutSubtreeIfNeeded() } }
+            await settle()
+            let (button, line) = (probes.buttons[act.line]?.values.first, height)
+            button?.action()
+            await settle()
+            window.contentView = nil
+            return (button != nil, height > line + 10)
+        }
+        let (narrow, wide) = (await arrow(in: 320), await arrow(in: 900))
+        #expect(narrow.shown && narrow.taller, "\(narrow)")
+        #expect(!wide.shown && !wide.taller, "\(wide)")
     }
 
     /// In a line, a question is its words and an approval without any the command.

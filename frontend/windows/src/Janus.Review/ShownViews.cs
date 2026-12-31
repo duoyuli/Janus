@@ -37,10 +37,13 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
         var ink = act.Loud ? Theme.You : Theme.Faint;
         var said = string.Join(' ', new[] { who?.Name, subtask, act.Words }.Where(s => !string.IsNullOrEmpty(s)));
         // Work it left going is in view as it is; anything else is behind the line.
-        var folds = act.Body is Shown.Act.Under.Text or Shown.Act.Under.Change;
+        var behind = act.Body is Shown.Act.Under.Text or Shown.Act.Under.Change;
+        // What was said does not fit in the line: that is behind it too.
+        var cut = false;
         var column = Parts.Column(6);
         void Turn()
         {
+            if (!behind && !cut) return;
             if (!Opened.Add(key)) Opened.Remove(key);
             Lay(focus: true);
         }
@@ -48,7 +51,8 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
         {
             column.Children.Clear();
             var open = Opened.Contains(key);
-            var line = Words(act, ink, who, subtask, folds ? Turn : null);
+            var folds = behind || cut;
+            var line = Words(act, ink, who, subtask, Turn, Cut);
             var mark = Marks.Of(act.Icon, ink);
             Button? arrow = null;
             if (folds)
@@ -61,18 +65,32 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
             var row = Parts.Row(6, 1, head, line);
             ToolTipService.SetToolTip(row, said);
             column.Children.Add(row);
-            if ((open || !folds) && Under(act.Body) is { } under)
+            if (open && cut && act.Body is not Shown.Act.Under.Text)
+            {
+                var whole = Quoted(Read(act.Said, Theme.Dim));
+                whole.Margin = new(Inset, 0, 0, 0);
+                column.Children.Add(whole);
+            }
+            if ((open || !behind) && Under(act.Body) is { } under)
             {
                 under.Margin = new(Inset, 0, 0, 0);
                 column.Children.Add(under);
             }
             if (focus) arrow?.Focus(FocusState.Programmatic);
         }
+        // The line is still being laid out when it says so.
+        void Cut(bool now) => column.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (now == cut) return;
+            cut = now;
+            Lay(focus: false);
+        });
         Lay(focus: false);
         return Parts.Named(column, said);
     }
 
-    private FrameworkElement Words(Shown.Act act, Brush ink, Person? who, string? subtask, Action? turn)
+    /// <param name="cut">Told whether what was said is cut short, each time that changes.</param>
+    private FrameworkElement Words(Shown.Act act, Brush ink, Person? who, string? subtask, Action turn, Action<bool> cut)
     {
         // A sentence with no name in it reads on in the next lines.
         if (who is null && subtask is null && act.Said.Length == 0 && act.Spans.All(s => s.Open is null))
@@ -92,6 +110,7 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
         if (act.Said.Length > 0)
         {
             var said = Turns(Parts.Text(act.Said, Face.Note, act.Loud ? ink : Theme.Dim), turn);
+            said.IsTextTrimmedChanged += (words, _) => cut(words.IsTextTrimmed);
             line.Children.Add(said);
             line.Yields.Add(said);
         }
