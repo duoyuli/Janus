@@ -12,6 +12,7 @@ use crate::preset::{Preset, used_in};
 use crate::project::Project;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::lang::Lang;
+use janus_base::text::joined_zh;
 use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_kernel::Change;
@@ -331,7 +332,10 @@ impl Library {
         let m = match o.change {
             TidyChange::Archive(a) => {
                 let name = self.archive_within(tx, &a.who, lang, now)?.name;
-                let text = tr!(lang, "{name}归档了，随时能恢复", "{name} is archived. Restore it any time.");
+                let text = match lang {
+                    Lang::Zh => joined_zh(&[&name, "归档了，随时能恢复"]),
+                    Lang::En => format!("{name} is archived. Restore it any time."),
+                };
                 return Ok(Done { text, ..Done::default() });
             }
             TidyChange::Merge(m) => m,
@@ -376,11 +380,10 @@ impl Library {
         }
         let (names, into) = (names.join(lang.list_sep()), into.name);
         Ok(Done {
-            text: tr!(
-                lang,
-                "已并进{into}，{names}归档了，随时能恢复",
-                "Merged into {into}. Archived: {names}. Restore any time."
-            ),
+            text: match lang {
+                Lang::Zh => joined_zh(&["已并进", &into, "，", &names, "归档了，随时能恢复"]),
+                Lang::En => format!("Merged into {into}. Archived: {names}. Restore any time."),
+            },
             places_changed: !(presets.is_empty() && projects.is_empty()),
             projects: projects
                 .into_iter()
@@ -492,9 +495,18 @@ fn title(change: &TidyChange, employees: &[Employee], lang: Lang) -> String {
         TidyChange::Merge(m) => {
             let from: Vec<&str> = m.from.iter().map(|id| name_of(employees, id)).collect();
             let (from, into) = (from.join(lang.list_sep()), name_of(employees, &m.into));
-            tr!(lang, "把{from}并进{into}", "Merge {from} into {into}")
+            match lang {
+                Lang::Zh => joined_zh(&["把", &from, "并进", into]),
+                Lang::En => format!("Merge {from} into {into}"),
+            }
         }
-        TidyChange::Archive(a) => tr!(lang, "归档{}", "Archive {}", name_of(employees, &a.who)),
+        TidyChange::Archive(a) => {
+            let name = name_of(employees, &a.who);
+            match lang {
+                Lang::Zh => joined_zh(&["归档", name]),
+                Lang::En => format!("Archive {name}"),
+            }
+        }
     }
 }
 

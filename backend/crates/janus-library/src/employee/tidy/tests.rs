@@ -59,17 +59,20 @@ fn an_accepted_merge_takes_over_every_place() {
         &app,
         json!([{ "merge": { "from": ["web"], "into": "dev", "duty": " 写前后端代码 " }, "why": "都在写代码" }]),
     );
-    assert_eq!(made.unwrap(), ["把web并进dev"]);
+    assert_eq!(made.unwrap(), ["把 web 并进 dev"]);
     let view = serde_json::to_value(app.tidy(Lang::Zh).unwrap()).unwrap();
     let s = &view["suggestions"][0];
-    assert_eq!((&s["title"], &s["action"], &s["why"]), (&json!("把web并进dev"), &json!("合并"), &json!("都在写代码")));
+    assert_eq!(
+        (&s["title"], &s["action"], &s["why"]),
+        (&json!("把 web 并进 dev"), &json!("合并"), &json!("都在写代码"))
+    );
     assert_eq!((&s["merge"]["from"][0]["id"], &s["merge"]["into"]["name"]), (&json!("web"), &json!("dev")));
     assert_eq!(s["merge"]["duty"], "写前后端代码");
     assert!(view["line"].as_str().unwrap().contains("1 条建议"), "{view}");
     assert!(!app.employee("web").unwrap().archived(), "nothing changes until it is accepted");
 
     let said = app.decide_tidy(s["n"].as_i64().unwrap(), true, Lang::Zh).unwrap();
-    assert_eq!(said.as_deref(), Some("已并进dev，web归档了，随时能恢复"));
+    assert_eq!(said.as_deref(), Some("已并进 dev，web 归档了，随时能恢复"));
     let seats = app.preset(&both.id).unwrap().seats;
     assert_eq!(
         serde_json::to_value(&seats).unwrap(),
@@ -172,7 +175,7 @@ fn a_wrong_suggestion_is_refused_with_why() {
     }
     assert!(serde_json::from_value::<Vec<Suggested>>(json!([{ "delete": { "who": "web" }, "why": "x" }])).is_err());
     let left = app.tidy(Lang::Zh).unwrap();
-    assert_eq!(left.suggestions.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["归档web"]);
+    assert_eq!(left.suggestions.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["归档 web"]);
 }
 
 /// Each is decided once, and a number of a set since replaced decides nothing; one turned down
@@ -192,7 +195,7 @@ fn a_suggestion_is_decided_once() {
     let open: Vec<i64> = app.tidy(Lang::Zh).unwrap().suggestions.iter().map(|s| s.n).collect();
     assert_eq!(app.decide_tidy(open[0], false, Lang::Zh).unwrap(), None);
     assert!(!app.employee("qa").unwrap().archived(), "turned down");
-    assert_eq!(app.decide_tidy(open[1], true, Lang::Zh).unwrap().as_deref(), Some("web归档了，随时能恢复"));
+    assert_eq!(app.decide_tidy(open[1], true, Lang::Zh).unwrap().as_deref(), Some("web 归档了，随时能恢复"));
     assert!(app.decide_tidy(open[1], true, Lang::Zh).is_err(), "once");
 }
 

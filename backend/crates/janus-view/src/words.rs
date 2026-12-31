@@ -450,11 +450,10 @@ impl Words {
                         "The lead's session broke off again after it was reopened; Janus paused the run"
                     )
                 } else {
-                    tr!(
-                        l,
-                        "{who}重试时还是断了，Janus 暂停了任务",
-                        "{who} broke off again on its retry; Janus paused the run"
-                    )
+                    match l {
+                        Lang::Zh => joined_zh(&[who, "重试时还是断了，Janus 暂停了任务"]),
+                        Lang::En => format!("{who} broke off again on its retry; Janus paused the run"),
+                    }
                 };
                 let fix = match known {
                     Some(p) => format!("{}{}{}", p.title, l.pick("。", ". "), p.fix),
@@ -711,7 +710,10 @@ impl Words {
                 } else {
                     tr!(l, "{who}（{subtask}）", "{who} ({subtask})")
                 };
-                o.title = tr!(l, "{name}等 Agent 空位 {waited}", "{name} has waited {waited} for an agent seat");
+                o.title = match l {
+                    Lang::Zh => joined_zh(&[&name, &format!("等 Agent 空位 {waited}")]),
+                    Lang::En => format!("{name} has waited {waited} for an agent seat"),
+                };
                 let seats = d["seats"].as_i64().unwrap_or(0);
                 o.text = tr!(l, "同时开着的 Agent 进程最多 {seats} 个，都占着", "All {seats} agent seats are taken");
                 o.sub = l
@@ -793,11 +795,10 @@ impl Words {
         o.title = tr!(l, "{name} 的额度用完了", "{name} is out of quota");
         let names = q.members.join(self.and());
         q.line = if st.run.kind != RecordKind::Goal {
-            tr!(
-                l,
-                "{names}停在这里，说过的话和改好的文件都在。",
-                "{names} stopped here; what was said and the files changed stay."
-            )
+            match l {
+                Lang::Zh => joined_zh(&[&names, "停在这里，说过的话和改好的文件都在。"]),
+                Lang::En => format!("{names} stopped here; what was said and the files changed stay."),
+            }
         } else if o.members.iter().any(|m| m == "lead") {
             tr!(
                 l,
@@ -805,11 +806,10 @@ impl Words {
                 "The lead is on it too, so the whole run stopped here; the files changed stay."
             )
         } else {
-            tr!(
-                l,
-                "{names}停在这里，改好的文件都在。其他人不受影响，照常干活。",
-                "{names} stopped here; the files changed stay. Everyone else keeps working."
-            )
+            match l {
+                Lang::Zh => joined_zh(&[&names, "停在这里，改好的文件都在。其他人不受影响，照常干活。"]),
+                Lang::En => format!("{names} stopped here; the files changed stay. Everyone else keeps working."),
+            }
         };
         q.note = l
             .pick(

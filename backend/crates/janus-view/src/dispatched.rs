@@ -335,7 +335,8 @@ fn chat_standing(
         return Standing::new(At::Resting, l.pick("还没合并", "Not merged"), Tone::Gray, detail);
     }
     if by.in_turn {
-        let detail = tr!(l, "{n} · {who}在核对", "{n} · {who} is checking it");
+        let checks = l.pick(&joined_zh(&[who, "在核对"]), &format!("{who} is checking it")).to_string();
+        let detail = format!("{n} · {checks}");
         return Standing::new(At::Running, l.pick("核对中", "Checking"), Tone::Blue, detail);
     }
     Standing::new(At::Resting, l.pick("还没合并", "Not merged"), Tone::Gray, n)
@@ -357,7 +358,7 @@ pub(super) fn goal_standing(row: &RecordRow, st: &RunState, live: bool, l: Lang)
                 .ok()
                 .and_then(|s| s.members().iter().find(|m| m.lead).map(|m| m.name.clone()));
             match lead {
-                Some(lead) => tr!(l, "{lead}在拆任务", "{lead} is splitting it up"),
+                Some(lead) => l.pick(&joined_zh(&[&lead, "在拆任务"]), &format!("{lead} is splitting it up")).into(),
                 None => String::new(),
             }
         }

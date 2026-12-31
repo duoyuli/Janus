@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::lead;
+use janus_base::text::{clip, joined_zh};
 use janus_base::tr;
 use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_model::dispatch::{Stopped, Stopper};
@@ -363,8 +364,9 @@ impl Runs {
                 EventKind::RunPaused,
                 Actor::Janus,
                 format!(
-                    "{who}重新打开会话后没有任何进展又断了，暂停任务等你处理：{}",
-                    janus_base::text::clip(error, 120)
+                    "{}：{}",
+                    joined_zh(&[&who, "重新打开会话后没有任何进展又断了，暂停任务等你处理"]),
+                    clip(error, 120)
                 ),
             )
             .to(Actor::User)

@@ -277,7 +277,7 @@ fn a_long_wait_for_a_seat_opens_until_the_session_has_one() {
     assert!(waits(&log).is_empty(), "it has its seat");
 
     log.add(seat(None, "lead", false));
-    assert_eq!(waits(&log), ["lead等 Agent 空位 31 分钟"]);
+    assert_eq!(waits(&log), ["lead 等 Agent 空位 31 分钟"]);
     log.add(ev("member.status").actor("lead").data(json!({ "status": "thinking" })));
     assert!(waits(&log).is_empty(), "the lead's session says what it does now");
 
@@ -429,6 +429,11 @@ fn an_agent_out_of_quota_asks_the_person() {
     );
     assert_eq!(v.state.subtask("T1").unwrap().pill.as_ref().unwrap().text, "等额度");
     assert_eq!(v.capsule.text, "1 件待处理");
+    let mut latin = goal_run();
+    out_of_quota(&mut latin, json!(["researcher"]), json!(["Codex"]));
+    let said =
+        |o: &janus_model::pending::PendingFact| o.kind == PendingKind::Quota && o.text.starts_with("Codex 停在这里，");
+    assert!(latin.view().board.pending.iter().any(said), "a name in Latin letters stands apart");
     // Nobody can take it over: only "I dealt with it" is left.
     let alone = log.view();
     let o = alone.board.pending.iter().find(|o| o.kind == PendingKind::Quota).unwrap();

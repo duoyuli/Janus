@@ -6,7 +6,7 @@ use crate::Library;
 use anyhow::Result;
 use janus_agents::quota::{Needs, choices, suggested};
 use janus_base::lang::Lang;
-use janus_base::tr;
+use janus_base::text::joined_zh;
 use janus_model::pending::{AgentName, QuotaChoice};
 use janus_model::who::One;
 use serde::Serialize;
@@ -50,24 +50,30 @@ impl Library {
             let instead = able.into_iter().find(|c| c.agent == best);
             let members: Vec<String> = theirs.iter().map(|x| x.name.clone()).collect();
             let (name, names) = (&agent.name, members.join(l.pick("、", ", ")));
+            let still = |how: &str| joined_zh(&[&format!("{name} 上次用到时额度用完了。"), &names, how]);
             let line = match self.agents.stand_in_for(&agent.id, &needs)?.and(instead.as_ref()) {
                 Some(c) => {
                     let to = &c.name;
-                    tr!(
-                        l,
-                        "{name} 上次用到时额度用完了。{names}照旧用它，还没恢复的话会换成 {to} 接着做。",
-                        "{name} was out of quota when last used. {names} still use it, and go on on {to} if it is not back."
-                    )
+                    match l {
+                        Lang::Zh => still(&format!("照旧用它，还没恢复的话会换成 {to} 接着做。")),
+                        Lang::En => format!(
+                            "{name} was out of quota when last used. {names} still use it, and go on on {to} if it is not back."
+                        ),
+                    }
                 }
-                None => tr!(
-                    l,
-                    "{name} 上次用到时额度用完了。{names}照旧用它，还没恢复的话会停下来问你。",
-                    "{name} was out of quota when last used. {names} still use it, and stop to ask you if it is not back."
-                ),
+                None => match l {
+                    Lang::Zh => still("照旧用它，还没恢复的话会停下来问你。"),
+                    Lang::En => format!(
+                        "{name} was out of quota when last used. {names} still use it, and stop to ask you if it is not back."
+                    ),
+                },
             };
             let swapped_line = instead.as_ref().map_or(String::new(), |c| {
                 let to = &c.name;
-                tr!(l, "{names}这次先用 {to}。", "{names} use {to} this time.")
+                match l {
+                    Lang::Zh => joined_zh(&[&names, &format!("这次先用 {to}。")]),
+                    Lang::En => format!("{names} use {to} this time."),
+                }
             });
             hints.push(QuotaHint {
                 agent: AgentName { id: agent.id.clone(), name: agent.name.clone() },
