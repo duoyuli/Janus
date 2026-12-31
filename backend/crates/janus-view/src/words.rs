@@ -694,7 +694,7 @@ impl Words {
                 o.sub = l
                     .pick(
                         "可以在负责人的会话里发消息、打断并接管，或者继续等",
-                        "Send a message in the lead’s session, interrupt and take over, or keep waiting",
+                        "Send a message in the lead’s session, stop and take over, or keep waiting",
                     )
                     .into();
             }
