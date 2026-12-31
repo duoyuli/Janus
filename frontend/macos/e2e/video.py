@@ -5,7 +5,7 @@ On the screenshots' demonstration data (screenshots.py), the app goes through on
 start to finish, as the person would: a goal written on the ledger project's start page and handed to
 its team, the lead's subtasks, the collaborators at work, the critique, the
 lead's question answered on the run page, the delivery, the inbox, and the steward, which drafts what
-it is asked for a project's liaison, who has an Agent do it. The app
+it is asked for a project's hub, who has an Agent do it. The app
 pictures its own window at each step, in the dark and the light appearance; ImageMagick puts a
 caption under each picture and joins them, each held as long as it takes to read, into an
 animated GIF per language and appearance, which the README shows (GitHub plays no video kept in
@@ -53,8 +53,8 @@ CAPTIONS = {
         "delivery": "The delivery gives you the conclusion and what changed",
         "inbox": "What every project needs from you, in one inbox",
         "steward": "The Steward keeps track of what you promised",
-        "handoff": "Tell it what needs doing, and it writes a draft for the project's liaison",
-        "liaison": "The liaison picks who does it, checks the result, then tells you",
+        "handoff": "Tell it what needs doing, and it writes a draft for the project's hub",
+        "project-hub": "The hub picks who does it, checks the result, then tells you",
         "end": ("One person, a team of agents", "github.com/duoyuli/Janus"),
     },
     "zh": {
@@ -66,8 +66,8 @@ CAPTIONS = {
         "delivery": "交付给你的是结论和改动",
         "inbox": "各个项目等你处理的事，都在收件箱",
         "steward": "管家记得你答应过什么",
-        "handoff": "跟它说一件要做的事，它写好草稿，交给项目的接口人",
-        "liaison": "接口人挑人去做，验收过了再告诉你",
+        "handoff": "跟它说一件要做的事，它写好草稿，交给项目主控",
+        "project-hub": "主控挑人去做，验收过了再告诉你",
         "end": ("一个人，一支 Agent 团队", "github.com/duoyuli/Janus"),
     },
 }
@@ -162,7 +162,7 @@ def record(s):
     say(f"  {s.lang}：inbox")
 
     # The steward: what was said in Claude Code, asked who is waiting; then asked for something to be
-    # done, which it drafts for the liaison there.
+    # done, which it drafts for the project hub there.
     steward_setup(s.api, t, s.lines)
     talk = t["steward"]["talk"]
     s.api("POST", "/api/steward/messages", {"text": talk[0][0]}, 120)
@@ -173,17 +173,17 @@ def record(s):
     reel.take("handoff", 3.0, "steward-draft ")
     say(f"  {s.lang}：steward")
 
-    # Sent: the liaison has an Agent do it, looks at what comes back, merges it and says so.
+    # Sent: the project hub has an Agent do it, looks at what comes back, merges it and says so.
     draft = s.api("GET", "/api/steward")["projects"]["drafts"][0]["id"]
     chat = s.api("POST", f"/api/steward/dispatches/{draft}/send", {})["run"]
     guide = t["steward"]["guide"]
-    wait(lambda: s.said(chat, guide["said"]), "接口人把活派出去", 90)
+    wait(lambda: s.said(chat, guide["said"]), "项目主控把活派出去", 90)
     time.sleep(2)
-    reel.take("liaison", 2.0, "reload", f"open solo:{chat}")
+    reel.take("project-hub", 2.0, "reload", f"open solo:{chat}")
     s.taken_back(chat, "handbook", "guide", guide, guide["report"])
     time.sleep(2)
-    reel.take("liaison", 3.0)
-    say(f"  {s.lang}：liaison")
+    reel.take("project-hub", 3.0)
+    say(f"  {s.lang}：project-hub")
     return reel.frames
 
 

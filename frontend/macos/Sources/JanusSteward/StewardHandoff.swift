@@ -8,7 +8,7 @@ import SwiftUI
 
 // Handing work off: a goal the steward drafted, to send from the conversation, and a follow-up
 // passed on from its row. Both say what is to be done, in which project and who does it. A draft goes to
-// whom the person named, else to the project's 接口人; a follow-up, which the person sends themselves, goes
+// whom the person named, else to the project's 项目主控; a follow-up, which the person sends themselves, goes
 // to anyone.
 
 /// A goal the steward drafted, waiting in the conversation for the person's go: what it is, a
@@ -73,10 +73,10 @@ struct DraftCard: View {
         }
     }
 
-    /// Whom it goes to and where, both to change where they stand: 「交给 ledger 的 接口人」, 「在 ledger 里交给
-    /// Codex」, 「和 Codex 的 临时对话」. 接口人 comes with the project.
+    /// Whom it goes to and where, both to change where they stand: 「交给 ledger 的 项目主控」, 「在 ledger 里交给
+    /// Codex」, 「和 Codex 的 临时对话」. 项目主控 comes with the project.
     private func sentence(_ choice: DraftChoice) -> some View {
-        let liaison = steward.toLiaison(choice)
+        let projectHub = steward.toProjectHub(choice)
         let who = choice.who.map(store.name) ?? (choice.project == draft["project"].string ? draft["whoName"].str : L.text("选一个"))
         let place = steward.draftPlace(draft)
         // The names' places in the sentence, which differ by language.
@@ -93,7 +93,7 @@ struct DraftCard: View {
                                 steward.moveDraft(draft, to: p)
                             }
                         }
-                case person where liaison:
+                case person where projectHub:
                     HStack(spacing: 6) {
                         Faces(choice.who.map(store.people) ?? [], size: 18, most: 4)
                         Text(who).fontWeight(.semibold).lineLimit(1)

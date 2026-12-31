@@ -77,7 +77,7 @@ private func long(_ lines: Int) -> JSON { JSON((1...lines).map { "第 \($0) 行"
         return NSHostingView(rootView: RequestCard(run: run, st: st, card: st.cards[0]).frame(width: 600)).fittingSize.height
     }
     for kind in ["approval", "question"] {
-        #expect(height(kind, "接口人看过了，留给你决定") > height(kind, "") + 10, "\(kind)")
+        #expect(height(kind, "项目主控看过了，留给你决定") > height(kind, "") + 10, "\(kind)")
     }
 }
 

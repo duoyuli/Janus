@@ -10,7 +10,7 @@ import Testing
 @MainActor struct StewardHandoffTests {
     private let stores = AppStores.forTests()
     private var steward: StewardStore { stores.steward }
-    private let draft: JSON = ["id": "d1", "goal": "Filter the list", "project": "ledger", "who": ["employee": "liaison"]]
+    private let draft: JSON = ["id": "d1", "goal": "Filter the list", "project": "ledger", "who": ["employee": "project-hub"]]
 
     /// `ledger` goes to one Agent, `notes` to another.
     private func projects() {
@@ -33,22 +33,22 @@ import Testing
     /// A draft goes as the steward wrote it but for what the person changed, and one changed back is
     /// as if never touched.
     @Test func aDraftKeepsWhatThePersonChanged() {
-        #expect(steward.draftChoice(draft).who == .one(.employee("liaison")) && steward.draftChoice(draft).project == "ledger")
+        #expect(steward.draftChoice(draft).who == .one(.employee("project-hub")) && steward.draftChoice(draft).project == "ledger")
         steward.changeDraft(draft) { $0.goal = "Filter by customer" }
         #expect(steward.draftChoice(draft).goal == "Filter by customer")
         steward.changeDraft(draft) { $0.goal = "Filter the list" }
         #expect(steward.stewardPanels.drafts.isEmpty)
     }
 
-    /// A draft for 接口人 keeps to 接口人 in another project and to an Agent outside every project; whom the
+    /// A draft for 项目主控 keeps to 项目主控 in another project and to an Agent outside every project; whom the
     /// person named was named for one place, so another place asks again.
     @Test func aDraftMovedAsksAgainWhoDoesIt() {
         projects()
-        steward.read = .loaded(["projects": ["liaison": ["who": ["employee": "liaison"]]], "followUps": ["temporaryWho": ["agent": "codex"]]])
+        steward.read = .loaded(["projects": ["projectHub": ["who": ["employee": "project-hub"]]], "followUps": ["temporaryWho": ["agent": "codex"]]])
         steward.moveDraft(draft, to: "notes")
-        #expect(steward.draftChoice(draft).who == .one(.employee("liaison")) && steward.toLiaison(steward.draftChoice(draft)))
+        #expect(steward.draftChoice(draft).who == .one(.employee("project-hub")) && steward.toProjectHub(steward.draftChoice(draft)))
         steward.moveDraft(draft, to: nil)
-        #expect(steward.draftChoice(draft).who == .one(.agent("codex")) && !steward.toLiaison(steward.draftChoice(draft)))
+        #expect(steward.draftChoice(draft).who == .one(.agent("codex")) && !steward.toProjectHub(steward.draftChoice(draft)))
         steward.moveDraft(draft, to: "ledger")
         #expect(steward.stewardPanels.drafts.isEmpty, "back where it was")
 
@@ -68,7 +68,7 @@ import Testing
 
     /// A name goes into the line as it reads in its language.
     @Test func whereADraftGoesReadsAsALine() {
-        #expect(StewardStore.fill("交给 <p> 的 <w>", ["<p>": "ledger", "<w>": "接口人"]) == "交给 ledger 的接口人")
+        #expect(StewardStore.fill("交给 <p> 的 <w>", ["<p>": "ledger", "<w>": "项目主控"]) == "交给 ledger 的项目主控")
         #expect(StewardStore.fill("在 <p> 里交给 <w>", ["<p>": "账本", "<w>": "Codex"]) == "在账本里交给 Codex")
         #expect(StewardStore.fill("In <p>, to <w>", ["<p>": "账本", "<w>": "Codex"]) == "In 账本, to Codex")
     }
@@ -86,39 +86,39 @@ import Testing
         #expect(steward.card(of: ask("w1", false)) == nil && steward.showsWork)
     }
 
-    /// With 接口人 deleted, a draft for it says so in its place.
-    @Test func aDraftForALiaisonThatIsGoneSaysSo() {
+    /// With 项目主控 deleted, a draft for it says so in its place.
+    @Test func aDraftForAProjectHubThatIsGoneSaysSo() {
         projects()
-        steward.read = .loaded(["projects": ["liaison": ["who": ["employee": "liaison"], "problem": "接口人的 Agent 停用了"]]])
-        #expect(steward.draftNote(draft)?.text == "接口人的 Agent 停用了" && steward.draftNote(draft)?.waits == true)
+        steward.read = .loaded(["projects": ["projectHub": ["who": ["employee": "project-hub"], "problem": "项目主控的 Agent 停用了"]]])
+        #expect(steward.draftNote(draft)?.text == "项目主控的 Agent 停用了" && steward.draftNote(draft)?.waits == true)
     }
 
-    /// In a project a piece of work goes to 接口人, whoever it was with; moved out of every project it
+    /// In a project a piece of work goes to 项目主控, whoever it was with; moved out of every project it
     /// is with an Agent again, and a follow-up stays with the one person the person picked, never with a
-    /// team. With 接口人 deleted, nobody takes its place.
+    /// team. With 项目主控 deleted, nobody takes its place.
     @Test func whoDoesItFollowsTheProject() {
         projects()
-        steward.read = .loaded(["projects": ["liaison": ["who": ["employee": "liaison"], "problem": nil]], "followUps": ["temporaryWho": ["agent": "codex"]]])
-        let liaison = Who.one(.employee("liaison"))
-        #expect(steward.whoIn("notes", was: .preset("dev")) == liaison && steward.whoIn("notes", was: .one(.agent("claude"))) == liaison)
-        #expect(steward.whoIn(nil, was: liaison) == .one(.agent("codex")), "接口人 is for projects")
+        steward.read = .loaded(["projects": ["projectHub": ["who": ["employee": "project-hub"], "problem": nil]], "followUps": ["temporaryWho": ["agent": "codex"]]])
+        let projectHub = Who.one(.employee("project-hub"))
+        #expect(steward.whoIn("notes", was: .preset("dev")) == projectHub && steward.whoIn("notes", was: .one(.agent("claude"))) == projectHub)
+        #expect(steward.whoIn(nil, was: projectHub) == .one(.agent("codex")), "项目主控 is for projects")
         #expect(steward.whoIn(nil, was: .one(.agent("claude"))) == .one(.agent("claude")))
         #expect(steward.whoIn(nil, was: .preset("dev")) == .one(.agent("codex")), "a chat in no project is with one person")
-        #expect(steward.liaisonProblem == nil)
-        steward.read = .loaded(["projects": ["liaison": ["who": nil, "problem": "deleted"]]])
-        #expect(steward.whoIn("notes", was: nil) == nil && steward.liaisonProblem == "deleted")
+        #expect(steward.projectHubProblem == nil)
+        steward.read = .loaded(["projects": ["projectHub": ["who": nil, "problem": "deleted"]]])
+        #expect(steward.whoIn("notes", was: nil) == nil && steward.projectHubProblem == "deleted")
     }
 
     /// A follow-up opens in the project it is about, with whom Janus suggests, and can go once it
     /// says what to do and, in no project, who with.
     @Test func aFollowUpOpensReadyToGo() {
         projects()
-        steward.read = .loaded(["projects": ["liaison": ["who": ["employee": "liaison"]]]])
+        steward.read = .loaded(["projects": ["projectHub": ["who": ["employee": "project-hub"]]]])
         steward.prepareFollowUpSend(["id": "f1", "goal": "Send the report", "project": ["id": "ledger"], "suggest": ["employee": "writer"]])
         #expect(steward.stewardSend == FollowUpSend(id: "f1", project: "ledger", who: .one(.employee("writer")), goal: "Send the report"))
         #expect(stores.root.sheet?.id == "follow-up:f1" && steward.stewardSend?.ready == true)
         steward.prepareFollowUpSend(["id": "f2", "goal": "Send the report", "project": ["id": "ledger"]])
-        #expect(steward.stewardSend?.who == .one(.employee("liaison")), "no one suggested: 接口人")
+        #expect(steward.stewardSend?.who == .one(.employee("project-hub")), "no one suggested: 项目主控")
         #expect(!FollowUpSend(id: "f3", project: "ledger", who: nil, goal: "  ").ready)
         #expect(!FollowUpSend(id: "f3", project: nil, who: nil, goal: "Send").ready)
     }

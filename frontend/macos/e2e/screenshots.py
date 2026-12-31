@@ -4,7 +4,7 @@
 Stages demonstration data on a scratch Janus home with the end-to-end test's drivers, in English
 and in Chinese, and pictures eight pages of the app in the light and the dark appearance: the start
 page, a project, a task while its team works, the same one delivered, the inbox, the steward, the
-person's own page in the steward's wiki, and a chat with the liaison that has handed three pieces of
+person's own page in the steward's wiki, and a chat with the project hub that has handed three pieces of
 work out.
 The scripted agent says and writes what `content.json` gives it, and the stand-in steward what
 its lines file gives it, so the pages show plausible work, not test strings.
@@ -44,7 +44,7 @@ from stand_in_steward import stand_in_sidecar  # noqa: E402
 BASE = "/tmp/demo"
 MARK = os.path.join(BASE, ".janus-screenshots")
 SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
-PAGES = ("start", "project", "session", "delivery", "inbox", "steward", "steward-wiki", "liaison")
+PAGES = ("start", "project", "session", "delivery", "inbox", "steward", "steward-wiki", "project-hub")
 
 EXPORT_PY = '''"""Invoices as CSV rows."""
 import csv
@@ -250,9 +250,9 @@ TEXTS = {
             "H1": {"summary": "Fixed 6 broken links in docs/onboarding.md."},
             "H2": {"summary": "All 23 links resolve."},
         },
-        # A chat with the liaison: what the person says, the three pieces of work it hands out (to Claude
+        # A chat with the project hub: what the person says, the three pieces of work it hands out (to Claude
         # Code, to Codex and to the team), and what it says once the first came back and is merged.
-        "liaison": {
+        "project-hub": {
             "duty": "Hears what you want, hands it to an Agent or a team, and checks the result before telling you",
             "ask": ("Three things to get done for invoices\n1. Page 2 of the invoice list repeats rows from page 1\n"
                     "2. Customer search should forgive typos\n3. Invoices in more than one currency, from January"),
@@ -301,7 +301,7 @@ TEXTS = {
                  "Noted."),
                 ("Have someone fix the stale links in the on-call guide too",
                  [("dispatch", {"goal": "Fix the stale links in the on-call guide; the link check passes", "project": "handbook"})],
-                 "Drafted for the liaison in handbook. It starts when you say go."),
+                 "Drafted for handbook's project hub. It starts when you say go."),
             ],
             # Its wiki: what was said to agents over the last days (which agent, how many days ago, the
             # person's lines), and the pages written from it. Each item: its section, its words, and
@@ -330,7 +330,7 @@ TEXTS = {
             ],
             # Where the number of the commit messages' source is on that page, for its click.
             "source_at": "645,519",
-            # What the liaison in handbook does with it once sent (the demonstration video).
+            # What handbook's project hub does with it once sent (the demonstration video).
             "guide": {"title": "Fix the links in docs/on-call.md",
                       "goal": "Two links in docs/on-call.md lead nowhere. Point them at the pages that took their place. Done when the link check passes.",
                       "said": "One file, so it goes to Claude Code. I'll run the link check myself before telling you.",
@@ -413,7 +413,7 @@ TEXTS = {
             "H1": {"summary": "修好了 docs/onboarding.md 里的 6 个失效链接。"},
             "H2": {"summary": "23 个链接都能打开。"},
         },
-        "liaison": {
+        "project-hub": {
             "duty": "",
             "ask": ("发票这周要做三件事\n1. 发票列表翻到第 2 页，会重复出现第 1 页的几行\n"
                     "2. 搜客户时，名字打错一两个字也要能找到\n3. 一月起要给海外客户开票，发票得支持多种货币"),
@@ -460,7 +460,7 @@ TEXTS = {
                  "记下了。"),
                 ("值班手册里的旧链接也找人修一下",
                  [("dispatch", {"goal": "修好值班手册里的失效链接，链接检查不再报错", "project": "handbook"})],
-                 "写好了草稿，交给 handbook 的接口人。你点头它就开工。"),
+                 "写好了草稿，交给 handbook 项目的主控。你点头它就开工。"),
             ],
             "sessions": [
                 ("codex", 9, ["给客户表加一列备注", "可以，提交吧。以后提交信息用英文"]),
@@ -516,7 +516,7 @@ def content(t):
     critiques["C1"]["hold"] = "hold-C1"
     # The storefront's subtask asks before it pushes, and waits for the answer.
     subtasks["S1"] = {"files": FILES["S1"], "permission": "git push origin checkout-v2-flag", "tokens": TOKENS["S1"], "context": CONTEXT["S1"], "cost": COST["S1"]}
-    a = t["liaison"]
+    a = t["project-hub"]
     paging, search, check = a["paging"], a["search"], a["check"]
     subtasks["M1"] = {"summary": a["currency"]["rates"], "files": FILES["M1"], "tokens": TOKENS["M1"], "context": CONTEXT["M1"], "cost": COST["M1"]}
     # Not over while the picture is taken.
@@ -702,7 +702,7 @@ class Stage:
             r["duty"] = t["duties"].get(rid, r["duty"])
             self.api("POST", "/api/setup/employees", r)
         # Who takes the work of a project, from the person and from the steward.
-        self.api("POST", "/api/setup/employees", dict(employees["liaison"], agent="claude", duty=t["liaison"]["duty"] or employees["liaison"]["duty"]))
+        self.api("POST", "/api/setup/employees", dict(employees["project-hub"], agent="claude", duty=t["project-hub"]["duty"] or employees["project-hub"]["duty"]))
         lead = {"employee": "zhang-yiming"}
         self.api("POST", "/api/setup/presets", {"id": "dev", "name": t["preset"], "lead": lead,
                                                 "seats": [lead, {"employee": "qiu-bojun", "clones": 2}, {"employee": "lei-jun"}]})
@@ -763,18 +763,18 @@ class Stage:
             if i == 0:
                 self.lead(made["solo"], "dispatch", {"goal": self.t["dispatch"], "to": "dev"})
 
-    def liaison(self):
-        """A chat with the liaison in the ledger: three pieces of work handed out, one checked and
+    def project_hub(self):
+        """A chat with the project hub in the ledger: three pieces of work handed out, one checked and
         merged, two under way. Its id, and the merged piece's."""
-        a = self.t["liaison"]
-        chat = self.api("POST", "/api/start", {"text": a["ask"], "project": "ledger", "who": {"employee": "liaison"}})["id"]
+        a = self.t["project-hub"]
+        chat = self.api("POST", "/api/start", {"text": a["ask"], "project": "ledger", "who": {"employee": "project-hub"}})["id"]
 
         wait(lambda: self.handed(chat, a["currency"]["title"]), "三件活都派出去", 90)
         team = self.handed(chat, a["currency"]["title"])["id"]
         self.fake.wait_call("goal " + a["currency"]["title"], 90)
         self.lead(team, "orchestrate", {"subtasks": a["currency"]["subtasks"]})
         wait(lambda: self.working(team, "M2"), "团队在做第二个子任务", 120)
-        wait(lambda: self.said(chat, a["said"]), "接口人说派出去了", 60)
+        wait(lambda: self.said(chat, a["said"]), "项目主控说派出去了", 60)
         return chat, self.taken_back(chat, "ledger", "paging", a["paging"], a["report"])
 
     def handed(self, chat, title):
@@ -786,7 +786,7 @@ class Stage:
         return any(e["type"] == "member.message" and text in e["data"].get("text", "") for e in self.api("GET", f"/api/solos/{chat}")["events"])
 
     def taken_back(self, chat, project, key, work, report):
-        """The Agent's piece `work`, held at `go-<key>`, done, merged into `project` as the liaison in
+        """The Agent's piece `work`, held at `go-<key>`, done, merged into `project` as the project hub in
         `chat` does, forward to the copy's commit once it has looked, and reported on. Its id."""
         done = self.handed(chat, work["title"])["id"]
         self.fake.touch("go-" + key)
@@ -798,7 +798,7 @@ class Stage:
         made = run(["git", "-C", copy, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         run(["git", "-C", os.path.join(BASE, project), "merge", "-q", "--ff-only", made])
         self.fake.touch("merged-" + key)
-        wait(lambda: self.said(chat, report), "接口人汇报做完的活", 60)
+        wait(lambda: self.said(chat, report), "项目主控汇报做完的活", 60)
         return done
 
     def open_app(self):
@@ -885,12 +885,12 @@ def stage(lang, server_bin, app_bin, node, raw):
 
         # Taller, as the delivery is: from what the person said to the report. Its work is listed in the
         # sidebar too, and the finished piece is open beside it.
-        chat, done = s.liaison()
+        chat, done = s.project_hub()
         app.do("size 1280x930", "reload", f"open solo:{chat}", f"sidebar under {chat}", f"page work:{done}")
         # Its scroll bar shows for a moment after the page took its size.
         time.sleep(3)
-        s.picture(f"liaison-{lang}")
-        say(f"  {lang}：liaison")
+        s.picture(f"project-hub-{lang}")
+        say(f"  {lang}：project-hub")
 
 
 def with_source(raw, name):

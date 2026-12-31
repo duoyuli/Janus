@@ -10,7 +10,7 @@ from stand_in_steward import stand_in_sidecar
 
 @scenario("steward_reads", own=True, budget=90)
 def steward_reads(ctx, c):
-    """用户问起时，管家按 id 看任何一个对话或任务，不用加「Agent 会话」信息源：用户自己和接口人的对话列出说过的话、每轮的结论和派出去的活，能接着看进那个团队任务；单个 Agent 的对话能按编号展开某一条的全文；问一个项目怎样，一次列出接口人、团队任务和单人对话，不混进别的项目；用户自己开的对话只能看，管家替用户说话被拒"""
+    """用户问起时，管家按 id 看任何一个对话或任务，不用加「Agent 会话」信息源：用户自己和项目主控的对话列出说过的话、每轮的结论和派出去的活，能接着看进那个团队任务；单个 Agent 的对话能按编号展开某一条的全文；问一个项目怎样，一次列出主控、团队任务和单人对话，不混进别的项目；用户自己开的对话只能看，管家替用户说话被拒"""
     with ctx.private("steward-reads") as ctx:
         stand_in_sidecar(ctx.home, ctx.python)
         ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "key": "sk-e2e-steward-reads-0123"})
@@ -35,10 +35,10 @@ def steward_reads(ctx, c):
         other = ctx.api("POST", "/api/start", {"who": {"agent": t.agent()}, "project": t.project["id"], "text": "别的项目的事"})["id"]
         work = handed_out(ctx, t, hub, goal="拆开对账\n把对账拆开做", to=t.preset["id"])
         work.finish("结论：对账拆成了三步。")
-        wait(lambda: [e for e in hub.has("user.message") if (e["data"].get("handed") or {}).get("id") == work.id], "做完的交回接口人", 60)
+        wait(lambda: [e for e in hub.has("user.message") if (e["data"].get("handed") or {}).get("id") == work.id], "做完的交回项目主控", 60)
 
-        seen = said("接口人那边怎样", "status", {"id": hub.id})
-        c("把对账理一理" in seen and work.id in seen and "拆开对账" in seen, f"接口人的对话：用户说的话、派出去的活和它的状态（{seen[:120]}）")
+        seen = said("项目主控那边怎样", "status", {"id": hub.id})
+        c("把对账理一理" in seen and work.id in seen and "拆开对账" in seen, f"项目主控的对话：用户说的话、派出去的活和它的状态（{seen[:120]}）")
         seen = said("那个任务呢", "status", {"id": work.id})
         c("把对账拆开做" in seen and "对账拆成了三步" in seen, f"接着看进团队任务：目标和交付（{seen[:120]}）")
         seen = said("汇率那个呢", "status", {"id": alone.id})
@@ -47,7 +47,7 @@ def steward_reads(ctx, c):
         c(ending in whole, "按编号展开，是那一条的全文")
 
         seen = said("账本这个项目怎样", "status", {"id": pid})
-        c(all(x in seen for x in (hub.id, work.id, alone.id)) and other not in seen, f"一次看清一个项目：接口人、团队任务和单人对话都在，别的项目不在（{seen[:200]}）")
+        c(all(x in seen for x in (hub.id, work.id, alone.id)) and other not in seen, f"一次看清一个项目：项目主控、团队任务和单人对话都在，别的项目不在（{seen[:200]}）")
         before = len(alone.events())
         refused = said("让他快点", "send", {"to": alone.id, "text": "快点"})
         c("快点" not in "".join(e["text"] for e in alone.events()[before:]) and not alone.has("user.message", actor="steward"), f"用户自己开的对话，管家说不了话（{refused[:80]}）")

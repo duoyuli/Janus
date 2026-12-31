@@ -1,4 +1,4 @@
-"""A project's Loops, which are the liaison waking on a schedule: what they hand out and hear of, what they ask the person, pausing, the liaison that cannot work, deleting, and going with their project."""
+"""A project's Loops, which are the project hub waking on a schedule: what they hand out and hear of, what they ask the person, pausing, the project hub that cannot work, deleting, and going with their project."""
 
 import json
 
@@ -9,7 +9,7 @@ from scenarios import listed, scenario
 
 @scenario("loops", own=True)
 def loops(ctx, c):
-    """项目的值班就是按时间表醒来的接口人：谁来值班、交给谁不用选，接口也不认；时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，开工的消息只有值班的提示；会话的工具和接口人的一样，外加 ask 和 settle_questions，凭据不能冒充别的会话；派给数字员工、派到别的项目被拒；派出的任务带来源，每次醒来的提示附着项目里派出的活；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它；暂停、手动唤醒；接口人用不了时值班都停，写明原因，恢复后接着来；接口人换了模型，下一次开工接着原来的会话用新的，会话里写一行说明；资源库里加了 Skill 也一样；删除；删除项目时它的值班和派出的任务一起删除；应用的侧栏（派出的任务、等你的数字、值班一行）和值班页（每次开工做了什么、会话里每次开工和收工的时刻）都与服务端一致"""
+    """项目的值班就是按时间表醒来的项目主控：谁来值班、交给谁不用选，接口也不认；时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，开工的消息只有值班的提示；会话的工具和主控的一样，外加 ask 和 settle_questions，凭据不能冒充别的会话；派给数字员工、派到别的项目被拒；派出的任务带来源，每次醒来的提示附着项目里派出的活；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它；暂停、手动唤醒；主控用不了时值班都停，写明原因，恢复后接着来；主控换了模型，下一次开工接着原来的会话用新的，会话里写一行说明；资源库里加了 Skill 也一样；删除；删除项目时它的值班和派出的任务一起删除；应用的侧栏（派出的任务、等你的数字、值班一行）和值班页（每次开工做了什么、会话里每次开工和收工的时刻）都与服务端一致"""
     # A server of its own: a session opens again when the library changes, which the scenarios on the
     # shared one do to theirs.
     with ctx.private("loops") as ctx:
@@ -25,8 +25,8 @@ def watch(ctx, c):
     c(len(preview["upcoming"]) == 3, f"每一次单独写成一段，客户端只在段之间换行（{preview['upcoming']}）")
     code, why = ctx.api_error("GET", "/api/loops/schedule?cron=0+9+*+*")
     c(code == 400 and "5 段" in str(why), f"不是 5 段的 cron 被拒绝，说明原因（{code}）")
-    # The liaison does it: there is nobody to pick, and who would be is refused rather than ignored.
-    desk = t.liaison()
+    # The project hub does it: there is nobody to pick, and who would be is refused rather than ignored.
+    desk = t.project_hub()
     for old in ({"by": {"employee": t.member("m1")}}, {"to": {"preset": t.preset["id"]}}):
         code, why = ctx.api_error("POST", f"/api/projects/{ws}/loops", dict({"prompt": "看看", "schedule": None}, **old))
         c(code in (400, 422), f"谁来值班、交给谁不再是值班的设置，写了被拒绝（{code}：{str(why)[:60]}）")
@@ -83,7 +83,7 @@ def watch(ctx, c):
     janus = t.fake.board(run, "lead")
     names = sorted(janus.tools())
     c(names == ["ask", "dispatch", "publish_artifact", "read_artifact", "recall", "remember", "send", "settle_questions", "status", "stop"],
-      f"值班的会话有接口人的四个工具、ask 和 settle_questions，加上项目记忆和 Artifacts 的（{names}）")
+      f"值班的会话有项目主控的四个工具、ask 和 settle_questions，加上项目记忆和 Artifacts 的（{names}）")
     status, body = janus.post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
     say = (body or {}).get("result", {}).get("instructions") or ""
     c(status == 200 and all(f"- {t}：" in say for t in ["dispatch", "send", "status", "stop", "ask", "settle_questions"]) and "orchestrate" not in say,
@@ -154,7 +154,7 @@ def watch(ctx, c):
         drawn_rows = {r["id"] for r in page["run"]["conversation"]["rows"]}
         c(any(m["seq"] in drawn_rows for m in got), "应用：开工和收工的行画在会话里")
         field = ctx.api("GET", f"{ctx.at(run)}/view?lang=zh")["sessions"]["member:lead"]["mode"]["placeholder"]
-        c("接口人" in field and v["title"] not in field, f"输入框写着发给接口人，不是值班的名字（{field}）")
+        c("项目主控" in field and v["title"] not in field, f"输入框写着发给项目主控，不是值班的名字（{field}）")
         ctx.app.do("shot loop-session")
         c(drawn(ctx.app.picture("loop-session")), "应用：值班的会话画出来了（loop-session.png）")
 
@@ -201,26 +201,26 @@ def watch(ctx, c):
     resumed = ctx.api("POST", f"/api/loops/{loop_id}/resume", {})
     c(resumed["state"] == "active" and resumed["status"]["nextWakeAt"] is not None, "继续后按时间表排下次醒来")
 
-    # The liaison cannot work: every Loop of the project stops, says why, and goes on once it can again.
+    # The project hub cannot work: every Loop of the project stops, says why, and goes on once it can again.
     whole = lambda: {k: v for k, v in next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == desk).items() if k != "seedUpdates"}
     ctx.api("POST", "/api/setup/employees", dict(whole(), agent=""))
-    stuck = wait(lambda: view().get("stopped"), "接口人没有 Agent 时值班停下", 30)
+    stuck = wait(lambda: view().get("stopped"), "项目主控没有 Agent 时值班停下", 30)
     under = lambda: ctx.api("GET", f"{ctx.at(run)}/view")["sessions"]["member:lead"]["mode"]["state"]
     c(under() == f"{stuck['title']}：{stuck['fix']}", f"值班的会话页，输入框下面写的也是这条原因（{under()}）")
     code, why = ctx.api_error("POST", f"/api/loops/{loop_id}/wake", {})
-    c(stuck["title"] and view()["wakesAt"] is None and not view()["canWake"] and code == 400 and str(stuck["fix"]) in str(why), f"接口人用不了：值班停了，写明原因，也叫不醒（{stuck['title']}；{code}）")
+    c(stuck["title"] and view()["wakesAt"] is None and not view()["canWake"] and code == 400 and str(stuck["fix"]) in str(why), f"项目主控用不了：值班停了，写明原因，也叫不醒（{stuck['title']}；{code}）")
     if ctx.app:
         ctx.app.until(lambda s: (s["loopsStopped"] or {}).get("title") == stuck["title"]
                       and next(g for g in s["sidebar"]["projects"] if g["id"] == ws)["loops"]["line"] == "停了", "应用：不刷新就知道值班停了，侧栏也写着")
         ctx.app.do(f"loop {loop_id}", "shot loop-stopped")
-        c(drawn(ctx.app.picture("loop-stopped")), "应用：接口人用不了时的值班页画出来了（loop-stopped.png）")
+        c(drawn(ctx.app.picture("loop-stopped")), "应用：项目主控用不了时的值班页画出来了（loop-stopped.png）")
     ctx.api("POST", "/api/setup/employees", dict(whole(), agent=t.member_agent["id"]))
-    wait(lambda: not view().get("stopped") and view()["wakesAt"], "接口人又能用时，值班照时间表接着来", 30)
-    c(stuck["title"] not in under() and "下次开工" in under(), f"接口人又有 Agent 以后，值班照时间表接着来，会话页也这样写（{under()}）")
+    wait(lambda: not view().get("stopped") and view()["wakesAt"], "项目主控又能用时，值班照时间表接着来", 30)
+    c(stuck["title"] not in under() and "下次开工" in under(), f"项目主控又有 Agent 以后，值班照时间表接着来，会话页也这样写（{under()}）")
     if ctx.app:
         ctx.app.until(lambda s: not s["loopsStopped"] and next(g for g in s["sidebar"]["projects"] if g["id"] == ws)["loops"]["line"] != "停了", "应用：不刷新就知道值班恢复了")
 
-    # The liaison is set to another model: the next wake has it, in the session it was in.
+    # The project hub is set to another model: the next wake has it, in the session it was in.
     t.fake.touch("models")
     name = whole()["name"]
     ctx.api("POST", "/api/setup/employees", dict(whole(), model="deep"))
@@ -230,7 +230,7 @@ def watch(ctx, c):
     wake_for("manual", mark, "换了模型之后开工")
     now = [e["data"] for e in kinds("member.status") if e["seq"] > mark and e["data"].get("session")]
     c(len(now) == 1 and now[0]["session"] == opened[-1] and now[0]["config"]["model"] == "deep"
-      and 'set model "deep"' in t.fake.calls(), "接口人换了模型，下一次开工接着原来的会话用新的模型")
+      and 'set model "deep"' in t.fake.calls(), "项目主控换了模型，下一次开工接着原来的会话用新的模型")
     said = kinds("loop.retuned")
     line = ctx.api("GET", f"{ctx.at(run)}/view?lang=zh")["lines"][str(said[-1]["seq"])]["text"]
     c(len(said) == 1 and not kinds("loop.handed_over") and line == f"↪ Janus：{name}的设置改过（模型），接着原来的会话用新的",

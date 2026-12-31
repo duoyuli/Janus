@@ -34,7 +34,7 @@ struct ProjectView: View {
                 .foregroundStyle(Color.dim).padding(.top, 6)
                 HStack(spacing: 8) {
                     quick
-                    if let liaison = store.liaison { talk(to: liaison) }
+                    if let projectHub = store.projectHub { talk(to: projectHub) }
                 }
                 .padding(.top, 20)
                 AdaptiveColumns(side: 334, minMain: 460, spacing: 40) {
@@ -65,10 +65,10 @@ struct ProjectView: View {
         .buttonStyle(.plain).hoverable(Radius.pane)
     }
 
-    /// Beside it, straight to a chat with 接口人.
-    private func talk(to liaison: Liaison) -> some View {
-        let person = store.person(.employee(liaison.employee))
-        let act = { store.startsWork?.prepare(liaison, in: project.id) ?? () }
+    /// Beside it, straight to a chat with 项目主控.
+    private func talk(to projectHub: ProjectHub) -> some View {
+        let person = store.person(.employee(projectHub.employee))
+        let act = { store.startsWork?.prepare(projectHub, in: project.id) ?? () }
         return Button(action: act) {
             HStack(spacing: 8) {
                 Face(person, size: 22)
@@ -80,9 +80,9 @@ struct ProjectView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).hoverable(Radius.pane)
-        .help(liaison.line)
-        .accessibilityLabel(liaison.talk)
-        .probedButton(liaison.talk, id: talkId, action: act)
+        .help(projectHub.line)
+        .accessibilityLabel(projectHub.talk)
+        .probedButton(projectHub.talk, id: talkId, action: act)
     }
 
     private var aside: some View {

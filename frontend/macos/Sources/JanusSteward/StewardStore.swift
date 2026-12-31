@@ -292,32 +292,32 @@ package final class StewardStore {
         stewardPanels.drafts[d["id"].str] = c == DraftChoice(d) ? nil : c
     }
 
-    /// 接口人, whom work in a project goes to (`projects.liaison`): nil once deleted.
-    package var liaison: Who? { view.flatMap { Who($0["projects"]["liaison"]["who"]) } }
+    /// 项目主控, whom work in a project goes to (`projects.projectHub`): nil once deleted.
+    package var projectHub: Who? { view.flatMap { Who($0["projects"]["projectHub"]["who"]) } }
 
-    /// Why 接口人 can take no work now and where that is put right, in the server's words.
-    package var liaisonProblem: String? { view?["projects"]["liaison"]["problem"].string }
+    /// Why 项目主控 can take no work now and where that is put right, in the server's words.
+    package var projectHubProblem: String? { view?["projects"]["projectHub"]["problem"].string }
 
     /// Who does a piece of work once it moves to `project` (nil: a temporary chat, which only one
-    /// person can do): 接口人 in a project; in a chat whoever it was, when one person other than 接口人,
+    /// person can do): 项目主控 in a project; in a chat whoever it was, when one person other than 项目主控,
     /// else the Agent the person last chatted with.
     package func whoIn(_ project: String?, was who: Who?) -> Who? {
-        if project != nil { return liaison ?? who }
-        if let who, who.one != nil, who != liaison { return who }
+        if project != nil { return projectHub ?? who }
+        if let who, who.one != nil, who != projectHub { return who }
         return view.flatMap { Who($0["followUps"]["temporaryWho"]) }
     }
 
-    /// Whether what `choice` says goes to 接口人, who comes with the project.
-    func toLiaison(_ choice: DraftChoice) -> Bool { choice.project != nil && choice.who != nil && choice.who == liaison }
+    /// Whether what `choice` says goes to 项目主控, who comes with the project.
+    func toProjectHub(_ choice: DraftChoice) -> Bool { choice.project != nil && choice.who != nil && choice.who == projectHub }
 
-    /// Draft `d` in `project` instead (nil: a temporary chat). 接口人 there takes what was for 接口人; whom the
+    /// Draft `d` in `project` instead (nil: a temporary chat). 项目主控 there takes what was for 项目主控; whom the
     /// person named is asked for again, since they were named for where it was.
     package func moveDraft(_ d: JSON, to project: String?) {
         let was = DraftChoice(d)
         changeDraft(d) {
             guard $0.project != project else { return }
             $0.project = project
-            $0.who = project == was.project ? was.who : was.who == liaison ? whoIn(project, was: was.who) : nil
+            $0.who = project == was.project ? was.who : was.who == projectHub ? whoIn(project, was: was.who) : nil
         }
     }
 
@@ -328,7 +328,7 @@ package final class StewardStore {
 
     /// Whom `choice` goes to and where, those two called `who` and `place`.
     func sentence(_ choice: DraftChoice, place: String, who: String) -> String {
-        choice.project == nil ? L.text("和 \(who) 的 \(place)") : toLiaison(choice) ? L.text("交给 \(place) 的 \(who)") : L.text("在 \(place) 里交给 \(who)")
+        choice.project == nil ? L.text("和 \(who) 的 \(place)") : toProjectHub(choice) ? L.text("交给 \(place) 的 \(who)") : L.text("在 \(place) 里交给 \(who)")
     }
 
     /// Where draft `d` goes, in a line: the server's words, or its card's once the person chose otherwise.
@@ -356,7 +356,7 @@ package final class StewardStore {
     func draftNote(_ d: JSON) -> (text: String, waits: Bool)? {
         let to = draftChoice(d), was = DraftChoice(d)
         if to.who == nil, to.project != was.project { return (L.text("换了地方，重新选一下交给谁。"), true) }
-        if toLiaison(to) || to.who == nil && to.project != nil, let liaisonProblem { return (liaisonProblem, true) }
+        if toProjectHub(to) || to.who == nil && to.project != nil, let projectHubProblem { return (projectHubProblem, true) }
         guard to.who == was.who, to.project == nil || was.project != nil, let how = d["how"].string, !how.isEmpty else { return nil }
         return (how, false)
     }
@@ -448,7 +448,7 @@ package final class StewardStore {
     }
 
     /// Open follow-up `row` (a row of `followUps.open` or `brief.send`) to pass on: in the project it
-    /// is about, to whom Janus suggests, else to 接口人 there; the demonstration's, to whom it went when it
+    /// is about, to whom Janus suggests, else to 项目主控 there; the demonstration's, to whom it went when it
     /// was recorded.
     package func prepareFollowUpSend(_ row: JSON) {
         let project = row["project"]["id"].string
@@ -577,7 +577,7 @@ extension StewardStore: StreamListener {
     package func heard(_ notices: [StreamNotice]) async {
         let mine = notices.contains {
             switch $0 {
-            // Whether 接口人 can take work, and the Agent of a temporary chat, come from the other two.
+            // Whether 项目主控 can take work, and the Agent of a temporary chat, come from the other two.
             case .steward, .employees, .agent: true
             default: false
             }

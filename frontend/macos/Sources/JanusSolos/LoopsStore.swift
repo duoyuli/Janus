@@ -14,7 +14,7 @@ package final class LoopsStore {
     /// Every project's Loops with what each is doing now (`GET /api/loops`), read again when the
     /// global stream says one changed.
     package var loops: [JSON] { read.loops }
-    /// Why no Loop works now: 接口人, who does them all, cannot.
+    /// Why no Loop works now: 项目主控, who does them all, cannot.
     package var stopped: Problem? { read.stopped }
     package var read = Read()
 
@@ -131,7 +131,7 @@ package final class LoopsStore {
 
 extension LoopsStore: StreamListener {
     /// A Loop changed, or something one dispatched did: its counts, its place in the list and its log did too.
-    /// So did, with 接口人 or its Agent, whether any works (`stopped`).
+    /// So did, with 项目主控 or its Agent, whether any works (`stopped`).
     package func heard(_ notices: [StreamNotice]) async {
         let mine = notices.contains {
             switch $0 {

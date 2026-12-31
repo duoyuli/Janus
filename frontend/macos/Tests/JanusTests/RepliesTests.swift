@@ -43,7 +43,7 @@ struct RepliesTests {
         #expect(one.controls.map(\.label) == ["模式：ask"])
         let team = StartDraft(replies["draftForTeam"])
         #expect(one.place?.copy == false && team.place?.copy == true)
-        #expect(one.takesOthers && team.takesOthers && !StartDraft(replies["draftForLiaison"]).takesOthers)
+        #expect(one.takesOthers && team.takesOthers && !StartDraft(replies["draftForProjectHub"]).takesOthers)
         #expect(team.team && team.place?.branch != nil && team.controls.isEmpty && team.problems.isEmpty)
     }
 
@@ -86,13 +86,13 @@ struct RepliesTests {
         #expect(desk.lines.values.contains { if case .handedBack(let b) = $0 { b.id == item?.id && b.who == "Fake" && b.line == "Fake 交回「改 CSV 导出」：改好了。" && b.text.hasSuffix("测试都过了。") } else { false } })
         // What it did to that work, what it brought to a branch, and the request it left to the person.
         #expect(desk.lines.values.contains { if case .act(let a) = $0 { a.said == "表头也要" && a.spans.contains { $0.open == .record(id: item?.id ?? "", owner: .solo) } } else { false } })
-        #expect(desk.lines.values.contains { if case .merged(let b) = $0 { b.title == "接口人合并到了 main" && b.files == "改了 2 个文件" && b.undo.hasPrefix("git revert ") } else { false } })
+        #expect(desk.lines.values.contains { if case .merged(let b) = $0 { b.title == "项目主控合并到了 main" && b.files == "改了 2 个文件" && b.undo.hasPrefix("git revert ") } else { false } })
         #expect(desk.lines.values.contains { if case .handedBack(let b) = $0, let asked = b.asked { asked.you && asked.code == "#1" && card.map(asked.asks) == true } else { false } }, "answered with its card")
 
         let work = Served.Record(replies["chatDispatched"])
         #expect(work.page.from?.id == replies["rowDispatching"]["id"].string && work.page.from?.title == "对账的两个问题" && work.page.dispatched == nil)
         #expect(work.page.from?.owner == .solo && work.page.goalBy == nil, "a chat's messages say who handed it out")
-        #expect(work.lines.values.contains { if case .bubbles(let said) = $0 { said.first?.by?.line == "接口人派给 Fake" && said.first?.by?.back == true && said.first?.by?.people.map(\.name) == ["接口人"] } else { false } })
+        #expect(work.lines.values.contains { if case .bubbles(let said) = $0 { said.first?.by?.line == "项目主控派给 Fake" && said.first?.by?.back == true && said.first?.by?.people.map(\.name) == ["项目主控"] } else { false } })
         #expect(desk.lines.values.contains { if case .bubbles(let said) = $0 { said.count == 1 && said[0].by == nil } else { false } }, "what the person said is theirs")
         let row = RecordRow(replies["rowDispatching"])
         #expect(row.under?.records.map(\.id) == desk.page.dispatched?.items.map(\.id) && row.under?.label == "等你审批" && row.under?.records.first?.origin == .chat)

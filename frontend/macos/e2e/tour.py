@@ -123,7 +123,7 @@ def record(s, out):
     app.do("reload")
     frame(app, "start", *AROUND)
 
-    # The person picks the team in the follow-up's sheet; unpicked it would go to 接口人, who takes the delivery too.
+    # The person picks the team in the follow-up's sheet; unpicked it would go to 项目主控, who takes the delivery too.
     run = s.api("POST", f"/api/steward/follow-ups/{row['id']}/send", {"goal": row["goal"], "project": PROJECT, "who": {"preset": "dev"}})["run"]
     s.lead(run, "orchestrate", {"subtasks": t["subtasks"]})
     for memory in t["memories"]:

@@ -28,8 +28,8 @@ def setup(ctx, c):
 
     setup_ = ctx.api("GET", "/api/setup")
     seeded = {r["id"] for r in setup_["employees"] if r.get("seed")}
-    c({"zhang-yiming", "li-yanhong", "ma-huateng", "qiu-bojun", "lei-jun", "friend", "recruiter", "liaison"} == seeded,
-      "首次启动写入默认数字员工：产品研发组的负责人和 4 个专职角色，对话组的「老友」「招聘顾问」和「接口人」；没有别的")
+    c({"zhang-yiming", "li-yanhong", "ma-huateng", "qiu-bojun", "lei-jun", "friend", "recruiter", "project-hub"} == seeded,
+      "首次启动写入默认数字员工：产品研发组的负责人和 4 个专职角色，对话组的「老友」「招聘顾问」和「项目主控」；没有别的")
     default_groups = {r["group"] for r in setup_["employees"] if r.get("seed")}
     c(default_groups == {"产品研发", "对话"}, f"默认数字员工只在两个组里（{sorted(default_groups)}）")
 
