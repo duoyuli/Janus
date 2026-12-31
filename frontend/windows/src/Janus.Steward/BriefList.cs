@@ -55,8 +55,10 @@ internal sealed partial class BriefList : View
             var asks = r.Kind == BriefKind.Proposal;
             var quiet = on ? Theme.Dim : Theme.Faint;
             var fresh = r.Fresh ? Parts.Text(L.Text("新"), Face.Fine, Theme.Accent) : null;
-            if (fresh is not null) (fresh.VerticalAlignment, fresh.Margin) = (VerticalAlignment.Top, new(0, 1, 0, 0));
-            var line = Parts.Row(6, 0, Parts.Column(1, Parts.Text(r.Name, Face.Strong, r.On ? Theme.Ink : quiet), Parts.Text(r.Line, Face.Note, asks || r.Failed ? Theme.You : quiet)), fresh);
+            if (fresh is not null) (fresh.VerticalAlignment, fresh.Margin) = (VerticalAlignment.Top, new(0, 6, 0, 0));
+            var words = Parts.Column(1, Parts.Text(r.Name, Face.Strong, r.On ? Theme.Ink : quiet), Parts.Text(r.Line, Face.Note, asks || r.Failed ? Theme.You : quiet));
+            words.VerticalAlignment = VerticalAlignment.Center;
+            var line = Parts.Row(6, 0, words, fresh);
             var button = Line(line, r.Name, on, () => _ = store.ShowBrief(r), 48);
             if (asks && !on) line.Background = Theme.YouGround;
             var says = string.Join(L.Text("，"), new[] { r.Line, r.Fresh ? L.Text("新") : "" }.Where(s => s.Length > 0));

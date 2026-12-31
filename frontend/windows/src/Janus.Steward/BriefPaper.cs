@@ -59,7 +59,7 @@ internal sealed partial class BriefPaper : View
         return store.BriefShown switch
         {
             null => [],
-            { Kind: BriefKind.Proposal, N: var n } => view.Routines.Proposals.Where(p => p.N == n).Select(p => new Keyed($"proposal {n}", p, () => Proposal(p))),
+            { Kind: BriefKind.Proposal, N: var n } => view.Routines.Proposals.Where(p => p.N == n).Select(p => new Keyed($"proposal {n}", (p, Narrow), () => Proposal(p))),
             { Kind: BriefKind.Daily } row => Daily(view, row),
             var row => view.Routines.List.Where(r => r.N == row.N).SelectMany(r => Asked(r, row)),
         };
