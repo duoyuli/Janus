@@ -24,6 +24,10 @@ package final class StewardStore {
     /// (`GET /api/steward/wiki/page`), read again with the steward's view.
     package var stewardWikiName: String?
     package var stewardWikiPage: JSON?
+    /// The kinds of wiki pages folded in the list, on this Mac: the journal until opened, a page a day.
+    package private(set) var wikiFolded = Set(UserDefaults.janus.stringArray(forKey: "janus.wikiFolded") ?? ["journal"]) {
+        didSet { UserDefaults.janus.set(wikiFolded.sorted(), forKey: "janus.wikiFolded") }
+    }
     /// What the steward's pages have open.
     package let stewardPanels = StewardPanels()
     /// The brief the panel shows; none for the latest.
@@ -471,6 +475,13 @@ package final class StewardStore {
         stewardWikiName = name
         root.stewardTab = .wiki
         await loadWikiPage()
+    }
+
+    /// Whether `page` of the list is the one open; it may have been asked for by its title alone.
+    func shows(_ page: JSON) -> Bool { (stewardWikiPage?["name"].string ?? stewardWikiName) == page["name"].str }
+
+    package func foldWiki(_ kind: String) {
+        if wikiFolded.contains(kind) { wikiFolded.remove(kind) } else { wikiFolded.insert(kind) }
     }
 
     /// Read the open page again (`GET /api/steward/wiki/page`); gone (deleted, here or in

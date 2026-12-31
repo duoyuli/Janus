@@ -37,7 +37,7 @@ package struct StewardSettingsView: View {
         SettingsBlock(L.text("微信")) { StewardWechat(store: store, steward: steward, w: view["wechat"]) }.id(SettingsSection.wechat)
         SettingsBlock("Wiki") {
             if !status.isNull {
-                SettingsRow(L.text("多久归纳一次"), status["note"].str) {
+                SettingsRow(L.text("多久归纳一次"), [status["line"].str, status["note"].str].filter { !$0.isEmpty }.joined(separator: "\n")) {
                     Choice(label: L.text("多久归纳一次"), choices: setup["organizeChoices"].array.map { (String($0["minutes"].int ?? 0), $0["label"].str) },
                            picked: String(setup["organizeMinutes"].int ?? 0), look: .field) { m in
                         Task { await steward.setStewardOrganize(minutes: Int(m) ?? 0) }

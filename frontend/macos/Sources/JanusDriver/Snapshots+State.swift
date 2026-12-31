@@ -165,6 +165,7 @@ extension Snapshots {
             } ?? .null,
             // The wiki page open (its name, and the page as the app last read it), and the
             // follow-up opened to send.
+            "stewardWikiFolded": JSON.array(steward.wikiFolded.sorted().map { JSON($0) }),
             "stewardWikiName": steward.stewardWikiName.map { JSON($0) } ?? .null, "stewardWikiPage": steward.stewardWikiPage ?? .null,
             "stewardSend": steward.stewardSend.map { s in
                 ["id": JSON(s.id), "goal": JSON(s.goal), "project": JSON(s.project), "who": s.who?.json ?? .null]

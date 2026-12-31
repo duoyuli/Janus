@@ -10,18 +10,17 @@ import SwiftUI
 // lay it out and send what the person does.
 
 /// Wiki: a field to find a page, a new page, a look over what came in now; the pages on the left
-/// (the person's own first, the others by kind) and the one open beside them; under them where the
-/// files are and how they sync. The suggestions on what the person wrote are on their pages, with a
-/// line each here until then. What it syncs to and how often it looks are in the steward's settings.
+/// (the person's own first, the others by kind) and the one open beside them. The suggestions on what
+/// the person wrote are on their pages, with a line each here until then. When it looks and what it
+/// syncs to are in the steward's settings; here only what went wrong with them, or waits on the person.
 struct StewardWiki: View {
     let store: AppStore
     let steward: StewardStore
     let view: JSON
-    @Environment(\.reveal) private var reveal
     @Local private var adding = false
     @Local private var query = ""
     /// The kinds whose rest the person opened past the first few.
-    @Local private var unfolded: Set<String> = []
+    @Local private var whole: Set<String> = []
 
     var body: some View {
         let wiki = view["wiki"], status = wiki["status"], remote = wiki["remote"]
@@ -52,7 +51,7 @@ struct StewardWiki: View {
             EmptyNote(empty)
         } else {
             HStack(alignment: .top, spacing: 18) {
-                pages(wiki).frame(width: 128)
+                pages(wiki).frame(width: 184)
                 Group {
                     if let page = steward.stewardWikiPage, steward.stewardWikiName != nil {
                         StewardWikiPage(store: store, steward: steward, page: page)
@@ -66,70 +65,119 @@ struct StewardWiki: View {
                 if steward.stewardWikiName == nil, let me = wiki["me"]["name"].string { await steward.openWikiPage(me) }
             }
         }
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach([status["line"].str, remote["line"].str].filter { !$0.isEmpty }, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
-            HStack(spacing: 14) {
-                if let path = wiki["path"].string, !path.isEmpty {
-                    Button(L.text("在 Finder 中显示")) { reveal(URL(fileURLWithPath: path)) }
-                }
-                Button(L.text("在设置里改")) { store.openSettings(.stewardWiki) }
-                    .help(L.text("多久归纳一次、几点回看、同步到哪个仓库"))
-            }
-            .buttonStyle(.textLink)
-        }
-        .font(.note).foregroundStyle(Color.faint)
-        .padding(.top, 20)
     }
 
-    /// The pages: the person's own, then each kind with its latest few and the rest at a click. While
-    /// something is typed, only the pages whose names hold it.
+    /// The pages of a kind the list shows. The one `open` beside it is always among them: a link may lead into
+    /// a folded kind, and a page falls back among the rest once it is seen.
+    static func listed(_ group: JSON, folded: Bool, whole: Bool, open: (JSON) -> Bool) -> [JSON] {
+        let top = group["top"].array, rest = group["rest"].array
+        if folded { return (top + rest).filter(open) }
+        return top + (whole ? rest : rest.filter(open))
+    }
+
+    /// The pages: the person's own, then each kind under its name, folded or with its latest few and the
+    /// rest at a click.
     private func pages(_ wiki: JSON) -> some View {
         let q = query.trimmingCharacters(in: .whitespaces)
         let match = { (p: JSON) in q.isEmpty || p["title"].str.localizedCaseInsensitiveContains(q) }
         return VStack(alignment: .leading, spacing: 1) {
-            if !wiki["me"].isNull, match(wiki["me"]) { row(wiki["me"]) }
+            if !wiki["me"].isNull, match(wiki["me"]) { WikiListRow(steward: steward, page: wiki["me"], me: true) }
             ForEach(wiki["groups"].array, id: \.["kind"].str) { g in
-                let kind = g["kind"].str
-                let whole = !q.isEmpty || unfolded.contains(kind)
-                let shown = (whole ? g["top"].array + g["rest"].array : g["top"].array).filter(match)
-                if !shown.isEmpty {
-                    Text(verbatim: "\(g["label"].str) \(g["count"].int ?? 0)").font(.note).foregroundStyle(Color.faint)
-                        .padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 2)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(shown, id: \.["name"].str, content: row)
-                    if let more = g["more"].string, !whole {
-                        Button(more) { withAnimation(Motion.quick) { _ = unfolded.insert(kind) } }
-                            .buttonStyle(.textLink).font(.note).foregroundStyle(Color.faint)
-                            .padding(.horizontal, 8).padding(.vertical, 4)
+                let kind = g["kind"].str, open = !q.isEmpty || !steward.wikiFolded.contains(kind)
+                let whole = !q.isEmpty || whole.contains(kind)
+                let shown = Self.listed(g, folded: !open, whole: whole, open: steward.shows).filter(match)
+                if q.isEmpty || !shown.isEmpty {
+                    WikiKind(group: g, open: open, toggle: q.isEmpty ? { withAnimation(Motion.quick) { steward.foldWiki(kind) } } : nil)
+                    ForEach(shown, id: \.["name"].str) { WikiListRow(steward: steward, page: $0) }
+                    if open, !whole, let more = g["more"].string {
+                        Button { withAnimation(Motion.quick) { _ = self.whole.insert(kind) } } label: {
+                            Text(more).font(.note).foregroundStyle(Color.faint).wikiRow()
+                        }
+                        .buttonStyle(.plain)
+                        .hoverable(Radius.control)
                     }
                 }
             }
         }
     }
+}
 
-    /// A page: its name, a dot when the steward changed it since the person last opened it.
-    private func row(_ p: JSON) -> some View {
-        let picked = steward.stewardWikiName == p["name"].str
-        return Button { Task { await steward.openWikiPage(p["name"].str) } } label: {
+private extension View {
+    /// The room of a page's line in the list: its words start under the name of its kind.
+    func wikiRow() -> some View {
+        padding(.leading, 26).padding(.trailing, 8).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading).contentShape(Rectangle())
+    }
+}
+
+/// The name of a kind of pages over them, with how many are new to the person and how many there are. A
+/// click folds them; while the list is searched all that match show, and there is nothing to fold (`toggle` nil).
+private struct WikiKind: View {
+    let group: JSON
+    let open: Bool
+    let toggle: (() -> Void)?
+    @Local private var id = UUID()
+
+    var body: some View {
+        let name = group["label"].str
+        let line = HStack(spacing: 6) {
+            Image(systemName: "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint)
+                .rotationEffect(.degrees(open ? 0 : -90)).frame(width: 12).opacity(toggle == nil ? 0 : 1).accessibilityHidden(true)
+            Text(name).font(.note.weight(.semibold)).lineLimit(1)
+            Spacer(minLength: 0)
+            Group {
+                if let fresh = group["fresh"].string { Text(fresh).fontWeight(.medium).foregroundStyle(Color.accent) }
+                Text(verbatim: "\(group["count"].int ?? 0)").foregroundStyle(Color.faint)
+            }
+            .font(.fine).lineLimit(1).fixedSize()
+        }
+        .padding(.horizontal, 8).frame(minHeight: 30).contentShape(Rectangle())
+        Group {
+            if let toggle {
+                let label = open ? L.text("折叠 \(name)") : L.text("展开 \(name)")
+                Button(action: toggle) { line }.buttonStyle(.plain).hoverable(Radius.control).help(label)
+                    .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+                    .probedButton(label, id: id, action: toggle)
+            } else {
+                line.accessibilityElement(children: .combine)
+            }
+        }
+        .accessibilityAddTraits(.isHeader)
+        .padding(.top, 8)
+    }
+}
+
+/// A page in the list: its name, which stands out while the person has not seen what the steward changed
+/// in it. The person's own (`me`) is over the kinds, has a picture and always stands out, so a word
+/// at its end says so there.
+private struct WikiListRow: View {
+    let steward: StewardStore
+    let page: JSON
+    var me = false
+
+    var body: some View {
+        let picked = steward.shows(page), unseen = page["unseen"].truthy, title = page["title"].str
+        Button { Task { await steward.openWikiPage(page["name"].str) } } label: {
             HStack(spacing: 5) {
-                Text(p["title"].str).lineLimit(1)
-                if p["private"].truthy {
+                Text(title).font(unseen || me ? .strong : .text).foregroundStyle(unseen || me || picked ? Color.ink : .dim).lineLimit(1)
+                if page["private"].truthy {
                     Image(systemName: "lock.fill").font(.icon(.mini)).foregroundStyle(Color.faint(on: picked)).accessibilityLabel(L.text("私有页"))
                 }
                 Spacer(minLength: 0)
-                if p["unseen"].truthy {
-                    Circle().fill(Color.accent).frame(width: 6, height: 6)
-                        .accessibilityLabel(L.text("管家改过，你还没看"))
+                if me, unseen { Text(L.text("新")).font(.fine.weight(.medium)).foregroundStyle(Color.accent).accessibilityHidden(true) }
+            }
+            .wikiRow()
+            .overlay(alignment: .leading) {
+                if me {
+                    Image(systemName: "person.crop.circle").font(.icon(.regular)).foregroundStyle(Color.faint(on: picked))
+                        .frame(width: 12).padding(.leading, 8).accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 8).frame(minHeight: 28)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .background(picked ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverable(Radius.control)
-        .help(p["unseen"].truthy ? L.text("\(p["title"].str)，管家改过，你还没看") : p["title"].str)
+        .help(unseen ? L.text("\(title)，管家改过，你还没看") : title)
+        .accessibilityLabel(unseen ? L.text("\(title)，管家改过，你还没看") : title)
         .accessibilityAddTraits(picked ? .isSelected : [])
     }
 }

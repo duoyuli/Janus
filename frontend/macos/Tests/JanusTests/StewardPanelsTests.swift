@@ -22,6 +22,32 @@ import Testing
     #expect(p.freshFolders.isEmpty)
 }
 
+/// Kinds of wiki pages fold for good on this Mac, the journal from the start. The page open beside the list
+/// is always in it: alone under a folded kind, after the first few when it is among the rest.
+@MainActor @Test func theWikiListFoldsAndKeepsThePageOpen() {
+    let key = "janus.wikiFolded", kept = UserDefaults.janus.object(forKey: key)
+    defer { UserDefaults.janus.set(kept, forKey: key) }
+    UserDefaults.janus.removeObject(forKey: key)
+    let steward = AppStores.forTests().steward
+    #expect(steward.wikiFolded == ["journal"])
+    steward.foldWiki("journal")
+    steward.foldWiki("person")
+    #expect(AppStores.forTests().steward.wikiFolded == ["person"], "kept for the next launch")
+
+    let page = { (name: String) -> JSON in ["name": JSON("人/" + name), "title": JSON(name)] }
+    let group: JSON = ["kind": "person", "top": [page("甲"), page("乙")], "rest": [page("丙"), page("丁")]]
+    let listed = { (folded: Bool, whole: Bool) in
+        StewardWiki.listed(group, folded: folded, whole: whole, open: steward.shows).map { $0["title"].str }
+    }
+    #expect(listed(true, true) == [] && listed(false, false) == ["甲", "乙"] && listed(false, true) == ["甲", "乙", "丙", "丁"])
+    steward.stewardWikiName = "人/丁"
+    #expect(listed(true, false) == ["丁"] && listed(false, false) == ["甲", "乙", "丁"] && listed(false, true) == ["甲", "乙", "丙", "丁"])
+    // Asked for by its title alone, as a link writes it: the server says which page it is.
+    steward.stewardWikiName = "乙"
+    steward.stewardWikiPage = page("乙")
+    #expect(listed(true, false) == ["乙"] && listed(false, false) == ["甲", "乙"])
+}
+
 /// In a narrow window the steward's page starts without the panel that would cover the conversation,
 /// unless a tab was opened before it was there: the first tab, which it starts on, counts as well.
 @MainActor @Test func theStewardsPanelStaysWhereItWasPut() {

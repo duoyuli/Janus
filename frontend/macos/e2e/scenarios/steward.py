@@ -548,7 +548,7 @@ def run(ctx, c):
     press(ctx, ["open steward", "steward-tab wiki", "steward-organize-minutes 60"], "PUT", "/api/steward/settings", {"organizeMinutes": 60})
     st = same("应用改了归纳间隔，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
     c(st["steward"]["setup"]["organizeMinutes"] == 60, "把归纳新内容设成每小时，服务端存下了")
-    shot(ctx, c, "steward-organize", "应用：Wiki 上面一行下面是多久归纳一次和说明（steward-organize.png）", "open steward", "steward-tab wiki")
+    shot(ctx, c, "steward-organize", "应用：Wiki 画出来了，底部没有说明（steward-organize.png）", "open steward", "steward-tab wiki")
 
     # 「现在归纳」: what came in goes into a page of its kind's folder, marked for the person until
     # they open it; the look's changes and the pages it let be go in the wiki's log.md, and the
@@ -576,7 +576,14 @@ def run(ctx, c):
         index = f.read()
     c("「看过的新内容」：新增 1 条" in logged and "没建「猫」：只出现过一次" in logged and "## 主题\n\n- [[看过的新内容]]" in index,
       "这次归纳写进了 Wiki 的 log.md（改了哪页、哪页没建和原因），index.md 列着这一页")
+    c(group["fresh"] == "1 新", f"「主题」这一类写着有一页是新的：{group['fresh']}")
     st = same("应用的 Wiki 列表和服务端一致", lambda a: a["wiki"])
+    if app:
+        # The journal is folded to start with; what the person folds or opens stays so.
+        c(app.do("open steward", "steward-tab wiki")["stewardWikiFolded"] == ["journal"], "应用：Wiki 的目录里，只有日记一开始收着")
+        shot(ctx, c, "steward-wiki-folded", "应用：收起「主题」，只剩类名、几页新的和总数（steward-wiki-folded.png）", "click 折叠主题")
+        c(app.do("open inbox", "open steward", "steward-tab wiki")["stewardWikiFolded"] == ["journal", "topic"], "应用：收起的一类，离开再回来还收着")
+        c(app.do("click 展开主题")["stewardWikiFolded"] == ["journal"], "应用：再点一次就展开")
     # Opened, the page is no longer marked.
     page = (app.until(lambda s: s.get("stewardWikiName") == topic and s.get("stewardWikiPage") is not None,
                       "应用打开了新写的一页", "open steward", "steward-tab wiki", f"steward-wiki-open {topic}")["stewardWikiPage"]

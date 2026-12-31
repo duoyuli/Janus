@@ -1082,7 +1082,6 @@
 "在哪里：%@" = "Where: %@";
 "在设置里改" = "Change in Settings";
 "地址" = "Address";
-"多久归纳一次、几点回看、同步到哪个仓库" = "How often it organizes, when it reviews, which repository it syncs to";
 "存在这台 Mac 上，保存后不再显示。" = "Kept on this Mac, and not shown again once saved.";
 "存在这台电脑上，保存后不再显示。" = "Kept on this computer, and not shown again once saved.";
 "它只读，不改这些地方的内容；你允许的文件夹，它会提方案帮你收拾。" = "It reads these places and changes nothing in them. For folders you allow, it proposes how to tidy them.";
@@ -1262,6 +1261,7 @@
 "没开始归纳" = "Couldn't start organizing";
 "多久归纳一次" = "How often to organize";
 "管家改过，你还没看" = "Changed by the steward since you last looked";
+"新" = "New";
 "相关的跟进" = "Related follow-ups";
 "提到这一页的：" = "Mentioned in:";
 "出处 %lld" = "Citation %lld";
