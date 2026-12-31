@@ -89,6 +89,8 @@ pre { padding: 16px 18px; overflow-x: auto; border: 1px solid var(--line); borde
 
 /* The page: a column of text; `wide` for one that is mostly charts and tables. */
 .page { max-width: calc(var(--measure) + 48px); margin: 0 auto; padding: 64px 24px 112px; }
+/* A title under a note that says what the page is, or under anything else. */
+.page > * + h1 { margin-top: 32px; }
 .page.wide { max-width: 1168px; padding-top: 40px; }
 .page.wide > p, .page.wide > ul, .page.wide > ol { max-width: var(--measure); }
 .lead { margin-top: 18px; font-size: 19px; line-height: 1.7; }
