@@ -527,9 +527,10 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
                 p.by = Actor::Janus;
                 p.group = true;
                 p.tone = Some(Tone::Amber);
+                // Which subtask it is stands after the title, a click from it.
                 p.title = match text(&d["critique"]) {
-                    c if c.is_empty() => tr!(l, "把问题发回 {id} 去改", "Sends the issues back to {id}"),
-                    c => tr!(l, "把 {c} 要求改的发回 {id}", "Sends what {c} wants fixed back to {id}"),
+                    c if c.is_empty() => l.pick("把问题发回去改", "Sends the issues back to be fixed").into(),
+                    c => tr!(l, "把 {c} 要求改的发回去改", "Sends back what {c} wants fixed"),
                 };
                 p.text = issue_lines(st, &texts(&d["issues"]), l);
             } else if matches!(reason, Some(ReopenReason::LeadRetry | ReopenReason::Reassigned)) {

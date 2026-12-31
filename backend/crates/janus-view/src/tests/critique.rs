@@ -111,7 +111,7 @@ fn a_round_reads_as_who_looks_what_they_found_and_where_it_went() {
     assert_eq!(
         last,
         [
-            ("把 C1 要求改的发回 T1", "- I1：漏了一处（依据：grep）"),
+            ("把 C1 要求改的发回去改", "- I1：漏了一处（依据：grep）"),
             ("交给负责人处理的问题", "- I2：目标没写全（依据：grep）"),
         ],
         "each issue in the words of whoever found it"
@@ -211,7 +211,7 @@ fn a_gap_reads_as_who_stated_it_and_why_it_is_to_be_closed() {
             ("写明一个缺口 I1：没查到披露日期", None),
             ("写明一个缺口 I2：没查到披露日期", None),
             ("1 个已知缺口要补上", Some(Tone::Amber)),
-            ("把 C1 要求改的发回 T1", Some(Tone::Amber)),
+            ("把 C1 要求改的发回去改", Some(Tone::Amber)),
             ("没有要改的了，保留原来的结果", Some(Tone::Green)),
         ]
         .map(|(title, tone)| (title.to_string(), tone))
