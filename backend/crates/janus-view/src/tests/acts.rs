@@ -312,3 +312,35 @@ fn the_tools_of_an_earlier_janus_still_read() {
         assert_eq!(shown(&one(goal_run, tool, &args, Some("completed")), Lang::Zh, false).0, [""; 0], "{tool}");
     }
 }
+
+/// What the chat said along with a decision is in the line of its own answer: the card of what was asked does not
+/// say it again. With no such line, one that did not go through among them, the card does.
+#[test]
+fn what_was_said_with_a_decision_is_in_the_answers_line_alone() {
+    let note = |answers: &[(&str, &str)]| {
+        let mut log = Log::default();
+        log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "对账" })));
+        let handed = json!({ "id": "r1", "title": "导出", "who": "Codex", "why": "asked", "until": 9, "said": "rm x", "key": "a1" });
+        log.add(
+            ev("user.message")
+                .actor("janus")
+                .to("lead")
+                .data(json!({ "id": "m1", "text": "要批准", "delivery": "pending", "handed": handed })),
+        );
+        log.add(ev("message.routed").to("lead").data(json!({ "id": "m1", "delivery": "prompt" })));
+        for (to, end) in answers {
+            call(&mut log, "send", json!({ "to": to, "text": "拒绝，旧的先留着" }), Some(end));
+        }
+        let mut w = words(Lang::Zh);
+        w.asked.get_mut(&("r1".to_string(), "a1".to_string())).unwrap().note = "旧的先留着".into();
+        let v = fold(&log.events).view(true, false, &w, Layout::default());
+        let asked = v.lines.values().find_map(|l| match l {
+            Line::HandedBack { asked, .. } => asked.clone(),
+            _ => None,
+        });
+        asked.expect("its card").note
+    };
+    assert_eq!(note(&[("#5", "completed")]), "");
+    assert_eq!(note(&[]), "旧的先留着", "answered on the card, or by who else");
+    assert_eq!(note(&[("#5", "failed"), ("#4", "completed")]), "旧的先留着", "nothing says it");
+}
