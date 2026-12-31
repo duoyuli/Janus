@@ -185,7 +185,15 @@ public sealed partial class Snapshots
             ("lastReply", Strings(Reader.Read(view.LastSaid).Select(Named))),
             ("conversation", Reading(talks.FirstOrDefault())), ("beside", Reading(talks.Skip(1).LastOrDefault())));
 
-        static Json Reading(Transcript? talk) => talk is null ? Json.Null : Json.Of(("following", talk.Following), ("below", talk.Below), ("top", talk.Top), ("made", talk.Made), ("going", talk.Going));
+        static Json Reading(Transcript? talk) => talk is null ? Json.Null : Json.Of(("following", talk.Following), ("below", talk.Below), ("top", talk.Top), ("made", talk.Made), ("going", talk.Going),
+            ("laid", Json.List(Buttons.Everything(talk).OfType<TextBlock>().Where(t => t.Text.Length > 0).Select(t => At(t, talk)))));
+
+        // Where words are drawn, and whether they are cut short.
+        static Json At(TextBlock words, Transcript talk)
+        {
+            var at = words.TransformToVisual(talk).TransformPoint(default);
+            return Json.Of(("text", words.Text), ("left", Math.Round(at.X, 1)), ("right", Math.Round(at.X + words.ActualWidth, 1)), ("top", Math.Round(at.Y, 1)), ("cut", words.IsTextTrimmed));
+        }
     }
 
     private static Json Talk(RecordModel run, Conversation talk)

@@ -105,7 +105,11 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
             line.Children.Add(new Avatar(Root, who, 16));
             line.Children.Add(Turns(Parts.Between($" {who.Name} ", Face.Note, ink, wrap: true), turn));
         }
-        if (subtask is not null) Add(line, new(subtask, new Shown.Place.Subtask(subtask)), ink, turn);
+        if (subtask is not null)
+        {
+            Add(line, new(subtask, new Shown.Place.Subtask(subtask)), ink, turn);
+            line.Children.Add(Parts.Between(" ", Face.Note, ink));
+        }
         foreach (var span in act.Spans) Add(line, span, ink, turn);
         if (act.Said.Length > 0)
         {

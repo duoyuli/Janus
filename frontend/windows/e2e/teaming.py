@@ -4,6 +4,7 @@ import json
 import os
 import uuid
 
+import host_windows
 from app import drawn
 from lib import subtask, wait
 from reviewing import readable, reasoned
@@ -468,6 +469,53 @@ def team_said(ctx, c):
     c((merged["merged"], merged["undo"]) == (there["title"], there["undo"]) and {there["title"], there["files"], there["undo"]} <= set(st["texts"]), f"合并的卡片写着谁合的、合到哪、改了几个文件、怎么撤回（{there}）")
     app.do("shot said-merged", "appearance dark", "shot said-merged-dark", "size 720x480", "shot said-merged-narrow", "appearance light", "size 1200x780")
     c(all(drawn(app.picture(f"said-{x}")) for x in ("asked", "told", "found", "merged", "merged-dark", "merged-narrow")), "提问、带话、挑错、合并，深色和窄窗口（said-asked.png、said-told.png、said-found.png、said-merged.png、said-merged-dark.png、said-merged-narrow.png）")
+    st = app.do()
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("team-lines")
+def team_lines(ctx, c):
+    """群聊里的一行话：编号和后面的字之间有空；中文、英文"""
+    t = team(ctx, {"T1": ["ok"], "T2": ["hold:pages"], "C1": ["ok"]})
+    run = t.run("做一个账本，能导出")
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "size 1200x780", f"open run:{run.id}")
+
+    def laid(s, where="conversation"):
+        """The words drawn there and where, those of symbols left out."""
+        return [x for x in (s["run"][where] or {}).get("laid", []) if not "\ue000" <= x["text"][0] <= "\uf8ff"]
+
+    def after(words, text, begins):
+        """The number `text` and the words drawn right after it, which begin so."""
+        return next(((a, b) for a, b in zip(words, words[1:]) if a["text"] == text and b["text"].startswith(begins)), None)
+
+    def spaced(pair):
+        return pair is not None and abs(pair[0]["top"] - pair[1]["top"]) < 3 and 2 <= pair[1]["left"] - pair[0]["right"] <= 6
+
+    run.lead()
+    run.orchestrate(subtask("T1", t.member("han"), title="表结构和导出"), subtask("T2", t.member("su"), title="记账页面", deps=["T1"]))
+    run.wait_event("subtask.succeeded", subtask="T1")
+    text, err = t.fake.board(run.id, "T2").call("board_post", {"text": "页面的表头定了：日期、类别、金额"})
+    c(not err, f"T2 写了进展（{text[:60]}）")
+    st = app.until(lambda s: after(laid(s), "T2", "写了进展"), "群聊里写着 T2 的进展", show=laid)
+    pair = after(laid(st), "T2", "写了进展")
+    c(spaced(pair), f"编号 T2 和「写了进展」之间有空（{pair}）")
+    app.do("shot lines-posted")
+
+    settings = host_windows.kept_settings(app.home, app.suite)
+    app.quit()
+    app = ctx.open(**{**settings, "janus.language": "en"})
+    app.ready()
+    app.do("appearance light", "size 1200x780", f"open run:{run.id}")
+    st = app.until(lambda s: after(laid(s), "T2", "Posted progress") or after(laid(s), "T2", "posted progress"), "英文的群聊里写着 T2 的进展", "bring Open “T2”", show=laid)
+    pair = after(laid(st), "T2", "Posted progress") or after(laid(st), "T2", "posted progress")
+    c(spaced(pair), f"英文里编号后面也有空（{pair}）")
+    app.do("shot lines-en")
+
+    t.fake.touch("pages")
+    run.finish("账本能用了，能导出。")
+    c(all(drawn(app.picture(f"lines-{x}")) for x in ("posted", "en")), "截图都画出来了")
     st = app.do()
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 

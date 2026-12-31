@@ -38,7 +38,7 @@ public static partial class Parts
     public static TextBlock Between(string words, Face type, Brush color, bool wrap = false)
     {
         var said = Text(words.Trim(), type, color, wrap);
-        said.Margin = new(words.StartsWith(' ') ? 4 : 0, 0, words.EndsWith(' ') ? 4 : 0, 0);
+        said.Margin = new(words.StartsWith(' ') ? 4 : 0, 0, said.Text.Length > 0 && words.EndsWith(' ') ? 4 : 0, 0);
         return said;
     }
 
