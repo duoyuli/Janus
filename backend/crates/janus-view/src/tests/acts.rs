@@ -121,7 +121,8 @@ fn a_chats_calls_say_what_they_do_and_did() {
             "settle_questions",
             json!({ "keys": ["#4", "#5"] }),
             "正在收回提问",
-            &["收回了 2 个提问 · 你刚才在对话里答过了"],
+            // Each question's own event says it (`feed`).
+            &[],
             "没有收回提问",
         ),
         ("status", json!({}), "正在看进展", &[], ""),

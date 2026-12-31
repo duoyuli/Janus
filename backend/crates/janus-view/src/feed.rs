@@ -826,8 +826,8 @@ fn stalled(who: &str, d: &Value, w: &Words) -> String {
     }
 }
 
-/// The events the lead's conversation leaves out because the posts say the same: the board's pushes into its
-/// turn, and what the lead did on a subtask of its own (a critique, when nobody else can do it) that has a post:
+/// The events the lead's conversation, or the one of a chat or a Loop, leaves out because the posts say the same:
+/// the board's pushes into its turn, what it asks the person, and what the lead did on a subtask of its own (a critique, when nobody else can do it) that has a post:
 /// the result or the findings it handed in, once the subtask is over, and its progress.
 pub(super) fn said_by_posts<'a>(shown: impl Iterator<Item = &'a Event>, posts: &[Post]) -> Vec<i64> {
     let handed_in = |e: &Event, id: &str| {
@@ -835,12 +835,13 @@ pub(super) fn said_by_posts<'a>(shown: impl Iterator<Item = &'a Event>, posts: &
         let hands_in = e.kind() == EventKind::ResultSubmitted || Found::reported(e).is_some();
         hands_in && posts.iter().any(|p| p.group && p.seq > e.seq && over(p))
     };
+    let posted = |e: &Event| posts.iter().any(|p| p.group && p.seq == e.seq);
     let told = |e: &&Event| match e.subtask.as_deref() {
-        None => {
-            e.kind() == EventKind::SessionPrompt
-                && e.data.as_ref().and_then(PromptChannel::of) == Some(PromptChannel::Board)
+        None if e.kind() == EventKind::SessionPrompt => {
+            e.data.as_ref().and_then(PromptChannel::of) == Some(PromptChannel::Board)
         }
-        Some(id) => e.actor() == Actor::Lead && (handed_in(e, id) || posts.iter().any(|p| p.group && p.seq == e.seq)),
+        None => posted(e),
+        Some(id) => e.actor() == Actor::Lead && (handed_in(e, id) || posted(e)),
     };
     shown.filter(told).map(|e| e.seq).collect()
 }
