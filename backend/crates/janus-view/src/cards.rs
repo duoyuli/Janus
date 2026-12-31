@@ -11,7 +11,7 @@ use janus_base::tr;
 use janus_library::employee::Face;
 use janus_model::pending::Approval;
 use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction};
-use janus_model::record::LogOwner;
+use janus_model::record::{LogOwner, RecordKind};
 use janus_model::session::first_asked::Returned;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -268,12 +268,16 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
     let d = &r.d;
     let subtask = r.subtask.as_deref().and_then(|t| st.subtask(t));
     let subtask_member = subtask.map(|t| t.member.clone()).unwrap_or_default();
-    let whence = |member: &str| -> (String, String) {
+    // Whose it is and where in a team's run; a conversation with one has nobody else's.
+    let whence = |member: &str| -> Option<(String, String)> {
+        if st.run.kind != RecordKind::Goal {
+            return None;
+        }
         let place = match (&r.subtask, subtask) {
             (Some(id), t) => format!("{id} · {}", t.map(|t| t.title.as_str()).unwrap_or("")),
             (None, _) => l.pick("负责人会话", "Lead Session").into(),
         };
-        (whence_label(l).into(), format!("{} · {place}", w.name(member)))
+        Some((whence_label(l).into(), format!("{} · {place}", w.name(member))))
     };
     let mut c = RequestCard {
         kind: CardKind::Session,
@@ -331,7 +335,7 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             };
             c.options = texts(&d["options"]);
             c.recommend = text(&d["recommend"]);
-            c.facts.push(whence("lead"));
+            c.facts.extend(whence("lead"));
             c.reply = Some(answer_body());
             c.footnote = l
                 .pick(
@@ -358,7 +362,7 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             }
             c.options = q.map(|q| q.options.clone()).unwrap_or_default();
             c.recommend = text(&d["recommend"]);
-            c.facts.push(whence(&from));
+            c.facts.extend(whence(&from));
             c.reply = Some(answer_body());
             let downstream: Vec<&str> =
                 st.subtasks.iter().filter(|t| t.deps.contains(&id)).map(|t| t.id.as_str()).collect();
@@ -394,7 +398,7 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
                     )
                     .into();
             }
-            c.facts.push(whence(&c.member.clone()));
+            c.facts.extend(whence(&c.member.clone()));
             if r.first.is_none() {
                 c.facts.push((
                     l.pick("原因", "Reason").into(),
@@ -424,7 +428,7 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             c.member = r.member.clone().unwrap_or_default();
             let name = w.name(&c.member);
             c.text = text(&d["message"]);
-            c.facts.push(whence(&c.member.clone()));
+            c.facts.extend(whence(&c.member.clone()));
             // Accepted with what was filled in; declining or cancelling changes `action` alone.
             let mut reply = Reply::new(json!({
                 "type": "input", "key": r.key, "subtask": subtask_id, "member": c.member, "action": "accept", "content": {},

@@ -83,3 +83,45 @@ fn a_delivered_teams_card_says_what_its_report_opens_with() {
     assert_eq!(card("能导出了", "## 验证\n\n跑过测试"), delivered("能导出了"));
     assert_eq!(card("", ""), delivered(""));
 }
+
+/// A chat's work on its own page, its call waiting for approval, which the chat that handed it out has first.
+fn asks_approval() -> Log {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "写说明" })));
+    let (tool, input) = ("shell", "rm -rf build");
+    log.add(ev("tool.started").actor("lead").data(json!({ "callId": "c1", "tool": tool, "input": input })));
+    log.add(ev("approval.requested").actor("lead").data(json!({
+        "key": "a1", "toolCallId": "c1", "title": input, "command": input,
+        "options": [{ "optionId": "y", "name": "Allow", "kind": "allow_once" }, { "optionId": "n", "name": "No", "kind": "reject_once" }],
+        "firstAsked": { "chat": "hub", "name": "接口人" },
+    })));
+    log
+}
+
+fn members() -> Value {
+    json!({ "members": [{ "id": "lead", "name": "小林", "lead": true }] })
+}
+
+/// While the chat that handed the work out has an approval, the work's own page only says so where it was
+/// asked: nothing above the composer asks the person. It comes there once it is theirs, and says why.
+#[test]
+fn an_approval_someone_else_has_first_asks_nothing_above_the_composer() {
+    let mut log = asks_approval();
+    let above = |v: &RecordView| v.sessions["member:lead"].requests.iter().map(|r| r.key.clone()).collect::<Vec<_>>();
+    let badge = |v: &RecordView| match &v.lines[&2] {
+        Line::Tool(tool) => tool.asks.clone(),
+        other => panic!("{other:?}"),
+    };
+    let v = log.view_in(Lang::Zh, true, &members());
+    assert_eq!((above(&v), badge(&v).as_str()), (vec![], "等接口人审批"));
+    assert_eq!(badge(&log.view_in(Lang::En, true, &members())), "Waiting for 接口人");
+
+    log.add(ev("question.returned").to("user").data(json!({
+        "key": "a1", "why": "unanswered", "name": "接口人", "approval": true,
+    })));
+    let v = log.view_in(Lang::Zh, true, &members());
+    assert_eq!((above(&v), badge(&v).as_str()), (vec!["a1".to_string()], "等你审批"));
+    // It is the one conversation of the page: nothing on the card says whose session asks.
+    let labels: Vec<_> = v.cards[0].facts.iter().map(|(label, _)| label.as_str()).collect();
+    assert_eq!(labels, ["原因"]);
+}

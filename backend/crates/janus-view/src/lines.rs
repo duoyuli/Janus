@@ -1170,8 +1170,14 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let n = list(&d["diffs"]).len();
     let files = if n > 0 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
     let badge = state.badge(d["exit"].as_i64(), l);
-    let asks =
-        if awaits_approval(c.st, e, d) { l.pick("等你审批", "Needs approval").into() } else { String::new() };
+    let asks = match awaits_approval(c.st, e, d).map(|r| r.first.as_ref()) {
+        Some(None) => l.pick("等你审批", "Needs approval").into(),
+        Some(Some(first)) => {
+            let who = &first.name;
+            tr!(l, "{}", "Waiting for {}", l.pick(&joined_zh(&["等", who, "审批"]), who))
+        }
+        None => String::new(),
+    };
     let cut = cut(&d["full"], l);
     let took = match d["ms"].as_i64() {
         Some(ms) if ms >= SLOW && !running => tr!(l, "用时 {}", "Took {}", duration(ms, l)),
@@ -1239,17 +1245,16 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     }
 }
 
-/// Whether the agent that made call `e` waits for the person to approve it: an approval still
-/// open names the call (`toolCallId`), from the same agent in the same subtask.
-fn awaits_approval(st: &RunState, e: &Event, d: &Value) -> bool {
+/// The approval the agent that made call `e` waits for: one still open names the call (`toolCallId`),
+/// from the same agent in the same subtask.
+fn awaits_approval<'a>(st: &'a RunState, e: &Event, d: &Value) -> Option<&'a super::Request> {
     let call = text(&d["callId"]);
-    !call.is_empty()
-        && st.inbox.iter().any(|r| {
-            r.kind == super::RequestKind::Approval
-                && r.member.as_deref() == Some(e.actor.as_str())
-                && r.subtask == e.subtask
-                && text(&r.d["toolCallId"]) == call
-        })
+    st.inbox.iter().filter(|_| !call.is_empty()).find(|r| {
+        r.kind == super::RequestKind::Approval
+            && r.member.as_deref() == Some(e.actor.as_str())
+            && r.subtask == e.subtask
+            && text(&r.d["toolCallId"]) == call
+    })
 }
 
 /// What a call's record (`full`, `session::calls`) left out: the end of a long input, the

@@ -453,11 +453,12 @@ pub struct Waiting {
 }
 
 /// This conversation's approvals and forms still waiting for the person, oldest first: they sit
-/// above its composer. `rows`: the conversation's rows, where each one's row is found.
+/// above its composer. One that whoever handed the work out has first is theirs to decide yet, and stands
+/// only where it was asked. `rows`: the conversation's rows, where each one's row is found.
 pub(super) fn requests(evs: &[&Event], st: &RunState, rows: &[Row]) -> Vec<Waiting> {
     evs.iter()
         .filter(|e| matches!(e.kind(), EventKind::ApprovalRequested | EventKind::InputRequested))
-        .filter(|e| st.inbox.iter().any(|r| r.key == text(&data(e)["key"])))
+        .filter(|e| st.waiting().any(|r| r.key == text(&data(e)["key"])))
         .map(|e| {
             let call = text(&data(e)["toolCallId"]);
             // The newest frame of that call before the request: its running line, or its record.
