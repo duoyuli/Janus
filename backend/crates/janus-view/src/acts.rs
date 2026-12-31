@@ -9,7 +9,7 @@ use super::outcome::Found;
 use super::words::Words;
 use super::{RunState, data, text};
 use janus_base::lang::Lang;
-use janus_base::text::{first_line, plain};
+use janus_base::text::{capitalized, first_line, plain};
 use janus_base::tr;
 use janus_model::calls::{Acting, Purpose, left_undone, looked, numbered, target, title};
 use janus_model::record::events::EventKind;
@@ -256,10 +256,7 @@ pub(super) fn in_a_word(e: &Event, l: Lang) -> String {
     match ended(e) {
         None => tr!(l, "正在{what}", "Now {what}"),
         Some(CallEnd::Failed) => tr!(l, "没做成：{what}", "Did not go through: {what}"),
-        Some(CallEnd::Completed | CallEnd::Cancelled) => {
-            let mut letters = what.chars();
-            letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
-        }
+        Some(CallEnd::Completed | CallEnd::Cancelled) => capitalized(&what),
     }
 }
 

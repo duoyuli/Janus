@@ -189,9 +189,7 @@ impl CollectEvery {
 
     /// How it reads as a choice on its own: 「每 5 分钟」, "Every 5 minutes".
     pub fn label(self, l: Lang) -> String {
-        let w = self.words(l);
-        let mut c = w.chars();
-        c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+        janus_base::text::capitalized(&self.words(l))
     }
 }
 

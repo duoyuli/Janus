@@ -8,7 +8,7 @@ use crate::dispatch::{Merged, MergedBy};
 use crate::record::LogOwner;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
-use janus_base::text::{clip, first_line, joined_zh, plain};
+use janus_base::text::{capitalized, clip, first_line, joined_zh, plain};
 use janus_base::tr;
 use serde::Serialize;
 
@@ -260,18 +260,22 @@ impl Act {
         }
         let n = items.len();
         self.body(Body::Work {
-            title: tr!(
-                l,
-                "它派出去的 {n} 件还在做，要停就逐件停",
-                "{n} it handed out still go on; stop them one by one"
-            ),
+            title: match (l, n) {
+                (Lang::En, 1) => "1 job it handed out is still going; stop it separately".into(),
+                _ => tr!(
+                    l,
+                    "它派出去的 {n} 件还在做，要停就逐件停",
+                    "{n} jobs it handed out are still going; stop them one by one"
+                ),
+            },
             items,
         })
     }
 
     /// Questions taken back because the person had answered them in the conversation.
     pub fn settled(n: usize, l: Lang) -> Act {
-        let line = tr!(l, "收回了 {n} 个提问", "Took back {n} question(s)");
+        let s = if n == 1 { "" } else { "s" };
+        let line = tr!(l, "收回了 {n} 个提问", "Took back {n} question{s}");
         Act::new("arrow.uturn.backward", vec![Span::plain(line)])
             .tail(l.pick("你刚才在对话里答过了", "You answered in the conversation"))
     }
@@ -370,8 +374,8 @@ impl Brought {
             (Lang::Zh, true) => joined_zh(&[who_did, "提交到了", branch]),
             (Lang::En, false) if who_did.is_empty() => format!("Merged into {branch}"),
             (Lang::En, true) if who_did.is_empty() => format!("Committed to {branch}"),
-            (Lang::En, false) => format!("{who_did} merged it into {branch}"),
-            (Lang::En, true) => format!("{who_did} committed it to {branch}"),
+            (Lang::En, false) => format!("{} merged it into {branch}", capitalized(who_did)),
+            (Lang::En, true) => format!("{} committed it to {branch}", capitalized(who_did)),
         };
         let files = match (there.files, l) {
             (None, _) => String::new(),
@@ -486,8 +490,20 @@ mod tests {
         };
         let act = Act::stopped(work(), AfterStop::GoesOn, "", Lang::Zh);
         assert_eq!(act.clone().leaving(vec![], Lang::Zh), act);
-        let Some(Body::Work { title, items }) = act.leaving(vec![left], Lang::Zh).body else { panic!() };
-        assert_eq!((title.as_str(), items.len()), ("它派出去的 1 件还在做，要停就逐件停", 1));
+        let of = |n: usize, l| match act.clone().leaving(vec![left.clone(); n], l).body {
+            Some(Body::Work { title, items }) => (title, items.len()),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(of(1, Lang::Zh), ("它派出去的 1 件还在做，要停就逐件停".into(), 1));
+        assert_eq!(of(1, Lang::En).0, "1 job it handed out is still going; stop it separately");
+        assert_eq!(of(2, Lang::En).0, "2 jobs it handed out are still going; stop them one by one");
+    }
+
+    #[test]
+    fn questions_taken_back_are_counted() {
+        let line = |n, l| said(&Act::settled(n, l).spans);
+        assert_eq!([line(1, Lang::En), line(2, Lang::En)], ["Took back 1 question", "Took back 2 questions"]);
+        assert_eq!(line(1, Lang::Zh), "收回了 1 个提问");
     }
 
     /// A subtask goes by its id, a piece of work by its title.
@@ -538,6 +554,8 @@ mod tests {
             (card.undo_line.as_str(), card.undo.as_str()),
             ("想撤回，对接口人说一声，或者自己运行", "git revert a1b2c3d4")
         );
+        let by_lead = |in_folder| Brought::of(&there, "the lead", vec![], in_folder, Lang::En).title;
+        assert_eq!([by_lead(false), by_lead(true)], ["The lead merged it into main", "The lead committed it to main"]);
         let mixed = Merged { mixed: true, by: None, files: None, ..there };
         let card = Brought::of(&mixed, "", vec![], false, Lang::En);
         assert_eq!((card.title.as_str(), card.files.as_str(), card.undo.as_str()), ("Merged into main", "", ""));

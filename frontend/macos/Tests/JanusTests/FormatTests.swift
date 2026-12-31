@@ -23,7 +23,7 @@ func expectedCopy(_ chinese: String, _ english: String) -> String {
     if L.locale.identifier == "en" {
         #expect(dates == ["Today at 20:15", "Yesterday at 20:16", "Tomorrow at 20:16", "Nov 7, 20:16"])
         #expect(recent == ["Just now", "30 sec ago", "10 min ago", "2 hr ago"])
-        #expect(durations == ["Under 1 sec", "5 sec", "2 min 05 sec", "1 hr 5 min"])
+        #expect(durations == ["under 1 sec", "5 sec", "2 min 05 sec", "1 hr 5 min"])
     } else {
         #expect(dates == ["今天 20:15", "昨天 20:16", "明天 20:16", "11月7日 20:16"])
         #expect(recent == ["刚刚", "30 秒前", "10 分钟前", "2 小时前"])

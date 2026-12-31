@@ -124,6 +124,12 @@ pub fn opening(text: &str) -> String {
     first_line(&plain(item))
 }
 
+/// `s` as a sentence begins: with its first letter a capital.
+pub fn capitalized(s: &str) -> String {
+    let mut letters = s.chars();
+    letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
 /// A commit's short form, as people read it in messages.
 pub fn short_sha(commit: &str) -> &str {
     commit.get(..8).unwrap_or(commit)
@@ -138,7 +144,7 @@ pub fn span(ms: i64, lang: Lang) -> String {
 /// A wall-clock duration to the second, as the app writes it (`L.dur`).
 pub fn duration(ms: i64, lang: Lang) -> String {
     if ms < 1000 {
-        return lang.pick("不到 1 秒", "Under 1 sec").into();
+        return lang.pick("不到 1 秒", "under 1 sec").into();
     }
     let s = (ms + 500) / 1000;
     let (h, m, sec) = (s / 3600, s % 3600 / 60, s % 60);
@@ -589,6 +595,7 @@ mod tests {
         assert_eq!(first_line(""), "");
         assert_eq!(short_sha("0123456789"), "01234567");
         assert_eq!(short_sha("abc"), "abc");
+        assert_eq!([capitalized("the lead"), capitalized("接口人"), capitalized("")], ["The lead", "接口人", ""]);
         assert_eq!(span(59_000, Lang::Zh), "59 秒");
         assert_eq!(span(120_000, Lang::Zh), "2 分钟");
         assert_eq!(span(120_000, Lang::En), "2 min");
@@ -621,6 +628,6 @@ mod tests {
         assert_eq!(duration(3_840_000, Lang::Zh), "1 小时 4 分");
         assert_eq!(duration(400, Lang::Zh), "不到 1 秒");
         assert_eq!(duration(65_000, Lang::En), "1 min 05 sec");
-        assert_eq!(duration(500, Lang::En), "Under 1 sec");
+        assert_eq!(duration(500, Lang::En), "under 1 sec");
     }
 }

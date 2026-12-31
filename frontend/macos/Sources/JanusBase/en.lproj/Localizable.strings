@@ -87,7 +87,7 @@
 "下一条事件（→）" = "Next Event (→)";
 "下载 %@ 失败" = "Could not download %@";
 "不再提醒" = "Don’t ask again";
-"不到 1 秒" = "Under 1 sec";
+"不到 1 秒" = "under 1 sec";
 "跳过，让 Agent 接着干" = "Skip it and let the Agent carry on";
 "不是 Git 仓库：直接改这个目录，没有 diff" = "Not a Git repository: work happens right in this folder, with no diff";
 "不满足" = "Violated";

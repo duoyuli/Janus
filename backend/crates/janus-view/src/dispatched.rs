@@ -294,7 +294,10 @@ impl Standing {
         if n == 0 {
             return self;
         }
-        let detail = tr!(l, "派出的 {n} 件在做", "{n} it handed out in progress");
+        let detail = match (l, n) {
+            (Lang::En, 1) => "1 job it handed out is in progress".into(),
+            _ => tr!(l, "派出的 {n} 件在做", "{n} jobs it handed out are in progress"),
+        };
         Standing { place: self.place, ..Standing::new(At::Running, l.pick("干活中", "Working"), Tone::Blue, detail) }
     }
 }

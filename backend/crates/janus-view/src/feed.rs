@@ -570,8 +570,8 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
             p.subtask = d["subtask"].as_str().filter(|t| st.subtask(t).is_some()).map(str::to_owned);
             let issue = text(&d["id"]);
             let line = match d["kind"].as_str().and_then(IssueKind::parse) {
-                Some(IssueKind::Gap) => l.pick("写明一个缺口「{}」", "Stated the gap “{}”"),
-                Some(IssueKind::Fault) | None => l.pick("报告了问题「{}」", "Reported the issue “{}”"),
+                Some(IssueKind::Gap) => l.pick("写明一个缺口「{}」", "Known gap “{}”"),
+                Some(IssueKind::Fault) | None => l.pick("报告了问题「{}」", "New issue “{}”"),
             };
             let said =
                 st.critiques.issues.get(&issue).map(|i| tr!(l, "{}\n\n依据：{}", "{}\n\nBasis: {}", i.what, i.basis));

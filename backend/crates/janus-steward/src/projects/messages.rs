@@ -24,7 +24,7 @@ use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::problem::Owner;
 use janus_base::problem::agent::{Who, failed, out_of_quota};
-use janus_base::text::{clip, one_line};
+use janus_base::text::{capitalized, clip, one_line};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::{RecordRow, RecordsDb};
@@ -607,7 +607,7 @@ impl Steward {
                 (self.team_of(&row, project.clone()), if connected { Via::Wechat } else { Via::App })
             }
         };
-        let head = format!("{} · {} · {}", to.words(l), kind_words(kind, n, l), row_title(&row, l));
+        let head = format!("{} · {} · {}", capitalized(&to.words(l)), kind_words(kind, n, l), row_title(&row, l));
         let team = TeamMessage { message: String::new(), run: row.id.clone(), seq: e.seq, kind, n, key, wechat: None };
         Ok(Some(Note { head, body, team, via }))
     }
@@ -748,7 +748,7 @@ impl Steward {
                 Some(ts) if ts.len() > 1 => {
                     for t in ts {
                         let About { to, title, .. } = parts.about.get(&t.run).cloned().unwrap_or_default();
-                        heads.push(format!("{to} · {} · {title}", kind_words(t.kind, t.n, l)));
+                        heads.push(format!("{} · {} · {title}", capitalized(&to), kind_words(t.kind, t.n, l)));
                     }
                 }
                 _ => heads.push(m.text.lines().next().unwrap_or_default().to_string()),
@@ -770,7 +770,7 @@ impl Steward {
             let About { to, title, kind, page } = parts.about.get(&t.run).cloned().unwrap_or_default();
             let solo = kind != RecordKind::Goal;
             return json!({
-                "head": format!("◆ {to}"),
+                "head": format!("◆ {}", capitalized(&to)),
                 "src": kind_words(t.kind, t.n, l),
                 "title": goal_title(&title),
                 "words": if carded { "" } else { words },
@@ -790,7 +790,7 @@ impl Steward {
             }
         }
         json!({
-            "head": format!("◆ {}", whom.join(l.pick("、", ", "))),
+            "head": format!("◆ {}", capitalized(&whom.join(l.pick("、", ", ")))),
             "src": meanwhile(ts.len(), l).trim_end_matches(['：', ':']),
             "title": "",
             "words": words,

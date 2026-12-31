@@ -98,6 +98,11 @@ async fn what_a_record_asks_is_a_card_that_answers_it() {
     assert_eq!((&asked["code"], &asked["text"], &asked["you"]), (&json!("#1"), &json!("先用哪个？"), &json!(true)));
     assert_eq!(asked["from"][1]["open"], json!({ "kind": "record", "id": run, "owner": "run" }), "{asked}");
     assert_eq!(note["parts"]["words"], "", "the card says it");
+    let (_, english) = get(&h.app, "/api/steward?lang=en").await;
+    let english: Value = serde_json::from_str(&english).unwrap();
+    let head =
+        &english["messages"].as_array().unwrap().iter().find(|m| m["id"] == note["id"]).unwrap()["parts"]["head"];
+    assert!(head.as_str().unwrap().starts_with("◆ The "), "a line of its own begins as one: {head}");
     let card = &view["cards"][0];
     assert_eq!(card["key"], format!("{run}/{}", asked["key"].as_str().unwrap()), "{card}");
     assert_eq!((&card["of"]["id"], &card["code"]), (&json!(run), &json!("#1")));
