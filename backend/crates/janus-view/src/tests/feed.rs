@@ -484,7 +484,7 @@ fn a_result_says_what_it_lacks_and_leaves() {
     let v = view(&log);
     let all = posts(&v);
     let s = all.last().unwrap().submitted.as_ref().unwrap();
-    assert_eq!((s.title.as_str(), s.again.as_str(), s.unchanged.as_str()), ("交了 T1 的结果", "第 2 次", "没有改：I4"));
+    assert_eq!((s.title.as_str(), s.again.as_str(), s.unchanged.as_str()), ("交了 T1 的结果", "尝试 2", "没有改：I4"));
     assert_eq!(s.gaps, ["缺口：没查日期（依据：年报）"]);
 }
 
@@ -565,7 +565,7 @@ fn what_a_loop_asks_stands_once() {
 }
 
 /// Which time it is counts what whoever does it did themselves: one who takes a subtask over did not do it before,
-/// and one who gets it back did.
+/// and one who gets it back did. A result names the attempt it is of, as the line over that attempt does.
 #[test]
 fn which_time_it_is_counts_only_their_own() {
     let mut log = goal_run();
@@ -596,7 +596,7 @@ fn which_time_it_is_counts_only_their_own() {
             "researcher 第 3 次做 T1"
         ]
     );
-    assert_eq!(again, ["", "", "第 2 次", "第 2 次", "第 3 次"]);
+    assert_eq!(again, ["", "尝试 2", "尝试 3", "尝试 4", "尝试 5"]);
     let (starts, again) = said(&view_in(&log, Lang::En));
     assert_eq!(
         starts[1..],
@@ -607,7 +607,7 @@ fn which_time_it_is_counts_only_their_own() {
             "researcher starts T1 again, 3 times now"
         ]
     );
-    assert_eq!(again[2..], ["Attempt 2", "Attempt 2", "Attempt 3"]);
+    assert_eq!(again[1..], ["Attempt 2", "Attempt 3", "Attempt 4", "Attempt 5"]);
 }
 
 /// Given to another, a subtask's earlier start and result keep the name of whoever did them.

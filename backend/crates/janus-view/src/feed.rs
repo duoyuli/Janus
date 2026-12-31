@@ -236,7 +236,7 @@ impl FeedFold {
                     continue;
                 }
                 EventKind::ResultSubmitted => {
-                    so_far.submitted.insert(id(), Submitted::of(e, d, st, w));
+                    so_far.submitted.insert(id(), Submitted::of(e, d, w));
                     continue;
                 }
                 _ => {}
@@ -479,7 +479,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
             p.kind = PostKind::Failed;
             p.by = Actor::Janus;
             let n = e.attempt.unwrap_or(1);
-            p.text = tr!(l, "第 {n} 次没做成：{}", "Attempt {n} did not finish: {}", clip(&text(&d["error"]), 200));
+            p.text = tr!(l, "尝试 {n} 没做成：{}", "Attempt {n} did not finish: {}", clip(&text(&d["error"]), 200));
             p.tone = Some(Tone::Amber);
             subtask.as_ref()?;
         }
@@ -503,7 +503,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
                 (p.title, p.tone) = (title.into(), Some(Tone::Green));
                 return Some(p);
             }
-            let handed_in = so_far.submitted.remove(&id).unwrap_or_else(|| Submitted::of(e, d, st, w));
+            let handed_in = so_far.submitted.remove(&id).unwrap_or_else(|| Submitted::of(e, d, w));
             // What the subtask came to is the event's.
             let text = text(&d["summary"]);
             so_far.concluded.insert(id.clone(), text.clone());
