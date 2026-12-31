@@ -110,7 +110,7 @@ impl Steward {
     }
 
     /// Whether project `project` (its id) is still there, or it is none: a temporary chat's place.
-    pub(super) fn place_there(&self, project: &str) -> bool {
+    pub(crate) fn place_there(&self, project: &str) -> bool {
         project.is_empty() || self.library.find_project(project).is_ok_and(|p| p.is_some())
     }
 

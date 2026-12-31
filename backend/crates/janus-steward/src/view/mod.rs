@@ -712,7 +712,7 @@ mod tests {
             ),
             (
                 ActivityData::Drafted(DraftedLog { dispatch: s("d"), to: team(), goal: s("ship"), code: 3 }),
-                "Wrote draft 3 (To the team “Crew”, in Site): ship, for your go",
+                "Wrote draft 3 (To the team “Crew”, in Site): ship",
             ),
             (
                 ActivityData::Relayed(RelayedLog { run: s("r"), to: team(), text: s("hurry") }),

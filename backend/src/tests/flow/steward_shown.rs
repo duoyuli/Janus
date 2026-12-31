@@ -172,12 +172,23 @@ async fn a_draft_not_wanted_is_put_back() {
     let (to, how) = says(&drafts[1]);
     assert_eq!((to.as_str(), how.as_str()), ("在 ws 里交给团队「ws」", "你点了名，所以不经过接口人，结果由你自己看。"));
 
+    // Its card says that it waits, so the answer does not; nor what the person decided, where they did.
+    let said = async || {
+        let answer = newest(&h, "reply").await;
+        let acts = answer["acts"].as_array().cloned().unwrap_or_default();
+        let kept = answer["kept"].as_array().unwrap().iter().map(|k| k.to_string()).collect::<String>();
+        (acts.iter().map(|a| format!("{} · {}", line(a), a["tail"].as_str().unwrap_or_default())).collect(), kept)
+    };
+    let nothing: (Vec<String>, String) = (vec![], String::new());
+    assert_eq!(said().await, nothing);
+
     let id = drafts[0]["id"].as_str().unwrap().to_string();
     let at = |what: &str| format!("/api/steward/dispatches/{id}/{what}");
     let (status, refused) = post(&h.app, &at("reopen"), json!({})).await;
     assert!(status >= 400 && refused.to_string().contains("不用放回来"), "it waits already: {refused}");
     post_ok(&h, &at("decline"), json!({})).await;
     assert_eq!(page(&h).await["projects"]["drafts"].as_array().unwrap().len(), 1);
+    assert_eq!(said().await, nothing);
     let bare = reqwest::Client::new().post(format!("http://{}{}", h.app.k.cfg.addr, at("reopen")));
     assert_eq!(bare.json(&json!({})).send().await.unwrap().status(), 401);
     post_ok(&h, &at("reopen"), json!({})).await;
@@ -190,6 +201,7 @@ async fn a_draft_not_wanted_is_put_back() {
         db.execute("UPDATE steward_dispatches SET created_at = created_at + ?1 WHERE id = ?2", (ms, &id)).unwrap();
     };
     created(-25 * 3_600_000);
+    assert_eq!(said().await, nothing, "they said no before it lapsed");
     let (status, old) = post(&h.app, &at("reopen"), json!({})).await;
     assert!(status >= 400 && old.to_string().contains("已经过期"), "{old}");
     created(25 * 3_600_000);
@@ -200,6 +212,10 @@ async fn a_draft_not_wanted_is_put_back() {
     assert!(status >= 400 && twice.to_string().contains("后来已经交给过它"), "{twice}");
     h.app.steward.decline_steward_draft("d-twin").unwrap();
     post_ok(&h, &at("reopen"), json!({})).await;
+    created(-25 * 3_600_000);
+    let lapsed = said().await;
+    assert_eq!(lapsed.0, ["没有派出「修白屏」 · 等了 24 小时没有确认，已经过期"], "nobody decided it");
+    created(25 * 3_600_000);
     h.app.steward.send_steward_draft(&id, typed(json!({}))).unwrap();
     let (status, sent) = post(&h.app, &at("reopen"), json!({})).await;
     assert!(status >= 400 && sent.to_string().contains("不用放回来"), "{sent}");

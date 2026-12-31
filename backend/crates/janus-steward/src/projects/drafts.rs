@@ -310,7 +310,7 @@ impl Steward {
     }
 
     /// Whether draft `d` may still go: not decided, not too old, and its project still there.
-    pub(super) fn draft_open(&self, d: &Dispatch, now: i64) -> bool {
+    pub(crate) fn draft_open(&self, d: &Dispatch, now: i64) -> bool {
         d.state == DispatchState::Draft && now - d.created_at < DRAFT_LIFE && self.place_there(&d.to.project)
     }
 

@@ -42,14 +42,9 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
         // The brief's title needs the clock: `log_page` writes this row.
         ActivityData::Brief(_) => String::new(),
         ActivityData::Dispatched(d) => tr!(l, "{}：{}", "{}: {}", d.to.goes(l), d.goal),
-        ActivityData::Drafted(d) => tr!(
-            l,
-            "起草了草稿 {}（{}）：{}，等你确认",
-            "Wrote draft {} ({}): {}, for your go",
-            d.code,
-            d.to.goes(l),
-            d.goal
-        ),
+        ActivityData::Drafted(d) => {
+            tr!(l, "起草了草稿 {}（{}）：{}", "Wrote draft {} ({}): {}", d.code, d.to.goes(l), d.goal)
+        }
         ActivityData::RoutineChanged(r) => {
             let name = &r.name;
             match r.to {
@@ -245,7 +240,9 @@ pub(super) fn kept(entries: &[&Activity], can_undo: impl Fn(&Activity) -> bool, 
         .filter_map(|(i, e)| {
             let label = kind_label(e.kind(), l)?;
             let (text, detail) = match &e.data {
-                ActivityData::Dispatched(_)
+                // A draft that waits is a card of its own; what became of it is said where it did.
+                ActivityData::Drafted(_)
+                | ActivityData::Dispatched(_)
                 | ActivityData::Relayed(_)
                 | ActivityData::Answered(_)
                 | ActivityData::Stopped(_)

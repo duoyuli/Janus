@@ -5,9 +5,11 @@
 use crate::Steward;
 use crate::projects::messages::TeamMessageParts;
 use crate::store::activity::{Activity, ActivityData, DispatchedLog, PassedTo};
-use crate::store::projects::{StewardProjectsDb, TeamMessageKind};
+use crate::store::projects::{DispatchState, StewardProjectsDb, TeamMessageKind};
 use anyhow::Result;
 use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::util::now_ms;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_model::record::LogOwner;
 use janus_model::shown::{Act, AfterStop, Asked, Span, fill};
@@ -104,7 +106,27 @@ impl Steward {
                     l,
                 )
             }
+            ActivityData::Drafted(d) => match self.lapsed(&d.dispatch, l)? {
+                Some(why) => {
+                    let line = tr!(l, "没有派出「{}」", "Did not hand out “{}”", d.goal);
+                    Act::new("arrow.up.right", vec![Span::plain(line)]).tail(why)
+                }
+                None => return Ok(None),
+            },
             _ => return Ok(None),
+        }))
+    }
+
+    /// Why draft `id` waits no more though the person said nothing to it; none for one that waits, which is a
+    /// card, and one they decided.
+    fn lapsed(&self, id: &str, l: Lang) -> Result<Option<String>> {
+        let Some(d) = self.k.db.dispatch(id)? else { return Ok(None) };
+        if d.state != DispatchState::Draft || self.draft_open(&d, now_ms()) {
+            return Ok(None);
+        }
+        Ok(Some(match self.place_there(&d.to.project) {
+            true => tr!(l, "等了 24 小时没有确认，已经过期", "It waited 24 hours for your go and lapsed"),
+            false => tr!(l, "项目已经删了", "Its project was deleted"),
         }))
     }
 
