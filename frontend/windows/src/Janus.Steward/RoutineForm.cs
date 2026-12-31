@@ -17,7 +17,7 @@ public sealed partial class RoutineForm : SheetFrame
     private readonly ScheduleFields schedule;
     private readonly KeyedPanel when = new() { Spacing = 8 };
 
-    public RoutineForm(StewardStore store, RoutineEdit edit) : base(store.Root, L.Text("修改例行"), L.Text("保存"), edit.Save, store.View?.Routines.Note ?? "", width: 620)
+    public RoutineForm(StewardStore store, RoutineEdit edit) : base(store.Root, L.Text($"修改「{edit.Now.Name}」"), L.Text("保存"), edit.Save, store.View?.Routines.Note ?? "", width: 620)
     {
         (this.store, this.edit) = (store, edit);
         var now = edit.Now;
@@ -31,7 +31,7 @@ public sealed partial class RoutineForm : SheetFrame
             Parts.FormField(L.Text("名字"), new TextField(L.Text("名字"), now.Name, t => edit.Now = edit.Now with { Name = t }, L.Text("比如：周报"))),
             when,
             Parts.FormField(L.Text("看什么"), new TextField(L.Text("看什么"), now.Look, t => edit.Now = edit.Now with { Look = t }, lines: 76)),
-            Parts.FormField(L.Text("交什么"), new TextField(L.Text("交什么"), now.Deliver, t => edit.Now = edit.Now with { Deliver = t }, lines: 76)));
+            Parts.FormField(L.Text("写成"), new TextField(L.Text("写成"), now.Deliver, t => edit.Now = edit.Now with { Deliver = t }, lines: 76)));
         Watch(edit, Draw);
         Watch(store, Draw, nameof(StewardStore.Zone));
         _ = store.LoadZone();

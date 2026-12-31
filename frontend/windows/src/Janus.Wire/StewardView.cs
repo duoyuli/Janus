@@ -25,7 +25,9 @@ public sealed class StewardView(Json j) : Served(j)
     public StewardHandoffs Handoffs { get; } = new(j["projects"]);
     public FollowUps FollowUps { get; } = new(j["followUps"]);
     public RoutinesView Routines { get; } = new(j["routines"]);
-    /// <summary>Every brief kept, the newest first.</summary>
+    /// <summary>All it writes from time to time, in the order of the list: the brief of each day, what it proposed, the others the person asked for.</summary>
+    public Many<BriefRow> BriefRows { get; } = [.. j["briefRows"].Array.Select(BriefRow.Of)];
+    /// <summary>Every daily brief kept, the newest first.</summary>
     public Many<BriefDay> Briefs { get; } = [.. j["briefs"].Array.Select(BriefDay.Of)];
     /// <summary>The one asked for, or the latest; null while there is none.</summary>
     public StewardBrief? Brief { get; } = j["brief"].IsNull ? null : new(j["brief"]);
@@ -133,8 +135,8 @@ public sealed class StewardMessage(Json j) : Served(j)
     public StewardNews? News { get; } = j["kind"].Str == "team" && !j["parts"].IsNull ? new(j["parts"]) : null;
     /// <summary>The brief this line is of, and what the button that shows it says.</summary>
     public (string Id, string Open)? Brief { get; } = j["parts"]["brief"].String is { } brief && j["parts"]["open"].String is { } open ? (brief, open) : null;
-    /// <summary>The routine this is a draft of, and what it says of that.</summary>
-    public (int N, string Title)? Routine { get; } = j["parts"]["routine"].Int is { } n ? (n, j["parts"]["title"].Str) : null;
+    /// <summary>What this is a draft of (<c>N</c> is null once that is deleted), and when it was written.</summary>
+    public (int? N, string Title, string When)? Routine { get; } = j["kind"].Str == "routine" ? (j["parts"]["routine"].Int, j["parts"]["title"].Str, j["parts"]["when"].Str) : null;
     /// <summary>Of a summary: its line, and what is said about it.</summary>
     public string Line { get; } = j["line"].Str;
     public string Detail { get; } = j["detail"].Str;
@@ -198,6 +200,8 @@ public sealed class StewardAct(Json j) : Served(j)
     public string? Undoes { get; } = j["action"].Str == "undo" ? j["target"].String : null;
     /// <summary>The brief it wrote, while that is kept.</summary>
     public string? Brief { get; } = j["action"].Str == "brief" ? j["target"].String : null;
+    /// <summary>The routine it wrote a draft for, and which one that is; the newest without.</summary>
+    public (int N, string? Draft)? Routine { get; } = j["action"].Str == "routine" && j["routine"].Int is { } n ? (n, j["target"].String) : null;
     public bool Undone { get; } = j["undone"].Truthy;
     public StewardUndo Undo { get; } = StewardUndo.Of(j["undo"]);
 }

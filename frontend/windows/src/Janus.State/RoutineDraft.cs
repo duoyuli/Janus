@@ -49,7 +49,7 @@ public sealed record RoutineDraft
     public string? Missing => string.IsNullOrWhiteSpace(Name) ? L.Text("先起个名字")
         : Trigger == RoutineTrigger.Items && NeedsSource ? SourcesHint
         : Trigger == RoutineTrigger.Items && Sources.Count == 0 && !Picks.Any() ? L.Text("先选信息源，或写几个关键词")
-        : string.IsNullOrWhiteSpace(Look) ? L.Text("先写看什么") : string.IsNullOrWhiteSpace(Deliver) ? L.Text("先写交什么") : null;
+        : string.IsNullOrWhiteSpace(Look) ? L.Text("先写看什么") : string.IsNullOrWhiteSpace(Deliver) ? L.Text("先写写成什么样") : null;
 }
 
 /// <summary>A routine while its form is open.</summary>

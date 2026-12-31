@@ -15,7 +15,9 @@ public sealed partial class StewardStore
     private void Took(Loadable<StewardView> read)
     {
         Read = read;
-        if (read.Value is { } view) Asks.Show(view.Cards, ++reads);
+        if (read.Value is not { } view) return;
+        Asks.Show(view.Cards, ++reads);
+        KeepBrief();
     }
 
     /// <summary>The steward's conversation, as the place its requests are answered in: none of them is its own.</summary>

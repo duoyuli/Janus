@@ -2,7 +2,30 @@ using Janus.Base;
 
 namespace Janus.Wire;
 
-/// <summary>A brief in the list of them, the newest first.</summary>
+/// <summary>What a row of the list is: the brief of each day, another the person asked for, or one the steward proposed (`briefRows[].kind`).</summary>
+public enum BriefKind { Daily, Proposal, Routine }
+
+/// <summary>One of what the steward writes from time to time, as the list has it (`briefRows`).</summary>
+/// <param name="N">The number it goes by; null for the brief of each day.</param>
+/// <param name="When">When it is written.</param>
+/// <param name="Line">What is under its name: that, and that it is paused, waits, or did not come off.</param>
+/// <param name="On">It is written when its time comes.</param>
+/// <param name="Fresh">The newest was not looked at yet.</param>
+/// <param name="Failed">The last time did not come off.</param>
+/// <param name="CanWrite">One can be asked for now.</param>
+/// <param name="Note">What is said of the last time or the first one to come, where there is more to say than what was written.</param>
+public sealed record BriefRow(BriefKind Kind, int? N, string Name, string When, string Line, bool On, bool Fresh, bool Failed, bool CanWrite, BriefNote? Note)
+{
+    public static BriefRow Of(Json j) => new(j["kind"].Named(BriefKind.Routine), j["n"].Int, j["name"].Str, j["when"].Str, j["line"].Str, j["on"].Truthy, j["fresh"].Truthy, j["failed"].Truthy, j["canWrite"].Truthy, BriefNote.Of(j["note"]));
+}
+
+/// <param name="Busy">It is being written, or in line to be.</param>
+public sealed record BriefNote(string Text, bool Ok, bool Busy)
+{
+    public static BriefNote? Of(Json j) => j["text"].String is { } text ? new(text, j["ok"].Truthy, j["busy"].Truthy) : null;
+}
+
+/// <summary>A brief, or a draft of another, in the list of them, the newest first.</summary>
 public sealed record BriefDay(string Id, string Day, string Weekday)
 {
     public static BriefDay Of(Json j) => new(j["id"].Str, j["day"].Str, j["weekday"].Str);
@@ -13,8 +36,9 @@ public sealed class StewardBrief(Json j) : Served(j)
 {
     public string Id { get; } = j["id"].Str;
     public string Title { get; } = j["title"].Str;
-    /// <summary>When it was written and what came in for it, then how it went to WeChat where it was to.</summary>
-    public Many<string> Facts { get; } = [.. new[] { j["meta"].Str, j["sent"]["text"].Str }.Where(s => s.Length > 0)];
+    /// <summary>When it was written, what came in for it and where else it went; <see cref="Detail"/> has what came in from where.</summary>
+    public string Meta { get; } = j["meta"].Str;
+    public string Detail { get; } = j["metaDetail"].Str;
     public string Text { get; } = j["text"].Str;
     /// <summary>What writing it did besides; null for nothing.</summary>
     public string? Result { get; } = j["result"].String;
@@ -24,18 +48,16 @@ public sealed class StewardBrief(Json j) : Served(j)
     public Many<FollowUp> Send { get; } = [.. j["send"].Array.Select(f => new FollowUp(f))];
     /// <summary>What it suggests on what the person wrote, under the latest one only.</summary>
     public Many<WikiSuggestion> Review { get; } = [.. j["review"].Array.Select(WikiSuggestion.Of)];
-    /// <summary>What changed in the wiki in its time.</summary>
+    /// <summary>What changed in the wiki in its time, and that in a line; null for no change.</summary>
+    public string? Changed { get; } = j["changesLine"].String;
     public Many<WikiChange> Changes { get; } = [.. j["changes"].Array.Select(WikiChange.Of)];
 }
 
 /// <summary>When the brief is written each day, and where else it goes.</summary>
-/// <param name="At">`HH:MM`; empty for no brief.</param>
-/// <param name="Default">The time it takes when it is turned back on.</param>
-public sealed record BriefTimes(string At, string Default, string Line, Many<BriefTo> To)
+/// <param name="At">`HH:MM`, kept while it is off.</param>
+public sealed record BriefTimes(string At, Many<BriefTo> To)
 {
-    public bool On => At.Length > 0;
-
-    public static BriefTimes Of(Json setup) => new(setup["briefAt"].Str, setup["briefDefault"].Str, setup["briefLine"].Str, [.. setup["briefTo"].Array.Select(BriefTo.Of)]);
+    public static BriefTimes Of(Json setup) => new(setup["briefAt"].Str, [.. setup["briefTo"].Array.Select(BriefTo.Of)]);
 }
 
 /// <summary>Somewhere else a brief can go.</summary>

@@ -2,13 +2,10 @@ using Janus.Base;
 
 namespace Janus.Wire;
 
-/// <summary>Whether a routine is done when its time comes (`RoutineState`, `backend/crates/janus-steward/src/store/routines.rs`), of those the page lists.</summary>
-public enum RoutineState { Active, Paused }
-
-/// <summary>What starts a routine (`Trigger`, in the same file): the clock, or items that came in.</summary>
+/// <summary>What starts a routine (`Trigger`, `backend/crates/janus-steward/src/store/routines.rs`): the clock, or items that came in.</summary>
 public enum RoutineTrigger { Schedule, Items }
 
-/// <summary>What the person asked the steward once to do from then on (`routines` of its view, `backend/crates/janus-steward/src/routines/view.rs`).</summary>
+/// <summary>What the person asked the steward to write from then on (`routines` of its view, `backend/crates/janus-steward/src/routines/view.rs`). On the page these are among the briefs, each by its name.</summary>
 public sealed class RoutinesView(Json j) : Served(j)
 {
     public Many<Routine> List { get; } = [.. j["list"].Array.Select(r => new Routine(r))];
@@ -18,9 +15,16 @@ public sealed class RoutinesView(Json j) : Served(j)
     public Many<(string Id, string Label)> Sources { get; } = [.. j["sources"].Array.Select(s => (s["id"].Str, s["label"].Str))];
     /// <summary>The minutes offered for "every few minutes".</summary>
     public Many<int> Minutes { get; } = [.. j["minutes"].Array.Select(m => m.Int ?? 0)];
-    /// <summary>What is said while there is none, and how they work.</summary>
-    public string Empty { get; } = j["empty"].Str;
+    /// <summary>How they work.</summary>
     public string Note { get; } = j["note"].Str;
+    /// <summary>How to have it write one more.</summary>
+    public BriefInvite Add { get; } = BriefInvite.Of(j["add"]);
+}
+
+/// <param name="Examples">What the person could say, each to put into the box.</param>
+public sealed record BriefInvite(string Title, string Note, Many<string> Examples)
+{
+    public static BriefInvite Of(Json j) => new(j["title"].Str, j["note"].Str, [.. j["examples"].Strings]);
 }
 
 /// <summary>What the steward understood it is to do, in words: when, what it looks at and what it writes.</summary>
@@ -38,7 +42,6 @@ public abstract class RoutineTerms(Json j) : Served(j)
 
 public sealed class Routine(Json j) : RoutineTerms(j)
 {
-    public RoutineState State { get; } = j["state"].Named(RoutineState.Active);
     public RoutineTrigger Trigger { get; } = j["trigger"]["kind"].Named(RoutineTrigger.Schedule);
     /// <summary>Of one by the clock: its cron expression, and the shape the server reads in it.</summary>
     public string Cron { get; } = j["trigger"]["cron"].Str;
@@ -46,25 +49,23 @@ public sealed class Routine(Json j) : RoutineTerms(j)
     /// <summary>Of one by items: the sources that count (none: any), and the words an item holds one of.</summary>
     public Many<string> Sources { get; } = [.. j["trigger"]["sources"].Strings];
     public Many<string> Words { get; } = [.. j["trigger"]["words"].Strings];
-    /// <summary>What came of the last time, and whether that went well; null before the first.</summary>
-    public (string Text, bool Ok)? Last { get; } = j["last"]["text"].String is { } text ? (text, j["last"]["ok"].Truthy) : null;
-    /// <summary>What it is at now; null while it is not being done.</summary>
-    public string? Doing { get; } = j["doing"].String;
 }
 
 public sealed class RoutineProposal(Json j) : RoutineTerms(j)
 {
-    /// <summary>「改「周报」」: the routine it changes; null for a new one.</summary>
+    /// <summary>「改「周报」」, and the routine that is; null for a new one.</summary>
     public string? Changes { get; } = j["changes"].String;
+    public int? Replaces { get; } = j["replaces"].Int;
 }
 
-/// <summary>The times a routine was done, the newest first (`GET /api/steward/routines/{n}/runs`).</summary>
-public sealed class RoutineHistory(Json j) : Served(j)
+/// <summary>What a routine wrote, the newest first, and one of them whole (`GET /api/steward/routines/{n}/drafts`).</summary>
+public sealed class RoutineDrafts(Json j) : Served(j)
 {
-    /// <param name="Line">When, why then and what came of it.</param>
-    /// <param name="Draft">The draft whole, when it wrote one.</param>
-    public sealed record Run(string Id, string Line, bool Ok, string? Draft);
-
-    public Many<Run> Runs { get; } = [.. j["runs"].Array.Select(r => new Run(r["id"].Str, $"{r["at"].Str} · {r["how"].Str} · {r["text"].Str}", r["ok"].Truthy, r["draft"].String))];
-    public string Empty { get; } = j["empty"].Str;
+    public Many<BriefDay> Days { get; } = [.. j["days"].Array.Select(BriefDay.Of)];
+    /// <summary>The one asked for, or the newest; null while there is none.</summary>
+    public RoutineText? Draft { get; } = j["draft"].IsNull ? null : new(j["draft"]["id"].Str, j["draft"]["title"].Str, j["draft"]["meta"].Str, j["draft"]["text"].Str);
 }
+
+/// <param name="Title">What it is called when the person asks about it.</param>
+/// <param name="Meta">When and why it was written, and where else it went.</param>
+public sealed record RoutineText(string Id, string Title, string Meta, string Text);
