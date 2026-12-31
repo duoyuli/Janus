@@ -392,13 +392,15 @@ fn an_approval_the_lead_has_first_waits_for_nobody_here() {
     })));
     assert!(entries(&log, RecordStatus::Running).is_empty());
     let c = &log.view().cards[0];
-    assert!(c.pill.text == "先问了小林" && c.actions.len() == 2, "the person may still decide it");
+    assert!(c.pill.text == "先问了负责人" && c.actions.len() == 2, "the person may still decide it");
     log.add(ev("question.returned").subtask("T1").to("user").data(json!({
         "key": "a1", "why": "took_long", "name": "小林", "approval": true,
     })));
     let e = entries(&log, RecordStatus::Running);
     assert_eq!(kinds(&e), ["approval"]);
-    assert!(e[0].sub.contains("小林") && e[0].actions.len() == 2, "{}", e[0].sub);
+    assert!(e[0].sub.contains("负责人一直没有审批") && e[0].actions.len() == 2, "{}", e[0].sub);
+    let en = entries_in(&log, RecordStatus::Running, Lang::En);
+    assert!(en[0].sub.contains("The lead has not decided for a while"), "{}", en[0].sub);
     log.add(
         ev("approval.granted").subtask("T1").actor("lead").data(json!({ "key": "a1", "option": "y", "by": "lead" })),
     );

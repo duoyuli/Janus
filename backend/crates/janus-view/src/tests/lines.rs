@@ -290,6 +290,48 @@ fn a_loops_message_is_under_its_name() {
     }
 }
 
+/// What the lead tells a collaborator is the lead's, by what it is there, never drawn as the person's: as it
+/// goes in and while it waits to.
+#[test]
+fn what_the_lead_tells_a_collaborator_is_under_the_lead() {
+    let snapshot = json!({ "members": [
+        { "id": "lead", "name": "林一", "lead": true, "employee": "e1" }, { "id": "researcher", "name": "周然" },
+    ] });
+    for (lang, line, waits) in [
+        (Lang::Zh, "负责人告诉周然", "负责人告诉周然 · 排队 · 这一轮结束后发送"),
+        (Lang::En, "The lead told 周然", "The lead told 周然 · Queued · Sends after this turn"),
+    ] {
+        for how in ["steer", "prompt", "next"] {
+            let mut log = goal_run();
+            let of = |e: janus_model::testkit::E| e.to("researcher").subtask("T1");
+            let d = json!({ "id": "m1", "text": "表头加月份", "delivery": "pending" });
+            log.add(of(ev("user.message").actor("lead").text("表头加月份").data(d)));
+            log.add(of(ev("message.routed").data(json!({ "id": "m1", "delivery": how }))));
+            if how == "next" {
+                log.add(of(ev("message.delivered").data(json!({ "ids": ["m1"] }))));
+            }
+            let v = log.view_in(lang, true, &snapshot);
+            let rows = &v.sessions[&crate::sessions::subtask_key("T1")].rows;
+            let shown: Vec<_> = rows
+                .iter()
+                .filter_map(|r| if let Row::Item { seq, .. } = r { v.lines.get(seq) } else { None })
+                .filter_map(|l| if let Line::Bubbles { items } = l { Some(items) } else { None })
+                .collect();
+            let [items] = shown[..] else { panic!("{how}: {shown:?}") };
+            let by = items[0].by.as_ref().expect("whose it is");
+            assert_eq!((by.line.as_str(), by.back, items[0].via.as_str()), (line, false, ""), "{how}");
+            assert_eq!((by.people[0].name.as_str(), by.people[0].id.as_str()), ("林一", "e1"));
+        }
+        let mut log = goal_run();
+        let d = json!({ "id": "m1", "text": "表头加月份", "delivery": "pending" });
+        log.add(ev("user.message").actor("lead").to("researcher").subtask("T1").data(d));
+        log.add(ev("message.routed").to("researcher").subtask("T1").data(json!({ "id": "m1", "delivery": "queued" })));
+        let v = log.view_in(lang, true, &snapshot);
+        let pending = &v.sessions[&crate::sessions::subtask_key("T1")].pending;
+        assert_eq!(pending.iter().map(|p| p.label.as_str()).collect::<Vec<_>>(), [waits]);
+    }
+}
+
 /// What Janus tells the agent of a chat or a Loop is not the person's word: no bubble, not waiting to
 /// go in either, while the person's own messages stay, one delivered together with it too.
 #[test]

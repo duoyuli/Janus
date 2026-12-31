@@ -275,11 +275,11 @@ fn what_the_steward_passes_on_is_not_said_by_the_person() {
     let v = fold(&log.events).view(true, false, &words, Layout::default());
     let said: Vec<_> = v
         .lines
-        .values()
-        .filter_map(|line| if let Line::Bubbles { items } = line { Some(items) } else { None })
-        .flatten()
+        .iter()
         // As they went in: what is only sent has no line of its own in the conversation.
-        .filter(|b| !b.via.is_empty())
+        .filter(|(seq, _)| log.events[**seq as usize - 1].kind == "message.routed")
+        .filter_map(|(_, line)| if let Line::Bubbles { items } = line { Some(items) } else { None })
+        .flatten()
         .map(|b| (b.text.as_str(), b.by.as_ref().map(|by| (by.line.as_str(), by.words.as_str()))))
         .collect();
     let of = |line, words| Some((line, words));
@@ -336,7 +336,7 @@ fn an_answer_the_steward_passed_on_has_no_note_to_the_agent() {
     assert!(!answered(Value::Null).1.is_empty(), "the person's own note is theirs to read");
 }
 
-/// A refusal is said once, with what whoever refused added; how an approval was given or refused for good says
+/// A refusal is said once, and what whoever refused added is their message after it; how an approval was given or refused for good says
 /// more than that.
 #[test]
 fn a_decision_says_what_was_picked_only_when_that_says_more() {
@@ -363,10 +363,10 @@ fn a_decision_says_what_was_picked_only_when_that_says_more() {
     let (yes, no) = ("approval.granted", "approval.denied");
     let kept = "旧的导出先留着";
     let of = |answer: &str, note: &str| (answer.to_string(), note.to_string());
-    assert_eq!(settled(no, "reject_once", Some(kept), Lang::Zh), of("接口人拒绝了", kept));
+    assert_eq!(settled(no, "reject_once", Some(kept), Lang::Zh), of("接口人拒绝了", ""));
     assert_eq!(settled(no, "reject_once", None, Lang::En), of("接口人 denied it", ""));
     assert_eq!(settled(no, "reject_always", None, Lang::Zh), of("接口人拒绝了：始终拒绝", ""));
-    assert_eq!(settled(yes, "allow_once", Some(kept), Lang::Zh), of("接口人批准了：允许一次", kept));
+    assert_eq!(settled(yes, "allow_once", Some(kept), Lang::Zh), of("接口人批准了：允许一次", ""));
 }
 
 /// What the page of a record says of it being stopped by whoever `by` is, in its conversation: `kind` of an

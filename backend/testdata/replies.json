@@ -7270,7 +7270,7 @@
           {
             "text": "改 CSV 导出 [write export.md]",
             "images": [],
-            "via": "作为新一轮发送",
+            "via": "",
             "insert": false,
             "by": {
               "line": "接口人派给 Fake",

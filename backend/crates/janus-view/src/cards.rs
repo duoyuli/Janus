@@ -488,10 +488,13 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
     }
     if let Some(first) = &r.first {
         c.pill = Pill {
-            text: tr!(l, "{}", "{} has it first", l.pick(&joined_zh(&["先问了", &first.name]), &first.name)),
+            text: match l {
+                Lang::Zh => joined_zh(&["先问了", first.called(l)]),
+                Lang::En => format!("{} has it first", first.called_first(l)),
+            },
             tone: Tone::Gray,
         };
-        c.footnote = super::words::first_has_it(&first.name, l);
+        c.footnote = super::words::first_has_it(first, l);
     }
     let returned = Returned::told(&d["returned"], l);
     if !returned.is_empty() {

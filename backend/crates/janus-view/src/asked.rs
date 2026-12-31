@@ -55,7 +55,7 @@ enum End {
 /// Whom a request is with.
 enum With {
     Lead,
-    First(String),
+    First(FirstAsked),
     Person,
     /// Settled, or gone with whoever asked.
     Nobody,
@@ -112,7 +112,7 @@ impl AskedFold {
             K::InputRequested => self.all.push(fact(AskedKind::Form, false)),
             K::QuestionReturned => {
                 if let Some(f) = self.open(&key) {
-                    f.returned = Some(d.clone());
+                    f.returned = Some(Returned::from(f.first.as_ref(), d));
                 }
             }
             kind @ (K::QuestionAnswered | K::ApprovalGranted | K::ApprovalDenied | K::InputAnswered) => {
@@ -198,7 +198,7 @@ impl Fact {
             return if open.is_some_and(|q| q.key == self.key && q.is_leads()) { With::Lead } else { With::Nobody };
         }
         match st.inbox.iter().find(|r| r.key == self.key) {
-            Some(r) => r.first.as_ref().map_or(With::Person, |first| With::First(first.name.clone())),
+            Some(r) => r.first.as_ref().map_or(With::Person, |first| With::First(first.clone())),
             None => With::Nobody,
         }
     }
@@ -212,7 +212,7 @@ impl Fact {
         // Whom it is put to: the person once whoever had it first gave it back.
         let whom = match &self.first {
             _ if self.leads => lead.to_string(),
-            Some(first) if self.returned.is_none() => first.name.clone(),
+            Some(first) if self.returned.is_none() => first.called(l).into(),
             _ => l.pick("你", "you").into(),
         };
         let line = match (l, self.kind) {
@@ -281,7 +281,7 @@ impl Fact {
         let (text, tone) = match (with, &self.end) {
             (With::Person, _) => (waits(l.pick("你", "you")), Tone::Amber),
             (With::Lead, _) => (waits(l.pick("负责人", "the lead")), Tone::Gray),
-            (With::First(name), _) => (waits(name), Tone::Gray),
+            (With::First(first), _) => (waits(first.called(l)), Tone::Gray),
             (_, Some(End::Settled { kind, d, .. })) => match kind {
                 EventKind::ApprovalGranted => (l.pick("已批准", "Approved").into(), Tone::Green),
                 EventKind::ApprovalDenied => (l.pick("已拒绝", "Denied").into(), Tone::Gray),

@@ -20,7 +20,7 @@ use janus_model::run::critique::{Critique, Critiques};
 use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::delivery::PromptChannel;
-use janus_model::session::first_asked::FirstAsked;
+use janus_model::session::first_asked::{FirstAsked, Returned};
 use janus_model::session::message::{MsgView, Retraction, Upstream, UpstreamChange};
 use janus_model::session::status::StatusNote;
 use janus_model::shown::AskedKind;
@@ -1059,9 +1059,8 @@ impl RunState {
                 let key = text(&d["key"]);
                 let asks = |r: &&mut Request| matches!(r.kind, RequestKind::Question | RequestKind::Approval);
                 if let Some(r) = self.inbox.iter_mut().filter(asks).find(|r| r.key == key) {
-                    r.first = None;
+                    r.d["returned"] = Returned::from(r.first.take().as_ref(), d);
                     r.ts = e.ts;
-                    r.d["returned"] = d.clone();
                 }
             }
             EventKind::QuestionAnswered => {

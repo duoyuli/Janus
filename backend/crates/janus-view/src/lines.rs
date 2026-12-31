@@ -188,7 +188,8 @@ pub struct Bubble {
     pub via: String,
     /// Cut into the turn running: drawn apart, its `via` above it.
     pub insert: bool,
-    /// Who it is from when that is not the person: the chat or the Loop that dispatched this record.
+    /// Who it is from when that is not the person: the chat or the Loop that dispatched this record, the steward,
+    /// or the run's lead.
     pub by: Option<SentBy>,
 }
 
@@ -199,12 +200,12 @@ pub(super) enum Sender {
     Loop,
 }
 
-/// Over what a chat, a Loop or the steward said in a record, there and on that record's page.
+/// Over what a chat, a Loop, the steward or a run's lead said in a record, there and on that record's page.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct SentBy {
     /// 「接口人派给求伯君」.
     pub line: String,
-    /// The chat's digital employee; nobody for a Loop or the steward.
+    /// The chat's digital employee, or the lead; nobody for a Loop or the steward.
     pub people: Vec<Face>,
     /// The person's own words, when the steward passed them on; empty otherwise.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -216,7 +217,7 @@ pub struct SentBy {
 /// Who dispatched a record, or speaks there for the person.
 #[derive(Clone, Debug)]
 pub enum Speaker {
-    /// A chat's digital employee or the steward, whose words are said to someone; `back`: `SentBy::back`.
+    /// A chat's digital employee, a run's lead or the steward, whose words are said to someone; `back`: `SentBy::back`.
     Named { name: String, people: Vec<Face>, back: bool },
     /// A Loop, or one that is deleted: the same is over whatever they said.
     Line(SentBy),
@@ -225,6 +226,11 @@ pub enum Speaker {
 impl Speaker {
     fn steward(l: Lang) -> Speaker {
         Speaker::Named { name: l.pick("管家", "Your steward").into(), people: vec![], back: false }
+    }
+
+    /// The run's own lead, to one of its collaborators.
+    fn lead(w: &Words) -> Speaker {
+        Speaker::Named { name: w.lang.pick("负责人", "The lead").into(), people: vec![w.face("lead")], back: false }
     }
 
     /// Over what they say to `to`: as they hand the work out (「接口人派给求伯君」), else since
@@ -1056,9 +1062,8 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     if let Some(back) = &m.handed {
         return (!st.shown_as_it_came(m)).then(|| handed_line(c.words, back));
     }
-    let lead = m.by == Actor::Lead;
     let item = if super::delivery_of(d) == Some(Delivery::Steer) {
-        let who = if lead { l.pick("负责人插话", "Lead Steering") } else { l.pick("插话", "Steer") };
+        let who = l.pick("插话", "Steer");
         let state = if m.delivered_seq.is_some() {
             l.pick("Agent 已读到", "Seen by the Agent")
         } else if truthy(&d["unconfirmed"]) {
@@ -1072,9 +1077,8 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         };
         bubble(m.shown(), m.images.clone(), taken_back(m, l).unwrap_or(format!("{who} · {state}")), true)
     } else {
-        let by = if lead { l.pick("负责人 · ", "Lead · ") } else { "" };
-        let via = format!("{by}{}", l.pick("作为新一轮发送", "Sent as a new turn"));
-        bubble(m.shown(), m.images.clone(), taken_back(m, l).unwrap_or(via), false)
+        let via = || l.pick("作为新一轮发送", "Sent as a new turn").to_string();
+        bubble(m.shown(), m.images.clone(), taken_back(m, l).unwrap_or_else(via), false)
     };
     Some(Line::Bubbles { items: vec![said_by(item, m, c)] })
 }
@@ -1157,7 +1161,6 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         .filter_map(|id| st.msgs.iter().find(|m| &m.id == id))
         .filter(|m| m.delivery != Delivery::Steer && !st.left_out(m))
         .map(|m| {
-            let by = if m.by == Actor::Lead { l.pick("负责人 · ", "Lead · ") } else { "" };
             let how = match m.delivery {
                 Delivery::Next => l.pick("留言 · 这次会话开始时已带上", "Note · Delivered when this session started"),
                 Delivery::Interrupt => {
@@ -1165,7 +1168,7 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                 }
                 _ => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
             };
-            let b = bubble(m.shown(), m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false);
+            let b = bubble(m.shown(), m.images.clone(), taken_back(m, l).unwrap_or_else(|| how.into()), false);
             said_by(b, m, c)
         })
         .collect();
@@ -1311,15 +1314,20 @@ impl SentBy {
                 let words = m.passed.as_ref().map(|p| p.words.clone()).unwrap_or_default();
                 says(&Speaker::steward(w.lang)).map(|by| SentBy { words, ..by })
             }
+            None if m.by == Actor::Lead => Some(Speaker::lead(w).says(false, &w.name(&m.to), w.lang)),
             None if !m.of_chat => None,
             None => w.sender.as_ref().and_then(says),
         }
     }
 }
 
-/// `b`, which holds message `m`, with who said it when that is not the person.
+/// `b`, which holds message `m`, with who said it when that is not the person: how that went in is nothing the
+/// person sent and waits for.
 fn said_by(b: Bubble, m: &MsgView, c: &Ctx<'_>) -> Bubble {
-    Bubble { by: SentBy::of(m, c.st, c.words), ..b }
+    match SentBy::of(m, c.st, c.words) {
+        Some(by) => Bubble { by: Some(by), via: String::new(), ..b },
+        None => b,
+    }
 }
 
 /// A tool call in one line. Janus's own tools read as what they did on the board.

@@ -403,8 +403,7 @@ pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>
         .filter(|m| in_session(st, m, subtask, member))
         .filter_map(|m| {
             let (how, tone) = label(m.delivery)?;
-            let lead = || (m.by == Actor::Lead).then(|| l.pick("负责人", "Lead").to_string());
-            let label = match SentBy::of(m, st, w).map(|by| by.line).or_else(lead) {
+            let label = match SentBy::of(m, st, w).map(|by| by.line) {
                 Some(by) => format!("{by} · {how}"),
                 None => how.into(),
             };
