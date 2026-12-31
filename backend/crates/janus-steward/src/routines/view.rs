@@ -222,7 +222,7 @@ impl Steward {
             return None;
         }
         let Some(slot) = run.slot else {
-            return Some(tr!(l, "可以再点「现在写一份」。", "Click Write Now to try again."));
+            return Some(tr!(l, "可以再点「现在写一份」。", "Click Write One Now to try again."));
         };
         let done = match r.terms.trigger {
             Trigger::Schedule { .. } => stands.done_at,

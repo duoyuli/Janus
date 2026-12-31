@@ -308,6 +308,31 @@ async fn a_routine_that_failed_is_made_up_for_once() {
     assert!(drafts(&app).is_empty());
 }
 
+/// The page has no details to open, so what went wrong is said whole, without the model's key, and the
+/// person is told of the button by its name.
+#[tokio::test]
+async fn the_briefs_page_says_why_one_failed() {
+    let (app, _d) = ready("brief-why");
+    let why = "fail 400 bad tools, key sk-secret-key-123";
+    let n = agreed(&app, daily(&format!("看看\n{why}"))).await;
+    app.act_on_routine(n, RoutineAct::Run).unwrap();
+    app.back_done().await;
+    let settings = app.steward_settings().unwrap();
+    let error = std::sync::Arc::new(settings.model_error(&why[5..], Lang::Zh).into());
+    let failure = crate::Failure { at: janus_base::util::now_ms(), error };
+    app.state.failure.lock().unwrap().insert(crate::agent::work::Job::Brief, failure);
+    let rows = |l| app.steward_view(l, None).unwrap()["briefRows"].as_array().unwrap().clone();
+    for row in rows(Lang::Zh) {
+        let note = row["note"]["text"].as_str().unwrap();
+        assert!(note.contains("管家调用模型失败：400 bad tools, key …"), "{note}");
+        assert!(!note.contains("详细信息") && !note.contains("sk-secret"), "{note}");
+    }
+    for row in rows(Lang::En) {
+        let note = row["note"]["text"].as_str().unwrap();
+        assert!(note.to_lowercase().contains("click write one now"), "{note}");
+    }
+}
+
 /// By what came in: one wake for all the items that fit, once a look has read them, and none when
 /// none does. A failure reads the same items again.
 #[tokio::test]

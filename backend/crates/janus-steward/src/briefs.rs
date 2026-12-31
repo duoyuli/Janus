@@ -448,7 +448,10 @@ impl Steward {
         let when = format!("{} {}", c.weekday(b.at, l), c.time(b.at));
         let mut facts = vec![];
         if total > 0 {
-            facts.push(tr!(l, "收进 {total} 条新内容", "{total} new items came in"));
+            facts.push(match total {
+                1 => tr!(l, "收进 1 条新内容", "1 new item came in"),
+                _ => tr!(l, "收进 {total} 条新内容", "{total} new items came in"),
+            });
         }
         if let Some((d, _)) = self.k.db.outbox(&b.id)? {
             facts.push(crate::view::brief_delivery(d, l));

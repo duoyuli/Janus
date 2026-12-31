@@ -13,6 +13,7 @@ use crate::store::activity::{Activity, ActivityData, RoutineDraftedLog};
 use crate::store::routines::{RoutineEnd, RoutineOutcome, RoutineRun, RoutineRuns};
 use crate::store::wechat::{WechatDb, WechatDelivery};
 use crate::store::{Item, Message, MessageKind, StewardDb, Via};
+use janus_base::problem::Problem;
 use janus_base::util::new_id;
 use janus_kernel::when::Try;
 
@@ -265,7 +266,12 @@ impl Steward {
             match self.routine_wake(&r, &run, &batch, drafting).await {
                 Ok(Woke::Over(drafting)) => break drafting.end(l),
                 Ok(Woke::Lost(kept)) => noted = kept,
-                Err(e) => break (RoutineOutcome::Failed, format!("{e:#}")),
+                Err(e) => {
+                    // The page shows the words alone, with no details to open.
+                    let known = e.chain().find_map(|e| e.downcast_ref::<Problem>()).cloned();
+                    let words = known.map_or_else(|| format!("{e:#}"), |p| self.told_whole(p).line());
+                    break (RoutineOutcome::Failed, words);
+                }
             }
             batch.items = self.items_left(batch.items)?;
         };
