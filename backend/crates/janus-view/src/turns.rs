@@ -16,10 +16,12 @@ use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::tr;
 use janus_model::calls::{Counted, Purpose, counted};
+use janus_model::dispatch::HandedWhy;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::session::delivery::{Delivery, PromptChannel};
+use janus_model::session::message::MsgView;
 use janus_model::tools::CalledTool;
 use serde::Serialize;
 use serde_json::Value;
@@ -65,6 +67,7 @@ pub(super) fn role(e: &Event) -> Role {
             Some(PromptChannel::Board) => Role::Pinned,
             _ => Role::Opener,
         },
+        EventKind::UserMessage if d["handed"]["why"] == HandedWhy::Asked.as_str() => Role::Pinned,
         EventKind::UserMessage => Role::Opener,
         EventKind::MessageRouted => {
             if super::delivery_of(d) == Some(Delivery::Steer) {
@@ -101,7 +104,7 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
     let d = data(e);
     let msg = |id: &str| st.msgs.iter().find(|m| m.id == id);
     match e.kind() {
-        EventKind::UserMessage => !present(&d["id"]),
+        EventKind::UserMessage => !present(&d["id"]) || msg(&text(&d["id"])).is_some_and(|m| st.shown_as_it_came(m)),
         // The card of what was asked says who settled it and with what.
         EventKind::QuestionAnswered
         | EventKind::ApprovalGranted
@@ -139,7 +142,7 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
 }
 
 /// Whether `e`, which opens a turn, brought its agent nothing but what the conversation leaves out
-/// (`RunState::left_out`): the turn stands with no row over it.
+/// (`RunState::left_out`) or showed as it came (`RunState::shown_as_it_came`): the turn stands with no row over it.
 fn untold(e: &Event, st: &RunState) -> bool {
     let d = data(e);
     let ids = match e.kind() {
@@ -147,9 +150,8 @@ fn untold(e: &Event, st: &RunState) -> bool {
         EventKind::MessageDelivered => super::texts(&d["ids"]),
         _ => return false,
     };
-    let left_out =
-        |id: &String| st.msgs.iter().any(|m| m.id == *id && (m.delivery == Delivery::Steer || st.left_out(m)));
-    !ids.is_empty() && ids.iter().all(left_out)
+    let elsewhere = |m: &MsgView| m.delivery == Delivery::Steer || st.left_out(m) || st.shown_as_it_came(m);
+    !ids.is_empty() && ids.iter().all(|id| st.msgs.iter().any(|m| m.id == *id && elsewhere(m)))
 }
 
 /// A tool call the conversation leaves out: an agent's echo of Janus's own board tools (Codex

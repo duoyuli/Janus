@@ -666,8 +666,12 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         }
         EventKind::SubtaskConflict => conflict_line(c, e, d),
         EventKind::UserMessage => {
-            if st.msgs.iter().any(|m| d["id"] == m.id.as_str() && st.left_out(m)) {
+            let m = st.msgs.iter().find(|m| d["id"] == m.id.as_str());
+            if m.is_some_and(|m| st.left_out(m)) {
                 return None;
+            }
+            if let Some(back) = m.filter(|m| st.shown_as_it_came(m)).and_then(|m| m.handed.as_ref()) {
+                return Some(handed_line(w, back));
             }
             let via = match super::delivery_of(d) {
                 Some(Delivery::Steer) => l.pick("插话 · 已插进这一轮", "Steered into this turn"),

@@ -295,3 +295,51 @@ fn stopped_work_says_who_stopped_it_and_why() {
     }
     assert!(stopped(true, "run.cancelled", json!({}), Lang::Zh).is_empty(), "the page says they stopped it");
 }
+
+/// An approval of dispatched work, or a question, that comes while the chat that hears it first is at work
+/// shows as its card where it came, once; what the agent will read of it never waits above the composer, where
+/// only the person's own words do.
+#[test]
+fn what_is_asked_of_a_chat_at_work_shows_as_it_comes() {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "对账" })));
+    log.add(ev("session.prompt").to("lead").data(json!({ "channel": "followup", "prompt": "对账" })));
+    log.add(ev("tool.completed").actor("lead").data(json!({ "callId": "c1", "tool": "shell", "status": "completed" })));
+    let back = HandedBack {
+        key: Some("a1".into()),
+        ..serde_json::from_value(handed(HandedWhy::Asked, "rm -rf build")).unwrap()
+    };
+    let send = |log: &mut Log, id: &str, actor: &str, data: Value| {
+        let mut d = json!({ "id": id, "delivery": "pending" });
+        d.as_object_mut().unwrap().extend(data.as_object().unwrap().clone());
+        log.add(ev("user.message").actor(actor).to("lead").data(d));
+        log.add(ev("message.routed").to("lead").data(json!({ "id": id, "delivery": "queued" })));
+    };
+    send(
+        &mut log,
+        "m1",
+        "janus",
+        json!({ "text": "你派出的「导出」（c1，Codex）要批准才能往下做，用 send 回答", "handed": back }),
+    );
+    let came = log.events.len() as i64 - 1;
+    let told = json!({ "text": "做完了（Janus 送来的）", "handed": handed(HandedWhy::Done, "做完了") });
+    send(&mut log, "m2", "janus", told);
+    send(&mut log, "m3", "janus", json!({ "text": "再补一个测试", "by": "chat" }));
+    send(&mut log, "m4", "user", json!({ "text": "先看表头" }));
+    let rows = |v: &RecordView| serde_json::to_value(&v.sessions["member:lead"].rows).unwrap();
+    let asks = |v: &RecordView| -> Vec<i64> {
+        let shown = rows(v);
+        let seqs = shown.as_array().unwrap().iter().filter_map(|r| r["seq"].as_i64());
+        seqs.filter(|s| matches!(v.lines.get(s), Some(Line::HandedBack { line, .. }) if line.contains("rm -rf")))
+            .collect()
+    };
+    let v = log.view_in(Lang::Zh, true, &members());
+    let waiting: Vec<_> = v.sessions["member:lead"].pending.iter().map(|p| p.text.clone()).collect();
+    assert_eq!((waiting, asks(&v)), (vec!["先看表头".to_string()], vec![came]));
+
+    log.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input", "note": "turn_over" })));
+    log.add(ev("message.delivered").to("lead").data(json!({ "ids": ["m1"] })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "批准了" })));
+    let v = log.view_in(Lang::Zh, true, &members());
+    assert_eq!(asks(&v), [came], "read, it does not show again");
+}

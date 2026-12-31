@@ -8,6 +8,7 @@ use janus_base::paths::Written;
 use janus_base::pill::Pill;
 use janus_base::problem::Problem;
 use janus_model::chat::ChatChanges;
+use janus_model::dispatch::HandedWhy;
 use janus_model::record::Actor;
 use janus_model::record::crew::CrewChanged;
 use janus_model::record::quota::RanOut;
@@ -668,6 +669,13 @@ impl RunState {
             && m.handed.is_none()
             && !m.of_chat
             && m.of_loop.is_none()
+    }
+
+    /// Whether what `m` says is shown where it came: a question or an approval of dispatched work, which waits
+    /// for the turn to end while its card may be answered.
+    pub(super) fn shown_as_it_came(&self, m: &MsgView) -> bool {
+        matches!(m.delivery, Delivery::Queued | Delivery::Next)
+            && m.handed.as_ref().is_some_and(|back| back.why == HandedWhy::Asked)
     }
 
     /// Every failure's problem reported with run `id`'s logs (`problem::Logs::Run`).

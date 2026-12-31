@@ -379,8 +379,8 @@ fn in_session(st: &RunState, m: &MsgView, subtask: Option<&str>, member: Option<
     }
 }
 
-/// The messages to a conversation still on their way, oldest first; one the person took back is
-/// not on its way any more.
+/// The person's messages to a conversation still on their way, oldest first; one they took back is not on its
+/// way any more. What anyone else sends is worded for the agent, and shows once it goes in.
 pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>, l: Lang) -> Vec<Pending> {
     let label = |d: Delivery| -> Option<(&'static str, Tone)> {
         Some(match d {
@@ -396,7 +396,7 @@ pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>
     let mut out: Vec<(i64, Pending)> = st
         .msgs
         .iter()
-        .filter(|m| m.delivered_seq.is_none() && m.retracted.is_none() && !st.left_out(m))
+        .filter(|m| m.delivered_seq.is_none() && m.retracted.is_none() && m.by == Actor::User)
         .filter(|m| in_session(st, m, subtask, member))
         .filter_map(|m| {
             let (label, tone) = label(m.delivery)?;
