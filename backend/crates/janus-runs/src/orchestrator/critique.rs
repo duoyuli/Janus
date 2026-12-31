@@ -8,6 +8,7 @@ use super::*;
 use crate::crew::as_goal;
 use janus_agents::kinds::{AgentKind, NativeWait};
 use janus_base::tr;
+use janus_base::zh;
 use janus_kernel::records::RecordsDb;
 use janus_model::quote::quoted_under;
 use janus_model::run::critique::{Critique, Critiques, Scope, Step, Summary};
@@ -247,7 +248,7 @@ impl Runs {
             run.critiques.lock().unwrap().reworked(files, editors)
         };
         if !ids.is_empty() {
-            let title = format!("{} 已经改过，还没有人再确认", ids.join("、"));
+            let title = zh!("{} 已经改过，还没有人再确认", ids.join("、"));
             self.sessions.emit(run, ev(EventKind::IssueReworked, Actor::Janus, title).data(json!({ "issues": ids })));
         }
     }
@@ -291,7 +292,7 @@ impl Runs {
         let opened = ev(
             EventKind::CritiqueOpened,
             Actor::Janus,
-            format!("安排 {} 做{}（{id}）", run.hub.member_name(&member), def.title),
+            zh!("安排 {} 做{}（{id}）", run.hub.member_name(&member), def.title),
         );
         let changed = self.changed_before(run, scope);
         let data = json!({ "subtasks": [def], "outcome": files, "sameKind": same_kind, "changed": changed });
@@ -780,10 +781,10 @@ impl Run {
             let id = &i.id;
             let by = if i.by == Actor::Janus.as_str() { "Janus".to_string() } else { self.hub.member_name(&i.by) };
             match (i.kind, i.critique.as_deref()) {
-                (IssueKind::Gap, _) => format!("{id}（{by} 自己写明的缺口，{critique} 认为要补上）"),
+                (IssueKind::Gap, _) => zh!("{id}（{by} 自己写明的缺口，{critique} 认为要补上）"),
                 (IssueKind::Fault, Some(c)) if c == critique => format!("{id}（{critique} 发现）"),
                 (IssueKind::Fault, Some(c)) => format!("{id}（{c} 发现，{critique} 核对后还在）"),
-                (IssueKind::Fault, None) => format!("{id}（{by} 提出，{critique} 核对后还在）"),
+                (IssueKind::Fault, None) => zh!("{id}（{by} 提出，{critique} 核对后还在）"),
             }
         };
         ids.iter().filter_map(|id| critiques.issues.get(id)).map(why).collect::<Vec<_>>().join("、")

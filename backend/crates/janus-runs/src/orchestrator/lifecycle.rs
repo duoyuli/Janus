@@ -3,6 +3,7 @@
 use super::*;
 use janus_base::sys::RealPath;
 use janus_base::tr;
+use janus_base::zh;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::run::status::MergeState;
@@ -270,7 +271,7 @@ impl Runs {
                         ev(
                             EventKind::SubtaskAssigned,
                             Actor::Janus,
-                            format!("{id} 分配给 {}", run.hub.member_name(&member)),
+                            zh!("{id} 分配给 {}", run.hub.member_name(&member)),
                         )
                         .subtask(&id)
                         .to(Actor::of(&member))

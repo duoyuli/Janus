@@ -14,6 +14,7 @@ use anyhow::{Result, anyhow, bail};
 use janus_agents::kinds::{AgentKind, InstructionChannel};
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_base::zh;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -608,7 +609,7 @@ impl Sessions {
             return None;
         }
         if h.answers_queued() {
-            let why = |n| format!("你放开了会话，把排队的 {n} 条消息发给 {}", ctx.member);
+            let why = |n| zh!("你放开了会话，把排队的 {n} 条消息发给 {}", ctx.member);
             return Some(self.take_queued(h, ctl, ctx, why).into_text());
         }
         for m in std::mem::take(&mut ctl.queued) {

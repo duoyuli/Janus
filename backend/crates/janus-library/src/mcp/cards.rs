@@ -9,6 +9,7 @@ use super::open::Opening;
 use crate::Library;
 use crate::{McpServer, Resource, Warm, Warming};
 use anyhow::Result;
+use janus_base::zh;
 use janus_kernel::Change;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -156,7 +157,7 @@ impl Library {
         let dir = self.k.cfg.layout.mcp_tools(&item.id);
         // Written whole: a run reading it meanwhile never sees half a card.
         if let Err(err) = janus_base::util::write_whole(&path, &serde_json::to_vec(card).unwrap_or_default()) {
-            janus_base::config::log(format!("记不下 {} 的工具列表：{err:#}", item.name));
+            janus_base::config::log(zh!("记不下 {} 的工具列表：{err:#}", item.name));
         }
         for old in std::fs::read_dir(&dir)
             .into_iter()

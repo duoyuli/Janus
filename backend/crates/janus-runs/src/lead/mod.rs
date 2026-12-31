@@ -17,6 +17,7 @@ use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_base::zh;
 use janus_kernel::records::RecordsDb;
 use janus_model::quote::quoted_note;
 use janus_model::record::Actor;
@@ -604,7 +605,7 @@ impl Runs {
             });
             let first = self.first_asked(&run.hub.id);
             let said = match &first {
-                Some(first) => format!("负责人已经结束，协作者的提问先问 {}", first.name),
+                Some(first) => zh!("负责人已经结束，协作者的提问先问 {}", first.name),
                 None => "负责人已经结束，协作者的提问转交给你".into(),
             };
             if let Some(first) = &first {

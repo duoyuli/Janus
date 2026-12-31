@@ -132,6 +132,67 @@ fn an_approval_someone_else_has_first_asks_nothing_above_the_composer() {
     assert_eq!(labels, ["原因"]);
 }
 
+/// A call waits to be approved: nothing of it runs, so its line says what it is to do, and the turn's line does
+/// not count it. What the agent wrote of it since the call began is in the request alone.
+#[test]
+fn a_call_that_waits_to_be_approved_does_not_run() {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "写说明" })));
+    let call = |log: &mut Log, kind: &str, data: Value| log.add(ev(kind).actor("lead").text("Terminal").data(data));
+    call(&mut log, "tool.call", json!({ "callId": "c0", "tool": "execute", "input": "ls", "status": "completed" }));
+    call(&mut log, "tool.started", json!({ "callId": "c1", "tool": "execute", "input": "Terminal", "live": true }));
+    log.add(ev("approval.requested").actor("lead").data(json!({
+        "key": "a1", "toolCallId": "c1", "title": "Terminal", "command": "npm install",
+        "firstAsked": { "chat": "hub", "name": "接口人" },
+    })));
+    let line = |log: &Log, l: Lang| {
+        let v = log.view_in(l, true, &members());
+        let stats = v.sessions["member:lead"].rows.iter().find_map(|r| match r {
+            crate::turns::Row::Head { stats, .. } => Some(stats.clone()),
+            _ => None,
+        });
+        match &v.lines[&3] {
+            Line::Tool(t) => [t.verb.clone(), t.what.clone(), t.asks.clone(), t.preview.clone(), stats.unwrap()],
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(line(&log, Lang::Zh), ["要运行", "npm install", "等接口人审批", "", "运行 1 条命令"]);
+    assert_eq!(line(&log, Lang::En), ["Wants to run", "npm install", "Waiting for 接口人", "", "Ran 1 command"]);
+
+    log.add(ev("approval.granted").actor("janus").data(json!({ "key": "a1", "option": "y", "by": "chat" })));
+    assert_eq!(line(&log, Lang::Zh), ["正在运行", "Terminal", "", "member:lead", "运行 2 条命令"]);
+}
+
+/// One that was turned down, or waited yet when the turn was stopped, never ran, and is not counted as one that did.
+#[test]
+fn a_call_that_was_not_approved_never_ran() {
+    let denied = json!({ "key": "a1", "option": "n", "by": "chat" });
+    let stopped = json!({ "key": "a1", "reason": "stopped" });
+    for (kind, end) in [("approval.denied", denied), ("decision.withdrawn", stopped)] {
+        let mut log = Log::default();
+        log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "写说明" })));
+        let mut call = |kind: &str, data: Value| log.add(ev(kind).actor("lead").text("Terminal").data(data));
+        call("tool.call", json!({ "callId": "c0", "tool": "execute", "input": "ls", "status": "completed" }));
+        call("tool.started", json!({ "callId": "c1", "tool": "execute", "input": "rm -rf old", "live": true }));
+        call("approval.requested", json!({ "key": "a1", "toolCallId": "c1", "command": "rm -rf old" }));
+        log.add(ev(kind).actor("janus").data(end));
+        log.add(ev("tool.call").actor("lead").data(json!({
+            "callId": "c1", "tool": "execute", "input": "rm -rf old", "status": "failed",
+        })));
+        let v = log.view_in(Lang::Zh, true, &members());
+        let head = v.sessions["member:lead"].rows.iter().find_map(|r| match r {
+            crate::turns::Row::Head { stats, .. } => Some(stats.as_str()),
+            _ => None,
+        });
+        assert_eq!(head, Some("运行 1 条命令"), "{kind}");
+        let verb = v.lines.values().find_map(|line| match line {
+            Line::Tool(t) if t.what == "rm -rf old" => Some(t.verb.as_str()),
+            _ => None,
+        });
+        assert_eq!(verb, Some("要运行"), "{kind}");
+    }
+}
+
 /// Why an approval came to the person is said of an approval, and of whom, on the card and where it was asked.
 #[test]
 fn an_approval_that_came_back_says_why_and_whose_it_is() {

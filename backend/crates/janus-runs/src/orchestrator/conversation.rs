@@ -4,6 +4,7 @@
 //! can), takes the person's messages turn by turn and closes when the run leaves memory.
 
 use super::*;
+use janus_base::zh;
 use janus_model::session::status::MemberStatus;
 use janus_session::status_ev;
 
@@ -136,7 +137,7 @@ impl Conversant for Run {
         if let Some(reason) = janus_model::session::goal_settle::goal_refused(prompt, text) {
             if self.pursuing() {
                 let name = &self.hub.lead()?.agent_name;
-                return Err(crate::lead::GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());
+                return Err(crate::lead::GoalRefused(zh!("{name} 拒绝了 /goal：{reason}")).into());
             }
             runs.sessions.emit(
                 self,

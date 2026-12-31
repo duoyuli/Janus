@@ -16,6 +16,7 @@ use janus_base::problem::{Problem, account};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_base::wire_enum;
+use janus_base::zh;
 use janus_library::mcp::client::Backend;
 use janus_library::mcp::era::Era;
 use janus_library::mcp::web::Refused;
@@ -172,7 +173,7 @@ enum Reached {
 /// first, then SSE. A refusal to sign in comes back as such, not as an error.
 async fn reach_and_list(app: &Steward, c: &Connector, headers: Vec<(String, String)>) -> Result<Reached> {
     let Way::Mcp { transport, era, .. } = &c.way else {
-        bail!("{} 不是 MCP 服务器", c.preset.name(app.k.language()))
+        bail!(zh!("{} 不是 MCP 服务器", c.preset.name(app.k.language())))
     };
     let tries: &[Transport] =
         if c.preset == Preset::Custom { &[Transport::Http, Transport::Sse] } else { std::slice::from_ref(transport) };

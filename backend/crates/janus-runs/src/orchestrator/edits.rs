@@ -3,6 +3,7 @@
 
 use super::*;
 use janus_base::tr;
+use janus_base::zh;
 
 impl Runs {
     /// A collaborator's tool call edited these files. Two kinds of trace are reported to the lead
@@ -79,14 +80,10 @@ impl Runs {
             let list = files.join("、");
             self.sessions.emit(
                 run,
-                ev(
-                    EventKind::SubtaskConflict,
-                    Actor::Janus,
-                    format!("{subtask} 和 {other} 都改了 {}", clip(&list, 80)),
-                )
-                .subtask(subtask)
-                .to(Actor::Lead)
-                .data(json!({ "other": other, "paths": files })),
+                ev(EventKind::SubtaskConflict, Actor::Janus, zh!("{subtask} 和 {other} 都改了 {}", clip(&list, 80)))
+                    .subtask(subtask)
+                    .to(Actor::Lead)
+                    .data(json!({ "other": other, "paths": files })),
             );
             for (me, them) in [(subtask, other.as_str()), (other.as_str(), subtask)] {
                 let (who, list) = (name(them), files.join(run.hub.lang.pick("、", ", ")));
@@ -101,14 +98,10 @@ impl Runs {
             let list = files.join("、");
             self.sessions.emit(
                 run,
-                ev(
-                    EventKind::SubtaskConflict,
-                    Actor::Janus,
-                    format!("{subtask} 改了 {other} 负责的 {}", clip(&list, 80)),
-                )
-                .subtask(subtask)
-                .to(Actor::Lead)
-                .data(json!({ "other": other, "paths": files, "owned": true })),
+                ev(EventKind::SubtaskConflict, Actor::Janus, zh!("{subtask} 改了 {other} 负责的 {}", clip(&list, 80)))
+                    .subtask(subtask)
+                    .to(Actor::Lead)
+                    .data(json!({ "other": other, "paths": files, "owned": true })),
             );
             let (who, list) = (name(&other), files.join(run.hub.lang.pick("、", ", ")));
             self.notify(run, subtask, &tr!(
@@ -170,7 +163,7 @@ impl Runs {
                 ev(
                     EventKind::LeadEdited,
                     Actor::Janus,
-                    format!("负责人派出子任务后改了 {}", clip(&after_plan.join("、"), 80)),
+                    zh!("负责人派出子任务后改了 {}", clip(&after_plan.join("、"), 80)),
                 )
                 .to(Actor::Lead)
                 .data(json!({ "paths": after_plan })),
@@ -180,7 +173,7 @@ impl Runs {
             let list = files.join("、");
             self.sessions.emit(
                 run,
-                ev(EventKind::SubtaskConflict, Actor::Janus, format!("负责人改了 {other} 负责的 {}", clip(&list, 80)))
+                ev(EventKind::SubtaskConflict, Actor::Janus, zh!("负责人改了 {other} 负责的 {}", clip(&list, 80)))
                     .subtask(&other)
                     .to(Actor::Lead)
                     .data(json!({ "other": "lead", "byLead": true, "owned": true, "paths": files })),
@@ -199,7 +192,7 @@ impl Runs {
             let list = files.join("、");
             self.sessions.emit(
                 run,
-                ev(EventKind::SubtaskConflict, Actor::Janus, format!("负责人和 {other} 都改了 {}", clip(&list, 80)))
+                ev(EventKind::SubtaskConflict, Actor::Janus, zh!("负责人和 {other} 都改了 {}", clip(&list, 80)))
                     .subtask(&other)
                     .to(Actor::Lead)
                     .data(json!({ "other": "lead", "byLead": true, "paths": files })),

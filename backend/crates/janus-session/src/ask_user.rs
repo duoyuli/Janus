@@ -5,6 +5,7 @@
 use crate::{Ask, Holder, Owner, Sessions};
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_base::zh;
 use janus_kernel::records::numbers::NumbersDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -56,7 +57,7 @@ impl Sessions {
         });
         let asks = clip(question, 60);
         let said = match first {
-            Some(first) => format!("负责人先问 {}：{asks}", first.name),
+            Some(first) => zh!("负责人先问 {}：{asks}", first.name),
             None => format!("负责人请你决定：{asks}"),
         };
         if let Some(first) = first {

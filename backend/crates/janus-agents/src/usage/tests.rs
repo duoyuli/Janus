@@ -334,7 +334,7 @@ fn attempts_keep_their_state_and_all_count_into_the_subtask() {
     let lines = l.subtask_lines("T1", &Names::new(), Lang::Zh);
     assert!(lines.iter().any(|x| x.starts_with("尝试 1：m1 · 失败")), "{lines:?}");
     assert!(
-        lines.iter().any(|x| x == "成员 m1：1,600 tokens · 模型 未知模型 1,600"),
+        lines.iter().any(|x| x == "成员 m1：1,600 tokens · 模型：未知模型 1,600"),
         "a session that named no model: {lines:?}"
     );
     // An English run reads the same lines in English.

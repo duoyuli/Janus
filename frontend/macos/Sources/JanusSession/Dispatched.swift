@@ -52,11 +52,11 @@ package struct DispatchedCard: View {
 
     private var links: some View {
         HStack(spacing: 14) {
-            Button(L.text("打开"), action: open).accessibilityLabel(L.text("打开 \(item.ref.title)"))
-                .probedButton(L.text("打开 \(item.ref.title)"), id: openId, action: open)
+            Button(L.text("打开"), action: open).accessibilityLabel(L.text("打开「\(item.ref.title)」"))
+                .probedButton(L.text("打开「\(item.ref.title)」"), id: openId, action: open)
             if item.canStop {
-                Button(L.text("停止"), action: stop).accessibilityLabel(L.text("停止 \(item.ref.title)"))
-                    .probedButton(L.text("停止 \(item.ref.title)"), id: stopId, action: stop)
+                Button(L.text("停止"), action: stop).accessibilityLabel(L.text("停止「\(item.ref.title)」"))
+                    .probedButton(L.text("停止「\(item.ref.title)」"), id: stopId, action: stop)
             }
         }
         .buttonStyle(.textLink).foregroundStyle(Color.dim).fixedSize()

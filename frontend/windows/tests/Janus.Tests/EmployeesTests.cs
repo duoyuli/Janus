@@ -126,7 +126,7 @@ public sealed class EmployeesTests
         Assert.Equal("lin", await store.Save(edit));
         Assert.False(edit.Dirty);
         Assert.Equal("AQID", service.Sent.Last(s => s.Path.EndsWith("/avatar", StringComparison.Ordinal)).Body["data"].Str);
-        Assert.Equal("已保存数字员工 小林", root.Toast);
+        Assert.Equal("已保存数字员工小林", root.Toast);
     });
 
     [Fact]
@@ -226,7 +226,7 @@ public sealed class EmployeesTests
         service.Says("/api/employees/tidy/3", """{"text":"并好了"}""");
         var merge = Json.Parse("""{"n":3,"action":"合并","merge":{"from":[{"id":"han","name":"韩松"}],"into":{"id":"lin","name":"林舟"},"duty":"写和审代码"}}""");
         await store.AcceptTidy(merge);
-        Assert.Contains("林舟 的职责改成：\n写和审代码\n\n原来是：\n写代码", service.Effects.Asked!.Text, StringComparison.Ordinal);
+        Assert.Contains("林舟的职责改成：\n写和审代码\n\n原来是：\n写代码", service.Effects.Asked!.Text, StringComparison.Ordinal);
         Assert.Empty(service.Sent);
         service.Effects.Yes = true;
         await store.AcceptTidy(merge);

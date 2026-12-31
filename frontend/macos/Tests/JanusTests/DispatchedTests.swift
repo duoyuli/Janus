@@ -50,6 +50,8 @@ private func hub(_ items: [JSON], asks: Bool = false) -> JSON {
     #expect(st.page.from?.id == "hub" && st.page.from?.owner == .run && st.page.from?.title == "对账")
     // The steward has no page to lead back to, and the person's own words stand apart from what it wrote.
     #expect(st.page.goalBy?.line == "管家派给团队「产品研发」" && st.page.goalBy?.words == "修一下白屏" && st.page.goalBy?.back == false)
+    let gone = Served.Record(["page": ["from": .null, "goalBy": ["line": "来自已删除的对话", "people": [], "back": false]]]).page
+    #expect(gone.goalBy?.line == "来自已删除的对话" && gone.from == nil, "said to be another's, with nowhere to go back to")
     guard case .bubbles(let said)? = st.lines[2] else { Issue.record("the bubbles"); return }
     #expect(said.map { $0.by?.line } == ["接口人派给求伯君", nil] && said[0].by?.people.map(\.name) == ["求伯君"] && said[0].by?.back == true && said[0].by?.words == "")
 }

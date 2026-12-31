@@ -27,6 +27,7 @@ use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
+use janus_base::zh;
 use janus_kernel::when::Try;
 use janus_library::mcp::client::Backend;
 use janus_library::mcp::era::Era;
@@ -866,7 +867,7 @@ impl Steward {
         access: Option<String>,
     ) -> Result<Arc<Backend>> {
         let Way::Mcp { transport, login, era } = &c.way else {
-            bail!("{} 没有可查的工具", c.preset.name(self.k.language()));
+            bail!(zh!("{} 没有可查的工具", c.preset.name(self.k.language())));
         };
         let access = match (login, access, whose) {
             (McpLogin::Oauth, None, ReadFor::Source(id)) => Some(self.access_token(id, c, secrets).await?),
@@ -892,10 +893,10 @@ impl Steward {
     /// same events twice.
     fn refuse_missing_or_second(&self, preset: Preset) -> Result<()> {
         if preset.on_this_mac() && !self.k.cfg.features.apple_apps {
-            bail!("{}只能在 Mac 上连接", preset.name(Lang::Zh));
+            bail!(zh!("{}只能在 Mac 上连接", preset.name(Lang::Zh)));
         }
         if preset.on_this_mac() && self.connector_sources()?.iter().any(|(_, c)| c.preset == preset) {
-            bail!("{}已经加过了：在它的卡片上改", preset.name(Lang::Zh));
+            bail!(zh!("{}已经加过了：在它的卡片上改", preset.name(Lang::Zh)));
         }
         Ok(())
     }

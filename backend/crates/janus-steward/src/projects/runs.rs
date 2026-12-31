@@ -6,6 +6,7 @@
 use super::*;
 use crate::store::projects::StewardProjectsDb;
 use janus_base::here;
+use janus_base::zh;
 use janus_kernel::records::RecordsDb;
 use janus_model::dispatch::{Passed, StoppedBy, Stopper};
 use janus_model::loops::LoopGlance;
@@ -330,7 +331,7 @@ impl Steward {
     fn spoken_to(&self, held: &Held) -> Result<()> {
         let Some((d, chat)) = self.started_above(&held.row)? else { return Ok(()) };
         let whom = self.passed(&d, self.k.language()).words(self.k.language());
-        bail!("这件活是{whom}派出去的：把话说给派它的对话（to 写 {}），由它转达", chat.id)
+        bail!(zh!("这件活是{whom}派出去的：把话说给派它的对话（to 写 {}），由它转达", chat.id))
     }
 
     /// Send `action` to run or chat `held` for the person. A message into a chat is counted before it

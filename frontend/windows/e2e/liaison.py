@@ -4,7 +4,7 @@ from app import drawn
 from lib import git_repo, wait
 from scenarios import fits, leave, scenario, served
 
-LIAISON, ADD = {"employee": "liaison"}, "在 账本 里新建"
+LIAISON, ADD = {"employee": "liaison"}, "在账本里新建"
 TEXT = "发票导出成 CSV"
 
 
@@ -49,7 +49,7 @@ def liaison_entry(ctx, c):
         app.until(lambda s: there(s) and s["start"]["place"] and not s["start"]["problems"], "点一下，项目和人都选好", f"click {ADD}", "click 小林", show=lambda s: (s["screen"], s["start"]))
         st = app.do(f"letters {TEXT}")
         c(st["start"]["text"] == TEXT, f"光标就在输入框，直接打字（从 {where} 来，焦点在「{st['focused']}」，写了 {st['start']['text']!r}）")
-        c("拉人一起做" not in st["clickable"] and "小林 一个人做，你们直接对话。" in st["texts"], f"接口人旁边没有「拉人一起做」（{st['clickable']}）")
+        c("拉人一起做" not in st["clickable"] and "小林一个人做，你们直接对话。" in st["texts"], f"接口人旁边没有「拉人一起做」（{st['clickable']}）")
         app.do("shot liaison-ready", "start-text ")
     c(not records(), "发之前没有建对话（liaison-ready.png）")
     app.do("click 谁来做：小林", "fill 找人 小周", "click 小周")
@@ -98,9 +98,9 @@ def employees_fixed(ctx, c):
     # What stands beside each is there: 试聊, to read only (its Agent is not chosen, so it cannot be clicked), and 换头像 before the words 分组.
     c("试聊" in st["texts"] and "归档" not in st["clickable"], "页面上有试聊，没有归档")
     c("换头像" in st["clickable"] and "分组" in st["texts"] and "分组" not in st["clickable"], "分组只写着，不是按钮")
-    st = app.do("click 小林 的更多操作")
+    st = app.do("click 小林的更多操作")
     c("导出为文件…" in st["clickable"] and not {"归档", "删除…"} & set(st["clickable"]), "它的菜单里没有归档和删除")
-    st = app.do("key escape", "click 对话 的整组操作")
+    st = app.do("key escape", "click 对话的整组操作")
     c("整组改用 Agent" in st["clickable"] and "重命名…" not in st["clickable"], "这一组不能重命名，照样能整组改用别的 Agent")
     st = app.do("key escape", "click 小周")
     c({"归档", "分组"} <= set(st["clickable"]), "同一组里自己的人照样能归档、换分组")

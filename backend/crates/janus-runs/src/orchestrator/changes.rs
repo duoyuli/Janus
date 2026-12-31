@@ -5,6 +5,7 @@ use super::*;
 use crate::store::RunsDb;
 use janus_base::paths::Written;
 use janus_base::tr;
+use janus_base::zh;
 use std::collections::BTreeSet;
 
 /// The most paths a subtask's diff names on git's command line; past it the diff covers the whole
@@ -201,7 +202,7 @@ impl Runs {
             bytes: bytes.len() as i64,
             created_at: now_ms(),
         })?;
-        let mut e = ev(EventKind::OutputCreated, actor, format!("提交输出 {name}")).data(json!({
+        let mut e = ev(EventKind::OutputCreated, actor, zh!("提交输出 {name}")).data(json!({
             "name": name, "kind": kind, "desc": desc, "path": path, "hash": &sha[..12], "bytes": bytes.len()
         }));
         if let Some(t) = subtask {

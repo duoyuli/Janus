@@ -106,7 +106,7 @@ public static partial class L
         internal readonly string Written(bool english)
         {
             var format = Key;
-            return Fill(english ? Words(format, format) : format, values);
+            return english ? Fill(Words(format, format), values) : Spaced(format, values);
         }
     }
 
@@ -122,6 +122,47 @@ public static partial class L
             return at < values.Count ? values[at] : "";
         });
     }
+
+    /// <summary>The Chinese <paramref name="format"/> with its values in, a text among them set as the service sets its own (`joined_zh` in
+    /// `backend/crates/janus-base/src/text.rs`): a space where a name in Latin letters or digits meets a Chinese character, none between two Chinese
+    /// ones, whatever the code wrote. A path keeps the space written beside it, which shows where it ends.</summary>
+    internal static string Spaced(string format, IReadOnlyList<string> values)
+    {
+        var said = new StringBuilder();
+        // Where the text before ended, while nothing came after it but one space: two values set apart stay so.
+        var (next, at, ended, path) = (0, 0, -1, false);
+        void Put(string words)
+        {
+            if (words.Length == 0) return;
+            if (ended == said.Length && said.Length > 0)
+            {
+                if (Apart(said[^1], words[0])) said.Append(' ');
+                else if (!path && words is [' ', var then, ..] && Han(said[^1]) && Han(then)) words = words[1..];
+            }
+            said.Append(words);
+            if (words != " ") ended = -1;
+        }
+        foreach (Match m in Specifier().Matches(format))
+        {
+            Put(format[at..m.Index]);
+            at = m.Index + m.Length;
+            if (m.Value == "%%") { Put("%"); continue; }
+            var value = next < values.Count ? values[next++] : "";
+            if (!m.Value.EndsWith('@')) { Put(value); continue; }
+            if (value.Length == 0) continue;
+            path = value.AsSpan().ContainsAny('/', '\\');
+            if (said.Length > 0 && Apart(said[^1], value[0])) said.Append(' ');
+            else if (!path && ended < 0 && said.Length > 1 && said[^1] == ' ' && Han(said[^2]) && Han(value[0])) said.Length--;
+            said.Append(value);
+            ended = said.Length;
+        }
+        Put(format[at..]);
+        return said.ToString();
+    }
+
+    private static bool Han(char c) => c is >= '\u4e00' and <= '\u9fff';
+
+    private static bool Apart(char a, char b) => Han(a) && char.IsAsciiLetterOrDigit(b) || char.IsAsciiLetterOrDigit(a) && Han(b);
 
     [GeneratedRegex(@"%%|%(?:(\d+)\$)?(?:@|lld|ld|d)")]
     private static partial Regex Specifier();

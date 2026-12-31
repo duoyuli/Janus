@@ -13,7 +13,7 @@ public sealed class QuotaTests
 
     private static string View(int seq, string? suggested = "b", params string[] choices) => Json.Of(("seq", seq), ("live", false), ("run", Json.Of(("kind", "chat"), ("status", "failed"))),
         ("board", Json.Of(("pending", Json.List([Json.Of(("kind", "question")), .. suggested is null ? Array.Empty<Json>() : [Json.Of(("kind", "quota"), ("decision", "q1"), ("title", "甲的额度用完了"), ("members", Json.List(["lead"])),
-            ("quota", Json.Of(("agent", Json.Of(("id", "a"), ("name", "甲"))), ("goOn", "还用 甲 接着做"), ("suggested", suggested),
+            ("quota", Json.Of(("agent", Json.Of(("id", "a"), ("name", "甲"))), ("goOn", "还用甲接着做"), ("suggested", suggested),
                 ("choices", Json.List(choices.Select(c => Json.Of(("agent", c), ("name", c), ("line", $"{c} 的模型"), ("goOn", $"换成 {c} 接着做"))))))))]]))))).ToString();
 
     private static async Task<(FakeService, RecordModel, QuotaAnswer)> Opened(string suggested = "b", params string[] choices)
@@ -60,7 +60,7 @@ public sealed class QuotaTests
         var (service, model, answer) = await Opened("b", "b");
         answer.Always = true;
         answer.Stay();
-        Assert.Equal((false, "还用 甲 接着做"), (answer.Swapping, answer.GoOn));
+        Assert.Equal((false, "还用甲接着做"), (answer.Swapping, answer.GoOn));
         await answer.Send();
         var stayed = Assert.Single(Sent(service));
         Assert.True(stayed["to"].IsNull && stayed["always"].IsNull);
@@ -75,7 +75,7 @@ public sealed class QuotaTests
     public void With_no_agent_to_go_to_they_stay() => Run(async () =>
     {
         var (service, model, answer) = await Opened("");
-        Assert.Equal((false, "还用 甲 接着做"), (answer.Swapping, answer.GoOn));
+        Assert.Equal((false, "还用甲接着做"), (answer.Swapping, answer.GoOn));
         await answer.Send();
         Assert.True(Assert.Single(Sent(service))["to"].IsNull);
         model.Close();

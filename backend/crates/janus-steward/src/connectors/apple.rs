@@ -20,6 +20,7 @@ use janus_base::process::StartAsync;
 use janus_base::text::Clock;
 use janus_base::tr;
 use janus_base::util::now_ms;
+use janus_base::zh;
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -70,7 +71,7 @@ async fn run(app: &Steward, preset: Preset, args: &[String], wait: Duration) -> 
     cmd.arg(preset.as_str()).args(args).kill_on_drop(true);
     let out = tokio::time::timeout(wait, cmd.start_output())
         .await
-        .map_err(|_| anyhow::anyhow!("读{}超时了", preset.name(Lang::Zh)))?
+        .map_err(|_| anyhow::anyhow!(zh!("读{}超时了", preset.name(Lang::Zh))))?
         .context("janus-apple 没能启动")?;
     let said: Value = String::from_utf8_lossy(&out.stdout)
         .lines()
@@ -85,7 +86,7 @@ async fn run(app: &Steward, preset: Preset, args: &[String], wait: Duration) -> 
                 .as_str()
                 .map(str::to_string)
                 .unwrap_or_else(|| janus_base::text::one_line(&String::from_utf8_lossy(&out.stderr), 300));
-            bail!("读{}没成：{why}", preset.name(Lang::Zh))
+            bail!(zh!("读{}没成：{why}", preset.name(Lang::Zh)))
         }
     }
 }
@@ -136,7 +137,7 @@ pub(super) async fn gather(app: &Steward, source: &str, preset: Preset, since: i
             let said = run(app, preset, &reading(&[since, NOTES_MAX]), READ_WAIT).await?;
             Ok(notes(&said).into_iter().map(|(k, t, b, at)| item(k, t, b, at)).collect())
         }
-        _ => bail!("{} 不是这台 Mac 上的应用", preset.name(l)),
+        _ => bail!(zh!("{} 不是这台 Mac 上的应用", preset.name(l))),
     }
 }
 
@@ -310,7 +311,7 @@ mod tests {
         assert_eq!(found.len(), 2, "declined and subscribed are left aside");
         assert_eq!(found[0].0, "E1@1796608800000");
         assert_ne!(found[0].0, found[1].0, "each occurrence is its own item");
-        assert_eq!(found[0].2, "2026-12-07 周一 10:00–11:00 · 工作\n地点：3F 会议室\n8 人参加 · 组织者 王磊\n带上周报");
+        assert_eq!(found[0].2, "2026-12-07 周一 10:00–11:00 · 工作\n地点：3F 会议室\n8 人参加 · 组织者王磊\n带上周报");
     }
 
     #[test]

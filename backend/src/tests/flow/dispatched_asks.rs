@@ -204,6 +204,12 @@ async fn an_approval_the_chat_gives_never_reaches_the_person() {
     let work = work(&h, &desk).await;
     let (_, named) = approval(&h, &desk, &work);
     assert!(inbox(&h).pending.is_empty(), "the chat has it: {:?}", inbox(&h).pending);
+    // Its card says who decides, not that the edit is under way.
+    let (_, page) = get(&h.app, &format!("/api/solos/{desk}/view?lang=zh")).await;
+    let card = serde_json::from_str::<Value>(&page).unwrap()["page"]["dispatched"]["items"][0].clone();
+    assert_eq!(card["state"], json!({ "text": "等接口人审批", "tone": "blue" }), "{card}");
+    assert!(!card["detail"].as_str().unwrap().contains("正在"), "{card}");
+    assert_eq!((&card["waiting"], &card["canStop"]), (&json!(false), &json!(true)), "{card}");
 
     // No such number, nothing the agent offers, and a chat that did not hand it out.
     for (to, words, why) in [("#99", "Allow once", "没有 #99"), (named.as_str(), "看着办", "可选")] {
@@ -359,6 +365,30 @@ async fn a_chat_that_is_gone_leaves_its_questions_to_the_person() {
     let asked = data_of(&events(&h.app, &run), "question.escalated").pop().unwrap();
     assert!(asked["firstAsked"].is_null(), "{asked}");
     assert_eq!(inbox(&h).pending.len(), 2);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What a deleted chat dispatched stays, and what it said there is still not the person's: it is said to be
+/// from a chat that is deleted, which there is no way back to.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_of_a_deleted_chat_is_not_the_persons_own() {
+    let h = harness("asks-deleted", &[("lead", false), ("m1", true)], json!({}));
+    let desk = desk(&h).await;
+    let work = work(&h, &desk).await;
+    h.app.holding.delete_record(&desk).await.unwrap();
+    for (lang, by) in [("zh", "来自已删除的对话"), ("en", "From a deleted chat")] {
+        let (_, page) = get(&h.app, &format!("/api/solos/{work}/view?lang={lang}")).await;
+        let view: Value = serde_json::from_str(&page).unwrap();
+        assert!(view["page"]["from"].is_null(), "{}", view["page"]["from"]);
+        let drawn =
+            view["sessions"]["member:lead"]["rows"].as_array().unwrap().iter().filter_map(|r| r["seq"].as_i64());
+        let bubbles = drawn.map(|seq| &view["lines"][seq.to_string()]).filter(|l| l["kind"] == "bubbles");
+        let said: Vec<&Value> = bubbles.flat_map(|l| l["items"].as_array().unwrap()).collect();
+        assert!(!said.is_empty() && said.iter().all(|b| b["by"]["line"] == by), "{said:?}");
+        // Nobody hears of it any more, so writing here takes nothing over.
+        let placeholder = &view["sessions"]["member:lead"]["mode"]["placeholder"];
+        assert!(!placeholder.as_str().unwrap_or_default().contains("接手"), "{placeholder}");
+    }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

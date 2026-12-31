@@ -115,7 +115,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     {
         var took = Format.Dur(Math.Max(0, Format.NowMs() - head.Start));
         var step = head.Step is { Line: Line.Tool tool } call ? Said(tool, Live(call)).Words : "";
-        return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), counts ? head.Stats : "", step }.Where(s => !string.IsNullOrEmpty(s)));
+        var asks = (head.Step?.Line as Line.Tool)?.Asks;
+        return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), counts ? head.Stats : "", step, asks }.Where(s => !string.IsNullOrEmpty(s)));
     }
 
     /// <summary>What work that was handed out came to, one line until it is opened. Opened, the line names the work: what it says is right under it.</summary>
@@ -125,8 +126,9 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
 
     // MARK: Calls
 
-    /// <summary>The newest frame of a call that still runs: a title the agent filled in later, its output so far.</summary>
-    private Json Live(Piece? call) => call is { Line: Line.Tool { Runs: true } } ? talk.Preview?.Tools[call.Event.Data["callId"].Str] ?? Json.Null : Json.Null;
+    /// <summary>The newest frame of a call that still runs: a title the agent filled in later, its output so far. One that waits to be approved has
+    /// none: its frames say it runs.</summary>
+    private Json Live(Piece? call) => call is { Line: Line.Tool { Runs: true, Asks: "" } } ? talk.Preview?.Tools[call.Event.Data["callId"].Str] ?? Json.Null : Json.Null;
 
     private static Line.Tool Said(Line.Tool tool, Json live) => live.IsNull || tool.Board ? tool : new(tool.Said.With("verb", live["verb"]).With("what", live["what"]).With("mono", live["mono"]));
 

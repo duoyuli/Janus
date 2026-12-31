@@ -89,10 +89,10 @@ def dispatch(ctx, c):
     wait(lambda: ctx.run(up).has("approval.granted"), "那件活收到了批准", 30)
     c(not chat.has("approval.granted"), "接口人自己的记录里没有这次审批")
 
-    app.do("answer no", "click 停止 修正合计")
+    app.do("answer no", "click 停止「修正合计」")
     st = app.until(lambda s: s["asked"], "停下之前先问")
     c("停下「修正合计」？" in str(st["asked"]) and work(ctx, hub)["修正合计"]["canStop"], f"答「不」，它还在做（{st['asked']}）")
-    app.do("answer yes", "click 停止 修正合计")
+    app.do("answer yes", "click 停止「修正合计」")
     wait(lambda: not work(ctx, hub)["修正合计"]["canStop"], "答「是」，那件活停下", 30)
 
     back = lambda s: [r for r in lead(s)["rows"] if r["kind"] == "handedBack"]  # noqa: E731

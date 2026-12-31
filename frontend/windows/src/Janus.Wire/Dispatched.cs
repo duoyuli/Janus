@@ -50,7 +50,7 @@ public sealed record DispatchedWork(string Line, string WaitingLine, int Waiting
     public Dispatched? Item(string id) => Items.FirstOrDefault(i => i.Id == id);
 }
 
-/// <summary>The chat that handed out the record whose page this is.</summary>
+/// <summary>The chat or the Loop that handed out the record whose page this is.</summary>
 public sealed class DispatchedFrom(Json j) : Served(j), IElsewhere
 {
     public string Id { get; } = j["id"].Str;

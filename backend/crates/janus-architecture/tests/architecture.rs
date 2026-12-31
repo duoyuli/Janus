@@ -541,6 +541,91 @@ fn only_text_rs_writes_numbers_for_people() {
     assert!(elsewhere.is_empty(), "use janus_base::text::{{num, compact, money}}:\n{}", elsewhere.join("\n"));
 }
 
+/// What in a Chinese text may be someone's name, a label or a length of time: written in Chinese or in Latin
+/// letters, so whether a space goes beside it is known only once it is there.
+const NAMED: [&str; 17] = [
+    "name", "names", "who", "whom", "member", "agent", "lead", "by", "team", "label", "mode", "waited", "taken",
+    "first", "with", "critic", "employee",
+];
+const NAMED_ARGS: [&str; 7] = ["member_name(", ".name", "name(", "label(", " span(", "::span(", ".member"];
+
+/// The lines of `code` where a plain `format!`, `bail!` or `anyhow!` sets one of those right against Chinese,
+/// with a space written beside it or without.
+fn names_set_by_hand(code: &str) -> Vec<usize> {
+    let han = |c: char| ('\u{4e00}'..='\u{9fff}').contains(&c);
+    let mut found = Vec::new();
+    for (at, call) in ["format!(", "bail!(", "anyhow!("].iter().flat_map(|call| code.match_indices(call)) {
+        let rest = code[at + call.len()..].trim_start();
+        let Some(text) = rest.strip_prefix('"') else { continue };
+        let mut escaped = false;
+        let Some(end) = text.find(|c| {
+            let ends = c == '"' && !escaped;
+            escaped = c == '\\' && !escaped;
+            ends
+        }) else {
+            continue;
+        };
+        let (text, after) = text.split_at(end);
+        let mut depth = 1;
+        let args = after.split(|c| {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            depth == 0
+        });
+        let args = args.into_iter().next().unwrap_or_default();
+        let set = text.match_indices('{').filter(|(i, _)| !text[i + 1..].starts_with('{')).any(|(i, _)| {
+            let Some(value) = text[i + 1..].split('}').next() else { return false };
+            let (before, behind) = (&text[..i], &text[(i + value.len() + 2).min(text.len())..]);
+            let beside = before.strip_suffix(' ').unwrap_or(before).ends_with(han)
+                || behind.strip_prefix(' ').unwrap_or(behind).starts_with(han);
+            let value = value.split(':').next().unwrap_or_default();
+            beside && (NAMED.contains(&value) || value.is_empty() && NAMED_ARGS.iter().any(|a| args.contains(a)))
+        });
+        if set {
+            found.push(code[..at].matches('\n').count() + 1);
+        }
+    }
+    found.sort_unstable();
+    found
+}
+
+/// 「林一开始」 and 「Codex 开始」 come of one text only where something looks at the name: `tr!`, `here!` and
+/// `zh!` do.
+#[test]
+fn names_in_chinese_are_spaced_by_what_they_are() {
+    let mut by_hand = Vec::new();
+    for path in service_sources() {
+        let r = rel(&path);
+        if r.contains("/janus-migrations/") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        by_hand.extend(names_set_by_hand(&production(&path, &text)).iter().map(|line| format!("{r}:{line}")));
+    }
+    assert!(
+        by_hand.is_empty(),
+        "write a Chinese text with a name in it with janus_base::zh! (or tr!, with its English):\n{}",
+        by_hand.join("\n")
+    );
+}
+
+#[test]
+fn a_name_set_by_hand_is_told_from_one_that_is_spaced() {
+    let lines = |code: &str| names_set_by_hand(code);
+    assert_eq!(lines("\nformat!(\"{who} 开始\")"), [2], "a space written beside it");
+    assert_eq!(lines("bail!(\"发给{name}\")"), [1], "or none");
+    assert_eq!(lines("format!(\n    \"安排 {} 做\",\n    hub.member_name(&m)\n)"), [1]);
+    for fine in [
+        "zh!(\"{who} 开始\")",
+        "bail!(zh!(\"发给{name}\"))",
+        "format!(\"「{name}」不存在\")",
+        "format!(\"共 {n} 个\")",
+        "format!(\"{who} starts\")",
+        "format!(\"第 {} 次\", n); hub.member_name(&m)",
+    ] {
+        assert!(lines(fine).is_empty(), "{fine}");
+    }
+}
+
 /// An event's kind is `EventKind` everywhere but where it is declared: a kind matched as a string
 /// would quietly stop matching when it is renamed or misspelt, as a variant cannot. Migrations are
 /// history and name the kinds of their time.

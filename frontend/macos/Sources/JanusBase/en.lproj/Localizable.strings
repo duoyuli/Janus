@@ -348,7 +348,6 @@
 "未读取权限模式" = "Permission modes not loaded";
 "本月" = "This Month";
 "权限" = "Permissions";
-"权限 %@" = "Permissions: %@";
 "来自" = "From";
 "来自 %@" = "From %@";
 "来自 %@ · 来源中已删除" = "From %@ · Removed upstream";
@@ -976,7 +975,6 @@
 "收起这一轮的工作过程" = "Collapse this turn's work";
 "展开这一轮的工作过程" = "Expand this turn's work";
 "正在工作 · %@" = "Working · %@";
-"工作了 %@" = "Worked for %@";
 "更早的输出没有显示" = "Earlier output not shown";
 "%lld / %lld 个请求" = "%lld of %lld requests";
 "上一个请求" = "Previous Request";
@@ -1967,6 +1965,7 @@
 "我处理好了，还用 %@" = "Sorted out, stay with %@";
 "或直接用" = "Or use";
 "打开 %@" = "Open %@";
+"打开「%@」" = "Open “%@”";
 "执行轨迹 %lld 条" = "Trace: %lld";
 "拉人" = "Bring In";
 "拉人进来，接着做" = "Bring others in and go on";
@@ -2165,6 +2164,6 @@
 "打开这件活" = "Open This Work";
 "停下「%@」？" = "Stop “%@”?";
 "改到一半的内容留着，%@会知道它停了。" = "What it has done so far stays, and %@ hears that it stopped.";
-"停止 %@" = "Stop %@";
+"停止「%@」" = "Stop “%@”";
 "这个请求不用回答了，你写的已移到输入框" = "This request no longer needs an answer. What you wrote is in the message box.";
 "Janus 自带的，固定在这一组" = "Comes with Janus and stays in this group";

@@ -67,7 +67,7 @@ public abstract record Line
         public States State { get; } = Said["state"].Named(States.Done);
         /// <summary>How it ended, or that it waits, in a word.</summary>
         public Pill? Badge { get; } = Said["badge"].IsNull ? null : Pill.Of(Said["badge"]);
-        /// <summary>That the agent waits for the person to allow it.</summary>
+        /// <summary>That the agent waits for someone to approve it, and for whom.</summary>
         public string Asks { get; } = Said["asks"].Str;
         /// <summary>What it touched, how long it took, what it is for and what came of it.</summary>
         public string More { get; } = string.Join(" · ", new[] { "files", "took", "about", "summary" }.Select(k => Said[k].Str).Where(s => s.Length > 0));

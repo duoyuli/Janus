@@ -121,7 +121,7 @@ fn review_comments_become_one_message() {
         Comment { line: l[1].id, text: "旧接口还有人用吗".into() },
     ];
     let text = message(Lang::Zh, ChangesOf::Subtask("T1"), "T1-a1.diff", &files, &comments, "整体可以");
-    assert!(text.starts_with("对T1 的改动（T1-a1.diff）"), "{text}");
+    assert!(text.starts_with("对 T1 的改动（T1-a1.diff）"), "{text}");
     assert!(text.contains("总体意见：整体可以"));
     assert!(text.contains("pay.js 第 2 行：`+return sdk.pay()`\n  加上错误处理"), "{text}");
     assert!(text.contains("原第 2 行（已删除）"));

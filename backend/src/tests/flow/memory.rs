@@ -406,10 +406,10 @@ async fn a_consolidation_merges_and_prunes_memories_in_one_turn() {
     assert_eq!(a["sharedContextLine"].as_str().map(|l| l.ends_with("：正文")), Some(true));
     assert!(
         c["source"].as_str().unwrap().ends_with(" · 整理项目记忆")
-            && c["origin"].as_str().unwrap().starts_with("最初由 负责人写下（"),
+            && c["origin"].as_str().unwrap().starts_with("最初由负责人写下（"),
         "{c}"
     );
-    assert!(u["source"] == "你" && u["origin"].as_str().unwrap().starts_with("最初由 负责人写下（"), "{u}");
+    assert!(u["source"] == "你" && u["origin"].as_str().unwrap().starts_with("最初由负责人写下（"), "{u}");
     let out = view["takenOut"].as_array().unwrap();
     assert_eq!(out.len(), 1);
     assert!(
@@ -484,7 +484,7 @@ async fn enough_delivered_runs_start_a_consolidation() {
     assert!(prompt.contains("r-done-4"), "it is told the runs since: {prompt}");
     assert!(
         prompt.contains(
-            "过程中：\n  · 用户说：先给我看计划\n  · 负责人要求 子任务 T1 返工：改用空闲端口\n  · 子任务 T1 的成果里发现的问题：空输入会崩溃"
+            "过程中：\n  · 用户说：先给我看计划\n  · 负责人要求子任务 T1 返工：改用空闲端口\n  · 子任务 T1 的成果里发现的问题：空输入会崩溃"
         ) && !prompt.contains("Janus 的提醒"),
         "{prompt}"
     );

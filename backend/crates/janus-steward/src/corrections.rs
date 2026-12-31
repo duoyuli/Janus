@@ -224,7 +224,7 @@ mod tests {
         assert!(d.starts_with("「官网」项目整理项目记忆时"), "{d}");
         assert!(d.contains("\n1.［偏好］先给计划再动手：一句话\n   动手之前先列计划，等用户确认。"), "{d}");
         assert!(d.contains("这个项目的数字员工：李雷（负责人）、马化腾"), "{d}");
-        assert!(d.contains("\n- 任务 r1「改版首页」\n  · 用户对 马化腾（子任务 T2）说：先给我看计划 0"), "{d}");
+        assert!(d.contains("\n- 任务 r1「改版首页」\n  · 用户对马化腾（子任务 T2）说：先给我看计划 0"), "{d}");
         assert!(
             d.ends_with("不用改的，说明理由。") && !d.contains("propose_employees") && !d.contains("list_employees"),
             "{d}"

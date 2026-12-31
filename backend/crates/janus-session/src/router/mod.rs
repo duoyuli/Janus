@@ -19,6 +19,7 @@ use anyhow::bail;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::now_ms;
+use janus_base::zh;
 use janus_code_mode::tool_text;
 use janus_library::mcp::cards::{Card, START_WAIT, callable};
 use janus_library::mcp::client::{Backend, TurnedAway};
@@ -308,13 +309,14 @@ impl<H: Holder + Send + Sync + 'static> Reach for Seat<H> {
     /// which may carry what the person typed or a credential. A goal run puts its lead's calls
     /// after handing out subtasks in front of it.
     fn routed(&self, s: &Sessions, tool: &Routed, ms: i64, error: Option<String>) {
-        let e = ev(EventKind::McpRouted, self.run.seat_actor(&self.seat), format!("经 MCP 路由调用 {}", tool.name))
-            .data(json!({
+        let e = ev(EventKind::McpRouted, self.run.seat_actor(&self.seat), zh!("经 MCP 路由调用 {}", tool.name)).data(
+            json!({
                 "server": tool.item.name,
                 "tool": tool.name,
                 "ms": ms,
                 "error": error,
-            }));
+            }),
+        );
         s.emit(&*self.run, e.in_session(&self.seat));
         self.run.routed_call_ended(&self.seat, &tool.name, &tool.item.name);
     }
@@ -432,7 +434,7 @@ impl Sessions {
             };
             match listed {
                 Some(Ok(card)) => out.push((item, card)),
-                Some(Err(err)) => janus_base::config::log(format!("MCP 路由列不出 {} 的工具：{err:#}", item.name)),
+                Some(Err(err)) => janus_base::config::log(zh!("MCP 路由列不出 {} 的工具：{err:#}", item.name)),
                 None => {
                     let (sessions, w, i) = (self.clone(), who.clone(), item.clone());
                     asking.push((item, tokio::spawn(async move { sessions.live_card(&w, &i).await })));
@@ -442,9 +444,9 @@ impl Sessions {
         for (item, job) in asking {
             match tokio::time::timeout_at(until, job).await {
                 Ok(Ok(Ok(card))) => out.push((item, card)),
-                Ok(Ok(Err(err))) => janus_base::config::log(format!("MCP 路由列不出 {} 的工具：{err:#}", item.name)),
+                Ok(Ok(Err(err))) => janus_base::config::log(zh!("MCP 路由列不出 {} 的工具：{err:#}", item.name)),
                 Ok(Err(_)) => {}
-                Err(_) => janus_base::config::log(format!("MCP 路由的 {} 还在启动，这次先不列出", item.name)),
+                Err(_) => janus_base::config::log(zh!("MCP 路由的 {} 还在启动，这次先不列出", item.name)),
             }
         }
         out

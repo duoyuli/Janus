@@ -165,7 +165,7 @@ def run(ctx, c):
     f = wait(lambda: (from_memory(server()) or [None])[0], "整理结束后有一条来自整理的跟进", 60)
     c(f["text"] == f"看看要不要按「{t.project['name']}」项目最近的纠正调整数字员工的做法（1 条：先给计划再动手）"
       and f["sourceLabel"] == "项目记忆整理" and f["sendable"] and f["sent"] is None
-      and f["suggest"] == {"employee": "recruiter", "name": recruiter["name"], "label": f"交给 {recruiter['name']}"}
+      and f["suggest"] == {"employee": "recruiter", "name": recruiter["name"], "label": f"交给{recruiter['name']}"}
       and "先给计划再动手：用户要先看计划" in f["goal"] and "由用户确认后再保存" in f["goal"],
       f"跟进写着来源「项目记忆整理」，建议交给招聘顾问，目标里有这条记忆和请求（{f['text']}）")
     same_view(ctx, "应用的跟进页列出来自整理的跟进", from_memory, *page("followUps"), want=bool)

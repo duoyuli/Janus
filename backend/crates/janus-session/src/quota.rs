@@ -13,6 +13,7 @@ use janus_agents::quota::{Needs, choices};
 use janus_agents::session_options::{member_session, session_label};
 use janus_base::lang::Lang;
 use janus_base::util::now_ms;
+use janus_base::zh;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::employee::Employee;
 use janus_model::record::Actor;
@@ -170,7 +171,7 @@ impl Sessions {
             Some(to) => {
                 let able = choices(&self.k, &wait.agent, &needs(&theirs, row.kind.owner()), Lang::Zh)?;
                 Some(able.into_iter().find(|c| c.agent == to).with_context(|| {
-                    format!("不能换成 {to}：要换成通过了检查、额度没有用完的另一个 Agent，负责人还要支持 /goal")
+                    zh!("不能换成 {to}：要换成通过了检查、额度没有用完的另一个 Agent，负责人还要支持 /goal")
                 })?)
             }
         };
@@ -273,7 +274,7 @@ impl Sessions {
     /// Whether Agent `to` can take over the work of `from`, which `needs` this of it.
     pub fn can_take_over(&self, from: &str, to: &str, needs: &Needs) -> Result<()> {
         if !choices(&self.k, from, needs, Lang::Zh)?.iter().any(|c| c.agent == *to) {
-            bail!("不能把 {from} 换成 {to}：要换成通过了检查、额度没有用完的另一个 Agent，负责人还要支持 /goal");
+            bail!(zh!("不能把 {from} 换成 {to}：要换成通过了检查、额度没有用完的另一个 Agent，负责人还要支持 /goal"));
         }
         Ok(())
     }

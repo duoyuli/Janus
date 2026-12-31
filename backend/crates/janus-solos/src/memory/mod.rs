@@ -178,7 +178,7 @@ impl MemoryFacts {
     }
 
     /// Where a memory first came from, when that is not its last writer, and how many memories were
-    /// merged into it: 「最初由 李彦宏 在任务「…」中写下（2026-11-02）；整理时并入了 2 条」. Empty for
+    /// merged into it: 「最初由李彦宏在任务「…」中写下（2026-11-02）；整理时并入了 2 条」. Empty for
     /// neither.
     fn origin(&self, m: &Memory, lang: Lang) -> String {
         let mut parts: Vec<String> = vec![];
@@ -596,14 +596,13 @@ mod tests {
         );
         let written = facts.written(&m, Lang::Zh, now);
         assert!(
-            written.starts_with("张一鸣 在任务「加一个命令」中写于 ")
+            written.starts_with("张一鸣在任务「加一个命令」中写于 ")
                 && written.ends_with("（40 天前），之后交付了 6 个任务"),
             "{written}"
         );
         let origin = facts.origin(&m, Lang::Zh);
         assert!(
-            origin.starts_with("最初由 李彦宏 在任务「第一个任务」中写下（")
-                && origin.ends_with("）；整理时并入了 2 条"),
+            origin.starts_with("最初由李彦宏在任务「第一个任务」中写下（") && origin.ends_with("）；整理时并入了 2 条"),
             "{origin}"
         );
         let found = MemoryFacts { recalls: HashMap::from([("m1".to_string(), (7, now))]), ..facts };

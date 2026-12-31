@@ -12,6 +12,7 @@ use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::text::clip;
 use janus_base::util::now_ms;
+use janus_base::zh;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
@@ -473,7 +474,7 @@ impl Sessions {
 
     /// The queued messages, taken to go in now while the agent's goal is still active.
     fn queued_while_following<H: Holder + ?Sized>(&self, h: &H, c: &mut Control, ctx: &Ctx<'_>) -> String {
-        self.take_queued(h, c, ctx, |n| format!("目标仍在进行，把 {n} 条消息立即发给 {}", ctx.member)).into_text()
+        self.take_queued(h, c, ctx, |n| zh!("目标仍在进行，把 {n} 条消息立即发给 {}", ctx.member)).into_text()
     }
 
     /// What the agent sent while the turn runs: an update (which, once a followed goal has

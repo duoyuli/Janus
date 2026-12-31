@@ -8,7 +8,7 @@ use super::asked::AskedFold;
 use super::outcome::{self, Found, Submitted};
 use super::sessions::broke_off_after_delivery;
 use super::state::Published;
-use super::words::{Given, Words, known_failure};
+use super::words::{Given, Words, approver, known_failure};
 use super::{RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
@@ -192,6 +192,13 @@ pub struct Bubble {
     pub by: Option<SentBy>,
 }
 
+/// Which of the two dispatched a record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Sender {
+    Chat,
+    Loop,
+}
+
 /// Over what a chat, a Loop or the steward said in a record, there and on that record's page.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct SentBy {
@@ -213,7 +220,7 @@ pub struct ToolLine {
     /// One of Janus's own tools: the line is all there is to read of it, what went in and came back
     /// being the agent's.
     pub board: bool,
-    /// What it does, `正在运行` while it runs, and what it worked on.
+    /// What it does, `正在运行` while it runs, `要运行` while it waits to be approved, and what it worked on.
     pub verb: String,
     pub what: String,
     /// `what` is a command or a file name, set in monospace.
@@ -228,7 +235,7 @@ pub struct ToolLine {
     /// `改了 2 个文件`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub files: String,
-    /// `等你审批` while the agent waits for the person to approve this call.
+    /// `等你审批`, `等接口人审批` while the agent waits for someone to approve this call.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub asks: String,
     /// What the opened call leaves out of its whole input or output (`data.full`), one line each.
@@ -246,7 +253,8 @@ pub struct ToolLine {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub open: Vec<CallFile>,
     /// While it runs: the conversation whose live preview holds its newest frame (`subtask:T1`,
-    /// `member:m1`, the keys of the stream's `previews`).
+    /// `member:m1`, the keys of the stream's `previews`). None while it waits to be approved: its frames
+    /// say it runs.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub preview: String,
 }
@@ -328,20 +336,40 @@ impl CallState {
     }
 }
 
-/// What a tool call does, in a word, for its kind: running or done.
-pub fn verb(kind: &str, running: bool, l: Lang) -> &'static str {
-    let (now, done) = match kind {
-        "execute" => (l.pick("正在运行", "Running"), l.pick("运行", "Ran")),
-        "read" => (l.pick("正在读", "Reading"), l.pick("读", "Read")),
-        "edit" => (l.pick("正在改", "Editing"), l.pick("改", "Edited")),
-        "delete" => (l.pick("正在删除", "Deleting"), l.pick("删除", "Delete")),
-        "move" => (l.pick("正在移动", "Moving"), l.pick("移动", "Moved")),
-        "search" => (l.pick("正在搜索", "Searching"), l.pick("搜索", "Searched")),
-        "fetch" => (l.pick("正在获取", "Fetching"), l.pick("获取", "Fetched")),
-        "think" => (l.pick("正在思考", "Thinking"), l.pick("思考", "Thought")),
-        _ => ("", ""),
+/// How far a tool call is, as its verb says it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// It waits for someone to approve it, or nobody did: nothing of it has run.
+    Asks,
+    Running,
+    Over,
+}
+
+impl Stage {
+    pub(super) fn of(running: bool) -> Stage {
+        if running { Stage::Running } else { Stage::Over }
+    }
+}
+
+/// What a tool call does, in a word, for its kind.
+fn verb(kind: &str, stage: Stage, l: Lang) -> &'static str {
+    let [asks, now, over] = match kind {
+        "execute" => [("要运行", "Wants to run"), ("正在运行", "Running"), ("运行", "Ran")],
+        "read" => [("要读", "Wants to read"), ("正在读", "Reading"), ("读", "Read")],
+        "edit" => [("要改", "Wants to edit"), ("正在改", "Editing"), ("改", "Edited")],
+        "delete" => [("要删除", "Wants to delete"), ("正在删除", "Deleting"), ("删除", "Delete")],
+        "move" => [("要移动", "Wants to move"), ("正在移动", "Moving"), ("移动", "Moved")],
+        "search" => [("要搜索", "Wants to search"), ("正在搜索", "Searching"), ("搜索", "Searched")],
+        "fetch" => [("要获取", "Wants to fetch"), ("正在获取", "Fetching"), ("获取", "Fetched")],
+        "think" => [("思考", "Think"), ("正在思考", "Thinking"), ("思考", "Thought")],
+        _ => return "",
     };
-    if running { now } else { done }
+    let (zh, en) = match stage {
+        Stage::Asks => asks,
+        Stage::Running => now,
+        Stage::Over => over,
+    };
+    l.pick(zh, en)
 }
 
 /// Paths inside the working directory `workdir` written relative to it, as the agent's own interface shows
@@ -355,8 +383,8 @@ pub fn in_workdir(t: &str, workdir: &str) -> String {
 
 /// A call in one line: a verb for its kind and what it worked on, the command itself for a
 /// command and the file's name for a file. An unknown kind reads as its own title.
-pub fn label(kind: &str, input: &str, title: &str, running: bool, workdir: &str, l: Lang) -> (String, String, bool) {
-    let v = verb(kind, running, l).to_string();
+pub fn label(kind: &str, input: &str, title: &str, stage: Stage, workdir: &str, l: Lang) -> (String, String, bool) {
+    let v = verb(kind, stage, l).to_string();
     let path = in_workdir(input, workdir);
     match kind {
         "execute" => (v, input.split('\n').next().unwrap_or(input).to_string(), true),
@@ -1211,6 +1239,16 @@ impl SentBy {
         }
     }
 
+    /// Over what a Loop or a chat said that is deleted now; `title`: the Loop's, where its message has it.
+    pub(super) fn deleted(who: Sender, title: Option<&str>, l: Lang) -> SentBy {
+        let line = match (who, title) {
+            (Sender::Loop, Some(title)) => tr!(l, "来自已删除的值班「{title}」", "From the deleted Loop “{title}”"),
+            (Sender::Loop, None) => l.pick("来自已删除的值班", "From a deleted Loop").into(),
+            (Sender::Chat, _) => l.pick("来自已删除的对话", "From a deleted chat").into(),
+        };
+        SentBy { line, ..SentBy::default() }
+    }
+
     /// Over message `m`, when the person did not say it. The chat or the steward that dispatched a
     /// chat handed the work out with the first thing it said there; a team's goal is in no message.
     pub(super) fn of(m: &MsgView, st: &RunState, w: &Words) -> Option<SentBy> {
@@ -1219,6 +1257,7 @@ impl SentBy {
             st.run.kind != RecordKind::Goal && first.is_some_and(|x| x.id == m.id)
         };
         match &m.of_loop {
+            Some(title) if w.sender_deleted => Some(SentBy::deleted(Sender::Loop, Some(title), w.lang)),
             Some(title) => Some(SentBy::of_loop(title, w.lang)),
             None if m.of_steward => {
                 let words = m.passed.as_ref().map(|p| p.words.clone()).unwrap_or_default();
@@ -1244,21 +1283,20 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let state = CallState::of(e, d);
     let running = state.running();
     let output = c.st.run.relative(&text(&d["output"]));
-    let input = if truthy(&d["input"]) { text(&d["input"]) } else { e.text.clone() };
+    let request = awaits_approval(c.st, e);
+    let input = match request {
+        // The call may have begun before the agent had written all of what it is to do.
+        Some(r) => janus_base::text::show_hidden(&text(&r.d["command"])),
+        None => text(&d["input"]),
+    };
+    let input = if input.is_empty() { e.text.clone() } else { input };
     // The first line that says something: not a Markdown fence around the output.
     let first =
         output.split('\n').find(|x| !x.trim().starts_with("```") && !x.trim().is_empty()).unwrap_or("").to_string();
     let n = list(&d["diffs"]).len();
     let files = if n > 0 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
     let badge = state.badge(d["exit"].as_i64(), l);
-    let asks = match awaits_approval(c.st, e, d).map(|r| r.first.as_ref()) {
-        Some(None) => l.pick("等你审批", "Needs approval").into(),
-        Some(Some(first)) => {
-            let who = &first.name;
-            tr!(l, "{}", "Waiting for {}", l.pick(&joined_zh(&["等", who, "审批"]), who))
-        }
-        None => String::new(),
-    };
+    let asks = request.map(|r| approver(r.first.as_ref(), l)).unwrap_or_default();
     let cut = cut(&d["full"], l);
     let took = match d["ms"].as_i64() {
         Some(ms) if ms >= SLOW && !running => tr!(l, "用时 {}", "Took {}", duration(ms, l)),
@@ -1277,6 +1315,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         .collect();
     let preview = match (&e.subtask, running) {
         (_, false) => String::new(),
+        _ if request.is_some() => String::new(),
         (Some(t), true) => super::sessions::subtask_key(t),
         (None, true) => super::sessions::member_key(&e.actor),
     };
@@ -1301,11 +1340,13 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         };
     }
     let mcp = &d["mcp"];
+    let stage = if c.asked.held_back(e) { Stage::Asks } else { Stage::of(running) };
     let (verb, what, mono) = if mcp.is_object() {
         let at = [text(&mcp["server"]), text(&mcp["tool"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>();
-        (l.pick("用", "Used").to_string(), at.join(" · "), false)
+        let used = if stage == Stage::Asks { ("要用", "Wants to use") } else { ("用", "Used") };
+        (l.pick(used.0, used.1).to_string(), at.join(" · "), false)
     } else {
-        label(&name, &c.st.run.relative(&input), &e.text, running, workdir, l)
+        label(&name, &c.st.run.relative(&input), &e.text, stage, workdir, l)
     };
     ToolLine {
         board: false,
@@ -1328,8 +1369,8 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
 
 /// The approval the agent that made call `e` waits for: one still open names the call (`toolCallId`),
 /// from the same agent in the same subtask.
-fn awaits_approval<'a>(st: &'a RunState, e: &Event, d: &Value) -> Option<&'a super::Request> {
-    let call = text(&d["callId"]);
+fn awaits_approval<'a>(st: &'a RunState, e: &Event) -> Option<&'a super::Request> {
+    let call = text(&super::data(e)["callId"]);
     st.inbox.iter().filter(|_| !call.is_empty()).find(|r| {
         r.kind == super::RequestKind::Approval
             && r.member.as_deref() == Some(e.actor.as_str())

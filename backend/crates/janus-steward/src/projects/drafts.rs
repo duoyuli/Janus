@@ -7,6 +7,7 @@
 use super::*;
 use crate::store::StewardDb;
 use crate::store::projects::StewardProjectsDb;
+use janus_base::zh;
 use janus_kernel::records::RecordsDb;
 use janus_model::dispatch::Passed;
 
@@ -122,6 +123,14 @@ pub(crate) fn fitting(to: DispatchTo) -> Result<DispatchTo> {
         bail!("临时对话只能和一个人：交给团队要选一个项目");
     }
     Ok(to)
+}
+
+/// What the person replies to have draft `code` go, word for word as `draft_words` reads it.
+pub(super) fn dispatch_reply(code: i64, l: Lang) -> String {
+    match l {
+        Lang::Zh => format!("派{code}"),
+        Lang::En => format!("dispatch {code}"),
+    }
 }
 
 impl Steward {
@@ -262,7 +271,9 @@ impl Steward {
             return Ok(());
         }
         match self.ports.solos.folder_taken(&d.to.project, but)? {
-            Some(taken) => bail!("这个项目的文件夹不是 Git 仓库，一次只能做一件：{taken}还在做，等它做完或停下再派"),
+            Some(taken) => {
+                bail!(zh!("这个项目的文件夹不是 Git 仓库，一次只能做一件：{taken}还在做，等它做完或停下再派"))
+            }
             None => Ok(()),
         }
     }
@@ -310,8 +321,9 @@ impl Steward {
             }
             (DispatchState::Draft, _, Some(code)) => tr!(
                 l,
-                "已起草，草稿 {code}，{place}；用户确认才派出。告诉用户：在应用里点「派出」，或回复「派{code}」；不要说已经派出。这条回答里不要提问（包括问要不要派）：回答里有问号时，用户只回「好」不算派出，要回「派{code}」。",
-                "Drafted: draft {code}, {place}; it goes once the person says so. Tell the person: press Dispatch in the app, or reply \"dispatch {code}\"; do not say it went. Ask nothing in this answer (not even whether to dispatch it): when the answer has a question mark, a bare \"ok\" does not dispatch it, \"dispatch {code}\" does."
+                "已起草，草稿 {code}，{place}；用户确认才派出。告诉用户：在应用里点「派出」，或回复「{reply}」；不要说已经派出。这条回答里不要提问（包括问要不要派）：回答里有问号时，用户只回「好」不算派出，要回「{reply}」。",
+                "Drafted: draft {code}, {place}; it goes once the person says so. Tell the person: press Dispatch in the app, or reply \"{reply}\"; do not say it went. Ask nothing in this answer (not even whether to dispatch it): when the answer has a question mark, a bare \"ok\" does not dispatch it, \"{reply}\" does.",
+                reply = dispatch_reply(code, l)
             ),
             _ => tr!(l, "用户说过这件事不派了（{place}）。", "The person said this does not go ({place})."),
         })
@@ -392,7 +404,10 @@ impl Steward {
             None if liaison => None,
             None if d.to.project == was => Some(d.to.who.clone()),
             None => {
-                bail!("草稿换了项目，原来是交给{}的：请选在这里交给谁", self.who_name(&d.to.who, self.k.language()))
+                bail!(zh!(
+                    "草稿换了项目，原来是交给{}的：请选在这里交给谁",
+                    self.who_name(&d.to.who, self.k.language())
+                ))
             }
         };
         d.to.who = self.goes_to(&d.to.project, who)?;

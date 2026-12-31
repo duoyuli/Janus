@@ -12,6 +12,7 @@ use janus_base::pill::{Pill, Tone};
 use janus_base::problem::{Owner, Problem, Target};
 use janus_base::text::{clip, joined_zh, span};
 use janus_base::tr;
+use janus_base::zh;
 use janus_library::employee::Face;
 use janus_library::employee::looks::Looks;
 use janus_model::employee::hue::Hue;
@@ -20,6 +21,7 @@ use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_model::run::critique::Critique;
 use janus_model::run::issues::Issue;
 use janus_model::run::unfinished::words_for_gaps;
+use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::first_asked::Returned;
 use janus_model::session::number;
 use janus_model::session::permission;
@@ -75,6 +77,8 @@ pub struct Words {
     /// Over what the steward said here: to hand it out, and since.
     pub steward_sent: Option<SentBy>,
     pub steward_told: Option<SentBy>,
+    /// The chat or the Loop that dispatched it is deleted.
+    pub sender_deleted: bool,
     /// A chat another one dispatched, which hears what comes of it until the person writes here.
     pub reports: bool,
     /// The time zone the reader's times are written in (`Kernel::time_zone`).
@@ -121,6 +125,15 @@ pub(super) fn first_has_it(name: &str, l: Lang) -> String {
     }
 }
 
+/// Who an approval waits for: whoever handed the work out while they have it (`Request::first`), else the
+/// person.
+pub(super) fn approver(first: Option<&FirstAsked>, l: Lang) -> String {
+    match first {
+        None => l.pick("等你审批", "Needs approval").into(),
+        Some(first) => tr!(l, "等 {} 审批", "Waiting for {}", first.name),
+    }
+}
+
 impl Words {
     /// For a run whose snapshot is `snapshot` (its `members`), read in `zone`.
     pub fn of(lang: Lang, snapshot: &Value, zone: jiff::tz::TimeZone) -> Words {
@@ -164,6 +177,7 @@ impl Words {
             told_by: None,
             steward_sent: None,
             steward_told: None,
+            sender_deleted: false,
             reports: false,
             zone,
         }
@@ -726,7 +740,7 @@ impl Words {
                     tr!(l, "{who}（{subtask}）", "{who} ({subtask})")
                 };
                 o.title = match l {
-                    Lang::Zh => joined_zh(&[&name, &format!("等 Agent 空位 {waited}")]),
+                    Lang::Zh => joined_zh(&[&name, &zh!("等 Agent 空位 {waited}")]),
                     Lang::En => format!("{name} has waited {waited} for an agent seat"),
                 };
                 let seats = d["seats"].as_i64().unwrap_or(0);

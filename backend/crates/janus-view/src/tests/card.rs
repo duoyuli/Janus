@@ -71,7 +71,7 @@ fn each_member_says_what_it_is_on_and_how_its_work_went() {
     let r = rows(&log);
     assert_eq!(r[1].line, "派给它的子任务都做完了");
     assert_eq!(r[1].stats.as_deref(), Some("本次 0/1 一次做成"));
-    assert_eq!(r[2].line, "下一步 T2 · 等待 调度");
+    assert_eq!(r[2].line, "下一步 T2 · 等待调度");
 }
 
 /// A member at a tool of Janus's is said to be by Janus's own record of the call, not by the name its agent

@@ -203,10 +203,12 @@ impl Clock {
         }
         let (y, m, d) = (at.year(), at.month(), at.day());
         let mon = MONTHS[(m - 1) as usize];
-        if at.year() == now.year() {
-            tr!(lang, "{m}月{d}日", "{mon} {d}")
-        } else {
-            tr!(lang, "{y}年{m}月{d}日", "{mon} {d}, {y}")
+        // A Chinese date is written closed up, which `tr!` would space.
+        match (lang, at.year() == now.year()) {
+            (Lang::Zh, true) => format!("{m}月{d}日"),
+            (Lang::Zh, false) => format!("{y}年{m}月{d}日"),
+            (Lang::En, true) => format!("{mon} {d}"),
+            (Lang::En, false) => format!("{mon} {d}, {y}"),
         }
     }
 
@@ -458,17 +460,141 @@ pub fn plain(t: &str) -> String {
 /// `parts` in one Chinese line, a space where one written in Latin letters or digits (「Claude Code」)
 /// meets a Chinese one. Within a part nothing changes: it may be a name.
 pub fn joined_zh(parts: &[&str]) -> String {
-    let han = |c: char| ('\u{4e00}'..='\u{9fff}').contains(&c);
     let mut said = String::new();
     for part in parts {
-        if let (Some(a), Some(b)) = (said.chars().next_back(), part.chars().next())
-            && (han(a) && b.is_ascii_alphanumeric() || a.is_ascii_alphanumeric() && han(b))
-        {
+        if apart(&said, part) {
             said.push(' ');
         }
         said.push_str(part);
     }
     said
+}
+
+fn han(c: char) -> bool {
+    ('\u{4e00}'..='\u{9fff}').contains(&c)
+}
+
+/// Whether Chinese meets a Latin letter or a digit where `b` follows `a`.
+fn apart(a: &str, b: &str) -> bool {
+    let (Some(a), Some(b)) = (a.chars().next_back(), b.chars().next()) else { return false };
+    han(a) && b.is_ascii_alphanumeric() || a.is_ascii_alphanumeric() && han(b)
+}
+
+/// A part of a text with values in it.
+pub enum Piece<'a> {
+    Words(&'a str),
+    Value(&'a str),
+}
+
+/// A Chinese text around its values: where one in Latin letters or digits (「Claude Code」) meets a Chinese
+/// character there is a space, and none between two Chinese ones, so 「{who} 开始」 is right for any name. Only the
+/// space the words have beside a value comes or goes; the value, which may be a name, a command or what someone
+/// wrote, stays letter for letter. Beside a path the words keep their space too: it shows where the path ends.
+pub fn spaced_zh(pieces: &[Piece<'_>]) -> String {
+    let value = |at: Option<usize>| match at.and_then(|at| pieces.get(at)) {
+        Some(Piece::Value(v)) if !v.contains(['/', '\\']) => *v,
+        _ => "",
+    };
+    let mut said = String::new();
+    for (i, piece) in pieces.iter().enumerate() {
+        let part = match piece {
+            Piece::Value(v) => v,
+            // One space alone keeps two values apart.
+            Piece::Words(" ") => " ",
+            Piece::Words(words) => {
+                let mut words = *words;
+                if value(i.checked_sub(1)).ends_with(han) {
+                    words = words.strip_prefix(' ').filter(|w| w.starts_with(han)).unwrap_or(words);
+                }
+                if value(Some(i + 1)).starts_with(han) {
+                    words = words.strip_suffix(' ').filter(|w| w.ends_with(han)).unwrap_or(words);
+                }
+                words
+            }
+        };
+        if apart(&said, part) {
+            said.push(' ');
+        }
+        said.push_str(part);
+    }
+    said
+}
+
+/// `text`, made from the format string `template`, as `spaced_zh` sets it (`zh!`).
+pub fn zh(template: &str, text: std::fmt::Arguments<'_>) -> String {
+    let mut written = Written::default();
+    let _ = std::fmt::Write::write_fmt(&mut written, text);
+    // The compiler makes a value that is a literal part of the words: such a text stays as it is written.
+    let spaced = written.pieces(&words_of(template)).map(|pieces| spaced_zh(&pieces));
+    spaced.unwrap_or(written.text)
+}
+
+/// The words of a format string before, between and after its values.
+fn words_of(template: &str) -> Vec<String> {
+    let mut all = vec![];
+    let mut words = String::new();
+    let mut rest = template.chars().peekable();
+    while let Some(c) = rest.next() {
+        if matches!(c, '{' | '}') && rest.next_if_eq(&c).is_none() {
+            rest.by_ref().find(|c| *c == '}');
+            all.push(std::mem::take(&mut words));
+        } else {
+            words.push(c);
+        }
+    }
+    all.push(words);
+    all
+}
+
+/// A text as it is formatted: the words between two values come in one go, a value in one or more.
+#[derive(Default)]
+struct Written {
+    text: String,
+    ends: Vec<usize>,
+}
+
+impl Written {
+    /// The text with its values told from `words`, which has one more than there are values.
+    fn pieces(&self, words: &[String]) -> Option<Vec<Piece<'_>>> {
+        let n = self.ends.len();
+        let from = |i: usize| i.checked_sub(1).map_or(0, |i| self.ends[i]);
+        let part = |i: usize, j: usize| &self.text[from(i)..from(j)];
+        let mut pieces = vec![];
+        let mut at = 0;
+        for (i, w) in words.iter().enumerate() {
+            let last = i + 1 == words.len();
+            if i > 0 {
+                let end = match (last, w.is_empty()) {
+                    (true, true) => n,
+                    (true, false) => n.checked_sub(1)?,
+                    (false, true) => at + 1,
+                    // Past the value's first part, which may read as the words after it do.
+                    (false, false) => (at + 1..n).find(|&j| part(j, j + 1) == w)?,
+                };
+                if end < at || end > n {
+                    return None;
+                }
+                pieces.push(Piece::Value(part(at, end)));
+                at = end;
+            }
+            if !w.is_empty() {
+                if at >= n || part(at, at + 1) != w {
+                    return None;
+                }
+                pieces.push(Piece::Words(part(at, at + 1)));
+                at += 1;
+            }
+        }
+        (at == n).then_some(pieces)
+    }
+}
+
+impl std::fmt::Write for Written {
+    fn write_str(&mut self, part: &str) -> std::fmt::Result {
+        self.text.push_str(part);
+        self.ends.push(self.text.len());
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -480,6 +606,47 @@ mod tests {
         assert_eq!(joined_zh(&["接口人", "派给", "Claude Code"]), "接口人派给 Claude Code");
         assert_eq!(joined_zh(&["Codex", "交回给", "研发A组", "："]), "Codex 交回给研发A组：");
         assert_eq!(joined_zh(&["", "派给", "求伯君"]), "派给求伯君");
+    }
+
+    /// The same as the apps set a name in a sentence of theirs (`L.text`, `L.Text`).
+    #[test]
+    fn a_value_in_a_chinese_text_is_spaced_by_what_it_is() {
+        let id = "T1";
+        let said = |who: &str| crate::zh!("和 {who} 说，{who}开始 {id}");
+        let times = 3;
+        assert_eq!(said("林一"), "和林一说，林一开始 T1");
+        assert_eq!(said("Codex"), "和 Codex 说，Codex 开始 T1");
+        assert_eq!(said("研发 A"), "和研发 A 说，研发 A 开始 T1");
+        assert_eq!(said("「账本」"), "和 「账本」 说，「账本」开始 T1", "punctuation keeps what was written");
+        assert_eq!(said("~/账本"), "和 ~/账本 说，~/账本开始 T1", "a path ends where its space is");
+        assert_eq!(said("账本/草稿"), "和 账本/草稿 说，账本/草稿开始 T1");
+        assert_eq!(crate::zh!("第{times}次，{} 件", times + 9), "第 3 次，12 件");
+        assert_eq!(crate::zh!("{} {}", "审阅", "账本"), "审阅 账本", "two values set apart stay so");
+        assert_eq!(crate::zh!("{}：{}\n{}", "接口人", "Mac 上", "数据 平台"), "接口人：Mac 上\n数据 平台");
+        assert_eq!(crate::tr!(crate::lang::Lang::En, "{} 开始", "{} starts", "林一"), "林一 starts");
+    }
+
+    /// A command, a path, JSON or what someone wrote is in the text as it was, however it is written out: only the
+    /// space the text has beside it may come or go.
+    #[test]
+    fn a_value_in_a_chinese_text_stays_letter_for_letter() {
+        let json = serde_json::json!({ "说": "第1行\n中文abc\"引号\"", "n": [1, "二"] });
+        let values: [&dyn std::fmt::Display; 7] =
+            [&json, &"第2次 full满", &" 前后有空格 ", &"echo 你好&&ls 目录", &"/Users/a/我的 账本", &" ", &""];
+        for value in values {
+            let plain = value.to_string();
+            for said in [
+                crate::zh!("运行 {value} 之后"),
+                crate::zh!("运行{value}之后"),
+                crate::zh!("来自用户的管家，转述用户的话：{value}\n\n用户的原话：{value}"),
+            ] {
+                assert!(said.contains(&plain), "{plain:?} in {said:?}");
+            }
+            let quoted = crate::zh!("来自用户的管家，转述用户的话：{value}\n\n用户的原话：{value}");
+            assert_eq!(quoted, format!("来自用户的管家，转述用户的话：{value}\n\n用户的原话：{value}"));
+        }
+        let (n, by) = (3, "林一");
+        assert_eq!(crate::zh!("{{{n}}} 和 {by}"), "{3} 和林一", "braces are words");
     }
 
     #[test]

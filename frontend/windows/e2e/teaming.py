@@ -86,7 +86,7 @@ def team_task(ctx, c):
     c("T1 的结果写清楚" in st["texts"] and any("派的活" in x for x in st["texts"]), "「要求」写着谁派的、验收标准（subtask-brief.png）")
     git = ctx.api("GET", f"/api/runs/{run}/view?lang=zh&session=subtask:T1")["sessions"]["subtask:T1"]["git"]
     c(git and git in st["texts"], "也写着在哪个仓库、哪个分支上做，和服务端一致")
-    c("发给 林舟。要和别人说，点时间线上那个人的一段" in st["texts"], "负责人的输入框旁边写着发给谁、怎么和别人说")
+    c("发给林舟。要和别人说，点时间线上那个人的一段" in st["texts"], "负责人的输入框旁边写着发给谁、怎么和别人说")
     st = app.do("click 结果")
     c("还没有结果。" in st["texts"], "还没做完，「结果」里说还没有")
 

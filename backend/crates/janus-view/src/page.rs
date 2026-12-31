@@ -5,7 +5,7 @@
 
 use super::acts::purpose_of;
 use super::aside::SectionNote;
-use super::dispatched::{Dispatched, DispatchedFrom};
+use super::dispatched::{Dispatched, FromRecord};
 use super::docs::{Doc, Source, tilde};
 use super::issues::IssueView;
 use super::review::{Review, ReviewStage};
@@ -73,7 +73,7 @@ pub struct Page {
     /// What the chat's digital employee dispatched; `None` before it did, and at a replayed position.
     pub dispatched: Option<Dispatched>,
     /// The chat that dispatched this record, while there is one.
-    pub from: Option<DispatchedFrom>,
+    pub from: Option<FromRecord>,
     /// Over a team's goal that a chat or the steward handed out: who did, with the person's own words;
     /// `None` for the person's own, and in a chat, whose messages say it (`Bubble::by`).
     pub goal_by: Option<super::lines::SentBy>,
@@ -686,7 +686,7 @@ fn subtask_page(
     }
     let mode = [text(&cfg["label"]), text(&cfg["mode"])].into_iter().find(|m| !m.is_empty());
     if let Some(mode) = mode {
-        agent.push(tr!(l, "权限 {mode}", "Permissions: {mode}"));
+        agent.push(tr!(l, "权限：{mode}", "Permissions: {mode}"));
     }
     let info = &started["agentInfo"];
     if !info.is_null() && info != &Value::Object(Default::default()) {

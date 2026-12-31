@@ -9,6 +9,7 @@ use crate::{Ask, ControlVia, Decision, Holder, InputAction, Note, SendTo, Sender
 use anyhow::{Result, anyhow, bail};
 use janus_base::text::joined_zh;
 use janus_base::tr;
+use janus_base::zh;
 use janus_kernel::records::RecordsDb;
 use janus_model::dispatch::{Passed, Stopper};
 use janus_model::quote::{quoted, quoted_note};
@@ -52,7 +53,7 @@ impl Sessions {
                     self.stop_unread(run, by.as_ref());
                     return Ok(());
                 }
-                (None, _, _) => bail!("{} 现在没有打开的会话", to.member().or(to.subtask()).unwrap_or_default()),
+                (None, _, _) => bail!(zh!("{} 现在没有打开的会话", to.member().or(to.subtask()).unwrap_or_default())),
             }
         };
         match left {

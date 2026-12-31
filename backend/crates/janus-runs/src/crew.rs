@@ -10,6 +10,7 @@ use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::tr;
+use janus_base::zh;
 use janus_kernel::records::RecordRow;
 use janus_kernel::told::Happened;
 use janus_model::record::events::EventKind;
@@ -112,7 +113,7 @@ impl Runs {
         let mut data = json!(from);
         data["members"] = members.iter().map(|m| json!({ "id": m.id, "name": m.name, "lead": m.lead })).collect();
         let crew =
-            ev(EventKind::RunCrew, Actor::User, format!("拉人进来，{} 当负责人", lead.name)).to(Actor::Lead).data(data);
+            ev(EventKind::RunCrew, Actor::User, zh!("拉人进来，{} 当负责人", lead.name)).to(Actor::Lead).data(data);
         let queued = ev(EventKind::RunQueued, Actor::User, format!("排队：{goal}")).data(json!({
             "goal": goal, "project": { "id": project.id, "name": project.name }, "images": [],
             "origin": Origin::User.view(),

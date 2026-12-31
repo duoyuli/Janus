@@ -10,6 +10,7 @@
 //! the detail opens every turn and every group of calls.
 
 use super::acts::{self, Said, purpose_of};
+use super::asked::AskedFold;
 use super::board::Conflict;
 use super::{RunState, data, list, text, truthy};
 use crate::Words;
@@ -661,6 +662,8 @@ pub(super) struct Options<'a> {
     pub st: &'a RunState,
     /// What the work its calls name is called.
     pub words: &'a Words,
+    /// What was asked, and what came of it.
+    pub asked: &'a AskedFold,
     /// The seqs of what a waiting lead heard, oldest first (`Post::is_news`).
     pub news: &'a [i64],
     /// The member whose conversation it is.
@@ -668,6 +671,12 @@ pub(super) struct Options<'a> {
 }
 
 impl Options<'_> {
+    /// What `items` did. A call that was not approved did nothing.
+    fn stats(&self, items: &[&Event]) -> Stats {
+        let made: Vec<&Event> = items.iter().copied().filter(|e| !self.asked.held_back(e)).collect();
+        Stats::of(&made, self.workdir)
+    }
+
     /// `stats` of the turns from seq `from` to `to` in one line: with what came while they waited.
     fn stats_line(&self, stats: &Stats, from: i64, to: i64) -> String {
         let l = self.lang;
@@ -845,7 +854,7 @@ fn flush_waits(rows: &mut Vec<Row>, waits: &mut Vec<Turn<'_>>, o: &Options<'_>) 
     let (id, start, end, member) = (turns[0].id, turns[0].start, turns[turns.len() - 1].end, turns[0].by.clone());
     let to = turns[turns.len() - 1].last;
     let all: Vec<&Event> = turns.iter().flat_map(|t| t.items.iter().copied()).collect();
-    let stats = Stats::of(&all, o.workdir);
+    let stats = o.stats(&all);
     let n = turns.len();
     let head = tr!(o.lang, "等协作者进展 · {n} 轮", "Waited for the collaborators · {n} rounds");
     // The rounds are said already.
@@ -899,7 +908,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
     let has_work = !after.is_empty() || work.iter().any(|e| !matches!(t.role(e), Role::Pinned | Role::Opener));
     if has_work || reply.is_some() || running {
         let calls: Vec<&Event> = t.items.iter().copied().filter(|e| t.role(e) == Role::Tool).collect();
-        let stats = o.stats_line(&Stats::of(&calls, o.workdir), t.id, t.last);
+        let stats = o.stats_line(&o.stats(&calls), t.id, t.last);
         let summary = if running {
             String::new()
         } else {
@@ -972,7 +981,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
 
 /// A group of calls' line: `运行 2 条命令 · 读 1 个文件 · 思考`.
 fn activity_summary(events: &[&Event], o: &Options<'_>) -> String {
-    let mut parts: Vec<String> = vec![Stats::of(events, o.workdir).text(o.lang)];
+    let mut parts: Vec<String> = vec![o.stats(events).text(o.lang)];
     parts.retain(|s| !s.is_empty());
     if events.iter().any(|e| e.kind() == EventKind::MemberThought) {
         parts.push(o.lang.pick("思考", "Thought").into());

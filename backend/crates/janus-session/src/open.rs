@@ -8,6 +8,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use janus_agents::kinds::{AgentKind, Launch};
 use janus_base::tr;
 use janus_base::util::now_ms;
+use janus_base::zh;
 use janus_kernel::told::Happened;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -487,14 +488,14 @@ impl Sessions {
                     // Told it waited: the entry goes once it has its seat.
                     if told {
                         let data = json!({ "member": member, "resolved": true });
-                        self.emit(h, seat_waited(format!("{who} 等到了 Agent 空位"), data));
+                        self.emit(h, seat_waited(zh!("{who} 等到了 Agent 空位"), data));
                     }
                     return seat.map_err(|_| anyhow!("Janus 正在退出"));
                 }
                 () = &mut notice, if watched && !told => {
                     told = true;
                     let waited = now_ms() - since;
-                    let text = format!("{who} 等 Agent 空位已 {}", janus_base::text::span(waited, janus_base::lang::Lang::Zh));
+                    let text = zh!("{who} 等 Agent 空位已 {}", janus_base::text::span(waited, janus_base::lang::Lang::Zh));
                     self.emit(h, seat_waited(text, json!({ "member": member, "waitedMs": waited, "seats": seats })));
                 }
                 () = tokio::time::sleep(SEAT_RETRY) => {

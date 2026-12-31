@@ -39,6 +39,7 @@ use janus_base::paths::Written;
 use janus_base::process::Start;
 use janus_base::sys::{Os, RealPath, npm, once_free, program, through_link};
 use janus_base::util::now_ms;
+use janus_base::zh;
 use janus_kernel::Change;
 use janus_kernel::assets::Assets;
 use janus_store::{ConfigKind, Setting};
@@ -282,9 +283,9 @@ impl Agents {
     /// while the session holds it.
     pub fn runtime_entry(&self, kind: AgentKind) -> Result<(PathBuf, Arc<VersionPin>)> {
         let d = kind.profile().runtime;
-        let dir = self
-            .runtime_ready(kind)
-            .ok_or_else(|| anyhow!("{} 的运行组件还没有安装：在「设置 › Agent」中检查 Agent 会自动安装", d.name))?;
+        let dir = self.runtime_ready(kind).ok_or_else(|| {
+            anyhow!(zh!("{} 的运行组件还没有安装：在「设置 › Agent」中检查 Agent 会自动安装", d.name))
+        })?;
         Ok((entry_in(d, &dir)?, self.runtime_state.pin(dir)))
     }
 
@@ -748,7 +749,7 @@ impl Agents {
 /// What installing a version of `d` that sessions run from comes to.
 fn in_use(d: &RuntimeDef) -> anyhow::Error {
     use janus_base::problem::install::{Fault, Refused};
-    let message = format!("还有会话在用 {} 的这个版本，没有替换它：等它们结束后再装一次", d.name);
+    let message = zh!("还有会话在用 {} 的这个版本，没有替换它：等它们结束后再装一次", d.name);
     Refused { fault: Fault::InUse, message }.into()
 }
 
@@ -772,7 +773,7 @@ fn version_dir(entry: &Path) -> Option<&Path> {
 /// What a session runs inside an installed (or staged) version directory: an npm package's script,
 /// from its package.json `bin`, or the agent's own program.
 fn entry_in(d: &RuntimeDef, dir: &Path) -> Result<PathBuf> {
-    let incomplete = || anyhow!("{} 的运行组件不完整（入口文件不存在）", d.name);
+    let incomplete = || anyhow!(zh!("{} 的运行组件不完整（入口文件不存在）", d.name));
     if let Some(entry) = program_in(d, dir) {
         return entry.is_file().then_some(entry).ok_or_else(incomplete);
     }
@@ -780,7 +781,7 @@ fn entry_in(d: &RuntimeDef, dir: &Path) -> Result<PathBuf> {
     let pkg_dir = dir.join("node_modules").join(package);
     let pkg: Value = serde_json::from_str(
         &std::fs::read_to_string(pkg_dir.join("package.json"))
-            .with_context(|| format!("{} 的运行组件不完整（缺少清单文件）", d.name))?,
+            .with_context(|| zh!("{} 的运行组件不完整（缺少清单文件）", d.name))?,
     )?;
     let rel = match &pkg["bin"] {
         Value::String(s) => s.clone(),

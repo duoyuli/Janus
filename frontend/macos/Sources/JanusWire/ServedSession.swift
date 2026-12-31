@@ -526,7 +526,7 @@ package enum ServedLine {
         package let badge: (text: String, tone: Tone)?
         package let summary: String
         package let files: String
-        /// 「等你审批」 while the agent waits for the person to approve this call.
+        /// 「等你审批」, 「等接口人审批」 while the agent waits for someone to approve this call.
         package let asks: String
         /// What the opened call leaves out of its whole input or output.
         package let cut: [String]

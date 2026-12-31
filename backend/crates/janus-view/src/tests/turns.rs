@@ -1,6 +1,7 @@
 //! A conversation in turns, as the app's tests had it (`ChatTurnsTests`), and how a client applies
 //! the person's clicks to the rows (`shown_rows`).
 
+use super::super::asked::AskedFold;
 use super::super::turns::{self, Gap, Options, Row, Stats};
 use super::*;
 use std::collections::HashMap;
@@ -70,6 +71,7 @@ fn rows_of(log: &Log, detail: bool, busy: bool, workdir: &str) -> Vec<Row> {
             words: &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC),
             news: &news,
             whose: "lead",
+            asked: &AskedFold::default(),
         },
     )
 }
@@ -144,6 +146,20 @@ fn a_finished_turn_folds_to_its_reply() {
     let Row::Edits { files, .. } = rows.last().unwrap() else { panic!("no edits") };
     assert_eq!((files[0].added, files[0].removed), (2, 1));
     assert_eq!(files[0].changes[0].seq, 8);
+}
+
+/// How long it took follows the words before it with a space only where it opens with a number.
+#[test]
+fn a_turn_over_at_once_took_under_a_second() {
+    let mut log = Log::default();
+    add(&mut log, "user.message", json!({ "text": "在吗" }));
+    add(&mut log, "member.message", json!({ "text": "在" }));
+    log.events[1].ts = log.events[0].ts + 400;
+    let line = rows_of(&log, false, false, "").into_iter().find_map(|r| match r {
+        Row::Head { summary, .. } => Some(summary),
+        _ => None,
+    });
+    assert_eq!(line.as_deref(), Some("工作了不到 1 秒"));
 }
 
 /// Opened (by the person, or the detail level), the work shows in order: calls grouped, the
@@ -528,6 +544,7 @@ fn cut_off_calls_show_only_what_they_gave_back() {
             counts: &c,
             st: &RunState::default(),
             words: &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC),
+            asked: &AskedFold::default(),
             news: &[],
             whose: "lead",
         },

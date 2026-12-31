@@ -343,9 +343,9 @@ fn paces(paced: &[(String, CollectEvery)], l: Lang) -> String {
             let (last, rest) = names.split_last()?;
             let names = match rest {
                 [] => last.to_string(),
-                _ => format!("{}{}{last}", rest.join(l.pick("、", ", ")), l.pick(" 和 ", " and ")),
+                _ => tr!(l, "{}和 {last}", "{} and {last}", rest.join(l.pick("、", ", "))),
             };
-            Some(format!("{names} {}", every.words(l)))
+            Some(tr!(l, "{names} {}", "{names} {}", every.words(l)))
         })
         .collect::<Vec<_>>()
         .join(l.pick("、", ", "))

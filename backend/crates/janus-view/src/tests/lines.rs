@@ -2,7 +2,7 @@
 //! `SessionItem`, `ToolRow`, `RequestCard` and `SessionCard.mode` wrote them.
 
 use super::super::cards::{CardKind, FieldKind};
-use super::super::lines::{self, Line};
+use super::super::lines::{self, Line, Stage};
 use super::super::sessions::Act;
 use super::super::turns::Row;
 use super::*;
@@ -57,18 +57,21 @@ fn sections_say_what_they_open() {
 #[test]
 fn tool_calls_read_as_a_verb_and_their_object() {
     assert_eq!(
-        lines::label("execute", "cargo test\n--all", "", false, "/w", Lang::Zh),
+        lines::label("execute", "cargo test\n--all", "", Stage::Over, "/w", Lang::Zh),
         ("运行".into(), "cargo test".into(), true)
     );
     assert_eq!(
-        lines::label("read", "/w/src/lib.rs", "", true, "/w", Lang::En),
+        lines::label("read", "/w/src/lib.rs", "", Stage::Running, "/w", Lang::En),
         ("Reading".into(), "lib.rs".into(), true)
     );
     assert_eq!(
-        lines::label("edit", "src/a.rs 10-20", "改 a.rs", false, "/w", Lang::Zh),
+        lines::label("edit", "src/a.rs 10-20", "改 a.rs", Stage::Over, "/w", Lang::Zh),
         ("改".into(), "改 a.rs".into(), false)
     );
-    assert_eq!(lines::label("other", "x", "自定义", false, "/w", Lang::Zh), (String::new(), "自定义".into(), false));
+    assert_eq!(
+        lines::label("other", "x", "自定义", Stage::Over, "/w", Lang::Zh),
+        (String::new(), "自定义".into(), false)
+    );
     assert_eq!(lines::in_workdir("/w/a/b.rs and /w/c", "/w/"), "a/b.rs and c");
 
     let mut log = goal_run();
@@ -273,6 +276,15 @@ fn a_loops_message_is_under_its_name() {
                 assert_eq!(items[0].text, "修好 lint");
                 assert_eq!(items[0].by.as_ref().map(|b| b.line.as_str()), Some(by));
             }
+            other => panic!("{other:?}"),
+        }
+    }
+    for (lang, by) in [(Lang::Zh, "来自已删除的值班「看看 CI」"), (Lang::En, "From the deleted Loop “看看 CI”")]
+    {
+        let mut words = Words::of(lang, &json!({}), jiff::tz::TimeZone::UTC);
+        words.sender_deleted = true;
+        match &fold(&log.events).view(true, false, &words, Layout::default()).lines[&6] {
+            Line::Bubbles { items } => assert_eq!(items[0].by.as_ref().map(|b| b.line.as_str()), Some(by)),
             other => panic!("{other:?}"),
         }
     }

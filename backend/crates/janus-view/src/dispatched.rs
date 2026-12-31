@@ -2,10 +2,12 @@
 //! who does it and how it stands now, read off that record's own fold; and on the page of a piece of
 //! work, which chat dispatched it. A record keeps nothing of this itself: its state is its own log's.
 
-use super::lines::{SentBy, label};
+use super::board::request_fact;
+use super::lines::{Sender, SentBy, Stage, label};
 use super::pages::Pages;
 use super::turns::{Role, role};
-use super::{Fold, RunState, Words, data, text};
+use super::words::approver;
+use super::{Fold, RequestKind, RunState, Words, data, text};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
@@ -68,21 +70,26 @@ pub struct Item {
     at: At,
 }
 
-/// The chat or the Loop that dispatched the record a page is of (`Page::from`).
-#[derive(Clone, Debug, Serialize)]
+/// The chat or the Loop that dispatched the record a page is of, deleted since or not.
+#[derive(Clone, Debug)]
 pub struct DispatchedFrom {
+    /// Where it is read (`Page::from`); none once it is deleted.
+    pub record: Option<FromRecord>,
+    /// Over the goal, or what it first said in a chat, which handed the work out (`Words::sent_by`).
+    pub sent_by: SentBy,
+    /// Over what it said there since (`Words::told_by`).
+    pub told_by: SentBy,
+}
+
+/// The record a chat is, or a Loop's own.
+#[derive(Clone, Debug, Serialize)]
+pub struct FromRecord {
     pub id: String,
     /// A chat's, or a goal run's once others were brought into it.
     pub owner: LogOwner,
     pub title: String,
     /// Its digital employee's name.
     pub who: String,
-    /// Over the goal, or what it first said in a chat, which handed the work out (`Words::sent_by`).
-    #[serde(skip)]
-    pub sent_by: SentBy,
-    /// Over what it said there since (`Words::told_by`).
-    #[serde(skip)]
-    pub told_by: SentBy,
 }
 
 /// Over what `who` says to `to`: as they hand the work out (「接口人派给求伯君」), and since
@@ -180,27 +187,35 @@ impl Pages {
         }
     }
 
-    /// The chat or the Loop that dispatched `row`, while there is one.
+    /// The chat or the Loop that dispatched `row`; none when the person or their steward did. What it dispatched
+    /// stays once it is deleted, and is still not the person's own.
     pub(super) fn dispatched_from(&self, row: &RecordRow, lang: Lang) -> Result<Option<DispatchedFrom>> {
+        let sender = match (row.origin.loop_id(), row.origin.chat_id()) {
+            (Some(_), _) => Sender::Loop,
+            (None, Some(_)) => Sender::Chat,
+            (None, None) => return Ok(None),
+        };
         let of_loop = row.origin.loop_id().map(|id| self.k.db.get::<LoopDef>(id)).transpose()?.flatten();
         let id = of_loop.as_ref().map(|of| of.solo.as_str()).or(row.origin.chat_id());
         let Some(chat) = id.map(|id| self.k.db.record(id)).transpose()?.flatten() else {
-            return Ok(None);
+            let by = SentBy::deleted(sender, None, lang);
+            return Ok(Some(DispatchedFrom { record: None, sent_by: by.clone(), told_by: by }));
         };
         let snapshot = RecordSnapshot::of(&chat.snapshot)?;
         let who = snapshot.members().iter().find(|m| m.lead).map(|m| m.name.clone()).unwrap_or_default();
         let owner = chat.kind.owner();
         if let Some(of) = of_loop {
             let by = SentBy::of_loop(&of.title(), lang);
-            let (sent_by, told_by) = (by.clone(), by);
-            return Ok(Some(DispatchedFrom { title: of.title(), who, id: chat.id, owner, sent_by, told_by }));
+            let record = Some(FromRecord { id: chat.id, owner, title: of.title(), who });
+            return Ok(Some(DispatchedFrom { record, sent_by: by.clone(), told_by: by }));
         }
         let to = self.library.who_does(row, lang)?;
         let people = self.library.people_of(&chat.snapshot, &self.library.looks()?);
         let (sent_by, told_by) = says_to(&who, &to, lang);
         let with = |by: SentBy| SentBy { people: people.clone(), back: true, ..by };
         let (sent_by, told_by) = (with(sent_by), with(told_by));
-        Ok(Some(DispatchedFrom { title: row_title(&chat, lang), who, id: chat.id, owner, sent_by, told_by }))
+        let title = row_title(&chat, lang);
+        Ok(Some(DispatchedFrom { record: Some(FromRecord { id: chat.id, owner, title, who }), sent_by, told_by }))
     }
 
     /// Over what the steward says in `row`: as it hands the work out, and since.
@@ -252,7 +267,7 @@ impl Fold {
         }
         let run = &self.state.run;
         let input = run.relative(&text(&d["input"]));
-        let (verb, what, _) = label(&text(&d["tool"]), &input, &last.text, running, &run.workdir, w.lang);
+        let (verb, what, _) = label(&text(&d["tool"]), &input, &last.text, Stage::of(running), &run.workdir, w.lang);
         Some([verb, what].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "))
     }
 }
@@ -343,7 +358,13 @@ fn chat_standing(
         return stopped(l, left.is_some());
     }
     if live && goes_on(st) {
-        let s = Standing::new(At::Running, l.pick("干活中", "Working"), Tone::Blue, doing().unwrap_or_default());
+        // Nothing runs while whoever handed it out has a step of it to approve.
+        let asks = st.inbox.iter().find(|r| r.kind == RequestKind::Approval && r.first.is_some());
+        let (state, detail) = match asks {
+            Some(r) => (approver(r.first.as_ref(), l), waits_for(&request_fact(st, r))),
+            None => (l.pick("干活中", "Working").into(), doing().unwrap_or_default()),
+        };
+        let s = Standing::new(At::Running, state, Tone::Blue, detail);
         return Standing { can_stop: true, ..s };
     }
     // One Janus closed between turns did not break off; one whose last turn failed did, opened again since or not.

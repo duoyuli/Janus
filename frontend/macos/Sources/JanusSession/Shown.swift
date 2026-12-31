@@ -194,8 +194,8 @@ struct PlaceLink: View {
         Button(action: action) { Text(verbatim: text).lineLimit(1) }
             .buttonStyle(.textLink)
             .help(whole ?? text)
-            .accessibilityLabel(L.text("打开 \(whole ?? text)"))
-            .probedButton(L.text("打开 \(whole ?? text)"), id: id, action: action)
+            .accessibilityLabel(L.text("打开「\(whole ?? text)」"))
+            .probedButton(L.text("打开「\(whole ?? text)」"), id: id, action: action)
     }
 }
 
@@ -227,8 +227,8 @@ private struct LeftRow: View {
             Text(verbatim: item.state.0).font(.note).foregroundStyle(item.state.1.needsPerson ? Color.you : .faint).fixedSize()
             if item.canStop {
                 Button(L.text("停止"), action: stop).buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim).fixedSize()
-                    .accessibilityLabel(L.text("停止 \(item.ref.title)"))
-                    .probedButton(L.text("停止 \(item.ref.title)"), id: stopId, action: stop)
+                    .accessibilityLabel(L.text("停止「\(item.ref.title)」"))
+                    .probedButton(L.text("停止「\(item.ref.title)」"), id: stopId, action: stop)
             }
         }
         .padding(.vertical, 7)

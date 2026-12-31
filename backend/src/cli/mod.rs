@@ -11,6 +11,7 @@ use janus_agents::catalog::FieldKey;
 use janus_agents::kinds::{Account, AgentKind, Joined, Profile, names};
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_base::zh;
 use janus_kernel::stream::{AgentNotice, StreamEvent};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -189,17 +190,17 @@ impl Line {
                 None => (a.clone(), None),
             };
             if !allowed.contains(&name.as_str()) {
-                return Err(usage(format!("这条命令没有 {name} 选项")));
+                return Err(usage(zh!("这条命令没有 {name} 选项")));
             }
             let value = if SWITCHES.contains(&name.as_str()) {
                 if inline.is_some() {
-                    return Err(usage(format!("{name} 不带值")));
+                    return Err(usage(zh!("{name} 不带值")));
                 }
                 String::new()
             } else {
                 match inline.or_else(|| it.next().cloned()) {
                     Some(v) => v,
-                    None => return Err(usage(format!("{name} 后面要有值"))),
+                    None => return Err(usage(zh!("{name} 后面要有值"))),
                 }
             };
             line.options.entry(name).or_default().push(value);

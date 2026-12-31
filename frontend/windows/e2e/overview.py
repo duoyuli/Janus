@@ -266,11 +266,11 @@ def steward_direct(ctx, c):
     given = lambda s: s["steward"]["messages"][-1].get("dispatched") or []  # noqa: E731
     st = app.until(lambda s: given(s) and not s["stewardWorking"], "回答下面有那件活")
     work = given(st)[0]
-    c({"整理旧账", work["state"]["text"]} <= set(st["texts"]) and any(t.startswith(work["to"]) for t in st["texts"]) and f"打开 {work['title']}" in st["clickable"],
+    c({"整理旧账", work["state"]["text"]} <= set(st["texts"]) and any(t.startswith(work["to"]) for t in st["texts"]) and f"打开「{work['title']}」" in st["clickable"],
       f"卡片写着是什么、交给谁、现在怎样（{work['to']}，{work['state']['text']}）")
     app.do("shot steward-given")
     c(drawn(app.picture("steward-given")), "回答下面派出的活（steward-given.png）")
-    app.until(lambda s: s["screen"] == f"solo:{chats()[0]['id']}", "点「打开」就是那个对话", f"click 打开 {work['title']}")
+    app.until(lambda s: s["screen"] == f"solo:{chats()[0]['id']}", "点「打开」就是那个对话", f"click 打开「{work['title']}」")
     app.until(lambda s: name in s["on"] and not s["stewardWorking"], "回到项目页", "open project:ledger")
     app.do("answer no", f"click {name}")
     app.until(lambda s: name not in s["on"] and direct() is False, "关掉不问，马上生效")

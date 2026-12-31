@@ -4,6 +4,7 @@
 //! end of a turn drops whatever it previewed. Each stream works this out for what it sends, and
 //! sends each conversation's whole preview when it changes, so a client only puts it in place.
 
+use super::lines::Stage;
 use super::sessions::{member_key, subtask_key};
 use super::text;
 use janus_model::record::events::EventKind;
@@ -134,7 +135,8 @@ impl Previews {
                 }
                 let (title, kind, input) = (text(&f["title"]), text(&f["tool"]), text(&f["input"]));
                 let shown = if input.is_empty() { title.clone() } else { input.clone() };
-                let (verb, what, mono) = super::lines::label(&kind, &shown, &title, true, &self.workdir, self.lang);
+                let (verb, what, mono) =
+                    super::lines::label(&kind, &shown, &title, Stage::Running, &self.workdir, self.lang);
                 let tool = Tool {
                     title,
                     tool: kind,

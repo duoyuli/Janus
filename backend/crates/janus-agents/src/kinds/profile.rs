@@ -10,6 +10,7 @@ use crate::runtimes::RuntimeDef;
 use crate::session_records::SessionReader;
 use anyhow::{Result, bail};
 use janus_base::paths::Written;
+use janus_base::zh;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -468,7 +469,7 @@ impl Profile {
     pub fn api_check(&self, agent: &crate::Agent, has: &dyn Fn(&str) -> bool) -> (bool, String) {
         let base_url = agent.base_url.as_deref().unwrap_or_default();
         match self.api_check {
-            ApiCheck::Env => (true, format!("由 {} 在试运行时验证环境变量", self.name())),
+            ApiCheck::Env => (true, zh!("由 {} 在试运行时验证环境变量", self.name())),
             ApiCheck::BaseUrlAndKey if base_url.is_empty() => (false, "没有填写 Base URL".into()),
             _ if !has("apiKey") => (false, "没有填写 API Key".into()),
             ApiCheck::BaseUrlAndKey => (true, "已保存 Base URL 和 API Key".into()),
@@ -480,7 +481,7 @@ impl Profile {
     /// to be verified (`account_notice`).
     pub fn answered(&self, said: &str) -> Result<()> {
         if self.account_notice.is_some_and(|is| is(said)) {
-            bail!("{} 没有回复，只提示账号需要验证：{}", self.name(), said.trim());
+            bail!(zh!("{} 没有回复，只提示账号需要验证：{}", self.name(), said.trim()));
         }
         Ok(())
     }

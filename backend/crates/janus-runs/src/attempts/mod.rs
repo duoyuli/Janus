@@ -23,6 +23,7 @@ use janus_base::paths::Written;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::now_ms;
+use janus_base::zh;
 use janus_kernel::records::RecordsDb;
 use janus_model::quote::{quoted, quoted_under};
 use janus_model::record::Actor;
@@ -490,8 +491,8 @@ impl Runs {
                 ctl.set_hold(run, Hold::Person);
                 let name = run.hub.member_name(member_id);
                 let said = match &resumed {
-                    Some(BrokeOff::Failure(_)) => format!("{name} 的会话断开前你接管着它，重新连上后仍等你的消息"),
-                    _ => format!("服务重启前你接管了 {name} 的会话，重启后仍等你的消息"),
+                    Some(BrokeOff::Failure(_)) => zh!("{name} 的会话断开前你接管着它，重新连上后仍等你的消息"),
+                    _ => zh!("服务重启前你接管了 {name} 的会话，重启后仍等你的消息"),
                 };
                 self.sessions.emit(
                     run,
@@ -639,7 +640,7 @@ impl Runs {
             let actor = h["fromMember"].as_str().unwrap_or("janus");
             self.sessions.emit(
                 run,
-                ev(EventKind::ContextHandoff, Actor::of(actor), format!("{from} 的结果交给 {id}"))
+                ev(EventKind::ContextHandoff, Actor::of(actor), zh!("{from} 的结果交给 {id}"))
                     .subtask(id)
                     .attempt(n)
                     .to(Actor::of(ctx.member))
@@ -685,7 +686,7 @@ impl Runs {
             // Under takeover the agent waits for the person; queued messages wait with it.
             if !ctl.held_by_person() && ctl.has_queued() {
                 let batch =
-                    self.sessions.take_queued(run, ctl, ctx, |k| format!("把排队的 {k} 条消息作为新一轮发给 {member}"));
+                    self.sessions.take_queued(run, ctl, ctx, |k| zh!("把排队的 {k} 条消息作为新一轮发给 {member}"));
                 next = Some(batch.into_text());
                 continue;
             }
@@ -728,9 +729,9 @@ impl Runs {
                     continue;
                 }
                 None if critique => {
-                    return Err(NoResult(format!("{member} 没有用 report_issues 交检查结论")).into());
+                    return Err(NoResult(zh!("{member} 没有用 report_issues 交检查结论")).into());
                 }
-                None => return Err(NoResult(format!("{member} 没有用 submit 交结果")).into()),
+                None => return Err(NoResult(zh!("{member} 没有用 submit 交结果")).into()),
             };
             if let Some(q) = q {
                 asked += 1;
@@ -936,7 +937,7 @@ impl Runs {
                         // Taking the session over or stopping it: the person answers there.
                         Some(_) => {
                             ctl.set_hold(run, Hold::Person);
-                            self.sessions.emit(run, ev(EventKind::SessionTakenOver, Actor::User, format!("接管 {} 的会话", run.hub.member_name(member))).subtask(id).attempt(n).to(Actor::of(member)));
+                            self.sessions.emit(run, ev(EventKind::SessionTakenOver, Actor::User, zh!("接管 {} 的会话", run.hub.member_name(member))).subtask(id).attempt(n).to(Actor::of(member)));
                             "（转为人工接管，在会话中继续）".into()
                         }
                     };

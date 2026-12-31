@@ -6,6 +6,7 @@
 //! object a migrated database holds.
 
 use anyhow::Result;
+use janus_base::zh;
 use janus_store::ConfigKind;
 use janus_store::shape::{SHAPES, round_trip};
 use rusqlite::Connection;
@@ -263,7 +264,7 @@ pub fn problems(conn: &Connection) -> Result<Vec<String>> {
             let snapshot: Value = serde_json::from_str(&snapshot).unwrap_or(Value::Null);
             for m in snapshot["members"].as_array().into_iter().flatten() {
                 let member = m["id"].as_str().unwrap_or("?");
-                out.extend(check_member(m).into_iter().map(|p| format!("{what} {id} 成员 {member}: {p}")));
+                out.extend(check_member(m).into_iter().map(|p| zh!("{what} {id} 成员 {member}: {p}")));
             }
         }
     }

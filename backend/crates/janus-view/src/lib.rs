@@ -238,6 +238,7 @@ impl Fold {
         let drawn = sessions::Drawn {
             events: &self.shown,
             counts: &counts,
+            asked: &self.asked,
             news: &news,
             lang: words.lang,
             detail,

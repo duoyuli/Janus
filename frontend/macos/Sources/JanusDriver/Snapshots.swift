@@ -599,9 +599,9 @@ package final class Snapshots {
         // The menu holding a command opened, as the person opens it (`menu-open 放大图片`), and a
         // command chosen from it (`menu 放大图片`). `state`'s `zoomMenu` says whether the 「显示」
         // menu's zoom commands are on, as it showed them when it was last opened.
-        case "menu-open": openMenu(of: L.text(String.LocalizationValue(arg)))
+        case "menu-open": openMenu(of: L.catalogText(arg))
         case "menu":
-            let title = L.text(String.LocalizationValue(arg))
+            let title = L.catalogText(arg)
             openMenu(of: title)
             if let item = menuItem(title), item.isEnabled, let menu = item.menu { menu.performActionForItem(at: menu.index(of: item)) }
         // Type into a session's composer: `draft subtask:<id>|member:<id> <text>`.
