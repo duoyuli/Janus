@@ -638,3 +638,18 @@ fn markdown_paths_are_found_in_prose() {
     assert_eq!(paths_in("写好了 南山铝业/FINAL_REPORT.md"), ["南山铝业/FINAL_REPORT.md", "FINAL_REPORT.md"]);
     assert_eq!(paths_in("cd docs; cat a.md /x/b.md"), ["/x/b.md", "docs/a.md"]);
 }
+
+/// A lead's goal being confirmed shows what it says besides the marker, as it is written.
+#[test]
+fn a_preview_has_no_marker_of_a_done_goal() {
+    let mut p = Previews::default();
+    let lead = Conversation::Member("lead".into());
+    let mut says = |actor: &str, text: &str| {
+        p.apply(&json!({ "kind": "say", "actor": actor, "text": text, "seq": 1 }));
+        p.of(&Conversation::Member(actor.into())).map(|s| s.text.clone())
+    };
+    assert_eq!(says("lead", "GOAL_"), None);
+    assert_eq!(says("lead", "GOAL_DONE\n\n加好").as_deref(), Some("加好"));
+    assert_eq!(says("m1", "GOAL_DONE").as_deref(), Some("GOAL_DONE"), "only a lead confirms one");
+    assert!(p.of(&lead).is_some());
+}

@@ -108,6 +108,31 @@ pub fn confirmed(said: &str) -> Option<&str> {
     None
 }
 
+/// What the person reads of `said`: all of it but the marker, which is Janus's own. Nothing for one that is the
+/// marker alone; `None` when there is none in it.
+pub fn unmarked(said: &str) -> Option<String> {
+    confirmed(said)?;
+    let said = said.trim();
+    let said = said.strip_prefix(DONE).map_or(said, str::trim_start);
+    let (mut before, mut after) = (vec![], None::<Vec<&str>>);
+    for line in said.lines() {
+        match &mut after {
+            _ if line.trim() == DONE => _ = after.get_or_insert_default(),
+            Some(after) => after.push(line),
+            None => before.push(line),
+        }
+    }
+    let parts = [before.join("\n"), after.unwrap_or_default().join("\n")];
+    Some(parts.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n"))
+}
+
+/// `unmarked` of what is still being written: the marker alone, as far as it got, is nothing yet.
+pub fn unmarked_so_far(said: &str) -> Option<String> {
+    let so_far = said.trim();
+    let begins = !so_far.is_empty() && DONE.starts_with(so_far);
+    if begins { Some(String::new()) } else { unmarked(said) }
+}
+
 /// Whether a prompt to the lead is a `/goal` command, which starts a goal.
 pub fn starts_goal(prompt: &str) -> bool {
     goal_set(prompt).is_some()
@@ -149,6 +174,12 @@ mod tests {
         assert!(confirmed("还差测试没跑，GOAL_DONE 之后再说").is_none());
         assert!(confirmed("还差测试没跑。\n做完再回 GOAL_DONE").is_none());
         assert!(confirmed("继续推进").is_none());
+        let shown = |said: &str| unmarked(said);
+        assert_eq!(shown("GOAL_DONE\n\n## 结论\n\n加好了。").as_deref(), Some("## 结论\n\n加好了。"));
+        assert_eq!(shown("我核对过了。\n\nGOAL_DONE\n\n加好了。\n").as_deref(), Some("我核对过了。\n\n加好了。"));
+        assert_eq!(shown("加好了。\nGOAL_DONE").as_deref(), Some("加好了。"));
+        assert_eq!((shown(" GOAL_DONE ").as_deref(), shown("做完再回 GOAL_DONE")), (Some(""), None));
+        assert_eq!((unmarked_so_far("GOAL_D").as_deref(), unmarked_so_far("Go on")), (Some(""), None));
         for lang in [janus_base::lang::Lang::Zh, janus_base::lang::Lang::En] {
             assert!(ask(lang).contains(DONE) && nudge(lang).contains(DONE));
         }

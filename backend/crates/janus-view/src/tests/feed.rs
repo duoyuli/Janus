@@ -582,3 +582,26 @@ fn what_was_done_keeps_the_name_of_who_did_it() {
     let results: Vec<_> = p.iter().filter(|p| p.kind == PostKind::Result).map(|p| p.by.as_str()).collect();
     assert_eq!(results, ["researcher", "implementer"]);
 }
+
+/// The marker a lead confirms its goal with is Janus's own: the conversation shows what it said besides, and has no
+/// line of one that said nothing else, nor what stands for its last words.
+#[test]
+fn the_marker_of_a_done_goal_is_not_shown() {
+    let says = |log: &mut Log, text: &str| {
+        log.add(ev("member.message").actor("lead").data(json!({ "text": text })));
+    };
+    let mut log = goal_run();
+    says(&mut log, "两件都验收了。");
+    let before = group(&view(&log));
+    says(&mut log, "GOAL_DONE");
+    let v = view(&log);
+    assert_eq!(group(&v), before, "nothing was said");
+    assert_eq!(v.state.lead_reply.as_ref().unwrap().text, "两件都验收了。");
+    says(&mut log, "GOAL_DONE\n\n## 结论\n\n登录页能用了。");
+    let v = view(&log);
+    let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
+    let layout = Layout { detail: true, session: Some(member_key("lead")), events: true, open: vec![] };
+    let all = serde_json::to_string(&fold(&log.events).view(true, false, &words, layout).events).unwrap();
+    assert!(all.contains("登录页能用了。") && !all.contains("GOAL_DONE"), "{all}");
+    assert_eq!(v.state.lead_reply.as_ref().unwrap().text, "## 结论\n\n登录页能用了。");
+}

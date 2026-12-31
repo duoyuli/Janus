@@ -875,7 +875,12 @@ impl RunState {
         self.sessions.apply(e, d);
         janus_model::record::quota::follow(&mut self.quota, e);
         if e.kind() == EventKind::MemberMessage && e.subtask.is_none() && e.actor() == Actor::Lead {
-            self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text: text(&d["text"]) });
+            let said = text(&d["text"]);
+            let said = janus_model::session::goal_settle::unmarked(&said).unwrap_or(said);
+            // Its goal confirmed and nothing said besides, what it said before stands.
+            let mut before = || self.lead_reply.take().map(|r| r.text).unwrap_or_default();
+            let text = if said.is_empty() { before() } else { said };
+            self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text });
         }
         match e.kind() {
             EventKind::SessionInterrupted if e.in_lead_session() => self.lead_stopped = !truthy(&d["finish"]),

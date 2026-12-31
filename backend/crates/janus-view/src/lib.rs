@@ -114,6 +114,19 @@ pub struct DiffView {
     pub lines: Vec<janus_model::run::diff::Mark>,
 }
 
+/// The lead's words `e` without the marker it confirmed its goal with (`goal_settle::unmarked`), when there is one:
+/// Janus asked for it, and it is nothing to the person. With nothing else in it, the conversation leaves it out.
+fn without_marker(e: &Event) -> Option<Event> {
+    if e.kind() != EventKind::MemberMessage || !e.in_lead_session() {
+        return None;
+    }
+    let said = janus_model::session::goal_settle::unmarked(e.data.as_ref()?["text"].as_str()?)?;
+    let mut e = e.clone();
+    e.text = said.clone();
+    e.data.as_mut()?["text"] = Value::from(said);
+    Some(e)
+}
+
 impl Fold {
     /// The sessions Janus paused the run for, while its pause holds or a restart kept it
     /// (`board::JanusPause`); none while it is not paused or the person paused it.
@@ -166,7 +179,7 @@ impl Fold {
             if !changes.is_empty() {
                 self.diffs.insert(e.seq, changes);
             }
-            self.shown.insert(e.seq, e.clone());
+            self.shown.insert(e.seq, without_marker(e).unwrap_or_else(|| e.clone()));
         }
     }
 

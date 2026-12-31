@@ -116,6 +116,8 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
         // (`untold`).
         EventKind::QuestionAnswered => answers_a_collaborator(e),
         EventKind::ApprovalGranted | EventKind::ApprovalDenied | EventKind::InputAnswered => false,
+        // The lead's goal confirmed, with nothing said besides (`without_marker`).
+        EventKind::MemberMessage => !text(&d["text"]).is_empty(),
         EventKind::QuestionEscalated => st.run.kind != RecordKind::Goal && e.subtask.is_none(),
         // A Loop has no goal to open its session with; each wake is marked where it starts.
         EventKind::RunCreated => d["kind"] != "loop",
