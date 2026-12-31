@@ -14,14 +14,14 @@ internal static partial class Hand
     /// <summary>Other tests' windows are open too, so what is typed or clicked could go to one of them.</summary>
     private static readonly bool Shared = Environment.GetEnvironmentVariable("JANUS_SNAPSHOT_BESIDE") is not null;
 
-    /// <summary>The pointer to the middle of what is seen of <paramref name="on"/>.</summary>
-    public static async Task Point(MainWindow window, FrameworkElement on)
+    /// <summary>The pointer to what is seen of <paramref name="on"/>: halfway down it, and <paramref name="along"/> of the way from its left, the middle where nothing else is said.</summary>
+    public static async Task Point(MainWindow window, FrameworkElement on, double along = 0.5)
     {
         var handle = await Front(window);
         var page = window.Page;
         var seen = on.TransformToVisual(page).TransformBounds(new(0, 0, on.ActualWidth, on.ActualHeight));
         seen.Intersect(new Rect(0, 0, page.ActualWidth, page.ActualHeight));
-        var at = page.TransformToVisual(null).TransformPoint(new(seen.X + seen.Width / 2, seen.Y + seen.Height / 2));
+        var at = page.TransformToVisual(null).TransformPoint(new(seen.X + seen.Width * along, seen.Y + seen.Height / 2));
         var scale = page.XamlRoot.RasterizationScale;
         var p = new Place { X = (int)(at.X * scale), Y = (int)(at.Y * scale) };
         ClientToScreen(handle, ref p);
@@ -48,10 +48,10 @@ internal static partial class Hand
         }
     }
 
-    /// <summary>The first button of the mouse, in the middle of <paramref name="on"/>.</summary>
-    public static async Task Click(MainWindow window, FrameworkElement on)
+    /// <summary>The first button of the mouse on <paramref name="on"/>, where `Point` puts it.</summary>
+    public static async Task Click(MainWindow window, FrameworkElement on, double along = 0.5)
     {
-        await Point(window, on);
+        await Point(window, on, along);
         Send(new Input { MouseFlags = LeftDown }, new Input { MouseFlags = LeftUp });
         await Task.Delay(200);
     }
