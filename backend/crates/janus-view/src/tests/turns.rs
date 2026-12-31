@@ -686,3 +686,37 @@ fn a_turn_counts_what_its_tools_did_as_each_language_writes_it() {
     assert_eq!(s.text(Lang::Zh), "运行 1 条命令 · 读 2 个文件 · 看进展 1 次");
     assert_eq!(s.text(Lang::En), "Ran 1 command · Read 2 files · Checked progress 1 time");
 }
+
+/// What a collaborator wrote on the board stays in sight when its turn folds, as its own line; the call that
+/// wrote it is no row beside it.
+#[test]
+fn progress_and_notes_are_lines_of_their_own() {
+    let mut log = Log::default();
+    log.add(ev("attempt.started").to("m1").subtask("T1").data(json!({ "agentName": "Codex", "prompt": "做 T1" })));
+    add(&mut log, "tool.call", json!({ "callId": "c1", "tool": "execute", "input": "pytest", "status": "completed" }));
+    for (call, kind, said) in [("7", "progress", "表头定了"), ("8", "note", "税额按行算")] {
+        let args = json!({ "kind": kind, "text": said });
+        add(&mut log, "tool.started", json!({ "callId": call, "tool": "janus.board_post", "args": args }));
+        let d = json!({ "kind": kind, "text": said });
+        log.add(ev("board.posted").actor("m1").subtask("T1").to("lead").data(d));
+        add(
+            &mut log,
+            "tool.completed",
+            json!({ "callId": call, "tool": "janus.board_post", "args": args, "status": "completed" }),
+        );
+    }
+    add(&mut log, "member.message", json!({ "text": "做完了。" }));
+    let rows = shown_rows(&rows_of(&log, false, false, ""), &none());
+    assert_eq!(
+        kinds(&log, &rows),
+        ["section:attempt.started+0", "head:folded", "item:board.posted", "item:board.posted", "text:1:reply"]
+    );
+    let Row::Head { stats, .. } = &rows[1] else { panic!("no head") };
+    assert_eq!(stats, "运行 1 条命令");
+    let said = |lang: Lang| -> Vec<String> {
+        let posts = log.events.iter().filter(|e| e.kind() == EventKind::BoardPosted);
+        posts.map(|e| line_of(&crate::acts::posted(e, lang))).collect()
+    };
+    assert_eq!(said(Lang::Zh), ["写了进展：表头定了", "写了备注：税额按行算"]);
+    assert_eq!(said(Lang::En), ["Posted progress: 表头定了", "Left a note: 税额按行算"]);
+}

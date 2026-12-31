@@ -76,6 +76,7 @@ fn the_group_is_the_leads_conversation_with_the_posts_in_their_place() {
     assert_eq!(p[1].text, "researcher 开始 T1");
     // Progress is a line of whoever wrote it, no part of the lead's turn; the push is left out of the group.
     assert_eq!((p[2].by.as_str(), p[2].subtask.as_deref()), ("researcher", Some("T1")));
+    assert_eq!(act_of(p[2]), "写了进展：读完了调用方");
     assert_eq!(topic(&v, "T1"), ["start", "note"]);
     assert!(!group(&v).contains(&"event:7".to_string()), "the board push is not in the group");
 }

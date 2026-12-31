@@ -39,7 +39,7 @@ pub(super) enum Role {
     Pinned,
     Tool,
     Message,
-    /// The rest of the agent's work: thinking, status, switches, board notes.
+    /// The rest of the agent's work: thinking, status, switches.
     Work,
 }
 
@@ -86,7 +86,6 @@ pub(super) fn role(e: &Event) -> Role {
         EventKind::MemberThought
         | EventKind::SkillUsed
         | EventKind::SessionControl
-        | EventKind::BoardPosted
         | EventKind::QuestionAnswered
         | EventKind::ApprovalGranted
         | EventKind::ApprovalDenied
