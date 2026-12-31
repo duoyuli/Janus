@@ -98,6 +98,10 @@ const RENAMED_PEOPLE: &[(&str, &str, &str)] = &[("zhang-ruimin", "张瑞敏", "l
 /// The default employee that took another person's name in data version 143, in the same order.
 const XIAOLONG: (&str, &str, &str) = ("zhang-xiaolong", "张小龙", "ma-huateng");
 
+/// The default 接口人, which became 项目主控 in data version 173: the id it had, then the one it has now
+/// (`super::project_hub`).
+const LIAISON: (&str, &str) = ("liaison", "project-hub");
+
 /// The default role that went by `id` at some data version: older migrations name roles as they
 /// were then, and get today's text. Today's, not the text shipped with that version, on purpose:
 /// the build keeps no older text, and a default the person has not changed is brought to today's
@@ -114,6 +118,7 @@ pub fn seed_once_named<'a>(defaults: &'a [EmployeeSeed], id: &str) -> Option<&'a
             .or_else(|| NAMED_AFTER_PEOPLE.iter().find(|(then, ..)| *then == id).map(|(_, now, ..)| *now))
             .or_else(|| RENAMED_PEOPLE.iter().find(|(then, ..)| *then == id).map(|(.., now)| *now))
             .or_else(|| (XIAOLONG.0 == id).then_some(XIAOLONG.2))
+            .or_else(|| (LIAISON.0 == id).then_some(LIAISON.1))
     };
     let mut now = id;
     while let Some(next) = next(now) {
@@ -776,10 +781,10 @@ pub fn nobody_dispatched_yet(tx: &rusqlite::Transaction) -> Result<usize> {
 }
 
 /// Data version 162: 接口人, for data seeded before it existed; data never seeded gets it on its first
-/// start instead. As a first start makes it (its picture comes with the next one, `sync_seeds`), with
+/// start instead. Under the id it had then, with today's text (`seed_once_named`), as a first start makes it (its picture comes with the next one, `sync_seeds`), with
 /// the version its history begins with. A digital employee the person has under this id stays theirs.
 pub fn add_liaison(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
-    const ID: &str = "liaison";
+    const ID: &str = LIAISON.0;
     let there: bool = tx.query_row(
         "SELECT NOT EXISTS (SELECT 1 FROM configs WHERE kind = 'meta' AND id = 'seeded')
              OR EXISTS (SELECT 1 FROM configs WHERE kind = 'employee' AND id = ?1)",
@@ -789,7 +794,7 @@ pub fn add_liaison(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
     if there {
         return Ok(0);
     }
-    let r = given.defaults.iter().find(|r| r.id == ID).expect("a default employee");
+    let r = seed_once_named(given.defaults, ID).expect("a default employee");
     let kept = json!({
         "name": r.file.name, "defaultName": true, "duty": r.file.duty, "group": r.file.group,
         "prompt": r.file.prompt, "agent": "", "model": "", "effort": "", "session": {}, "lead": r.file.lead,
@@ -855,7 +860,7 @@ pub fn abilities_go_with_who_they_are(tx: &rusqlite::Transaction) -> Result<usiz
 
 /// Edit the JSON in `column` of the rows of `table` that `at` picks (a condition on `?1`, and what
 /// that is); how many `f` changed. JSON that does not read is left alone.
-fn edit_naming(
+pub(super) fn edit_naming(
     tx: &rusqlite::Transaction,
     table: &str,
     column: &str,
@@ -881,7 +886,7 @@ fn edit_naming(
 }
 
 /// Give the id `v` the new one when it is `then`; whether it was.
-fn same_id(v: &mut Value, then: &str, now: &str) -> bool {
+pub(super) fn same_id(v: &mut Value, then: &str, now: &str) -> bool {
     let same = v == then;
     if same {
         *v = json!(now);
@@ -891,7 +896,7 @@ fn same_id(v: &mut Value, then: &str, now: &str) -> bool {
 
 /// Everywhere in `v` an `employee` is named by `then`, on its own or as the `id` of `{id, name}`,
 /// name it by `now`; whether any was.
-fn names_employee(v: &mut Value, then: &str, now: &str) -> bool {
+pub(super) fn names_employee(v: &mut Value, then: &str, now: &str) -> bool {
     match v {
         Value::Array(list) => list.iter_mut().fold(false, |any, v| names_employee(v, then, now) | any),
         Value::Object(o) => o.iter_mut().fold(false, |any, (k, v)| {

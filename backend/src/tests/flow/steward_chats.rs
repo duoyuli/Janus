@@ -4,7 +4,7 @@
 //! Janus, until the person speaks in the chat and takes it over. The steward is the stand-in
 //! sidecar (testdata/fake_pi.py), which calls the tools its prompt names (`call <tool> <args>`).
 
-use super::steward::{say, with_liaison, with_steward};
+use super::steward::{say, with_project_hub, with_steward};
 use super::*;
 use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
@@ -143,14 +143,14 @@ pub(super) fn other_project(h: &Harness) -> PathBuf {
     path
 }
 
-/// The steward drafts in any project, or in none: with nobody named for 接口人 there, and in none for
+/// The steward drafts in any project, or in none: with nobody named for 项目主控 there, and in none for
 /// the Agent the person chatted with last; else for the Agent or the team named. A digital employee
 /// named, or a team in no project, is refused with what to do.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_draft_names_a_project_or_a_temporary_chat() {
     let h = harness("steward-place", &[("lead", false), ("m1", true)], json!({}));
     with_steward(&h);
-    with_liaison(&h);
+    with_project_hub(&h);
     other_project(&h);
     let preset = json!({ "id": "p1", "name": "修理队", "lead": { "employee": "lead" },
         "seats": [{ "employee": "lead" }, { "employee": "m1" }] });
@@ -164,7 +164,7 @@ async fn a_draft_names_a_project_or_a_temporary_chat() {
     let named = format!("没有叫「{}」的项目：不写 id 调用 status，看有哪些", h.dir.join("elsewhere").display());
     assert!(folder.contains(&named), "{folder}");
     for place in
-        [json!({ "project": "ws", "to": "m1" }), json!({ "project": "ws", "to": "接口人" }), json!({ "to": "m1" })]
+        [json!({ "project": "ws", "to": "m1" }), json!({ "project": "ws", "to": "项目主控" }), json!({ "to": "m1" })]
     {
         let refused = ask(place.clone()).await;
         assert!(
@@ -178,10 +178,10 @@ async fn a_draft_names_a_project_or_a_temporary_chat() {
     let all = say(&h.app, "call status {}").await;
     assert!(all.contains("- Fake（fake）：Agent") && all.contains("- 别处（other）"), "{all}");
 
-    let desk = json!({ "employee": "liaison" });
+    let desk = json!({ "employee": "project-hub" });
     for (place, drafted, project, who) in [
-        (json!({ "project": "ws" }), "在项目「ws」，交给接口人", "ws", &desk),
-        (json!({ "project": "别处" }), "在项目「别处」，交给接口人", "other", &desk),
+        (json!({ "project": "ws" }), "在项目「ws」，交给主控", "ws", &desk),
+        (json!({ "project": "别处" }), "在项目「别处」，交给主控", "other", &desk),
         (json!({ "project": "ws", "to": "Fake" }), "在项目「ws」，直接交给 Fake", "ws", &json!({ "agent": "fake" })),
         (
             json!({ "project": "ws", "to": "修理队" }),
@@ -202,13 +202,13 @@ async fn a_draft_names_a_project_or_a_temporary_chat() {
 }
 
 /// On a draft the person picks the project (any of theirs, or none) and who it goes to. A pick that is not one of these is refused, and the draft waits as it
-/// was written. The person's words are passed on to 接口人 there by what it is, whatever it is called
+/// was written. The person's words are passed on to 项目主控 there by what it is, whatever it is called
 /// since, and after they took it over.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_draft_goes_where_the_person_picks() {
     let h = harness("steward-pick", &[("lead", false), ("m1", true)], json!({}));
     with_steward(&h);
-    with_liaison(&h);
+    with_project_hub(&h);
     let elsewhere = other_project(&h);
     let ask = json!({ "project": "ws", "goal": "修好白屏" });
     for _ in 0..3 {
@@ -233,27 +233,27 @@ async fn a_draft_goes_where_the_person_picks() {
     assert_eq!(d.to, drafts[0].to, "still as it was written");
     assert!(chats(&h.app).is_empty() && h.app.k.db.records(RecordKind::Goal).unwrap().is_empty());
 
-    // In another project: its 接口人, there.
+    // In another project: its 项目主控, there.
     let chat = send(0, json!({ "project": "other", "goal": "修好所有白屏" })).unwrap()["run"].clone();
     let row = h.app.k.db.record(chat.as_str().unwrap()).unwrap().unwrap();
     assert_eq!((row.kind, row.workdir.as_str()), (RecordKind::Solo(SoloKind::Chat), elsewhere.to_str().unwrap()));
-    assert_eq!((member(&row), &row.snapshot["project"]["id"]), (json!("接口人"), &json!("other")));
+    assert_eq!((member(&row), &row.snapshot["project"]["id"]), (json!("项目主控"), &json!("other")));
     // The steward passes the person's words on to it there, and once it has another name; a new piece
     // of work goes to it by that name.
     let tell = json!({ "to": chat, "text": "快一点" });
     let told = say(&h.app, &format!("快一点\ncall send {tell}")).await;
-    assert!(told.starts_with("已转给「别处」项目的接口人"), "{told}");
-    let mut desk = h.app.k.db.get_config(ConfigKind::Employee, "liaison").unwrap().unwrap();
+    assert!(told.starts_with("已转给「别处」项目的主控"), "{told}");
+    let mut desk = h.app.k.db.get_config(ConfigKind::Employee, "project-hub").unwrap().unwrap();
     desk["name"] = json!("小林");
-    h.app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Employee, "project-hub", &desk, now_ms()).unwrap();
     let told = say(&h.app, &format!("再快一点\ncall send {tell}")).await;
-    assert!(told.starts_with("已转给「别处」项目的接口人"), "{told}");
+    assert!(told.starts_with("已转给「别处」项目的主控"), "{told}");
     // The person took it over: more to it is still said there.
     act(&h, chat.as_str().unwrap(), json!({ "type": "message", "member": "lead", "text": "我来说" }));
     let told = say(&h.app, &format!("还有一点\ncall send {tell}")).await;
-    assert!(told.starts_with("已转给「别处」项目的接口人"), "{told}");
+    assert!(told.starts_with("已转给「别处」项目的主控"), "{told}");
     let again = say(&h.app, &format!("另一件\ncall dispatch {ask}")).await;
-    assert!(again.contains("在项目「ws」，交给接口人"), "{again}");
+    assert!(again.contains("在项目「ws」，交给主控"), "{again}");
 
     // In none: a temporary chat with an Agent, in a directory of its own.
     let chat = send(1, json!({ "project": "" })).unwrap()["run"].clone();
@@ -699,11 +699,11 @@ async fn a_chats_reply_is_told_as_markdown() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The liaison goes over what came of the work it handed out when Janus restarts: it goes on by itself, so the
+/// The project hub goes over what came of the work it handed out when Janus restarts: it goes on by itself, so the
 /// steward's conversation says nothing of the restart, only what it says then. Cut off again before it is
 /// through, or its session not opening, it waits for the person, who is told once.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_restart_the_liaison_goes_on_after_is_no_failure() {
+async fn a_restart_the_project_hub_goes_on_after_is_no_failure() {
     let mut h = super::steward_named::notes("steward-chat-goes-on");
     h.app.solos.follow_dispatched();
     let content = json!({ "chats": [
@@ -714,7 +714,7 @@ async fn a_restart_the_liaison_goes_on_after_is_no_failure() {
     say(&h.app, &format!("理一理\ncall dispatch {}", json!({ "project": "笔记", "goal": "理一理" }))).await;
     let desk = super::steward_named::last(&h);
     let first = wait_replies(&h.app, 1).await;
-    assert!(first[0].text.contains("接口人"), "{}", first[0].text);
+    assert!(first[0].text.contains("项目的主控"), "{}", first[0].text);
     let broke = |app: &App| -> Vec<String> {
         let kind = |m: &janus_steward::store::Message| app.k.db.team_message(&m.id).unwrap().unwrap().kind;
         let all = app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team);
@@ -768,11 +768,11 @@ async fn a_restart_the_liaison_goes_on_after_is_no_failure() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The liaison is in the middle of a turn, what came of a piece of work waiting behind it, when Janus restarts. It
+/// The project hub is in the middle of a turn, what came of a piece of work waiting behind it, when Janus restarts. It
 /// goes on with the results, the one it was going over too. What it was doing for the person waits for them, and
 /// the steward's conversation says so, once.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_restart_drops_nothing_the_liaison_was_doing() {
+async fn a_restart_drops_nothing_the_project_hub_was_doing() {
     for (name, waits) in [("steward-chat-cut-asked", true), ("steward-chat-cut-back", false)] {
         let mut h = super::steward_named::notes(name);
         h.app.solos.follow_dispatched();

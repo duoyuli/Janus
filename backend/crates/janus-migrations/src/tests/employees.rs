@@ -16,7 +16,7 @@ fn default_roles_join_their_groups() {
     assert_eq!(config(&conn, "employee", "recruiter")["seed"]["id"], "recruiter", "招聘顾问 arrives as a default role");
 }
 
-/// Version 162: 接口人 arrives and begins its history; the person's digital employees, teams and projects stay as they were.
+/// Version 162: 接口人, 项目主控 since version 173, arrives and begins its history; the person's digital employees, teams and projects stay as they were.
 #[test]
 fn the_liaison_joins_the_defaults() {
     let path = old_database("liaison");
@@ -35,7 +35,7 @@ fn the_liaison_joins_the_defaults() {
     .unwrap();
     let others = |conn: &Connection| -> Vec<(String, String)> {
         conn.prepare(
-            "SELECT kind || id, json_remove(data, '$.canDispatch', '$.proposeEmployees') FROM configs WHERE id != 'liaison' ORDER BY 1",
+            "SELECT kind || id, json_remove(data, '$.canDispatch', '$.proposeEmployees') FROM configs WHERE id NOT IN ('liaison', 'project-hub') ORDER BY 1",
         )
         .unwrap()
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -48,14 +48,14 @@ fn the_liaison_joins_the_defaults() {
     open_db(&path).unwrap();
 
     let conn = Connection::open(&path).unwrap();
-    let liaison = config(&conn, "employee", "liaison");
+    let hub = config(&conn, "employee", "project-hub");
     assert_eq!(
-        (&liaison["seed"]["id"], &liaison["group"], &liaison["name"]),
-        (&json!("liaison"), &json!("对话"), &json!("接口人"))
+        (&hub["seed"]["id"], &hub["group"], &hub["name"]),
+        (&json!("project-hub"), &json!("对话"), &json!("项目主控"))
     );
     assert_eq!(others(&conn), before);
     let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
-    assert_eq!(count("SELECT COUNT(*) FROM employee_revisions WHERE employee_id = 'liaison' AND version = 1"), 1);
+    assert_eq!(count("SELECT COUNT(*) FROM employee_revisions WHERE employee_id = 'project-hub' AND version = 1"), 1);
     assert_eq!(count("SELECT COUNT(*) FROM runs WHERE id = 'r' AND chat_id IS NULL"), 1);
 }
 
@@ -154,6 +154,9 @@ fn what_only_the_fixed_ones_do_leaves_everyone_else() {
         .unwrap();
     assert_eq!((left, versions(&conn)), (0, kept), "no version goes: records name them by number");
     let now = was.map(|(employee, _, _, fixed)| {
+        // 接口人 is 项目主控 since version 173.
+        let renamed = |id| if id == "liaison" { "project-hub" } else { id };
+        let (employee, fixed) = (renamed(employee), fixed.map(renamed));
         let mut m = json!({ "id": "lead", "name": "n", "employee": employee });
         if let Some(fixed) = fixed {
             m["fixed"] = json!(fixed);

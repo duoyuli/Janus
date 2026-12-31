@@ -111,17 +111,17 @@ fn an_old_suggestion_takes_none_of_them() {
 #[test]
 fn what_only_they_do_goes_with_who_they_are() {
     let app = started("abilities");
-    edit(&app, "liaison", json!({ "name": "小周" })).unwrap();
+    edit(&app, "project-hub", json!({ "name": "小周" })).unwrap();
     let of = |f: fn(Fixed) -> bool| -> Vec<String> {
         let all = app.everyone(Lang::Zh).unwrap().into_iter();
         all.filter(|e| e.fixed().is_some_and(f)).map(|e| e.id).collect()
     };
-    assert_eq!((of(Fixed::proposes), of(Fixed::dispatches)), (vec!["recruiter".into()], vec!["liaison".into()]));
+    assert_eq!((of(Fixed::proposes), of(Fixed::dispatches)), (vec!["recruiter".into()], vec!["project-hub".into()]));
     assert!(app.recruiter(Lang::Zh).unwrap().is_none(), "it has no Agent yet");
     edit(&app, "recruiter", json!({ "agent": "codex-1" })).unwrap();
     assert_eq!(app.recruiter(Lang::Zh).unwrap().unwrap().id, "recruiter");
 
-    for id in ["liaison", "recruiter"] {
+    for id in ["project-hub", "recruiter"] {
         app.k.db.delete_employee(id).unwrap();
         // Neither what an older editor sent nor where it came from is the person's to say.
         let own = json!({ "id": id, "name": id, "agent": "codex-1", "proposeEmployees": true, "canDispatch": true,
@@ -144,13 +144,13 @@ fn those_gone_before_stay_gone() {
     assert!(!app.unarchive_employee("friend").unwrap().archived());
     assert!(app.archive_employee("friend").is_err());
 
-    app.k.db.delete_employee("liaison").unwrap();
+    app.k.db.delete_employee("project-hub").unwrap();
     app.sync_seeds().unwrap();
-    assert!(app.employee("liaison").is_err());
-    app.save_employee(&input(json!({ "id": "liaison", "name": "接口人", "group": "对话" }))).unwrap();
-    assert!(liaison(&app.employees(Lang::Zh).unwrap(), Lang::Zh).is_none());
-    app.archive_employee("liaison").unwrap();
-    app.delete_employee("liaison").unwrap();
+    assert!(app.employee("project-hub").is_err());
+    app.save_employee(&input(json!({ "id": "project-hub", "name": "项目主控", "group": "对话" }))).unwrap();
+    assert!(project_hub(&app.employees(Lang::Zh).unwrap(), Lang::Zh).is_none());
+    app.archive_employee("project-hub").unwrap();
+    app.delete_employee("project-hub").unwrap();
 }
 
 /// They are in their group wherever an older record has them; the group has a name in each language,
@@ -165,7 +165,7 @@ fn their_group_stays_as_it_is() {
     for (lang, name) in [(Lang::Zh, "对话"), (Lang::En, "Chats")] {
         let first = super::super::groups::employee_groups(&app.employees(lang).unwrap(), lang).remove(0);
         assert_eq!((first.group.as_str(), first.title.as_str(), first.fixed), (name, name, true));
-        assert_eq!(first.employees, ["friend", "liaison", "recruiter", "dev"]);
+        assert_eq!(first.employees, ["friend", "project-hub", "recruiter", "dev"]);
         assert!(app.rename_employee_group(name, "聊天").unwrap_err().to_string().contains("不能改名"));
     }
     assert_eq!(app.rename_employee_group("我的", "别的").unwrap(), 1, "only web was listed there");
@@ -183,19 +183,19 @@ fn their_group_stays_as_it_is() {
     app.save_employee(&as_shown).unwrap();
 }
 
-/// The way in to 接口人 is by what it is called now, whether or not it has an Agent yet, and is not
+/// The way in to 项目主控 is by what it is called now, whether or not it has an Agent yet, and is not
 /// there once it is archived.
 #[test]
-fn the_liaison_is_offered_while_it_is_there() {
+fn the_project_hub_is_offered_while_it_is_there() {
     let app = started("entry");
-    let entry = |lang| liaison(&app.employees(lang).unwrap(), lang);
+    let entry = |lang| project_hub(&app.employees(lang).unwrap(), lang);
     let zh = entry(Lang::Zh).unwrap();
-    assert_eq!((zh.employee.as_str(), zh.talk.as_str()), ("liaison", "和接口人聊"));
+    assert_eq!((zh.employee.as_str(), zh.talk.as_str()), ("project-hub", "和项目主控聊"));
     assert!(zh.line.contains("派人做"), "{}", zh.line);
-    assert_eq!(entry(Lang::En).unwrap().talk, "Chat with Liaison");
-    edit(&app, "liaison", json!({ "name": "小周" })).unwrap();
+    assert_eq!(entry(Lang::En).unwrap().talk, "Chat with Project Hub");
+    edit(&app, "project-hub", json!({ "name": "小周" })).unwrap();
     let own = entry(Lang::Zh).unwrap();
     assert!(own.talk == "和小周聊" && own.line == zh.line, "{}", own.line);
-    older(&app, "liaison", json!({ "archivedAt": 7 }));
+    older(&app, "project-hub", json!({ "archivedAt": 7 }));
     assert!(entry(Lang::Zh).is_none());
 }

@@ -17,8 +17,8 @@ pub struct SoloFacts {
     pub live: bool,
     /// It works in a project.
     pub in_project: bool,
-    /// It is with 接口人, who hands work out (`Fixed::dispatches`), in a project or not.
-    pub liaison: bool,
+    /// It is with 项目主控, who hands work out (`Fixed::dispatches`), in a project or not.
+    pub project_hub: bool,
     /// Its session is opening or in a turn, or waits for an answer.
     pub busy: bool,
 }
@@ -43,7 +43,7 @@ pub enum SoloWhy {
     NothingSaid,
     /// Its Agent is out of quota, and how it goes on is not settled: the team would wait for that too.
     OutOfQuota,
-    /// 接口人 hands work to others: nobody is brought in, and what comes of it reaches it only as a chat.
+    /// 项目主控 hands work to others: nobody is brought in, and what comes of it reaches it only as a chat.
     HandsOut,
     /// Its session has to be between turns.
     Busy(RecordOp),
@@ -160,7 +160,7 @@ impl SoloFacts {
             RecordOp::ResumeRun => resumes(self.kind, self.status),
             RecordOp::Project | RecordOp::Crew if self.kind != SoloKind::Chat => Err(SoloWhy::OnlyChats(op)),
             RecordOp::Project if self.in_project => Err(SoloWhy::InProject),
-            RecordOp::Crew if self.liaison => Err(SoloWhy::HandsOut),
+            RecordOp::Crew if self.project_hub => Err(SoloWhy::HandsOut),
             RecordOp::Crew if !self.in_project => Err(SoloWhy::NoProject),
             RecordOp::Project | RecordOp::Crew if self.status == RecordStatus::Cancelled => Err(SoloWhy::Cancelled),
             RecordOp::Project | RecordOp::Crew if self.busy => Err(SoloWhy::Busy(op)),
@@ -182,7 +182,7 @@ mod tests {
     use super::*;
 
     fn facts(kind: SoloKind, status: RecordStatus, live: bool) -> SoloFacts {
-        SoloFacts { kind, status, live, in_project: false, liaison: false, busy: false }
+        SoloFacts { kind, status, live, in_project: false, project_hub: false, busy: false }
     }
 
     /// A chat or a consolidation is stopped, never paused, live or not; only a goal is.
@@ -244,10 +244,10 @@ mod tests {
         assert_eq!(SoloFacts { kind: SoloKind::Loop, ..open }.rule(op), Err(SoloWhy::OnlyChats(op)));
     }
 
-    /// Nobody is brought into a chat with 接口人, whatever it is at; it still goes in a project.
+    /// Nobody is brought into a chat with 项目主控, whatever it is at; it still goes in a project.
     #[test]
-    fn nobody_is_brought_into_a_chat_with_the_liaison() {
-        let loose = SoloFacts { liaison: true, ..facts(SoloKind::Chat, RecordStatus::Running, true) };
+    fn nobody_is_brought_into_a_chat_with_the_project_hub() {
+        let loose = SoloFacts { project_hub: true, ..facts(SoloKind::Chat, RecordStatus::Running, true) };
         let open = SoloFacts { in_project: true, ..loose };
         let stopped = SoloFacts { status: RecordStatus::Cancelled, live: false, ..open };
         for chat in [loose, open, SoloFacts { busy: true, ..open }, stopped] {

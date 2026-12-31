@@ -65,7 +65,7 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
             let what = match &s.to {
                 PassedTo::Team { .. } if s.rework => tr!(l, "停下了{whose}的返工", "Stopped the rework of {whose}"),
                 PassedTo::Team { .. } => tr!(l, "停止了{whose}的任务", "Stopped the run of {whose}"),
-                PassedTo::Liaison { .. } | PassedTo::Chat { .. } => {
+                PassedTo::ProjectHub { .. } | PassedTo::Chat { .. } => {
                     tr!(l, "停下了{whose}的这一轮", "Stopped the turn of {whose}")
                 }
             };
@@ -78,7 +78,7 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
             PassedTo::Team { .. } => {
                 tr!(l, "让{}的任务从中断处继续", "Had the run of {} go on from where it stopped", r.to.words(l))
             }
-            PassedTo::Liaison { .. } | PassedTo::Chat { .. } => {
+            PassedTo::ProjectHub { .. } | PassedTo::Chat { .. } => {
                 tr!(l, "让{}从中断处继续", "Had {} go on from where it stopped", r.to.words(l))
             }
         },

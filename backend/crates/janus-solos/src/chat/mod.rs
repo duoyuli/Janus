@@ -82,7 +82,7 @@ impl Solos {
             RecordOrigin::User => zh!("和 {name} 开始对话"),
             RecordOrigin::Steward { .. } => zh!("管家替你和 {name} 开始对话"),
             RecordOrigin::Loop { .. } => zh!("值班交给 {name} 一件事"),
-            RecordOrigin::Chat { .. } => zh!("接口人派给 {name} 一件事"),
+            RecordOrigin::Chat { .. } => zh!("项目主控派给 {name} 一件事"),
         };
         let line = line(&member.name);
         // Titled by its first message, once there is one (`title_by_first_message`).

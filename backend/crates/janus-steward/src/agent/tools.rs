@@ -16,7 +16,7 @@
 //! | routines | `propose_routine` | approved first | propose what the person asks from now on, or a change of it; it holds once they agree, never by the model (`routines`) |
 //! | routines | `set_routine` | done then reported | pause, resume or delete a routine, or do it once now, as the person said this turn; all but the last can be undone |
 //! | routines | `write_draft`, `nothing_to_draft` | read | a routine's wake hands in its draft, which goes into the conversation and nowhere else, or says there was nothing to write |
-//! | handoffs | `dispatch` | approved first, or done then reported | draft the person's ask for a project's 接口人, for the Agent or the team they named, or for an Agent in no project, which goes once they say so; at once in a project they let it (`projects`) |
+//! | handoffs | `dispatch` | approved first, or done then reported | draft the person's ask for a project's 项目主控, for the Agent or the team they named, or for an Agent in no project, which goes once they say so; at once in a project they let it (`projects`) |
 //! | handoffs | `send`, `stop` | done then reported | on a project's run or a chat it started, as the person said this turn: pass their words on, or their reply to a question or an approval, have a failed one go on, wake a Loop now; or stop it |
 //! | folders | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
 //! | folders | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |

@@ -428,7 +428,7 @@ impl Solo {
         self.in_persons_folder() && (dir.starts_with(top) || dir.real_path().is_ok_and(|d| d.starts_with(top)))
     }
 
-    /// Whether it hands work out: a chat with the liaison, or a Loop.
+    /// Whether it hands work out: a chat with the project hub, or a Loop.
     pub(super) fn hands_out(&self) -> bool {
         self.dispatches || self.kind == SoloKind::Loop
     }

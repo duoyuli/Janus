@@ -76,7 +76,7 @@ async fn the_page_is_told_what_starting_would_do() {
     assert_eq!((&d["uncommitted"], &d["warnings"]), (&Value::Null, &json!([])));
     let d = draft(json!({ "project": "ws", "who": one })).await;
     assert_eq!(d["place"]["line"], "直接改这个文件夹，你说提交才提交");
-    assert_eq!(d["takesOthers"], json!(true), "others can join anyone but 接口人");
+    assert_eq!(d["takesOthers"], json!(true), "others can join anyone but 项目主控");
     assert_eq!((&d["place"]["copy"], &d["uncommitted"]), (&json!(false), &Value::Null));
 
     std::fs::write(h.repo.join("draft.md"), "half done\n").unwrap();
@@ -126,15 +126,15 @@ async fn the_page_is_told_what_starting_would_do() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// For 接口人, who hands work out, the page says what the chat then does: it looks in the folder
+/// For 项目主控, who hands work out, the page says what the chat then does: it looks in the folder
 /// and changes nothing, so nothing is copied or brought, and nobody else at work there is in its way.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_page_says_the_liaison_changes_nothing() {
+async fn the_page_says_the_project_hub_changes_nothing() {
     let h = harness("start-draft-hub", &[("lead", false), ("m1", true)], json!({}));
-    let hub = json!({ "name": "接口人", "agent": "fake", "seed": janus_library::testkit::seed("liaison") });
-    let hub = janus_library::testkit::test_employee("liaison", hub);
-    h.app.k.db.put_config(ConfigKind::Employee, "liaison", &hub, now_ms()).unwrap();
-    let body = json!({ "project": "ws", "who": { "employee": "liaison" } });
+    let hub = json!({ "name": "项目主控", "agent": "fake", "seed": janus_library::testkit::seed("project-hub") });
+    let hub = janus_library::testkit::test_employee("project-hub", hub);
+    h.app.k.db.put_config(ConfigKind::Employee, "project-hub", &hub, now_ms()).unwrap();
+    let body = json!({ "project": "ws", "who": { "employee": "project-hub" } });
     std::fs::remove_file(h.repo.join(LEFT_OPEN)).unwrap();
     let open = json!({ "project": "ws", "who": { "employee": "m1" }, "text": "改首页" });
     post_ok(&h, "/api/start", open).await;

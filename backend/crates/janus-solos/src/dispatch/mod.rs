@@ -1,12 +1,12 @@
-//! What the liaison hands out, in a chat with the person or as a Loop that wakes on its schedule: others
+//! What the project hub hands out, in a chat with the person or as a Loop that wakes on its schedule: others
 //! do the work, an Agent in a chat of its own (`work`), a team as a goal run; no digital employee does.
 //! What comes of each (`ends`) comes back by itself (`watch`): to a chat as a message that says it is not
 //! the person's (`told`), to a Loop as a wake (`crate::loops`). What of it got to its branch is in its log
 //! (`merged`).
 
 mod guide;
-mod liaison;
 mod merged;
+mod project_hub;
 mod status;
 mod told;
 pub mod tools;
@@ -42,13 +42,13 @@ pub struct Dispatching {
     telling: tokio::sync::Mutex<()>,
 }
 
-/// Who hands work out in a session: the liaison of a chat, or a Loop.
+/// Who hands work out in a session: the project hub of a chat, or a Loop.
 pub(crate) struct Hands {
     /// The session's record.
     pub place: String,
     /// The Loop, by id; none in a chat.
     pub of_loop: Option<String>,
-    /// What those who do the work call it: the liaison, or the Loop, by name.
+    /// What those who do the work call it: the project hub, or the Loop, by name.
     pub name: String,
     /// The project, by id: work goes nowhere else.
     pub project: String,

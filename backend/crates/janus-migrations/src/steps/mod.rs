@@ -11,6 +11,7 @@ pub mod issues;
 pub mod library;
 pub mod loops;
 pub mod memories;
+pub mod project_hub;
 pub mod projects;
 mod projects_steward;
 pub mod results;

@@ -1261,10 +1261,10 @@ mod tests {
     #[test]
     fn what_someone_else_was_asked_first_is_told_once_it_comes_back() {
         let kind = |k: EventKind, d: Value| message_kind(&event(k, d));
-        let first = json!({ "key": "q1", "firstAsked": { "chat": "r-1", "name": "接口人" } });
+        let first = json!({ "key": "q1", "firstAsked": { "chat": "r-1", "name": "项目主控" } });
         assert_eq!(kind(EventKind::QuestionEscalated, first.clone()), None);
         assert_eq!(kind(EventKind::ApprovalRequested, first), None);
-        let back = json!({ "key": "q1", "why": "unanswered", "name": "接口人" });
+        let back = json!({ "key": "q1", "why": "unanswered", "name": "项目主控" });
         assert_eq!(kind(EventKind::QuestionReturned, back), Some(TeamMessageKind::Question));
         let back = json!({ "key": "a1", "why": "took_long", "name": "小林", "approval": true });
         assert_eq!(kind(EventKind::QuestionReturned, back), Some(TeamMessageKind::Approval));

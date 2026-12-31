@@ -1,4 +1,4 @@
-//! The `janus` tools of a Loop's session: the liaison's (`dispatch::tools`), and what it asks the person
+//! The `janus` tools of a Loop's session: the project hub's (`dispatch::tools`), and what it asks the person
 //! with, who is not there when it wakes.
 
 use crate::Solos;
@@ -71,14 +71,14 @@ impl Solos {
 mod tests {
     use super::*;
 
-    /// A Loop is the liaison that wakes on a schedule: it has the liaison's tools word for word, and two to
+    /// A Loop is the project hub that wakes on a schedule: it has the project hub's tools word for word, and two to
     /// ask the person with.
     #[test]
-    fn a_loop_has_the_liaisons_tools_and_asks_the_person() {
+    fn a_loop_has_the_project_hubs_tools_and_asks_the_person() {
         for lang in [Lang::Zh, Lang::En] {
-            let (all, liaison) = (definitions(lang), work::definitions(lang).collect::<Vec<_>>());
-            assert_eq!(all[..liaison.len()], liaison);
-            let more: Vec<&str> = all[liaison.len()..].iter().map(|d| d["name"].as_str().unwrap()).collect();
+            let (all, project_hub) = (definitions(lang), work::definitions(lang).collect::<Vec<_>>());
+            assert_eq!(all[..project_hub.len()], project_hub);
+            let more: Vec<&str> = all[project_hub.len()..].iter().map(|d| d["name"].as_str().unwrap()).collect();
             assert_eq!(more, ["ask", SETTLE]);
             assert_eq!(lines().len(), all.len());
         }

@@ -92,7 +92,7 @@ impl<'a> Undo<'a> {
             Undo::FollowUp { id, did } => app.follow_up_undo_blocked(id, did)?,
             Undo::Routine(r) => app.routine_undo_blocked(r.routine, r.to)?,
             Undo::Dispatched(d) => match (&d.to, app.k.db.record(&d.run)?) {
-                (PassedTo::Chat { .. } | PassedTo::Liaison { .. }, _) => {
+                (PassedTo::Chat { .. } | PassedTo::ProjectHub { .. }, _) => {
                     Some("对话不能撤销：要停下这一轮就在对话里停".into())
                 }
                 (PassedTo::Team { .. }, None) => Some("这个任务已经删了".into()),

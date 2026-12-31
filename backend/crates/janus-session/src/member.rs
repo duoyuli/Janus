@@ -52,7 +52,7 @@ pub struct Member {
     /// of runs from before employees had a history.
     pub employee_version: Option<i64>,
     /// Which of those that always stay the employee is: a chat with the recruiter gets
-    /// `propose_employees`, one with the liaison in a project `dispatch`. `None` for anyone else.
+    /// `propose_employees`, one with the project hub in a project `dispatch`. `None` for anyone else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fixed: Option<Fixed>,
     /// The Agent it is in the team as, for an Agent itself: `agent` is what it runs on now, which

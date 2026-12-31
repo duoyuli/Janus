@@ -1,4 +1,4 @@
-//! Project Loops with everything behind them: a wake is one turn of the liaison's session; what it hands to a
+//! Project Loops with everything behind them: a wake is one turn of the project hub's session; what it hands to a
 //! team is a goal run, through the queue, whose end wakes it; what its work asks, it may answer before the
 //! person. What needs no goal run is in `janus_solos::flow_tests`.
 
@@ -425,9 +425,9 @@ async fn a_loop_hears_that_its_chat_waits_for_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// While the liaison cannot work, a Loop's own page says under its composer what the Loops' page says: that
+/// While the project hub cannot work, a Loop's own page says under its composer what the Loops' page says: that
 /// they stopped, and why, whether its session is open or not. One the person paused stays as it was, and once
-/// the liaison works again so does the other.
+/// the project hub works again so does the other.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_loops_own_page_says_why() {
     let h = watching("loops-stopped-page", &[("lead", false)]);

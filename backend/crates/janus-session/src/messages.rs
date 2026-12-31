@@ -603,7 +603,7 @@ pub(crate) fn from_dispatcher_event(from: HandedBy<'_>, words: &str) -> (String,
 /// Who dispatched a record and says something there, by what they are called.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HandedBy<'a> {
-    /// The liaison of a chat.
+    /// The project hub of a chat.
     Chat(&'a str),
     /// A Loop.
     Loop(&'a str),
@@ -644,7 +644,7 @@ impl<'a> HandedBy<'a> {
     /// What an agent calls them.
     pub fn named(self, lang: Lang) -> String {
         match self {
-            HandedBy::Chat(name) => tr!(lang, "接口人「{name}」", "“{name}”, the liaison"),
+            HandedBy::Chat(name) => tr!(lang, "项目主控「{name}」", "“{name}”, the project's hub"),
             HandedBy::Loop(name) => tr!(lang, "项目的值班「{name}」", "“{name}”, the project's Loop"),
         }
     }

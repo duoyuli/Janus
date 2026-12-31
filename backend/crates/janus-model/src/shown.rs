@@ -341,7 +341,7 @@ pub struct Asked {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub came: String,
     pub state: Pill,
-    /// Who settled it and with what: 「接口人回答：用轮询」; empty while it is open.
+    /// Who settled it and with what: 「项目主控回答：用轮询」; empty while it is open.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub answer: String,
     /// What went with the answer, in the words of whoever gave it: drawn as it is written, like `answer`.
@@ -355,7 +355,7 @@ pub struct Asked {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Brought {
-    /// 「接口人合并到了 main」, or 「Janus 提交到了 main」 for what was done in the folder itself.
+    /// 「项目主控合并到了 main」, or 「Janus 提交到了 main」 for what was done in the folder itself.
     pub title: String,
     /// 「改了 14 个文件」; empty when nobody counted.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -419,8 +419,8 @@ impl Brought {
 /// Whom a piece of work goes to, as its card says it in one sentence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Destination<'a> {
-    /// The liaison of a project, who decides who does it.
-    Liaison { project: &'a str },
+    /// The hub of a project, who decides who does it.
+    ProjectHub { project: &'a str },
     /// An Agent or a team the person named, in a project.
     Named { project: &'a str, who: &'a str, team: bool },
     /// A chat with an Agent, in no project.
@@ -437,8 +437,8 @@ impl Destination<'_> {
             (_, false) => who.to_string(),
         };
         match *self {
-            Destination::Liaison { project } => {
-                l.pick(&joined_zh(&["交给", project, "的接口人"]), &format!("To {project}'s liaison")).to_string()
+            Destination::ProjectHub { project } => {
+                l.pick(&joined_zh(&["交给", project, "项目的主控"]), &format!("To {project}'s hub")).to_string()
             }
             Destination::Named { project, who, team } => {
                 let who = named(who, team);
@@ -497,7 +497,7 @@ mod tests {
             title: "导出".into(),
             state: Pill { text: "干活中".into(), tone: Tone::Blue },
             can_stop: true,
-            told: "接口人".into(),
+            told: "项目主控".into(),
         };
         let act = Act::stopped(work(), AfterStop::GoesOn, "", Lang::Zh);
         assert_eq!(act.clone().leaving(vec![], Lang::Zh), act);
@@ -533,7 +533,7 @@ mod tests {
     fn a_card_says_whom_the_work_goes_to() {
         let say = |to: Destination<'_>| (to.text(Lang::Zh), to.text(Lang::En));
         let of = |zh: &str, en: &str| (zh.to_string(), en.to_string());
-        assert_eq!(say(Destination::Liaison { project: "Janus" }), of("交给 Janus 的接口人", "To Janus's liaison"));
+        assert_eq!(say(Destination::ProjectHub { project: "Janus" }), of("交给 Janus 项目的主控", "To Janus's hub"));
         assert_eq!(
             say(Destination::Named { project: "Janus", who: "Codex", team: false }),
             of("在 Janus 里交给 Codex", "To Codex, in Janus")
@@ -559,11 +559,11 @@ mod tests {
             by: Some(MergedBy::Chat),
             ..Merged::default()
         };
-        let card = Brought::of(&there, "接口人", vec![], false, Lang::Zh);
-        assert_eq!((card.title.as_str(), card.files.as_str()), ("接口人合并到了 main", "改了 14 个文件"));
+        let card = Brought::of(&there, "项目主控", vec![], false, Lang::Zh);
+        assert_eq!((card.title.as_str(), card.files.as_str()), ("项目主控合并到了 main", "改了 14 个文件"));
         assert_eq!(
             (card.undo_line.as_str(), card.undo.as_str()),
-            ("想撤回，对接口人说一声，或者自己运行", "git revert a1b2c3d4")
+            ("想撤回，对项目主控说一声，或者自己运行", "git revert a1b2c3d4")
         );
         let by_lead = |in_folder| Brought::of(&there, "the lead", vec![], in_folder, Lang::En).title;
         assert_eq!([by_lead(false), by_lead(true)], ["The lead merged it into main", "The lead committed it to main"]);

@@ -18,7 +18,7 @@ fn roles(lang: Lang) -> Vec<(&'static str, Vec<Value>)> {
     let solo = |set| janus_solos::tools::definitions(set, lang);
     vec![
         ("steward", janus_steward::testkit::tools(lang)),
-        ("liaison", solo(Toolset::Chat(ChatMay { propose: false, dispatch: true }))),
+        ("project-hub", solo(Toolset::Chat(ChatMay { propose: false, dispatch: true }))),
         ("loop", solo(Toolset::Loop)),
         ("lead", team(Toolset::Lead)),
         ("member", team(Toolset::Member)),

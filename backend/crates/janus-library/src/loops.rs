@@ -1,4 +1,4 @@
-//! A project's Loops as they are stored: what to look after and when. The project's liaison does it, so a
+//! A project's Loops as they are stored: what to look after and when. The project's hub does it, so a
 //! Loop names nobody; what a Loop does is above (`janus_solos::loops`).
 
 use crate::Library;

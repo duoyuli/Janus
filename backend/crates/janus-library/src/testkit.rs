@@ -26,7 +26,7 @@ pub fn test_employee(id: &str, extra: Value) -> Value {
 }
 
 /// The `seed` of an employee made from the default `id` of today, for a test that writes one directly:
-/// with `friend`, `recruiter` or `liaison` it is that one of those that always stay.
+/// with `friend`, `recruiter` or `project-hub` it is that one of those that always stay.
 pub fn seed(id: &str) -> Value {
     let default = assets().employees.iter().find(|d| d.id == id).expect("a default employee");
     json!({ "id": id, "duty": text_hash(&default.file.duty), "prompt": text_hash(&default.file.prompt) })
