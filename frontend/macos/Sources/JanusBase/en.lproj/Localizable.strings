@@ -1300,7 +1300,7 @@
 "来自管家" = "From the steward";
 
 /* Feedback */
-"遇到了什么问题，或者想要什么" = "What went wrong, or what you'd like";
+"遇到了什么问题，或者想要什么。第一行做标题" = "What went wrong, or what you'd like. The first line is the title";
 "会附上：%@" = "Attached: %@";
 "去 GitHub 提交" = "Submit on GitHub";
 "先写点什么" = "Write something first";
@@ -1319,7 +1319,7 @@
 "你定目标，一支 Agent 团队替你干活。" = "You set the goal; a team of Agents does the work.";
 "还没做" = "To Do";
 "新手引导" = "Guide";
-"重新看一遍" = "Show Again";
+"重看新手引导" = "Show the Guide Again";
 "让 Agent 来配置" = "Set Up with an Agent";
 "复制一段话给你终端里的 Claude Code 或 Codex，由它来配置 Janus" = "Copy a line for Claude Code or Codex in your terminal, and let it set Janus up";
 "让你的 Agent 来配置" = "Let Your Agent Set Janus Up";
@@ -1335,7 +1335,6 @@
 "自己来配" = "I'll Do It Myself";
 "开始使用清单" = "Get Started Checklist";
 "从接入 Agent 到看第一个结果的几步，做到哪了自动打勾" = "The steps from connecting an Agent to your first result, ticked off as you go";
-"打开清单" = "Open Checklist";
 "关闭清单" = "Close Checklist";
 "需要时从窗口菜单的「开始使用清单」再打开" = "To see it again, choose Get Started Checklist in the window menu";
 "需要时从「帮助 › 开始使用清单」再打开" = "To see it again, choose Help › Get Started Checklist";
@@ -2032,7 +2031,7 @@
 "还没检查过更新" = "Not checked for updates yet";
 "打开后会自己检查，之后每 5 分钟一次" = "Janus checks shortly after it opens, then every 5 minutes";
 "正在检查更新…" = "Checking for updates…";
-"%@ 检查过" = "Last checked: %@";
+"%@，%@ 检查过" = "%@. Last checked: %@";
 "要下载 %@，下载时照常用" = "%@ to download; keep working while it does";
 "正在下载 %@" = "Downloading %@";
 "正在校验 %@" = "Verifying %@";
@@ -2051,6 +2050,7 @@
 "在 GitHub 上看" = "View on GitHub";
 "这个版本没写更新内容。" = "This version doesn't say what changed.";
 "更新内容" = "What's New";
+"更新" = "Updates";
 "看哪一版" = "Which Version";
 "新版本" = "New Version";
 "现在这一版" = "Current Version";
@@ -2072,7 +2072,6 @@
 "已是最新的测试版" = "Up to date with the latest release candidate";
 "还没有比它新的稳定版" = "No newer stable version yet";
 "还没有比它新的测试版" = "No newer release candidate yet";
-"只收稳定版" = "Stable versions only";
 "只收稳定版。现在装的是测试版 %@，不会退回旧版本，有比它新的稳定版时才更新" = "Stable versions only. You have the release candidate %@; it never goes back to an older version and updates once a stable one is newer";
 "只收测试版，可能不稳定" = "Release candidates only; they may be unstable";
 "只收测试版，可能不稳定。稳定版已经有 %@，想用就换到稳定版" = "Release candidates only; they may be unstable. Stable %@ is out: switch to Stable to get it";

@@ -250,10 +250,16 @@ package struct MDBlocks: View {
                     .padding(.top, i == 0 ? 0 : MDStyle.gap(nodes[i - 1], nodes[i], tight: tight))
             }
         }
-        // Left to itself, the comma after a piece of code came from the traditional face, in the middle
-        // of its square (`Typeface`).
-        .typesettingLanguage(.init(languageCode: .chinese, script: .hanSimplified))
+        .simplified()
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+package extension View {
+    /// Its Chinese in the simplified face. Left to itself, a comma after a piece of code, or in a line that
+    /// starts with a number, came from the traditional one, in the middle of its square (`Typeface`).
+    func simplified() -> some View {
+        typesettingLanguage(.init(languageCode: .chinese, script: .hanSimplified))
     }
 }
 

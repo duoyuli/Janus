@@ -27,6 +27,8 @@ package struct UpdateStatus: Equatable {
     package var action: Action?
     /// Why it did not work.
     package var problem: Problem?
+    /// There is a newer version, or it did not work: said louder than that nothing is new.
+    package var isNews = false
 }
 
 extension Updater {
@@ -40,13 +42,13 @@ extension Updater {
         }
     }
 
-    /// What following the channel means: which versions come, that an older one never does, and on
-    /// RC the stable version one gets by switching.
+    /// What there is to know of the channel followed: why a release candidate does not go back to stable,
+    /// and on RC that a version may break and the stable one to get by switching. Nothing of stable alone.
     package var channelNote: String {
         switch channel {
         case .stable where latest == nil && !channel.carries(current):
             L.text("只收稳定版。现在装的是测试版 \(current)，不会退回旧版本，有比它新的稳定版时才更新")
-        case .stable: L.text("只收稳定版")
+        case .stable: ""
         case .rc:
             if let newerStable {
                 L.text("只收测试版，可能不稳定。稳定版已经有 \(newerStable)，想用就换到稳定版")
@@ -70,25 +72,25 @@ extension Updater {
         case .checking:
             return UpdateStatus(title: L.text("正在检查更新…"), busy: true)
         case .upToDate:
-            let at = checkedAt.map { L.text("\(L.dateTime($0.timeIntervalSince1970 * 1000)) 检查过") } ?? ""
-            return UpdateStatus(title: nothingNewer, note: at, action: .check)
+            let title = checkedAt.map { L.text("\(nothingNewer)，\(L.dateTime($0.timeIntervalSince1970 * 1000)) 检查过") } ?? nothingNewer
+            return UpdateStatus(title: title, action: .check)
         case .available:
-            return UpdateStatus(title: L.text("有新版本 \(new)"), note: L.text("要下载 \(L.bytes(downloadSize))，下载时照常用"), action: .download)
+            return UpdateStatus(title: L.text("有新版本 \(new)"), note: L.text("要下载 \(L.bytes(downloadSize))，下载时照常用"), action: .download, isNews: true)
         case .downloading(let progress):
-            return UpdateStatus(title: L.text("正在下载 \(new)"), note: "\(L.bytes(progress.done)) / \(L.bytes(progress.total))", progress: progress)
+            return UpdateStatus(title: L.text("正在下载 \(new)"), note: "\(L.bytes(progress.done)) / \(L.bytes(progress.total))", progress: progress, isNews: true)
         case .verifying:
-            return UpdateStatus(title: L.text("正在校验 \(new)"), note: L.text("下载完了，确认它完整、没被改过"), busy: true)
+            return UpdateStatus(title: L.text("正在校验 \(new)"), note: L.text("下载完了，确认它完整、没被改过"), busy: true, isNews: true)
         case .ready:
             let note = automatic
                 ? L.text("没有事在做时会自己装上。现在装会重开 Janus，进行中的任务重开后接着做。")
                 : L.text("装上时会重开 Janus，进行中的任务重开后接着做。")
-            return UpdateStatus(title: L.text("\(new) 已下载"), note: note, action: .restart)
+            return UpdateStatus(title: L.text("\(new) 已下载"), note: note, action: .restart, isNews: true)
         case .relaunching:
-            return UpdateStatus(title: L.text("正在重开 Janus…"), busy: true)
+            return UpdateStatus(title: L.text("正在重开 Janus…"), busy: true, isNews: true)
         case .failed(.check, let problem):
-            return UpdateStatus(title: L.text("没能检查更新"), action: .retry, problem: problem)
+            return UpdateStatus(title: L.text("没能检查更新"), action: .retry, problem: problem, isNews: true)
         case .failed(.install, let problem):
-            return UpdateStatus(title: L.text("没能更新到 \(new)"), action: .retry, problem: problem)
+            return UpdateStatus(title: L.text("没能更新到 \(new)"), action: .retry, problem: problem, isNews: true)
         }
     }
 }

@@ -63,8 +63,10 @@ struct NavigationTests {
         let s = stores.root
         s.openSettings(SettingsSection.feedback)
         #expect(s.settingsTab == .about && s.settingsSection == .feedback)
+        #expect(s.feedbackOpen && s.feedbackTyping, "unfolded, with the caret in it")
+        s.leaveFeedback()
         s.openSettings(SettingsSection.updates)
-        #expect(s.settingsTab == .about)
+        #expect(s.settingsTab == .about && !s.feedbackOpen)
         s.openSettings(SettingsSection.hostEnv)
         #expect(s.settingsTab == .permissions)
         s.settingsPeople = .presets

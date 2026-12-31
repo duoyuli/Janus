@@ -114,6 +114,7 @@ extension AppStore {
     /// Opens a pane scrolled to one of its sections.
     package func openSettings(_ section: SettingsSection) {
         settingsSection = section
+        if section == .feedback { writeFeedback() }
         openSettings(section.tab)
     }
 }

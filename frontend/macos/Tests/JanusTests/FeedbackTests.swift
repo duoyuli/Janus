@@ -1,6 +1,22 @@
 import Foundation
+@testable import JanusShell
 @testable import JanusState
 import Testing
+
+/// The box to write in folds as 关于 is left, unless it holds words that were not sent; sending folds it.
+@MainActor @Test func theFeedbackBoxStaysOpenOverWordsNotSent() {
+    let s = AppStores.forTests().root
+    s.writeFeedback()
+    s.feedbackText = " \n"
+    s.leaveFeedback()
+    #expect(!s.feedbackOpen && !s.feedbackTyping)
+    s.writeFeedback()
+    s.feedbackText = "打不开"
+    s.leaveFeedback()
+    #expect(s.feedbackOpen && !s.feedbackTyping, "there when the page comes back, without taking the caret")
+    s.sendFeedback(s.feedbackText)
+    #expect(!s.feedbackOpen && s.feedbackText.isEmpty)
+}
 
 private func query(_ url: URL) -> [String: String] {
     Dictionary(uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })

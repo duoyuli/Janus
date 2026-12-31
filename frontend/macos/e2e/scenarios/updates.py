@@ -109,8 +109,9 @@ def walk(ctx, c, source, installed):
 
     # Nothing newer: the version running, and what it changed, from the app itself.
     app.do("size 1200x900", "appearance dark", "auto-update off", "check-updates")
-    st = until(lambda u: u["title"] == "已是最新", "查过，已是最新")
-    c(st["note"].startswith("今天 ") and st["note"].endswith("检查过") and st["action"] == "检查更新", f"写着什么时候查过，旁边能再查（{st['note']}）")
+    st = until(lambda u: u["title"].startswith("已是最新，今天 "), "查过，已是最新")
+    c(st["title"].endswith(" 检查过") and st["note"] == "" and st["action"] == "检查更新", f"写着什么时候查过，旁边能再查（{st['title']}）")
+    c(st["channelNote"] == "", "跟着稳定版时，更新渠道下面不写说明")
     shot("updates-latest")
     w, kinds, said = notes("点「更新内容」，看得到现在这一版更新了什么", "click 更新内容")
     c(w["versions"] == [OLD] and w["shown"] == OLD and {k: len(v) for k, v in kinds.items()} == {"改进": 2, "修复": 1},
@@ -210,7 +211,7 @@ def channels(app, c, source, until, shot, downloads):
     """Each channel sees its own releases alone; leaving one drops what it had downloaded. Starts and
     ends on stable with NEW found."""
     # RC with no candidate newer than what runs: no update, only word that the stable version is out.
-    st = until(lambda u: u["title"] == "还没有比它新的测试版", "测试版渠道没有新的", "update-channel rc", "open settings:updates")
+    st = until(lambda u: u["title"].startswith("还没有比它新的测试版，"), "测试版渠道没有新的", "update-channel rc", "open settings:updates")
     c(st["action"] == "检查更新" and st["latest"] is None and st["problem"] is None, "测试版渠道看不到更新的稳定版，没有测试版也不算出错")
     c(f"稳定版已经有 {NEW}" in st["channelNote"], f"说明想用稳定版就换渠道（{st['channelNote']}）")
     shot("updates-rc-none")

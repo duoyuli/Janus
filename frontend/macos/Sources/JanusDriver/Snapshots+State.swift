@@ -180,7 +180,7 @@ extension Snapshots {
             // 「让 Agent 来配置」: where its popover is open and the line it shows and copies.
             "agentSetup": ["open": agents.agentSetupOpen.map { JSON($0.rawValue) } ?? .null, "prompt": store.byAgent["prompt"]],
             // 反馈: whether its pane is open, what is written in it and the GitHub page it last opened.
-            "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .about), "text": JSON(store.feedbackText),
+            "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .about && store.feedbackOpen), "text": JSON(store.feedbackText),
                          "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null,
                          "clipboard": JSON(effects.copied)],
             "stewardDraft": JSON(steward.stewardDraft), "stewardImages": JSON.array(steward.stewardImages.map { ["id": JSON($0.id.uuidString), "name": JSON($0.name)] }),

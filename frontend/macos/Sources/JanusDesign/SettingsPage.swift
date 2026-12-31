@@ -114,20 +114,23 @@ package struct Intro: View {
     }
 }
 
-/// One setting: what it is, a quieter line on it, and its control at the end, over a hairline.
+/// One setting: what it is, a quieter line on it, and its control at the end, over a hairline unless
+/// it is the `last` of a part that ends without one.
 package struct SettingsRow<Control: View>: View {
     let title: String
     let detail: String
     /// A path, a name used in code.
     let mono: Bool
     let inset: CGFloat
+    let last: Bool
     @ViewBuilder var control: Control
 
-    package init(_ title: String, _ detail: String = "", mono: Bool = false, inset: CGFloat = 0, @ViewBuilder control: () -> Control) {
+    package init(_ title: String, _ detail: String = "", mono: Bool = false, inset: CGFloat = 0, last: Bool = false, @ViewBuilder control: () -> Control) {
         self.title = title
         self.detail = detail
         self.mono = mono
         self.inset = inset
+        self.last = last
         self.control = control()
     }
 
@@ -143,7 +146,7 @@ package struct SettingsRow<Control: View>: View {
             Spacer(minLength: 0)
             control
         }
-        .rowGround(inset: inset)
+        .rowGround(inset: inset, line: !last)
         .accessibilityElement(children: .contain)
     }
 }
@@ -165,13 +168,47 @@ package struct SwitchRow: View {
     }
 }
 
+/// A row that goes somewhere, or unfolds what is under it (`open`), at a click anywhere on it.
+package struct WayRow: View {
+    let title: String
+    let help: String
+    let open: Bool?
+    let last: Bool
+    let action: () -> Void
+    @Local private var id = UUID()
+
+    package init(_ title: String, help: String, open: Bool? = nil, last: Bool = false, action: @escaping () -> Void) {
+        self.title = title
+        self.help = help
+        self.open = open
+        self.last = last
+        self.action = action
+    }
+
+    package var body: some View {
+        let button = Button(action: action) {
+            HStack(spacing: 20) {
+                Text(title).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: open == nil ? "chevron.right" : "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint)
+                    .rotationEffect(.degrees(open == false ? -90 : 0)).frame(width: 12).accessibilityHidden(true)
+            }
+            .rowGround(line: !last)
+            .rowButton()
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .probedButton(title, id: id, action: action)
+        if let open { button.accessibilityValue(open ? L.text("已展开") : L.text("已收起")) } else { button }
+    }
+}
+
 extension View {
     /// The room and the hairline of one row of a page. The words start where the hairline does;
     /// outside the settings a list may keep them in from it (`inset`).
-    package func rowGround(inset: CGFloat = 0) -> some View {
+    package func rowGround(inset: CGFloat = 0, line: Bool = true) -> some View {
         padding(.horizontal, inset).padding(.vertical, 13)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .bottom) { Color.line.frame(height: 1) }
+            .overlay(alignment: .bottom) { if line { Color.line.frame(height: 1) } }
     }
 
     /// A row that is a button, lit under the pointer a little past its words on both sides, which

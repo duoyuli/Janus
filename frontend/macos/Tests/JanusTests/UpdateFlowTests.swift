@@ -170,7 +170,7 @@ private actor Gate {
     await u.check()
     #expect(u.versionNotes.map(\.version) == ["2026.12.23", "2026.12.22"], "the newer one first")
     #expect(u.state == .available && u.status.action == .download)
-    #expect(u.status.title == expectedCopy("有新版本 2026.12.23", "2026.12.23 is available"))
+    #expect(u.status.title == expectedCopy("有新版本 2026.12.23", "2026.12.23 is available") && u.status.isNews)
 
     await rig.files.close()
     let downloading = Task { await u.download() }
@@ -215,8 +215,10 @@ private actor Gate {
     let rig = try await Rig(running: "2026.12.23", releases: ["2026.12.23", "2026.12.22"])
     await rig.updater.check()
     let s = rig.updater.status
-    #expect(s.title == expectedCopy("已是最新", "Up to date") && s.action == .check && s.problem == nil)
-    #expect(s.note.contains(L.dateTime(try #require(rig.updater.checkedAt).timeIntervalSince1970 * 1000)))
+    let at = L.dateTime(try #require(rig.updater.checkedAt).timeIntervalSince1970 * 1000)
+    #expect(s.title == expectedCopy("已是最新，\(at) 检查过", "Up to date. Last checked: \(at)") && s.note.isEmpty)
+    #expect(s.action == .check && s.problem == nil && !s.isNews)
+    #expect(rig.updater.channelNote.isEmpty, "nothing to say of following stable on a stable version")
     #expect(rig.updater.versionNotes.isEmpty, "a build without notes has none to show")
 
     let own = Updater(app: UpdatingApp(version: "0", bundle: rig.dir, releases: nil))
@@ -247,7 +249,7 @@ private actor Gate {
     let stable = try await Rig(running: "2026.12.22", releases: ["2026.12.24-rc.2", "2026.12.22"], automatic: true)
     await stable.updater.check()
     #expect(stable.updater.state == .upToDate && stable.updater.latest == nil && stable.onDisk.isEmpty)
-    #expect(stable.updater.status.title == expectedCopy("已是最新", "Up to date"))
+    #expect(stable.updater.status.title.hasPrefix(expectedCopy("已是最新，", "Up to date. ")))
     try await stable.publish(["2026.12.24-rc.2", "2026.12.23"])
     await stable.updater.check()
     #expect(stable.updater.state == .ready && stable.updater.latest?.version == "2026.12.23")
@@ -256,7 +258,7 @@ private actor Gate {
     let u = rc.updater!
     await u.check()
     #expect(u.state == .upToDate && u.latest == nil && rc.onDisk.isEmpty)
-    #expect(u.status.title == expectedCopy("已是最新的测试版", "Up to date with the latest release candidate") && u.status.action == .check)
+    #expect(u.status.title.hasPrefix(expectedCopy("已是最新的测试版，", "Up to date with the latest release candidate. ")) && u.status.action == .check)
     #expect(u.newerStable == "2026.12.24" && u.channelNote.contains("2026.12.24"), "it says the stable version is there to switch to")
     // One is tagged and still being built: the newest that is out is taken.
     try await rc.publish(["2026.12.25-rc.1", "2026.12.24"], building: ["2026.12.25-rc.2"])
@@ -270,7 +272,7 @@ private actor Gate {
     let none = try await Rig(running: "2026.12.23", releases: ["2026.12.23"], channel: .rc)
     await none.updater.check()
     #expect(none.updater.state == .upToDate)
-    #expect(none.updater.status.title == expectedCopy("还没有比它新的测试版", "No newer release candidate yet"))
+    #expect(none.updater.status.title.hasPrefix(expectedCopy("还没有比它新的测试版，", "No newer release candidate yet. ")))
     #expect(none.updater.channelNote.contains("2026.12.23"))
     let older = try await Rig(running: "2026.12.23", releases: ["2026.12.23", "2026.12.22-rc.3"], channel: .rc)
     await older.updater.check()
@@ -285,7 +287,7 @@ private actor Gate {
     u.channel = .stable
     try await rig.until("asked the stable channel") { $0.state == .upToDate }
     #expect(u.latest == nil && rig.onDisk.isEmpty && rig.swapped.isEmpty)
-    #expect(u.status.title == expectedCopy("还没有比它新的稳定版", "No newer stable version yet"))
+    #expect(u.status.title.hasPrefix(expectedCopy("还没有比它新的稳定版，", "No newer stable version yet. ")))
     #expect(u.channelNote.contains("2026.12.24-rc.1"))
     try await rig.publish(["2026.12.24", "2026.12.24-rc.1"])
     await u.check()

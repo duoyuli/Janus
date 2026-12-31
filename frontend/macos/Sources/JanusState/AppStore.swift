@@ -44,7 +44,7 @@ extension Screen {
 package enum SettingsSection: String, Hashable {
     /// 关于 › 更新.
     case updates
-    /// 关于 › 反馈.
+    /// 关于 › 帮助 › 反馈问题, unfolded and ready to type in.
     case feedback
     /// 权限 › 本机环境: what of the home folder agents may use.
     case hostEnv
@@ -140,6 +140,9 @@ package final class AppStore {
     var touring: Bool { api.replay != nil }
     /// What the person is writing in Settings › 关于 › 反馈, kept while they look at other panes.
     package var feedbackText = ""
+    /// The box to write it in is unfolded in 关于, and the caret goes into it as it shows.
+    package var feedbackOpen = false
+    package var feedbackTyping = false
     /// Since when the global stream has been down, until it is open again: a moment of it is a
     /// restart, a while of it is said (`ServiceLost`).
     package var serviceLostAt: Date? {

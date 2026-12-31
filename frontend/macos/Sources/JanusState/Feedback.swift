@@ -69,11 +69,23 @@ package enum Feedback {
 }
 
 extension AppStore {
+    package func writeFeedback() {
+        feedbackOpen = true
+        feedbackTyping = true
+    }
+
+    /// 关于 is left: the box folds, unless there are words in it that were not sent.
+    package func leaveFeedback() {
+        feedbackOpen = !feedbackText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        feedbackTyping = false
+    }
+
     /// Opens GitHub's new-issue page with what the person wrote, and clears what was written.
     package func sendFeedback(_ text: String) {
         let body = Feedback.body(text, info: Feedback.info(version: services.updater.current))
         opened(Feedback.open(title: Feedback.title(text), body: body, with: services))
         feedbackText = ""
+        feedbackOpen = false
     }
 
     /// 「反馈这个问题」: GitHub's new-issue page filled in with the problem, the app's version and

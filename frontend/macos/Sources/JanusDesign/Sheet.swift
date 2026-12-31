@@ -244,11 +244,13 @@ package struct TextArea: View {
     var invalid = false
     /// What VoiceOver calls it.
     var label = ""
+    /// Turned on, the caret goes into it, and it is off again.
+    var typing: Binding<Bool>
     @FocusState private var focused: Bool
     /// An input method is composing here: what it shows is not in `text` yet, and the grey text
     /// makes way for it.
     @Local private var composing = false
-    package init(text: Binding<String>, placeholder: String = "", minHeight: CGFloat = 120, maxHeight: CGFloat = .infinity, mono: Bool = false, invalid: Bool = false, label: String = "") {
+    package init(text: Binding<String>, placeholder: String = "", minHeight: CGFloat = 120, maxHeight: CGFloat = .infinity, mono: Bool = false, invalid: Bool = false, label: String = "", typing: Binding<Bool> = .constant(false)) {
         _text = text
         self.placeholder = placeholder
         self.minHeight = minHeight
@@ -256,6 +258,7 @@ package struct TextArea: View {
         self.mono = mono
         self.invalid = invalid
         self.label = label
+        self.typing = typing
     }
 
     package var body: some View {
@@ -266,6 +269,11 @@ package struct TextArea: View {
                 .scrollContentBackground(.hidden)
                 .accessibilityLabel(label.isEmpty ? placeholder : label)
                 .focused($focused)
+                .onChange(of: typing.wrappedValue, initial: true) { _, on in
+                    guard on else { return }
+                    // On the next turn: a view does not take the focus while it is being put in the window.
+                    DispatchQueue.main.async { focused = true; typing.wrappedValue = false }
+                }
                 // Each step of a composition moves the caret, though the text may not say it changed.
                 .onReceive(NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)) { composes($0) }
                 .onReceive(NotificationCenter.default.publisher(for: NSText.didChangeNotification)) { composes($0) }
