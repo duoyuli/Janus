@@ -60,6 +60,9 @@ def reach_task(ctx, c):
                     reasoned(c, st, f"子任务会话，{name}%")
                     # Its own piece at the end of the line: cut with what the call runs, the narrow panel lost it.
                     c("· 等你审批" in st["texts"], f"子任务会话，{name}%：开头那行放不下时先截命令，留着「等你审批」（{[t for t in st['texts'] if '正在工作' in t or '等你审批' in t]}）")
+                    # The card under it has it out of the picture until it is scrolled back to.
+                    app.do("wheel 30 beside", f"shot reach-{name}-waits")
+                    c(drawn(app.picture(f"reach-{name}-waits")), f"子任务会话，{name}%：滚回开头，看得见那一行（reach-{name}-waits.png）")
                 c(not st["beyond"] and drawn(app.picture(f"reach-{name}-{page}")), f"{page} 没有被切掉的字和按钮（reach-{name}-{page}.png）" + (f"（切掉了 {st['beyond'][:8]}）" if st["beyond"] else ""))
         app.do("size 1280x720")
         with contrast_theme("High Contrast Black"):
