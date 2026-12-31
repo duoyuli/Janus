@@ -85,7 +85,7 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
         if (who is not null)
         {
             line.Children.Add(new Avatar(Root, who, 16));
-            line.Children.Add(Turns(Piece($" {who.Name} ", ink), turn));
+            line.Children.Add(Turns(Parts.Between($" {who.Name} ", Face.Note, ink, wrap: true), turn));
         }
         if (subtask is not null) Add(line, new(subtask, new Shown.Place.Subtask(subtask)), ink, turn);
         foreach (var span in act.Spans) Add(line, span, ink, turn);
@@ -95,7 +95,7 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
             line.Children.Add(said);
             line.Yields.Add(said);
         }
-        if (act.Tail.Length > 0) line.Children.Add(Turns(Piece($" · {act.Tail}", ink), turn));
+        if (act.Tail.Length > 0) line.Children.Add(Turns(Parts.Between($" · {act.Tail}", Face.Note, ink, wrap: true), turn));
         return line;
     }
 
@@ -111,7 +111,7 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
     {
         if (span.Open is not { } to)
         {
-            line.Children.Add(Turns(Piece(span.Text, ink), turn));
+            line.Children.Add(Turns(Parts.Between(span.Text, Face.Note, ink, wrap: true), turn));
             return;
         }
         var name = Named(span.Text, to);
@@ -129,14 +129,6 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
         (button.Padding, button.BorderThickness, button.Margin, button.VerticalAlignment) = (new(3, 0, 3, 1), new(0), new(-3, 0, -3, 0), VerticalAlignment.Center);
         ToolTipService.SetToolTip(button, L.Text($"打开 {name}"));
         return button;
-    }
-
-    /// <summary>Words between others: a space at an end is room, which a text by itself does not take.</summary>
-    private static TextBlock Piece(string words, Brush ink)
-    {
-        var piece = Parts.Text(words.Trim(), Face.Note, ink, wrap: true);
-        piece.Margin = new(words.StartsWith(' ') ? 4 : 0, 0, words.EndsWith(' ') ? 4 : 0, 0);
-        return piece;
     }
 
     /// <summary>A click on the words does what the arrow before them does.</summary>

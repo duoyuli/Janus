@@ -34,6 +34,14 @@ public static partial class Parts
         };
     }
 
+    /// <summary>Words between others in a line: a space at an end is room, which a text by itself does not take.</summary>
+    public static TextBlock Between(string words, Face type, Brush color, bool wrap = false)
+    {
+        var said = Text(words.Trim(), type, color, wrap);
+        said.Margin = new(words.StartsWith(' ') ? 4 : 0, 0, words.EndsWith(' ') ? 4 : 0, 0);
+        return said;
+    }
+
     public static FontIcon Symbol(Icon icon, double size = 14, Brush? color = null) =>
         new() { Glyph = ((char)icon).ToString(), FontSize = size, FontFamily = Face.Symbols, Foreground = color ?? Theme.Dim };
 
