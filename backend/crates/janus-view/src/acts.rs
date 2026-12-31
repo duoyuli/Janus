@@ -7,7 +7,7 @@
 use super::lines::Line;
 use super::outcome::Found;
 use super::words::Words;
-use super::{RunState, data, list, text};
+use super::{RunState, data, text};
 use janus_base::lang::Lang;
 use janus_base::text::{first_line, plain};
 use janus_base::tr;
@@ -86,7 +86,6 @@ impl Said {
                     !away
                 }
                 Purpose::Say | Purpose::Stop => !on_board(&data(e)["args"], st),
-                Purpose::Settle => solo(st),
                 _ => false,
             };
             if here {
@@ -184,7 +183,6 @@ pub(super) fn line(e: &Event, st: &RunState, w: &Words, own: bool) -> Option<Lin
             };
             Act::stopped(to.span, then, &purpose.words(args), l)
         }
-        Purpose::Settle => Act::settled(list(&args["keys"]).len().max(1), l),
         _ => return None,
     };
     Some(Line::Act(act))

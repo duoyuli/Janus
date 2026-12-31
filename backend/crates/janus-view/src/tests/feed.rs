@@ -521,6 +521,49 @@ fn work_in_the_folder_is_said_to_be_committed() {
     assert_eq!(cards, ["Janus 提交到了 main"]);
 }
 
+/// What a Loop or a chat asks the person is one card in its conversation, and taking it back one line.
+#[test]
+fn what_a_loop_asks_stands_once() {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "loop", "workdir": "/tmp/ws", "git": false })));
+    log.add(ev("loop.woke").data(json!({ "reason": "timer", "n": 1 })));
+    for (n, key) in ["d1", "d2"].into_iter().enumerate() {
+        let asked = json!({ "key": key, "question": format!("第 {n} 个，改不改？"), "options": [] });
+        log.add(ev("question.escalated").actor("lead").to("user").data(asked));
+    }
+    let v = view(&log);
+    let said = |v: &RecordView| -> (usize, Vec<String>) {
+        let (mut cards, mut lines) = (0, vec![]);
+        for r in &v.sessions[&member_key("lead")].rows {
+            match r {
+                Row::Item { seq, .. } => match v.lines.get(seq) {
+                    Some(crate::lines::Line::Asked(_)) => cards += 1,
+                    Some(crate::lines::Line::Act(act)) => lines.push(line_of(act)),
+                    _ => {}
+                },
+                Row::Post { post, .. } if post.asked.is_some() => cards += 1,
+                Row::Post { post, .. } => lines.extend(post.act.as_ref().map(line_of)),
+                _ => {}
+            }
+        }
+        (cards, lines)
+    };
+    assert_eq!(said(&v), (2, vec![]));
+    assert_eq!(v.feed.mentions.len(), 2, "「@你」 jumps to each");
+    let args = json!({ "keys": ["#1", "#2"] });
+    let call = |kind: &str, end: Value| {
+        let mut d = json!({ "tool": "janus.settle_questions", "callId": "c1", "args": args });
+        d.as_object_mut().unwrap().extend(end.as_object().unwrap().clone());
+        ev(kind).actor("lead").data(d)
+    };
+    log.add(call("tool.started", json!({})));
+    for key in ["d1", "d2"] {
+        log.add(ev("decision.withdrawn").actor("lead").data(json!({ "key": key, "reason": "replied" })));
+    }
+    log.add(call("tool.completed", json!({ "status": "completed" })));
+    assert_eq!(said(&view(&log)), (2, vec!["收回了 2 个提问 · 你刚才在对话里答过了".to_string()]));
+}
+
 /// Given to another, a subtask's earlier start and result keep the name of whoever did them.
 #[test]
 fn what_was_done_keeps_the_name_of_who_did_it() {
