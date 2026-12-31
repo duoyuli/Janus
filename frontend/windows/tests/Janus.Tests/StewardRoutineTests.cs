@@ -147,6 +147,32 @@ public sealed class StewardRoutineTests
     });
 
     [Fact]
+    public void One_written_now_shows_whichever_was_picked_before() => Run(async () =>
+    {
+        var (service, store) = await Opened();
+        var asked = new List<string>();
+        service.Answers[$"{At}/routines/4/drafts"] = request =>
+        {
+            asked.Add(request.RequestUri!.Query);
+            return (HttpStatusCode.OK, Two);
+        };
+        var routine = store.View!.Routines.List[1];
+        await store.ShowRoutine(4, "a0");
+        // Not taken, the picked one stays; so it does when another is written.
+        service.Says($"{At}/routines/4/run", """{"message":"不行"}""", HttpStatusCode.BadRequest);
+        await store.Act(routine, RoutineAct.Run);
+        service.Says($"{At}/routines/3/run", "{}");
+        await store.Act(store.View.Routines.List[0], RoutineAct.Run);
+        Assert.All(asked, query => Assert.Contains("draft=a0", query, StringComparison.Ordinal));
+        asked.Clear();
+        service.Says($"{At}/routines/4/run", "{}");
+        await store.Act(routine, RoutineAct.Run);
+        await store.Heard([new StreamNotice.Thing(StreamNotice.Things.Steward)]);
+        Assert.NotEmpty(asked);
+        Assert.All(asked, query => Assert.DoesNotContain("draft=", query, StringComparison.Ordinal));
+    });
+
+    [Fact]
     public void An_answer_that_comes_late_is_not_shown_for_another() => Run(async () =>
     {
         var (service, store) = await Opened();

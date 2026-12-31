@@ -103,8 +103,10 @@ def steward_routines(ctx, c):
     take_in("暂停时.md", "登录又坏了")
     time.sleep(5)
     c(len(drafts({"steward": server.view()})) == 1, "暂停后收进符合的内容也不写")
+    st = app.do(f"click {name(first)}")
+    c(st["stewardBrief"]["drafts"]["draft"]["id"] == first["id"], "从对话里点开了第一份")
     app.do("click 现在写一份")
-    app.until(lambda s: len(drafts(s)) == 2 and len(s["stewardBrief"]["drafts"]["days"]) == 2, "「现在写一份」写了第二份，能换着看")
+    app.until(lambda s: len(drafts(s)) == 2 and len(s["stewardBrief"]["drafts"]["days"]) == 2 and s["stewardBrief"]["drafts"]["draft"]["id"] == s["stewardBrief"]["drafts"]["days"][0]["id"] != first["id"], "「现在写一份」写好就显示新的第二份，能换着看")
     app.do(turn)
     app.until(lambda s: row(s, asked)["on"], "再打开")
 
