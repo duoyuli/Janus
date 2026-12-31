@@ -287,6 +287,8 @@ impl FeedFold {
 /// What the posts before it say that one needs.
 #[derive(Default)]
 struct SoFar {
+    /// Who does each subtask at that point: it may be given to another later.
+    doing: HashMap<String, Actor>,
     /// The handoffs a subtask's next attempt starts with, by subtask.
     handed: HashMap<String, Vec<String>>,
     /// The result each subtask last handed in.
@@ -295,6 +297,13 @@ struct SoFar {
     concluded: HashMap<String, String>,
     /// What the lead does to several in one go, by the post's seq.
     at_once: HashMap<i64, AtOnce>,
+}
+
+impl SoFar {
+    /// Who did subtask `t`, `id`, up to that point.
+    fn by(&self, id: &str, t: &super::SubtaskView) -> Actor {
+        self.doing.get(id).cloned().unwrap_or_else(|| Actor::of(&t.member))
+    }
 }
 
 /// Something the lead does to one or to several in one go, an event each.
@@ -447,9 +456,11 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
         EventKind::AttemptStarted => {
             let t = st.subtask(&id)?;
             p.kind = PostKind::Start;
-            p.by = Actor::of(&t.member);
+            // An attempt recorded without who it went to: whoever has the subtask.
+            p.by = e.to().unwrap_or_else(|| Actor::of(&t.member));
+            so_far.doing.insert(id.clone(), p.by.clone());
             p.group = true;
-            let who = name(&t.member);
+            let who = name(p.by.as_str());
             let n = e.attempt.unwrap_or(1);
             let from = so_far.handed.remove(&id).unwrap_or_default();
             p.text = match n > 1 {
@@ -471,7 +482,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
         }
         EventKind::SubtaskSucceeded if d["critique"].is_object() => {
             p.kind = PostKind::Result;
-            p.by = Actor::of(&st.subtask(&id)?.member);
+            p.by = so_far.by(&id, st.subtask(&id)?);
             p.group = true;
             let found = Found::of(st, &id, d["skipped"] == true, w);
             p.tone = Some(found.tone);
@@ -480,7 +491,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
         EventKind::SubtaskSucceeded => {
             let t = st.subtask(&id)?;
             p.kind = PostKind::Result;
-            p.by = Actor::of(&t.member);
+            p.by = so_far.by(&id, t);
             p.group = true;
             // Called off before it began again: the result is the one it had, said already.
             if d["kept"] == true {
