@@ -15,7 +15,7 @@ public sealed class DispatchedTests
     private const string View = """
         {"seq":2,"live":true,"run":{"kind":"chat","status":"running"},"events":[{"seq":3,"type":"work.dispatched"},{"seq":4,"type":"work.dispatched"},{"seq":5,"type":"message.delivered"}],
          "lines":{"3":{"kind":"dispatched","id":"w1"},"4":{"kind":"dispatched","id":"deleted"},
-           "5":{"kind":"handedBack","id":"w2","people":[{"id":"a","name":"甲"}],"who":"产品研发","title":"升级依赖","line":"甲交回给接口人：升好了","text":"# 升好了"}},
+           "5":{"kind":"handedBack","id":"w2","people":[{"id":"a","name":"甲"}],"who":"产品研发","title":"升级依赖","line":"甲交回「升级依赖」：升好了","text":"# 升好了"}},
          "page":{"note":"只看不改，要改的派出去","copy":{"note":"在副本里改"},"dispatched":{"line":"1 件在做","waitingLine":"1 件等你","running":1,"waiting":1,"items":[
            {"id":"w1","owner":"solo","title":"修正合计","people":[{"id":"qiu","name":"求伯君"}],"who":"求伯君","state":{"text":"等你审批","tone":"amber"},"detail":"要运行命令","waiting":true,"canStop":true},
            {"id":"w2","owner":"run","title":"升级依赖","people":[{"id":"a","name":"甲"},{"id":"b","name":"乙"}],"who":"产品研发","state":{"text":"会话中","tone":"blue"},"detail":"","waiting":false,"canStop":true}]}},
@@ -62,7 +62,7 @@ public sealed class DispatchedTests
         // One deleted since has no card.
         Assert.Collection(Row.All(view.Session(SessionTarget.Lead).Rows, view, new Dictionary<int, bool>()),
             row => Assert.Equal(new Line.Dispatched("w1"), Assert.IsType<Row.Item>(row).Piece.Line),
-            row => Assert.Equal(new Line.HandedBack("w2", [new("a", "甲", Hue.Grey, false, null)], "产品研发", "升级依赖", "甲交回给接口人：升好了", "# 升好了", null), Assert.IsType<Row.Item>(row).Piece.Line));
+            row => Assert.Equal(new Line.HandedBack("w2", [new("a", "甲", Hue.Grey, false, null)], "产品研发", "升级依赖", "甲交回「升级依赖」：升好了", "# 升好了", null), Assert.IsType<Row.Item>(row).Piece.Line));
         var none = new RecordView(Json.Parse("""{"page":{"dispatched":null,"copy":{"note":"在副本里改"}}}"""));
         Assert.Equal(("", 0, "在副本里改"), (none.Dispatched.Lines, none.Dispatched.Items.Count, none.Note));
     }

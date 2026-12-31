@@ -26,7 +26,7 @@ private func hub(_ items: [JSON], asks: Bool = false) -> JSON {
             "cards": asks ? [card] : [],
             "events": [["seq": 1, "type": "work.dispatched"], ["seq": 2, "type": "work.handed_back"], ["seq": 3, "type": "work.dispatched"]],
             "lines": ["1": ["kind": "dispatched", "id": "w1"],
-                      "2": ["kind": "handedBack", "id": "w0", "people": [bojun], "title": "做 w0", "line": "求伯君交回给接口人：改好了", "text": "改好了\n\n- 一处"]]]
+                      "2": ["kind": "handedBack", "id": "w0", "people": [bojun], "title": "做 w0", "line": "求伯君交回「做 w0」：改好了", "text": "改好了\n\n- 一处"]]]
 }
 
 @Test func whatWasHandedOutReadsBack() throws {
@@ -36,7 +36,7 @@ private func hub(_ items: [JSON], asks: Bool = false) -> JSON {
     #expect(work.items.map(\.id) == ["w1", "w2"] && work.item("w2")?.ref.owner == .run && work.item("w9") == nil)
     #expect(work.items[0].waiting && work.items[0].state == ("等你审批", .amber) && work.items[0].canStop && work.items[0].who == "求伯君")
     if case .dispatched(let id)? = st.lines[1] { #expect(id == "w1") } else { Issue.record("the card's line") }
-    if case .handedBack(let back)? = st.lines[2] { #expect(back.line == "求伯君交回给接口人：改好了" && back.text.contains("- 一处") && back.people.map(\.name) == ["求伯君"]) } else { Issue.record("what came back") }
+    if case .handedBack(let back)? = st.lines[2] { #expect(back.line == "求伯君交回「做 w0」：改好了" && back.text.contains("- 一处") && back.people.map(\.name) == ["求伯君"]) } else { Issue.record("what came back") }
     let of = try #require(st.cards[0].of)
     #expect(of.ref.id == "w1" && of.ref.owner == .solo && of.by?.name == "雷军" && of.folder == "/w" && st.cards[0].diffs.map(\.path) == ["/w/a.md"])
     #expect(st.page.from == nil)
