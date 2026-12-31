@@ -96,7 +96,7 @@ Codex reports it: answered, turned down by macOS, or not started at all; "[team]
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
 "propose taken|refused"; "[artifact]" first publishes a page with a stylesheet, a form and a saved count with
 janus.publish_artifact, the next "[artifact]" in the same session a new version of it built on the one before, and logs "artifact taken|refused <artifact> v<n>"; with "[page]" the page is FAKE_DIR/page.html; "[answer]" in comments from
-the page answers each of them there, along with that new version when "[artifact]" is there too, and resolves them with "[done]"; a lead
+the page answers each of them there, along with that new version when "[artifact]" is there too, and resolves them with "[done]"; with "[stay]" it is then at work until chat-go exists once more; a lead
 whose lead-go report holds "[artifact]" publishes it the same way before replying).
 A Loop's session (its system layer opens "You are the Loop of the project", or 「你是项目…的值班」 in Chinese) answers each wake
 with "看过了：<first line>"; on its first wake it titles the session ("标题：<the prompt's last line>",
@@ -705,6 +705,16 @@ def goal_check(sid):
     later.start()
 
 
+def held(name):
+    """Wait until DIR/<name> exists, then remove it; whether the turn was cancelled instead."""
+    go = os.path.join(DIR, name)
+    while not os.path.exists(go):
+        if wait_cancel(0.2):
+            return True
+    os.remove(go)
+    return False
+
+
 def wait_cancel(seconds):
     """Sleep, but stop early when the client sends session/cancel. Steering joins meanwhile."""
     import time
@@ -1027,12 +1037,8 @@ def prompt(msg):
         played = re.search(r"\[play:([\w-]+)\]", text)
         if played and play(sid, played.group(1)):
             return {"stopReason": "cancelled"}
-        if "[hold]" in text:
-            go = os.path.join(DIR, "loop-go")
-            while not os.path.exists(go):
-                if wait_cancel(0.2):
-                    return {"stopReason": "cancelled"}
-            os.remove(go)
+        if "[hold]" in text and held("loop-go"):
+            return {"stopReason": "cancelled"}
         given = content()
         say(sid, (given.get("loops") or {}).get(text.strip().splitlines()[0]) or given.get("loop_default") or "看过了：" + text.splitlines()[0])
         return {"stopReason": "end_turn"}
@@ -1061,14 +1067,8 @@ def prompt(msg):
         # What came of work it dispatched quotes a reply, whose marks were for the agent that did the work. It may
         # wait for a turn to end and then come in one prompt after something else.
         whole, text = text, re.split(r"^(?:（Janus 送来的|\(Sent by Janus)", text, maxsplit=1, flags=re.M)[0]
-        if "[slow]" in text and wait_cancel(600):
+        if ("[slow]" in text and wait_cancel(600)) or ("[hold]" in text and held("chat-go")):
             return {"stopReason": "cancelled"}
-        if "[hold]" in text:
-            go = os.path.join(DIR, "chat-go")
-            while not os.path.exists(go):
-                if wait_cancel(0.2):
-                    return {"stopReason": "cancelled"}
-            os.remove(go)
         if "[notice]" in text:
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
                 "sessionUpdate": "notice", "severity": "warning", "title": "MCP server unavailable",
@@ -1111,11 +1111,8 @@ def prompt(msg):
             r = ask_client("session/request_permission", {"sessionId": sid, "toolCall": push, "options": [
                 {"optionId": "a1", "name": "Allow once", "kind": "allow_once"}, {"optionId": "r1", "name": "Reject", "kind": "reject_once"}]})
             update({"sessionUpdate": "tool_call_update", "toolCallId": "ask-run", "status": "completed" if r["outcome"].get("optionId") == "a1" else "failed"})
-            go = os.path.join(DIR, "ask-run-go")
-            while not os.path.exists(go):
-                if wait_cancel(0.2):
-                    return {"stopReason": "cancelled"}
-            os.remove(go)
+            if held("ask-run-go"):
+                return {"stopReason": "cancelled"}
         if "[team]" in text and os.path.isfile(os.path.join(DIR, "team.json")):
             # As 招聘顾问 does: the team it designed, handed to the person to create.
             with open(os.path.join(DIR, "team.json")) as f:
@@ -1131,6 +1128,8 @@ def prompt(msg):
             publish_artifact(sid, replies_to(text) if "[answer]" in text else (), given="[page]" in text)
         elif "[answer]" in text:
             answer_comments(sid, text)
+        if "[stay]" in text and held("chat-go"):
+            return {"stopReason": "cancelled"}
         pi_failed = re.search(r"\[pi-fail:(\w+)\]", text)
         if pi_failed:
             return pi_fails(sid, pi_failed.group(1))

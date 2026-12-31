@@ -544,8 +544,8 @@ impl Sessions {
         if !still.is_empty() {
             said.push_str(&tr!(
                 lang,
-                "{still} 没有标为已解决：用户在那里还写了话，没有发给你。",
-                " {still} stays open: the person wrote more there that has not been sent to you."
+                "{still} 没有标为已解决：用户在那里还写了话，你还没收到。",
+                " {still} stays open: the person wrote more there that has not reached you yet."
             ));
         }
         Ok(said)

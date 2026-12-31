@@ -168,16 +168,23 @@ def comments(ctx, c, fake, h, artifact, link):
     # Answered with no new version; and one the agent broke off on.
     third = Frame(ctx, ctx.api("GET", f"{ctx.at(chat)}/artifacts/{artifact}/link")["path"])
     look = {"do": "resolve", "thread": 1, "resolved": True}
-    third.act({"do": "reply", "thread": 5, "text": "[hold] [answer] 再深一点", "send": True})
+    third.act({"do": "reply", "thread": 5, "text": "[hold] [answer] [done] [stay] 再深一点", "send": True})
     c(not third.threads[5]["resolved"], "用户接着写，已解决的又打开")
     wait(lambda: (third.act(look), stages(third).get(5) == "working")[1], "Agent 正在处理接着写的那句", 60)
-    # Sent while it works: it reads that once this turn is over, so what it answers until then is not to it.
+    # Sent while it works: it reads that once this turn is over, so what it answers and resolves until then is not that.
     third.act({"do": "reply", "thread": 5, "text": "[answer] 注明示例数据", "send": True})
+    said = ["[hold] [answer] [done] [stay] 再深一点", "改好了：#5", "[answer] 注明示例数据", "收到：#5"]
+    talk = lambda: [e["text"] for e in third.threads[5]["entries"]][2:]
     with open(f"{fake.dir}/chat-go", "w"):
         pass
-    wait(lambda: (third.act(look), len(third.threads[5]["entries"]) == 6)[1], "Agent 单独回答两句", 60)
-    entries = [e["text"] for e in third.threads[5]["entries"]][2:]
-    c(entries == ["[hold] [answer] 再深一点", "收到：#5", "[answer] 注明示例数据", "收到：#5"], f"每个回答紧跟着它答的那句（{entries}）")
+    wait(lambda: (third.act(look), len(talk()) == 3)[1], "Agent 回答前一句", 60)
+    t = third.threads[5]
+    c(talk() == said[:3] and not t["resolved"] and t["unsent"] == 0 and stages(third)[5] == "waiting" and not t["stage"]["again"],
+      f"排队中的那句还没被回答：Agent 标了已解决也不收起，仍写着等它处理（{talk()}，{t['stage']}）")
+    with open(f"{fake.dir}/chat-go", "w"):
+        pass
+    wait(lambda: (third.act(look), len(talk()) == 4 and stages(third)[5] is None)[1], "Agent 读到后回答那一句", 60)
+    c(talk() == said, f"每个回答紧跟着它答的那句（{talk()}）")
     c(not third.threads[5]["resolved"] and len(h.has("artifact.published")) == 3, "Agent 只回答、不出新版本")
     c([third.threads[n]["here"] for n in (1, 3, 5)] == [False, True, True] and third.threads[1]["home"] == 1,
       f"旧版上的评论：还等着回答的在最新一版上也显示，解决了的留在 v1（{[(n, t['here'], t['home']) for n, t in third.threads.items()]}）")

@@ -360,7 +360,7 @@ async fn the_agent_answers_on_the_page() {
     f.does(json!({ "do": "reply", "thread": 1, "text": "再大一点" })).await;
     let again = json!({ "artifact": artifact, "replies": [{ "thread": 1, "text": "好了", "resolved": true }] });
     let (text, err) = c.call("publish_artifact", again).await;
-    assert!(!err && text == "已回答评论 #1。#1 没有标为已解决：用户在那里还写了话，没有发给你。", "{text}");
+    assert!(!err && text == "已回答评论 #1。#1 没有标为已解决：用户在那里还写了话，你还没收到。", "{text}");
     let open = f.now().await;
     let t = &open["comments"]["threads"][0];
     assert_eq!((&t["resolved"], &t["unsent"], &t["entries"][3]["unsent"]), (&json!(false), &json!(1), &json!(true)));
@@ -926,7 +926,9 @@ async fn answers_on_the_page_of_the_unresolved_reach_the_lead() {
         })
     })
     .await;
-    // The lead answers there as on a page of its own, which settles no issue either.
+    // The lead answers there as on a page of its own, once its session is back and has read it, which settles no issue
+    // either.
+    wait_for(async || f.now().await["comments"]["threads"][0]["stage"]["kind"] != "waiting").await;
     let replies = json!([{ "thread": 1, "text": "好，写「暂无」", "resolved": true }]);
     let (text, err) =
         tool(&app, &run, "lead", "publish_artifact", json!({ "artifact": artifact, "replies": replies })).await;

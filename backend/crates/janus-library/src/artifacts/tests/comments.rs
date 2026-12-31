@@ -14,6 +14,8 @@ use std::sync::{Arc, Mutex};
 struct Friend {
     got: Mutex<Vec<(u32, Vec<Part>)>>,
     stage: Mutex<Option<Stage>>,
+    /// It has yet to read the last message.
+    behind: Mutex<bool>,
     away: Mutex<bool>,
 }
 
@@ -30,8 +32,11 @@ impl Reader for Friend {
 
     fn heard(&self, _: &str) -> Result<HashMap<Sent, Stage>> {
         let stage = self.stage.lock().unwrap().unwrap_or(Stage::Waiting);
-        let got = self.got.lock().unwrap();
-        Ok(got.iter().flat_map(|(_, parts)| Part::sent(parts)).map(|s| (s, stage)).collect())
+        let (got, behind) = (self.got.lock().unwrap(), *self.behind.lock().unwrap());
+        let of = |i: usize| if behind && i + 1 == got.len() { Stage::Waiting } else { stage };
+        let sent =
+            got.iter().enumerate().flat_map(|(i, (_, parts))| Part::sent(parts).into_iter().map(move |s| (s, of(i))));
+        Ok(sent.collect())
     }
 
     async fn send(&self, _: &str, version: u32, parts: &[Part]) -> std::result::Result<(), String> {
@@ -237,6 +242,44 @@ async fn an_answer_stands_before_what_it_is_not_to() {
     assert_eq!(s.shown(1).await.threads.len(), 2, "with the first one goes the thread");
 }
 
+/// Words sent while the agent works on what came before are not answered by what it says of that: they go on waiting,
+/// on the newest version too, and the thread stays open though it resolves it. Read, they go the way of any other.
+#[tokio::test]
+async fn what_waits_is_answered_once_it_is_read() {
+    let s = Site::new("comments_waiting");
+    let done =
+        |text: &str, newest: u32| s.answers(json!([{ "thread": 1, "text": text, "resolved": true }]), newest).unwrap();
+    let again = json!({ "do": "send", "thread": 1 });
+    s.friend.at(Stage::Working);
+    s.does(1, json!({ "do": "start", "text": "数据是真的吗？", "send": true })).await.unwrap();
+    s.does(1, json!({ "do": "reply", "thread": 1, "text": "那就注明", "send": true })).await.unwrap();
+    *s.friend.behind.lock().unwrap() = true;
+    assert_eq!(s.shown(1).await.threads[0].stage.as_ref().unwrap().kind, Stage::Working, "the first is worked on");
+
+    assert_eq!(s.publishes(), 2);
+    assert_eq!(done("是示例", 2), [1], "it is told that the thread stays open");
+    assert_eq!(s.publishes(), 3);
+    let t = &s.shown(3).await.threads[0];
+    let stage = t.stage.as_ref().unwrap();
+    assert_eq!((stage.kind, stage.text.as_str(), stage.again), (Stage::Waiting, "等小林处理", false));
+    assert!(!t.resolved && t.unsent == 0 && t.here, "{t:?}");
+    assert!(s.does(3, again.clone()).await.is_err(), "on its way, it is not sent twice");
+
+    // Read, and nothing said of it: that shows, and it can go again.
+    *s.friend.behind.lock().unwrap() = false;
+    s.friend.at(Stage::Unanswered);
+    let t = &s.shown(3).await.threads[0];
+    assert!(t.stage.as_ref().unwrap().kind == Stage::Unanswered && t.stage.as_ref().unwrap().again, "{t:?}");
+    s.does(3, again).await.unwrap();
+    assert_eq!(s.friend.got.lock().unwrap()[2].1[0].entries.len(), 1, "without what was answered");
+    s.friend.at(Stage::Working);
+    assert_eq!(done("注明了", 3), [0; 0]);
+    let t = &s.shown(3).await.threads[0];
+    assert!(t.resolved && t.stage.is_none(), "{t:?}");
+    let texts: Vec<_> = t.entries.iter().map(|e| e.text.as_str()).collect();
+    assert_eq!(texts, ["数据是真的吗？", "是示例", "那就注明", "注明了"]);
+}
+
 /// What came to nothing can be sent again, what is under way cannot, and words changed since are sent anew.
 #[tokio::test]
 async fn what_came_to_nothing_is_sent_again() {
@@ -280,6 +323,7 @@ async fn each_version_has_its_comments() {
     s.does(1, json!({ "do": "start", "text": "还没发的" })).await.unwrap();
     assert_eq!(s.publishes(), 2);
     assert_eq!(s.split(2).await, (vec![1, 2], vec![]), "both wait for an answer");
+    s.friend.at(Stage::Working);
     s.answers(json!([{ "thread": 1, "text": "改了", "resolved": true }]), 2).unwrap();
     s.does(1, json!({ "do": "start", "text": "回头看第一版" })).await.unwrap();
     assert_eq!(s.split(2).await, (vec![1, 2], vec![(3, 1)]), "v2 was out when it was written");
