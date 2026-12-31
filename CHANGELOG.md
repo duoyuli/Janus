@@ -4,6 +4,26 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.31.2
+
+**Mac 和 Windows**
+
+- 改进：侧栏的层次更清楚。项目名是标题，里面的对话和任务缩进一级；接口人派出的活挂在对话下面的竖线上，字小一号。有几件写在对话那一行的末尾，点它展开或收起。
+- 改进：Wiki 左侧的目录分出了层次。「我」在最上面，每一类能折叠，折叠后下次还是收着，日记默认收起；管家改过、你还没看的页名加粗，每一类写着有几页是新的。
+- 改进：Wiki 页底部的说明去掉了。上次和下次什么时候归纳，写在「设置 › 管家」的「多久归纳一次」下面；归纳或同步出错，仍在 Wiki 顶部提示。
+- 改进：「设置 › 关于」重新排过，分成版本、更新和帮助三块。反馈平时收着，点开才写；写了没发的会留着。
+- 改进：设置里的「数字员工和团队」改名叫「团队」。
+- 改进：Janus 图标的菜单（Mac 在菜单栏，Windows 在任务栏右边）只留收件箱、打开 Janus、正在干活的件数、检查更新和退出，别的都在窗口里。
+
+**Mac and Windows**
+
+- Improved: the sidebar shows more clearly what belongs to what. A project's name is a heading with its chats and tasks set in under it, and the work the liaison handed out hangs on a line below its chat in smaller type. The end of the chat's row says how many there are; click that to show or hide them.
+- Improved: the list of pages in the wiki has levels too. Me is at the top, and every kind of page can be folded and stays that way, with the journal folded to start with. Pages the Steward changed and you haven't seen are in bold, and each kind says how many are new.
+- Improved: the notes at the bottom of the wiki are gone. When the Steward last went over what came in, and when it will next, is under how often it does so in Settings › Steward. If that or syncing fails, the top of the wiki still says so.
+- Improved: Settings › About is laid out anew in three parts: the version, updates and help. The feedback box stays closed until you open it, and keeps what you wrote but didn't send.
+- Improved: People & Teams in Settings is now called Team.
+- Improved: the menu of the Janus icon (in the menu bar on a Mac, at the right of the taskbar on Windows) only has the inbox, Open Janus, how many things are at work, checking for updates and quitting. Everything else is in the window.
+
 ## 2026.12.31.1
 
 **Mac 和 Windows**
@@ -364,55 +384,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: opened again after quitting unexpectedly, Janus takes over the service that was left and stops it when you quit. It used to go on running in the background.
 - Fixed: in a narrow window in English, the tabs of the Steward's side panel that don't fit go on a second row, so all are in sight. Some used to be scrolled away.
 
-## 2026.12.28
-
-**Windows（第一次发布）**
-
-- 新功能：Janus 有 Windows 版了，支持 Windows 11。项目、团队任务、对话、值班、收件箱、管家、资源库和设置都能用，界面用 Windows 自己的控件做成。
-- 新功能：下载一个安装包就能装，不需要管理员权限，也不用另装 Node.js 或 .NET。卸载时你的数据（用户目录下的 `.janus` 文件夹）会留下。
-- 新功能：能在应用里更新。新版本要有 Janus 的签名才会装；有任务或对话在进行时，自动更新会等它们结束。
-- 新功能：关掉窗口后，Janus 留在任务栏右边的通知区域，任务接着做。
-- 新功能：点 Agent 给的 PDF 和图片链接，会用默认应用打开；程序、脚本、网页和 Office 等其他文件只在文件资源管理器里显示，不会运行。
-- 已知：安装包没有代码签名，浏览器和 Windows 会提醒，按安装说明继续即可。Arm 电脑通过系统的转译运行。Windows 上还不能用 Grok，管家读不了系统通知、日历、提醒事项和备忘录，Artifact 页面不能从别的设备打开，也不支持 WSL 里的项目。
-
-**Mac 和 Windows**
-
-- 改进：退出 Janus 时，如果只剩它自己发起的项目记忆整理，不再询问。
-- 改进：项目里有成百上千个还没提交的新文件时，交付更快。
-- 改进：你纠正某个数字员工的做法时，招聘顾问会提出修改这个人的指令。以前遇到对大家都适用的要求，它常常只建议写进共享资料。你自己改过招聘顾问指令的，保留你的，可以选择换成新的。
-- 修复：Wiki 页面被 Windows 上的编辑器保存过以后，可能整页被当成你写的，或者设为私密的页面被管家读到。私密页面的名字也不再出现在简报里。
-- 修复：Wiki 同步时，只有换行方式不同的内容不再算冲突；遇到这台电脑存不了的文件名，会在写入之前停下，并说明是哪个。
-- 修复：简报和跟进里点「查看」，能打开放在文件夹里的 Wiki 页面，以前没有反应。
-- 修复：Janus 重启时打断的那次尝试，不再算进子任务的重试次数。以前重启后再失败一次，子任务就直接算失败。
-- 修复：收回同意后，管家刚启动的命令会马上停下，以前可能接着跑到超时。
-- 修复：管家的进程意外退出时，报错写出真实的原因，以前可能说成网络问题。
-- 修复：改动的行数和 Git 算的一致，以前常常多算一行。
-
-**Windows (first release)**
-
-- New: Janus runs on Windows 11, with projects, team tasks, chats, Loops, the inbox, the Steward, the library and settings, built with Windows' own controls.
-- New: one installer, no administrator rights, and no Node.js or .NET to install first. Uninstalling keeps your data (the `.janus` folder in your user folder).
-- New: updates inside the app. A new version is installed only if Janus signed it, and automatic updates wait for running tasks and chats to end.
-- New: Janus stays in the taskbar's notification area when you close its window, and tasks go on.
-- New: clicking a link to a PDF or a picture from an agent opens it in your default app. Other files, such as programs, scripts, web pages and Office files, are only shown in File Explorer and never run.
-- Known: the installer has no code signature, so the browser and Windows warn about it; follow the installation notes to go on. Arm PCs run it through Windows' own translation. On Windows, Grok isn't available yet, the Steward can't read system notifications, Calendar, Reminders or Notes, Artifact pages can't be opened from other devices, and projects inside WSL aren't supported.
-
-**Mac and Windows**
-
-- Improved: quitting no longer asks when all that is running is a tidying of project memory Janus started by itself.
-- Improved: deliveries are faster when a project has hundreds or thousands of new files that aren't committed yet.
-- Improved: when you correct how a digital employee works, the recruiter proposes a change to that employee's instructions. For a rule that suits everyone, it often only suggested adding it to the shared context. If you edited the recruiter's instructions, yours are kept and you can choose to take the new ones.
-- Fixed: after an editor on Windows saved a Wiki page, the whole page could count as written by you, or a private page could be read by the Steward. Private pages are no longer named in briefs either.
-- Fixed: lines that differ only in how they end no longer conflict when the Wiki syncs. File names this computer can't store stop the sync before anything is written, and are named.
-- Fixed: View in briefs and follow-ups opens Wiki pages kept in folders; it used to do nothing.
-- Fixed: an attempt cut off by restarting Janus no longer counts toward a subtask's retries. One more failure after a restart used to fail the subtask for good.
-- Fixed: when you withdraw consent, a command the Steward has just started stops at once. It could run on until its time was up.
-- Fixed: when the Steward's process ends unexpectedly, the error gives the real reason. It could be put down to the network.
-- Fixed: changed lines are counted as Git counts them; there was often one too many.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.27 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.28 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。在 Git 仓库里用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么，负责人和协作者也能看到彼此的子任务做到哪了；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -425,10 +399,10 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **资源库**：Skill 和 MCP 服务器装一次，所有数字员工都能用，按需查找；来自 GitHub 的自动更新。
 - **Artifact**：Agent 发布报告、图表和能点的原型，你在页面上写评论、填表单，它照着改；页面里能切换版本，也能在手机或别的电脑上看。
 - **管家**：只为你工作的助理。读你选定的文件夹、Agent 会话、系统通知、日历、提醒事项、备忘录，以及 GitHub、Gmail、Notion，整理成有出处、你能改的 Wiki，可以同步到你自己的私有 Git 仓库；记下你答应过的事、到期提醒，每天写简报；能在所有项目里派活、推进任务，也能按方案收拾文件夹、用资源库和命令行；对话再长，也能查回早先的原话；可以在微信里和它说话。
-- **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
+- **应用**：有 Mac 和 Windows 11 两个版本，中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份，数据文件夹里有一份说明，写明每个文件夹放什么、怎样备份和恢复；用完的东西自动清掉。
 
-What 2026.12.27 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.28 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository the work happens in a copy and is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what, and the lead and the collaborators can see how each other's subtasks are going. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
@@ -441,5 +415,5 @@ What 2026.12.27 and the versions before it added up to, leaving out what was lat
 - **Library**: install a skill or an MCP server once and every digital employee can find and use it as needed; those from GitHub update themselves.
 - **Artifacts**: agents publish reports, charts and clickable prototypes; you comment and fill in forms on the page, and they revise it. Switch between versions on the page, or view it on your phone or another computer.
 - **The Steward**: an assistant that works only for you. It reads the folders, agent sessions, notifications, calendars, reminders and notes you choose, and GitHub, Gmail and Notion, into a wiki that cites its sources, that you can edit, and that can sync to your own private Git repository. It keeps what you promised, reminds you when it is due and writes a daily brief; it can hand out work and move tasks along in all your projects, tidy folders to a plan you approve, and use the library and the shell. However long the conversation, it can look up what was said earlier, word for word. You can talk to it in WeChat.
-- **The app**: Chinese and English, updates in the app with a preview channel, a welcome guide and a demonstration, time zones, opening at login and one-click feedback; an agent in your terminal can set Janus up for you with the `janus` command.
+- **The app**: for Mac and Windows 11, in Chinese and English, with updates in the app with a preview channel, a welcome guide and a demonstration, time zones, opening at login and one-click feedback; an agent in your terminal can set Janus up for you with the `janus` command.
 - **Security**: the API listens on this Mac only and asks for a token; credentials are kept apart, out of the database and the logs; agents' settings are separate from your own. Data is backed up before an upgrade; a note in the data folder says what each folder holds and how to back up and restore, and what is no longer needed is cleared away.
