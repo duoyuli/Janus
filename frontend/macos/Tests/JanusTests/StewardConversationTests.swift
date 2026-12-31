@@ -109,15 +109,6 @@ import Testing
         let many = Self.messages(400)
         #expect(StewardWindow.held(many, from: nil, was: 0) == nil && StewardWindow.held(many, from: "m0", was: 4) == nil, "many at once open as a long conversation does")
     }
-
-    /// What the person scrolled while more came in above is not taken back.
-    @Test func whatComesInAboveLeavesTheViewWhereItIsNow() {
-        func seen(_ height: CGFloat, _ top: CGFloat) -> StewardWindow.Seen { .init(height: height, view: 700, top: top) }
-        #expect(seen(3000, 500).kept(from: seen(2000, 500)) == 1500)
-        #expect(seen(3000, 460).kept(from: seen(2000, 500)) == 1460, "scrolled up 40 meanwhile")
-        #expect(seen(3000, 2300).kept(from: seen(2000, 1300)) == nil, "gone along by itself, at the end")
-        #expect(seen(3000, 2300).kept(from: seen(2000, 500)) == 1500, "taken to the end")
-    }
 }
 
 extension RealWindow {
@@ -131,27 +122,66 @@ extension RealWindow {
         return page
     }
 
+    /// How far up what is read went at each step, for a swipe that goes wrong to say what happened.
+    @MainActor private struct Trail {
+        let page: StewardConversationTests.Page
+        var last: CGFloat, back: CGFloat = 0, most: CGFloat = 0, steps: [String] = []
+
+        init(_ page: StewardConversationTests.Page) {
+            self.page = page
+            last = page.toEnd
+        }
+
+        mutating func step() {
+            page.host.layoutSubtreeIfNeeded()
+            // Pulled past the first one, the view springs back to it.
+            let now = min(page.toEnd, page.height), moved = now - last
+            (back, most, last) = (min(back, moved), max(most, moved), now)
+            steps.append("\(Int(moved)) (\(Int(page.scroll.contentView.bounds.minY)) of \(Int(page.height)))")
+        }
+
+        var said: String { "went back down by \(-back), up by \(most) at most; each step (where the view's top was then): \(steps.suffix(80).joined(separator: ", "))" }
+    }
+
     /// Swiped up, the older messages come in under the person's fingers: what is read goes down as far as
-    /// they swiped, never back up, and never by the height of what came in.
+    /// they swiped, never back up, and never by the height of what came in. By small steps and by large ones, and
+    /// while the view runs on by itself.
     @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
     @MainActor func swipingUpTheStewardReadsOnWithoutAJump() async throws {
-        let page = Self.stewardPage()
-        defer { page.window.close() }
-        await page.show(StewardConversationTests.messages(60))
-        try #require(page.below < 1 && page.height > 1400)
-        let opened = page.height
-        var last = page.toEnd, back: CGFloat = 0, most: CGFloat = 0
-        for _ in 0..<60 where page.scroll.contentView.bounds.minY > 0 {
-            try await RealWindow.swipe(page.scroll, 400) {
-                page.host.layoutSubtreeIfNeeded()
-                // Pulled past the first one, the view springs back to it.
-                let now = min(page.toEnd, page.height), moved = now - last
-                (back, most, last) = (min(back, moved), max(most, moved), now)
+        for (what, fingers, glide) in [("two steps", [200, 200], 0), ("slowly", Array(repeating: 24, count: 30), 0),
+                                       ("flung", [40, 120, 220, 260], 40)] as [(String, [Int32], Int)] {
+            let page = Self.stewardPage()
+            defer { page.window.close() }
+            await page.show(StewardConversationTests.messages(40))
+            try #require(page.below < 1 && page.height > 1400)
+            let opened = page.height
+            var trail = Trail(page)
+            for n in 0..<60 where page.scroll.contentView.bounds.minY > 0 {
+                let was = trail.last, all = CGFloat(fingers.reduce(0, +))
+                try await RealWindow.swipe(page.scroll, fingers: fingers, glide: glide) { trail.step() }
+                let went = trail.last - was
+                #expect((glide > 0 ? went > all + 200 : abs(went - all) < 2) || page.scroll.contentView.bounds.minY <= 0, "\(what), swipe \(n) went \(went) of \(all): \(trail.said)")
             }
+            #expect(trail.back > -2 && trail.most < 700, "\(what): \(trail.said)")
+            #expect(page.scroll.contentView.bounds.minY <= 0 && page.height > 3 * opened, "\(what), to the first one: \(page.height)")
         }
-        #expect(back > -2, "went back down by \(-back)")
-        #expect(most < 700, "jumped by \(most)")
-        #expect(page.scroll.contentView.bounds.minY <= 0 && page.height > 3 * opened, "to the first one: \(page.height)")
+    }
+
+    /// The same swiped as the conversation opens, however far it got: none of the swipe is lost.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
+    @MainActor func swipingUpAsTheStewardOpensLosesNoStep() async throws {
+        for turns in 0..<8 {
+            let page = Self.stewardPage()
+            defer { page.window.close() }
+            await page.show(StewardConversationTests.messages(60), turns: turns)
+            page.host.layoutSubtreeIfNeeded()
+            var trail = Trail(page)
+            for _ in 0..<6 { try await RealWindow.swipe(page.scroll, 400) { trail.step() } }
+            await page.settle(6)
+            trail.step()
+            #expect(trail.back > -2 && trail.most < 700, "\(turns) turns after it opened: \(trail.said)")
+            #expect(abs(page.below - 2400) < 2, "\(turns) turns after it opened, \(page.below) up of 2400: \(trail.said)")
+        }
     }
 
     /// What is said, and the draft that comes with an answer, is in view whole: in a conversation that grows
@@ -222,5 +252,12 @@ extension RealWindow {
         page.stores.steward.stewardPanels.draftSought = "d1"
         await page.settle(80)
         #expect(page.below < 1, "sought: \(page.below) below")
+        // On its way to what is new, the view goes with the hand that swipes it.
+        for _ in 0..<6 { try await RealWindow.swipe(page.scroll, 400) }
+        await page.show(all, turns: 3)
+        let was = page.below
+        for _ in 0..<2 { try await RealWindow.swipe(page.scroll, 400) }
+        await page.settle()
+        #expect(page.below > was + 700, "swiped up on its way to the end: \(page.below) below, \(was) before")
     }
 }

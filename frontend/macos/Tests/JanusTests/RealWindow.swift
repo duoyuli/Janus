@@ -8,13 +8,48 @@ import Testing
     /// The person's own scrolling: one trackpad swipe of `dy` points (positive is up), sent as the
     /// gesture's phases so SwiftUI takes it as the person scrolling; `each` looks after every step.
     @MainActor static func swipe(_ scroll: NSScrollView, _ dy: Int32, each: () -> Void = {}) async throws {
-        for (phase, delta) in [(CGScrollPhase.began, Int32(0)), (.changed, dy / 2), (.changed, dy - dy / 2), (.ended, 0)] {
+        try await swipe(scroll, fingers: [dy / 2, dy - dy / 2], each: each)
+    }
+
+    /// A swipe by the steps the `fingers` make, `apart` from each other, that comes to rest before they let go; or, with
+    /// `glide`, one the view runs on from by itself for as many steps, as fast as they left it.
+    /// AppKit moves a view as the screen is refreshed. What is still due when a swipe ends it forgets, in any scroll
+    /// view, so the last step is given its refresh first; and it runs on only from events that say when they were.
+    @MainActor static func swipe(_ scroll: NSScrollView, fingers: [Int32], glide: Int = 0, apart: Duration = .milliseconds(20), each: () -> Void = {}) async throws {
+        func send(_ field: CGEventField, _ phase: UInt32, _ delta: Int32 = 0) async throws {
             let cg = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
             cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            cg.setIntegerValueField(field, value: Int64(phase))
+            if glide > 0 { cg.timestamp = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
             scroll.scrollWheel(with: try #require(NSEvent(cgEvent: cg)))
-            try? await Task.sleep(nanoseconds: 20_000_000)
+            try? await Task.sleep(for: apart)
             each()
         }
+        try await send(.scrollWheelEventScrollPhase, CGScrollPhase.began.rawValue)
+        for step in fingers { try await send(.scrollWheelEventScrollPhase, CGScrollPhase.changed.rawValue, step) }
+        if glide == 0 { await Refreshes.pass(3, of: scroll) }
+        try await send(.scrollWheelEventScrollPhase, CGScrollPhase.ended.rawValue)
+        guard glide > 0 else { return }
+        for n in 0..<glide { try await send(.scrollWheelEventMomentumPhase, (n == 0 ? CGMomentumScrollPhase.begin : .continuous).rawValue, 100) }
+        try await send(.scrollWheelEventMomentumPhase, CGMomentumScrollPhase.end.rawValue)
+    }
+}
+
+/// The refreshes of the screen a view is on.
+@MainActor private final class Refreshes: NSObject {
+    private var left: Int
+    private var done: CheckedContinuation<Void, Never>?
+    private init(_ n: Int) { left = n }
+
+    static func pass(_ n: Int, of view: NSView) async {
+        let one = Refreshes(n), link = view.displayLink(target: one, selector: #selector(refreshed))
+        link.add(to: .main, forMode: .common)
+        await withCheckedContinuation { one.done = $0 }
+        link.invalidate()
+    }
+
+    @objc private func refreshed() {
+        left -= 1
+        if left <= 0 { done?.resume(); done = nil }
     }
 }
