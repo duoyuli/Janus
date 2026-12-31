@@ -227,6 +227,40 @@ async fn what_a_run_told_of_a_quota_is_not_told_again() {
     assert_eq!(told(&app).len(), 1, "another time it ran out");
 }
 
+/// Signed out as a chat's message just said is not said a second time. A chat with another Agent, or one that
+/// failed otherwise, says nothing of this one, and another time it is signed out is told again.
+#[tokio::test]
+async fn what_a_chat_told_of_a_sign_in_is_not_told_again() {
+    use janus_kernel::testkit::TestRecords;
+    use janus_model::record::{RecordKind, SoloKind};
+    let (app, _d) = ready("health-signed-out-chat");
+    let now = now_ms();
+    let failed = |chat: &str, agent: &str, error: &str| {
+        let snapshot = json!({ "members": [{ "id": "lead", "agent": agent }] });
+        app.k.db.insert_record(chat, RecordKind::Solo(SoloKind::Chat), "查一下", "/tmp", &snapshot, now).unwrap();
+        let sql = "INSERT INTO events (record_id, owner, seq, ts, type, actor, text, data)
+                     VALUES (?1, 'solo', 1, ?2, 'run.failed', 'janus', '', json_object('error', ?3))";
+        app.k.db.conn().execute(sql, rusqlite::params![chat, now, error]).unwrap();
+        let sql = "INSERT INTO steward_team_messages (message, run_id, seq, kind, n)
+                     VALUES (?1, ?1, 1, 'failed', (SELECT COUNT(*) + 1 FROM steward_team_messages))";
+        app.k.db.conn().execute(sql, [chat]).unwrap();
+    };
+    let signed_out = |at: i64| agent(&app, json!({ "signedOutAt": at }));
+    failed("c-other", "claude", "Authentication required");
+    failed("c-broke", "cx", "broken pipe");
+    signed_out(now);
+    assert_eq!(told(&app).len(), 1, "neither said so");
+    agent(&app, json!({}));
+    told(&app);
+    failed("c-said", "cx", "Authentication required");
+    signed_out(now);
+    assert_eq!(told(&app).len(), 1, "it said so");
+    agent(&app, json!({}));
+    told(&app);
+    signed_out(now + HOUR);
+    assert_eq!(told(&app).len(), 2, "another time");
+}
+
 /// A source out of reach is told of once it lasted an hour; right again before, never. After a
 /// restart nobody knows how it is until it is collected: what was told stays told.
 #[tokio::test]

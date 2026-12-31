@@ -578,6 +578,11 @@ async fn why_a_chats_turn_broke_off_is_written_back_once() {
     assert!(text.contains("Fake 没有登录，或凭据失效了") && text.contains("重新登录"), "{text}");
     assert!(text.contains("处理好以后再说一句，它就接着做"), "{text}");
     away(&text);
+    // Its Agent is known to be signed out, which this says already.
+    h.app.steward.steward_tick().await.unwrap();
+    h.app.steward.steward_tick().await.unwrap();
+    let twice = h.app.k.db.messages(0).unwrap().into_iter().find(|m| m.kind == MessageKind::Trouble);
+    assert!(twice.is_none(), "{twice:?}");
     std::fs::remove_file(&signed_out).unwrap();
     send(&named, "登录好了").await;
     wait_replies(&h.app, 2).await;

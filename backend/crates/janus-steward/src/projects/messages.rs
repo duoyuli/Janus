@@ -16,6 +16,7 @@ use crate::Steward;
 use crate::store::activity::PassedTo;
 use crate::store::projects::StewardProjectsDb;
 use crate::store::projects::{Dispatch, DispatchTarget, TeamMessage, TeamMessageKind};
+use crate::store::troubles::TroublesDb;
 use crate::store::wechat::WechatDb;
 use crate::store::wechat::WechatDelivery;
 use crate::store::{Message, MessageKind, Via};
@@ -23,7 +24,7 @@ use anyhow::Result;
 use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::problem::Owner;
-use janus_base::problem::agent::{Who, failed, out_of_quota};
+use janus_base::problem::agent::{Who, failed, out_of_quota, signed_out};
 use janus_base::text::{capitalized, clip, one_line};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
@@ -642,6 +643,21 @@ impl Steward {
             ),
             _ => RecordFailure::of(d).text(l, one_line(&error, 300).trim_end_matches(['.', '。'])),
         })
+    }
+
+    /// Whether a chat's failure told since `since` says that Agent `agent` is signed out and what to do
+    /// (`chat_failure`). A team's failure says neither.
+    pub(crate) fn told_signed_out(&self, agent: &str, since: i64) -> Result<bool> {
+        for (chat, error) in self.k.db.team_told_failures(since)? {
+            if signed_out(&error)
+                && let Some(row) = self.k.db.record(&chat)?
+                && row.kind == RecordKind::Solo(SoloKind::Chat)
+                && row.snapshot["members"][0]["agent"] == agent
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Keep team messages `notes` in the steward's conversation: one as a message of its own,

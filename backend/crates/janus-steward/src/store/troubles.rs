@@ -51,7 +51,7 @@ pub struct Kept {
     pub since: i64,
     /// When the person was told.
     pub told_at: Option<i64>,
-    /// The message that told them; none when it was not one of these (`team_told_out_of_quota`).
+    /// The message that told them; none when it was not one of these (`told_by_a_run`).
     pub message: Option<String>,
     /// Until when the quota's window it is of runs.
     pub until: Option<i64>,
@@ -74,6 +74,9 @@ pub trait TroublesDb {
     /// Whether a run's message in the conversation said since `since` that Agent `agent` is out of
     /// quota.
     fn team_told_out_of_quota(&self, agent: &str, since: i64) -> Result<bool>;
+
+    /// The records whose failure since `since` a message in the conversation told, each with its error.
+    fn team_told_failures(&self, since: i64) -> Result<Vec<(String, String)>>;
 }
 
 impl TroublesDb for Db {
@@ -153,5 +156,16 @@ impl TroublesDb for Db {
             )
             .optional()?
             .is_some())
+    }
+
+    fn team_told_failures(&self, since: i64) -> Result<Vec<(String, String)>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT t.run_id, json_extract(e.data, '$.error') FROM steward_team_messages t
+             JOIN events e ON e.record_id = t.run_id AND e.seq = t.seq
+             WHERE t.kind = ?1 AND e.ts >= ?2 AND json_extract(e.data, '$.error') IS NOT NULL",
+        )?;
+        let rows = stmt.query_map(params![TeamMessageKind::Failed.as_str(), since], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 }
