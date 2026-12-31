@@ -190,26 +190,120 @@ fn a_name_the_person_gave_it_stays() {
     }
 }
 
-/// Someone of the person's has the new id: it stays under the old one, and is the hub all the same.
+/// Someone of the person's has the new id, and another the one after: theirs makes room under the next free one,
+/// with its picture, its versions and all that names it, and else as it was. The hub is a default like any
+/// other: the next start brings it up to date, whether or not it had a picture, and the person's keep theirs.
 #[test]
-fn a_taken_id_leaves_it_under_the_old_one() {
-    let (path, conn) = at_172("hub-taken", json!({}));
+fn someone_with_the_new_id_makes_room() {
+    const NEXT: &str = "project-hub-2";
+    const ROOM: &str = "project-hub-3";
+    let employee = janus_library::testkit::test_employee;
+    let lead = |id: &str| json!({ "employee": id });
+    let theirs = |id: &str| {
+        employee(id, json!({ "name": "Project Hub", "duty": "我的职责", "prompt": "找 project-hub", "avatar": "mine" }))
+    };
+    let next = employee(NEXT, json!({ "name": "Project Hub 2" }));
+    let preset =
+        |id: &str| json!({ "id": "p", "name": "研发", "lead": lead(id), "seats": [lead(id), lead("lei-jun")] });
+    let tidy = |id: &str| json!({ "merge": { "from": [id, "lei-jun"], "into": id } });
+    // A chat with the hub and theirs in it, and what names either; a word that is an id says nothing.
+    let named = |hub: &str, fixed: &str, to: &str, name: &str, own: &str| {
+        let mut own_member = member(own, "", "Project Hub");
+        own_member.as_object_mut().unwrap().remove("fixed");
+        let mut all = rows(hub, fixed, to, name);
+        all[0].1["members"].as_array_mut().unwrap().push(own_member);
+        all[1].1 = lead(own);
+        all.push(("run.created", json!({ "kind": "chat", "employee": { "id": own, "name": "Project Hub" } })));
+        all.push(("member.message", json!({ "text": "project-hub" })));
+        all
+    };
+    for had_picture in [true, false] {
+        let shown = if had_picture { "shipped" } else { "" };
+        let (path, conn) = at_172(&format!("hub-taken-{had_picture}"), json!({ "avatar": shown }));
+        let faces = home_of(&path).join("data/employees");
+        // As an older build gave it its duty and its picture.
+        conn.execute(
+            "UPDATE configs SET data = json_set(data, '$.seed.duty', 'older', '$.seed.avatar', ?1) WHERE id = ?2",
+            [shown, THEN],
+        )
+        .unwrap();
+        if !had_picture {
+            std::fs::remove_dir_all(faces.join(THEN)).unwrap();
+        }
+        for (kind, id, data) in
+            [("employee", NOW, theirs(NOW)), ("employee", NEXT, next.clone()), ("preset", "p", preset(NOW))]
+        {
+            let sql = "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, 0)";
+            conn.execute(sql, params![kind, id, data.to_string()]).unwrap();
+        }
+        let mut version = theirs(NOW);
+        version.as_object_mut().unwrap().remove("id");
+        conn.execute(
+            "INSERT INTO employee_revisions SELECT ?1, 1, ?2, editor, reason, 1 FROM employee_revisions
+             WHERE employee_id = ?3 AND version = 1",
+            params![NOW, version.to_string(), THEN],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO employee_tidy (change, why, chat, created_at) VALUES (?1, '', 's', 0)",
+            [tidy(NOW).to_string()],
+        )
+        .unwrap();
+        std::fs::create_dir_all(faces.join(NOW)).unwrap();
+        std::fs::write(faces.join(NOW).join("avatar.png"), b"mine").unwrap();
+        write(&conn, &named(THEN, THEN, THEN, "接口人", NOW));
+        drop(conn);
+        open_db(&path).unwrap();
+
+        let conn = Connection::open(&path).unwrap();
+        let hub = config(&conn, "employee", NOW);
+        assert_eq!((&hub["id"], &hub["seed"]["id"], &hub["name"]), (&json!(NOW), &json!(NOW), &json!("项目主控")));
+        assert!(!there(&conn, THEN));
+        assert_eq!(config(&conn, "employee", ROOM), theirs(ROOM), "theirs is as it was, but for its id");
+        assert_eq!(config(&conn, "employee", NEXT), next, "nobody else moves");
+        assert_eq!((versions(&conn, ROOM), versions(&conn, NOW).len()), (vec!["Project Hub".into()], 2));
+        assert_eq!(config(&conn, "preset", "p"), preset(ROOM));
+        assert_eq!(read(&conn), values(named(NOW, NOW, "project_hub", "项目主控", ROOM)));
+        let change: String = conn.query_row("SELECT change FROM employee_tidy", [], |r| r.get(0)).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&change).unwrap(), tidy(ROOM));
+        assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+        drop(conn);
+        let picture = |id: &str| std::fs::read(faces.join(id).join("avatar.png")).ok();
+        assert_eq!((picture(ROOM), picture(NOW).is_some()), (Some(b"mine".to_vec()), had_picture));
+
+        // The start after it.
+        let library = janus_library::testkit::library(home_of(&path));
+        library.sync_seeds().unwrap();
+        library.give_faces().unwrap();
+        let shipped = default_employees().iter().find(|d| d.id == NOW).unwrap();
+        let hub = library.employee(NOW).unwrap();
+        assert_eq!(json!(hub.seed.unwrap().duty), janus_library::testkit::seed(NOW)["duty"], "brought up to date");
+        assert_eq!(picture(NOW).as_deref(), Some(shipped.avatar));
+        library.seed_choice(NOW, "prompt", true).unwrap();
+        let own = library.employee(ROOM).unwrap();
+        assert_eq!((own.name.as_str(), own.duty.as_str(), own.avatar.as_str()), ("Project Hub", "我的职责", "mine"));
+        assert_eq!(picture(ROOM), Some(b"mine".to_vec()));
+    }
+}
+
+/// The pictures moved and the database did not keep it: going on moves none of them again.
+#[test]
+fn pictures_moved_before_a_failure_stay_where_they_belong() {
+    let (path, conn) = at_172("hub-torn", json!({}));
     let own = janus_library::testkit::test_employee(NOW, json!({ "name": "我的" }));
     conn.execute(
         "INSERT INTO configs (kind, id, data, updated_at) VALUES ('employee', ?1, ?2, 0)",
         params![NOW, own.to_string()],
     )
     .unwrap();
-    write(&conn, &rows(THEN, THEN, THEN, "接口人"));
     drop(conn);
+    let faces = home_of(&path).join("data/employees");
+    std::fs::rename(faces.join(THEN), faces.join(NOW)).unwrap();
+    std::fs::create_dir_all(faces.join("project-hub-2")).unwrap();
+    std::fs::write(faces.join("project-hub-2/avatar.png"), b"mine").unwrap();
     open_db(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "employee", NOW), own, "theirs is as it was");
-    let hub = config(&conn, "employee", THEN);
-    assert_eq!((&hub["id"], &hub["seed"]["id"], &hub["name"]), (&json!(THEN), &json!(NOW), &json!("项目主控")));
-    assert_eq!(read(&conn), values(rows(THEN, NOW, "project_hub", "项目主控")));
-    assert!(home_of(&path).join("data/employees").join(THEN).join("avatar.png").exists());
-    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    let picture = |id: &str| std::fs::read(faces.join(id).join("avatar.png")).unwrap();
+    assert_eq!((picture(NOW), picture("project-hub-2")), (b"png".to_vec(), b"mine".to_vec()));
 }
 
 /// Deleted before, it does not come back, and the chats it was in still say who it was.
