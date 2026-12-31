@@ -1057,6 +1057,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家的回答记下这一轮用过哪些协作工具、关于哪件活、做没做成（steward_messages.calls），回答下面据此写看了几次进展、什么没做成；以前的回答没有记",
         steps: &[Step::Custom(steps::steward::replies_keep_their_calls)],
     },
+    Migration {
+        version: 172,
+        name: "Agent 自己上报的 Janus 工具调用都写明是哪个工具（data.mcp）：对话只按这一项把它们略去，Janus 自己另有一条记录；以前没写的，按各 Agent 上报的标题和参数认出来补上，认不准的不动",
+        steps: &[Step::Custom(steps::calls::reports_of_janus_calls_say_so)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

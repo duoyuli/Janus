@@ -657,7 +657,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                 None,
             )
         }
-        EventKind::BoardPosted => Some(Line::Act(acts::posted(&text(&d["text"]), l))),
+        EventKind::BoardPosted => Some(Line::Act(acts::posted(e, l))),
         EventKind::ResultSubmitted => Some(Line::Submitted(Submitted::of(e, d, w))),
         EventKind::WorkMerged => {
             let id = text(&d["id"]);

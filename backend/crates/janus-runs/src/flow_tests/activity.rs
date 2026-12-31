@@ -45,7 +45,7 @@ async fn the_team_sees_a_subtask_at_work() {
         "{list}"
     );
     assert!(list.contains("工具 [失败，退出码 101]") && list.contains("工具 [还在运行]"), "{list}");
-    assert!(!list.contains("mcp.janus.status"), "Janus has its own record of those: {list}");
+    assert!(!list.contains("janus: status"), "Janus has its own record of those: {list}");
 
     let failed = number(&list, "失败");
     let (one, err) = tool(&h.runs, &run, "T2", "status", json!({ "id": "T1", "entry": failed })).await;

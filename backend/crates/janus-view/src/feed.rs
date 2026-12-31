@@ -20,7 +20,8 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::event_data::ReopenReason;
-use janus_model::run::issues::IssueKind;
+use janus_model::run::issues::{Issue, IssueKind};
+use janus_model::session::delivery::PromptChannel;
 use janus_model::session::withdrawal::Withdrawal;
 use janus_model::shown::{self, Act, Asked, Body, Brought, Labelled, Span};
 use janus_session::watch::StallReason;
@@ -286,6 +287,8 @@ impl FeedFold {
 /// What the posts before it say that one needs.
 #[derive(Default)]
 struct SoFar {
+    /// Who does each subtask at that point: it may be given to another later.
+    doing: HashMap<String, Actor>,
     /// The handoffs a subtask's next attempt starts with, by subtask.
     handed: HashMap<String, Vec<String>>,
     /// The result each subtask last handed in.
@@ -294,6 +297,13 @@ struct SoFar {
     concluded: HashMap<String, String>,
     /// What the lead does to several in one go, by the post's seq.
     at_once: HashMap<i64, AtOnce>,
+}
+
+impl SoFar {
+    /// Who did subtask `t`, `id`, up to that point.
+    fn by(&self, id: &str, t: &super::SubtaskView) -> Actor {
+        self.doing.get(id).cloned().unwrap_or_else(|| Actor::of(&t.member))
+    }
 }
 
 /// Something the lead does to one or to several in one go, an event each.
@@ -446,9 +456,11 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
         EventKind::AttemptStarted => {
             let t = st.subtask(&id)?;
             p.kind = PostKind::Start;
-            p.by = Actor::of(&t.member);
+            // An attempt recorded without who it went to: whoever has the subtask.
+            p.by = e.to().unwrap_or_else(|| Actor::of(&t.member));
+            so_far.doing.insert(id.clone(), p.by.clone());
             p.group = true;
-            let who = name(&t.member);
+            let who = name(p.by.as_str());
             let n = e.attempt.unwrap_or(1);
             let from = so_far.handed.remove(&id).unwrap_or_default();
             p.text = match n > 1 {
@@ -470,7 +482,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
         }
         EventKind::SubtaskSucceeded if d["critique"].is_object() => {
             p.kind = PostKind::Result;
-            p.by = Actor::of(&st.subtask(&id)?.member);
+            p.by = so_far.by(&id, st.subtask(&id)?);
             p.group = true;
             let found = Found::of(st, &id, d["skipped"] == true, w);
             p.tone = Some(found.tone);
@@ -479,7 +491,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
         EventKind::SubtaskSucceeded => {
             let t = st.subtask(&id)?;
             p.kind = PostKind::Result;
-            p.by = Actor::of(&t.member);
+            p.by = so_far.by(&id, t);
             p.group = true;
             // Called off before it began again: the result is the one it had, said already.
             if d["kept"] == true {
@@ -515,9 +527,10 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
                 p.by = Actor::Janus;
                 p.group = true;
                 p.tone = Some(Tone::Amber);
+                // Which subtask it is stands after the title, a click from it.
                 p.title = match text(&d["critique"]) {
-                    c if c.is_empty() => tr!(l, "把问题发回 {id} 去改", "Sends the issues back to {id}"),
-                    c => tr!(l, "把 {c} 要求改的发回 {id}", "Sends what {c} wants fixed back to {id}"),
+                    c if c.is_empty() => l.pick("把问题发回去改", "Sends the issues back to be fixed").into(),
+                    c => tr!(l, "把 {c} 要求改的发回去改", "Sends back what {c} wants fixed"),
                 };
                 p.text = issue_lines(st, &texts(&d["issues"]), l);
             } else if matches!(reason, Some(ReopenReason::LeadRetry | ReopenReason::Reassigned)) {
@@ -670,7 +683,8 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
         }
         EventKind::BoardPosted => {
             subtask.as_ref()?;
-            p.act(super::acts::posted(&if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() }, l));
+            p.group = true;
+            p.act(super::acts::posted(e, l));
         }
         // Passed on, the card of who has it now says all of it.
         EventKind::QuestionAsked if asked.escalated(e.seq) => return None,
@@ -735,7 +749,7 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
             // The lead's own requests are in its conversation already.
             subtask.as_ref()?;
             p.kind = PostKind::Ask;
-            p.group = true;
+            p.group = e.actor() != Actor::Lead;
             p.key = text(&d["key"]);
             p.asked = asked.at(e.seq, st, w);
         }
@@ -764,9 +778,16 @@ fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoF
     Some(p)
 }
 
-/// The issues `ids` name, as whoever found them wrote them.
+/// The issues `ids` name, as whoever found them wrote them, a list of one line each: what an issue rests on goes
+/// in brackets, as with a result's gaps (`outcome::gaps`), since Markdown runs plain lines together.
 fn issue_lines(st: &RunState, ids: &[String], l: Lang) -> String {
-    ids.iter().filter_map(|id| st.critiques.issues.get(id)).map(|i| i.line(l)).collect::<Vec<_>>().join("\n")
+    let line = |i: &Issue| {
+        let Issue { id, what, basis, required, .. } = i;
+        let fixed =
+            required.as_ref().map(|r| tr!(l, "；怎样算改好：{}", "; fixed when: {}", r.how)).unwrap_or_default();
+        tr!(l, "- {id}：{what}（依据：{basis}{fixed}）", "- {id}: {what} (basis: {basis}{fixed})")
+    };
+    ids.iter().filter_map(|id| st.critiques.issues.get(id)).map(line).collect::<Vec<_>>().join("\n")
 }
 
 /// What a subtask covers, in a line: the files it owns and the subtasks it waits for, or what it
@@ -806,15 +827,34 @@ fn stalled(who: &str, d: &Value, w: &Words) -> String {
     }
 }
 
+/// The events the lead's conversation, or the one of a chat or a Loop, leaves out because the posts say the same:
+/// the board's pushes into its turn, what it asks the person, and what the lead did on a subtask of its own (a critique, when nobody else can do it) that has a post:
+/// the result or the findings it handed in, once the subtask is over, and its progress.
+pub(super) fn said_by_posts<'a>(shown: impl Iterator<Item = &'a Event>, posts: &[Post]) -> Vec<i64> {
+    let handed_in = |e: &Event, id: &str| {
+        let over = |p: &Post| (p.submitted.is_some() || p.found.is_some()) && p.subtask.as_deref() == Some(id);
+        let hands_in = e.kind() == EventKind::ResultSubmitted || Found::reported(e).is_some();
+        hands_in && posts.iter().any(|p| p.group && p.seq > e.seq && over(p))
+    };
+    let posted = |e: &Event| posts.iter().any(|p| p.group && p.seq == e.seq);
+    let told = |e: &&Event| match e.subtask.as_deref() {
+        None if e.kind() == EventKind::SessionPrompt => {
+            e.data.as_ref().and_then(PromptChannel::of) == Some(PromptChannel::Board)
+        }
+        None => posted(e),
+        Some(id) => e.actor() == Actor::Lead && (handed_in(e, id) || posted(e)),
+    };
+    shown.filter(told).map(|e| e.seq).collect()
+}
+
 /// The rows of the lead's conversation with the team's posts put in at their place: before the
 /// first row that starts after them. A post stands apart like a turn, and so does the row after it.
-/// The board's pushes into the lead's turn say again what the posts say, so the conversation leaves them
-/// out (`pushes`: their seqs).
-pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], pushes: &[i64]) {
+/// `said`: the events the posts say already (`said_by_posts`).
+pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], said: &[i64]) {
     if posts.iter().all(|p| !p.group) {
         return;
     }
-    rows.retain(|r| !matches!(r, Row::Item { seq, .. } if pushes.contains(seq)));
+    rows.retain(|r| !matches!(r, Row::Item { seq, .. } if said.contains(seq)));
     let start = |r: &Row| -> i64 {
         match r {
             Row::Section { seq, .. } | Row::Item { seq, .. } => *seq,

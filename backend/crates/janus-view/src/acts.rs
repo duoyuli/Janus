@@ -7,7 +7,7 @@
 use super::lines::Line;
 use super::outcome::Found;
 use super::words::Words;
-use super::{RunState, data, list, text};
+use super::{RunState, data, text};
 use janus_base::lang::Lang;
 use janus_base::text::{first_line, plain};
 use janus_base::tr;
@@ -15,6 +15,7 @@ use janus_model::calls::{Acting, Purpose, left_undone, looked, numbered, target,
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::{LogOwner, RecordKind};
+use janus_model::run::event_data::BoardPostKind;
 use janus_model::session::number;
 use janus_model::shown::{Act, AfterStop, AskedKind, Span, fill, said};
 use janus_model::tools::{CallEnd, CalledTool};
@@ -85,7 +86,6 @@ impl Said {
                     !away
                 }
                 Purpose::Say | Purpose::Stop => !on_board(&data(e)["args"], st),
-                Purpose::Settle => solo(st),
                 _ => false,
             };
             if here {
@@ -183,7 +183,6 @@ pub(super) fn line(e: &Event, st: &RunState, w: &Words, own: bool) -> Option<Lin
             };
             Act::stopped(to.span, then, &purpose.words(args), l)
         }
-        Purpose::Settle => Act::settled(list(&args["keys"]).len().max(1), l),
         _ => return None,
     };
     Some(Line::Act(act))
@@ -236,9 +235,15 @@ pub(super) fn label(e: &Event, running: bool, st: &RunState, w: &Words) -> (Stri
     (text, purpose.icon())
 }
 
-/// Progress, or anything else a collaborator put on the board.
-pub(super) fn posted(text: &str, l: Lang) -> Act {
-    Act::new(Purpose::Post.icon(), vec![Span::plain(l.pick("写下进展", "Posted"))]).saying(text, l)
+/// The progress or the note a collaborator put on the board (`board.posted`).
+pub(super) fn posted(e: &Event, l: Lang) -> Act {
+    let d = data(e);
+    let verb = match BoardPostKind::of(d) {
+        BoardPostKind::Progress => l.pick("写了进展", "Posted progress"),
+        BoardPostKind::Note => l.pick("写了备注", "Left a note"),
+    };
+    let text = if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() };
+    Act::new(Purpose::Post.icon(), vec![Span::plain(verb)]).saying(&text, l)
 }
 
 /// Event `e` in a few words: a call of Janus's own by what it is for, anything else as the log says it.

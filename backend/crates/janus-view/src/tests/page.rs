@@ -42,6 +42,24 @@ fn a_subtask_page_has_its_trace_its_downstream_and_its_setting() {
     assert_eq!(p.progress.as_deref(), Some("子任务 0 / 2"));
 }
 
+/// The agent's own report of a call to Janus is in no trace: Janus's record of the call is the one listed.
+#[test]
+fn a_trace_leaves_out_an_agents_own_report_of_a_janus_call() {
+    let mut log = goal_run();
+    let echo =
+        json!({ "tool": "other", "callId": "c1", "input": "{}", "mcp": { "server": "janus", "tool": "status" } });
+    let mut add = |kind: &str, data: Value| log.add(ev(kind).actor("researcher").subtask("T1").attempt(1).data(data));
+    add("tool.started", echo.clone());
+    add("tool.completed", json!({ "tool": "status", "input": {} }));
+    add("tool.call", echo);
+    add(
+        "tool.call",
+        json!({ "tool": "other", "callId": "c2", "mcp": { "server": "janus", "tool": "find", "via": "router" } }),
+    );
+    let p = page_of(&log, Lang::Zh);
+    assert_eq!(p.subtasks["T1"].trace.iter().map(|r| r.seq).collect::<Vec<_>>(), [3, 4, 6, 8]);
+}
+
 #[test]
 fn the_inspector_keeps_each_subtasks_newest_and_the_whole_runs_diff_first() {
     let mut log = goal_run();

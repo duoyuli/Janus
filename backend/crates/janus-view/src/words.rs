@@ -312,7 +312,8 @@ impl Words {
     /// finished run nothing starts it, so it keeps the scheduler's word. One whose member's Agent (or
     /// the lead's) is out of quota waits for that, 「等额度」; one whose member left the team, for
     /// someone to do it, 「等人接手」. One whose collaborator asked the lead waits for the lead
-    /// (`RunState::waits_on_lead`), until the question is passed on to the person.
+    /// (`RunState::waits_on_lead`), until the question is passed on to the person; so does one whose request
+    /// somebody has before the person (`RunState::first_asked`).
     pub fn subtask_pill_on(&self, st: &RunState, t: &super::SubtaskView) -> Pill {
         use super::SubtaskShown;
         use janus_model::record::status::RecordStatus;
@@ -327,6 +328,9 @@ impl Words {
             _ => false,
         };
         let pill = |text: &str| Pill { text: text.into(), tone: Tone::Gray };
+        if let Some((first, kind)) = st.first_asked(t) {
+            return Pill { text: super::asked::waits_for(&first.name, kind, l), tone: Tone::Amber };
+        }
         match st.run.status {
             _ if t.status.is_waiting_to_start() && st.left.contains(&t.member) => {
                 Pill { text: l.pick("等人接手", "Unassigned").into(), tone: Tone::Amber }

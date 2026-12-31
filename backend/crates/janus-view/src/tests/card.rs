@@ -74,6 +74,18 @@ fn each_member_says_what_it_is_on_and_how_its_work_went() {
     assert_eq!(r[2].line, "下一步 T2 · 等待 调度");
 }
 
+/// A member at a tool of Janus's is said to be by Janus's own record of the call, not by the name its agent
+/// reports it under.
+#[test]
+fn a_member_at_a_janus_tool_is_not_named_by_its_agents_report() {
+    let mut log = goal_run();
+    log.add(ev("tool.started").actor("lead").text("等待").data(json!({ "tool": "janus.wait", "callId": "c1" })));
+    let echo = json!({ "tool": "execute", "callId": "c2", "live": true, "mcp": { "server": "janus", "tool": "wait" } });
+    log.add(ev("tool.started").actor("lead").text("janus: wait").data(echo));
+    let lead = &log.view_in(Lang::Zh, true, &snapshot()).members[0];
+    assert_eq!((lead.line.as_str(), lead.phase), ("正在等协作者进展", MemberStatus::WaitingForMember));
+}
+
 /// The lead's line says what Janus noted of it in the reader's language, until something else is
 /// noted.
 #[test]
@@ -261,4 +273,57 @@ fn a_subtask_tried_again_says_which_attempt_it_is_on() {
     );
     assert_eq!(label(&log, Lang::Zh, "T1").as_deref(), Some("第 2 次尝试"));
     assert_eq!(label(&log, Lang::En, "T1").as_deref(), Some("Attempt 2"));
+}
+
+/// An approval the lead has first waits for the lead, not the person, wherever the collaborator's status is
+/// written; passed on, it waits for the person.
+#[test]
+fn an_approval_the_lead_has_first_waits_for_the_lead() {
+    let mut log = goal_run();
+    let first = json!({ "key": "a-1", "firstAsked": { "name": "林舟" } });
+    log.add(ev("approval.requested").actor("researcher").subtask("T1").attempt(1).data(first));
+    let said = |log: &Log, l: Lang| {
+        let v = log.view_in(l, true, &snapshot());
+        let pill = |p: &Pill| (p.text.clone(), p.tone);
+        let m = v.members.iter().find(|m| m.id == "researcher").unwrap();
+        let track = v.timeline.as_ref().unwrap().tracks.iter().find(|t| t.member == "researcher").unwrap();
+        (
+            pill(v.state.subtask("T1").unwrap().pill.as_ref().unwrap()),
+            pill(&m.pill),
+            m.line.rsplit(" · ").next().unwrap().to_string(),
+            pill(&track.segments.last().unwrap().pill),
+        )
+    };
+    let all = |text: &str| {
+        let p = (text.to_string(), Tone::Amber);
+        (p.clone(), p.clone(), text.to_string(), p)
+    };
+    assert_eq!(said(&log, Lang::Zh), all("等林舟审批"));
+    assert_eq!(said(&log, Lang::En), all("Waiting for 林舟"));
+    log.add(ev("question.returned").subtask("T1").data(json!({ "key": "a-1", "why": "unanswered", "name": "林舟" })));
+    assert_eq!(said(&log, Lang::Zh), all("等你审批"));
+}
+
+/// Once the run is over the lead's line says how it ended, not what it was last at.
+#[test]
+fn a_run_that_is_over_leaves_nobody_at_anything() {
+    let asks = |log: &mut Log| {
+        let d = json!({ "tool": "janus.ask", "callId": "c1", "args": { "question": "发不发？" } });
+        log.add(ev("tool.started").actor("lead").data(d));
+    };
+    let line = |log: &Log, l: Lang| log.view_in(l, true, &snapshot()).members[0].line.clone();
+    let mut log = goal_run();
+    asks(&mut log);
+    assert_eq!(line(&log, Lang::Zh), "正在提问");
+    for (end, zh, en) in [
+        ("run.cancelled", "已停止", "Stopped"),
+        ("run.failed", "没有做成", "Did not finish"),
+        ("run.interrupted", "已中断", "Interrupted"),
+        ("run.delivered", "已交付", "Delivered"),
+    ] {
+        let mut log = goal_run();
+        asks(&mut log);
+        log.add(ev(end).actor("lead").data(json!({ "summary": "好了" })));
+        assert_eq!((line(&log, Lang::Zh).as_str(), line(&log, Lang::En).as_str()), (zh, en), "{end}");
+    }
 }

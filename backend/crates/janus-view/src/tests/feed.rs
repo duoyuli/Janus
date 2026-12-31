@@ -60,12 +60,13 @@ fn the_group_is_the_leads_conversation_with_the_posts_in_their_place() {
         ev("board.posted")
             .actor("researcher")
             .subtask("T1")
+            .to("lead")
             .data(json!({ "kind": "progress", "text": "读完了调用方" })),
     );
     log.add(ev("session.prompt").to("lead").data(json!({ "channel": "board", "prompt": "[Janus 看板推送] …" })));
     let v = view(&log);
     // run.created, then the dispatch and the start at their seqs, then the lead's words.
-    assert_eq!(group(&v), ["event:1", "post:dispatch", "post:start", "head", "text"]);
+    assert_eq!(group(&v), ["event:1", "post:dispatch", "post:start", "head", "text", "post:note"]);
     let p = posts(&v);
     assert_eq!(p[0].title, "派了 2 件事");
     assert_eq!(
@@ -73,7 +74,9 @@ fn the_group_is_the_leads_conversation_with_the_posts_in_their_place() {
         [("T1", ""), ("T2", "依赖 T1")]
     );
     assert_eq!(p[1].text, "researcher 开始 T1");
-    // Progress stays in the subtask's topic; the push is left out of the group.
+    // Progress is a line of whoever wrote it, no part of the lead's turn; the push is left out of the group.
+    assert_eq!((p[2].by.as_str(), p[2].subtask.as_deref()), ("researcher", Some("T1")));
+    assert_eq!(act_of(p[2]), "写了进展：读完了调用方");
     assert_eq!(topic(&v, "T1"), ["start", "note"]);
     assert!(!group(&v).contains(&"event:7".to_string()), "the board push is not in the group");
 }
@@ -85,10 +88,16 @@ fn a_question_says_who_has_it_and_moves_to_whom_the_lead_passes_it_on() {
         ev("question.asked")
             .actor("researcher")
             .subtask("T1")
+            .to("lead")
             .data(json!({ "key": "q1", "question": "上限多少？", "options": ["1 万", "不限"] })),
     );
     let v = view(&log);
     assert_eq!(topic(&v, "T1"), ["start", "question"]);
+    assert_eq!(
+        group(&v),
+        ["event:1", "post:dispatch", "post:start", "post:question"],
+        "one card, no row of the lead's"
+    );
     let asked = posts(&v).into_iter().find(|p| p.kind == PostKind::Question).unwrap().asked.clone().unwrap();
     assert_eq!(
         (asked.line.as_str(), asked.state.text.as_str(), asked.you),
@@ -510,4 +519,64 @@ fn work_in_the_folder_is_said_to_be_committed() {
     let v = view(&log);
     let cards: Vec<&str> = posts(&v).iter().filter_map(|p| p.brought.as_ref()).map(|b| b.title.as_str()).collect();
     assert_eq!(cards, ["Janus 提交到了 main"]);
+}
+
+/// What a Loop or a chat asks the person is one card in its conversation, and taking it back one line.
+#[test]
+fn what_a_loop_asks_stands_once() {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "loop", "workdir": "/tmp/ws", "git": false })));
+    log.add(ev("loop.woke").data(json!({ "reason": "timer", "n": 1 })));
+    for (n, key) in ["d1", "d2"].into_iter().enumerate() {
+        let asked = json!({ "key": key, "question": format!("第 {n} 个，改不改？"), "options": [] });
+        log.add(ev("question.escalated").actor("lead").to("user").data(asked));
+    }
+    let v = view(&log);
+    let said = |v: &RecordView| -> (usize, Vec<String>) {
+        let (mut cards, mut lines) = (0, vec![]);
+        for r in &v.sessions[&member_key("lead")].rows {
+            match r {
+                Row::Item { seq, .. } => match v.lines.get(seq) {
+                    Some(crate::lines::Line::Asked(_)) => cards += 1,
+                    Some(crate::lines::Line::Act(act)) => lines.push(line_of(act)),
+                    _ => {}
+                },
+                Row::Post { post, .. } if post.asked.is_some() => cards += 1,
+                Row::Post { post, .. } => lines.extend(post.act.as_ref().map(line_of)),
+                _ => {}
+            }
+        }
+        (cards, lines)
+    };
+    assert_eq!(said(&v), (2, vec![]));
+    assert_eq!(v.feed.mentions.len(), 2, "「@你」 jumps to each");
+    let args = json!({ "keys": ["#1", "#2"] });
+    let call = |kind: &str, end: Value| {
+        let mut d = json!({ "tool": "janus.settle_questions", "callId": "c1", "args": args });
+        d.as_object_mut().unwrap().extend(end.as_object().unwrap().clone());
+        ev(kind).actor("lead").data(d)
+    };
+    log.add(call("tool.started", json!({})));
+    for key in ["d1", "d2"] {
+        log.add(ev("decision.withdrawn").actor("lead").data(json!({ "key": key, "reason": "replied" })));
+    }
+    log.add(call("tool.completed", json!({ "status": "completed" })));
+    assert_eq!(said(&view(&log)), (2, vec!["收回了 2 个提问 · 你刚才在对话里答过了".to_string()]));
+}
+
+/// Given to another, a subtask's earlier start and result keep the name of whoever did them.
+#[test]
+fn what_was_done_keeps_the_name_of_who_did_it() {
+    let mut log = goal_run();
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "列好了" })));
+    let given = json!({ "reason": "lead.reassign", "session": "new", "member": "implementer" });
+    log.add(ev("subtask.reopened").subtask("T1").data(given));
+    log.add(ev("attempt.started").to("implementer").subtask("T1").attempt(2).data(json!({ "session": "s2" })));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(2).data(json!({ "summary": "重新列了" })));
+    let v = view(&log);
+    let p = posts(&v);
+    let starts: Vec<_> = p.iter().filter(|p| p.kind == PostKind::Start).map(|p| p.text.as_str()).collect();
+    assert_eq!(starts, ["researcher 开始 T1", "implementer 第 2 次做 T1"]);
+    let results: Vec<_> = p.iter().filter(|p| p.kind == PostKind::Result).map(|p| p.by.as_str()).collect();
+    assert_eq!(results, ["researcher", "implementer"]);
 }

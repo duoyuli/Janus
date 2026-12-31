@@ -162,7 +162,13 @@ impl SessionFold {
         }
         let mut actors: Vec<Actor> = vec![];
         if shown {
-            actors.extend([Some(e.actor()), e.to()].into_iter().flatten());
+            // What a collaborator says to the lead (its progress, its question) is its own doing: the group has
+            // it as a post under its name (`feed`), not as the lead's work.
+            let to = e.to().filter(|_| !matches!(e.actor(), Actor::Member(_)));
+            // An answer to a collaborator's question goes on in the collaborator's conversation, not in the
+            // turn of the lead that gave it.
+            let by = (kind != EventKind::QuestionAnswered || e.subtask.is_none()).then_some(e.actor());
+            actors.extend([by, to].into_iter().flatten());
         }
         if lead_mark(e, d) {
             actors.push(Actor::Lead);
@@ -348,6 +354,8 @@ pub(super) struct Drawn<'a> {
     pub reports: bool,
     /// What a chat's or a Loop's composer calls the one it talks to: the employee, the Loop.
     pub name: &'a str,
+    /// What a member of the record is called (`Words::name`).
+    pub member: &'a dyn Fn(&str) -> String,
     /// `Words::loop_stopped`.
     pub stopped: Option<&'a str>,
     /// The one session laid out in full (`Layout::session`); the others keep their state only.
@@ -369,6 +377,8 @@ struct Facts {
     rest: Option<LeadRest>,
     /// The event that says it tries a failed model request again (`SessionTurn::retrying`).
     retrying: Option<i64>,
+    /// Its turn ended on a question of its own (`SessionTurn::asking`).
+    asking: bool,
 }
 
 impl Facts {
@@ -424,7 +434,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         // Not on the client's screen: its state, not its rows nor what sits beside them.
         let events = if drawn.only.is_some_and(|k| k != key) { vec![] } else { events };
         let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
-        let busy = f.open && live && !f.idle && !replaying;
+        let busy = f.open && live && !f.idle && !f.asking && !replaying;
         let shown = turns::shown(&evs, st, &conflicts);
         let options = turns::Options {
             detail: drawn.detail,
@@ -439,7 +449,8 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mut mode = mode(&f, composer, live, st.run.kind, drawn);
         if drawn.reports && mode.enabled {
-            let name = drawn.name;
+            let with = subtask.and_then(|t| st.subtask(t)).map(|t| t.member.as_str()).or(member);
+            let name = &(drawn.member)(with.unwrap_or("lead"));
             mode.placeholder = match l {
                 Lang::Zh => joined_zh(&["直接和", name, "说，说了就由你接手"]),
                 Lang::En => format!("Talk to {name} directly; from then on it is yours"),
@@ -529,6 +540,7 @@ fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
         chat: false,
         rest: None,
         retrying: turn.and_then(|s| s.retrying),
+        asking: turn.is_some_and(|s| s.asking),
     }
 }
 
@@ -554,6 +566,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             chat: true,
             rest: None,
             retrying: turn.retrying,
+            asking: turn.asking,
         }
     } else {
         let done = st.run.is_done();
@@ -570,6 +583,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             chat: false,
             rest: if lead { st.lead_rest() } else { None },
             retrying: turn.retrying,
+            asking: turn.asking,
         }
     }
 }

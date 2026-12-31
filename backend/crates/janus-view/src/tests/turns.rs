@@ -423,27 +423,61 @@ fn the_levels_differ_where_a_running_turn_is() {
     assert_eq!(kinds(&log, &shown_rows(&summary, &HashMap::from([(*id, true)]))), ["head:open", "activity:4:-"]);
 }
 
-/// Janus's own board tools show once: an agent's echo of them is hidden, whichever way the agent
-/// names them; a running call that came back shows as done; and what sits beside the conversation
-/// (plan, controls, commands, usage) is not in it.
+/// Janus's own tools show once, by Janus's record: an agent's report of the same call is no row and no
+/// count, however the agent titles it (`data.mcp` says whose it is), while its calls to another server stay,
+/// Codex's included, whose input looks the same; a running call that came back shows as done.
 #[test]
-fn echoes_and_side_facts_are_left_out() {
+fn an_agents_report_of_a_janus_call_is_left_out() {
+    let ask = json!({ "server": "janus", "tool": "ask" });
+    let codex = "{\"arguments\":{\"question\":\"留吗\"},\"server\":\"janus\",\"tool\":\"ask\"}";
+    // Title, kind and input as each agent reports it: Codex, Claude Code, Pi, Grok, OpenCode, Antigravity.
+    for (title, kind, input) in [
+        ("janus: ask", "execute", codex),
+        ("janus: ask", "other", "{\"question\":\"留吗\"}"),
+        ("mcp__janus__ask", "other", "{\"question\":\"留吗\"}"),
+        ("janus__ask", "other", "{\"tool_name\":\"janus__ask\"}"),
+        ("execute", "other", "{\"code\":\"return await tools.janus_r1.ask({})\"}"),
+        ("MCP Tool ask", "execute", "{\"ServerName\":\"janus\"}"),
+    ] {
+        let mut log = Log::default();
+        let own = json!({ "callId": "c1", "tool": kind, "input": input, "mcp": ask, "status": "completed" });
+        log.add(ev("tool.started").actor("m1").subtask("T1").text(title).data(json!({ "callId": "c1", "tool": kind })));
+        add(
+            &mut log,
+            "tool.completed",
+            json!({ "tool": "janus.ask", "args": { "question": "留吗" }, "output": "送到" }),
+        );
+        log.add(ev("tool.call").actor("m1").subtask("T1").text(title).data(own));
+        let evs: Vec<&Event> = log.events.iter().collect();
+        let shown = turns::shown(&evs, &RunState::default(), &[]);
+        assert_eq!(shown.iter().map(|e| e.seq).collect::<Vec<_>>(), [2], "{title}");
+        assert_eq!(Stats::of(&shown, ""), Stats::default(), "{title}");
+    }
     let mut log = Log::default();
-    let call = |kind: &str, text: &str, tool: &str| {
-        ev(kind).actor("lead").text(text).data(json!({ "tool": tool, "input": "{\"timeout_sec\":45}", "callId": "c1" }))
-    };
-    log.add(call("tool.call", "mcp__janus__wait", "other"));
-    log.add(call("tool.started", "mcp.janus.wait", "other"));
-    log.add(call("tool.started", "调用 janus.wait，等待返回", "janus.wait"));
-    log.add(call("tool.call", "Read calc.py", "read"));
+    let other = json!({ "tool": "execute", "mcp": { "server": "notion", "tool": "search" },
+        "input": "{\"arguments\":{},\"server\":\"notion\",\"tool\":\"search\"}", "callId": "c1", "status": "completed" });
+    add(&mut log, "tool.call", other);
+    // A library's server of the same name, reached through the router, is not Janus's.
+    let routed =
+        json!({ "tool": "other", "mcp": { "server": "janus", "tool": "ask", "via": "router" }, "callId": "c2" });
+    add(&mut log, "tool.call", routed);
+    let evs: Vec<&Event> = log.events.iter().collect();
+    assert_eq!(turns::shown(&evs, &RunState::default(), &[]).len(), 2);
+}
+
+/// What sits beside the conversation (its plan) is not in it; a board tool still running is, by Janus's own
+/// record, until it came back.
+#[test]
+fn side_facts_are_left_out() {
+    let mut log = Log::default();
     log.add(ev("member.plan").actor("lead").data(json!({ "entries": [] })));
+    log.add(ev("tool.started").actor("lead").data(json!({ "tool": "janus.wait", "callId": "c1" })));
     let evs: Vec<&Event> = log.events.iter().collect();
-    let shown: Vec<i64> = turns::shown(&evs, &RunState::default(), &[]).iter().map(|e| e.seq).collect();
-    assert_eq!(shown, [4], "the board tool's own record came back as done (the read's call id), so it is left out too");
-    let mut log = Log::default();
-    log.add(call("tool.started", "调用 janus.wait，等待返回", "janus.wait"));
+    let seqs = |evs: &[&Event]| turns::shown(evs, &RunState::default(), &[]).iter().map(|e| e.seq).collect::<Vec<_>>();
+    assert_eq!(seqs(&evs), [2]);
+    log.add(ev("tool.completed").actor("lead").data(json!({ "tool": "janus.wait", "callId": "c1" })));
     let evs: Vec<&Event> = log.events.iter().collect();
-    assert_eq!(turns::shown(&evs, &RunState::default(), &[]).len(), 1, "Janus's own record stays");
+    assert_eq!(seqs(&evs), [3]);
 }
 
 /// A call cancelled with its turn shows only when it gave something back; one started and never
@@ -651,4 +685,69 @@ fn a_turn_counts_what_its_tools_did_as_each_language_writes_it() {
     let s = crate::turns::Stats { commands: 1, reads: 2, looked: 1, ..Default::default() };
     assert_eq!(s.text(Lang::Zh), "运行 1 条命令 · 读 2 个文件 · 看进展 1 次");
     assert_eq!(s.text(Lang::En), "Ran 1 command · Read 2 files · Checked progress 1 time");
+}
+
+/// What a collaborator wrote on the board stays in sight when its turn folds, as its own line; the call that
+/// wrote it is no row beside it.
+#[test]
+fn progress_and_notes_are_lines_of_their_own() {
+    let mut log = Log::default();
+    log.add(ev("attempt.started").to("m1").subtask("T1").data(json!({ "agentName": "Codex", "prompt": "做 T1" })));
+    add(&mut log, "tool.call", json!({ "callId": "c1", "tool": "execute", "input": "pytest", "status": "completed" }));
+    for (call, kind, said) in [("7", "progress", "表头定了"), ("8", "note", "税额按行算")] {
+        let args = json!({ "kind": kind, "text": said });
+        add(&mut log, "tool.started", json!({ "callId": call, "tool": "janus.board_post", "args": args }));
+        let d = json!({ "kind": kind, "text": said });
+        log.add(ev("board.posted").actor("m1").subtask("T1").to("lead").data(d));
+        add(
+            &mut log,
+            "tool.completed",
+            json!({ "callId": call, "tool": "janus.board_post", "args": args, "status": "completed" }),
+        );
+    }
+    add(&mut log, "member.message", json!({ "text": "做完了。" }));
+    let rows = shown_rows(&rows_of(&log, false, false, ""), &none());
+    assert_eq!(
+        kinds(&log, &rows),
+        ["section:attempt.started+0", "head:folded", "item:board.posted", "item:board.posted", "text:1:reply"]
+    );
+    let Row::Head { stats, .. } = &rows[1] else { panic!("no head") };
+    assert_eq!(stats, "运行 1 条命令");
+    let said = |lang: Lang| -> Vec<String> {
+        let posts = log.events.iter().filter(|e| e.kind() == EventKind::BoardPosted);
+        posts.map(|e| line_of(&crate::acts::posted(e, lang))).collect()
+    };
+    assert_eq!(said(Lang::Zh), ["写了进展：表头定了", "写了备注：税额按行算"]);
+    assert_eq!(said(Lang::En), ["Posted progress: 表头定了", "Left a note: 税额按行算"]);
+}
+
+/// A running turn's line names the call it is on, not a look it is done with, which its counts have, nor one
+/// from before what it did since.
+#[test]
+fn a_running_turn_names_only_what_it_is_on() {
+    let step = |log: &Log| {
+        let head = |r: &Row| match r {
+            Row::Head { step, stats, .. } => Some((*step, stats.clone())),
+            _ => None,
+        };
+        rows_of(log, false, true, "").iter().find_map(head).unwrap()
+    };
+    let mut log = Log::default();
+    log.add(ev("attempt.started").to("m1").subtask("T1").data(json!({ "agentName": "Codex", "prompt": "做 T1" })));
+    let look = json!({ "callId": "1", "tool": "janus.status", "args": {} });
+    add(&mut log, "tool.started", look.clone());
+    let at = log.events.last().unwrap().seq;
+    assert_eq!(step(&log).0, Some(at), "while it looks");
+    let mut back = look;
+    back["status"] = json!("completed");
+    add(&mut log, "tool.completed", back);
+    assert_eq!(step(&log), (None, "看进展 1 次".into()));
+    let run = json!({ "callId": "c1", "tool": "execute", "input": "pytest", "status": "completed" });
+    add(&mut log, "tool.call", run);
+    let at = log.events.last().unwrap().seq;
+    assert_eq!(step(&log).0, Some(at));
+    let posted =
+        json!({ "callId": "2", "tool": "janus.board_post", "args": { "text": "好了" }, "status": "completed" });
+    add(&mut log, "tool.completed", posted);
+    assert_eq!(step(&log).0, None, "it wrote progress since");
 }

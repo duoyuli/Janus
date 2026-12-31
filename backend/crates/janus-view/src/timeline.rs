@@ -52,12 +52,14 @@ enum Wait {
     Reply,
     /// The lead's answer to a collaborator's question.
     Lead,
+    /// Whoever has its request before the person (`RunState::first_asked`).
+    First,
     Seat,
 }
 
 impl Wait {
     fn on_person(self) -> bool {
-        !matches!(self, Wait::Lead | Wait::Seat)
+        !matches!(self, Wait::Lead | Wait::First | Wait::Seat)
     }
 }
 
@@ -328,6 +330,7 @@ fn subtask_doing(st: &RunState, t: &SubtaskView) -> Option<Doing> {
         return Some(Doing::Wait(w));
     }
     Some(match t.session {
+        _ if st.first_asked(t).is_some() => Doing::Wait(Wait::First),
         _ if st.waits_on_lead(t) => Doing::Wait(Wait::Lead),
         Some(s) if s.idle => Doing::Wait(Wait::Reply),
         _ => Doing::Work,
@@ -526,10 +529,10 @@ impl TimelineFold {
         // One who left is there for what they did.
         let shown = |id: &String| !st.left.contains(id) || self.tracks.contains_key(id);
         let members = words.members.iter().map(|(id, _)| id).filter(|id| shown(id));
-        let mut tracks: Vec<Track> = members.map(|id| self.track(id, words, cut)).collect();
+        let mut tracks: Vec<Track> = members.map(|id| self.track(id, st, words, cut)).collect();
         // The lead is first in every snapshot; members only the log names come last.
         let known = |id: &str| words.members.iter().any(|(m, _)| m == id);
-        tracks.extend(self.tracks.keys().filter(|id| !known(id)).map(|id| self.track(id, words, cut)));
+        tracks.extend(self.tracks.keys().filter(|id| !known(id)).map(|id| self.track(id, st, words, cut)));
         Some(Timeline {
             from,
             to,
@@ -541,7 +544,7 @@ impl TimelineFold {
         })
     }
 
-    fn track(&self, id: &str, words: &Words, cut: Option<i64>) -> Track {
+    fn track(&self, id: &str, st: &RunState, words: &Words, cut: Option<i64>) -> Track {
         let l = words.lang;
         let pieces = self.tracks.get(id).map(Vec::as_slice).unwrap_or_default();
         let segments = pieces
@@ -559,7 +562,13 @@ impl TimelineFold {
                 };
                 let started_at = p.start;
                 let ended_at = end.map(|(at, _)| at);
-                Segment { subtask, attempt, title, started_at, ended_at, state, pill: pill(p.doing, state, l) }
+                let mut pill = pill(p.doing, state, l);
+                // Whom it waits for, as long as it does.
+                let now = subtask.as_deref().filter(|_| p.doing == Doing::Wait(Wait::First) && ended_at.is_none());
+                if let Some((first, kind)) = now.and_then(|id| st.first_asked(st.subtask(id)?)) {
+                    pill.text = super::asked::waits_for(&first.name, kind, l);
+                }
+                Segment { subtask, attempt, title, started_at, ended_at, state, pill }
             })
             .collect();
         let person = words.person(id);
@@ -654,6 +663,7 @@ fn pill(doing: Doing, state: SegmentState, l: Lang) -> Pill {
                 Wait::Answer => l.pick("等你回答", "Waiting for your answer"),
                 Wait::Reply => l.pick("等你的消息", "Waiting for your message"),
                 Wait::Lead => super::words::lead_answers(l),
+                Wait::First => l.pick("等回答", "Waiting for an answer"),
                 Wait::Seat => l.pick("等空位", "Waiting for a Seat"),
             };
             (text, Tone::Amber)

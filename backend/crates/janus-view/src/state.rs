@@ -2,6 +2,7 @@
 //! what each agent is doing, the requests that wait on someone, the messages on their way and the
 //! deliveries. The rest of `record_view` reads it to lay out the views.
 
+use super::outcome::Found;
 use super::rest::LeadRest;
 use super::*;
 use janus_base::paths::Written;
@@ -17,10 +18,12 @@ use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::critique::{Critique, Critiques};
 use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
+use janus_model::session::delivery::PromptChannel;
 use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::message::{MsgView, Retraction};
 use janus_model::session::status::StatusNote;
-use janus_model::tools::{CalledTool, JanusTool};
+use janus_model::shown::AskedKind;
+use janus_model::tools::{CalledTool, JanusTool, janus_echo};
 use janus_model::worktrees::Placed;
 use janus_session::action::By;
 use serde::Deserialize;
@@ -132,14 +135,18 @@ pub struct SessionTurn {
     /// A message waits for its session, which is opening: it is about to begin a turn.
     #[serde(skip)]
     pub opening: bool,
+    /// A collaborator's turn ended on a question of its own; the answer begins the next one.
+    #[serde(skip)]
+    pub asking: bool,
 }
 
 impl SessionTurn {
     /// A session that just opened: the agent at work.
-    pub const OPENED: SessionTurn = SessionTurn { person: false, idle: false, retrying: None, opening: false };
+    pub const OPENED: SessionTurn =
+        SessionTurn { person: false, idle: false, retrying: None, opening: false, asking: false };
 
     fn with_idle(self, idle: bool) -> SessionTurn {
-        SessionTurn { idle, opening: false, ..self }
+        SessionTurn { idle, opening: false, asking: false, ..self }
     }
 
     /// The turn after `e`.
@@ -157,10 +164,14 @@ impl SessionTurn {
             EventKind::MemberStatus if turn_over(d) => self.with_idle(true),
             EventKind::UserMessage | EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Prompt) => {
                 // A new turn: a retry the service was stopped in is not this one's.
-                SessionTurn { idle: false, retrying: None, ..self }
+                SessionTurn { idle: false, retrying: None, asking: false, ..self }
             }
             EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Next) => SessionTurn { opening: true, ..self },
             EventKind::MessageDelivered => self.with_idle(false),
+            EventKind::QuestionAsked => {
+                SessionTurn { asking: e.subtask.is_some() && matches!(e.actor(), Actor::Member(_)), ..self }
+            }
+            EventKind::QuestionAnswered | EventKind::DecisionWithdrawn => SessionTurn { asking: false, ..self },
             EventKind::LeadFailed if sessions::broke_off_after_delivery(e, d) => self.with_idle(true),
             _ => self,
         }
@@ -638,6 +649,9 @@ pub struct RunState {
     /// for the newest of theirs, a delivery for what the lead published in its round.
     #[serde(skip)]
     pub artifacts: Vec<Published>,
+    /// The issues of before that each critique found still there, by its id, as it last handed in.
+    #[serde(skip)]
+    pub(super) still_there: HashMap<String, Vec<String>>,
     /// The newest event folded in.
     pub seq: i64,
     /// Each session's events (`sessions::target`), and each agent's own turn over its events.
@@ -660,15 +674,11 @@ impl Default for SessionTurn {
 }
 
 impl RunState {
-    /// Whether message `m` is Janus's own word to the agent of a chat, a Loop or a consolidation: the
-    /// conversation leaves it out, as what it is about has a place of its own there (the request's card,
-    /// the wake). What came back or was handed over by another shows as theirs.
+    /// Whether message `m` is Janus's own word to an agent: the conversation leaves it out, as what it is about has
+    /// a place of its own (the request's card, the wake; in a team, the group's lines and cards). What came back
+    /// or was handed over by another shows as theirs.
     pub(super) fn left_out(&self, m: &MsgView) -> bool {
-        matches!(self.run.kind, RecordKind::Solo(_))
-            && m.by == Actor::Janus
-            && m.handed.is_none()
-            && !m.of_chat
-            && m.of_loop.is_none()
+        m.by == Actor::Janus && m.handed.is_none() && !m.of_chat && m.of_loop.is_none()
     }
 
     /// Whether what `m` says is shown where it came: a question or an approval of dispatched work, which waits
@@ -755,6 +765,20 @@ impl RunState {
         t.status == SubtaskShown::WaitingForInput
             && t.question.as_ref().is_some_and(QuestionView::is_leads)
             && !self.inbox.iter().any(asks_person)
+    }
+
+    /// What subtask `t`'s collaborator asked that somebody has before the person, and who, while nothing of it
+    /// waits on the person.
+    pub(super) fn first_asked(&self, t: &SubtaskView) -> Option<(&FirstAsked, AskedKind)> {
+        let of = |r: &&Request| r.kind != RequestKind::Session && r.subtask.as_deref() == Some(&t.id);
+        let open: Vec<&Request> = self.inbox.iter().filter(of).collect();
+        let r = open.first().filter(|_| open.iter().all(|r| r.first.is_some()))?;
+        let kind = match r.kind {
+            RequestKind::Approval => AskedKind::Approval,
+            RequestKind::Input => AskedKind::Form,
+            RequestKind::Question | RequestKind::Session => AskedKind::Question,
+        };
+        Some((r.first.as_ref()?, kind))
     }
 
     /// What waits on the person: every request but the questions the chat that dispatched the run has.
@@ -855,10 +879,11 @@ impl RunState {
             EventKind::DecisionWithdrawn => {
                 let key = text(&d["key"]);
                 self.drop_key(&key);
-                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id))
-                    && t.status.waits_on_person()
-                {
-                    t.status = SubtaskShown::Running;
+                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
+                    t.session = t.session.map(|s| s.after(e, d));
+                    if t.status.waits_on_person() {
+                        t.status = SubtaskShown::Running;
+                    }
                 }
             }
             kind @ (EventKind::RunCancelled | EventKind::RunRoundStopped) => {
@@ -907,6 +932,8 @@ impl RunState {
             }
             EventKind::AttemptStarted => self.on_attempt_started(e, d, t.as_deref()),
             EventKind::MemberStatus => self.on_member_status(e, d, t.as_deref()),
+            // The agent's own report of a call to Janus's: Janus's record says where it is.
+            EventKind::ToolStarted if janus_echo(d) => {}
             EventKind::ToolStarted => {
                 let a = self.member(&e.actor);
                 a.phase = if CalledTool::of(&text(&d["tool"])).is(JanusTool::Wait) {
@@ -917,6 +944,9 @@ impl RunState {
                 a.say(e);
             }
             EventKind::ToolCompleted => {
+                if let (Some(id), Some(args)) = (&e.subtask, Found::reported(e)) {
+                    self.still_there.insert(id.clone(), Found::earlier(args, true));
+                }
                 let coordinates = |t: JanusTool| t.sends() || matches!(t, JanusTool::Wait | JanusTool::Orchestrate);
                 let called = CalledTool::of(&text(&d["tool"])).janus();
                 if self.run.kind == RecordKind::Goal && called.is_some_and(coordinates) {
@@ -989,6 +1019,7 @@ impl RunState {
                     if x.status == SubtaskShown::WaitingForInput {
                         x.status = SubtaskShown::Running;
                     }
+                    x.session = x.session.map(|s| s.after(e, d));
                     if let Some(q) = &mut x.question {
                         q.answer = Some(text(&d["answer"]));
                     }
@@ -1291,6 +1322,7 @@ impl RunState {
         if let Some(id) = t {
             let x = self.subtask_mut(id).expect("subtask");
             x.status = SubtaskShown::WaitingForInput;
+            x.session = x.session.map(|s| s.after(e, d));
             x.question = Some(QuestionView {
                 key: text(&d["key"]),
                 question: text(&d["question"]),

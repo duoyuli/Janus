@@ -327,15 +327,39 @@ fn what_janus_tells_a_chat_is_no_bubble_of_the_persons() {
     assert!(rows.iter().any(|r| matches!(r, Row::Head { turn, running: true, .. } if *turn == opened)), "{rows:?}");
 }
 
-/// In a team's task Janus's messages stay as they were.
+/// Nor is what Janus tells a team's lead, or a collaborator: what it is about has its own line in the group. The
+/// turn it opens stands, with Janus's prompt folded over it.
 #[test]
-fn what_janus_tells_a_lead_stays_in_view() {
+fn what_janus_tells_a_team_is_no_bubble_of_the_persons() {
     let mut log = goal_run();
-    let d = json!({ "id": "j1", "text": "收尾时看一眼", "delivery": "pending" });
-    log.add(ev("user.message").actor("janus").to("lead").text("收尾时看一眼").data(d));
-    log.add(ev("message.routed").to("lead").data(json!({ "id": "j1", "delivery": "prompt" })));
-    let seq = log.events.len() as i64;
-    assert!(matches!(&log.view().lines[&seq], Line::Bubbles { items } if items[0].text == "收尾时看一眼"));
+    let bubbles = |v: &RecordView| -> Vec<String> {
+        let of = |line: &Line| match line {
+            Line::Bubbles { items } => items.iter().map(|b| b.text.clone()).collect(),
+            _ => vec![],
+        };
+        v.lines.values().flat_map(of).collect()
+    };
+    for (id, to, subtask) in [("j1", "lead", ""), ("j2", "researcher", "T1")] {
+        let text = "[Janus] 挑错结束了，把剩下的用 send 发回去";
+        let said = ev("user.message").actor("janus").to(to).text(text).data(json!({ "id": id, "text": text }));
+        let routed = ev("message.routed").to(to).data(json!({ "id": id, "delivery": "prompt" }));
+        for e in [said, routed] {
+            log.add(if subtask.is_empty() { e } else { e.subtask(subtask) });
+        }
+        assert_eq!(bubbles(&log.view()), Vec::<String>::new(), "to {id}");
+    }
+    let d = json!({ "channel": "followup", "prompt": "[Janus] 挑错结束了" });
+    log.add(ev("session.prompt").to("lead").data(d));
+    let prompt = log.events.len() as i64;
+    let v = log.view();
+    assert!(matches!(&v.lines[&prompt], Line::Prompt { .. }));
+    let shown = |r: &Row| matches!(r, Row::Item { seq, .. } if *seq == prompt);
+    assert!(v.sessions["member:lead"].rows.iter().any(shown), "{:?}", v.sessions["member:lead"].rows);
+    // The person's own words are still a bubble.
+    let d = json!({ "id": "m1", "text": "先别合并" });
+    log.add(ev("user.message").actor("user").to("lead").text("先别合并").data(d));
+    log.add(ev("message.routed").to("lead").data(json!({ "id": "m1", "delivery": "prompt" })));
+    assert!(bubbles(&log.view()).iter().all(|b| b == "先别合并") && !bubbles(&log.view()).is_empty());
 }
 
 /// A message steered in that the agent never confirmed says it may have gone in, and to send it

@@ -631,7 +631,7 @@ extension Snapshots {
         case .act(let a)?: ["act": JSON(a.line)]
         case .asked(let a)?: ["asked": JSON(a.line), "text": JSON(a.text), "code": JSON(a.code), "state": JSON(a.state.0), "answer": JSON(a.answer), "you": .bool(a.you)]
         case .submitted(let s)?: ["submitted": JSON(s.title), "text": JSON(s.text)]
-        case .found(let f)?: ["found": JSON(f.title), "issues": JSON.array(f.issues.map { JSON($0.text) })]
+        case .found(let f)?: ["found": JSON(f.title), "issues": JSON.array(f.issues.map { JSON($0.text) }), "still": JSON(f.still), "resolved": JSON(f.resolved)]
         case .brought(let b)?: ["merged": JSON(b.title), "undo": JSON(b.undo)]
         case nil: .null
         }

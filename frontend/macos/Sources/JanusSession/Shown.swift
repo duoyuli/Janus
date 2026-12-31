@@ -397,7 +397,9 @@ struct FoundIssues: View {
                 }
             }
         }
-        if !found.resolved.isEmpty { Text(verbatim: found.resolved).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true) }
+        ForEach([found.still, found.resolved].filter { !$0.isEmpty }, id: \.self) { said in
+            Text(verbatim: said).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

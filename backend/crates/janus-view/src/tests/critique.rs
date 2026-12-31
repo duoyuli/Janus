@@ -45,6 +45,43 @@ fn found(log: &mut Log) {
     })));
 }
 
+/// The lead critiques when nobody else can: what it found is one card in the group, the post's, once the
+/// round is over, and stays a card in the critique's own conversation. Until then its own is the one there is.
+#[test]
+fn what_the_lead_found_is_one_card_in_the_group() {
+    let mut log = goal_run();
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "列好了" })));
+    log.add(ev("critique.opened").data(json!({ "subtasks": [
+        { "id": "C1", "title": "T1 第 1 轮挑错", "member": "lead", "critique": { "round": 1, "target": "T1" } },
+    ]})));
+    log.add(ev("attempt.started").to("lead").subtask("C1").attempt(1).data(json!({ "session": "s2" })));
+    let args = json!({ "earlier": [], "found": [{ "what": "漏了一处", "basis": "grep" }] });
+    log.add(
+        ev("tool.completed")
+            .actor("lead")
+            .subtask("C1")
+            .data(json!({ "tool": "janus.report_issues", "callId": "c1", "args": args, "status": "completed" })),
+    );
+    let call = log.events.last().unwrap().seq;
+    let cards = |v: &RecordView, key: &str| {
+        let own = |r: &Row| match r {
+            Row::Item { seq, .. } => *seq == call,
+            Row::Post { post, .. } => post.found.is_some(),
+            _ => false,
+        };
+        v.sessions[key].rows.iter().filter(|r| own(r)).count()
+    };
+    let (group, critique) = (member_key("lead"), crate::sessions::subtask_key("C1"));
+    assert_eq!(cards(&log.view(), &group), 1, "handed in, the round not over");
+    let d =
+        json!({ "id": "I1", "kind": "fault", "what": "漏了一处", "basis": "grep", "critique": "C1", "subtask": "T1" });
+    log.add(ev("issue.raised").actor("lead").data(d));
+    let d = json!({ "critique": { "round": 1, "target": "T1" }, "skipped": false, "summary": "发现 1 个问题" });
+    log.add(ev("subtask.succeeded").subtask("C1").attempt(1).data(d));
+    let v = log.view();
+    assert_eq!((cards(&v, &group), cards(&v, &critique)), (1, 1));
+}
+
 #[test]
 fn a_round_reads_as_who_looks_what_they_found_and_where_it_went() {
     let mut log = critiqued();
@@ -74,14 +111,16 @@ fn a_round_reads_as_who_looks_what_they_found_and_where_it_went() {
     assert_eq!(
         last,
         [
-            ("把 C1 要求改的发回 T1", "- I1：漏了一处\n  依据：grep"),
-            ("交给负责人处理的问题", "- I2：目标没写全\n  依据：grep"),
+            ("把 C1 要求改的发回去改", "- I1：漏了一处（依据：grep）"),
+            ("交给负责人处理的问题", "- I2：目标没写全（依据：grep）"),
         ],
         "each issue in the words of whoever found it"
     );
     assert_eq!(v.state.subtask("T1").unwrap().status, SubtaskShown::Pending);
     let en = log.view_in(Lang::En, true, &json!({}));
-    assert_eq!(posts(&en).last().unwrap().title, "Issues for the lead to deal with");
+    let last = *posts(&en).last().unwrap();
+    assert_eq!(last.title, "Issues for the lead to deal with");
+    assert_eq!(last.text, "- I2: 目标没写全 (basis: grep)");
 }
 
 #[test]
@@ -172,7 +211,7 @@ fn a_gap_reads_as_who_stated_it_and_why_it_is_to_be_closed() {
             ("写明一个缺口 I1：没查到披露日期", None),
             ("写明一个缺口 I2：没查到披露日期", None),
             ("1 个已知缺口要补上", Some(Tone::Amber)),
-            ("把 C1 要求改的发回 T1", Some(Tone::Amber)),
+            ("把 C1 要求改的发回去改", Some(Tone::Amber)),
             ("没有要改的了，保留原来的结果", Some(Tone::Green)),
         ]
         .map(|(title, tone)| (title.to_string(), tone))
@@ -224,4 +263,34 @@ fn what_waits_for_a_critique_is_not_queued() {
         "critique": { "round": 1, "target": "T1" }, "skipped": false, "summary": "没有发现新问题",
     })));
     assert_eq!(pill(&log), "排队中");
+}
+
+/// A critique that finds an earlier issue still there says which, and is not all well for finding nothing new:
+/// as it hands in, and once the round is over; what it handed in last is what counts.
+#[test]
+fn a_critique_says_which_earlier_issues_are_still_there() {
+    let mut log = critiqued();
+    let hand_in = |log: &mut Log, call: &str, still: [bool; 2]| {
+        let earlier = json!([{ "issue": "I1", "still": still[0] }, { "issue": "I2", "still": still[1] }]);
+        let d = json!({
+            "tool": "janus.report_issues", "callId": call, "args": { "earlier": earlier, "found": [] },
+            "status": "completed",
+        });
+        log.add(ev("tool.completed").actor("implementer").subtask("C1").data(d));
+    };
+    hand_in(&mut log, "c1", [true, true]);
+    hand_in(&mut log, "c2", [true, false]);
+    let call = log.events.last().unwrap().seq;
+    let card = |v: &RecordView| match &v.lines[&call] {
+        crate::lines::Line::Found(f) => (f.title.clone(), f.tone, f.still.clone(), f.resolved.clone()),
+        other => panic!("{other:?}"),
+    };
+    let own = ("没有发现新问题".to_string(), Tone::Amber, "之前的还在：I1".to_string(), "确认已经解决：I2".to_string());
+    assert_eq!(card(&log.view()), own);
+    let d = json!({ "critique": { "round": 2, "target": "T1" }, "skipped": false, "summary": "没有发现新问题" });
+    log.add(ev("subtask.succeeded").subtask("C1").attempt(1).data(d));
+    let v = log.view_in(Lang::En, true, &json!({}));
+    let p = posts(&v);
+    let found = p.last().unwrap().found.as_ref().unwrap();
+    assert_eq!((found.tone, found.still.as_str()), (Tone::Amber, "Still there from before: I1"));
 }
