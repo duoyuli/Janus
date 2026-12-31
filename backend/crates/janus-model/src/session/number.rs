@@ -13,6 +13,11 @@ pub fn of(s: &str) -> Option<i64> {
     digits.bytes().all(|b| b.is_ascii_digit()).then(|| digits.parse().ok()).flatten()
 }
 
+/// Whether `s` is how a subtask or a critique is numbered: `T3`, `C1`.
+pub fn of_subtask(s: &str) -> bool {
+    s.strip_prefix(['T', 'C']).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -6,6 +6,7 @@
 
 use crate::dispatch::{Merged, MergedBy};
 use crate::record::LogOwner;
+use crate::session::number;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::{capitalized, clip, first_line, joined_zh, plain};
@@ -73,7 +74,7 @@ pub fn fill(template: &str, places: &[Span]) -> Vec<Span> {
             && let (Some(b), Some(a)) = (before.strip_suffix(['「', '“']), after.strip_prefix(['」', '”']))
         {
             let (pad_before, pad_after) = (b.ends_with(is_han), a.starts_with(is_han));
-            let apart = place.by_id() || place.text.starts_with('#');
+            let apart = place.by_id() || place.text.starts_with('#') || number::of_subtask(&place.text);
             let (pad_before, pad_after) = (pad_before && apart, pad_after && apart);
             (before, after) = (
                 format!("{b}{}", if pad_before { " " } else { "" }),
