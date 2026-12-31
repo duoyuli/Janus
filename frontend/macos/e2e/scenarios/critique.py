@@ -58,6 +58,21 @@ def critique(ctx, c):
            and {t: [(i["id"], i["pill"], i["detail"]) for i in e] for t, e in r["issues"].items()} == issues
            and r["review"]["unresolved"] == view["review"]["unresolved"] and r["review"]["issuesPage"]["artifact"] == page["artifact"],
            "子任务、问题和交付卡片和服务端一致", pages=("talk", "plan", "subtask:T1", "subtask:C1", "audit"))
+    # The group as the person reads it: each round's findings once, what the second still saw, and nothing Janus
+    # told an agent drawn as the person's words.
+    rows = view["sessions"]["member:lead"]["rows"]
+    group = [r["post"] for r in rows if r["kind"] == "post"]
+    found = [(p["subtask"], p["found"]["title"], p["found"].get("still", ""), p["found"]["tone"]) for p in group if p.get("found")]
+    c(found == [("C1", "挑出 2 个问题", "", "amber"), ("C2", "没有发现新问题", "之前的还在：I2", "amber")],
+      f"服务端：团队动态里每一轮挑错的结果只有一张卡片，第二轮写明 I2 还在（{found}）")
+    back = [p["text"] for p in group if p["kind"] == "rework"]
+    c(back and all("（依据：" in x and "\n  依据" not in x for x in back), f"服务端：发回去的问题和依据分得开（{back}）")
+    bubbles = [b["text"] for line in view["lines"].values() if line["kind"] == "bubbles" for b in line["items"]]
+    c(not any("[Janus]" in b for b in bubbles), f"服务端：Janus 对 Agent 说的话不画成用户的（{bubbles}）")
+    heads = [r["running"] for r in view["sessions"]["subtask:T1"]["rows"] if r["kind"] == "head"]
+    c(len(heads) == 2 and not any(heads), f"服务端：T1 两次尝试各是一轮，都结束了（{heads}）")
+    ctx.ui(c, run.id, lambda r, s: [p["drawn"]["still"] for p in r["posts"] if (p["drawn"] or {}).get("found")] == ["", "之前的还在：I2"],
+           "团队动态里第二轮挑错写着 I2 还在", pages=("talk",))
     if ctx.app:
         st = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page talk")
         c(not any(page["artifact"] in u for u in opened(st, run.id)), "应用：Janus 列问题的页面不自动打开")

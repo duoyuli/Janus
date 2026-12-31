@@ -264,3 +264,33 @@ fn what_waits_for_a_critique_is_not_queued() {
     })));
     assert_eq!(pill(&log), "排队中");
 }
+
+/// A critique that finds an earlier issue still there says which, and is not all well for finding nothing new:
+/// as it hands in, and once the round is over; what it handed in last is what counts.
+#[test]
+fn a_critique_says_which_earlier_issues_are_still_there() {
+    let mut log = critiqued();
+    let hand_in = |log: &mut Log, call: &str, still: [bool; 2]| {
+        let earlier = json!([{ "issue": "I1", "still": still[0] }, { "issue": "I2", "still": still[1] }]);
+        let d = json!({
+            "tool": "janus.report_issues", "callId": call, "args": { "earlier": earlier, "found": [] },
+            "status": "completed",
+        });
+        log.add(ev("tool.completed").actor("implementer").subtask("C1").data(d));
+    };
+    hand_in(&mut log, "c1", [true, true]);
+    hand_in(&mut log, "c2", [true, false]);
+    let call = log.events.last().unwrap().seq;
+    let card = |v: &RecordView| match &v.lines[&call] {
+        crate::lines::Line::Found(f) => (f.title.clone(), f.tone, f.still.clone(), f.resolved.clone()),
+        other => panic!("{other:?}"),
+    };
+    let own = ("没有发现新问题".to_string(), Tone::Amber, "之前的还在：I1".to_string(), "确认已经解决：I2".to_string());
+    assert_eq!(card(&log.view()), own);
+    let d = json!({ "critique": { "round": 2, "target": "T1" }, "skipped": false, "summary": "没有发现新问题" });
+    log.add(ev("subtask.succeeded").subtask("C1").attempt(1).data(d));
+    let v = log.view_in(Lang::En, true, &json!({}));
+    let p = posts(&v);
+    let found = p.last().unwrap().found.as_ref().unwrap();
+    assert_eq!((found.tone, found.still.as_str()), (Tone::Amber, "Still there from before: I1"));
+}

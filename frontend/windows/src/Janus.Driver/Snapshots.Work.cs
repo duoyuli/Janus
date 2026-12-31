@@ -230,7 +230,7 @@ public sealed partial class Snapshots
         act is not null ? Json.Of(("act", act.Words))
             : asked is not null ? Json.Of(("asked", asked.Line), ("code", asked.Code), ("state", asked.State.Text), ("answer", asked.Answer), ("you", asked.You))
             : submitted is not null ? Json.Of(("submitted", submitted.Title), ("text", submitted.Text))
-            : found is not null ? Json.Of(("found", found.Title), ("issues", Strings(found.Issues.Select(i => i.Text))))
+            : found is not null ? Json.Of(("found", found.Title), ("issues", Strings(found.Issues.Select(i => i.Text))), ("still", found.Still), ("resolved", found.Resolved))
             : brought is not null ? Json.Of(("merged", brought.Title), ("undo", brought.Undo)) : Json.Null;
 
     /// <summary>What a chat handed out, and the piece in its panel.</summary>

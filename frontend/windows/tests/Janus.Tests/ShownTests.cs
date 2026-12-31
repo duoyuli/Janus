@@ -78,8 +78,8 @@ public sealed class ShownTests
         Assert.Equal(("交了 T1 的结果", "第 2 次", "好了", "没有改：I4", true), (given.Title, given.Again, given.Text, given.Unchanged, given.More));
         Assert.Equal(["缺口：没查日期"], given.Gaps);
         Assert.False(Read<Line.Submitted>("""{"kind":"submitted","title":"交了"}""").What.More);
-        var found = Read<Line.Found>("""{"kind":"found","title":"挑出 1 个问题","tone":"amber","issues":[{"text":"漏了一处","detail":"依据：grep","pill":{"text":"没解决","tone":"amber"}}],"resolved":"确认已经解决：I2"}""").What;
-        Assert.Equal((true, "", "漏了一处", "确认已经解决：I2"), (found.Loud, found.Issues.Single().Id, found.Issues.Single().Text, found.Resolved));
+        var found = Read<Line.Found>("""{"kind":"found","title":"挑出 1 个问题","tone":"amber","issues":[{"text":"漏了一处","detail":"依据：grep","pill":{"text":"没解决","tone":"amber"}}],"still":"之前的还在：I1","resolved":"确认已经解决：I2"}""").What;
+        Assert.Equal((true, "", "漏了一处", "之前的还在：I1", "确认已经解决：I2"), (found.Loud, found.Issues.Single().Id, found.Issues.Single().Text, found.Still, found.Resolved));
         var brought = Read<Line.Merged>("""{"kind":"merged","title":"接口人合并到了 main","files":"改了 14 个文件","work":[{"text":"登录页"}],"why":"测试都过了","undoLine":"想撤回，自己运行","undo":"git revert a1"}""").What;
         Assert.Equal(("接口人合并到了 main", "改了 14 个文件", "登录页", "测试都过了", "git revert a1"), (brought.Title, brought.Files, Shown.Span.Words(brought.Work), brought.Why, brought.Undo));
     }

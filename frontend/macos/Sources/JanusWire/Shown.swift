@@ -169,6 +169,8 @@ package enum Shown {
         package let title: String
         package let tone: Tone
         package let issues: [IssueLine]
+        /// 「之前的还在：I1」.
+        package let still: String
         /// 「确认已经解决：I2」.
         package let resolved: String
 
@@ -176,6 +178,7 @@ package enum Shown {
             title = j["title"].str
             tone = j.tone()
             issues = j["issues"].array.map(IssueLine.init)
+            still = j["still"].str
             resolved = j["resolved"].str
         }
     }
