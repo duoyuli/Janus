@@ -331,6 +331,34 @@ async fn an_agent_reads_the_guide_to_writing_a_page() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// An agent is told with each publish what the checks found in the version as a whole, the files kept from
+/// the one before too; the version is out all the same. A template as it is has its sample content.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_hears_what_is_wrong_with_its_page() {
+    let h = harness("chat-artifact-checks", &[("lead", false), ("m1", true)], json!({}));
+    let c = tool_chat(&h, false).await;
+    let (template, _) = c.call("read_artifact", json!({ "guide": "report" })).await;
+    let publish = async |args: Value| {
+        let (text, err) = c.call("publish_artifact", args).await;
+        assert!(!err && text.contains("已发布"), "{text}");
+        text
+    };
+    let said = publish(json!({ "html": template })).await;
+    assert!(said.contains("自检") && said.contains("示例内容") && said.matches("\n- ").count() == 2, "{said}");
+    let artifact = said.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap().to_string();
+    let sample = "<!-- 示例内容全部换成真的，换完删掉这一行 -->";
+    let files = json!([{ "path": "index.html", "edits": [{ "old_text": sample, "new_text": "<img src=\"i/a.png\">" }] },
+        { "path": "i/a.png", "base64": "iVBORw0KGgo=" }]);
+    let said = publish(json!({ "artifact": artifact, "base_version": 1, "files": files })).await;
+    assert!(!said.contains("自检"), "{said}");
+    let said = publish(json!({ "artifact": artifact, "base_version": 2, "remove": ["i/a.png"] })).await;
+    assert!(
+        said.contains("v3") && said.contains("引用的 i/a.png 不在这一版的文件里"),
+        "the page is the one before's: {said}"
+    );
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A page finds the libraries in `_lib/` at every version's address, on another device too, compressed
 /// for a browser that takes it; a file of the page's own there comes first, and there is nothing else in it.
 #[tokio::test(flavor = "multi_thread")]

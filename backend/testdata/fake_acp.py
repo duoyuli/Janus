@@ -282,7 +282,7 @@ ARTIFACTS = {}
 def publish_artifact(sid):
     """Publish a page with a stylesheet, or a new version of the one this session published. The
     page runs a script, has a form handed in to the frame, keeps a count with janus.save, and draws a
-    chart with a library that comes with Janus."""
+    chart with a library that comes with Janus. It names no viewport, which the checks tell its agent."""
     last = ARTIFACTS.get(sid)
     version = last[1] + 1 if last else 1
     html = (f'<title>季度报告</title><link rel="stylesheet" href="site.css"><h1 id="t">季度报告 v{version}</h1>'
@@ -305,6 +305,7 @@ def publish_artifact(sid):
     if found and not err:
         ARTIFACTS[sid] = (found.group(1), int(found.group(2)))
     log(f"artifact {'refused' if err else 'taken'} {found.group(0) if found else text}")
+    log(f"artifact checked {json.dumps(text.split('自检')[1:], ensure_ascii=False)}")
 
 
 def hand_in(sid, body):

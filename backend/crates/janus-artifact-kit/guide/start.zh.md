@@ -63,3 +63,7 @@
 - 记住用户做到哪：`janus.save(值)` 和 `await janus.load()`。localStorage 和 cookie 在页面里用不了。
 
 表单和 `janus.submit` 的内容先攒着，用户点「发给 Agent」后，和评论作为一条消息发给你。
+
+## 发布以后
+
+发布的回答里会列出自检发现的问题，例如引用的文件不存在、标签没闭合、模板的示例内容没换。改好再发一版：给 artifact 和 base_version，只改几处时用 edits。

@@ -16,7 +16,7 @@ use anyhow::Result;
 use anyhow::anyhow;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use janus_artifact_kit::guide;
+use janus_artifact_kit::{check, guide};
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::text::one_line;
@@ -192,6 +192,26 @@ fn edits_of(path: &str, edits: &[Value], lang: Lang) -> std::result::Result<Vec<
         }
     };
     edits.iter().enumerate().map(edit).collect()
+}
+
+/// What the checks of a page found in version `v`, to say after it is published; nothing when nothing is wrong.
+fn checked(root: &Path, v: &Version, lang: Lang) -> String {
+    let read = |path: &str| {
+        let file = check::is_read(path).then(|| store::file(root, &v.artifact, v.version, path))??;
+        std::fs::read_to_string(file).ok()
+    };
+    let texts: Vec<_> = v.files.iter().map(|f| (f.path.as_str(), read(&f.path))).collect();
+    let files: Vec<_> = texts.iter().map(|(path, text)| check::File { path, text: text.as_deref() }).collect();
+    let found = check::check(&files, lang);
+    if found.is_empty() {
+        return String::new();
+    }
+    let found = found.join("\n- ");
+    tr!(
+        lang,
+        "\n\n自检发现这一版有问题，改好后再发布一版：\n- {found}",
+        "\n\nThe checks found something wrong with this version; put it right and publish again:\n- {found}"
+    )
 }
 
 /// One version as `read_artifact`'s list and a publish's answer read it.
@@ -497,10 +517,11 @@ impl Sessions {
     ) -> std::result::Result<String, String> {
         let lang = h.hub().lang;
         let v = self.publish_version(h, h.seat_actor(seat), seat, p)?;
+        let checked = checked(&self.dirs(h).artifacts(), &v, lang);
         Ok(tr!(
             lang,
-            "已发布，用户在对话里看到它的卡片，页面在用户的浏览器里打开：\n{}\n要改就带上 artifact 和 base_version（这一版是 v{}）再发布。用户在页面上写的评论和填的表单会作为一条消息发给你。",
-            "Published; the person sees its card in the conversation, and the page opens in their browser:\n{}\nTo change it, publish again with its artifact and base_version (this is v{}). The comments the person writes on the page and the forms they fill in come to you as one message.",
+            "已发布，用户在对话里看到它的卡片，页面在用户的浏览器里打开：\n{}\n要改就带上 artifact 和 base_version（这一版是 v{}）再发布。用户在页面上写的评论和填的表单会作为一条消息发给你。{checked}",
+            "Published; the person sees its card in the conversation, and the page opens in their browser:\n{}\nTo change it, publish again with its artifact and base_version (this is v{}). The comments the person writes on the page and the forms they fill in come to you as one message.{checked}",
             version_line(&v, lang),
             v.version
         ))

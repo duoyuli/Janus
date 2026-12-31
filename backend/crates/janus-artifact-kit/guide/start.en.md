@@ -63,3 +63,7 @@ A page is for showing. The one thing it can do is hand what the person says back
 - What they have done so far: `janus.save(value)` and `await janus.load()`. The page has no localStorage or cookies.
 
 Forms and what `janus.submit` hands in are kept until the person presses Send to Agent, and come to you with their comments as one message.
+
+## After publishing
+
+The answer to a publish lists what the checks found: a file that is not there, a tag that is not closed, a template's sample content left in. Put it right and publish again with artifact and base_version, with edits when only a few passages change.

@@ -80,7 +80,7 @@ def other_devices(ctx, c, chat, link, newest):
 
 @scenario("artifacts")
 def artifacts(ctx, c):
-    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；地址打开的是 Janus 的外壳，页面在外壳里的沙箱 iframe 中，带着 Janus 放进去的脚本；地址不带本机令牌也能打开，换个版本号打不开；卡片只有「打开」，在浏览器里打开；在 v1 基础上再发布一次得到 v2，也自动打开，旧卡片写着最新的是 v2，点「打开」打开的也是 v2，外壳列出两版各自的地址，旧版的写着正在看第几版；外壳发出的一批评论和表单作为一条消息发给发布它的 Agent，页面自己的脚本和别的网站发不了；别的设备有链接就能看，够不到别的接口、发不了评论，卡片上能复制给它的链接，在设置里关掉后连不上；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开；还有子任务时卡片照常显示负责人的结论；页面引用的自带库从 Janus 加载（浏览器里的评论和表单见 Artifact 页面测试）"""
+    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；地址打开的是 Janus 的外壳，页面在外壳里的沙箱 iframe 中，带着 Janus 放进去的脚本；地址不带本机令牌也能打开，换个版本号打不开；卡片只有「打开」，在浏览器里打开；在 v1 基础上再发布一次得到 v2，也自动打开，旧卡片写着最新的是 v2，点「打开」打开的也是 v2，外壳列出两版各自的地址，旧版的写着正在看第几版；外壳发出的一批评论和表单作为一条消息发给发布它的 Agent，页面自己的脚本和别的网站发不了；别的设备有链接就能看，够不到别的接口、发不了评论，卡片上能复制给它的链接，在设置里关掉后连不上；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开；还有子任务时卡片照常显示负责人的结论；页面引用的自带库从 Janus 加载，发布的回答带着自检发现的问题（浏览器里的评论和表单见 Artifact 页面测试）"""
     t = ctx.team("artifacts", members=("m1",))
     h = ctx.open_chat(t.member("m1"))
     chat = h.id
@@ -123,6 +123,8 @@ def artifacts(ctx, c):
     lower = {k.lower(): v for k, v in headers.items()}
     c(status == 200 and b"Chart" in lib and lower.get("content-type", "").startswith("text/javascript") and lower.get("access-control-allow-origin") == "*",
       f"页面引用的图表库由 Janus 提供，不联网也有（{len(lib)} 字节）")
+    checked = [json.loads(line.split(" ", 2)[2]) for line in t.fake.calls().splitlines() if line.startswith("artifact checked ")]
+    c(any(len(found) == 1 and "viewport" in found[0] and "_lib" not in found[0] for found in checked), f"发布的回答告诉 Agent 自检发现页面没有 viewport，没有别的问题（{checked}）")
     folder = link
     token = token_of(folder)
     for path, local, code, what in ((f"{base}/link", False, 401, "不带本机令牌要地址"), (f"{folder}..%2F..%2Fsecret", False, 404, "跳出版本目录"),
