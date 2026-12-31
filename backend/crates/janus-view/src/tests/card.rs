@@ -274,3 +274,32 @@ fn a_subtask_tried_again_says_which_attempt_it_is_on() {
     assert_eq!(label(&log, Lang::Zh, "T1").as_deref(), Some("第 2 次尝试"));
     assert_eq!(label(&log, Lang::En, "T1").as_deref(), Some("Attempt 2"));
 }
+
+/// An approval the lead has first waits for the lead, not the person, wherever the collaborator's status is
+/// written; passed on, it waits for the person.
+#[test]
+fn an_approval_the_lead_has_first_waits_for_the_lead() {
+    let mut log = goal_run();
+    let first = json!({ "key": "a-1", "firstAsked": { "name": "林舟" } });
+    log.add(ev("approval.requested").actor("researcher").subtask("T1").attempt(1).data(first));
+    let said = |log: &Log, l: Lang| {
+        let v = log.view_in(l, true, &snapshot());
+        let pill = |p: &Pill| (p.text.clone(), p.tone);
+        let m = v.members.iter().find(|m| m.id == "researcher").unwrap();
+        let track = v.timeline.as_ref().unwrap().tracks.iter().find(|t| t.member == "researcher").unwrap();
+        (
+            pill(v.state.subtask("T1").unwrap().pill.as_ref().unwrap()),
+            pill(&m.pill),
+            m.line.rsplit(" · ").next().unwrap().to_string(),
+            pill(&track.segments.last().unwrap().pill),
+        )
+    };
+    let all = |text: &str| {
+        let p = (text.to_string(), Tone::Amber);
+        (p.clone(), p.clone(), text.to_string(), p)
+    };
+    assert_eq!(said(&log, Lang::Zh), all("等林舟审批"));
+    assert_eq!(said(&log, Lang::En), all("Waiting for 林舟"));
+    log.add(ev("question.returned").subtask("T1").data(json!({ "key": "a-1", "why": "unanswered", "name": "林舟" })));
+    assert_eq!(said(&log, Lang::Zh), all("等你审批"));
+}

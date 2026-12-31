@@ -20,6 +20,7 @@ use janus_model::session::delivery::PromptChannel;
 use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::message::{MsgView, Retraction};
 use janus_model::session::status::StatusNote;
+use janus_model::shown::AskedKind;
 use janus_model::tools::{CalledTool, JanusTool, janus_echo};
 use janus_model::worktrees::Placed;
 use janus_session::action::By;
@@ -771,6 +772,20 @@ impl RunState {
         t.status == SubtaskShown::WaitingForInput
             && t.question.as_ref().is_some_and(QuestionView::is_leads)
             && !self.inbox.iter().any(asks_person)
+    }
+
+    /// What subtask `t`'s collaborator asked that somebody has before the person, and who, while nothing of it
+    /// waits on the person.
+    pub(super) fn first_asked(&self, t: &SubtaskView) -> Option<(&FirstAsked, AskedKind)> {
+        let of = |r: &&Request| r.kind != RequestKind::Session && r.subtask.as_deref() == Some(&t.id);
+        let open: Vec<&Request> = self.inbox.iter().filter(of).collect();
+        let r = open.first().filter(|_| open.iter().all(|r| r.first.is_some()))?;
+        let kind = match r.kind {
+            RequestKind::Approval => AskedKind::Approval,
+            RequestKind::Input => AskedKind::Form,
+            RequestKind::Question | RequestKind::Session => AskedKind::Question,
+        };
+        Some((r.first.as_ref()?, kind))
     }
 
     /// What waits on the person: every request but the questions the chat that dispatched the run has.

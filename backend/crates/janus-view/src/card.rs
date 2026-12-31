@@ -120,6 +120,12 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
             };
             let left = st.left.contains(id);
             let phase = if !lead && cur.is_none() && said != MemberStatus::Error { MemberStatus::Idle } else { said };
+            // Somebody has what it asked before the person: a teammate, as for a question to the lead.
+            let asked = cur
+                .filter(|_| !lead)
+                .and_then(|c| st.first_asked(c))
+                .map(|(first, kind)| super::asked::waits_for(&first.name, kind, l));
+            let phase = if asked.is_some() { MemberStatus::WaitingForMember } else { phase };
             let note = a.map(|a| a.note_in(l)).unwrap_or_default();
             let no_quota = !finished && cur.is_none() && st.quota.iter().any(|w| w.members.contains(id));
             let line = if left {
@@ -144,6 +150,7 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
             } else if let Some(c) = cur {
                 let mut line = format!("{} {}", c.id, c.title);
                 match c.status {
+                    _ if asked.is_some() => line += &format!(" · {}", asked.as_deref().unwrap_or_default()),
                     _ if st.waits_on_lead(c) => line += &format!(" · {}", super::words::lead_answers(l)),
                     SubtaskShown::WaitingForInput => line += l.pick(" · 等你回答", " · Waiting for your answer"),
                     SubtaskShown::WaitingForApproval => line += l.pick(" · 等你审批", " · Needs approval"),
@@ -207,6 +214,8 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
                     Pill { text: l.pick("已离开", "Left").into(), tone: Tone::Gray }
                 } else if no_quota {
                     janus_agents::quota::pill(l)
+                } else if let Some(asked) = asked {
+                    Pill { text: asked, tone: Tone::Amber }
                 } else {
                     w.phase_pill(phase)
                 },

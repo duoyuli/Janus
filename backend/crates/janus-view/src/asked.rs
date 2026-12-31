@@ -249,12 +249,7 @@ impl Fact {
     }
 
     fn state(&self, with: &With, l: Lang) -> Pill {
-        let waits = |who: &str| match (l, self.kind) {
-            (Lang::Zh, AskedKind::Question) => joined_zh(&["等", who, "回答"]),
-            (Lang::Zh, AskedKind::Approval) => joined_zh(&["等", who, "审批"]),
-            (Lang::Zh, AskedKind::Form) => joined_zh(&["等", who, "填写"]),
-            (Lang::En, _) => format!("Waiting for {who}"),
-        };
+        let waits = |who: &str| waits_for(who, self.kind, l);
         let (text, tone) = match (with, &self.end) {
             (With::Person, _) => (waits(l.pick("你", "you")), Tone::Amber),
             (With::Lead, _) => (waits(l.pick("负责人", "the lead")), Tone::Gray),
@@ -319,6 +314,16 @@ impl Fact {
             EventKind::ApprovalGranted | EventKind::ApprovalDenied => permission::decided_on(&self.d["options"], d, l),
             _ => d["answer"].as_str().map_or_else(|| d["answer"].to_string(), str::to_owned),
         }
+    }
+}
+
+/// That a request of `kind` waits for `who`, wherever it is written.
+pub(super) fn waits_for(who: &str, kind: AskedKind, l: Lang) -> String {
+    match (l, kind) {
+        (Lang::Zh, AskedKind::Question) => joined_zh(&["等", who, "回答"]),
+        (Lang::Zh, AskedKind::Approval) => joined_zh(&["等", who, "审批"]),
+        (Lang::Zh, AskedKind::Form) => joined_zh(&["等", who, "填写"]),
+        (Lang::En, _) => format!("Waiting for {who}"),
     }
 }
 
