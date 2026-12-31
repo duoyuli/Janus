@@ -615,6 +615,40 @@ test("a published page draws with the libraries that come with Janus, and no net
 
 // A page an agent might write, with what it uses of the libraries in the ways it is usually written.
 const HEAD = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>测试页</title><link rel="stylesheet" href="_lib/page.css">';
+const LIBS = ["page", "chart", "mermaid", "react", "react-dom", "jsx"].map((n) => `<script src="_lib/${n}.js"></script>`).join("");
+const PARTS = (app: string) => `${HEAD}${LIBS}</head><body><main class="page"><h1 id="t">测试页</h1>
+<table class="sort"><thead><tr><th>日期</th><th>时间</th><th>金额</th><th>占比</th></tr></thead><tbody>
+<tr><td>2026-03-05</td><td>10:45</td><td>¥1,200 万元</td><td>9.5%</td></tr>
+<tr><td>2026-11-20</td><td>9:30</td><td>-¥30 万元</td><td>12%</td></tr>
+<tr><td>2026-03-18</td><td>10:05</td><td>¥980 万元</td><td>—</td></tr></tbody></table>
+<pre class="mermaid">flowchart LR
+  a["第一行<br/>第二行"] --&gt; b["a &lt; b"]</pre>
+<div id="root"></div></main><script type="text/babel">${app}</script></body></html>`;
+
+test("a React component that cannot be drawn says so in its place", async ({ page, request }) => {
+  const broken: [string, RegExp][] = [
+    // It does not compile, takes what is not there, breaks as it is drawn, and later.
+    ["export default () => <p>;", /^这一块没显示出来：./],
+    ['import { Bar } from "react-chartjs-2"; export default () => <Bar />;', /^这一块没显示出来：import "react-chartjs-2"/],
+    ["export default () => <p>{missing.name}</p>;", /^这一块没显示出来：missing is not defined$/],
+    ['import { useState } from "react"; import { createRoot } from "react-dom/client"; const App = () => { const [n, set] = useState(0); if (n) throw new Error("点坏了"); return <button onClick={() => set(1)}>点</button>; }; createRoot(document.getElementById("root")).render(<App />);', /^这一块没显示出来：点坏了$/],
+  ];
+  for (const [app, says] of broken) {
+    await publishPage(request, PARTS(app));
+    const inner = await openPage(page, await linkOf(request, data.pages));
+    const click = inner.locator("#root button");
+    if (app.includes("点坏了")) await click.click();
+    await expect(inner.locator("#root [role=alert]")).toHaveText(says);
+    await expect(inner.locator("#root [role=alert]")).toHaveCount(1);
+  }
+  await shot(page, "page-broken");
+
+  // One that does not draw in `#root`, with the one there drawn, says so where it is written.
+  await publishPage(request, PARTS("export default () => <p>画好了</p>;").replace("</body>", '<script type="text/babel">throw new Error("另一段坏了")</script></body>'));
+  const inner = await openPage(page, await linkOf(request, data.pages));
+  await expect(inner.locator("#root")).toHaveText("画好了");
+  await expect(inner.locator("body > [role=alert]")).toHaveText("这一块没显示出来：另一段坏了");
+});
 
 test("a comment's card stays as it is while its page moves", async ({ page, request }) => {
   await publishPage(request, `${HEAD}</head><body><h1 id="t">一直在动</h1><script>
