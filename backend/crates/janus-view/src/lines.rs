@@ -192,6 +192,13 @@ pub struct Bubble {
     pub by: Option<SentBy>,
 }
 
+/// Which of the two dispatched a record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Sender {
+    Chat,
+    Loop,
+}
+
 /// Over what a chat or a Loop said in a record it dispatched, there and on that record's page.
 #[derive(Clone, Debug, Serialize)]
 pub struct SentBy {
@@ -1188,6 +1195,16 @@ impl SentBy {
         SentBy { line: tr!(l, "来自值班「{title}」", "From the Loop “{title}”"), people: vec![] }
     }
 
+    /// Over what a Loop or a chat said that is deleted now; `title`: the Loop's, where its message has it.
+    pub(super) fn deleted(who: Sender, title: Option<&str>, l: Lang) -> SentBy {
+        let line = match (who, title) {
+            (Sender::Loop, Some(title)) => tr!(l, "来自已删除的值班「{title}」", "From the deleted Loop “{title}”"),
+            (Sender::Loop, None) => l.pick("来自已删除的值班", "From a deleted Loop").into(),
+            (Sender::Chat, _) => l.pick("来自已删除的对话", "From a deleted chat").into(),
+        };
+        SentBy { line, people: vec![] }
+    }
+
     /// Over message `m`, when the person did not say it. The chat that dispatched a chat handed the work out
     /// with the first thing it said there; a team's goal is in no message.
     pub(super) fn of(m: &MsgView, st: &RunState, w: &Words) -> Option<SentBy> {
@@ -1196,6 +1213,7 @@ impl SentBy {
             st.run.kind != RecordKind::Goal && first.is_some_and(|x| x.id == m.id)
         };
         match &m.of_loop {
+            Some(title) if w.sender_deleted => Some(SentBy::deleted(Sender::Loop, Some(title), w.lang)),
             Some(title) => Some(SentBy::of_loop(title, w.lang)),
             None if !m.of_chat => None,
             None => if hands_out() { &w.sent_by } else { &w.told_by }.clone(),

@@ -125,7 +125,7 @@ public sealed class RepliesTests
         var entry = new InboxEntry(Replies["inbox"]["pending"][0]);
         Assert.Equal((new OpensAt(chat.Id, Owner.Solo), asks.Id), (entry.At, entry.Record));
         var work = new RecordView(Replies["chatDispatched"]);
-        Assert.Equal((chat.Id, Owner.Solo, "接口人派给 Fake"), (work.From!.Id, work.From.Owner, work.From.By!.Line));
+        Assert.Equal((chat.Id, Owner.Solo, "接口人派给 Fake"), (work.From!.Of!.Id, work.From.Of.Owner, work.From.By!.Line));
         var told = Row.All(work.Session(SessionTarget.Lead).Rows, work, new Dictionary<int, bool>()).OfType<Row.Item>().Select(r => r.Piece.Line).OfType<Line.Bubbles>().First().Items[0];
         Assert.Equal(("接口人派给 Fake", "接口人"), (told.By!.Line, told.By.People.Single().Name));
     }

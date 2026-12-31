@@ -279,6 +279,15 @@ fn a_loops_message_is_under_its_name() {
             other => panic!("{other:?}"),
         }
     }
+    for (lang, by) in [(Lang::Zh, "来自已删除的值班「看看 CI」"), (Lang::En, "From the deleted Loop “看看 CI”")]
+    {
+        let mut words = Words::of(lang, &json!({}), jiff::tz::TimeZone::UTC);
+        words.sender_deleted = true;
+        match &fold(&log.events).view(true, false, &words, Layout::default()).lines[&6] {
+            Line::Bubbles { items } => assert_eq!(items[0].by.as_ref().map(|b| b.line.as_str()), Some(by)),
+            other => panic!("{other:?}"),
+        }
+    }
 }
 
 /// What Janus tells the agent of a chat or a Loop is not the person's word: no bubble, not waiting to

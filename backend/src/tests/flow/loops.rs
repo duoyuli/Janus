@@ -171,6 +171,9 @@ async fn a_loop_wakes_hands_out_a_run_and_sleeps() {
     assert!(h.app.k.db.record(&run).unwrap().is_none());
     assert!(h.app.k.db.record(&goal_run).unwrap().is_some());
     assert!(h.app.solos.loops(None).unwrap().is_empty());
+    // Its goal is still not the person's own words, and leads nowhere now.
+    assert_eq!(from("zh").await, json!({ "line": "来自已删除的值班", "people": [] }));
+    assert_eq!(from("en").await["line"], "From a deleted Loop");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

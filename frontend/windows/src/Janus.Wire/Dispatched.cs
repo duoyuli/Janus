@@ -48,15 +48,16 @@ public sealed record DispatchedWork(string Line, string WaitingLine, int Waiting
     public Dispatched? Item(string id) => Items.FirstOrDefault(i => i.Id == id);
 }
 
-/// <summary>The chat that handed out the record whose page this is.</summary>
-public sealed class DispatchedFrom(Json j) : Served(j), IElsewhere
+/// <summary>The chat or the Loop that handed out the record whose page this is.</summary>
+public sealed class DispatchedFrom(Json j) : Served(j)
 {
-    public string Id { get; } = j["id"].Str;
-    /// <summary>A chat, unless the service says others joined it since.</summary>
-    public Owner Owner { get; } = j["owner"].String is { } owner ? Owners.Of(owner) : Owner.Solo;
-    public string Title { get; } = j["title"].Str;
+    /// <summary>Where it is read; null once it is deleted.</summary>
+    public Record? Of { get; } = j["id"].String is { } id ? new(id, Owners.Of(j["owner"].Str), j["title"].Str) : null;
     /// <summary>Who told the one who does it what to do; null where the service does not say.</summary>
     public HandedBy? By { get; } = HandedBy.Of(j);
+
+    /// <param name="Owner">A chat, unless others joined it since.</param>
+    public sealed record Record(string Id, Owner Owner, string Title) : IElsewhere;
 }
 
 /// <summary>Who said what the person did not: the digital employee of the chat that handed the work out.</summary>

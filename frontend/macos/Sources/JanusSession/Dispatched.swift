@@ -93,7 +93,7 @@ struct Said: View {
                 HStack(spacing: 8) {
                     if let first = by.people.first { Face(first, size: 20) }
                     // On the work's own page it leads back; in the panel that conversation is right beside it.
-                    if let from = st.page.from, run.store.run === run {
+                    if let from = st.page.from?.record, run.store.run === run {
                         Button(by.line) { back(to: from) }.buttonStyle(.textLink).help(from.title)
                             .probedButton(by.line, id: id) { back(to: from) }
                     } else {
@@ -113,7 +113,7 @@ struct Said: View {
         }
     }
 
-    private func back(to from: DispatchedFrom) { run.store.open(.record(from.id, from.owner)) }
+    private func back(to from: RecordRef) { run.store.open(.record(from.id, from.owner)) }
 }
 
 /// What came back from a piece of work: a line with the face of who did it, all of it once opened.

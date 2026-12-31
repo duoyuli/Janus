@@ -234,7 +234,7 @@ public sealed partial class Snapshots
             : brought is not null ? Json.Of(("merged", brought.Title), ("undo", brought.Undo)) : Json.Null;
 
     /// <summary>What a chat handed out, and the piece in its panel.</summary>
-    private static Json Handed(RecordModel run) => Json.Of(("from", run.View.From?.Id), ("line", run.View.Dispatched.Line), ("waitingLine", run.View.Dispatched.WaitingLine), ("waiting", run.View.Dispatched.Waiting),
+    private static Json Handed(RecordModel run) => Json.Of(("from", run.View.From?.Of?.Id), ("line", run.View.Dispatched.Line), ("waitingLine", run.View.Dispatched.WaitingLine), ("waiting", run.View.Dispatched.Waiting),
         ("items", Json.List(run.View.Dispatched.Items.Select(i => Json.Of(("id", i.Id), ("title", i.Title), ("who", i.Who), ("to", i.To), ("place", i.Place), ("state", i.State.Text), ("detail", i.Detail), ("waiting", i.Waiting), ("canStop", i.CanStop))))),
         ("open", run.Work is not { } work ? Json.Null : Json.Of(("id", work.Id), ("loaded", work.Loaded), ("panel", Name(work.Panel.Open)), ("changes", work.Reviews.Shown?.Path),
             ("conversations", Json.Of([.. work.Shown.Select(t => (t.Target.Key, Talk(work, t)))])))));

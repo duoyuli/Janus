@@ -368,6 +368,30 @@ async fn a_chat_that_is_gone_leaves_its_questions_to_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What a deleted chat dispatched stays, and what it said there is still not the person's: it is said to be
+/// from a chat that is deleted, which there is no way back to.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_of_a_deleted_chat_is_not_the_persons_own() {
+    let h = harness("asks-deleted", &[("lead", false), ("m1", true)], json!({}));
+    let desk = desk(&h).await;
+    let work = work(&h, &desk).await;
+    h.app.holding.delete_record(&desk).await.unwrap();
+    for (lang, by) in [("zh", "来自已删除的对话"), ("en", "From a deleted chat")] {
+        let (_, page) = get(&h.app, &format!("/api/solos/{work}/view?lang={lang}")).await;
+        let view: Value = serde_json::from_str(&page).unwrap();
+        assert_eq!(view["page"]["from"], json!({ "line": by, "people": [] }));
+        let drawn =
+            view["sessions"]["member:lead"]["rows"].as_array().unwrap().iter().filter_map(|r| r["seq"].as_i64());
+        let bubbles = drawn.map(|seq| &view["lines"][seq.to_string()]).filter(|l| l["kind"] == "bubbles");
+        let said: Vec<&Value> = bubbles.flat_map(|l| l["items"].as_array().unwrap()).collect();
+        assert!(!said.is_empty() && said.iter().all(|b| b["by"]["line"] == by), "{said:?}");
+        // Nobody hears of it any more, so writing here takes nothing over.
+        let placeholder = &view["sessions"]["member:lead"]["mode"]["placeholder"];
+        assert!(!placeholder.as_str().unwrap_or_default().contains("接手"), "{placeholder}");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A chat busy for long does not keep the team waiting: the person is asked too, and the chat may still
 /// answer.
 #[tokio::test(flavor = "multi_thread")]

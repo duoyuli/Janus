@@ -3,7 +3,7 @@
 //! work, which chat dispatched it. A record keeps nothing of this itself: its state is its own log's.
 
 use super::board::request_fact;
-use super::lines::{SentBy, Stage, label};
+use super::lines::{Sender, SentBy, Stage, label};
 use super::pages::Pages;
 use super::turns::{Role, role};
 use super::words::approver;
@@ -70,21 +70,29 @@ pub struct Item {
     at: At,
 }
 
-/// The chat or the Loop that dispatched the record a page is of (`Page::from`).
+/// The chat or the Loop that dispatched the record a page is of (`Page::from`), deleted since or not.
 #[derive(Clone, Debug, Serialize)]
 pub struct DispatchedFrom {
-    pub id: String,
-    /// A chat's, or a goal run's once others were brought into it.
-    pub owner: LogOwner,
-    pub title: String,
-    /// Its digital employee's name.
-    pub who: String,
+    /// Where it is read; none once it is deleted.
+    #[serde(flatten)]
+    pub record: Option<FromRecord>,
     /// Over the goal, or what it first said in a chat, which handed the work out.
     #[serde(flatten)]
     pub sent_by: SentBy,
     /// Over what it said there since (`Words::told_by`).
     #[serde(skip)]
     pub told_by: SentBy,
+}
+
+/// The record a chat is, or a Loop's own.
+#[derive(Clone, Debug, Serialize)]
+pub struct FromRecord {
+    pub id: String,
+    /// A chat's, or a goal run's once others were brought into it.
+    pub owner: LogOwner,
+    pub title: String,
+    /// Its digital employee's name.
+    pub who: String,
 }
 
 /// How far a piece of work is, in the order the page lists them.
@@ -169,20 +177,27 @@ impl Pages {
         }
     }
 
-    /// The chat or the Loop that dispatched `row`, while there is one.
+    /// The chat or the Loop that dispatched `row`; none when the person or their steward did. What it dispatched
+    /// stays once it is deleted, and is still not the person's own.
     pub(super) fn dispatched_from(&self, row: &RecordRow, lang: Lang) -> Result<Option<DispatchedFrom>> {
+        let sender = match (row.origin.loop_id(), row.origin.chat_id()) {
+            (Some(_), _) => Sender::Loop,
+            (None, Some(_)) => Sender::Chat,
+            (None, None) => return Ok(None),
+        };
         let of_loop = row.origin.loop_id().map(|id| self.k.db.get::<LoopDef>(id)).transpose()?.flatten();
         let id = of_loop.as_ref().map(|of| of.solo.as_str()).or(row.origin.chat_id());
         let Some(chat) = id.map(|id| self.k.db.record(id)).transpose()?.flatten() else {
-            return Ok(None);
+            let by = SentBy::deleted(sender, None, lang);
+            return Ok(Some(DispatchedFrom { record: None, sent_by: by.clone(), told_by: by }));
         };
         let snapshot = RecordSnapshot::of(&chat.snapshot)?;
         let who = snapshot.members().iter().find(|m| m.lead).map(|m| m.name.clone()).unwrap_or_default();
         let owner = chat.kind.owner();
         if let Some(of) = of_loop {
             let by = SentBy::of_loop(&of.title(), lang);
-            let (sent_by, told_by) = (by.clone(), by);
-            return Ok(Some(DispatchedFrom { title: of.title(), who, id: chat.id, owner, sent_by, told_by }));
+            let record = Some(FromRecord { id: chat.id, owner, title: of.title(), who });
+            return Ok(Some(DispatchedFrom { record, sent_by: by.clone(), told_by: by }));
         }
         let to = self.library.who_does(row, lang)?;
         let people = self.library.people_of(&chat.snapshot, &self.library.looks()?);
@@ -194,7 +209,8 @@ impl Pages {
             people: people.clone(),
         };
         let (sent_by, told_by) = (over("派给", "to"), over("告诉", "told"));
-        Ok(Some(DispatchedFrom { title: row_title(&chat, lang), who, id: chat.id, owner, sent_by, told_by }))
+        let title = row_title(&chat, lang);
+        Ok(Some(DispatchedFrom { record: Some(FromRecord { id: chat.id, owner, title, who }), sent_by, told_by }))
     }
 
     /// How `row`, dispatched by `by`, stands now.

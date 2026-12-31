@@ -82,7 +82,8 @@ impl Pages {
         words.sent_by = from.as_ref().map(|f| f.sent_by.clone());
         words.told_by = from.as_ref().map(|f| f.told_by.clone());
         words.dispatches = row.dispatches();
-        words.reports = row.origin.chat_id().is_some() && from.is_some() && !self.k.db.taken_over(id)?;
+        words.sender_deleted = from.as_ref().is_some_and(|f| f.record.is_none());
+        words.reports = row.origin.chat_id().is_some() && !words.sender_deleted && !self.k.db.taken_over(id)?;
         words.id = id.to_string();
         words.numbers = self.k.db.numbers_in(id)?.into_iter().map(|(n, r)| ((r.record_id, r.key), n)).collect();
         // What its lines name of the work it dispatched, before they are written.

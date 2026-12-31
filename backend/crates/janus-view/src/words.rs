@@ -74,6 +74,8 @@ pub struct Words {
     pub sent_by: Option<SentBy>,
     /// The same, over what it said here since.
     pub told_by: Option<SentBy>,
+    /// The chat or the Loop that dispatched it is deleted.
+    pub sender_deleted: bool,
     /// A chat another one dispatched, which hears what comes of it until the person writes here.
     pub reports: bool,
     /// The time zone the reader's times are written in (`Kernel::time_zone`).
@@ -170,6 +172,7 @@ impl Words {
             asked: HashMap::new(),
             sent_by: None,
             told_by: None,
+            sender_deleted: false,
             reports: false,
             zone,
         }
