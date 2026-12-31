@@ -286,24 +286,51 @@ fn someone_with_the_new_id_makes_room() {
     }
 }
 
-/// The pictures moved and the database did not keep it: going on moves none of them again.
+/// Stopped between the two folders, or after both with the database not keeping it, then done again: each picture
+/// is with whom it is of, whichever of the two had one, and whether or not someone deleted left a folder behind.
 #[test]
-fn pictures_moved_before_a_failure_stay_where_they_belong() {
-    let (path, conn) = at_172("hub-torn", json!({}));
-    let own = janus_library::testkit::test_employee(NOW, json!({ "name": "我的" }));
-    conn.execute(
-        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('employee', ?1, ?2, 0)",
-        params![NOW, own.to_string()],
-    )
-    .unwrap();
-    drop(conn);
-    let faces = home_of(&path).join("data/employees");
-    std::fs::rename(faces.join(THEN), faces.join(NOW)).unwrap();
-    std::fs::create_dir_all(faces.join("project-hub-2")).unwrap();
-    std::fs::write(faces.join("project-hub-2/avatar.png"), b"mine").unwrap();
-    open_db(&path).unwrap();
-    let picture = |id: &str| std::fs::read(faces.join(id).join("avatar.png")).unwrap();
-    assert_eq!((picture(NOW), picture("project-hub-2")), (b"png".to_vec(), b"mine".to_vec()));
+fn pictures_moved_before_a_failure_are_with_whom_they_are_of() {
+    const ROOM: &str = "project-hub-2";
+    let step = janus_migrations::steps::project_hub::the_liaison_is_the_project_hub;
+    for case in 0..16 {
+        let [theirs_had, hub_had, left_behind, between] = [1, 2, 4, 8].map(|bit| case & bit != 0);
+        let shown = |had: bool, avatar: &str| json!({ "name": "我的", "avatar": if had { avatar } else { "" } });
+        let (path, mut conn) =
+            at_172(&format!("hub-torn-{case}"), json!({ "avatar": shown(hub_had, "hub")["avatar"] }));
+        let own = janus_library::testkit::test_employee(NOW, shown(theirs_had, "mine"));
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('employee', ?1, ?2, 0)",
+            params![NOW, own.to_string()],
+        )
+        .unwrap();
+        let faces = home_of(&path).join("data/employees");
+        let put = |id: &str, picture: &str| {
+            std::fs::create_dir_all(faces.join(id)).unwrap();
+            std::fs::write(faces.join(id).join("avatar.png"), picture).unwrap();
+        };
+        if !hub_had {
+            std::fs::remove_dir_all(faces.join(THEN)).unwrap();
+        }
+        if theirs_had {
+            put(NOW, "mine");
+        }
+        // Without a folder of theirs, one left there cannot be told from the room already made.
+        if left_behind && theirs_had {
+            put(ROOM, "someone deleted");
+        }
+        let tx = conn.transaction().unwrap();
+        step(&tx, Some(home_of(&path))).unwrap();
+        tx.rollback().unwrap();
+        if between && hub_had {
+            std::fs::rename(faces.join(NOW), faces.join(THEN)).unwrap();
+        }
+        drop(conn);
+        open_db(&path).unwrap();
+        let picture = |id: &str| std::fs::read_to_string(faces.join(id).join("avatar.png")).ok();
+        let expected = [hub_had.then(|| "png".to_string()), theirs_had.then(|| "mine".to_string())];
+        assert_eq!([picture(NOW), picture(ROOM)], expected, "{case:04b}");
+        assert!(!faces.join(THEN).exists());
+    }
 }
 
 /// Deleted before, it does not come back, and the chats it was in still say who it was.
