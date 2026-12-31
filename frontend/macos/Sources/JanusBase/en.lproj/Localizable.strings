@@ -1287,7 +1287,6 @@
 "读取这一页失败" = "Couldn't read this page";
 "看：%@" = "View: %@";
 "没有这样的页" = "No such page";
-"在文件资源管理器中显示 Wiki 的文件夹" = "Show in File Explorer: the wiki's folder";
 "页名" = "Page Name";
 "在设置里改带给 Agent 的内容" = "Change in Settings what Agents are given";
 "撤销：%@" = "Undo: %@";
