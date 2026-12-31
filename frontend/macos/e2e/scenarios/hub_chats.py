@@ -116,6 +116,23 @@ def hub_chats(ctx, c):
             ctx.app.do(f"click {back[1]['line']}", "shot hub-back-open")
             c(drawn(ctx.app.picture("hub-back-open")), "应用：点开看全文（hub-back-open.png）")
 
+        # The chat stops it: its own page says who did and why, and the chat's line opens to a reason too long for it.
+        why = "先不改了，等表头定下来再说，免得做两遍；金额和日期怎么写也还没有定，定了以后一起改，现在写好的先放着"
+        turns = len(ctx.run(asks).has("message.routed", data__delivery="prompt"))
+        said, refused = board.call("send", {"to": asks, "text": "[slow] 再补一段"})
+        c(not refused, f"接着让它做（{said}）")
+        wait(lambda: len(ctx.run(asks).has("message.routed", data__delivery="prompt")) > turns, "它接着做了", 60)
+        said, refused = board.call("stop", {"id": asks, "reason": why})
+        c(not refused, f"接口人停下它（{said}）")
+        own = lambda: [x["text"] for x in ctx.api("GET", f"{ctx.at(asks)}/view?lang=zh")["lines"].values() if x["kind"] == "note" and x["text"].startswith("‖")]
+        c(wait(own, "那件活自己的页上写着停下", 30) == [f"‖ 接口人停下了这一轮：{why}"], f"那件活自己的页上写明是接口人停的和原因（{own()}）")
+        if ctx.app:
+            line = next(x for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["lines"].values() if x["kind"] == "act" and why in x["said"])
+            words = "".join(x["text"] for x in line["spans"]) + line["said"] + (f" · {line['tail']}" if line.get("tail") else "")
+            ctx.app.until(lambda s: s["run"]["id"] == chat.id and s["run"]["loaded"], "接口人的对话", f"open solo:{chat.id}", "size 820x700", "shot hub-stop-line", f"click {words}", "shot hub-stop-open", "size 1280x860")
+            ctx.app.until(lambda s: s["run"]["id"] == asks and s["run"]["loaded"], "那件活自己的页", f"open solo:{asks}", "shot hub-stopped-own")
+            c(all(drawn(ctx.app.picture(p)) for p in ("hub-stop-line", "hub-stop-open", "hub-stopped-own")), "应用：停下的原因一行放不下，点箭头看全文（hub-stop-line.png、hub-stop-open.png、hub-stopped-own.png）")
+
 
 def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
     """The same work in the Mac app: every place it shows, and what the person does there."""

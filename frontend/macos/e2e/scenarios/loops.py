@@ -255,6 +255,9 @@ def watch(ctx, c):
     ended = kinds("loop.dispatch_ended")
     c(ended and ended[-1]["data"]["id"] == dispatched and ended[-1]["data"]["why"] == "stopped",
       "派出的任务被取消后，值班以 dispatch 醒来，记下是哪个任务、怎么结束的")
+    line = ctx.api("GET", f"{ctx.at(run)}/view?lang=zh")["lines"][str(ended[-1]["seq"])]
+    c(line["kind"] == "handedBack" and line["id"] == dispatched and line["line"].endswith("停下了"), f"值班的对话里写着是哪件活、怎样了（{line['line']}）")
+    ctx.ui(c, run, lambda r, s: line["line"] in [b["line"] for b in r["dispatched"]["handedBack"]], "值班的对话里画出交回来的这一行")
     back = next(p for p in prompts() if "上次醒来后交回来的结果" in p)
     c(f"（{dispatched}，" in back and "被用户停掉了" in back and "这个项目里派出的活" in back, "醒来的提示写着交回来的那件、是被用户停掉的，也附着项目里派出的活")
     # Its session opened anew since, with an address of its own.

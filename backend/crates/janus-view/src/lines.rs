@@ -988,7 +988,7 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     let st = c.st;
     let m = st.msgs.iter().find(|m| m.id == text(&d["id"])).filter(|m| !st.left_out(m))?;
     if let Some(back) = &m.handed {
-        return Some(handed_line(c.words, back));
+        return (!st.shown_as_it_came(m)).then(|| handed_line(c.words, back));
     }
     let lead = m.by == Actor::Lead;
     let item = if super::delivery_of(d) == Some(Delivery::Steer) {
@@ -1048,8 +1048,8 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     let st = c.st;
     // Each piece of work that came back is delivered apart (`told_apart`).
     let ids = texts(&d["ids"]);
-    if let Some(back) = st.msgs.iter().filter(|m| ids.contains(&m.id)).find_map(|m| m.handed.as_ref()) {
-        return Some(handed_line(c.words, back));
+    if let Some(m) = st.msgs.iter().find(|m| ids.contains(&m.id) && m.handed.is_some()) {
+        return m.handed.as_ref().filter(|_| !st.shown_as_it_came(m)).map(|back| handed_line(c.words, back));
     }
     let items: Vec<Bubble> = ids
         .iter()

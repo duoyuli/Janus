@@ -110,12 +110,21 @@ def hub_asks(ctx, c):
             c(err and not work.has("approval.granted"), f"答 {number}「{words}」被拒（{got}）")
         c(not pending(ctx, work), "接口人还没定时，收件箱里没有这次审批")
         own = lambda of: ctx.api("GET", f"{ctx.at(of.id)}/view?lang=zh")
+        rows = lambda seen: [seen["lines"][str(r["seq"])] for r in seen["sessions"]["member:lead"]["rows"] if str(r.get("seq")) in seen["lines"]]
+        busy = own(chat)
+        asked = [line["asked"]["state"]["text"] for line in rows(busy) if line["kind"] == "handedBack" and line["id"] == work.id and line.get("asked")]
+        c(asked == ["等接口人审批"] and not busy["sessions"]["member:lead"]["pending"], f"接口人还在忙，它的对话里已经有审批的卡片，写给 Agent 的说明不排在输入框上方（{asked}）")
+        if ctx.app:
+            ctx.app.until(lambda s: s["run"]["id"] == chat.id and s["run"]["loaded"], "接口人的对话", f"open solo:{chat.id}", "shot hub-asks-busy")
+            c(drawn(ctx.app.picture("hub-asks-busy")), "应用：接口人忙着时来的审批画出来了（hub-asks-busy.png）")
         seen = own(work)
         says = [line["asks"] for line in seen["lines"].values() if line["kind"] == "tool" and line.get("asks")]
         c(not seen["sessions"]["member:lead"]["requests"] and says == ["等接口人审批"], f"那件活自己的对话里也不要用户批，只写着等谁（{says}）")
-        got, err = send(t, chat, named, "允许一次")
+        got, err = send(t, chat, named, "允许一次，只写这一份")
         granted = work.wait_event("approval.granted")
         c(not err and granted["data"]["by"] == "chat" and "接口人" in granted["text"] and not work.has("question.returned"), f"接口人批准了，记录里写着是它（{granted['text']}）")
+        more = wait(lambda: [b for line in rows(own(work)) if line["kind"] == "bubbles" for b in line["items"] if b["text"] == "只写这一份"], "附的话到了那件活", 30)
+        c(more[0]["by"]["line"].startswith("接口人告诉 "), f"批准时附的话写成接口人说的，不是又派一次（{more[0]['by']['line']}）")
         # What Janus told it of the person's answer went in with that turn, and is not drawn as said by them.
         seen = ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")
         drawn_lines = [seen["lines"][str(r["seq"])] for r in seen["sessions"]["member:lead"]["rows"] if str(r.get("seq")) in seen["lines"]]

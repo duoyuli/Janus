@@ -342,6 +342,8 @@ fn what_is_asked_of_a_chat_at_work_shows_as_it_comes() {
     log.add(ev("member.message").actor("lead").data(json!({ "text": "批准了" })));
     let v = log.view_in(Lang::Zh, true, &members());
     assert_eq!(asks(&v), [came], "read, it does not show again");
+    let of_it = |l: &&Line| matches!(l, Line::HandedBack { line, .. } if line.contains("rm -rf"));
+    assert_eq!(v.lines.values().filter(of_it).count(), 1);
 }
 
 /// What came back to a Loop is a line each, as in a chat, which opens to all of it; the turn before did not

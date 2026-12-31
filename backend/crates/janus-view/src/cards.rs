@@ -328,7 +328,7 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             let why = text(&d["reason"]);
             let whole = text(&d["question"]);
             let (q, below) = super::asked::asks_and_why(&whole, &why);
-            c.title = w.your_call(st, &q);
+            c.title = w.your_call(st, q);
             c.reason = if why.is_empty() {
                 below.into()
             } else {
