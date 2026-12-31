@@ -538,6 +538,17 @@ async fn why_a_chats_turn_broke_off_is_written_back_once() {
         |text: &str| assert!(!text.contains("任务页") && !text.contains("值班页") && !text.contains("回到"), "{text}");
     let signed_out = h.dir.join("fake/signed-out-fake");
 
+    // How it stands on the right, as its card has it.
+    let stands = async |id: &str| {
+        let view = super::steward_shown::page(&h).await;
+        let find = |all: Vec<Value>, key: &str| all.into_iter().find(|w| w[key] == id).unwrap()["state"].clone();
+        let listed = find(view["projects"]["dispatched"].as_array().unwrap().clone(), "solo");
+        let on = |m: &Value| m["dispatched"].as_array().cloned().unwrap_or_default();
+        let card = find(view["messages"].as_array().unwrap().iter().flat_map(on).collect(), "id");
+        assert_eq!(listed, card["text"], "one name on both sides");
+        assert_ne!(listed, "已结束");
+    };
+
     // In the project and in none, its Agent failing at the first turn.
     say(&h.app, &format!("call dispatch {}", json!({ "project": "笔记", "to": "Fake", "goal": "理一理 [fail]" })))
         .await;
@@ -545,6 +556,7 @@ async fn why_a_chats_turn_broke_off_is_written_back_once() {
     assert!(text.contains("Model is unavailable") && text.contains("再发一条消息会重新打开会话"), "{text}");
     away(&text);
     let named = super::steward_named::last(&h);
+    stands(&named).await;
     say(&h.app, &format!("call dispatch {}", json!({ "to": "Fake", "goal": "查白屏 [fail]" }))).await;
     say(&h.app, "派1").await;
     wait_broke(&h.app, 2).await;
@@ -576,6 +588,7 @@ async fn why_a_chats_turn_broke_off_is_written_back_once() {
         "{text}"
     );
     away(&text);
+    stands(&named).await;
     quota_out(&h, "fake", false);
     send(&named, "额度有了").await;
     wait_replies(&h.app, 3).await;

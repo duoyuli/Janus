@@ -70,11 +70,12 @@ impl Steward {
             })
             .collect();
         // The runs dispatched and the chats started this week, newest first, each with how it stands.
-        let dispatched: Vec<Value> = self
-            .dispatched_lately()?
+        let lately = self.dispatched_lately()?;
+        let states = self.ports.shown.states(&lately.iter().map(|(_, row)| row).collect::<Vec<_>>(), l)?;
+        let dispatched: Vec<Value> = lately
             .iter()
-            .map(|(d, row)| {
-                let pill = self.ports.records.row_label(row, l);
+            .zip(states)
+            .map(|((d, row), pill)| {
                 let chat = d.to.target() == DispatchTarget::Chat;
                 json!({
                     "run": (!chat).then_some(&row.id),

@@ -299,6 +299,9 @@ pub trait WorkShown: Send + Sync {
     /// Each of `work` as its card in `l`, in their order, the words with it saying where it went.
     fn work(&self, work: &[(RecordRow, String)], l: Lang) -> Result<Vec<Value>>;
 
+    /// How each of `rows` stands in a word or two, in their order, as its card says.
+    fn states(&self, rows: &[&RecordRow], l: Lang) -> Result<Vec<Pill>>;
+
     /// What chat `row` had handed out by `until` (ms) that goes on now, for the person to
     /// stop one by one; none they took over.
     fn left_going(&self, row: &RecordRow, until: i64, l: Lang) -> Result<Vec<LeftWork>>;

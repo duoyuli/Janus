@@ -51,10 +51,11 @@ impl Steward {
         let goals = at_work_first(goals.into_iter().filter(|r| apart(r)).collect());
         let earlier: Vec<&RecordRow> = goals.iter().skip(OTHERS_SHOWN).collect();
         let c = self.k.clock();
-        let line = |r: &&RecordRow| {
-            format!("- {} · {} · {} · {}", r.id, c.format(r.created_at, "%Y-%m-%d"), title(r, l), self.state_line(r, l))
+        let line = |r: &&RecordRow| -> Result<String> {
+            let day = c.format(r.created_at, "%Y-%m-%d");
+            Ok(format!("- {} · {day} · {} · {}", r.id, title(r, l), self.state_line(r, l)?))
         };
-        let lines = earlier.iter().take(EARLIER_SHOWN).map(line).collect();
+        let lines = earlier.iter().take(EARLIER_SHOWN).map(line).collect::<Result<_>>()?;
         let earlier = Part { lines, total: earlier.len(), more: more_goals };
         let goals = part(goals, OTHERS_SHOWN, more_goals)?;
         let single = part(at_work_first(single.into_iter().filter(|r| apart(r)).collect()), OTHERS_SHOWN, more_chats)?;
@@ -123,10 +124,10 @@ impl Steward {
             (None, None) => tr!(l, "用户开的", "started by the person"),
         };
         let came_to = |r: &RecordRow| if whole { self.came_to(r, l) } else { Ok(String::new()) };
-        let mut out = vec![format!("- {} · {day} · {by}{}", self.record_line(row, l), came_to(row)?)];
+        let mut out = vec![format!("- {} · {day} · {by}{}", self.record_line(row, l)?, came_to(row)?)];
         let below = self.k.db.dispatched_by_chat(&row.id)?;
         for r in below.iter().rev().take(DISPATCHED_SHOWN) {
-            out.push(format!("  - {}{}", self.record_line(r, l), came_to(r)?));
+            out.push(format!("  - {}{}", self.record_line(r, l)?, came_to(r)?));
         }
         if below.len() > DISPATCHED_SHOWN {
             let left = below.len() - DISPATCHED_SHOWN;

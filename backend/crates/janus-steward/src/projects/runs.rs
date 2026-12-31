@@ -186,9 +186,13 @@ pub(super) enum Whose {
 }
 
 impl Steward {
-    /// A run's state in words, with where it waits in the queue, or that it is paused.
-    pub(super) fn state_line(&self, row: &RecordRow, l: Lang) -> String {
-        self.ports.records.row_label(row, l).text
+    /// A record's state in words: a run's with where it waits in the queue, or that it is paused; a chat's
+    /// as its card under the answer has it, for the steward to say the same.
+    pub(super) fn state_line(&self, row: &RecordRow, l: Lang) -> Result<String> {
+        Ok(match row.kind {
+            RecordKind::Solo(janus_model::record::SoloKind::Chat) => self.ports.shown.states(&[row], l)?.remove(0).text,
+            _ => self.ports.records.row_label(row, l).text,
+        })
     }
 
     /// Run or chat `run`, whoever started it, with whose it is: every project's runs are seen.
@@ -515,7 +519,7 @@ impl Steward {
                     tr!(l, "这个任务交付过，不能再撤销", "This run delivered before, and cannot be taken back")
                 })
             }
-            _ => Some(tr!(l, "这个任务{}，不能再停止", "This run {}, and cannot be stopped", self.state_line(row, l))),
+            _ => Some(tr!(l, "这个任务{}，不能再停止", "This run {}, and cannot be stopped", self.state_line(row, l)?)),
         })
     }
 
@@ -530,7 +534,7 @@ impl Steward {
                 l,
                 "这个任务{}，现在没有在做，没有可停的",
                 "This run {} and is not at work now: there is nothing to stop",
-                self.state_line(&row, l)
+                self.state_line(&row, l)?
             )),
             _ => Err(why),
         }
@@ -543,7 +547,7 @@ impl Steward {
                 l,
                 "这个对话{}，没有在做的一轮可以停下",
                 "This chat {}, with no turn to stop",
-                self.state_line(row, l)
+                self.state_line(row, l)?
             ));
         }
         let to = SessionTarget { member: "lead".into(), subtask: String::new() };

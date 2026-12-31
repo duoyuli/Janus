@@ -34,4 +34,4 @@ Agent 用协作工具做的事，在对话里显示成三档之一。哪件事�
 
 一轮里看了几次进展、哪些没做成，规则和说法也只有一份（[`calls.rs`](../../backend/crates/janus-model/src/calls.rs)）。对话页从事件日志里读调用；管家没有事件日志，把每次调用记在自己的回答上（[`Message::calls`](../../backend/crates/janus-steward/src/store/mod.rs)），读视图时再写成字（[`view/calls.rs`](../../backend/crates/janus-steward/src/view/calls.rs)）。这一轮做了事却出错、没有答完时，Janus 替它写一条回答，做过的事才有地方显示。
 
-派出的活现在怎样、提问答了没有，要读那条记录的日志，管家通过端口 [`WorkShown`](../../backend/crates/janus-ports/src/lib.rs) 问，由对话页的同一套代码回答（[`handed.rs`](../../backend/crates/janus-view/src/handed.rs)）。管家页另外两处不同：提问的编号是管家对话里的，不是那条记录里的；接口人自己这一轮结束后，它派出去的活还在做，就仍算「干活中」。
+派出的活现在怎样、提问答了没有，要读那条记录的日志，管家通过端口 [`WorkShown`](../../backend/crates/janus-ports/src/lib.rs) 问，由对话页的同一套代码回答（[`handed.rs`](../../backend/crates/janus-view/src/handed.rs)）。管家页右边的列表、回答下面的卡片和管家自己查到的状态都从这里取，所以三处的说法相同。管家页另外两处不同：提问的编号是管家对话里的，不是那条记录里的；接口人自己这一轮结束后，它派出去的活还在做，就仍算「干活中」。

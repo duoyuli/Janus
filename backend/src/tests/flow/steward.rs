@@ -116,6 +116,11 @@ async fn what_a_team_it_handed_to_asks_and_delivers_comes_back() {
     let card = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == asked.id.as_str()).unwrap();
     assert_eq!(card["parts"]["run"], run.as_str());
     assert_eq!(card["parts"]["src"], "提问 #1");
+    // Under the answer and on the list beside it, it waits for the person in the same words.
+    let work = view["messages"].as_array().unwrap().iter().find_map(|m| m["dispatched"].get(0)).unwrap();
+    let listed = &view["projects"]["dispatched"][0]["state"];
+    assert_eq!((listed, work["waiting"].as_bool()), (&work["state"]["text"], Some(true)), "{work}");
+    assert!(listed.as_str().unwrap().starts_with("等你"), "{listed}");
 
     // The person answers in the conversation; the steward passes it on with their words.
     let answer = say(&h.app, &format!("#1 换正则\ncall send {}", json!({ "to": "#1", "text": "换正则" }))).await;
@@ -374,7 +379,7 @@ async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
     h.app.steward.send_steward_draft(&d.id, typed(json!({}))).unwrap();
     let note = h.app.k.db.messages(0).unwrap().pop().unwrap();
     assert_eq!(note.kind, MessageKind::Reply);
-    assert!(note.text.starts_with("草稿 1 已在应用里派出：交给 ws 的接口人，"), "{}", note.text);
+    assert_eq!(note.text, "草稿 1 已在应用里派出：交给 ws 的接口人。");
     // The line carries what went, as it stands now.
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let row = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == note.id.as_str()).unwrap();

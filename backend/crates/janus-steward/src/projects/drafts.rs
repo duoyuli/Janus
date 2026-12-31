@@ -284,7 +284,7 @@ impl Steward {
         };
         Ok(match (d.state, &d.run, d.code) {
             (DispatchState::Sending | DispatchState::Dispatched, Some(run), _) => {
-                let state = self.k.db.record(run)?.map(|r| self.state_line(&r, l)).unwrap_or_default();
+                let state = self.k.db.record(run)?.map(|r| self.state_line(&r, l)).transpose()?.unwrap_or_default();
                 let went = tr!(l, "{run}，{place}，{state}。", "{run}, {place}, {state}.");
                 let next = match d.to.target() {
                     DispatchTarget::Team => tr!(
@@ -318,7 +318,7 @@ impl Steward {
     pub(super) fn went_to(&self, d: &Dispatch, run: &str, l: Lang) -> Result<String> {
         let to = self.passed(d, l).goes(l);
         let state = match self.k.db.record(run)? {
-            Some(r) => self.state_line(&r, l),
+            Some(r) => self.state_line(&r, l)?,
             None => tr!(l, "已经删了", "deleted since"),
         };
         Ok(tr!(l, "{to}，{state}。", "{to}, {state}."))
@@ -414,9 +414,9 @@ impl Steward {
             kind: MessageKind::Reply,
             text: tr!(
                 l,
-                "草稿 {code} 已在应用里派出：{}",
-                "Draft {code} was dispatched from the app: {}",
-                self.went_to(&d, &run, l)?
+                "草稿 {code} 已在应用里派出：{}。",
+                "Draft {code} was dispatched from the app: {}.",
+                self.passed(&d, l).goes(l)
             ),
             at: now_ms(),
             via: Via::App,
@@ -519,8 +519,9 @@ impl Steward {
             (Some(d), true) => {
                 let code = d.code.unwrap_or_default();
                 match self.send_draft(&d, &DraftSend::default(), Some(id.clone())) {
-                    Ok(run) => {
-                        tr!(l, "已派出草稿 {code}：{}", "Draft {code} dispatched: {}", self.went_to(&d, &run, l)?)
+                    Ok(_) => {
+                        let to = self.passed(&self.k.db.dispatch(&d.id)?.unwrap_or(d), l).goes(l);
+                        tr!(l, "已派出草稿 {code}：{to}。", "Draft {code} dispatched: {to}.")
                     }
                     Err(e) => tr!(l, "草稿 {code} 没派出：{e:#}", "Draft {code} was not dispatched: {e:#}"),
                 }

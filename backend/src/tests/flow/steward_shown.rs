@@ -12,7 +12,7 @@ use janus_session::messages::HandedBy;
 use janus_steward::store::projects::{StewardProjectsDb, TeamMessageKind};
 use janus_steward::testkit::typed;
 
-async fn page(h: &Harness) -> Value {
+pub(super) async fn page(h: &Harness) -> Value {
     let (status, body) = get(&h.app, "/api/steward?lang=zh").await;
     assert_eq!(status, 200, "{body}");
     serde_json::from_str(&body).unwrap()
@@ -45,6 +45,8 @@ async fn work_handed_out_stands_under_the_answer_as_it_is_now() {
     assert_eq!(shown(card), [desk.as_str(), "solo", "理一理说明 [slow]", "交给笔记的接口人"].map(String::from));
     assert_eq!((&card["state"]["text"], &card["canStop"]), (&json!("干活中"), &json!(true)), "{card}");
     assert_eq!(answer["kept"], json!([]), "told once");
+    let listed = page(&h).await["projects"]["dispatched"][0].clone();
+    assert_eq!((&listed["solo"], &listed["state"]), (&json!(desk), &card["state"]["text"]), "one name on both sides");
 
     let out = NewChat { who: One::Agent("fake".into()), project: "ws".into(), ..Default::default() };
     let out = h.app.solos.start_chat(out, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();

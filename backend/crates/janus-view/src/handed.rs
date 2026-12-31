@@ -6,6 +6,7 @@ use crate::dispatched::{Dispatcher, Item, Standing};
 use crate::pages::Pages;
 use anyhow::Result;
 use janus_base::lang::Lang;
+use janus_base::pill::Pill;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_model::record::status::RecordStatus;
 use janus_model::shown::{Asked, LeftWork};
@@ -82,6 +83,10 @@ impl Pages {
 impl WorkShown for Pages {
     fn work(&self, work: &[(RecordRow, String)], l: Lang) -> Result<Vec<Value>> {
         Ok(self.handed_items(work, l)?.into_iter().map(|i| json!(i)).collect())
+    }
+
+    fn states(&self, rows: &[&RecordRow], l: Lang) -> Result<Vec<Pill>> {
+        rows.iter().map(|row| Ok(self.stands_for_person(row, l)?.state)).collect()
     }
 
     fn left_going(&self, row: &RecordRow, until: i64, l: Lang) -> Result<Vec<LeftWork>> {

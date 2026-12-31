@@ -134,7 +134,7 @@ impl Steward {
                 tr!(l, "（只能看，不能在里面说话）", " (seen only; not yours to speak in)"),
             ),
         };
-        let mut head = format!("{to} · {} · {}{only_seen}", title(row, l), self.state_line(row, l));
+        let mut head = format!("{to} · {} · {}{only_seen}", title(row, l), self.state_line(row, l)?);
         if let Whose::StewardChat(d) = &h.whose
             && self.chat_taken_over(d, &row.id)?
         {
@@ -199,18 +199,20 @@ impl Steward {
         if left > 0 {
             out.push(tr!(l, "  （更早的 {left} 件没列）", "  ({left} earlier ones are not listed)"));
         }
-        out.extend(all[left..].iter().map(|r| format!("  - {}", self.record_line(r, l))));
+        for r in &all[left..] {
+            out.push(format!("  - {}", self.record_line(r, l)?));
+        }
         Ok(out)
     }
 
     /// Run or chat `row` in a line: its id, whom it is with, its title and state.
-    pub(super) fn record_line(&self, row: &RecordRow, l: Lang) -> String {
+    pub(super) fn record_line(&self, row: &RecordRow, l: Lang) -> Result<String> {
         let with = sessions::with_whom(row);
         let kind = match row.kind {
             RecordKind::Goal => tr!(l, "任务", "a run"),
             RecordKind::Solo(_) => tr!(l, "对话", "a chat"),
         };
         let with = if with.is_empty() { kind } else { format!("{kind}（{with}）") };
-        format!("{} · {with} · {} · {}", row.id, title(row, l), self.state_line(row, l))
+        Ok(format!("{} · {with} · {} · {}", row.id, title(row, l), self.state_line(row, l)?))
     }
 }

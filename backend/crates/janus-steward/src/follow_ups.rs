@@ -716,7 +716,7 @@ impl Steward {
         };
         Ok(json!({
             "to": to.words(l),
-            "line": self.ports.records.row_label(row, l).text,
+            "line": self.ports.shown.states(&[row], l)?.remove(0).text,
             "run": (!chat).then_some(&sent.run),
             "solo": chat.then_some(&sent.run),
             "open": match chat {

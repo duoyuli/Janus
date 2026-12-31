@@ -173,7 +173,7 @@ impl Steward {
                         "- {} · {to} · {} · {}{from}",
                         row.id,
                         title(&row, l),
-                        self.state_line(&row, l)
+                        self.state_line(&row, l)?
                     ));
                 }
                 DispatchTarget::Chat => {
@@ -188,7 +188,7 @@ impl Steward {
                         "- {} · {to} · {} · {}{theirs}{from}",
                         row.id,
                         title(&row, l),
-                        self.state_line(&row, l)
+                        self.state_line(&row, l)?
                     ));
                 }
             }

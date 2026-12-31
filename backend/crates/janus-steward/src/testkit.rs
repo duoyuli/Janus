@@ -371,6 +371,10 @@ impl janus_ports::WorkShown for Nothing {
         Ok(vec![])
     }
 
+    fn states(&self, rows: &[&RecordRow], l: Lang) -> Result<Vec<Pill>> {
+        Ok(rows.iter().map(|row| janus_ports::Records::row_label(self, row, l)).collect())
+    }
+
     fn left_going(&self, _: &RecordRow, _: i64, _: Lang) -> Result<Vec<janus_model::shown::LeftWork>> {
         Ok(vec![])
     }
