@@ -100,8 +100,33 @@ private struct StewardThread: View {
     /// The first message built, by id; none for the newest few (`StewardWindow`).
     @Local private var from: String?
     @Local private var position = ScrollPosition(edge: .bottom)
+    /// The end is in view.
+    @Local private var atEnd = true
     /// Messages were put above what is seen and are not laid out yet.
     @Local private var adding = false
+    /// Where the view is being taken, until it is there. Not looked at by the phase of the person's scroll: with
+    /// that watched, a swipe going on lost a step to the place the view was last put at.
+    @Local private var heading: Heading?
+    /// How many times it was sent there: the last one ends it a moment later, as a view that already was at the
+    /// end does not say it came there.
+    @Local private var sent = 0
+
+    private enum Heading: Equatable {
+        case end, draft(String)
+    }
+
+    private func arrived() {
+        if heading != nil { heading = nil }
+    }
+
+    private func go(_ proxy: ScrollViewProxy) {
+        sent += 1
+        switch heading {
+        case .end: withAnimation(Motion.quick) { proxy.scrollTo("end", anchor: .bottom) }
+        case .draft(let id): withAnimation(Motion.quick) { proxy.scrollTo(JSON.draftPlace(id), anchor: .center) }
+        case nil: break
+        }
+    }
 
     var body: some View {
         let messages = view["messages"].array
@@ -120,9 +145,8 @@ private struct StewardThread: View {
                         if i == 0 || messages[i - 1]["day"] != m["day"] { DaySplit(day: m["day"].str) }
                         StewardMessage(store: store, steward: steward, message: m)
                     }
-                    ForEach(drafts, id: \.["id"].str) { d in
+                    ForEach(drafts, id: \.draftPlace) { d in
                         DraftCard(store: store, steward: steward, draft: d, sought: steward.stewardPanels.draftSought == d["id"].str)
-                            .id("draft-" + d["id"].str)
                     }
                     ForEach(steward.stewardPanels.declined, id: \.id) { DeclinedDraft(steward: steward, id: $0.id, title: $0.title) }
                     ForEach(proposals, id: \.["n"].int) { RoutineProposal(steward: steward, proposal: $0) }
@@ -146,15 +170,19 @@ private struct StewardThread: View {
             // A long conversation opens at its end; a short one starts at the top.
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            // Only at the end, as in `SessionScroll`: further up, what is read stays where it is.
+            .defaultScrollAnchor(atEnd || heading != nil ? .bottom : nil, for: .sizeChanges)
             // Whatever brings the top of what is built within a view's height of what is seen (opening, the
             // person scrolling up, VoiceOver going there) builds the messages before it, a batch at a time.
             // They come in above, so the view goes down by as much as they are tall: what is read stays.
             .onScrollGeometryChange(for: StewardWindow.Seen.self) { StewardWindow.Seen($0) } action: { was, now in
-                if adding, now.height != was.height {
+                if now.height != was.height, heading != nil {
+                    // On its way, to a place that just moved: it goes on to where that is now.
                     adding = false
-                    let kept = now.height - (was.height - was.top)
-                    if abs(kept - now.top) > 0.5 { position.scrollTo(y: kept); return }
+                    go(proxy)
+                } else if adding, now.height != was.height {
+                    adding = false
+                    if let top = now.kept(from: was) { position.scrollTo(y: top); return }
                 }
                 if !adding, now.wantsMore, start > 0 {
                     adding = true
@@ -165,18 +193,37 @@ private struct StewardThread: View {
             }
             // Back at the end after reading far up, the messages up there are let go.
             .onScrollGeometryChange(for: Bool.self) { g in g.contentSize.height - g.visibleRect.maxY < 1 } action: { _, end in
+                atEnd = end
+                if end, heading == .end { arrived() }
                 if end, messages.count - start > StewardWindow.kept { from = nil }
             }
-            .onChange(of: messages.count + drafts.count + proposals.count) { withAnimation(Motion.quick) { proxy.scrollTo("end", anchor: .bottom) } }
+            // What is built holds as more is said: a new message takes none away at the top.
+            .onChange(of: messages.count) { was, _ in from = StewardWindow.held(messages, from: from, was: was) }
+            .onChange(of: messages.count + drafts.count + proposals.count) {
+                heading = .end
+                go(proxy)
+            }
+            .task(id: sent) {
+                try? await Task.sleep(for: .seconds(0.5))
+                if !Task.isCancelled { arrived() }
+            }
             .task(id: steward.stewardPanels.draftSought) {
                 guard let id = steward.stewardPanels.draftSought else { return }
-                withAnimation(Motion.quick) { proxy.scrollTo("draft-" + id, anchor: .center) }
+                heading = .draft(id)
+                go(proxy)
                 try? await Task.sleep(for: .seconds(1.2))
                 guard !Task.isCancelled else { return }
                 withAnimation(Motion.quick) { steward.stewardPanels.draftSought = nil }
             }
         }
     }
+}
+
+private extension JSON {
+    /// What a draft's card is found by among the messages: the `ForEach`'s own id, as the reader does not find
+    /// one put on a view inside it.
+    var draftPlace: String { Self.draftPlace(self["id"].str) }
+    static func draftPlace(_ id: String) -> String { "draft-" + id }
 }
 
 /// Which messages of the conversation are built. Each costs its layout and a share of every look for
@@ -199,6 +246,17 @@ enum StewardWindow {
             top = g.contentOffset.y
         }
 
+        init(height: CGFloat, view: CGFloat, top: CGFloat) { (self.height, self.view, self.top) = (height, view, top) }
+
+        /// Where the view goes to keep what is read in place, `was` before more came in above; nil when it is
+        /// there. The person may have scrolled on in the same moment, which stays; a view that is further off
+        /// was taken there by the scroll view (to the end, while nobody has scrolled since it went there).
+        func kept(from was: Seen) -> CGFloat? {
+            let more = height - was.height
+            if abs(top - was.top - more) < 1 { return nil }
+            return (abs(top - was.top) < view ? top : was.top) + more
+        }
+
         /// Less than a view's height is built above what is seen.
         var wantsMore: Bool { view > 0 && top < view }
     }
@@ -207,6 +265,14 @@ enum StewardWindow {
     static func start(_ messages: [JSON], from: String?) -> Int {
         if let from, let i = messages.lastIndex(where: { $0["id"].str == from }) { return i }
         return max(0, messages.count - batch)
+    }
+
+    /// The first message built when there were `was` of them, to hold on to as more is said; nil when there are none,
+    /// and when more than a batch came at once (read for the first time, or after a while away): that opens anew.
+    static func held(_ messages: [JSON], from: String?, was: Int) -> String? {
+        guard messages.count - was <= batch else { return nil }
+        if let from, messages.contains(where: { $0["id"].str == from }) { return from }
+        return messages.isEmpty ? nil : messages[max(0, min(was, messages.count) - batch)]["id"].str
     }
 
     /// The first message built once a batch more is, or `from` when all are.
