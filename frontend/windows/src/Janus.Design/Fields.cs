@@ -78,6 +78,9 @@ internal sealed class Written
 /// <summary>A field of a form: one line, or several (`Lines`), on its own ground with a line round it.</summary>
 public sealed partial class TextField : UserControl
 {
+    /// <summary>Whether <paramref name="key"/> is held down now.</summary>
+    public static bool Held(VirtualKey key) => Written.Held(key);
+
     private readonly TextBox input;
     private readonly Written written;
 

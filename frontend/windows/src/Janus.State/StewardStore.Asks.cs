@@ -18,6 +18,7 @@ public sealed partial class StewardStore
         if (read.Value is not { } view) return;
         Asks.Show(view.Cards, ++reads);
         KeepBrief();
+        KeepPicks();
     }
 
     /// <summary>The steward's conversation, as the place its requests are answered in: none of them is its own.</summary>

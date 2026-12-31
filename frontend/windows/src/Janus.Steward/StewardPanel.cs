@@ -31,7 +31,9 @@ internal sealed partial class StewardPanel : View
         tabs.SizeChanged += (_, e) => needs(Math.Ceiling(e.NewSize.Width + full.ActualWidth + close.ActualWidth + 2 * bar.ColumnSpacing + bar.Padding.Left + bar.Padding.Right + 1));
         var head = new Border { Child = bar, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
         Grid.SetRow(page, 1);
-        Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { head, page } };
+        var foot = Parts.Middle(new Border { Child = new PickBar(store), Padding = new(16, 0, 16, 12) }, PanelRoom.Text + 32);
+        Grid.SetRow(foot, 2);
+        Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new(), new() { Height = GridLength.Auto } }, Children = { head, page, foot } };
         Watch(store, Draw, nameof(StewardStore.Tab), nameof(StewardStore.Full));
     }
 

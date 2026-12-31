@@ -1050,7 +1050,6 @@
 "正在测试…" = "Testing…";
 "不再读" = "Stop Reading";
 "不放进任何项目" = "In no project";
-"不算跟进，以后不再记" = "Not a Follow-up, Don’t Note It Again";
 "选择" = "Select";
 "选几条，一起忽略或删除" = "Select several to ignore or delete together";
 "全选 %lld 条" = "Select All %lld";
@@ -1233,7 +1232,6 @@
 "聊完一件事、要换个话题时用：之后问它时不再带上前面的对话，它记下的都留着" = "For when you are done with one thing and on to another: it no longer goes by what was said before, and keeps what it noted";
 "要跟进的" = "To follow up";
 "处理过的" = "Settled";
-"最近 30 天完成、撤销的，和管家关掉的" = "Done or taken back in the last 30 days, and closed by the steward";
 "最近 30 天完成、忽略的，和管家关掉的" = "Done or ignored in the last 30 days, and closed by the steward";
 "重新打开" = "Reopen";
 "收起摘要" = "Collapse the summary";

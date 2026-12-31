@@ -501,9 +501,7 @@ public sealed class StewardTests
         var due = store.View!.FollowUps.Open[0];
         Assert.False(await store.Mark(due, FollowUpState.Done));
         service.Says(At + "/follow-ups/f1", "{}");
-        Assert.True(await store.Mark(due, FollowUpState.Dismissed));
-        Assert.Equal("dismissed", service.Sent[^1].Body["state"].Str);
-        await store.Drop(due);
-        Assert.Contains("DELETE /api/steward/follow-ups/f1", service.Asked);
+        Assert.True(await store.Mark(due, FollowUpState.Done));
+        Assert.Equal("done", service.Sent[^1].Body["state"].Str);
     });
 }
