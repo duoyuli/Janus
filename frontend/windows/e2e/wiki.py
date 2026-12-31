@@ -167,12 +167,12 @@ def wiki(ctx, c):
     line = st["steward"]["wiki"]["suggestions"][0]
     c("要你看一眼的" in st["texts"] and items(pages.page(SITE))[0] == ("首页稿子好了", True), "页上列着要你看一眼的，你写的没有被直接改掉")
     app.do(f"click 官网改版：{line['line']}")
-    st = app.until(lambda s: opened(s, SITE) and "采纳 官网改版" in s["clickable"], "点开就在那一页，建议在条目下面")
+    st = app.until(lambda s: opened(s, SITE) and "采纳「官网改版」" in s["clickable"], "点开就在那一页，建议在条目下面")
     c("要你看一眼的" not in st["texts"] and "你说客户点头了" in st["texts"], "打开的这一页不再重复列在上面，写着理由")
     app.do("shot steward-wiki-suggestions")
     for left in (1, 0):
         update = app.do()["stewardWikiPage"]["suggestions"][0]["action"] == "update"
-        app.do("click 采纳 官网改版" if update else "click 不用 官网改版")
+        app.do("click 采纳「官网改版」" if update else "click 不用「官网改版」")
         app.until(lambda s, left=left: len(s["stewardWikiPage"]["suggestions"]) == left, "采纳了" if update else "不用")
     c(items(pages.page(SITE)) == [("首页稿子定了", True), ("等 [[张三]] 确认", True)], f"采纳的写进了页里，仍算我写的；不用的那条没动（{items(pages.page(SITE))}）")
 

@@ -19,16 +19,16 @@ internal sealed class AccountDetails(StewardStore store, StewardSource source, S
         {
             var open = store.Aside.Contains(source.Id);
             yield return new("today", (line, left.Count > 0, open), () => Parts.Column(4, Parts.Text(line, color: Theme.Dim), left.Count == 0 ? null
-                : Start(StewardParts.Link(open ? L.Text("收起跳过的") : L.Text("看跳过的"), $"{(open ? L.Text("收起跳过的") : L.Text("看跳过的"))} {source.Name}", () =>
+                : Start(StewardParts.Link(open ? L.Text("收起跳过的") : L.Text("看跳过的"), L.Text($"{(open ? L.Text("收起跳过的") : L.Text("看跳过的"))}「{source.Name}」"), () =>
                 {
                     store.ShowAside(source.Id, !open);
                     return Task.CompletedTask;
                 }))));
             if (open && left.Count > 0) yield return new("aside", (left, note), () => Parts.Column(8, [Parts.Text(note, Face.Note, Theme.Faint, wrap: true), .. left.Select(k =>
-                Parts.Row(10, 0, Lines.Two(k.Title, k.Line), StewardParts.Link(k.Collect, $"{k.Collect} {k.Title}", () => store.CollectLike(source.Id, k))))]));
+                Parts.Row(10, 0, Lines.Two(k.Title, k.Line), StewardParts.Link(k.Collect, L.Text($"{k.Collect}「{k.Title}」"), () => store.CollectLike(source.Id, k))))]));
         }
         if (account.Recent.Count > 0) yield return new("recent", account.Recent, () => Parts.Column(6, [Parts.Text(L.Text("最近收进"), color: Theme.Dim), .. account.Recent.Select(r =>
-            Parts.Row(10, 0, Lines.Two(r.Title, r.Detail), r.Link is { } link ? Parts.Named(Parts.Link(L.Text("原文"), () => store.Root.Services.Effects.Open(link)), $"{L.Text("原文")} {r.Title}") : null))]));
+            Parts.Row(10, 0, Lines.Two(r.Title, r.Detail), r.Link is { } link ? Parts.Named(Parts.Link(L.Text("原文"), () => store.Root.Services.Effects.Open(link)), L.Text($"{L.Text("原文")}「{r.Title}」")) : null))]));
         yield return new("facts", (account.Collects, account.Egress, account.Tools, account.Signed), () => Parts.Facts(
             (L.Text("收什么"), Said(account.Collects)), (L.Text("发给模型"), Said(account.Egress)), (L.Text("回答时能查"), Said(string.Join(L.Text("、"), account.Tools))), (L.Text("账号"), Said(account.Signed))));
         yield return new("acts", (account.State, account.SignsOut), Acts);
@@ -46,19 +46,19 @@ internal sealed class AccountDetails(StewardStore store, StewardSource source, S
     private Grid Used(StewardAccount.Uses use)
     {
         Switch on = null!;
-        on = new($"{use.Label} {source.Name}", use.Collect, async to => { if (!await store.ChangeSource(source.Id, ("uses", to ? "collect" : "lookup"))) on.Show(!to); });
+        on = new(L.Text($"{use.Label}「{source.Name}」"), use.Collect, async to => { if (!await store.ChangeSource(source.Id, ("uses", to ? "collect" : "lookup"))) on.Show(!to); });
         return Parts.Row(12, 0, Lines.Two(use.Label, use.Line), on);
     }
 
     private StackPanel Acts()
     {
         Button? tools = null, sign = null;
-        if (account.Preset == StewardPreset.Custom) tools = Parts.Named(Parts.Plain(L.Text("选工具…"), () => _ = StewardParts.Once(tools!, () => store.ConnectAgain(source, ConnectStep.Tools))), $"{L.Text("选工具…")} {source.Name}");
+        if (account.Preset == StewardPreset.Custom) tools = Parts.Named(Parts.Plain(L.Text("选工具…"), () => _ = StewardParts.Once(tools!, () => store.ConnectAgain(source, ConnectStep.Tools))), L.Text($"{L.Text("选工具…")}「{source.Name}」"));
         var signed = account is { SignsOut: true, State: not AccountState.Login };
         var words = signed ? L.Text("退出登录") : account.SignInAgain;
         // A server that asks for no sign-in has none to give up.
         if (signed || account.State == AccountState.Login)
-            sign = Parts.Named(Parts.Plain(words, () => _ = StewardParts.Once(sign!, () => signed ? store.SignOut(source) : store.ConnectAgain(source, ConnectStep.Login))), $"{words} {source.Name}");
+            sign = Parts.Named(Parts.Plain(words, () => _ = StewardParts.Once(sign!, () => signed ? store.SignOut(source) : store.ConnectAgain(source, ConnectStep.Login))), L.Text($"{words}「{source.Name}」"));
         return Parts.Line(8, tools, sign);
     }
 }

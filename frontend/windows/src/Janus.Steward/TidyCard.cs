@@ -35,7 +35,7 @@ internal sealed partial class TidyCard : View
             new("head", (plan.Source, plan.Line, open), () =>
             {
                 var words = open ? L.Text("收起") : L.Text("看方案");
-                var turn = Parts.Named(Parts.Plain(words, () => store.ShowPlan(id, !open)), $"{words} {plan.Source}");
+                var turn = Parts.Named(Parts.Plain(words, () => store.ShowPlan(id, !open)), L.Text($"{words}「{plan.Source}」"));
                 turn.VerticalAlignment = VerticalAlignment.Center;
                 return Lines.Line(null, Lines.Two(L.Text($"收拾「{plan.Source}」"), plan.Line), turn);
             }),
@@ -75,7 +75,7 @@ internal sealed partial class TidyCard : View
         {
             if (!opened.Remove(g.Name)) opened.Add(g.Name);
             Draw();
-        }), $"{words} {g.Name}");
+        }), L.Text($"{words}「{g.Name}」"));
         turn.VerticalAlignment = VerticalAlignment.Top;
         return Parts.Row(10, 1, box, Lines.Two(g.Name, kept > 0 && kept < g.Changes.Count ? L.Text($"{g.Line}，选了 {kept} 项") : g.Line), turn);
     }

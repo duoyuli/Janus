@@ -64,10 +64,10 @@ internal sealed partial class SourceRow : View
     {
         switch (s.Account?.State)
         {
-            case AccountState.Login: return StewardParts.Link(s.Account.SignInAgain, $"{s.Account.SignInAgain} {s.Name}", () => store.ConnectAgain(s, ConnectStep.Login));
-            case AccountState.NewTools: return StewardParts.Link(L.Text("看看"), $"{L.Text("看看")} {s.Name}", () => store.ConnectAgain(s, ConnectStep.Tools));
+            case AccountState.Login: return StewardParts.Link(s.Account.SignInAgain, L.Text($"{s.Account.SignInAgain}「{s.Name}」"), () => store.ConnectAgain(s, ConnectStep.Login));
+            case AccountState.NewTools: return StewardParts.Link(L.Text("看看"), L.Text($"{L.Text("看看")}「{s.Name}」"), () => store.ConnectAgain(s, ConnectStep.Tools));
             case AccountState.Down:
-                var again = StewardParts.Link(L.Text("再试一次"), $"{L.Text("再试一次")} {s.Name}", store.Collect);
+                var again = StewardParts.Link(L.Text("再试一次"), L.Text($"{L.Text("再试一次")}「{s.Name}」"), store.Collect);
                 again.IsEnabled = !looking;
                 return again;
             default: return null;
@@ -91,14 +91,14 @@ internal sealed partial class SourceRow : View
             name.VerticalAlignment = VerticalAlignment.Center;
             options.Children.Add(name);
             options.Children.Add(Often(tidy, L.Text("让管家收拾"), s.Name, "tidy"));
-            if (plan is not null) options.Children.Add(StewardParts.Link(L.Text("看收拾方案"), $"{L.Text("看收拾方案")} {s.Name}", () =>
+            if (plan is not null) options.Children.Add(StewardParts.Link(L.Text("看收拾方案"), L.Text($"{L.Text("看收拾方案")}「{s.Name}」"), () =>
             {
                 store.Look(plan);
                 return Task.CompletedTask;
             }));
             else if (tidy.Every != Pace.Never)
             {
-                var now = StewardParts.Link(s.Tidying.Busy ? s.Tidying.Line : L.Text("现在收拾"), $"{L.Text("现在收拾")} {s.Name}", () => store.Tidy(id));
+                var now = StewardParts.Link(s.Tidying.Busy ? s.Tidying.Line : L.Text("现在收拾"), L.Text($"{L.Text("现在收拾")}「{s.Name}」"), () => store.Tidy(id));
                 now.IsEnabled = !s.Tidying.Busy;
                 ToolTipService.SetToolTip(now, s.Tidying.Line);
                 options.Children.Add(now);
@@ -107,14 +107,14 @@ internal sealed partial class SourceRow : View
         if (s.Kind == SourceKind.Sessions || s.Account is not null)
         {
             var words = s.Kind == SourceKind.Sessions ? L.Text("读哪些目录，存了什么") : L.Text("想收什么，收了什么");
-            options.Children.Add(Parts.FoldLine(Parts.Text(words, Face.Note), $"{words} {s.Name}", open, () => store.Unfold(id, !open)));
+            options.Children.Add(Parts.FoldLine(Parts.Text(words, Face.Note), L.Text($"{words}「{s.Name}」"), open, () => store.Unfold(id, !open)));
         }
         return options;
     }
 
     private DropDownButton Often(Pace pace, string label, string of, string field)
     {
-        var choice = Parts.Choice(pace.Shown, $"{label} {of}", pace.Choices.Select(c => Parts.Pick(c.Label, c.Id == pace.Every, () => _ = store.ChangeSource(id, (field, c.Id)))));
+        var choice = Parts.Choice(pace.Shown, L.Text($"{label}「{of}」"), pace.Choices.Select(c => Parts.Pick(c.Label, c.Id == pace.Every, () => _ = store.ChangeSource(id, (field, c.Id)))));
         ToolTipService.SetToolTip(choice, pace.Note);
         return choice;
     }
@@ -147,7 +147,8 @@ internal sealed partial class SourceRow : View
 
     private static Grid Read(string name, string detail, Func<Task> leave)
     {
-        var stop = StewardParts.Link(L.Text("不再读"), $"{L.Text("不再读")} {name} {detail}", leave);
+        var of = $"{name} {detail}";
+        var stop = StewardParts.Link(L.Text("不再读"), L.Text($"{L.Text("不再读")}「{of}」"), leave);
         ToolTipService.SetToolTip(stop, L.Text("从它收进来的内容一起删掉"));
         return Parts.Row(10, 0, Lines.Two(name, detail), stop);
     }

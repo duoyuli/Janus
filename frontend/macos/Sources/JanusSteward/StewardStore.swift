@@ -210,7 +210,7 @@ package final class StewardStore {
     func removeStewardSource(_ s: JSON) async {
         let detail = s["connector"].isNull
             ? L.text("从它收进来的内容一起删掉，原来的文件不受影响。")
-            : L.text("从它收进来的内容和它的登录一起删掉。") + " " + s["connector"]["revoke"].str
+            : L.text("从它收进来的内容和它的登录一起删掉。\(s["connector"]["revoke"].str)")
         guard confirm(L.text("移除「\(s["name"].str)」？"), detail, ok: L.text("移除")) else { return }
         await root.mutate(.delete, "/api/steward/sources/\(API.q(s["id"].str))", failed: L.text("没移除"), then: loadSteward)
     }

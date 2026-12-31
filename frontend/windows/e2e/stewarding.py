@@ -426,7 +426,7 @@ def steward_handoffs(ctx, c):
     c(sorted(ups("open")) == sorted([report, pay]), "服务端的跟进里没有它了")
 
     # One passed on: the goal is read, and changed, before it goes.
-    app.do(f"click 交给… {report}")
+    app.do(f"click 交给…「{report}」")
     st = app.until(lambda s: s["sheet"] == "follow-up" and "派出" in s["clickable"], "先看到要做的事、在哪里做、谁来做")
     app.do("shot steward-pass-on", "fill 要做的事 ")
     c("派出" not in app.do()["clickable"], "要做的事空着时不能派出")
@@ -436,7 +436,7 @@ def steward_handoffs(ctx, c):
     st = app.until(lambda s: s["sheet"] is None and any(f["sent"] for f in s["steward"]["followUps"]["open"]), "交出去了，表单关上")
     sent = next(f for f in st["steward"]["followUps"]["open"] if f["text"] == report)["sent"]
     words = opening(sent["solo"])
-    c(words["data"].get("text", words["text"]) == "把报表发给王总，附上说明" and members(sent["solo"]) == ["liaison"] and f"{sent['open']}：{sent['to']}" in st["clickable"] and f"交给… {report}" not in st["clickable"],
+    c(words["data"].get("text", words["text"]) == "把报表发给王总，附上说明" and members(sent["solo"]) == ["liaison"] and f"{sent['open']}：{sent['to']}" in st["clickable"] and f"交给…「{report}」" not in st["clickable"],
       f"对话以改过的话开头，跟进写着交给了谁（{sent['to']}，{sent['line']}），不能再交一次")
     app.do("shot steward-passed-on")
     c(all(drawn(app.picture(p)) for p in ("steward-sought", "steward-follow-ups", "steward-pass-on", "steward-passed-on")),
@@ -751,22 +751,22 @@ def steward_sources(ctx, c):
     st = app.until(lambda s: source(s, "folder"), "加上了文件夹")
     f = source(st, "folder")
     name = f["name"]
-    st = app.until(lambda s: f"让管家收拾 {name}" in s["clickable"], "文件夹的一行画出来了")
-    c(f["enabled"] and f["tidy"]["every"] == "off" and f"现在收拾 {name}" not in st["clickable"] and "还没有信息源" not in st["texts"], f"默认只读，不收拾（{f['tidy']['line']}）")
+    st = app.until(lambda s: f"让管家收拾「{name}」" in s["clickable"], "文件夹的一行画出来了")
+    c(f["enabled"] and f["tidy"]["every"] == "off" and f"现在收拾「{name}」" not in st["clickable"] and "还没有信息源" not in st["texts"], f"默认只读，不收拾（{f['tidy']['line']}）")
 
     # A plan: proposed, looked at, run but for one change, undone as a whole.
-    app.do(f"click 让管家收拾 {name}", f"click {next(x['label'] for x in f['tidy']['choices'] if x['every'] == 'weekly')}")
-    st = app.until(lambda s: source(s, "folder")["tidy"]["every"] == "weekly" and (s["steward"]["today"]["tidyPlans"] or f"现在收拾 {name}" in s["clickable"]), "选了每周收拾")
+    app.do(f"click 让管家收拾「{name}」", f"click {next(x['label'] for x in f['tidy']['choices'] if x['every'] == 'weekly')}")
+    st = app.until(lambda s: source(s, "folder")["tidy"]["every"] == "weekly" and (s["steward"]["today"]["tidyPlans"] or f"现在收拾「{name}」" in s["clickable"]), "选了每周收拾")
     if not st["steward"]["today"]["tidyPlans"]:
-        app.do(f"click 现在收拾 {name}")
-    st = app.until(lambda s: s["steward"]["today"]["tidyPlans"] and f"看收拾方案 {name}" in s["clickable"], "提了一份方案，文件夹的一行带过去")
+        app.do(f"click 现在收拾「{name}」")
+    st = app.until(lambda s: s["steward"]["today"]["tidyPlans"] and f"看收拾方案「{name}」" in s["clickable"], "提了一份方案，文件夹的一行带过去")
     c(listing() == before, "提方案时文件夹里什么都没变")
-    app.do("shot steward-sources", f"click 看收拾方案 {name}")
+    app.do("shot steward-sources", f"click 看收拾方案「{name}」")
     plan = st["steward"]["today"]["tidyPlans"][0]
     st = app.until(lambda s: s["stewardTab"] == "today" and "全部执行" in s["clickable"], "方案在「今天」里打开")
     c(all(k in st["texts"] for k in plan["keeps"]) and all(g["name"] in st["texts"] for g in plan["groups"]), f"按类列出，写明不会做的事（{[g['name'] for g in plan['groups']]}）")
     left = next(x["line"] for g in plan["groups"] for x in g["changes"] if x["line"].startswith("截屏 2.png"))
-    app.do("click 看每一项 截图", f"click {left}")
+    app.do("click 看每一项「截图」", f"click {left}")
     total = plan["count"]
     st = app.until(lambda s: f"执行选中的 {total - 1} 项" in s["clickable"], "去掉一项，按钮写着剩几项")
     app.do("shot steward-plan", "appearance dark", "shot steward-plan-dark", "appearance light", f"click 执行选中的 {total - 1} 项")
@@ -780,10 +780,10 @@ def steward_sources(ctx, c):
     app.until(lambda s: next(r for r in rows(s["steward"]) if r["id"] == row["id"])["undone"], "整份撤销")
     c(listing() == before and os.listdir(trash) == [], "文件夹回到原样，回收站里的放回了原处")
     app.do("steward-tab sources")
-    app.until(lambda s: f"现在收拾 {name}" in s["clickable"], "回到「信息源」")
-    app.do(f"click 现在收拾 {name}")
+    app.until(lambda s: f"现在收拾「{name}」" in s["clickable"], "回到「信息源」")
+    app.do(f"click 现在收拾「{name}」")
     app.until(lambda s: s["steward"]["today"]["tidyPlans"], "又提了一份")
-    app.do("steward-tab today", f"click 看方案 {name}", "click 不用了")
+    app.do("steward-tab today", f"click 看方案「{name}」", "click 不用了")
     app.until(lambda s: not s["steward"]["today"]["tidyPlans"], "不用了")
     c(listing() == before, "不用了的方案什么都不动")
 
@@ -793,10 +793,10 @@ def steward_sources(ctx, c):
     app.do("click Agent 会话")
     st = app.until(lambda s: source(s, "sessions"), "加上了 Agent 会话")
     said = source(st, "sessions")
-    app.do(f"click 读哪些目录，存了什么 {said['name']}")
+    app.do(f"click 读哪些目录，存了什么「{said['name']}」")
     st = app.until(lambda s: "加一个目录…" in s["clickable"], "展开读哪些目录")
     own = next(o for o in said["janus"] if o["on"])
-    app.do(f"click 不再读 {own['label']} {own['reads']}")
+    app.do(f"click 不再读「{own['label']} {own['reads']}」")
     st = app.until(lambda s: f"加回「{own['label']}」" in s["clickable"], "不读 Janus 自己的一种")
     c(not next(o for o in source({"steward": server.view()}, "sessions")["janus"] if o["of"] == own["of"])["on"], "服务端不读它了")
     app.do(f"click 加回「{own['label']}」")
@@ -808,7 +808,7 @@ def steward_sources(ctx, c):
     added = source(st, "sessions")["records"][-1]
     c(added["agent"] == "Claude Code", f"服务端认出是谁的（{added['agent']}）")
     app.do("shot steward-records", f"click 读「{name}」")
-    st = app.until(lambda s: not source(s, "folder")["enabled"] and f"让管家收拾 {name}" not in s["clickable"], "关掉一个来源")
+    st = app.until(lambda s: not source(s, "folder")["enabled"] and f"让管家收拾「{name}」" not in s["clickable"], "关掉一个来源")
     c(not source({"steward": server.view()}, "folder")["enabled"], "服务端也关了")
     st = app.do("answer no", f"click {name}的更多操作", "click 移除…")
     c(st["asked"]["title"] == f"移除「{name}」？" and len(server.view()["sources"]) == 2, "移除之前先问")
@@ -900,12 +900,12 @@ def connecting(ctx, c, server, base):
     name = hub["name"]
 
     # Its card.
-    app.do(f"click 想收什么，收了什么 {name}")
-    app.until(lambda s: f"看跳过的 {name}" in s["clickable"] and hub["connector"]["today"]["line"] in s["texts"], "展开卡片")
+    app.do(f"click 想收什么，收了什么「{name}」")
+    app.until(lambda s: f"看跳过的「{name}」" in s["clickable"] and hub["connector"]["today"]["line"] in s["texts"], "展开卡片")
     item = hub["connector"]["recent"][0]
-    st = app.do(f"click 原文 {item['title']}")
+    st = app.do(f"click 原文「{item['title']}」")
     c(st["opened"][-1] == item["link"], f"「原文」打开网页（{item['link']}）")
-    app.do(f"click 多久收一次 {name}", f"click {next(x['label'] for x in hub['connector']['every']['choices'] if x['every'] == '1h')}")
+    app.do(f"click 多久收一次「{name}」", f"click {next(x['label'] for x in hub['connector']['every']['choices'] if x['every'] == '1h')}")
     app.until(lambda s: account(s, "github")["connector"]["every"]["every"] == "1h", "改成每小时收一次")
     c(account({"steward": server.view()}, "github")["connector"]["every"]["every"] == "1h", "服务端存下了")
     app.do("open inbox")
@@ -913,12 +913,12 @@ def connecting(ctx, c, server, base):
     app.do("open steward", "steward-tab sources")
     st = app.until(lambda s: "想收什么" in [f["name"] for f in s["fields"]], "回来时卡片还展开着")
     c(90 <= tall(st) <= 140, f"回到这一页，「想收什么」还是和里面的几行字一样高（{tall(st)}）")
-    app.do(f"click 看跳过的 {name}")
+    app.do(f"click 看跳过的「{name}」")
     skipped = hub["connector"]["today"]["skipped"][0]
     app.until(lambda s: skipped["title"] in s["texts"], "列出跳过的和原因")
     st = app.do()
     c(90 <= tall(st) <= 140, f"「想收什么」和里面的几行字一样高（{tall(st)}）")
-    app.do("shot steward-account", f"click {skipped['collectKind']} {skipped['title']}")
+    app.do("shot steward-account", f"click {skipped['collectKind']}「{skipped['title']}」")
     st = app.until(lambda s: skipped["title"] in account(s, "github")["connector"]["want"]["text"], "以后收这类，想收什么后面加了一句")
     beside = tall(app.do())
     app.do("steward-full")
@@ -928,7 +928,7 @@ def connecting(ctx, c, server, base):
     app.until(lambda s: "还原" in s["clickable"], "改了才有保存和还原")
     app.do("click 保存")
     st = app.until(lambda s: account(s, "github")["connector"]["want"]["text"] == "只收提到我的" and "还原" not in s["clickable"], "存下了")
-    app.do(f"click 想收什么，收了什么 {name}")
+    app.do(f"click 想收什么，收了什么「{name}」")
 
     # Gmail: the password goes into the system's own field.
     add("Gmail")
@@ -964,16 +964,16 @@ def connecting(ctx, c, server, base):
     app.do("shot steward-connect-use", "click 添加")
     app.until(lambda s: s["sheet"] is None and account(s, "custom"), "添加了")
     own = account(app.do(), "custom")
-    app.do(f"click 想收什么，收了什么 {own['name']}")
-    app.until(lambda s: f"也收 {own['name']}" in s["clickable"], "展开卡片")
-    app.do(f"click 也收 {own['name']}")
+    app.do(f"click 想收什么，收了什么「{own['name']}」")
+    app.until(lambda s: f"也收「{own['name']}」" in s["clickable"], "展开卡片")
+    app.do(f"click 也收「{own['name']}」")
     app.until(lambda s: account(s, "custom")["connector"]["use"]["collect"] and account(s, "custom")["connector"]["want"], "切到也收，能写想收什么")
 
     # Signed out.
-    app.do(f"click 想收什么，收了什么 {own['name']}", f"click 想收什么，收了什么 {name}")
-    app.until(lambda s: f"退出登录 {name}" in s["clickable"], "GitHub 的卡片")
-    app.do("answer yes", f"click 退出登录 {name}")
-    st = app.until(lambda s: account(s, "github")["connector"]["status"]["kind"] == "login" and f"重新登录 {name}" in s["clickable"], "退出后卡片说需要登录")
+    app.do(f"click 想收什么，收了什么「{own['name']}」", f"click 想收什么，收了什么「{name}」")
+    app.until(lambda s: f"退出登录「{name}」" in s["clickable"], "GitHub 的卡片")
+    app.do("answer yes", f"click 退出登录「{name}」")
+    st = app.until(lambda s: account(s, "github")["connector"]["status"]["kind"] == "login" and f"重新登录「{name}」" in s["clickable"], "退出后卡片说需要登录")
     c(st["asked"]["title"] == f"退出「{name}」的登录？", "退出之前先问")
     says = account(st, "github")["connector"]["status"]["problem"]
     c("点「重新登录」" in says["fix"] and says["fix"] in st["texts"], f"卡片说点哪个按钮，按钮就叫这个（{says['fix']}）")

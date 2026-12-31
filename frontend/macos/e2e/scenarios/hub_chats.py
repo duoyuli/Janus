@@ -148,7 +148,7 @@ def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
     c(asks not in row and [x["id"] for x in row[chat.id]["under"]["records"]] == [goes, asks] and row[chat.id]["under"]["label"] == "等你审批"
       and chat.id not in st["sidebar"]["unfolded"], "应用：侧栏收在接口人下面，和侧栏别处一样新的在前，默认折叠，折着也看得出有事等你")
     app.do("shot hub-side-folded")
-    st = app.until(lambda s: chat.id in s["sidebar"]["unfolded"], "展开派出的活", "click 展开派出的活 " + row[chat.id]["title"], "shot hub-side-open")
+    st = app.until(lambda s: chat.id in s["sidebar"]["unfolded"], "展开派出的活", f"click 展开派出的活「{row[chat.id]['title']}」", "shot hub-side-open")
     c(all(not x["inCopy"] for x in listed(st, pid)[chat.id]["under"]["records"]), "应用：派出的活不放副本标记")
 
     for look, size in (("light", "1280x860"), ("dark", "1280x860"), ("light", "820x700")):

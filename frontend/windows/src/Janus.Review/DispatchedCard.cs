@@ -21,7 +21,7 @@ public static class DispatchedCard
         ways.Margin = new(0, 0, -4, 0);
         var face = new Avatars(doors.Root, item.People, 28, 3) { VerticalAlignment = VerticalAlignment.Top };
         // Several cards have the same buttons: each says whose it is.
-        Button Act(string words, Action act) => Parts.Named(Parts.Link(words, act), $"{words} {item.Title}");
+        Button Act(string words, Action act) => Parts.Named(Parts.Link(words, act), L.Text($"{words}「{item.Title}」"));
         return Parts.Named(new Border
         {
             Child = Parts.Row(10, 1, face, Parts.Column(2, Parts.Row(10, 0, Parts.Text(item.Title, Face.Strong), State(item)), Parts.Row(10, 0, about, ways))),

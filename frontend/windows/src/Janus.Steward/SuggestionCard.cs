@@ -22,8 +22,8 @@ internal sealed partial class SuggestionCard : UserControl
             await store.Answered(s, adopt);
             (take.IsEnabled, leave.IsEnabled) = (true, true);
         }
-        take = Parts.Named(Parts.Primary(L.Text("采纳"), () => Answer(true)), $"{L.Text("采纳")} {s.Title}");
-        leave = Parts.Named(Parts.Plain(L.Text("不用"), () => Answer(false)), $"{L.Text("不用")} {s.Title}");
+        take = Parts.Named(Parts.Primary(L.Text("采纳"), () => Answer(true)), L.Text($"{L.Text("采纳")}「{s.Title}」"));
+        leave = Parts.Named(Parts.Plain(L.Text("不用"), () => Answer(false)), L.Text($"{L.Text("不用")}「{s.Title}」"));
         var lines = new Border { CornerRadius = Radius.Field, Child = Parts.Column(0, Side("−", s.Was, Theme.Del), Side("+", s.Text, Theme.Add)) };
         var head = new Flow { Across = 4, Children = { Parts.Text(s.Line, color: Theme.Dim) } };
         if (!onItsPage) head.Children.Add(StewardParts.Page(store.Wiki, new(s.Page, s.Title)));

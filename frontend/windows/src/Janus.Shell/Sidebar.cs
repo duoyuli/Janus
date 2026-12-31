@@ -127,7 +127,7 @@ internal sealed partial class Sidebar : View
     /// <summary><paramref name="row"/> with the arrow that lists what the chat handed out, or folds it.</summary>
     private Grid Unfolds(RecordRow r, UIElement row, bool open, double inset)
     {
-        var arrow = Parts.Symbol(open ? Icon.ChevronDown : Icon.ChevronRight, $"{(open ? L.Text("收起派出的活") : L.Text("展开派出的活"))} {r.Title}", () => Model.Unfold(r.Id), Theme.Faint, 9);
+        var arrow = Parts.Symbol(open ? Icon.ChevronDown : Icon.ChevronRight, L.Text($"{(open ? L.Text("收起派出的活") : L.Text("展开派出的活"))}「{r.Title}」"), () => Model.Unfold(r.Id), Theme.Faint, 9);
         (arrow.Width, arrow.HorizontalAlignment, arrow.Margin) = (inset, HorizontalAlignment.Left, new(4, 0, 0, 0));
         return new() { Children = { row, arrow } };
     }

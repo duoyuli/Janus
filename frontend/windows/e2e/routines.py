@@ -45,7 +45,7 @@ def steward_routines(ctx, c):
     take_in("没同意.md", "登录失败：没同意时收进来的")
     time.sleep(5)
     c(not drafts({"steward": server.view()}), "没同意时收进符合的内容，什么都没写")
-    app.do(f"click 同意 {title}")
+    app.do(f"click 同意「{title}」")
     st = app.until(lambda s: routines(s)["list"] and not routines(s)["proposals"], "点「同意」后生效")
     name = routines(st)["list"][0]["name"]
 
@@ -58,7 +58,7 @@ def steward_routines(ctx, c):
     draft = drafts(st)[0]
     c("例行草稿" in draft["text"] and st["steward"]["projects"]["drafts"] == [] and st["steward"]["projects"]["dispatched"] == [], "只有草稿，没有派活")
     app.do("steward-tab today", f"click {draft['parts']['title']}")
-    st = app.until(lambda s: s["stewardTab"] == "routines" and f"收起 {name}" in s["clickable"] and "做过的" in s["texts"], "点草稿的标题，到那条例行")
+    st = app.until(lambda s: s["stewardTab"] == "routines" and f"收起「{name}」" in s["clickable"] and "做过的" in s["texts"], "点草稿的标题，到那条例行")
     app.do("shot steward-routine", "appearance dark", "shot steward-routine-dark", "appearance light")
 
     # Paused, nothing is done by itself; doing it now still is.
@@ -68,7 +68,7 @@ def steward_routines(ctx, c):
     take_in("暂停时.md", "登录又坏了")
     time.sleep(5)
     c(len(drafts({"steward": server.view()})) == 1, "暂停后收进符合的内容也不做")
-    app.do(f"click 现在做一次 {name}")
+    app.do(f"click 现在做一次「{name}」")
     app.until(lambda s: len(drafts(s)) == 2 and said(s, "你点的"), "「现在做一次」写了第二份，历史里写着是你点的")
     app.do(more, "click 恢复例行")
     app.until(lambda s: routines(s)["list"][0]["state"] == "active", "恢复了")
@@ -89,7 +89,7 @@ def steward_routines(ctx, c):
     tell(app, call("propose_routine", {"name": "日报", "cron": "0 18 * * *", "look": "今天的事", "deliver": "日报"}))
     st = app.until(lambda s: routines(s)["proposals"] and not s["stewardWorking"], "又提议了一条")
     p = routines(st)["proposals"][0]
-    app.do(f"click 不要 例行提议 {p['n']}：{p['name']}")
+    app.do(f"click 不要「例行提议 {p['n']}：{p['name']}」")
     app.until(lambda s: not routines(s)["proposals"], "点「不要」，提议没了")
     more = "click 周报的更多操作"
     st = app.do("answer no", more, "click 删除")

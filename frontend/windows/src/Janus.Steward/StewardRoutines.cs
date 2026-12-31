@@ -52,7 +52,7 @@ internal sealed partial class StewardRoutines : View
         if (r.Last is var (last, ok)) words.Children.Add(Parts.Text(last, Face.Note, ok ? Theme.Faint : Theme.You, wrap: true));
         var turn = open ? L.Text("收起") : L.Text("展开");
         FrameworkElement now = r.Doing is { } doing ? Parts.Text(doing, Face.Note, Theme.Dim) : Doing(r);
-        var see = Parts.Named(Parts.Link(turn, () => _ = store.ShowRoutine(r.N, !open)), $"{turn} {r.Name}");
+        var see = Parts.Named(Parts.Link(turn, () => _ = store.ShowRoutine(r.N, !open)), L.Text($"{turn}「{r.Name}」"));
         now.VerticalAlignment = see.VerticalAlignment = VerticalAlignment.Center;
         return Menus.Row(Lines.Line(null, words, Parts.Line(4, now, see)), L.Text($"{r.Name} 的更多操作"), () => Menu(r));
     }
@@ -60,7 +60,7 @@ internal sealed partial class StewardRoutines : View
     private Button Doing(Routine r)
     {
         Button run = null!;
-        run = Parts.Named(Parts.Plain(L.Text("现在做一次"), () => _ = StewardParts.Once(run, () => store.Act(r, RoutineAct.Run))), $"{L.Text("现在做一次")} {r.Name}");
+        run = Parts.Named(Parts.Plain(L.Text("现在做一次"), () => _ = StewardParts.Once(run, () => store.Act(r, RoutineAct.Run))), L.Text($"{L.Text("现在做一次")}「{r.Name}」"));
         return run;
     }
 
@@ -102,7 +102,7 @@ internal static class RoutineParts
         Button Act(Func<string, Action, Button> make, string words, RoutineAct act)
         {
             Button button = null!;
-            button = Parts.Named(make(words, () => _ = StewardParts.Once(button, () => store.Act(p, act))), $"{words} {title}");
+            button = Parts.Named(make(words, () => _ = StewardParts.Once(button, () => store.Act(p, act))), L.Text($"{words}「{title}」"));
             return button;
         }
         var change = Parts.Link(L.Text("要改，跟它说"), () => store.Write(L.Text($"例行提议 {p.N}：")));
