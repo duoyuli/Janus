@@ -595,6 +595,39 @@ fn a_command_to_approve_is_shown_to_the_letter() {
     }
 }
 
+/// What the dispatcher said along with its decision is a message of the work's own conversation: its card there
+/// does not say it again. The card in the dispatcher's does, and so does a collaborator's, which has no such
+/// message.
+#[test]
+fn what_is_said_with_a_decision_stands_once() {
+    let read = |by: &str, subtask: Option<&str>, kind: &str| {
+        let mut log = goal_run();
+        let of = |e: janus_model::testkit::E| match subtask {
+            Some(t) => e.actor("researcher").subtask(t),
+            None => e.actor("lead"),
+        };
+        let (asked, ended) = match kind {
+            "approval" => ("approval.requested", "approval.denied"),
+            _ => ("question.escalated", "question.answered"),
+        };
+        log.add(of(ev(asked)).data(json!({ "key": "k", "title": "Bash", "command": "ls", "question": "要不要？" })));
+        let seq = log.events.len() as i64;
+        let said = json!({ "key": "k", "by": by, "note": "旧的先留着" });
+        log.add(of(ev(ended)).data(said));
+        let v = log.view();
+        let Line::Asked(own) = &v.lines[&seq] else { panic!("{:?}", v.lines[&seq]) };
+        let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
+        let there = fold(&log.events).asked_elsewhere("k", &words).unwrap();
+        (own.note.clone(), there.note)
+    };
+    let kept = "旧的先留着".to_string();
+    for by in ["chat", "loop"] {
+        assert_eq!(read(by, None, "approval"), (String::new(), kept.clone()), "{by}");
+        assert_eq!(read(by, None, "question"), (kept.clone(), kept.clone()), "{by}: an answer is no message");
+    }
+    assert_eq!(read("lead", Some("T1"), "approval").0, kept, "nothing else says it to the person");
+}
+
 /// An approval names the call it asks about: that call's line says it waits for the person, and
 /// the composer's request points at its row. What the agent says of the request (AIR's title,
 /// description and default answer) leads the card.

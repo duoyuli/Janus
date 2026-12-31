@@ -148,9 +148,11 @@ impl AskedFold {
         !call.is_empty() && asked.is_some_and(|f| !granted(f))
     }
 
-    /// The request event `seq` put to someone, or passed on.
+    /// The request event `seq` put to someone, or passed on, where the record that asks shows it.
     pub(super) fn at(&self, seq: i64, st: &RunState, w: &Words) -> Option<Asked> {
-        self.all.iter().find(|f| f.seq == seq || f.passed == Some(seq)).map(|f| f.asked(st, w))
+        let f = self.all.iter().find(|f| f.seq == seq || f.passed == Some(seq))?;
+        let asked = f.asked(st, w);
+        Some(if f.note_is_a_message() { Asked { note: String::new(), ..asked } } else { asked })
     }
 
     /// Request `key`, the newest of that key.
@@ -177,6 +179,15 @@ impl AskedFold {
 }
 
 impl Fact {
+    /// Whether what was said along with the decision is a message of this record too (`add_to_decision`): the
+    /// dispatcher's word to its main session. A collaborator has it from Janus, which its conversation leaves out.
+    fn note_is_a_message(&self) -> bool {
+        self.kind == AskedKind::Approval
+            && self.subtask.is_none()
+            && matches!(&self.end, Some(End::Settled { d, .. })
+                if matches!(d["by"].as_str().and_then(By::parse), Some(By::Chat | By::Loop)))
+    }
+
     fn with(&self, st: &RunState) -> With {
         if self.end.is_some() {
             return With::Nobody;
