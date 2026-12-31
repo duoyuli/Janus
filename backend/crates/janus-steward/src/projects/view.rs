@@ -6,6 +6,7 @@ use super::drafts::dispatch_reply;
 use super::*;
 use crate::store::activity::PassedTo;
 use janus_base::here;
+use janus_model::employee::fixed::project_hub_name;
 
 /// What going to `to` means for the person, under a draft.
 fn how(to: &PassedTo, l: Lang) -> String {
@@ -148,7 +149,7 @@ impl Steward {
         let there = self.library.project_hub(l)?;
         Ok(json!({
             "who": there.as_ref().map(|e| Who::Employee(e.id.clone())),
-            "name": there.map_or_else(|| tr!(l, "项目主控", "Project Hub"), |e| e.name),
+            "name": there.map_or_else(|| project_hub_name(l).into(), |e| e.name),
             "problem": self.project_hub_ready().err().map(|e| format!("{e:#}")),
         }))
     }

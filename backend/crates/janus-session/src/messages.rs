@@ -11,6 +11,7 @@ use janus_base::tr;
 use janus_base::zh;
 use janus_library::artifacts::comments::Carried;
 use janus_model::dispatch::{HandedBack, Passed, StoppedBy, Stopper};
+use janus_model::employee::fixed::project_hub_called;
 use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -641,11 +642,11 @@ impl<'a> HandedBy<'a> {
         }
     }
 
-    /// What an agent calls them.
+    /// What an agent calls them, in the middle of a sentence.
     pub fn named(self, lang: Lang) -> String {
         match self {
-            HandedBy::Chat(name) => tr!(lang, "项目主控「{name}」", "“{name}”, the project's hub"),
-            HandedBy::Loop(name) => tr!(lang, "项目的值班「{name}」", "“{name}”, the project's Loop"),
+            HandedBy::Chat(name) => project_hub_called(name, lang),
+            HandedBy::Loop(name) => tr!(lang, "项目的值班「{name}」", "the project's Loop “{name}”"),
         }
     }
 

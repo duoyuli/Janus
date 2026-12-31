@@ -3,6 +3,8 @@
 //! called.
 
 use super::*;
+use janus_base::text::capitalized;
+use janus_model::employee::fixed::project_hub_called;
 
 impl Steward {
     /// The project the model calls `name`: its id, or its name; an error saying there is none, or which
@@ -60,12 +62,7 @@ impl Steward {
                 "The project hub was deleted, so nobody takes work in a project: open the project in Janus to start with an Agent or a team directly"
             ));
         };
-        // Named only once the person calls it something else.
-        let title = tr!(l, "项目主控", "Project Hub");
-        let desk = match e.name == title {
-            true => tr!(l, "项目主控", "The project hub"),
-            false => tr!(l, "项目主控「{}」", "The project hub “{}”", e.name),
-        };
+        let desk = capitalized(&project_hub_called(&e.name, l));
         if e.archived() {
             bail!(tr!(
                 l,
@@ -203,7 +200,7 @@ mod tests {
         let mut desk = app.k.db.get_config(ConfigKind::Employee, "project-hub").unwrap().unwrap();
         desk["archivedAt"] = json!(5);
         app.k.db.put_config(ConfigKind::Employee, "project-hub", &desk, 3).unwrap();
-        refused("「小林」已归档，不能接项目里的事：请到「数字员工」页把它恢复");
+        refused("项目主控「小林」已归档，不能接项目里的事：请到「数字员工」页把它恢复");
         app.k.db.conn().execute("DELETE FROM configs WHERE id = 'project-hub'", []).unwrap();
         refused("项目主控已经删除");
     }

@@ -5,6 +5,7 @@ use crate::employee::history::store::EmployeeHistoryDb;
 use crate::testkit::{library, people};
 use janus_base::testkit::input;
 use janus_base::util::now_ms;
+use janus_model::employee::fixed::project_hub_name;
 use janus_store::ConfigKind;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -193,6 +194,10 @@ fn the_project_hub_is_offered_while_it_is_there() {
     assert_eq!((zh.employee.as_str(), zh.talk.as_str()), ("project-hub", "和项目主控聊"));
     assert!(zh.line.contains("派人做"), "{}", zh.line);
     assert_eq!(entry(Lang::En).unwrap().talk, "Chat with Project Hub");
+    // What sentences leave out as no name of the person's (`project_hub_called`) is what its file says.
+    for lang in [Lang::Zh, Lang::En] {
+        assert_eq!(app.project_hub(lang).unwrap().unwrap().name, project_hub_name(lang));
+    }
     edit(&app, "project-hub", json!({ "name": "小周" })).unwrap();
     let own = entry(Lang::Zh).unwrap();
     assert!(own.talk == "和小周聊" && own.line == zh.line, "{}", own.line);
