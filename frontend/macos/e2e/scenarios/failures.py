@@ -55,6 +55,12 @@ def failures(ctx, c):
     run.wait_event("subtask.succeeded", subtask="D6", timeout=60)
     c(any("上游子任务 T6 正在返工" in e["data"].get("text", "") for e in run.has("user.message", subtask="D6")),
       "正在执行的下游 D6 在会话中收到「上游在返工」的通知")
+    view = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")
+    words = lambda seq: "".join(x["text"] for x in view["lines"].get(str(seq), {}).get("spans", []))  # noqa: E731
+    says = lambda key: [r["seq"] for r in view["sessions"][key]["rows"] if r["kind"] == "item" and words(r["seq"]).startswith("Janus 告诉它")]  # noqa: E731
+    heard = says("subtask:D6")
+    c([words(s) for s in heard] == ["Janus 告诉它：上游 T6 正在返工，结果可能会变"] and not says("member:lead"),
+      f"D6 的会话里用一行话写着 Janus 告诉它上游在返工，群聊里不重复（{[words(s) for s in heard]}）")
     wait(lambda: len(run.has("subtask.succeeded", subtask="T6")) >= 2, "T6 返工完成", 60)
     t6 = [e["data"] for e in run.has("attempt.started", subtask="T6")]
     c(len(t6) == 2 and t6[1]["session"] == t6[0]["session"] and t6[1].get("continuation", {}).get("loaded"),
@@ -75,6 +81,8 @@ def failures(ctx, c):
     ctx.ui(c, run.id, lambda r, s: any("已收下的结果照常交上" in n["text"] and n["tone"] == "amber"
                                        for n in r["conversations"].get("subtask:T8", {}).get("notes", [])),
            "T8 的会话里有一行橙色提醒：这一轮出错，已收下的结果照常交上", pages=("subtask:T8",), on=("page subtask:T8",))
+    ctx.ui(c, run.id, lambda r, s: heard[0] in [x.get("seq") for x in r["conversations"].get("subtask:D6", {}).get("rows", [])],
+           "D6 的会话里画出 Janus 告诉它的那一行", pages=("subtask:D6",), on=("page subtask:D6",))
     # Which attempt a retried subtask is on is the server's line; a subtask tried once has none.
     served = {x["id"]: x.get("attemptLabel") for x in ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["subtasks"]}
     c(served["T1"] == f"第 {len(run.has('attempt.started', subtask='T1'))} 次尝试" and served["T5"] is None,

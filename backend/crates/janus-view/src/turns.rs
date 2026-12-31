@@ -20,6 +20,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::{Actor, RecordKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
+use janus_model::session::message::MsgView;
 use janus_model::tools::janus_echo;
 use serde::Serialize;
 use serde_json::Value;
@@ -127,7 +128,7 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
         }
         // One left out still opens its turn (`untold`).
         EventKind::MessageRouted => msg(&text(&d["id"])).is_some_and(|m| match text(&d["delivery"]).as_str() {
-            "steer" => !st.left_out(m),
+            "steer" => !st.left_out(m) || st.of_upstream(m).is_some(),
             "prompt" => true,
             _ => false,
         }),
@@ -152,8 +153,10 @@ fn untold(e: &Event, st: &RunState) -> bool {
         EventKind::QuestionAnswered => return true,
         _ => return false,
     };
-    let left_out =
-        |id: &String| st.msgs.iter().any(|m| m.id == *id && (m.delivery == Delivery::Steer || st.left_out(m)));
+    let left_out = |id: &String| {
+        let unseen = |m: &MsgView| m.delivery == Delivery::Steer || st.left_out(m) && st.of_upstream(m).is_none();
+        st.msgs.iter().any(|m| m.id == *id && unseen(m))
+    };
     !ids.is_empty() && ids.iter().all(left_out)
 }
 

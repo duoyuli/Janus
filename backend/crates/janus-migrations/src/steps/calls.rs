@@ -1,4 +1,5 @@
-//! The calls on record that were an agent's own report of a call to Janus's tools, named as such (172).
+//! What was on record only in words or in each agent's own terms, as fields (172): the agents' own reports of calls
+//! to Janus's tools, and what Janus told a collaborator of the work its own builds on.
 
 use anyhow::Result;
 use rusqlite::{Transaction, params};
@@ -82,4 +83,42 @@ fn script(record: &str, code: &str) -> Option<String> {
         first.get_or_insert(tool);
     }
     first.filter(|t| !t.is_empty())
+}
+
+/// Data version 172: what Janus told a collaborator of the work its own builds on names the subtask and what
+/// happened to its result (`data.upstream`), as `tell_takers` records it from here on. Its words were always these.
+pub fn told_of_upstream_says_which(tx: &Transaction) -> Result<usize> {
+    let mut named = vec![];
+    let mut rows = tx.prepare(
+        "SELECT rowid, data FROM events WHERE type = 'user.message' AND actor = 'janus' AND subtask IS NOT NULL
+           AND CASE WHEN json_valid(data) THEN json_type(data, '$.upstream') IS NULL ELSE 0 END",
+    )?;
+    let mut rows = rows.query([])?;
+    while let Some(r) = rows.next()? {
+        let (rowid, data): (i64, String) = (r.get(0)?, r.get(1)?);
+        let mut d: Value = serde_json::from_str(&data)?;
+        if let Some((subtask, change)) = d["text"].as_str().and_then(upstream) {
+            d["upstream"] = json!({ "subtask": subtask, "change": change });
+            named.push((rowid, d.to_string()));
+        }
+    }
+    for (rowid, data) in &named {
+        tx.execute("UPDATE events SET data = ?1 WHERE rowid = ?2", params![data, rowid])?;
+    }
+    Ok(named.len())
+}
+
+/// The upstream subtask that Janus's words `text` are about, and what happened to its result.
+fn upstream(text: &str) -> Option<(String, &'static str)> {
+    let said = text.strip_prefix("[Janus] ")?;
+    let forms = [
+        ("上游子任务 ", " 正在返工，", "reworked"),
+        ("The upstream subtask ", " is being reworked; ", "reworked"),
+        ("负责人修订了上游子任务 ", " 的结论，以修订为准：", "amended"),
+        ("The lead revised the conclusion of the upstream subtask ", ", and the revision stands:", "amended"),
+    ];
+    forms.into_iter().find_map(|(before, after, change)| {
+        let (id, _) = said.strip_prefix(before)?.split_once(after)?;
+        (!id.is_empty() && !id.contains(char::is_whitespace)).then(|| (id.to_string(), change))
+    })
 }

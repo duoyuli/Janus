@@ -126,12 +126,14 @@ async fn a_rework_names_the_subtasks_built_on_the_old_result() {
     })
     .await;
     let evs = events(&h.runs, &run);
-    assert!(
-        evs.iter().any(|e| e.kind.as_str() == "user.message"
-            && e.subtask.as_deref() == Some("T3")
-            && e.data.as_ref().is_some_and(|d| d["text"].as_str().unwrap_or("").contains("上游子任务 T1 正在返工"))),
-        "the running downstream subtask is told"
-    );
+    let told: Vec<&Value> = evs
+        .iter()
+        .filter(|e| e.kind.as_str() == "user.message" && e.subtask.as_deref() == Some("T3"))
+        .filter_map(|e| e.data.as_ref())
+        .collect();
+    assert_eq!(told.len(), 1, "the running downstream subtask is told");
+    assert!(told[0]["text"].as_str().unwrap().contains("上游子任务 T1 正在返工"));
+    assert_eq!(told[0]["upstream"], json!({ "subtask": "T1", "change": "reworked" }));
     assert!(
         !evs.iter().any(|e| e.kind.as_str() == "subtask.reopened" && e.subtask.as_deref() == Some("T2")),
         "the finished downstream subtask is not redone without the lead"

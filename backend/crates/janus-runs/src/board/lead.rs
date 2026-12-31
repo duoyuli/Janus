@@ -21,6 +21,7 @@ use janus_model::record::log::ev;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
+use janus_model::session::message::{Upstream, UpstreamChange};
 use janus_model::session::status::MemberStatus;
 use janus_model::tools::common::{AskArgs, read};
 use serde_json::Value;
@@ -454,6 +455,7 @@ impl Runs {
         let heard = self.tell_takers(
             run,
             &takers,
+            &Upstream { subtask: subtask.into(), change: UpstreamChange::Amended },
             &tr!(
                 lang,
                 "负责人修订了上游子任务 {subtask} 的结论，以修订为准：\n{}",

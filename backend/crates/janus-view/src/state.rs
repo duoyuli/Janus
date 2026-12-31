@@ -19,7 +19,7 @@ use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::delivery::PromptChannel;
 use janus_model::session::first_asked::FirstAsked;
-use janus_model::session::message::{MsgView, Retraction};
+use janus_model::session::message::{MsgView, Retraction, Upstream, UpstreamChange};
 use janus_model::session::status::StatusNote;
 use janus_model::shown::AskedKind;
 use janus_model::tools::{CalledTool, JanusTool, janus_echo};
@@ -657,6 +657,10 @@ pub struct RunState {
     /// The issues of before that each critique found still there, by its id, as it last handed in.
     #[serde(skip)]
     pub(super) still_there: HashMap<String, Vec<String>>,
+    /// What each message about a revised conclusion (`UpstreamChange::Amended`) told of it, by its id: a later
+    /// revision has a message of its own.
+    #[serde(skip)]
+    pub(super) revisions: HashMap<String, String>,
     /// The newest event folded in.
     pub seq: i64,
     /// Each session's events (`sessions::target`), and each agent's own turn over its events.
@@ -684,6 +688,12 @@ impl RunState {
     /// or was handed over by another shows as theirs.
     pub(super) fn left_out(&self, m: &MsgView) -> bool {
         m.by == Actor::Janus && m.handed.is_none() && !m.of_chat && m.of_loop.is_none()
+    }
+
+    /// What message `m`, one of those left out, told a collaborator of the work its own builds on: a line of its
+    /// conversation. The lead's is the group, which says it in a line of its own.
+    pub(super) fn of_upstream<'a>(&self, m: &'a MsgView) -> Option<&'a Upstream> {
+        m.upstream.as_ref().filter(|_| self.left_out(m) && Actor::of(&m.to) != Actor::Lead)
     }
 
     /// Every failure's problem reported with run `id`'s logs (`problem::Logs::Run`).
@@ -1316,6 +1326,12 @@ impl RunState {
             {
                 self.run.goal_now = Some(goal.to_string());
             }
+            let upstream = Upstream::deserialize(&d["upstream"]).ok();
+            if let Some(up) = upstream.as_ref().filter(|up| up.change == UpstreamChange::Amended)
+                && let Some(now) = self.subtask(&up.subtask).and_then(|t| t.amendments.last().cloned())
+            {
+                self.revisions.insert(id.into(), now);
+            }
             self.msgs.push(MsgView {
                 id: id.into(),
                 text: text(&d["text"]),
@@ -1332,6 +1348,7 @@ impl RunState {
                 handed: janus_model::dispatch::HandedBack::deserialize(&d["handed"]).ok(),
                 of_chat: By::chat_said(d),
                 of_loop: By::loop_said(d).then(|| text(&d["byName"])),
+                upstream,
             });
         } else if delivery_of(d) == Some(Delivery::Prompt) {
             self.prompted(e, d);

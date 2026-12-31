@@ -26,8 +26,8 @@ use janus_model::record::log::Event;
 use janus_model::record::status::{AfterRestart, RecordStatus};
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
-use janus_model::session::message::MsgView;
-use janus_model::shown::{Act, Asked, Brought, Span};
+use janus_model::session::message::{MsgView, UpstreamChange};
+use janus_model::shown::{Act, Asked, Body, Brought, Span, fill};
 use janus_model::tools::CalledTool;
 use janus_model::worktrees::{PlaceWhy, Placed};
 use janus_session::acp::updates::StopReason;
@@ -969,6 +969,9 @@ fn conflict_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
 fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     let l = c.words.lang;
     let st = c.st;
+    if let Some(told) = upstream_line(c, &[text(&d["id"])]) {
+        return Some(told);
+    }
     let m = st.msgs.iter().find(|m| m.id == text(&d["id"])).filter(|m| !st.left_out(m))?;
     if let Some(back) = &m.handed {
         return Some(handed_line(c.words, back));
@@ -994,6 +997,37 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(via), false)
     };
     Some(Line::Bubbles { items: vec![said_by(item, m, c.words)] })
+}
+
+/// What Janus told a collaborator of the work its own builds on, when that is all that messages `ids` say.
+fn upstream_line(c: &Ctx<'_>, ids: &[String]) -> Option<Line> {
+    let l = c.words.lang;
+    let [id] = ids else { return None };
+    let m = c.st.msgs.iter().find(|m| m.id == *id)?;
+    let up = c.st.of_upstream(m)?;
+    let work = [Span::subtask(&up.subtask)];
+    Some(Line::Act(match up.change {
+        UpstreamChange::Reworked => Act::new(
+            "arrow.counterclockwise",
+            fill(
+                l.pick(
+                    "Janus 告诉它：上游「{}」正在返工，结果可能会变",
+                    "Janus told it: upstream “{}” is being reworked and may change",
+                ),
+                &work,
+            ),
+        ),
+        UpstreamChange::Amended => {
+            let line =
+                l.pick("Janus 告诉它：上游「{}」的结论改了", "Janus told it: upstream “{}”'s conclusion was revised");
+            let act = Act::new("pencil", fill(line, &work));
+            // It opens to the whole even when that is short: beside the group there is little room on the line.
+            match c.st.revisions.get(id) {
+                Some(now) => act.saying(now, l).body(Body::Text { text: now.trim().into() }),
+                None => act,
+            }
+        }
+    }))
 }
 
 /// What came of work the chat dispatched, as the person reads it.
@@ -1028,10 +1062,13 @@ fn handed_line(w: &Words, back: &HandedBack) -> Line {
 fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     let l = c.words.lang;
     let st = c.st;
-    // Each piece of work that came back is delivered apart (`told_apart`).
+    // Each piece of work that came back, and each word of Janus's, is delivered apart (`told_apart`).
     let ids = texts(&d["ids"]);
     if let Some(back) = st.msgs.iter().filter(|m| ids.contains(&m.id)).find_map(|m| m.handed.as_ref()) {
         return Some(handed_line(c.words, back));
+    }
+    if let Some(told) = upstream_line(c, &ids) {
+        return Some(told);
     }
     let items: Vec<Bubble> = ids
         .iter()
