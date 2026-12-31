@@ -75,7 +75,7 @@ public sealed partial class AppStore
             // Its check may be the first step of 「开始使用 Janus」 done.
             case StreamNotice.Agent: Note(News.Setup | News.Lists); break;
             case StreamNotice.Thing { What: StreamNotice.Things.Presets }: Note(News.Setup); break;
-            // 接口人 is an employee: while they cannot work, a project's row of Loops says those are stopped.
+            // 项目主控 is an employee: while they cannot work, a project's row of Loops says those are stopped.
             case StreamNotice.Thing { What: StreamNotice.Things.Projects or StreamNotice.Things.Employees }: Note(News.Setup | News.Lists); break;
             case StreamNotice.Thing { What: StreamNotice.Things.TimeZone }: Note(News.All); break;
             case StreamNotice.Thing { What: StreamNotice.Things.Library }: LibraryChanges++; break;

@@ -252,8 +252,8 @@ extension Snapshots {
             "employeeGroups": JSON.array(store.servedEmployeeGroups.map { g in
                 ["group": g["group"], "title": g["title"], "employees": g["employees"], "fixed": g["fixed"]]
             }),
-            // The way straight into a chat with 接口人, as the app read it (null without one).
-            "liaison": store.liaison.map { ["employee": JSON($0.employee), "line": JSON($0.line), "talk": JSON($0.talk)] } ?? .null,
+            // The way straight into a chat with 项目主控, as the app read it (null without one).
+            "projectHub": store.projectHub.map { ["employee": JSON($0.employee), "line": JSON($0.line), "talk": JSON($0.talk)] } ?? .null,
             // The proposal sheet as shown: whose chat, each employee (number, name, lead, whether
             // the name is taken), the groups they are listed under and which are ticked.
             "proposalSheet": store.proposalSheet.map { p in

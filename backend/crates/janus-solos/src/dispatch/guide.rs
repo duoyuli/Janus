@@ -49,16 +49,16 @@ pub(crate) fn repository(folder: &Path) -> Option<PathBuf> {
 }
 
 impl Solos {
-    /// What the liaison of chat `solo` is told of the work it hands out.
+    /// What the project hub of chat `solo` is told of the work it hands out.
     pub(crate) fn dispatch_guide(&self, solo: &Solo) -> String {
         let l = solo.hub.lang;
         let mut said = l
             .pick(
                 "你可以用 dispatch 把事情派出去。结果会作为消息送来：开头写着是哪件事交回来的，那不是用户说的话。消息在你这一轮结束之后才送得到，在这一轮里等或反复查都等不来：派完没有别的事可做，就告诉用户派了什么，结束这一轮。
-派新的活用 dispatch，to 写名单里的一个 Agent 或一支团队，project 不用写：你派的都在这个项目里做。已经派出的，不管在做还是做完了，都用 send 发给它，不另派一件。用户要改别的项目，告诉他去那个项目的接口人那里说，或者让管家转交。
+派新的活用 dispatch，to 写名单里的一个 Agent 或一支团队，project 不用写：你派的都在这个项目里做。已经派出的，不管在做还是做完了，都用 send 发给它，不另派一件。用户要改别的项目，告诉他去那个项目的主控那里说，或者让管家转交。
 你派了哪些、各到哪一步，用 status 看，编号从那里取。标着「管家派的」是用户点名、由管家直接派到这个项目的，你只能看，不要重复派。",
                 "You can hand work out with dispatch. What comes of it is sent to you as a message that begins by naming the work; it is not the user speaking. It reaches you only after your turn ends, so waiting or checking again and again in this turn brings nothing: once you have handed the work out and have nothing else to do, tell the user what you handed out and end the turn.
-New work goes out with dispatch, `to` an Agent or a team of the list; leave project out: all you hand out is done in this project. What is out already, at work or done, gets what you have to say with send, not a second piece. When the user wants another project changed, tell them to say so to that project's liaison, or to have their steward pass it on.
+New work goes out with dispatch, `to` an Agent or a team of the list; leave project out: all you hand out is done in this project. What is out already, at work or done, gets what you have to say with send, not a second piece. When the user wants another project changed, tell them to say so to that project's project_hub, or to have their steward pass it on.
 What you handed out and how each stands is in status, and the ids are there. What is marked as from the steward the user named and had the steward hand out here directly: you can only look at it; do not hand it out again.",
             )
             .to_string();
@@ -108,7 +108,7 @@ Do not push or publish unless the user asks."
 fn work_words(by: HandedBy<'_>, copy: Option<&ChatCopy>, l: Lang) -> String {
     let who = by.named(l);
     let they = match by {
-        HandedBy::Chat(_) => l.pick("接口人", "the liaison"),
+        HandedBy::Chat(_) => l.pick("主控", "the hub"),
         HandedBy::Loop(_) => l.pick("值班", "the Loop"),
     };
     let mut said = tr!(

@@ -70,11 +70,11 @@ public sealed partial class AppStore
     /// <summary>What starts work from other pages; null while nothing does, and what needs it is not offered.</summary>
     public IStartsWork? StartsWork { get; set; }
 
-    /// <summary>接口人, to talk with in a project; null when it is not there, or nothing starts work.</summary>
-    public Liaison? Liaison => StartsWork is null ? null : Setup?.Liaison;
+    /// <summary>项目主控, to talk with in a project; null when it is not there, or nothing starts work.</summary>
+    public ProjectHub? ProjectHub => StartsWork is null ? null : Setup?.ProjectHub;
 
-    /// <summary>Show the start page set to a chat with <paramref name="liaison"/> in <paramref name="project"/>: nothing starts before the first words.</summary>
-    public void Talk(Liaison liaison, string project) => StartsWork?.Prepare(new Who.Single(new(One.Kind.Employee, liaison.Employee)), project);
+    /// <summary>Show the start page set to a chat with <paramref name="projectHub"/> in <paramref name="project"/>: nothing starts before the first words.</summary>
+    public void Talk(ProjectHub projectHub, string project) => StartsWork?.Prepare(new Who.Single(new(One.Kind.Employee, projectHub.Employee)), project);
 
     /// <summary>The default digital employee who designs others in a chat (`backend/crates/janus-assets/employees/recruiter.md`).</summary>
     public const string Recruiter = "recruiter";

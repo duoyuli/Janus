@@ -67,7 +67,7 @@ public sealed class Employee(Json j) : Served(j)
     public string Avatar { get; } = j["avatar"].Str;
     /// <summary>What keeps it from being deleted: where it is used, and what to do; null when nothing does.</summary>
     public Problem? InUse { get; } = Problem.Of(j["inUse"]);
-    /// <summary>One of the default ones that always stay (「老友」「招聘顾问」「接口人」): it is not deleted, archived or put in another group.</summary>
+    /// <summary>One of the default ones that always stay (「老友」「招聘顾问」「项目主控」): it is not deleted, archived or put in another group.</summary>
     public bool Fixed { get; } = j["fixed"].Truthy;
     /// <summary>In no team preset.</summary>
     public bool Spare { get; } = j["spare"].Truthy;
@@ -133,11 +133,11 @@ public sealed class Preset(Json j) : Served(j)
 /// <param name="Fixed">It comes first and keeps its name, and nobody of it joins a team.</param>
 public sealed record EmployeeGroup(string Name, string Title, Many<string> Employees, bool Fixed);
 
-/// <summary>The way straight into a new chat with 接口人 in a project, in the server's words: what it does, and what a menu calls it.</summary>
-public sealed record Liaison(string Employee, string Line, string Talk)
+/// <summary>The way straight into a new chat with 项目主控 in a project, in the server's words: what it does, and what a menu calls it.</summary>
+public sealed record ProjectHub(string Employee, string Line, string Talk)
 {
     /// <summary>Null when there is no such one, or it is archived.</summary>
-    public static Liaison? Of(Json j) => j["employee"].String is { } id ? new(id, j["line"].Str, j["talk"].Str) : null;
+    public static ProjectHub? Of(Json j) => j["employee"].String is { } id ? new(id, j["line"].Str, j["talk"].Str) : null;
 }
 
 /// <summary>The setup objects (`GET /api/setup`).</summary>
@@ -151,8 +151,8 @@ public sealed class Setup(Json j) : Served(j)
     public Many<Employee> Employees { get; } = [.. j["employees"].Array.Select(e => new Employee(e))];
     /// <summary>The groups they are listed under, in the server's order.</summary>
     public Many<EmployeeGroup> Groups { get; } = [.. j["employeeGroups"].Array.Select(g => new EmployeeGroup(g["group"].Str, g["title"].Str, [.. g["employees"].Strings], g["fixed"].Truthy))];
-    /// <summary>接口人, for the ways straight into a chat with it; null once it is archived or gone.</summary>
-    public Liaison? Liaison { get; } = Liaison.Of(j["liaison"]);
+    /// <summary>项目主控, for the ways straight into a chat with it; null once it is archived or gone.</summary>
+    public ProjectHub? ProjectHub { get; } = ProjectHub.Of(j["projectHub"]);
     public Many<Project> Projects { get; } = [.. j["projects"].Array.Select(p => new Project(p))];
     public Many<Preset> Presets { get; } = [.. j["presets"].Array.Select(p => new Preset(p))];
     /// <summary>How long a project's shared context may be, in characters.</summary>

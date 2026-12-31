@@ -17,12 +17,12 @@ public sealed class RepliesTests
     public void What_is_set_up_and_the_sidebar()
     {
         var setup = new Setup(Replies["setup"]);
-        Assert.Equal(["lead", "m1", "接口人"], setup.Employees.Select(e => e.Name).Order(StringComparer.Ordinal));
-        Assert.Equal("liaison", setup.Employees.Single(e => e.Fixed).Id);
+        Assert.Equal(["lead", "m1", "项目主控"], setup.Employees.Select(e => e.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("project-hub", setup.Employees.Single(e => e.Fixed).Id);
         Assert.Equal([("notes", "笔记", "Fake"), ("ws", "ws", "Fake")], setup.Projects.Select(p => (p.Id, p.Name, p.WhoName)).Order());
         Assert.All(setup.Employees, e => Assert.Equal(e.Json["fixed"], (Json)e.Fixed));
         Assert.Equal([true, false], setup.Groups.Select(g => g.Fixed));
-        Assert.Equal(new Liaison("liaison", "说要什么，它派人做并核对", "和接口人聊"), setup.Liaison);
+        Assert.Equal(new ProjectHub("project-hub", "说要什么，它派人做并核对", "和项目主控聊"), setup.ProjectHub);
         var fake = new One(One.Kind.Agent, "fake");
         Assert.All(setup.Projects, p => Assert.Equal(fake, p.Who));
         Assert.Equal(fake, setup.DefaultWho);
@@ -50,7 +50,7 @@ public sealed class RepliesTests
         var team = new StartDraft(Replies["draftForTeam"]);
         Assert.NotNull(team.Place?.Branch);
         Assert.Equal((false, true), (one.Place?.Copy, team.Place?.Copy));
-        Assert.Equal((true, true, false), (one.TakesOthers, team.TakesOthers, new StartDraft(Replies["draftForLiaison"]).TakesOthers));
+        Assert.Equal((true, true, false), (one.TakesOthers, team.TakesOthers, new StartDraft(Replies["draftForProjectHub"]).TakesOthers));
         Assert.Equal((0, 0), (team.Controls.Count, team.Problems.Count));
     }
 
@@ -113,7 +113,7 @@ public sealed class RepliesTests
         // What it did to that work, what it brought to a branch, and the request it left to the person, answered on that request's own card.
         Assert.Contains(lines.OfType<Line.Act>(), a => a.What.Said == "表头也要" && a.What.Spans.Any(s => s.Open == new Shown.Place.Record(item.Id, Owner.Solo)));
         var merged = Assert.Single(lines.OfType<Line.Merged>()).What;
-        Assert.Equal(("接口人合并到了 main", "改了 2 个文件"), (merged.Title, merged.Files));
+        Assert.Equal(("项目主控合并到了 main", "改了 2 个文件"), (merged.Title, merged.Files));
         Assert.StartsWith("git revert ", merged.Undo, StringComparison.Ordinal);
         var left = Assert.Single(lines.OfType<Line.HandedBack>(), b => b.Asks is not null).Asks!;
         Assert.Equal(("#1", true, card), (left.Code, left.You, left.Card(view.Cards)));
@@ -127,7 +127,7 @@ public sealed class RepliesTests
         var work = new RecordView(Replies["chatDispatched"]);
         Assert.Equal((chat.Id, Owner.Solo, null), (work.From!.Id, work.From.Owner, work.GoalBy));
         var told = Row.All(work.Session(SessionTarget.Lead).Rows, work, new Dictionary<int, bool>()).OfType<Row.Item>().Select(r => r.Piece.Line).OfType<Line.Bubbles>().First().Items[0];
-        Assert.Equal(("接口人派给 Fake", "接口人", true), (told.By!.Line, told.By.People.Single().Name, told.By.Back));
+        Assert.Equal(("项目主控派给 Fake", "项目主控", true), (told.By!.Line, told.By.People.Single().Name, told.By.Back));
     }
 
     [Fact]

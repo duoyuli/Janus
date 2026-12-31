@@ -96,7 +96,7 @@ async fn a_chat_that_is_not_open_is_told_too() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Employee `lead` is the liaison, `m1` and `m2` are not; the project's folder is one the scripted agent answers
+/// Employee `lead` is the project hub, `m1` and `m2` are not; the project's folder is one the scripted agent answers
 /// in as in a chat, with nothing uncommitted. What ends of the work is followed.
 fn dispatching(name: &str) -> Harness {
     let mut h = harness(name, &[("lead", false), ("m1", true), ("m2", true)], json!({}));
@@ -105,7 +105,7 @@ fn dispatching(name: &str) -> Harness {
     std::fs::remove_file(h.repo.join(LEFT_OPEN)).unwrap();
     let db = &h.solos.k.db;
     let mut lead = db.get_config(ConfigKind::Employee, "lead").unwrap().unwrap();
-    lead["seed"] = janus_library::testkit::seed("liaison");
+    lead["seed"] = janus_library::testkit::seed("project-hub");
     db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
     h.solos.follow_dispatched();
     h
@@ -177,10 +177,10 @@ fn commit(copy: &Path, name: &str, text: &str) -> String {
     git(copy, &["rev-parse", "HEAD"])
 }
 
-/// Only the liaison, in a project, has the tools and reads of them; who it hands work to has neither,
+/// Only the project hub, in a project, has the tools and reads of them; who it hands work to has neither,
 /// and calls refused by the server leave nothing behind.
 #[tokio::test(flavor = "multi_thread")]
-async fn only_the_liaison_has_the_tools_and_not_who_it_hands_work_to() {
+async fn only_the_project_hub_has_the_tools_and_not_who_it_hands_work_to() {
     let h = dispatching("dispatch-may");
     let layer = |id: &str| {
         let solo = h.solos.solo(id).unwrap();
@@ -201,7 +201,7 @@ async fn only_the_liaison_has_the_tools_and_not_who_it_hands_work_to() {
         assert!(!layer(id).contains("可以派给"), "{}", layer(id));
         assert!(h.solos.k.db.dispatched_by_chat(id).unwrap().is_empty());
     }
-    assert!(layer(&work).contains("接口人「lead」派给你"), "{}", layer(&work));
+    assert!(layer(&work).contains("项目主控「lead」派给你"), "{}", layer(&work));
     assert!(call(&h, &hub, "dispatch", json!({ "goal": "修", "who": "fake" })).await.is_err(), "unknown arguments");
     assert_eq!(h.solos.k.db.dispatched_by_chat(&hub).unwrap().len(), 1);
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -479,7 +479,7 @@ async fn outside_git_one_piece_goes_out_at_a_time() {
     let second = handed(&h, &hub, "乙").await;
     heard_is(&h, &hub, &second, &["done"]).await;
 
-    // What the steward handed to an Agent there counts; its own chat with the liaison does not.
+    // What the steward handed to an Agent there counts; its own chat with the project hub does not.
     let ports: &dyn SoloStarts = &*h.solos;
     let start = |who: One, text: &str| {
         let c = NewChat { who, project: "ws".into(), text: text.into(), ..NewChat::default() };
@@ -707,7 +707,7 @@ async fn what_the_person_takes_over_comes_back_no_more() {
 async fn what_ended_while_janus_was_down_is_told_once() {
     let h = harness("dispatch-restart", &[("lead", false), ("m1", true)], json!({}));
     let mut lead = h.solos.k.db.get_config(ConfigKind::Employee, "lead").unwrap().unwrap();
-    lead["seed"] = janus_library::testkit::seed("liaison");
+    lead["seed"] = janus_library::testkit::seed("project-hub");
     h.solos.k.db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
     super::loop_hands::chats_in_project(&h);
     let hub = chat_with(&h, "lead").await;

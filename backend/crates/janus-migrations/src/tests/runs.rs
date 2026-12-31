@@ -1642,6 +1642,10 @@ fn a_request_the_lead_left_says_it_was_the_lead() {
     };
     for (seq, (_, was, lead)) in (1..).zip(&log) {
         let mut want = was.clone();
+        if want["firstAsked"]["chat"] == "c1" {
+            // What version 173 calls it.
+            want["firstAsked"]["name"] = json!("项目主控");
+        }
         if *lead {
             want["lead"] = json!(true);
         }

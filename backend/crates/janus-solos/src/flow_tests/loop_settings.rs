@@ -1,4 +1,4 @@
-//! A Loop follows how the liaison is set up (`Solos::follow_watcher`): what the person
+//! A Loop follows how the project hub is set up (`Solos::follow_watcher`): what the person
 //! changes of how they work is in the next wake, in the same session when the Agent can switch it
 //! and in a new one otherwise; what changes only their looks is not, and the Agent that stands in
 //! for one out of quota stays. So it is with what they have from the library.
@@ -242,7 +242,7 @@ async fn a_loaded_session_goes_on_with_another_model() {
     }
 }
 
-/// The custom prompt of the liaison's Agent is in the next wake as it is now.
+/// The custom prompt of the project hub's Agent is in the next wake as it is now.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_wake_has_the_agents_own_prompt_as_it_is_now() {
     let s = Scene::new("loop-settings-agent").await;

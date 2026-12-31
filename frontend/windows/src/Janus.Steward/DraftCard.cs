@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace Janus.Steward;
 
 /// <summary>A goal the steward drafted, waiting in the conversation for the person's go: what it is, a sentence that says whom it goes to and where, each changed where it stands, and the
-/// person's own words, which go with it as they are. In a project it goes to 接口人, unless the person named someone.</summary>
+/// person's own words, which go with it as they are. In a project it goes to 项目主控, unless the person named someone.</summary>
 internal sealed partial class DraftCard : View
 {
     private readonly StewardStore store;
@@ -70,10 +70,10 @@ internal sealed partial class DraftCard : View
     private Flow Sentence(StewardDraft draft, Handoff to, string place, string? who)
     {
         var (where, person) = (WorkSentence.Where, WorkSentence.Person);
-        // 接口人 comes with the project; whom the person names, they pick.
-        var liaison = store.ToLiaison(to);
+        // 项目主控 comes with the project; whom the person names, they pick.
+        var projectHub = store.ToProjectHub(to);
         return WorkSentence.Of(store.Goes(to, where, person), Face.Section, () => WorkSentence.Place(place, Face.Section, Places(draft, to)),
-            () => liaison && who is not null ? WorkSentence.Settled(who, Face.Section)
+            () => projectHub && who is not null ? WorkSentence.Settled(who, Face.Section)
                 : WorkSentence.Named(store.Root, who ?? L.Text("选一个"), Face.Section, to.Who, teams: to.Project is not null, w => store.Choose(draft, store.Choice(draft) with { Who = w })));
     }
 

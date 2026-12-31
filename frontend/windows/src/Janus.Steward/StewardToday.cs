@@ -57,7 +57,7 @@ internal sealed partial class StewardToday : View
             ToolTipService.SetToolTip(title, work.DispatchedNote);
             return title;
         });
-        if (work.Dispatched.Count == 0) yield return new("none out", null, () => Quiet(L.Text("最近没有。对它说一件要做的事，它写好要什么，交给接口人，或你点名的 Agent、团队。")));
+        if (work.Dispatched.Count == 0) yield return new("none out", null, () => Quiet(L.Text("最近没有。对它说一件要做的事，它写好要什么，交给项目主控，或你点名的 Agent、团队。")));
         foreach (var d in work.Dispatched)
             yield return new("out " + d.Record.Id, d, () => Lines.Line(null, Lines.Two(d.Title, d.Line), Parts.Tag(d.State, d.Tone), d.Title, () => store.Open(d.Record.Id, d.Record.Owner)));
     }

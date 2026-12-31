@@ -25,13 +25,13 @@ def desk_project(ctx, name, agent):
 
 @scenario("hub-chats", own=True, budget=120)
 def hub_chats(ctx, c):
-    """接口人对话把活派出去：别的数字员工在同一个项目里没有派活的工具，设置接口里写了也没有；接口人的设置里没有派活的开关；它的对话不能拉人进来，右上角只有头像；输入框写着只看不改；派出的每件活在对话里是一张卡片，状态在原卡片上更新，侧栏收在接口人下面；那件活的审批显示在接口人的对话里，在哪处答掉两处都收；做完的结果收成一行，点开看全文；对话顶部一行写着几件在做、几件等你，都做完就没有；「打开」在右侧看那件活，能铺满、能直接说话，Esc 一层层回到原处；停止先确认"""
+    """项目主控对话把活派出去：别的数字员工在同一个项目里没有派活的工具，设置接口里写了也没有；主控的设置里没有派活的开关；它的对话不能拉人进来，右上角只有头像；输入框写着只看不改；派出的每件活在对话里是一张卡片，状态在原卡片上更新，侧栏收在主控下面；那件活的审批显示在主控的对话里，在哪处答掉两处都收；做完的结果收成一行，点开看全文；对话顶部一行写着几件在做、几件等你，都做完就没有；「打开」在右侧看那件活，能铺满、能直接说话，Esc 一层层回到原处；停止先确认"""
     with ctx.private("hub-chats") as ctx:
         t = ctx.team("hub-chats", members=("m1",))
-        desk, worker = t.liaison(), t.agent()
+        desk, worker = t.project_hub(), t.agent()
         if ctx.app:
             st = ctx.app.until(lambda s: s["employeeEdit"] and s["employeeEdit"]["id"] == desk, "数字员工的设置", "reload", "size 1280x1060", f"employee {desk}", "shot hub-employee", "size 1280x860")
-            c(not GONE & set(st["employeeEdit"]["draft"]) and drawn(ctx.app.picture("hub-employee")), "应用：接口人的设置里没有派活和提议的开关（hub-employee.png）")
+            c(not GONE & set(st["employeeEdit"]["draft"]) and drawn(ctx.app.picture("hub-employee")), "应用：项目主控的设置里没有派活和提议的开关（hub-employee.png）")
         pid = desk_project(ctx, "hub-chats", t.member_agent["id"])
 
         # Anyone else, whatever the settings are told of them.
@@ -46,7 +46,7 @@ def hub_chats(ctx, c):
         ctx.api("DELETE", ctx.at(theirs))
 
         chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "对账的两个问题"})["id"])
-        wait(lambda: ctx.replied(chat.id, "对账的两个问题"), "接口人回复", 60)
+        wait(lambda: ctx.replied(chat.id, "对账的两个问题"), "项目主控回复", 60)
         board = t.fake.board(chat.id, "lead")
 
         def page():
@@ -66,7 +66,7 @@ def hub_chats(ctx, c):
         # Idle, with nothing handed out yet.
         team = {"lead": {"employee": "hub-chats-lead"}, "seats": [{"employee": "hub-chats-lead"}, {"employee": other}]}
         code, why = chat.act_error("crew", team=team)
-        c(code == 400 and "不能拉人进来" in why and ctx.owner(chat.id) == "solo" and page()["dispatched"] is None, f"接口人的对话不能拉人进来，还是原来的对话（{code}：{why[:80]}）")
+        c(code == 400 and "不能拉人进来" in why and ctx.owner(chat.id) == "solo" and page()["dispatched"] is None, f"项目主控的对话不能拉人进来，还是原来的对话（{code}：{why[:80]}）")
         ctx.ui(c, chat.id, lambda r, s: r["allowed"]["crew"] is False, "右上角没有拉人，只有头像", pages=("talk",))
 
         # Two at once: one waits for the person's word before it writes, one keeps going.
@@ -79,14 +79,14 @@ def hub_chats(ctx, c):
         at_work = seen["sessions"]["member:lead"]
         told, box = [seen["lines"][str(r["seq"])] for r in at_work["rows"] if str(r.get("seq")) in seen["lines"]], at_work["mode"]["placeholder"]
         bubbles = [b for line in told if line["kind"] == "bubbles" for b in line["items"]]
-        c([b["text"] for b in bubbles] == ["改 CSV 导出\n[slow]"] and [b["by"] and b["by"]["line"] for b in bubbles] == ["接口人派给 hub-chats fake"], f"那件活的气泡里只有接口人说的话，上面写着谁派给谁（{bubbles}）")
+        c([b["text"] for b in bubbles] == ["改 CSV 导出\n[slow]"] and [b["by"] and b["by"]["line"] for b in bubbles] == ["项目主控派给 hub-chats fake"], f"那件活的气泡里只有项目主控说的话，上面写着谁派给谁（{bubbles}）")
         c(box == "直接和 hub-chats fake 说，说了就由你接手", f"它自己的页面，输入框里写着在和哪个 Agent 说话（{box}）")
         now = page()
         c([i["id"] for i in now["dispatched"]["items"]] == [asks, goes] and now["dispatched"]["running"] == 1 and now["dispatched"]["waiting"] == 1,
           f"等用户的排最前，顶部写着「{now['dispatched']['line']}」")
         c(ctx.owner(asks) == "solo" and [x["id"] for x in ctx.api("GET", "/api/sidebar?lang=zh")["loose"]] == [], "派出的活不单独列在侧栏")
         card = next(x for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["cards"] if (x.get("of") or {}).get("id") == asks)
-        c(card["of"]["title"] == "写团队说明" and card["kind"] == "approval", "审批显示在接口人的对话里，写着来自哪件活")
+        c(card["of"]["title"] == "写团队说明" and card["kind"] == "approval", "审批显示在项目主控的对话里，写着来自哪件活")
         # The Agent by its name and mark wherever the work shows.
         own = {"id": worker, "name": t.member_agent["name"], "agentKind": "claude"}
         faces = {"卡片": item(asks)["people"], "审批": [card["of"]["by"]],
@@ -108,7 +108,7 @@ def hub_chats(ctx, c):
         back = wait(lambda: len(handed()) == 2 and handed(), "先问过的审批和做完的都送来了", 60)
         seen = ctx.api("GET", f"{ctx.at(chat.id)}/view?session=member:lead&lang=zh")
         drawn_rows = [seen["lines"].get(str(r.get("seq"))) for r in seen["sessions"]["member:lead"]["rows"]]
-        c(any((x or {}).get("kind") == "handedBack" for x in drawn_rows) and "Janus 送来的" not in json.dumps(drawn_rows, ensure_ascii=False), "写给接口人的 Agent 的开头，对话里看不到")
+        c(any((x or {}).get("kind") == "handedBack" for x in drawn_rows) and "Janus 送来的" not in json.dumps(drawn_rows, ensure_ascii=False), "写给项目主控的 Agent 的开头，对话里看不到")
         c(all("\n" not in b["line"] for b in back) and "Write team.md" in back[0]["line"] and "回复" in back[1]["text"], f"送来的各收成一行（{[b['line'] for b in back]}）")
         ctx.ui(c, chat.id, lambda r, s: [b["line"] for b in r["dispatched"]["handedBack"] if b["id"] == asks] == [b["line"] for b in back] and not r["dispatched"]["line"],
                "交回来的各是一行，顶部那一行没有了", pages=("talk",))
@@ -123,13 +123,13 @@ def hub_chats(ctx, c):
         c(not refused, f"接着让它做（{said}）")
         wait(lambda: len(ctx.run(asks).has("message.routed", data__delivery="prompt")) > turns, "它接着做了", 60)
         said, refused = board.call("stop", {"id": asks, "reason": why})
-        c(not refused, f"接口人停下它（{said}）")
+        c(not refused, f"项目主控停下它（{said}）")
         own = lambda: [x["text"] for x in ctx.api("GET", f"{ctx.at(asks)}/view?lang=zh")["lines"].values() if x["kind"] == "note" and x["text"].startswith("‖")]
-        c(wait(own, "那件活自己的页上写着停下", 30) == [f"‖ 接口人停下了这一轮：{why}"], f"那件活自己的页上写明是接口人停的和原因（{own()}）")
+        c(wait(own, "那件活自己的页上写着停下", 30) == [f"‖ 项目主控停下了这一轮：{why}"], f"那件活自己的页上写明是项目主控停的和原因（{own()}）")
         if ctx.app:
             line = next(x for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["lines"].values() if x["kind"] == "act" and why in x["said"])
             words = "".join(x["text"] for x in line["spans"]) + line["said"] + (f" · {line['tail']}" if line.get("tail") else "")
-            ctx.app.until(lambda s: s["run"]["id"] == chat.id and s["run"]["loaded"], "接口人的对话", f"open solo:{chat.id}", "size 820x700", "shot hub-stop-line", f"click {words}", "shot hub-stop-open", "size 1280x860")
+            ctx.app.until(lambda s: s["run"]["id"] == chat.id and s["run"]["loaded"], "项目主控的对话", f"open solo:{chat.id}", "size 820x700", "shot hub-stop-line", f"click {words}", "shot hub-stop-open", "size 1280x860")
             ctx.app.until(lambda s: s["run"]["id"] == asks and s["run"]["loaded"], "那件活自己的页", f"open solo:{asks}", "shot hub-stopped-own")
             c(all(drawn(ctx.app.picture(p)) for p in ("hub-stop-line", "hub-stop-open", "hub-stopped-own")), "应用：停下的原因一行放不下，点箭头看全文（hub-stop-line.png、hub-stop-open.png、hub-stopped-own.png）")
 
@@ -142,11 +142,11 @@ def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
     c(sorted(d["cards"]) == sorted([asks, goes]) and all(shown(st["run"], i)["state"] == item(i)["state"]["text"] for i in (asks, goes)) and d["line"] == page()["dispatched"]["line"],
       f"应用：每件一张卡片，状态和顶部一行都是服务端写的（{d['line']}）")
     of = [x for x in st["run"]["cards"] if x["of"] == asks]
-    c(len(of) == 1 and of[0]["from"] == "写团队说明", "应用：审批在接口人的对话里，写着来自哪件活")
+    c(len(of) == 1 and of[0]["from"] == "写团队说明", "应用：审批在项目主控的对话里，写着来自哪件活")
 
     row = listed(st, pid)
     c(asks not in row and [x["id"] for x in row[chat.id]["under"]["records"]] == [goes, asks] and row[chat.id]["under"]["label"] == "等你审批"
-      and chat.id not in st["sidebar"]["unfolded"], "应用：侧栏收在接口人下面，和侧栏别处一样新的在前，默认折叠，折着也看得出有事等你")
+      and chat.id not in st["sidebar"]["unfolded"], "应用：侧栏收在项目主控下面，和侧栏别处一样新的在前，默认折叠，折着也看得出有事等你")
     app.do("shot hub-side-folded")
     st = app.until(lambda s: chat.id in s["sidebar"]["unfolded"], "展开派出的活", f"click 展开派出的活「{row[chat.id]['title']}」", "shot hub-side-open")
     c(all(not x["inCopy"] for x in listed(st, pid)[chat.id]["under"]["records"]), "应用：派出的活不放副本标记")
@@ -166,11 +166,11 @@ def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
     c(st["run"]["work"]["id"] == goes and drawn(app.picture("hub-full")), "应用：铺满看那件活（hub-full.png）")
     app.until(lambda s: not s["run"]["panelFull"] and s["run"]["work"], "Esc 先退出铺满", "press escape")
     st = app.until(lambda s: s["run"]["panel"] is None, "关掉回到原处", "press escape")
-    c(st["run"]["id"] == chat.id and not [e for e in chat.events() if e["type"] == "message.retracted"], "应用：再按 Esc 关掉面板，还在接口人的对话，没撤回说过的话")
+    c(st["run"]["id"] == chat.id and not [e for e in chat.events() if e["type"] == "message.retracted"], "应用：再按 Esc 关掉面板，还在项目主控的对话，没撤回说过的话")
     app.until(lambda s: (s["run"]["work"] or {}).get("loaded"), "再打开那件活", "click 打开「改 CSV 导出」")
     app.do("work text 列名也改成中文", "work return")
     wait(lambda: [e for e in ctx.run(goes).events() if "列名也改成中文" in e["text"]], "在面板里说的话到了那件活", 30)
-    c(not [e for e in chat.events() if e["type"] == "member.message" and "列名也改成中文" in e["text"]], "在面板里说的话只到那件活，不进接口人的对话")
+    c(not [e for e in chat.events() if e["type"] == "member.message" and "列名也改成中文" in e["text"]], "在面板里说的话只到那件活，不进项目主控的对话")
     app.until(lambda s: s["run"]["panel"] is None, "用按钮关掉面板", "click 关闭面板（esc）")
 
     # From the sidebar the page changes instead.
@@ -178,7 +178,7 @@ def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
     c([x["key"] for x in st["run"]["cards"]] and drawn(app.picture("hub-own-page")), "应用：那件活自己的页上也有这个审批（hub-own-page.png）")
     served = next(x for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["cards"] if x.get("of"))
     allow = next(a["label"] for a in served["actions"] if a.get("prominent"))
-    app.until(lambda s: s["run"]["id"] == chat.id and not [x for x in s["run"]["cards"] if x["of"]], "在接口人的对话里批准", here, f"click {allow}")
+    app.until(lambda s: s["run"]["id"] == chat.id and not [x for x in s["run"]["cards"] if x["of"]], "在项目主控的对话里批准", here, f"click {allow}")
     wait(lambda: ctx.run(asks).has("member.message"), "批准以后接着做完", 60)
     app.until(lambda s: s["run"]["id"] == asks and not s["run"]["cards"], "那件活自己的页上也收了", f"open solo:{asks}")
 
@@ -191,13 +191,13 @@ def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
 
 @scenario("hub-english", own=True, app=True)
 def hub_english(ctx, c):
-    """英文界面里派活的卡片、顶部一行、接口人的设置都是英文，窄窗口也放得下"""
+    """英文界面里派活的卡片、顶部一行、项目主控的设置都是英文，窄窗口也放得下"""
     with ctx.private("hub-english", settings={"janus.language": "en"}) as ctx:
         t = ctx.team("hub-english")
-        desk, worker = t.liaison(), t.agent()
+        desk, worker = t.project_hub(), t.agent()
         pid = desk_project(ctx, "hub-english", t.member_agent["id"])
         chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "Two things"})["id"])
-        wait(lambda: ctx.replied(chat.id, "Two things"), "接口人回复", 60)
+        wait(lambda: ctx.replied(chat.id, "Two things"), "项目主控回复", 60)
         work = hand_out(t.fake.board(chat.id, "lead"), worker, "Write the team page", "[ask-diff]")
         st = ctx.app.until(lambda s: s["run"]["loaded"] and s["run"]["dispatched"] and s["run"]["dispatched"]["waiting"], "派出的活", f"open solo:{chat.id}",
                            "size 820x700", "shot hub-en", "click Open Write the team page", "shot hub-en-beside", "reload", f"employee {desk}", "shot hub-en-employee")

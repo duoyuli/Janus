@@ -1,5 +1,5 @@
-//! Who does what a Loop is for: the project's liaison, as it is set up when the Loop wakes. A session is told
-//! how it works, and given its tools, when it opens, so one opened before the liaison was set up another
+//! Who does what a Loop is for: the project's hub, as it is set up when the Loop wakes. A session is told
+//! how it works, and given its tools, when it opens, so one opened before the project hub was set up another
 //! way is finished and the next wake opens a new one, which is told what was said before.
 
 use crate::Solos;

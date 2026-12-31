@@ -44,17 +44,17 @@ fn session(log: &Log, key: &str, live: bool, replaying: bool) -> SessionView {
 fn a_loops_composer_names_who_hears_it() {
     let mut log = chat_opened();
     log.events[0].data.as_mut().unwrap()["kind"] = json!("loop");
-    let members = json!({ "members": [{ "id": "lead", "name": "接口人", "lead": true }] });
+    let members = json!({ "members": [{ "id": "lead", "name": "项目主控", "lead": true }] });
     let field = |l: Lang, live: bool| {
         let mut words = Words::of(l, &members, jiff::tz::TimeZone::UTC);
         words.title = "看看有没有对不上的账".into();
         let v = fold(&log.events).view(live, false, &words, Layout::default());
         v.sessions["member:lead"].mode.placeholder.clone()
     };
-    assert_eq!(field(Lang::Zh, true), "发消息给接口人");
-    assert_eq!(field(Lang::En, true), "Message 接口人");
-    assert_eq!(field(Lang::Zh, false), "发送后重新打开和接口人的会话");
-    assert_eq!(field(Lang::En, false), "Sending reopens the session with 接口人");
+    assert_eq!(field(Lang::Zh, true), "发消息给项目主控");
+    assert_eq!(field(Lang::En, true), "Message 项目主控");
+    assert_eq!(field(Lang::Zh, false), "发送后重新打开和项目主控的会话");
+    assert_eq!(field(Lang::En, false), "Sending reopens the session with 项目主控");
 }
 
 /// A chat's composer: a plain message while the session waits, cutting in while it works, and a
@@ -249,7 +249,7 @@ fn a_stopped_loops_session_says_so_and_not_when_it_goes_on() {
     };
     let ended = "会话已结束，下次开工时再接上".to_string();
     assert_eq!(said(None), (ended.clone(), ended));
-    assert_eq!(said(Some("值班停了：没有接口人")), ("值班停了：没有接口人".into(), "会话已结束".into()));
+    assert_eq!(said(Some("值班停了：没有项目主控")), ("值班停了：没有项目主控".into(), "会话已结束".into()));
 }
 
 /// Why a chat's last turn failed stays over its composer when the chat is only opened again, and goes once a

@@ -287,8 +287,8 @@ package final class AppStore {
     package var getStartedAsked = 0
     /// The digital employees by group (`employeeGroups`), as `GET /api/setup` says.
     package var servedEmployeeGroups: [JSON] = []
-    /// 接口人, for the ways straight into a chat with it (`liaison`); nil once it is archived or gone.
-    package var liaison: Liaison?
+    /// 项目主控, for the ways straight into a chat with it (`projectHub`); nil once it is archived or gone.
+    package var projectHub: ProjectHub?
     /// Who can lead a team (`leads`), in the order they take over one that has no lead.
     package var leads: [One] = []
     /// The Agent work goes to where nothing says otherwise (`defaultWho`): a temporary chat's, and
@@ -318,7 +318,7 @@ package final class AppStore {
             projects = s["projects"].array.map(Project.init)
             presets = s["presets"].array.map(Preset.init)
             servedEmployeeGroups = s["employeeGroups"].array
-            liaison = Liaison(s["liaison"])
+            projectHub = ProjectHub(s["projectHub"])
             leads = s["leads"].array.compactMap { One($0) }
             defaultAgent = s["defaultWho"]["agent"].string
             setupLimits = s["limits"]

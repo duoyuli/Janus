@@ -707,12 +707,12 @@ public sealed class RecordTests
         Assert.Equal((true, false, 0), (model.Speaker("lead").Leads, model.Speaker("han").Leads, model.Speaker("user").More.Count));
         model.Close();
         // The one of a chat or a Loop holds its session and leads nobody.
-        service.Says("/api/solos/l1", """{"run":{"snapshot":{"members":[{"id":"lead","name":"接口人","lead":true}]}},"seq":1,"live":true}""");
+        service.Says("/api/solos/l1", """{"run":{"snapshot":{"members":[{"id":"lead","name":"项目主控","lead":true}]}},"seq":1,"live":true}""");
         service.Says("/api/solos/l1/view", """{"seq":1,"live":true,"run":{"kind":"loop"}}""");
         var loop = new RecordModel(service.Store(), "l1", Owner.Solo);
         _ = loop.Follow();
         await OneThread.Until(() => loop.Loaded, "the Loop");
-        Assert.Equal(("接口人", false), (loop.Speaker("lead").Person.Name, loop.Speaker("lead").Leads));
+        Assert.Equal(("项目主控", false), (loop.Speaker("lead").Person.Name, loop.Speaker("lead").Leads));
         loop.Close();
     });
 

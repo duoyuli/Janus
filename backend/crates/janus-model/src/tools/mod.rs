@@ -126,7 +126,7 @@ pub enum Toolset {
     Member,
     /// Whoever critiques a goal run's work: all it hands in is what it found.
     Critic,
-    /// A project Loop's session: the liaison's, and what it asks the person with.
+    /// A project Loop's session: the project hub's, and what it asks the person with.
     Loop,
     /// A chat whose digital employee may do more than chat.
     Chat(ChatMay),

@@ -1,4 +1,4 @@
-//! Who a piece of work can be handed to, whoever hands it out (the steward, the liaison, a Loop): an
+//! Who a piece of work can be handed to, whoever hands it out (the steward, the project hub, a Loop): an
 //! Agent that can work now, or a team; no digital employee.
 
 use crate::Library;

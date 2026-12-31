@@ -54,9 +54,9 @@ class Ctx(lib.Ctx):
         self.api("POST", "/api/agents/claude-e2e/check")
         wait(lambda: self.api("GET", "/api/setup")["agents"][0]["phase"] == "ok", "Agent 检查通过", 90)
 
-    def liaison(self, agent="claude-e2e"):
-        """接口人 on the scripted agent, so that it can take the projects' work; or on none."""
-        now = next(e for e in self.api("GET", "/api/setup")["employees"] if e["id"] == "liaison")
+    def project_hub(self, agent="claude-e2e"):
+        """项目主控 on the scripted agent, so that it can take the projects' work; or on none."""
+        now = next(e for e in self.api("GET", "/api/setup")["employees"] if e["id"] == "project-hub")
         self.api("POST", "/api/setup/employees", {k: v for k, v in now.items() if k != "seedUpdates"} | {"agent": agent})
 
     def project(self, id_, folder, name=None):
@@ -717,7 +717,7 @@ import talking  # noqa: E402,F401  Starting work and talking about it; it adds i
 import dispatching  # noqa: E402,F401  A chat that hands work out.
 import passing  # noqa: E402,F401  What dispatched work asks, on its way to the person.
 import starting  # noqa: E402,F401  A team put together on the start page.
-import liaison  # noqa: E402,F401  Straight to a chat with the liaison; the default employees that always stay.
+import project_hub  # noqa: E402,F401  Straight to a chat with the project hub; the default employees that always stay.
 import overview  # noqa: E402,F401  The inbox and the projects; it adds its scenarios here.
 import preferences  # noqa: E402,F401  Settings; it adds its scenarios here.
 import solos  # noqa: E402,F401  The Loops and the memory; it adds its scenarios here.

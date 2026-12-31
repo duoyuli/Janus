@@ -1,4 +1,4 @@
-//! Project Loops: a prompt and a schedule, done by the project's liaison (`handover`). Each time a Loop
+//! Project Loops: a prompt and a schedule, done by the project's hub (`handover`). Each time a Loop
 //! wakes (its schedule, the person, an answer to its question, something it handed out that came back) its
 //! session gets one turn: it looks, judges, answers what a sentence answers, hands out what changes things
 //! (`crate::dispatch`) and judges what came of that. A Loop's session is a Solo of kind `loop` (one member,
@@ -73,7 +73,7 @@ type Clocked = (i64, WakeReason);
 /// came meanwhile is found within this once it is awake.
 const LOOK_EVERY_MS: i64 = 60_000;
 
-/// How long the turn before a wake gets for its last steps, when the liaison was set up another way: a wake that
+/// How long the turn before a wake gets for its last steps, when the project hub was set up another way: a wake that
 /// waited behind another begins as that one's turn ends. A longer one is the person talking to it.
 const TURN_ENDS: Duration = Duration::from_secs(1);
 
@@ -241,7 +241,7 @@ impl Solos {
         words::shown(view, self.loops_stopped(lang).as_ref(), lang, &self.k.clock())
     }
 
-    /// A new Loop in project `project_id`. Its session, the liaison's, opens the first time it wakes; `wakeNow` wakes it at once, otherwise its schedule says when.
+    /// A new Loop in project `project_id`. Its session, the project hub's, opens the first time it wakes; `wakeNow` wakes it at once, otherwise its schedule says when.
     pub async fn create_loop(self: &Arc<Self>, project_id: &str, input: LoopInput) -> Result<Value> {
         let project = self.library.project(project_id)?;
         let wake_now = input.wake_now;

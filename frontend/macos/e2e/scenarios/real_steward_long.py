@@ -38,7 +38,7 @@ def report(case, rng, n):
         org, thing = rng.choice(case["orgs"]), rng.choice(case["things"])
         day, many, few = f"{rng.randint(1, 12)} 月 {rng.randint(1, 28)} 日", rng.randint(12, 980), rng.randint(3, 99)
         line = rng.choice([
-            f"{day}，{a} 跟 {org} 的 {b} 对了{thing}的进度，完成了 {few}%，剩下 {many} 件要在下周处理，原因是对方的接口人换了两次，交接的材料不全。",
+            f"{day}，{a} 跟 {org} 的 {b} 对了{thing}的进度，完成了 {few}%，剩下 {many} 件要在下周处理，原因是对方的联系人换了两次，交接的材料不全。",
             f"{a} 反馈{thing}里有 {many} 条记录对不上，{b} 复核后认为其中 {few} 条是重复登记，已经让 {org} 重新导出一份，预计 {day}前给到。",
             f"{org} 报的{thing}单价是 {many} 元，比上一季高了 {few}%，{a} 觉得可以再谈，{b} 建议先小批量试一轮，等结果出来再决定要不要换供应方。",
             f"{thing}的复盘会由 {a} 主持，到场 {few} 人，提了 {many} 条意见，多数和排期有关；{b} 会把它们归类后发给 {org}，大家再各自认领。"])

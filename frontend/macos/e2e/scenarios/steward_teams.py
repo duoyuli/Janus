@@ -1,5 +1,5 @@
-"""The steward passing the person's work in a project on to its 接口人, or straight to whom they named: drafts waiting for the person's
-go, a chat with 接口人 whose team's questions, approvals and result come back into the conversation, and a
+"""The steward passing the person's work in a project on to its 项目主控, or straight to whom they named: drafts waiting for the person's
+go, a chat with 项目主控 whose team's questions, approvals and result come back into the conversation, and a
 project whose work goes without that go, with the stand-in sidecar and team. A temporary chat, and what
 a chat says back, are in steward_chats.py."""
 
@@ -13,12 +13,12 @@ from scenarios.hub_asks import desk_team, handed_out
 from scenarios.steward import ask, call, press, same_view, shot
 from stand_in_steward import stand_in_sidecar
 
-LIAISON = {"employee": "liaison"}
+PROJECT_HUB = {"employee": "project-hub"}
 
 
 @scenario("steward_teams", own=True, budget=150)
 def steward_teams(ctx, c):
-    """管家把项目里的事交出去：管家页的「今天」写明怎样交活；用户点名团队或 Agent 时草稿写着直接交给它，点名数字员工被拒；没点名就交给接口人，草稿写着交给接口人，改成临时对话就换成 Agent，改回项目又是接口人；接口人没选 Agent 时，草稿上写着原因、派不出去，也起草不了新的；用户回复「派N」后开一个和接口人的对话，第一条里管家写的诉求、用户的原话和背景分开写，侧栏标着来自管家；接口人把活派给团队，负责人的提问、协作者的批准请求写进管家的对话，用户回答后转到那个任务，做完以后接口人说的话也写回来；草稿能在应用里改过目标再派出，再回「派N」说它已经派出，「不派」不派；跟进默认交给接口人，用户可以改成团队，只派一次；打开「让管家直接开工」后马上交给接口人，同一句话只交一次，回答下面能打开那个对话，点名团队就直接开团队任务，管家照用户的话停下它，交付后在返工的只停这次返工；回答下面写着看了几次进展、什么没做成，同一轮里改正了的只计入退回；关掉后又先起草；应用显示的每一块都和服务端的视图一致"""
+    """管家把项目里的事交出去：管家页的「今天」写明怎样交活；用户点名团队或 Agent 时草稿写着直接交给它，点名数字员工被拒；没点名就交给项目主控，草稿写着交给主控，改成临时对话就换成 Agent，改回项目又是主控；主控没选 Agent 时，草稿上写着原因、派不出去，也起草不了新的；用户回复「派N」后开一个和主控的对话，第一条里管家写的诉求、用户的原话和背景分开写，侧栏标着来自管家；主控把活派给团队，负责人的提问、协作者的批准请求写进管家的对话，用户回答后转到那个任务，做完以后主控说的话也写回来；草稿能在应用里改过目标再派出，再回「派N」说它已经派出，「不派」不派；跟进默认交给主控，用户可以改成团队，只派一次；打开「让管家直接开工」后马上交给主控，同一句话只交一次，回答下面能打开那个对话，点名团队就直接开团队任务，管家照用户的话停下它，交付后在返工的只停这次返工；回答下面写着看了几次进展、什么没做成，同一轮里改正了的只计入退回；关掉后又先起草；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-teams") as ctx:
         run(ctx, c)
 
@@ -44,14 +44,14 @@ def run(ctx, c):
     first = lambda chat: next(e["data"].get("text", e["text"]) for e in ctx.api("GET", ctx.at(chat))["events"] if e["type"] == "user.message")
 
     # What is handed off, on the panel's 今天: how it goes, then what it dispatched (nothing yet).
-    pick = lambda a: {k: a["projects"][k] for k in ("flow", "rows", "note", "dispatched", "liaison")}
+    pick = lambda a: {k: a["projects"][k] for k in ("flow", "rows", "note", "dispatched", "projectHub")}
     st = same_view(ctx, "应用的「今天」和服务端一致", pick, *page("today"))
     handoffs = st["steward"]["projects"]
     if app:
         c(st["stewardTab"] == "today" and st["settings"] is False, "应用：交活在管家页的「今天」，不在设置里")
     c([x["title"] for x in handoffs["flow"]] == ["你说一句", "管家选项目、写诉求", "先写成草稿，等你确认", "做完了，消息回到对话", "其他任务，也能问、也能推"]
-      and "接口人" in handoffs["flow"][1]["detail"] and "点名" in handoffs["flow"][1]["detail"], "「交活」按五步写出流程，没点名交给接口人，点了名直接派")
-    c(handoffs["liaison"]["who"] == LIAISON and handoffs["liaison"]["problem"] is None, f"接口人能接活（{handoffs['liaison']}）")
+      and "项目主控" in handoffs["flow"][1]["detail"] and "点名" in handoffs["flow"][1]["detail"], "「交活」按五步写出流程，没点名交给项目主控，点了名直接派")
+    c(handoffs["projectHub"]["who"] == PROJECT_HUB and handoffs["projectHub"]["problem"] is None, f"项目主控能接活（{handoffs['projectHub']}）")
     auto = lambda: next(r for r in pick(server())["rows"] if r["id"] == ws)["autoDispatch"]
     c(not any(r["autoDispatch"] for r in handoffs["rows"]) and handoffs["dispatched"] == [], "新建的项目派活要用户确认，还没有交出去的")
     code, text = ctx.api_error("PUT", "/api/steward/settings", {"autoDispatch": {"site-nowhere": True}})
@@ -63,7 +63,7 @@ def run(ctx, c):
     for named, who, whom in ((t.preset["name"], {"preset": t.preset["id"]}, f"团队「{t.preset['name']}」"), (t.member_agent["name"], {"agent": agent}, t.member_agent["name"])):
         ask(ctx, f"让 {named} 把首页改成深色", call("dispatch", {"project": ws, "goal": "首页改成深色", "to": named}))
         d = drafts(server())[0]
-        c(d["who"] == who and d["to"].startswith(f"在 {name}") and d["to"].replace(" ", "").endswith(f"里交给{whom}".replace(" ", "")) and "不经过接口人" in d["how"],
+        c(d["who"] == who and d["to"].startswith(f"在 {name}") and d["to"].replace(" ", "").endswith(f"里交给{whom}".replace(" ", "")) and "不经过项目主控" in d["how"],
           f"点名「{named}」，草稿写着直接交给它（{d['to']}：{d['how']}）")
         ask(ctx, "不派")
 
@@ -71,43 +71,43 @@ def run(ctx, c):
     ask(ctx, "把首页改成深色，周四给客户演示", call("dispatch", {"project": ws, "goal": "首页改成深色\n周四演示用\n\n背景（推测）：上周改过一次配色"}))
     st = same_view(ctx, "应用的对话上方列出草稿", drafts, *page(""), want=bool)
     d = drafts(st["steward"])[0]
-    c((d["who"], d["projectName"], d["title"]) == (LIAISON, name, "首页改成深色") and "周四给客户演示" in d["words"] and chats() == [],
-      f"管家先起草，交给接口人，写着原话，还没有开始（{d['to']}）")
+    c((d["who"], d["projectName"], d["title"]) == (PROJECT_HUB, name, "首页改成深色") and "周四给客户演示" in d["words"] and chats() == [],
+      f"管家先起草，交给项目主控，写着原话，还没有开始（{d['to']}）")
     send = f"/api/steward/dispatches/{d['id']}/send"
     code, text = ctx.api_error("POST", send, {"who": {"employee": t.member("worker")}})
-    c(code == 400 and "接口人" in text and drafts(server()) != [], f"派出时换成数字员工被拒，草稿还在（{text[:50]}）")
-    code, text = ctx.api_error("POST", send, {"project": "", "who": LIAISON})
-    c(code == 400, f"改成临时对话时不能交给接口人（{text[:50]}）")
+    c(code == 400 and "项目主控" in text and drafts(server()) != [], f"派出时换成数字员工被拒，草稿还在（{text[:50]}）")
+    code, text = ctx.api_error("POST", send, {"project": "", "who": PROJECT_HUB})
+    c(code == 400, f"改成临时对话时不能交给项目主控（{text[:50]}）")
     if app:
         mine = lambda s: next(x for x in s["stewardDrafts"] if x["id"] == d["id"])
         edit = lambda to: f"steward-draft-edit {d['id']} {json.dumps(to)}"  # noqa: E731
-        st = app.do("open steward", "steward-tab", f"steward-draft-show {d['id']}", "shot steward-teams-liaison", edit({"project": ""}), "shot steward-teams-loose")
+        st = app.do("open steward", "steward-tab", f"steward-draft-show {d['id']}", "shot steward-teams-project-hub", edit({"project": ""}), "shot steward-teams-loose")
         c(mine(st)["project"] is None and "agent" in (mine(st)["who"] or {}), f"应用：草稿改成临时对话，人换成 Agent（{mine(st)['who']}）")
         st = app.do(edit({"project": ws}))
-        c((mine(st)["project"], mine(st)["who"]) == (ws, LIAISON) and all(drawn(app.picture(p)) for p in ("steward-teams-liaison", "steward-teams-loose")),
-          "应用：改回项目，人又是接口人（steward-teams-liaison.png、steward-teams-loose.png）")
+        c((mine(st)["project"], mine(st)["who"]) == (ws, PROJECT_HUB) and all(drawn(app.picture(p)) for p in ("steward-teams-project-hub", "steward-teams-loose")),
+          "应用：改回项目，人又是项目主控（steward-teams-project-hub.png、steward-teams-loose.png）")
 
-    # 接口人 with no Agent: said on the draft, and nobody else is given it.
-    desk = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == "liaison")
+    # 项目主控 with no Agent: said on the draft, and nobody else is given it.
+    desk = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == "project-hub")
     put = lambda agent: ctx.api("POST", "/api/setup/employees", {k: v for k, v in desk.items() if k != "seedUpdates"} | {"agent": agent})  # noqa: E731
     put("")
-    st = same_view(ctx, "接口人没选 Agent，应用也知道", lambda a: a["projects"]["liaison"], *page(""), want=lambda x: x["problem"])
-    problem = st["steward"]["projects"]["liaison"]["problem"]
+    st = same_view(ctx, "项目主控没选 Agent，应用也知道", lambda a: a["projects"]["projectHub"], *page(""), want=lambda x: x["problem"])
+    problem = st["steward"]["projects"]["projectHub"]["problem"]
     code, text = ctx.api_error("POST", send, {})
     refused = said(ask(ctx, "再改一下页脚", call("dispatch", {"project": ws, "goal": "改页脚"})))
     c("Agent" in problem and code == 400 and problem in text and problem in refused and len(drafts(server())) == 1 and chats() == [],
-      f"接口人没选 Agent：说明原因和去哪里处理，派不出去，也不起草、不换别人（{problem}）")
-    shot(ctx, c, "steward-teams-problem", "应用：草稿上写着接口人接不了活的原因（steward-teams-problem.png）", "open steward", "steward-tab", f"steward-draft-show {d['id']}")
+      f"项目主控没选 Agent：说明原因和去哪里处理，派不出去，也不起草、不换别人（{problem}）")
+    shot(ctx, c, "steward-teams-problem", "应用：草稿上写着项目主控接不了活的原因（steward-teams-problem.png）", "open steward", "steward-tab", f"steward-draft-show {d['id']}")
     put(agent)
-    same_view(ctx, "选好以后能交", lambda a: a["projects"]["liaison"], *page(""), want=lambda x: x["problem"] is None)
+    same_view(ctx, "选好以后能交", lambda a: a["projects"]["projectHub"], *page(""), want=lambda x: x["problem"] is None)
 
-    # Sent once the person replies 「派N」: a chat with 接口人, which starts from three things kept apart.
+    # Sent once the person replies 「派N」: a chat with 项目主控, which starts from three things kept apart.
     ask(ctx, f"派{d['code']}")
     c(len(chats()) == 1 and runs() == [] and drafts(server()) == [], f"回复「派{d['code']}」后开了一个对话，没有直接开任务")
     chat = ctx.run(chats()[0]["id"])
     text = first(chat.id)
-    c([m["employee"] for m in chat.detail()["run"]["snapshot"]["members"]] == ["liaison"] and text.startswith("首页改成深色")
-      and 0 < text.find("上周改过一次配色") < text.find("用户的原话") < text.find("把首页改成深色，周四给客户演示"), "对话是和接口人的，管家写的诉求和背景在前，用户的原话分开写在后")
+    c([m["employee"] for m in chat.detail()["run"]["snapshot"]["members"]] == ["project-hub"] and text.startswith("首页改成深色")
+      and 0 < text.find("上周改过一次配色") < text.find("用户的原话") < text.find("把首页改成深色，周四给客户演示"), "对话是和项目主控的，管家写的诉求和背景在前，用户的原话分开写在后")
     def told():
         seen = ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")
         rows = [seen["lines"].get(str(r.get("seq"))) for r in seen["sessions"]["member:lead"]["rows"]]
@@ -125,9 +125,9 @@ def run(ctx, c):
     if app:
         app.until(lambda s: in_sidebar(s, ws)[chat.id]["origin"] == "steward", "项目里的这个对话标着来自管家", f"open project:{ws}")
         c(True, "应用：项目里的这个对话标着来自管家")
-    same_view(ctx, "接口人的回复写回来", since(0, "回复"), *page(""), want=bool)
+    same_view(ctx, "项目主控的回复写回来", since(0, "回复"), *page(""), want=bool)
 
-    # 接口人 has the team do it. What its lead asks comes to the person's conversation, numbered.
+    # 项目主控 has the team do it. What its lead asks comes to the person's conversation, numbered.
     r = handed_out(ctx, t, chat, goal="深色首页\n首页改成深色", to=t.preset["id"])
     had = len(notes(server()))
     text, err = r.lead().call("ask", {"question": "深色用纯黑还是深灰？", "options": ["纯黑", "深灰"]})
@@ -139,7 +139,7 @@ def run(ctx, c):
     card = next(x for x in server()["cards"] if x["code"] == f"#{n}")
     c(asked()["you"] and asked()["options"] == ["纯黑", "深灰"] and card["of"]["id"] == r.id and card["key"] == f"{r.id}/{asked()['key']}",
       f"这条消息是提问的卡片，写着编号，能直接回答（{asked()['line']}，{asked()['state']['text']}）")
-    c("深色用纯黑还是深灰？" in text and "A. 纯黑" in text and parts["solo"] == chat.id, f"接口人没答，提问写进管家的对话，打开的是接口人的对话（{text.splitlines()[0]}）")
+    c("深色用纯黑还是深灰？" in text and "A. 纯黑" in text and parts["solo"] == chat.id, f"项目主控没答，提问写进管家的对话，打开的是主控的对话（{text.splitlines()[0]}）")
     shot(ctx, c, "steward-teams-question", "应用：团队提问的卡片画出来了（steward-teams-question.png）", "open steward", "steward-tab")
     ask(ctx, f"#{n} 深灰", call("send", {"to": f"#{n}", "text": "深灰"}))
     c("深灰" in str(r.wait_event("question.answered").get("data")), "用户的回答经管家转给负责人")
@@ -164,15 +164,15 @@ def run(ctx, c):
 
     # What the person adds later goes to that chat, not to a new one.
     ask(ctx, "按钮也要深色", call("send", {"to": chat.id, "text": "按钮也要深色"}))
-    wait(lambda: [e for e in chat.has("user.message") if "按钮也要深色" in e["data"].get("text", e["text"])], "补充的话进了接口人的对话", 30)
-    c(len(chats()) == 1, "补充说给同一个接口人的对话，没有另开")
+    wait(lambda: [e for e in chat.has("user.message") if "按钮也要深色" in e["data"].get("text", e["text"])], "补充的话进了项目主控的对话", 30)
+    c(len(chats()) == 1, "补充说给同一个项目主控的对话，没有另开")
     says, by = wait(lambda: next((x for x in told() if x[1]["line"].startswith("管家告诉")), None), "补充的话送到", 60)
     c(says == "按钮也要深色" and by["words"].startswith("按钮也要深色") and "#" not in says, f"那里写成管家告诉它的，不带管家这边的编号（{by['line']}：{says}）")
 
     r.finish("结论：首页改成了深灰的深色主题。")
-    wait(lambda: [e for e in chat.has("user.message") if (e["data"].get("handed") or {}).get("id") == r.id], "做完的交回接口人", 60)
-    st = same_view(ctx, "应用的对话里有接口人的汇报", since(had, "回复"), *page(""), want=lambda x: any("深灰的深色主题" in text for text, _ in x))
-    c(True, "团队做完，接口人说的话写回管家的对话")
+    wait(lambda: [e for e in chat.has("user.message") if (e["data"].get("handed") or {}).get("id") == r.id], "做完的交回项目主控", 60)
+    st = same_view(ctx, "应用的对话里有项目主控的汇报", since(had, "回复"), *page(""), want=lambda x: any("深灰的深色主题" in text for text, _ in x))
+    c(True, "团队做完，项目主控说的话写回管家的对话")
     # The next team's lead keeps at its goal.
     t.fake.remove("lead-go")
     shot(ctx, c, "steward-teams-delivered", "应用：汇报的卡片画出来了（steward-teams-delivered.png）", "open steward", "steward-tab")
@@ -194,7 +194,7 @@ def run(ctx, c):
     noted = lambda a: [m["text"] for m in a["messages"] if m["kind"] == "reply" and "已在应用里派出" in m["text"]]
     st = same_view(ctx, "应用的对话里写着草稿已在应用里派出", noted, *page(""), want=bool)
     line = noted(st["steward"])[0]
-    c(line.startswith(f"草稿 {d['code']} 已在应用里派出：") and "的接口人" in line, f"在应用里派出后，对话里写一句去了哪里（{line[:50]}）")
+    c(line.startswith(f"草稿 {d['code']} 已在应用里派出：") and "项目的主控" in line, f"在应用里派出后，对话里写一句去了哪里（{line[:50]}）")
     text = said(ask(ctx, f"派{d['code']}"))
     c(text.startswith(f"草稿 {d['code']} 已经派出了") and len(chats()) == 2, f"再回复「派{d['code']}」，说它已经派出，不再派（{text[:50]}）")
     ask(ctx, "再把登录页改了", call("dispatch", {"project": ws, "goal": "登录页也改成深色"}))
@@ -215,7 +215,7 @@ def run(ctx, c):
     team = {"preset": t.preset["id"]}
     if app:
         st = app.do("open steward", "steward-tab followUps", "steward-follow-up-send " + f["id"])
-        c(st["stewardSend"]["who"] == LIAISON, f"应用：没说交给谁时，先选好接口人（{st['stewardSend']['who']}）")
+        c(st["stewardSend"]["who"] == PROJECT_HUB, f"应用：没说交给谁时，先选好项目主控（{st['stewardSend']['who']}）")
         st = app.do(f"steward-follow-up-to {ws} {json.dumps(team)}", "shot steward-follow-up-send")
         c((st.get("stewardSend") or {}).get("id") == f["id"] and st["stewardSend"]["goal"] == f["goal"] and drawn(app.picture("steward-follow-up-send")),
           "应用：改成交给团队，先看到 Janus 写好的目标（steward-follow-up-send.png）")
@@ -238,7 +238,7 @@ def run(ctx, c):
     c(True, "跟进派给团队的任务，能从「操作记录」里停止")
     shot(ctx, c, "steward-follow-up-sent", "应用：派出后的跟进画出来了（steward-follow-up-sent.png）", "open steward", "steward-tab followUps")
 
-    # Turned on for the project, what the person asks goes to 接口人 at once and once, with what went under
+    # Turned on for the project, what the person asks goes to 项目主控 at once and once, with what went under
     # the answer, to open; a temporary chat still waits, and so does the project once it is turned off.
     press(ctx, f"steward-auto-dispatch {ws} on", "PUT", "/api/steward/settings", {"autoDispatch": {ws: True}})
     c(auto() is True, "打开「让管家直接开工」，服务端存下了")
@@ -252,7 +252,7 @@ def run(ctx, c):
     had = {x["id"] for x in runs()}
     asked = said(ask(ctx, "让产品研发队加个搜索框，直接做", call("dispatch", {"project": ws, "goal": "加搜索框 [slow]", "to": t.preset["name"]})))
     team_run = next((x["id"] for x in runs() if x["id"] not in had), "")
-    c(team_run and team_run in asked and {x["id"] for x in chats()} == before, f"直接开工时点名团队，直接开团队任务，不经过接口人（{asked[:60]}）")
+    c(team_run and team_run in asked and {x["id"] for x in chats()} == before, f"直接开工时点名团队，直接开团队任务，不经过项目主控（{asked[:60]}）")
     wait(lambda: ctx.run(team_run).status() not in ("queued", "starting"), "团队任务开工", 60)
     # The stand-in answers this lead as a chat too: without `[slow]` the goal is delivered as soon as it is given.
     wait(lambda: ctx.run(team_run).has("session.prompt"), "负责人在做", 60)
@@ -303,12 +303,12 @@ def run(ctx, c):
     goal = {"project": ws, "goal": "页头加一个搜索框"}
     reply = ask(ctx, "页头加个搜索框，直接做", call("dispatch", goal), call("dispatch", goal))
     new = [x["id"] for x in chats() if x["id"] not in before]
-    c(len(new) == 1 and drafts(server()) == [] and [m["employee"] for m in ctx.run(new[0]).detail()["run"]["snapshot"]["members"]] == ["liaison"],
-      f"管家直接交给接口人，没有草稿；同一句话交两次也只有一个对话（{len(new)} 个）")
+    c(len(new) == 1 and drafts(server()) == [] and [m["employee"] for m in ctx.run(new[0]).detail()["run"]["snapshot"]["members"]] == ["project-hub"],
+      f"管家直接交给项目主控，没有草稿；同一句话交两次也只有一个对话（{len(new)} 个）")
     mark = lambda a: next(m["dispatched"] for m in a["messages"] if m["id"] == reply["id"])
     st = same_view(ctx, "应用的回答下面写着派了什么", mark, *page(""), want=lambda k: len(k) == 1)
     k = mark(st["steward"])[0]
-    c((k["title"], k["id"], k["owner"]) == ("页头加一个搜索框", new[0], "solo") and "接口人" in k["to"], f"回答下面写着派了什么、交给谁、现在怎样，能打开那个对话（{k['to']}，{k['state']['text']}）")
+    c((k["title"], k["id"], k["owner"]) == ("页头加一个搜索框", new[0], "solo") and "项目的主控" in k["to"], f"回答下面写着派了什么、交给谁、现在怎样，能打开那个对话（{k['to']}，{k['state']['text']}）")
     c("已经派出，不是草稿" in said(reply), "管家得知已经派出")
     shot(ctx, c, "steward-auto-sent", "应用：直接派出后的对话画出来了（steward-auto-sent.png）", "open steward", "steward-tab")
     ask(ctx, "查一下搜索框的做法", call("dispatch", {"goal": "调研搜索框", "to": agent}))

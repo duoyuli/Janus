@@ -64,11 +64,11 @@ extension AppStore {
         // Its check may be the first step of 「开始使用 Janus」 done.
         case .agent(let id):
             note { $0.agents.insert(id); $0.sidebar = true }
-            liaisonMayHaveChanged()
-        // Whether Loops work, said in the sidebar, hangs on 接口人.
+            projectHubMayHaveChanged()
+        // Whether Loops work, said in the sidebar, hangs on 项目主控.
         case .employees:
             note { ($0.setup, $0.sidebar) = (true, true) }
-            liaisonMayHaveChanged()
+            projectHubMayHaveChanged()
         case .presets: note { $0.setup = true }
         case .projects: note { ($0.setup, $0.lists) = (true, true) }
         case .runtimes: if runtimes != .null { await loadRuntimes(quiet: true) }
@@ -89,9 +89,9 @@ extension AppStore {
         }
     }
 
-    /// Whether Loops work hangs on 接口人 and its Agent, which is no event of theirs: a Loop's session on
+    /// Whether Loops work hangs on 项目主控 and its Agent, which is no event of theirs: a Loop's session on
     /// screen, which says so under its composer, is read again.
-    private func liaisonMayHaveChanged() {
+    private func projectHubMayHaveChanged() {
         if let run, run.isLoop { run.relisted() }
     }
 

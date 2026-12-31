@@ -12,15 +12,15 @@ NOTE = "补充说明，或写别的回答"
 
 
 def handed_out(ctx, c):
-    """The liaison's chat, and the task it handed to the team."""
+    """The project hub's chat, and the task it handed to the team."""
     ctx.serve()
     t = ctx.team("passing", lead="claude", members=("worker",), clean=True)
-    desk = t.liaison()
+    desk = t.project_hub()
     # The scripted agent answers a chat as one in a folder under `chats`.
     folder = git_repo(os.path.join(ctx.path("chats"), "账本"))
     project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": t.lead_agent["id"]}, "readCommits": False})["id"]
     chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": project, "text": "把对账理一理"})["id"])
-    wait(lambda: chat.has("member.message"), "接口人回复", 60)
+    wait(lambda: chat.has("member.message"), "主控回复", 60)
     run = ctx.run(lib.handed_out(t.fake.board(chat.id, "lead"), to=t.preset["id"], goal="对账\n\n把对账拆开做"))
     run.fake = t.fake
     return chat, run
@@ -28,7 +28,7 @@ def handed_out(ctx, c):
 
 @scenario("dispatch-asks", beside=True)
 def dispatch_asks(ctx, c):
-    """接口人派给团队的任务，负责人的提问先问接口人：它在处理时收件箱里没有；它没答，收件箱里出现一条，点开是接口人的对话，卡片写着为什么轮到用户；在那里答，任务收到，两处都收"""
+    """项目主控派给团队的任务，负责人的提问先问主控：它在处理时收件箱里没有；它没答，收件箱里出现一条，点开是主控的对话，卡片写着为什么轮到用户；在那里答，任务收到，两处都收"""
     chat, run = handed_out(ctx, c)
     app = ctx.open()
     app.ready()
@@ -38,18 +38,18 @@ def dispatch_asks(ctx, c):
     text, err = run.lead().call("ask", {"question": question, "options": ["一起对", "只对新的"]})
     c(not err, f"负责人提问（{text[:40]}）")
     key = run.wait_event("question.escalated")["data"]["key"]
-    wait(lambda: [e for e in chat.has("user.message") if question in e["data"].get("text", "")], "问题送进接口人的对话", 30)
-    c("一起对" not in app.do()["clickable"] and not ctx.api("GET", "/api/inbox?lang=zh")["pending"], "接口人在处理时，收件箱里没有它")
+    wait(lambda: [e for e in chat.has("user.message") if question in e["data"].get("text", "")], "问题送进主控的对话", 30)
+    c("一起对" not in app.do()["clickable"] and not ctx.api("GET", "/api/inbox?lang=zh")["pending"], "主控在处理时，收件箱里没有它")
 
     run.fake.touch("chat-go")
     run.wait_event("question.returned", data__key=key)
-    st = app.until(lambda s: "一起对" in s["clickable"], "接口人没答，收件箱里出现一条", "open inbox", "shot dispatch-asks-inbox", show=lambda s: s["clickable"])
+    st = app.until(lambda s: "一起对" in s["clickable"], "主控没答，收件箱里出现一条", "open inbox", "shot dispatch-asks-inbox", show=lambda s: s["clickable"])
     c(st["clickable"].count("一起对") == 1 and drawn(app.picture("dispatch-asks-inbox")), "同一个问题只有一条（dispatch-asks-inbox.png）")
     waiting = lambda s: [r for r in lead(s).get("requests", []) if r["of"]]  # noqa: E731
-    st = app.until(waiting, "接口人的对话里有这张卡片", f"open solo:{chat.id}", show=lambda s: lead(s).get("requests"))
+    st = app.until(waiting, "主控的对话里有这张卡片", f"open solo:{chat.id}", show=lambda s: lead(s).get("requests"))
     st = app.do("shot dispatch-asks-card")
     c(any("留给你回答" in x for x in st["texts"]) and drawn(app.picture("dispatch-asks-card")), "卡片写着为什么轮到用户（dispatch-asks-card.png）")
-    app.until(lambda s: not waiting(s), "在接口人的对话里答，卡片收了", "click 一起对", show=lambda s: lead(s).get("requests"))
+    app.until(lambda s: not waiting(s), "在主控的对话里答，卡片收了", "click 一起对", show=lambda s: lead(s).get("requests"))
     c("一起对" in str(run.wait_event("question.answered", data__key=key)["data"]), "任务收到回答")
     st = app.until(lambda s: "一起对" not in s["clickable"], "收件箱里也收了", "open inbox", show=lambda s: s["clickable"])
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，也没出错（{st['unknown']}，{st['problems']}）")
@@ -59,7 +59,7 @@ def dispatch_asks(ctx, c):
 
 @scenario("dispatch-asks-settled")
 def dispatch_asks_settled(ctx, c):
-    """派出去的任务有两个提问留给用户，都在接口人的输入框上方，一次一个：正写着的那个在别处答掉了，换成下一个，写了的字移到输入框，接着打的字不进下一个"""
+    """派出去的任务有两个提问留给用户，都在项目主控的输入框上方，一次一个：正写着的那个在别处答掉了，换成下一个，写了的字移到输入框，接着打的字不进下一个"""
     chat, run = handed_out(ctx, c)
     asked = []
     for question in ("旧账要不要一起对？", "对到哪个月？"):

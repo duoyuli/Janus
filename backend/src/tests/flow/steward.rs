@@ -1,4 +1,4 @@
-//! The steward passing the person's asks on to a project: a chat with its 接口人, once per message,
+//! The steward passing the person's asks on to a project: a chat with its 项目主控, once per message,
 //! drafted and sent on the person's go; what a run of the steward's asks and delivers written back
 //! into the steward's conversation; the person's answer passed on. The steward is the stand-in sidecar (testdata/fake_pi.py), which calls the tools its
 //! prompt names (`call <tool> <args>`).
@@ -40,11 +40,11 @@ pub(super) fn answers_unnamed(n: i64, text: &str) -> String {
         .replace(&format!("\"#{n}\""), &format!("\"\\u0023{n}\""))
 }
 
-/// 接口人 of `h`'s app, on the scripted agent.
-pub(super) fn with_liaison(h: &Harness) {
-    let desk = json!({ "name": "接口人", "agent": "fake", "seed": janus_library::testkit::seed("liaison") });
-    let desk = janus_library::testkit::test_employee("liaison", desk);
-    h.app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, now_ms()).unwrap();
+/// 项目主控 of `h`'s app, on the scripted agent.
+pub(super) fn with_project_hub(h: &Harness) {
+    let desk = json!({ "name": "项目主控", "agent": "fake", "seed": janus_library::testkit::seed("project-hub") });
+    let desk = janus_library::testkit::test_employee("project-hub", desk);
+    h.app.k.db.put_config(ConfigKind::Employee, "project-hub", &desk, now_ms()).unwrap();
 }
 
 fn dispatch(goal: &str) -> String {
@@ -281,7 +281,7 @@ async fn the_person_picks_between_two_options_of_a_kind() {
 async fn a_message_goes_to_a_project_once() {
     let h = harness("steward-once", &[("lead", false)], json!({}));
     with_steward(&h);
-    with_liaison(&h);
+    with_project_hub(&h);
     let twice = format!("{}\n{}", dispatch("修 A"), dispatch("修 A 的另一种写法"));
     let answer = say(&h.app, &twice).await;
     assert!(answer.contains("这条消息已经交给过它，没有再派"), "{answer}");
@@ -299,7 +299,7 @@ async fn a_message_goes_to_a_project_once() {
 async fn a_draft_goes_only_when_the_person_says_so() {
     let h = harness("steward-draft", &[("lead", false)], json!({}));
     with_steward(&h);
-    with_liaison(&h);
+    with_project_hub(&h);
     let answer = say(&h.app, &dispatch("整理发布说明")).await;
     assert!(answer.contains("草稿 1") && answer.contains("派1"), "{answer}");
     assert_eq!(h.app.k.db.drafts().unwrap().len(), 1);
@@ -321,11 +321,11 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     let run = chat.id.clone();
     assert_eq!(
         (&chat.snapshot["members"][0]["employee"], &chat.snapshot["project"]["id"]),
-        (&json!("liaison"), &json!("ws"))
+        (&json!("project-hub"), &json!("ws"))
     );
     // A draft goes once; named again, the person hears where it went.
     let gone = say(&h.app, "派1").await;
-    assert!(gone.starts_with("草稿 1 已经派出了：交给 ws 的接口人，"), "{gone}");
+    assert!(gone.starts_with("草稿 1 已经派出了：交给 ws 项目的主控，"), "{gone}");
     assert!(say(&h.app, "派9").await.contains("没有编号 9 的草稿"));
 
     // Declined, a draft does not go, whoever had read it before. Its number is not the sent one's.
@@ -368,7 +368,7 @@ async fn a_draft_goes_only_when_the_person_says_so() {
 async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
     let h = harness("steward-draft-app", &[("lead", false)], json!({}));
     with_steward(&h);
-    with_liaison(&h);
+    with_project_hub(&h);
     let start = || -> Value {
         serde_json::from_str(&std::fs::read_to_string(h.app.k.cfg.layout.steward_tmp().join("start.json")).unwrap())
             .unwrap()
@@ -379,11 +379,11 @@ async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
     h.app.steward.send_steward_draft(&d.id, typed(json!({}))).unwrap();
     let note = h.app.k.db.messages(0).unwrap().pop().unwrap();
     assert_eq!(note.kind, MessageKind::Reply);
-    assert_eq!(note.text, "草稿 1 已在应用里派出：交给 ws 的接口人。");
+    assert_eq!(note.text, "草稿 1 已在应用里派出：交给 ws 项目的主控。");
     // The line carries what went, as it stands now.
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let row = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == note.id.as_str()).unwrap();
-    assert_eq!(row["dispatched"][0]["to"], "交给 ws 的接口人", "{row}");
+    assert_eq!(row["dispatched"][0]["to"], "交给 ws 项目的主控", "{row}");
     assert_eq!(row["kept"], json!([]), "told once: {row}");
 
     say(&h.app, "那件事怎样了").await;

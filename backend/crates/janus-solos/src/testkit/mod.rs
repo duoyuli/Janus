@@ -240,10 +240,10 @@ pub fn cron(expr: &str) -> Value {
     json!({ "cron": expr })
 }
 
-/// Employee `id` is the liaison from now on, and nobody else.
-pub fn make_liaison(solos: &Solos, id: &str) {
+/// Employee `id` is the project hub from now on, and nobody else.
+pub fn make_project_hub(solos: &Solos, id: &str) {
     let db = &solos.k.db;
-    let seed = janus_library::testkit::seed("liaison");
+    let seed = janus_library::testkit::seed("project-hub");
     for mut e in db.list_config(janus_store::ConfigKind::Employee).unwrap() {
         let is = e["id"] == id;
         if is == (e["seed"] == seed) {
@@ -256,10 +256,10 @@ pub fn make_liaison(solos: &Solos, id: &str) {
 }
 
 /// `fields` of a Loop of project `ws` as the app sends them; the lead of its team (`flow::ws_team`) is the
-/// liaison, who does it, unless someone is already.
+/// project hub, who does it, unless someone is already.
 pub fn loop_input(solos: &Solos, fields: Value) -> LoopInput {
-    if solos.library.liaison(Lang::Zh).unwrap().is_none() {
-        make_liaison(solos, solos.library.preset(WS_TEAM).unwrap().lead.id());
+    if solos.library.project_hub(Lang::Zh).unwrap().is_none() {
+        make_project_hub(solos, solos.library.preset(WS_TEAM).unwrap().lead.id());
     }
     janus_base::testkit::input(fields)
 }

@@ -26,10 +26,10 @@ struct ShownTests {
     /// Work left going when what handed it out stops, each piece with its own Stop.
     @Test func whatGoesOnIsListed() {
         let act = Shown.Act(["icon": "stop", "spans": [["text": "停了「值班」"]], "body": ["kind": "work", "title": "还有 2 件在做", "items": [
-            ["id": "w1", "owner": "solo", "title": "改导出", "state": ["text": "进行中", "tone": "blue"], "canStop": true, "told": "接口人"],
+            ["id": "w1", "owner": "solo", "title": "改导出", "state": ["text": "进行中", "tone": "blue"], "canStop": true, "told": "项目主控"],
             ["id": "w2", "owner": "run", "title": "对账", "state": ["text": "等你审批", "tone": "amber"]]]]])
         guard case .work(let title, let items)? = act.body else { Issue.record("the work"); return }
-        #expect(title == "还有 2 件在做" && items.map(\.id) == ["w1", "w2"] && items.map(\.canStop) == [true, false] && items[0].told == "接口人")
+        #expect(title == "还有 2 件在做" && items.map(\.id) == ["w1", "w2"] && items.map(\.canStop) == [true, false] && items[0].told == "项目主控")
         #expect(items[1].ref.owner == .run && items[1].state == ("等你审批", .amber))
     }
 

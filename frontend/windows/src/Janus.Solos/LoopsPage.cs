@@ -47,7 +47,7 @@ public sealed partial class LoopsPage : View
         var title = new Keyed("title", null, () => Parts.Heading(Parts.Text(L.Text("值班"), Face.Display)));
         if (Loops.Shown(id) is not { } shown)
         {
-            page.Show([title, new("none", null, () => Gap(8, Parts.Text(L.Text("接口人按时间来看一眼，有事再派出去。"), color: Theme.Dim, wrap: true)))]);
+            page.Show([title, new("none", null, () => Gap(8, Parts.Text(L.Text("项目主控按时间来看一眼，有事再派出去。"), color: Theme.Dim, wrap: true)))]);
             return;
         }
         page.Show([title, .. Loops.Stopped is { } stopped ? new[] { new Keyed("stopped", stopped, () => Gap(14, ProblemView.Note(stopped, Store))) } : [], new("days", (all, shown.Id), () => Gap(18, new LoopDays(all, shown.Id, l => Loops.Picked = l.Id))),

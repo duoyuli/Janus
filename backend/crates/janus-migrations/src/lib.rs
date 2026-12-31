@@ -1072,6 +1072,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家替用户说的话写明是它说的（user.message 的 data.by），并把它写的和用户的原话分开记下（data.passed，派给团队的记在 run.queued 上），界面不再把写给 Agent 的说明画成用户的话；以前的按固定格式和派活记录补上，认不准的不动。管家对话里去掉「全文在电脑上的对话里」这类话：应用里直接打开",
         steps: &[Step::Custom(steps::steward_words::what_the_steward_passed_on)],
     },
+    Migration {
+        version: 173,
+        name: "默认数字员工「接口人」改名「项目主控」，id 从 liaison 变成 project-hub：它自己和每一版、预设、项目、值班、任务和对话、管家的派活、招聘顾问的建议和头像都跟着换，成员里记的是哪一位（fixed）和操作记录里交给谁（to）也换；还叫「接口人」的换名，用户改过的名字不变，记录里写着谁说的、谁停的、先问了谁，和是谁写的记忆，也写新名字，说过的话不变。新 id 已经被占用时留在原来的 id 上",
+        steps: &[Step::Home(steps::project_hub::the_liaison_is_the_project_hub)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

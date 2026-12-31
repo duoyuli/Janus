@@ -1,4 +1,4 @@
-//! The tools the liaison hands work out with, in a chat and as a Loop: the common ones
+//! The tools the project hub hands work out with, in a chat and as a Loop: the common ones
 //! (`janus_model::tools::common`), with what holds for it alone. How to work with them is in `guide`.
 
 use crate::Solos;
@@ -8,7 +8,7 @@ use janus_model::tools::common::{self, CommonTool};
 use serde_json::Value;
 use std::sync::Arc;
 
-/// Those of the liaison, a Loop's too.
+/// Those of the project hub, a Loop's too.
 pub const TOOLS: [CommonTool; 4] = [CommonTool::Dispatch, CommonTool::Send, CommonTool::Status, CommonTool::Stop];
 
 /// What `tools/list` says of each, in `lang`.
@@ -21,7 +21,7 @@ pub fn lines() -> impl Iterator<Item = (&'static str, &'static str)> {
     TOOLS.into_iter().map(CommonTool::line)
 }
 
-/// What holds of `tool` for the liaison alone.
+/// What holds of `tool` for the project hub alone.
 fn own_words(tool: CommonTool) -> (&'static str, &'static str) {
     match tool {
         CommonTool::Dispatch => (
@@ -58,10 +58,10 @@ impl Solos {
 mod tests {
     use super::*;
 
-    /// The liaison's tools are the common ones, each with all that is said of it to everyone; it has no
+    /// The project hub's tools are the common ones, each with all that is said of it to everyone; it has no
     /// `ask`, since whoever it would ask is in the chat.
     #[test]
-    fn the_liaisons_tools_are_the_common_ones() {
+    fn the_project_hubs_tools_are_the_common_ones() {
         for lang in [Lang::Zh, Lang::En] {
             let names: Vec<String> = definitions(lang).map(|d| d["name"].as_str().unwrap().to_string()).collect();
             assert_eq!(names, ["dispatch", "send", "status", "stop"]);

@@ -9,7 +9,7 @@ use janus_model::who::One;
 use janus_session::messages::HandedBy;
 use janus_session::testkit::flow::quota_out;
 
-/// A chat with 「lead」, who is 接口人, in project 「ws」, its first turn over.
+/// A chat with 「lead」, who is 项目主控, in project 「ws」, its first turn over.
 async fn hub_chat(h: &mut Harness) -> String {
     let at = h.dir.join("chats/repo");
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
@@ -20,7 +20,7 @@ async fn hub_chat(h: &mut Harness) -> String {
     project["path"] = json!(janus_base::sys::RealPath::real_path(h.repo.as_path()).unwrap());
     db.put_config(ConfigKind::Project, "ws", &project, now_ms()).unwrap();
     let mut lead = db.get_config(ConfigKind::Employee, "lead").unwrap().unwrap();
-    lead["seed"] = janus_library::testkit::seed("liaison");
+    lead["seed"] = janus_library::testkit::seed("project-hub");
     db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
     h.app.solos.follow_dispatched();
     // A team by another name than the project's: work is dispatched to a team by its name.
@@ -54,10 +54,10 @@ async fn lines_of(h: &Harness, id: &str) -> String {
     serde_json::from_str::<Value>(&body).unwrap()["lines"].to_string()
 }
 
-/// Nobody is brought into a chat with 接口人, idle and with nothing handed out: it stays the chat it was, its
+/// Nobody is brought into a chat with 项目主控, idle and with nothing handed out: it stays the chat it was, its
 /// session open, and its page and the start page say so. Anyone else's chat there takes others.
 #[tokio::test(flavor = "multi_thread")]
-async fn nobody_is_brought_into_a_chat_with_the_liaison() {
+async fn nobody_is_brought_into_a_chat_with_the_project_hub() {
     let mut h = harness("dispatch-crew", &[("lead", true), ("m1", true), ("m2", true)], json!({}));
     let hub = hub_chat(&mut h).await;
     let c =
@@ -107,18 +107,19 @@ async fn nobody_is_brought_into_a_chat_with_the_liaison() {
 /// Someone else hands out nothing in the same project and proposes nobody, whatever the settings are
 /// told of them or an earlier version of them said.
 #[tokio::test(flavor = "multi_thread")]
-async fn nobody_is_given_what_the_liaison_does() {
+async fn nobody_is_given_what_the_project_hub_does() {
     let mut h = harness("dispatch-given", &[("lead", false), ("m1", true)], json!({}));
     let hub = hub_chat(&mut h).await;
     assert!(call(&h, &hub, "status", json!({})).await.contains("可以派给"));
 
     let mut m1 = h.app.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
     m1["duty"] = json!("改过");
-    for (field, value) in [("proposeEmployees", json!(true)), ("canDispatch", json!(true)), ("fixed", json!("liaison"))]
+    for (field, value) in
+        [("proposeEmployees", json!(true)), ("canDispatch", json!(true)), ("fixed", json!("project-hub"))]
     {
         m1[field] = value;
     }
-    m1["seed"] = janus_library::testkit::seed("liaison");
+    m1["seed"] = janus_library::testkit::seed("project-hub");
     post_ok(&h, "/api/setup/employees", m1).await;
     post_ok(&h, "/api/employees/m1/history/1/restore", json!({})).await;
     let saved = h.app.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
@@ -261,7 +262,7 @@ async fn a_team_still_out_of_quota_tells_the_chat_that_asks_for_more() {
     quota_out(&h, "fake", true);
     let ports: Arc<dyn janus_ports::GoalRuns> = h.app.runs.clone();
     for n in 2..=3 {
-        ports.tell_from_dispatcher(&run, HandedBy::Chat("接口人"), "再补一个测试").await.unwrap();
+        ports.tell_from_dispatcher(&run, HandedBy::Chat("项目主控"), "再补一个测试").await.unwrap();
         wait_until(&h.app, &hub, "that it ran out", |_| heard(&h, &hub, &run).len() == n).await;
         let last = heard(&h, &hub, &run).remove(n - 1);
         assert_eq!(last["handed"]["why"], "out_of_quota", "{last}");

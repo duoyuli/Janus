@@ -76,7 +76,7 @@ impl Solos {
     }
 
     /// Loop `id`, which handed `row` out: one the person paused does not wake by itself, nor does any
-    /// while the liaison cannot work (`loops_stopped`).
+    /// while the project hub cannot work (`loops_stopped`).
     fn loop_hears(&self, row: &RecordRow, id: &str) -> Result<Option<FirstAsked>> {
         let Some(def) = self.k.db.get::<LoopDef>(id)? else { return Ok(None) };
         let Some(solo) = self.k.db.record(&def.solo)? else { return Ok(None) };

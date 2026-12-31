@@ -52,7 +52,7 @@ package struct DispatchedItem: Identifiable {
     package let ref: RecordRef
     /// Who does it, in a word: a person's or a team's name.
     package let who: String
-    /// Where it went, in a sentence: 「派给 Codex」, 「交给 Janus 的接口人」.
+    /// Where it went, in a sentence: 「派给 Codex」, 「交给 Janus 项目的主控」.
     package let to: String
     /// Where it changes files, when that is not a copy of its own.
     package let place: String
@@ -77,7 +77,7 @@ package struct DispatchedItem: Identifiable {
     }
 }
 
-/// Who handed a piece of work out, in words: 「接口人派给求伯君」.
+/// Who handed a piece of work out, in words: 「项目主控派给求伯君」.
 package struct HandedOut {
     package let line: String
     package let people: [Person]

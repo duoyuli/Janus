@@ -91,7 +91,7 @@ Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明（�
 - **提议数字员工只归招聘顾问，派活只归接口人**，由是哪一位推出，不是设置：谁都不能打开或关掉，文件、提议和旧版本也带不来（[`Fixed`](../../backend/crates/janus-model/src/employee/fixed.rs)）。任务和对话的成员记下是哪一位，之后删掉了也认得出。
 - 按来自哪一位默认数字员工认，不按名字、分组和 id：改了名的还是，用户自己建的同名的不是。
 - 他们的组「对话」排最前，不能改名；用户把自己的人放进来或移出去不受限，在组里的[不能进队伍](#teams)。分组在读取时定，记录里写着别的组也归到这里，所以没有迁移。
-- 以前归档的保持归档，能恢复；以前删掉的不补回来。接口人不在时，直接找它的入口也不出现（[`liaison`](../../backend/crates/janus-library/src/employee/fixed.rs)）。
+- 以前归档的保持归档，能恢复；以前删掉的不补回来。项目主控不在时，直接找它的入口也不出现（[`project_hub`](../../backend/crates/janus-library/src/employee/fixed.rs)）。
 
 <a id="employee_names"></a>
 ### 名字

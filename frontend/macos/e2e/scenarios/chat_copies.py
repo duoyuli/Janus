@@ -116,10 +116,10 @@ def chat_copies(ctx, c):
 
 @scenario("hub-work", own=True, budget=150)
 def hub_work(ctx, c):
-    """接口人派活，仓库里发生什么：派给数字员工、没写交给谁都被拒绝，说明能派给谁；派给 Agent 的两件活同时做，各在各的副本里，用户的文件夹和没提交的内容不变；做完各送回一次，标明不是用户说的；核对后只做快进合并；两件改了同一处时，后合的发回给原来的人跟上再合；合并后对话里每件有一张卡片；派出去的人没有派活的工具，直接调用被拒绝；服务重启时正在做的那件，重启后告诉接口人一次；用户自己去说了话就算接手，之后不再送回；不是 Git 仓库的文件夹一次只派一件；删除接口人的对话，派出去的活和副本还在"""
+    """项目主控派活，仓库里发生什么：派给数字员工、没写交给谁都被拒绝，说明能派给谁；派给 Agent 的两件活同时做，各在各的副本里，用户的文件夹和没提交的内容不变；做完各送回一次，标明不是用户说的；核对后只做快进合并；两件改了同一处时，后合的发回给原来的人跟上再合；合并后对话里每件有一张卡片；派出去的人没有派活的工具，直接调用被拒绝；服务重启时正在做的那件，重启后告诉主控一次；用户自己去说了话就算接手，之后不再送回；不是 Git 仓库的文件夹一次只派一件；删除主控的对话，派出去的活和副本还在"""
     with ctx.private("hub-work") as ctx:
         t = ctx.team("hub-work", members=("worker",))
-        desk, worker, agent = t.liaison(), t.member("worker"), t.agent()
+        desk, worker, agent = t.project_hub(), t.member("worker"), t.agent()
         repo = git_repo(ctx.path("hub-work", "chats", "账本"), {"README.md": "ledger\n"})
         plain = ctx.path("hub-work", "chats", "手稿")
         os.makedirs(plain, exist_ok=True)
@@ -129,7 +129,7 @@ def hub_work(ctx, c):
 
         def hub(pid):
             chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "有几件事"})["id"])
-            wait(lambda: ctx.replied(chat.id, "有几件事"), "接口人回复", 60)
+            wait(lambda: ctx.replied(chat.id, "有几件事"), "项目主控回复", 60)
             return chat
 
         def call(chat, name, **args):
@@ -147,7 +147,7 @@ def hub_work(ctx, c):
             return [e["data"] for e in chat.has("user.message") if (e["data"].get("handed") or {}).get("id") == id_]
 
         def back(chat, id_, n=1):
-            return wait(lambda: len(heard(chat, id_)) == n and heard(chat, id_)[-1], f"第 {n} 次送回接口人", 60)
+            return wait(lambda: len(heard(chat, id_)) == n and heard(chat, id_)[-1], f"第 {n} 次送回项目主控", 60)
 
         def rested_after(chat, id_):
             """Whether a turn of the chat's ended since it was last told of work `id_`, which opens one if it is at rest."""
@@ -158,9 +158,9 @@ def hub_work(ctx, c):
         _write(f"{repo}/草稿.md", "写到一半\n")
         pre = ctx.api("POST", "/api/start/draft?lang=zh", {"project": pid, "who": {"employee": desk}})
         c(pre["place"]["line"] == "只看不改，要改的派出去" and pre["place"]["copy"] is False and pre["uncommitted"]["line"] == "1 个文件有没提交的改动",
-          f"开始之前：写明接口人只看不改，没提交的内容不带走（{pre['place']['line']}，{pre['uncommitted']['line']}）")
+          f"开始之前：写明项目主控只看不改，没提交的内容不带走（{pre['place']['line']}，{pre['uncommitted']['line']}）")
         chat = hub(pid)
-        c(os.path.realpath(chat.detail()["run"]["workdir"]) == os.path.realpath(repo), "接口人自己在用户的文件夹里，有没提交的内容也不用副本")
+        c(os.path.realpath(chat.detail()["run"]["workdir"]) == os.path.realpath(repo), "项目主控自己在用户的文件夹里，有没提交的内容也不用副本")
         before = [_git(repo, "status", "--porcelain"), _git(repo, "rev-parse", "HEAD")]
         no_one, employee = refused(chat, "dispatch", goal="加合计"), refused(chat, "dispatch", goal="加合计", to=worker)
         c(all(f"（{agent}）：Agent" in x and f"（{t.preset['id']}）：团队" in x and f"（{worker}）" not in x for x in (no_one, employee))
@@ -181,7 +181,7 @@ def hub_work(ctx, c):
             return copy
 
         def merge(id_):
-            """As the liaison does: by what `status` says of the copy. Whether it was on top of the branch."""
+            """As the project hub does: by what `status` says of the copy. Whether it was on top of the branch."""
             seen, _ = call(chat, "status", id=id_)
             on_top = "可以用 --ff-only 合并" in seen
             if on_top:
@@ -194,7 +194,7 @@ def hub_work(ctx, c):
         call(chat, "send", to=second, text="跟上最新提交，解决冲突")
         back(chat, second, 2)
         sent = ctx.run(second).has("user.message")[-1]["data"]
-        c(sent["by"] == "chat" and sent["byName"] and "来自接口人" not in sent["text"], "发回给原来的人，记着是接口人说的，原话里不带写给 Agent 的说明")
+        c(sent["by"] == "chat" and sent["byName"] and "来自项目主控" not in sent["text"], "发回给原来的人，记着是项目主控说的，原话里不带写给 Agent 的说明")
         _git(copy, "reset", "-q", "--hard", _git(repo, "rev-parse", "HEAD").strip())
         commit(second, "合计\n税率\n")
         c(merge(second) and read_file(f"{repo}/total.ts") == "合计\n税率\n" and read_file(f"{repo}/草稿.md") == "写到一半\n",
@@ -210,15 +210,15 @@ def hub_work(ctx, c):
         wait(lambda: ctx.run(cut).has("session.prompt"), "第三件开始做", 60)
         ctx.server.stop()
         ctx.server.start()
-        c(back(chat, cut)["handed"]["why"] == "failed", "服务重启打断的那件，重启后告诉接口人是中断的")
+        c(back(chat, cut)["handed"]["why"] == "failed", "服务重启打断的那件，重启后告诉项目主控是中断的")
         ctx.server.stop()
         ctx.server.start()
         ctx.run(first).act("message", member="lead", text="我自己来")
         wait(lambda: ctx.replied(first, "我自己来"), "用户去那边说话", 60)
         # Said before it has read that, the person's words would go into the same turn and be answered with it.
-        wait(lambda: rested_after(chat, cut), "接口人看过重启打断的那件", 60)
+        wait(lambda: rested_after(chat, cut), "项目主控看过重启打断的那件", 60)
         chat.act("message", member="lead", text="看看进展")
-        wait(lambda: ctx.replied(chat.id, "看看进展"), "接口人还能接着用", 60)
+        wait(lambda: ctx.replied(chat.id, "看看进展"), "项目主控还能接着用", 60)
         seen = next(x for x in call(chat, "status")[0].splitlines() if f"（{first}，" in x)
         c([len(heard(chat, i)) for i in (first, second, cut)] == [1, 2, 1] and "用户自己接手了" in seen, "再重启也不重复送；用户说过话的算接手，不再送回，查看时写着")
 
@@ -233,4 +233,4 @@ def hub_work(ctx, c):
 
         ctx.api("DELETE", ctx.at(chat.id))
         row = next((r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] if p["id"] == pid for r in p["records"] if r["id"] == second), None)
-        c(row and os.path.exists(f"{copy}/total.ts"), "删除接口人的对话以后，派出去的活回到项目的列表里，副本还在")
+        c(row and os.path.exists(f"{copy}/total.ts"), "删除项目主控的对话以后，派出去的活回到项目的列表里，副本还在")

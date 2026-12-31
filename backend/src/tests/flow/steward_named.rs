@@ -1,9 +1,9 @@
-//! Whom the person names gets the work itself, not through 接口人: an Agent as a chat in the project,
+//! Whom the person names gets the work itself, not through 项目主控: an Agent as a chat in the project,
 //! a team as a goal. What comes of it is brought to the steward, which adds to it, stops it and has it go
 //! on; and what the steward leaves to others: the person's chats, Loops' sessions, and what a chat with
-//! 接口人 handed out. The steward is the stand-in sidecar (testdata/fake_pi.py).
+//! 项目主控 handed out. The steward is the stand-in sidecar (testdata/fake_pi.py).
 
-use super::steward::{answers_unnamed, handed_to_team, lead_ready, say, wait_note, with_liaison, with_steward};
+use super::steward::{answers_unnamed, handed_to_team, lead_ready, say, wait_note, with_project_hub, with_steward};
 use super::steward_shown::{line, newest};
 use super::*;
 use janus_base::sys::RealPath;
@@ -16,11 +16,11 @@ use janus_steward::store::activity::{ActivityData, ActivityKind};
 use janus_steward::store::projects::{StewardProjectsDb, TeamMessageKind};
 use janus_steward::testkit::typed;
 
-/// The project 笔记, whose folder is no Git repository and where the scripted agent chats, with a 接口人
+/// The project 笔记, whose folder is no Git repository and where the scripted agent chats, with a 项目主控
 /// and the steward; what is dispatched there goes at once.
 pub(super) fn notes(name: &str) -> Harness {
     let h = harness_with(name, &[("lead", false)], json!({}), |c| c.runs.max_running_runs = 1);
-    with_liaison(&h);
+    with_project_hub(&h);
     let folder = h.dir.join("chats").join("notes");
     std::fs::create_dir_all(&folder).unwrap();
     let mut notes = h.app.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
@@ -41,7 +41,7 @@ pub(super) fn last(h: &Harness) -> String {
     h.app.k.db.dispatches(0).unwrap().pop().unwrap().run.unwrap()
 }
 
-/// Named, an Agent works in the project itself, with no 接口人 in between, and what it says comes to the
+/// Named, an Agent works in the project itself, with no 项目主控 in between, and what it says comes to the
 /// steward. More goes to it by its id; stopped, only its turn ends, and more has it go on. Another piece
 /// for the same folder, no Git repository, waits for it.
 #[tokio::test(flavor = "multi_thread")]
@@ -52,7 +52,7 @@ async fn an_agent_named_works_in_the_project_and_reports_to_the_steward() {
     let id = last(&h);
     assert!(went.contains(&format!("{id}，在项目「笔记」，直接交给 Fake")), "{went}");
     let members = h.app.k.db.record(&id).unwrap().unwrap().snapshot["members"].to_string();
-    assert!(!members.contains("liaison"), "{members}");
+    assert!(!members.contains("project-hub"), "{members}");
     wait_until(&h.app, &id, "at work", |e| has(e, "message.delivered") || has(e, "member.status")).await;
     let said = async |id: &str, l: &str| -> Vec<Value> {
         let (_, body) = get(&h.app, &format!("/api/solos/{id}/view?lang={l}")).await;
@@ -113,16 +113,16 @@ async fn one_message_goes_once_to_each_it_names() {
         format!("call dispatch {args}")
     };
     let words = [call(json!("ws-team")), call(Value::Null), call(json!("ws-team"))];
-    let said = say(&h.app, &format!("让团队改首页，接口人也看看\n{}", words.join("\n"))).await;
+    let said = say(&h.app, &format!("让团队改首页，主控也看看\n{}", words.join("\n"))).await;
     assert!(said.contains("这条消息已经交给过它，没有再派"), "{said}");
     let to: Vec<String> =
         h.app.k.db.dispatches(0).unwrap().iter().map(|d| serde_json::to_string(&d.to.who).unwrap()).collect();
-    assert_eq!(to, [r#"{"preset":"ws-team"}"#, r#"{"employee":"liaison"}"#], "{said}");
+    assert_eq!(to, [r#"{"preset":"ws-team"}"#, r#"{"employee":"project-hub"}"#], "{said}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// What only others may do is refused, saying where to go: speaking in a chat of the person's, stopping a
-/// Loop's session, and speaking to what 接口人 handed out, which is stopped directly. Stopping 接口人's
+/// Loop's session, and speaking to what 项目主控 handed out, which is stopped directly. Stopping 项目主控's
 /// chat says what it leaves at work.
 #[tokio::test(flavor = "multi_thread")]
 async fn what_is_not_its_to_move_on_is_refused() {
@@ -141,12 +141,12 @@ async fn what_is_not_its_to_move_on_is_refused() {
     let out = NewChat { who: One::Agent("fake".into()), project: "ws".into(), ..Default::default() };
     let out = h.app.solos.start_chat(out, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();
     let solo = h.app.solos.solo(&out).unwrap();
-    let said = h.app.sessions.post_from_dispatcher(&*solo, HandedBy::Chat("接口人"), "改说明 [slow]");
+    let said = h.app.sessions.post_from_dispatcher(&*solo, HandedBy::Chat("项目主控"), "改说明 [slow]");
     h.app.sessions.send_steer(&*solo, janus_session::SendTo::LEAD, janus_session::Steer::Message(said)).unwrap();
     for id in [&desk, &out] {
         wait_until(&h.app, id, "at work", |e| has(e, "session.prompt") && !turn_over(e)).await;
     }
-    let stopped = ask(&h, "接口人先停", "stop", json!({ "id": desk })).await;
+    let stopped = ask(&h, "主控先停", "stop", json!({ "id": desk })).await;
     assert!(stopped.contains("它派出去的活没有跟着停，还在做") && stopped.contains(&out), "{stopped}");
     // What it left at work is stopped by its own id, and goes on through whoever handed it out.
     let refused = ask(&h, "让它快点", "send", json!({ "to": out, "text": "快点" })).await;

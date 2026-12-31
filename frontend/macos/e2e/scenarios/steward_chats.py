@@ -17,7 +17,7 @@ from stand_in_steward import stand_in_sidecar
 
 @scenario("steward_chats", own=True, budget=90)
 def steward_chats(ctx, c):
-    """管家把不属于任何项目的事交给临时对话：草稿写着和哪个 Agent，数字员工和团队都被拒；在应用里从草稿的卡片派出后，管家开的对话以目标和用户原话开头，侧栏标着来自管家；对话每答完一轮，Janus 把它最后说的写进管家的对话，按 Markdown 画，卡片能打开对话；管家在它说到一半时停下它，那半句不当成回复，编号对不上时不写出内部的编号；「今天」的「交出去的」列出它；用户在对话里自己说了话就算接手，之后不再写回；管家再说一句以后，用户早先那条不能再撤回，在空输入框按 Esc 也不停下这一轮；写了项目的草稿交给接口人，写文件夹的路径被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；项目记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「项目记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；对话做到一半时 Janus 重启，管家的对话里写明没做完，再重启一次不重复，再说一句它就接着做；对话的 Agent 登录失效、额度用完时各写一条，写明先怎么处理，状况提醒不再说一遍，处理好再说一句就接着做；用户往这个对话里拉人以后，新目标不写成管家派的；应用显示的每一块都和服务端的视图一致"""
+    """管家把不属于任何项目的事交给临时对话：草稿写着和哪个 Agent，数字员工和团队都被拒；在应用里从草稿的卡片派出后，管家开的对话以目标和用户原话开头，侧栏标着来自管家；对话每答完一轮，Janus 把它最后说的写进管家的对话，按 Markdown 画，卡片能打开对话；管家在它说到一半时停下它，那半句不当成回复，编号对不上时不写出内部的编号；「今天」的「交出去的」列出它；用户在对话里自己说了话就算接手，之后不再写回；管家再说一句以后，用户早先那条不能再撤回，在空输入框按 Esc 也不停下这一轮；写了项目的草稿交给项目主控，写文件夹的路径被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；项目记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「项目记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；对话做到一半时 Janus 重启，管家的对话里写明没做完，再重启一次不重复，再说一句它就接着做；对话的 Agent 登录失效、额度用完时各写一条，写明先怎么处理，状况提醒不再说一遍，处理好再说一句就接着做；用户往这个对话里拉人以后，新目标不写成管家派的；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-chats") as ctx:
         run(ctx, c)
 
@@ -135,9 +135,9 @@ def run(ctx, c):
         c(not ctx.run(chat).has("message.retracted") and len(ctx.run(chat).has("session.interrupted")) == stops, "应用：在空输入框按 Esc，管家交代的这一轮照常做")
     ctx.run(chat).act("interrupt", member="lead")
 
-    # A project may be named, a folder's path is refused; its work is 接口人's, not its default
+    # A project may be named, a folder's path is refused; its work is 项目主控's, not its default
     # Agent's. A draft declined in the app opens no chat.
-    folder, desk = ctx.path("steward-chats", "chats", "notes"), t.liaison()
+    folder, desk = ctx.path("steward-chats", "chats", "notes"), t.project_hub()
     ctx.api("POST", "/api/setup/projects", {"id": "steward-chats-notes", "name": "笔记", "path": folder, "who": {"agent": agent}})
     ask(ctx, "整理笔记里的待办", call("dispatch", {"goal": "整理待办", "project": ctx.path("steward-chats", "elsewhere")}),
         call("dispatch", {"goal": "整理笔记里的待办", "project": "笔记"}))
@@ -145,7 +145,7 @@ def run(ctx, c):
     st = same_view(ctx, "应用的对话上方列出在项目里做的草稿", drafts, *page(""), want=bool)
     d = drafts(st["steward"])
     c("的项目：不写 id 调用 status，看有哪些" in said and [(x["project"], x["who"]) for x in d] == [("steward-chats-notes", {"employee": desk})],
-      f"管家只能写项目的名字，写文件夹的路径被拒；项目里的事交给接口人（{d[0]['projectName']} · {d[0]['to']}）")
+      f"管家只能写项目的名字，写文件夹的路径被拒；项目里的事交给项目主控（{d[0]['projectName']} · {d[0]['to']}）")
     press(ctx, f"steward-decline-draft {d[0]['id']}", "POST", f"/api/steward/dispatches/{d[0]['id']}/decline")
     same_view(ctx, "应用里不派这份草稿", drafts, want=lambda x: x == [])
     ctx.api("POST", f"/api/steward/dispatches/{d[0]['id']}/reopen")

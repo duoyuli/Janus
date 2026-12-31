@@ -24,6 +24,6 @@ package protocol StartsWork: AnyObject {
 }
 
 extension StartsWork {
-    /// Show the start page set to a chat with 接口人 in `project`: nothing starts before the first words.
-    package func prepare(_ liaison: Liaison, in project: String) { prepare(.one(.employee(liaison.employee)), in: project) }
+    /// Show the start page set to a chat with 项目主控 in `project`: nothing starts before the first words.
+    package func prepare(_ projectHub: ProjectHub, in project: String) { prepare(.one(.employee(projectHub.employee)), in: project) }
 }

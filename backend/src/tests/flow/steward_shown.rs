@@ -2,7 +2,7 @@
 //! handed out and what a record asks as cards that say how they stand now, what else it did as lines, and a
 //! draft with where it goes, put back after the person said no.
 
-use super::steward::{lead_ready, say, wait_note, with_liaison, with_steward};
+use super::steward::{lead_ready, say, wait_note, with_project_hub, with_steward};
 use super::steward_named::{ask, last, notes, turn_over};
 use super::*;
 use janus_kernel::records::RecordOrigin;
@@ -30,7 +30,7 @@ pub(super) fn line(act: &Value) -> String {
     spans + act["said"].as_str().unwrap_or_default()
 }
 
-/// Work handed out is a card under the answer, which follows the work: at work, then stopped. A 接口人
+/// Work handed out is a card under the answer, which follows the work: at work, then stopped. A 项目主控
 /// whose own turn is over is at work while what it handed out is, and stopping it lists that, to stop one
 /// by one. Each opens its record; once that is deleted, a line says so.
 #[tokio::test(flavor = "multi_thread")]
@@ -42,7 +42,7 @@ async fn work_handed_out_stands_under_the_answer_as_it_is_now() {
     let answer = newest(&h, "reply").await;
     let card = &answer["dispatched"][0];
     let shown = |c: &Value| ["id", "owner", "title", "to"].map(|k| c[k].as_str().unwrap().to_string());
-    assert_eq!(shown(card), [desk.as_str(), "solo", "理一理说明 [slow]", "交给笔记的接口人"].map(String::from));
+    assert_eq!(shown(card), [desk.as_str(), "solo", "理一理说明 [slow]", "交给笔记项目的主控"].map(String::from));
     assert_eq!((&card["state"]["text"], &card["canStop"]), (&json!("干活中"), &json!(true)), "{card}");
     assert_eq!(answer["kept"], json!([]), "told once");
     let listed = page(&h).await["projects"]["dispatched"][0].clone();
@@ -51,10 +51,10 @@ async fn work_handed_out_stands_under_the_answer_as_it_is_now() {
     let out = NewChat { who: One::Agent("fake".into()), project: "ws".into(), ..Default::default() };
     let out = h.app.solos.start_chat(out, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();
     let solo = h.app.solos.solo(&out).unwrap();
-    let said = h.app.sessions.post_from_dispatcher(&*solo, HandedBy::Chat("接口人"), "改说明 [slow]");
+    let said = h.app.sessions.post_from_dispatcher(&*solo, HandedBy::Chat("项目主控"), "改说明 [slow]");
     h.app.sessions.send_steer(&*solo, janus_session::SendTo::LEAD, janus_session::Steer::Message(said)).unwrap();
     wait_until(&h.app, &out, "at work", |e| has(e, "session.prompt") && !turn_over(e)).await;
-    ask(&h, "接口人先停", "stop", json!({ "id": desk, "reason": "先想想" })).await;
+    ask(&h, "主控先停", "stop", json!({ "id": desk, "reason": "先想想" })).await;
     let answer = newest(&h, "reply").await;
     let act = &answer["acts"][0];
     assert_eq!(line(act), "停下「理一理说明 [slow]」这一轮：先想想", "{answer}");
@@ -62,7 +62,7 @@ async fn work_handed_out_stands_under_the_answer_as_it_is_now() {
     let left = &act["body"]["items"];
     assert_eq!((&act["body"]["kind"], left.as_array().unwrap().len()), (&json!("work"), 1), "{act}");
     assert_eq!((&left[0]["id"], &left[0]["canStop"]), (&json!(out), &json!(true)), "{left}");
-    assert_eq!(left[0]["told"], "接口人", "who dispatched it hears of it, not the steward: {left}");
+    assert_eq!(left[0]["told"], "项目主控", "who dispatched it hears of it, not the steward: {left}");
 
     ask(&h, "那个也停", "stop", json!({ "id": out })).await;
     wait_until(&h.app, &out, "stopped", turn_over).await;
@@ -79,7 +79,7 @@ async fn work_handed_out_stands_under_the_answer_as_it_is_now() {
     assert!(first["dispatched"].is_null(), "{first}");
     assert_eq!(
         (line(&first["acts"][0]).as_str(), &first["acts"][0]["tail"]),
-        ("交给笔记的接口人：理一理说明 [slow]", &json!("已经删了"))
+        ("交给笔记项目的主控：理一理说明 [slow]", &json!("已经删了"))
     );
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -161,7 +161,7 @@ async fn what_a_record_asks_is_a_card_that_answers_it() {
 async fn a_draft_not_wanted_is_put_back() {
     let h = harness("steward-shown-draft", &[("lead", false)], json!({}));
     with_steward(&h);
-    with_liaison(&h);
+    with_project_hub(&h);
     let goal = |to: Value| {
         let mut args = json!({ "project": "ws", "goal": "修白屏" });
         args["to"] = to;
@@ -171,9 +171,12 @@ async fn a_draft_not_wanted_is_put_back() {
     let drafts = page(&h).await["projects"]["drafts"].clone();
     let says = |d: &Value| (d["to"].as_str().unwrap().to_string(), d["how"].as_str().unwrap().to_string());
     let (to, how) = says(&drafts[0]);
-    assert_eq!((to.as_str(), how.as_str()), ("交给 ws 的接口人", "它先弄清背景，再决定派给谁，做完由它核对。"));
+    assert_eq!((to.as_str(), how.as_str()), ("交给 ws 项目的主控", "它先弄清背景，再决定派给谁，做完由它核对。"));
     let (to, how) = says(&drafts[1]);
-    assert_eq!((to.as_str(), how.as_str()), ("在 ws 里交给团队「ws」", "你点了名，所以不经过接口人，结果由你自己看。"));
+    assert_eq!(
+        (to.as_str(), how.as_str()),
+        ("在 ws 里交给团队「ws」", "你点了名，所以不经过项目主控，结果由你自己看。")
+    );
 
     // Its card says that it waits, so the answer does not; nor what the person decided, where they did.
     let said = async || {
