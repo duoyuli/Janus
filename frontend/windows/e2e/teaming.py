@@ -166,6 +166,15 @@ def team_task(ctx, c):
     st = app.until(lambda s: s["run"] and s["run"]["loaded"] and {"Session", "Result"} <= set(s["clickable"]), "英文的任务页", show=lambda s: s["clickable"])
     app.do("shot team-english", "page plan", "shot plan-english")
     c(drawn(app.picture("team-english")) and drawn(app.picture("plan-english")), "英文，1024×768（team-english.png、plan-english.png）")
+    # Beside a collaborator at work, where the buttons leave the settings the least room.
+    t.fake.remove("t1-go")
+    last = t.run("Print invoices").id
+    said, refused = t.fake.board(last, "lead").call("orchestrate", {"subtasks": [subtask("T1", t.member("han"), title="Print page")]})
+    c(not refused, f"又派了一件（{said[:60] if refused else '已接受'}）")
+    app.do("size 1280x860", f"open run:{last}", "page subtask:T1")
+    st = app.until(lambda s: "Stop & Take Over" in s["run"]["conversations"].get("subtask:T1", {}).get("buttons", []), "协作者在做", show=lambda s: s["run"]["conversations"].keys())
+    app.do("shot team-english-beside")
+    c(drawn(app.picture("team-english-beside")), "英文，旁边是正在做的协作者（team-english-beside.png）")
 
 
 @scenario("team-keys")

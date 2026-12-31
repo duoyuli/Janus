@@ -759,7 +759,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, drawn: &Drawn<'_>)
             match f.rest {
                 Some(_) => vec![b(Act::TakeOver, "接管", "Take Over", false, false), send("发送", "Send")],
                 None => vec![
-                    b(Act::Interrupt, "打断并接管", "Interrupt and Take Over", false, true),
+                    b(Act::Interrupt, "打断并接管", "Stop & Take Over", false, true),
                     b(Act::TakeOver, "接管", "Take Over", false, false),
                     send("插话", "Steer"),
                 ],
