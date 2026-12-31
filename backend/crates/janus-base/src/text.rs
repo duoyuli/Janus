@@ -440,8 +440,10 @@ pub fn plain(t: &str) -> String {
     let s = s.replace("**", "").replace('`', "");
     s.split('\n')
         .map(|line| {
-            let marks = line.len() - line.trim_start_matches('#').len();
-            if marks > 0 { line[marks..].trim_start() } else { line }
+            // With no space after them they are part of the words, as in `#42`.
+            let said = line.trim_start_matches('#');
+            let heading = said.len() < line.len() && (said.is_empty() || said.starts_with(char::is_whitespace));
+            if heading { said.trim_start() } else { line }
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -482,6 +484,7 @@ mod tests {
         assert_eq!(opening("#42 修好了\n其余"), "#42 修好了", "an issue, not a heading");
         assert_eq!(opening("## 都做完了\n| 项 | 值 |"), "都做完了", "nothing else but a table");
         assert_eq!((opening(""), opening("\n---\n")), (String::new(), String::new()));
+        assert_eq!(plain("## 结论\n  缩进的一行\n#42 修好了\n#"), "结论\n  缩进的一行\n#42 修好了\n");
     }
 
     #[test]
