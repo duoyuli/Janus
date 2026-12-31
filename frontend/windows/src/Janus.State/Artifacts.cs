@@ -7,11 +7,23 @@ namespace Janus.State;
 public sealed partial class AppStore
 {
     /// <summary>Open an artifact of the record at <paramref name="record"/> at its newest version, where the person comments on it and goes to the others.</summary>
-    public async Task OpenArtifact(string record, string artifact)
+    public Task OpenArtifact(string record, string artifact) => OpenArtifact(record, artifact, again: true);
+
+    /// <summary>Open a version an agent just published, unless the person has the page in front of them: it goes on to the new version there. One Janus lists the
+    /// unresolved on comes without a version, and does not open by itself.</summary>
+    private void OpenPublished(StreamNotice.Event e)
+    {
+        if (e.Content["type"].Str != "artifact.published" || e.Content["version"].Int is null) return;
+        _ = OpenArtifact(Owners.Of(e.Content["owner"].Str).Path(e.RecordId), e.Content["artifact"].Str, again: false);
+    }
+
+    private async Task OpenArtifact(string record, string artifact, bool again)
     {
         try
         {
-            var path = (await Api.Get($"{record}/artifacts/{Api.Q(artifact)}/link"))["path"].Str;
+            var link = await Api.Get($"{record}/artifacts/{Api.Q(artifact)}/link");
+            if (!again && link["shown"].Bool == true) return;
+            var path = link["path"].Str;
             // Of the service itself, whatever it says.
             if (!Uri.TryCreate(Api.Base, path, out var page) || page.Authority != Api.Base.Authority || page.Scheme != Api.Base.Scheme) throw new ApiException(200, L.Text("服务给的地址不是它自己的"));
             Services.Effects.Open(page);

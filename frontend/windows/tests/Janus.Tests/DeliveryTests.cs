@@ -113,6 +113,31 @@ public sealed class DeliveryTests
         Assert.Equal("打不开这个页面", Assert.Single(root.Problems).Problem.Context);
     });
 
+    [Theory]
+    [InlineData("""{"run":"r","owner":"run","type":"artifact.published","artifact":"a1","version":2}""", "false", 1)]
+    // The person has it in front of them: it goes on to the new version there.
+    [InlineData("""{"run":"r","owner":"run","type":"artifact.published","artifact":"a1","version":2}""", "true", 0)]
+    // Janus's own page of what is unresolved, and anything else that happens.
+    [InlineData("""{"run":"r","owner":"run","type":"artifact.published","artifact":"a1"}""", "false", 0)]
+    [InlineData("""{"run":"r","owner":"run","type":"artifact.answered","artifact":"a1","version":2}""", "false", 0)]
+    public void A_page_opens_by_itself_when_an_agent_publishes_it(string content, string shown, int opened) => Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says(Link, $$"""{"path":"/artifact/run/r/a1/2/key/","shown":{{shown}}}""");
+        service.Says("/api/solos/s/artifacts/last/link", """{"path":"/artifact/solo/s/last/1/key/","shown":false}""");
+        var root = service.Store();
+        await root.Boot();
+        await Until(() => service.Streams.Count == 1, "the stream");
+        await service.Streams[0].Say("ready", "{}");
+        await service.Streams[0].Say("event", content);
+        // One of a chat after it, which opens whatever the first did.
+        await service.Streams[0].Say("event", """{"run":"s","owner":"solo","type":"artifact.published","artifact":"last","version":1}""");
+        await Until(() => service.Effects.Opened.Any(o => o.AbsolutePath.Contains("/last/", StringComparison.Ordinal)), "the last page to open");
+        Assert.Equal(opened, service.Effects.Opened.Count(o => o.AbsolutePath.Contains("/a1/", StringComparison.Ordinal)));
+        Assert.Empty(root.Problems);
+        root.Close();
+    });
+
     [Fact]
     public void The_links_for_other_devices_are_copied() => Run(async () =>
     {

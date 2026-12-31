@@ -29,7 +29,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 - 每一版一个地址、一把钥匙，由本机令牌派生，重启后不变。页面只知道自己这一版的，别的版本的地址只有外壳知道。
 - 应用只拿最新一版的地址，看以前的版本在外壳里切换。
 - 外壳开着时听一条流（[`live`](../../backend/src/api/artifacts/frame.rs)）：评论、处理的进展和版本一变就收到，不定时查。正在看最新一版的，有新版就原地换过去，滚动位置、正在写的评论和页面里填了一半的字段都留着；看着旧版的不跳走，只写明最新的是哪一版。标签页切到后台时断开，回来再连。
-- Agent 每发布一版，应用就在浏览器里打开一次（[`AppStore.openPublished`](../../frontend/macos/Sources/JanusState/Artifacts.swift)）。最新一版正开在用户面前时不再打开，它自己会换成新版。应用没开着时错过的不补开；Janus 自己发布的不自动打开。
+- Agent 每发布一版，应用就在浏览器里打开一次（Mac 的 [`AppStore.openPublished`](../../frontend/macos/Sources/JanusState/Artifacts.swift)，Windows 的 [`Artifacts.cs`](../../frontend/windows/src/Janus.State/Artifacts.cs)）。最新一版正开在用户面前时不再打开，它自己会换成新版。应用没开着时错过的不补开；Janus 自己发布的不自动打开。
 - 页面存的状态在浏览器里，每版各一份：在旧版上的操作不会盖掉新版的，新版从前一版存下的接着用。
 
 <a id="page_kit"></a>

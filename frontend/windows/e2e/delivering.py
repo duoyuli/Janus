@@ -54,8 +54,10 @@ def delivery(ctx, c):
 
     # The page: at the address the service gives.
     link = ctx.api("GET", f"{ctx.at(run.id)}/artifacts/{reports[0]['artifact']}/link")["path"]
+    st = app.until(lambda s: s["opened"], "发布后在浏览器里打开报告")
+    c(st["opened"] == [f"http://{ctx.addr}{link}"], f"负责人发布的报告自动在浏览器里打开一次（{st['opened']}）")
     app.do("click 打开")
-    st = app.until(lambda s: s["opened"], "在浏览器里打开报告")
+    st = app.until(lambda s: len(s["opened"]) == 2, "点「打开」再在浏览器里打开报告")
     c(st["opened"][-1] == f"http://{ctx.addr}{link}", "「打开」打开的是服务端给的地址")
     c(not ctx.api("GET", "/api/meta")["system"]["features"]["otherDevices"] and "在别的设备上打开" not in st["clickable"], "Windows 上别的设备打不开它，卡片上没有那个按钮")
 
@@ -270,7 +272,7 @@ def documents(ctx, c):
 
 @scenario("pages")
 def pages(ctx, c):
-    """对话里：Agent 发布的页面是一张卡片，在浏览器里打开；回复里的链接打开 Janus 里的文档窗口，切到别的页面窗口还在；程序只在文件夹里显示；自己选的 Markdown 文件也在这样的窗口里打开"""
+    """对话里：Agent 发布的页面自动在浏览器里打开，也是一张卡片，点「打开」再打开；回复里的链接打开 Janus 里的文档窗口，切到别的页面窗口还在；程序只在文件夹里显示；自己选的 Markdown 文件也在这样的窗口里打开"""
     ctx.serve()
     ctx.hire()
     chat = ctx.open_chat(ctx.employee)
@@ -289,16 +291,18 @@ def pages(ctx, c):
     app.do("shot pages")
     c(drawn(app.picture("pages")), "页面的卡片（pages.png）")
     link = ctx.api("GET", f"{ctx.at(chat.id)}/artifacts/{published}/link")["path"]
+    st = app.until(lambda s: s["opened"], "发布后在浏览器里打开")
+    c(st["opened"] == [f"http://{ctx.addr}{link}"], f"发布后自动在浏览器里打开一次（{st['opened']}）")
     app.do("click 打开")
-    st = app.until(lambda s: s["opened"], "在浏览器里打开")
-    c(st["opened"] == [f"http://{ctx.addr}{link}"], "「打开」打开的是服务端给的地址")
+    st = app.until(lambda s: len(s["opened"]) == 2, "点「打开」再在浏览器里打开")
+    c(st["opened"][-1] == f"http://{ctx.addr}{link}", "「打开」打开的是服务端给的地址")
     st = app.do("link 说明")
     guide = os.path.join(folder, "guide.md")
     c([os.path.normcase(p) for p in st["windows"]] == [os.path.normcase(guide)], f"回复里的链接在自己的窗口里打开文档（{st['windows']}）")
     st = app.do("open inbox", f"open solo:{chat.id}", "link 说明")
     c(len(st["windows"]) == 1, "离开再回来，还是那一个窗口")
     st = app.do("link 程序")
-    c([os.path.normcase(p) for p in st["revealed"]] == [os.path.normcase(os.path.join(folder, "run.exe"))] and len(st["opened"]) == 1, "链接到程序时只在文件资源管理器中显示")
+    c([os.path.normcase(p) for p in st["revealed"]] == [os.path.normcase(os.path.join(folder, "run.exe"))] and len(st["opened"]) == 2, "链接到程序时只在文件资源管理器中显示")
     st = app.do("link 报告", "link 旧图")
     c([os.path.normcase(p) for p in st["openedFiles"]] == [os.path.normcase(os.path.join(folder, "a.pdf"))], f"链接到 PDF 时用默认应用打开（{st['openedFiles']}）")
     c("找不到「没有.png」" in (st["toast"] or ""), f"链接到的文件不在时写明（{st['toast']}）")
