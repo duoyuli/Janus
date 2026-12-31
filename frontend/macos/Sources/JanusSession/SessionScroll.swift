@@ -42,6 +42,8 @@ package struct SessionScroll: View {
     /// How far the opening conversation got in building its newest batch, a step a frame
     /// (`SessionWindow.steps`).
     @Local private var step = 0
+    /// The running turn whose own line went out of view at the top, by its row.
+    @Local private var passed: Int?
 
     package var body: some View {
         let all = lines
@@ -233,8 +235,15 @@ package struct SessionScroll: View {
             }
             .padding(.top, gap).probedSessionRow(r.id, order: l.index)
         } else {
-            LiveRow(run: run, target: target, working: working)
+            LiveRow(run: run, st: st, target: target, working: working, going: beneath, quiet: quiet)
         }
+    }
+
+    /// The running turn when its line, which says what the agent is at, is above what is in view or built.
+    private var beneath: Served.Session.Head? {
+        guard !working, let at = rows.lastIndex(where: { if case .head(_, let t, _, _) = $0 { t.running } else { false } }), case .head(let id, let turn, _, _) = rows[at] else { return nil }
+        let start = SessionWindow.start(SessionScroll.ids(rows), from: run.sessionFrom[target], step: step)
+        return passed == id || at < start ? turn : nil
     }
 
     /// Whether the lead goes on in its turn after someone else's update: its name is said again.
@@ -281,7 +290,13 @@ package struct SessionScroll: View {
                 ForEach(injected) { SessionItem(run: run, st: st, e: $0, docked: docked) }
             }
         case .item(let e, _): SessionItem(run: run, st: st, e: e, docked: docked)
-        case .head(_, let t, let open, _): TurnHead(run: run, st: st, turn: t, quiet: t.running ? quiet : nil, open: open) { toggle(r.id, !(open ?? false)) }
+        case .head(let id, let t, let open, _):
+            TurnHead(run: run, st: st, turn: t, quiet: t.running ? quiet : nil, open: open) { toggle(r.id, !(open ?? false)) }
+                // The line at the end makes the page taller, which moves this one further out of view while the
+                // end is followed, and back into it when the line goes: neither undoes the other.
+                .onGeometryChange(for: Bool.self) { t.running && $0.frame(in: .scrollView).maxY < SessionRhythm.block } action: { out in
+                    if out { passed = id } else if passed == id { passed = nil }
+                }
         case .activity(_, let es, let open, let summary, _): ActivityRow(run: run, events: es, open: open, summary: summary, st: st) { toggle(r.id, !(open ?? true)) }
         case .text(_, let es, let reply, let folded, _):
             TextRow(events: es, reply: reply, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
@@ -380,19 +395,24 @@ package enum SessionWindow {
 }
 
 /// The newest row of a conversation: the reply its session is writing right now, and while its
-/// turn runs at the detail level, a line that it is at work (`WorkingLine`). Reads the run's live
+/// turn runs, a line that it is at work: at the detail level always (`WorkingLine`), else once the turn's
+/// own line is out of view (`RunningLine`). Reads the run's live
 /// previews itself, so a frame redraws this row and nothing else.
 struct LiveRow: View {
     let run: RecordModel
+    let st: Served.Record
     let target: SessionTarget
     /// The session's turn runs and the line that it is at work shows (`Served.Session.working`).
     let working: Bool
+    /// The running turn whose own line is out of view.
+    let going: Served.Session.Head?
+    let quiet: SessionQuiet?
 
     var body: some View {
         let live = !run.isReplaying
         let s = live ? run.preview[target.label] : nil
         let text = s?.text ?? ""
-        let atWork = live && working
+        let atWork = live && working, going = live ? going : nil
         VStack(alignment: .leading, spacing: 0) {
             if !text.isEmpty {
                 // The space the server puts above text written while a turn runs, so the record
@@ -404,7 +424,11 @@ struct LiveRow: View {
             if atWork {
                 WorkingLine(thought: text.isEmpty ? s?.thought ?? "" : "").padding(.top, SessionRhythm.block)
             }
-            if text.isEmpty && !atWork { Color.clear.frame(height: 1) }
+            if let going {
+                RunningLine(run: run, st: st, turn: going, quiet: quiet, counts: false).padding(.top, SessionRhythm.block)
+                    .probedSessionGoing(RunningLine.words(run, st, going, counts: false, now: going.start))
+            }
+            if text.isEmpty && !atWork && going == nil { Color.clear.frame(height: 1) }
         }
     }
 }

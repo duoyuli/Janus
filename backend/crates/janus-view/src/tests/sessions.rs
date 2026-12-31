@@ -633,6 +633,69 @@ fn a_collaborator_that_asked_waits_and_goes_on_from_the_answer() {
     assert_eq!(heads(&log.view(), &key), running);
 }
 
+/// The lead does a critique itself: at it from the attempt's start on, below its own turn that is over, and done
+/// once the critique is. Its own turn, waiting in a call meanwhile, goes on.
+#[test]
+fn a_subtask_the_lead_does_itself_ends_with_its_own_session() {
+    for waiting in [false, true] {
+        let mut log = Log::default();
+        let lead = |kind: &str, d: Value| ev(kind).actor("lead").data(d);
+        log.add(ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "挑错", "workdir": "/tmp/x" })));
+        let critique = json!([{ "id": "C1", "title": "挑错", "member": "lead", "deps": [] }]);
+        log.add(lead("orchestration.accepted", json!({ "subtasks": critique })));
+        log.add(lead("member.message", json!({ "text": "分好工了。" })));
+        let own = log.events.last().unwrap().ts;
+        if !waiting {
+            log.add(lead("member.status", json!({ "status": "waiting_for_input" })));
+            assert!(!log.view().sessions["member:lead"].busy);
+        }
+        log.add(ev("attempt.started").to("lead").subtask("C1").attempt(1).data(json!({ "session": "c1" })));
+        let start = log.events.last().unwrap().ts;
+        let v = log.view();
+        assert!(v.sessions["member:lead"].busy);
+        let rows = &v.sessions["member:lead"].rows;
+        let started = rows.iter().rposition(|r| matches!(r, Row::Post { .. }));
+        let at_it = rows.iter().rposition(|r| matches!(r, Row::Head { running: true, .. }));
+        assert_eq!(started < at_it, !waiting, "that it started stands above what it is at: {rows:?}");
+        let now = heads(&v, "member:lead");
+        let running = if waiting { own } else { start };
+        assert_eq!(now.last(), Some(&format!("running since {running}")), "{now:?}");
+
+        log.add(ev("member.message").actor("lead").subtask("C1").data(json!({ "text": "没有问题。" })));
+        assert_eq!(heads(&log.view(), "member:lead").iter().filter(|h| h.starts_with("running")).count(), 1);
+        log.add(ev("subtask.succeeded").subtask("C1").attempt(1).data(json!({ "summary": "没有问题" })));
+        let v = log.view();
+        let now = heads(&v, "member:lead");
+        assert_eq!(v.sessions["member:lead"].busy, waiting, "{now:?}");
+        assert!(now.last().unwrap().starts_with("工作了"), "{now:?}");
+        assert_eq!(now.iter().any(|h| h == &format!("running since {own}")), waiting, "{now:?}");
+    }
+}
+
+/// The lead cuts in before the collaborator said anything: the turn is the collaborator's all the same, and stays
+/// theirs once the subtask is given to another.
+#[test]
+fn a_turn_nobody_spoke_in_yet_names_whose_session_it_is() {
+    let mut log = goal_run();
+    let told = json!({ "id": "m9", "text": "文件名带月份。", "delivery": "steer" });
+    log.add(ev("message.routed").actor("lead").to("researcher").subtask("T1").data(told));
+    log.add(ev("message.delivered").subtask("T1").data(json!({ "id": "m9" })));
+    let names = |log: &Log, key: &str| -> Vec<String> {
+        let rows = log.view().sessions[key].rows.clone();
+        rows.iter().filter_map(|r| if let Row::Head { member, .. } = r { Some(member.clone()) } else { None }).collect()
+    };
+    let key = crate::sessions::subtask_key("T1");
+    assert_eq!(names(&log, &key), ["researcher"]);
+    assert_eq!(names(&log, &member_key("researcher")), ["researcher"]);
+
+    let given = json!({ "subtasks": [{ "id": "T1", "title": "调研", "member": "implementer", "deps": [] }] });
+    log.add(ev("orchestration.changed").actor("lead").data(given));
+    log.add(ev("attempt.started").to("implementer").subtask("T1").attempt(2).data(json!({ "session": "s2" })));
+    let now = names(&log, &key);
+    assert_eq!(now.last().unwrap(), "implementer");
+    assert!(now.len() == 1 || now[0] == "researcher", "{now:?}");
+}
+
 /// The composer of a dispatched team's page names whom it talks to: the collaborator in its conversation, the
 /// lead in the lead's.
 #[test]

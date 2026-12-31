@@ -145,6 +145,11 @@ impl SessionTurn {
     pub const OPENED: SessionTurn =
         SessionTurn { person: false, idle: false, retrying: None, opening: false, asking: false };
 
+    /// Whether the agent is at it: neither waiting for a message nor for the answer to its question.
+    pub(super) fn is_going(self) -> bool {
+        !self.idle && !self.asking
+    }
+
     fn with_idle(self, idle: bool) -> SessionTurn {
         SessionTurn { idle, opening: false, asking: false, ..self }
     }
@@ -734,9 +739,23 @@ impl RunState {
         self.msgs.iter_mut().find(|m| m.id == id)
     }
 
-    /// The lead's own turn in its conversation: the same fold its composer reads.
+    /// The lead's turn in its conversation: its own session's, and it is not over while a subtask it does
+    /// itself goes on.
     pub fn lead_turn(&self) -> SessionTurn {
-        self.sessions.turn("lead")
+        let own = self.sessions.turn("lead");
+        let does = |t: &&SubtaskView| Actor::of(&t.member) == Actor::Lead;
+        match self.subtasks.iter().filter(does).find_map(|t| t.session.filter(|s| s.is_going())) {
+            Some(s) => SessionTurn { idle: false, retrying: own.retrying.or(s.retrying), ..own },
+            None => own,
+        }
+    }
+
+    /// Whether the session `subtask` names goes on: the subtask's, or the lead's own.
+    pub(super) fn is_going(&self, subtask: Option<&str>) -> bool {
+        match subtask {
+            Some(id) => self.subtask(id).and_then(|t| t.session).is_some_and(SessionTurn::is_going),
+            None => self.sessions.turn("lead").is_going(),
+        }
     }
 
     /// The latest delivery, the one under review.

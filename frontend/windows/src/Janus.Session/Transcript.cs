@@ -32,11 +32,15 @@ public sealed partial class Transcript : View
     private readonly MarkdownView writing;
     private readonly TextBlock thought = Parts.Text("", Face.Note, Theme.Dim, wrap: true);
     private readonly FrameworkElement working;
+    /// <summary>What the running turn is at, while its own line is above what is in view.</summary>
+    private readonly KeyedPanel going = new();
     private readonly ScrollViewer scroll;
     private readonly Grid page = new();
     /// <summary>Runs for a moment after each move of the person's hand: what moves the view meanwhile is theirs.</summary>
     private readonly DispatcherQueueTimer hand = DispatcherQueue.GetForCurrentThread().CreateTimer();
     private bool pressed;
+    /// <summary>Whether the turn's own line is in view is looked at in a moment.</summary>
+    private bool passing;
     private Button? back;
     /// <summary>The newest event of the conversation when the person left the end.</summary>
     private int seen;
@@ -58,7 +62,7 @@ public sealed partial class Transcript : View
         working = Parts.Row(8, 1, new ProgressRing { Width = 14, Height = 14, MinWidth = 0, MinHeight = 0, Foreground = Theme.Dim, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 2, 0, 0) }, tail);
         working.Margin = new(0, RowPainter.Space(Wire.Gap.Block), 0, 0);
         working.MinHeight = 18;
-        var column = Parts.Column(0, rows, writing, working);
+        var column = Parts.Column(0, rows, writing, working, going);
         column.Padding = new(24, 22, 24, 14);
         scroll = new() { Content = Parts.Middle(column, Wide + 48), VerticalAnchorRatio = 0, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         page.Children.Add(scroll);
@@ -67,6 +71,8 @@ public sealed partial class Transcript : View
         // Before the frame is drawn, so the view is never seen to lag behind the end.
         column.SizeChanged += (_, _) => { if (Following) ToEnd(); };
         scroll.SizeChanged += (_, _) => { if (Following) ToEnd(); };
+        scroll.ViewChanged += (_, _) => Passed();
+        column.SizeChanged += (_, _) => Passed();
         Watch(talk, Draw, nameof(Conversation.Rows));
         Watch(talk, DrawLive, nameof(Conversation.Rows), nameof(Conversation.Preview));
         Watch(talk, Bring, nameof(Conversation.Jump));
@@ -81,6 +87,9 @@ public sealed partial class Transcript : View
 
     /// <summary>How far down the view is.</summary>
     public double Top => scroll.VerticalOffset;
+
+    /// <summary>What the line at the end says the running turn is at; null without one.</summary>
+    public string? Going => going.Children.FirstOrDefault() is Panel line ? line.Children.OfType<TextBlock>().FirstOrDefault()?.Text : null;
 
     /// <summary>How many rows are made.</summary>
     public int Made => rows.Children.Count;
@@ -119,6 +128,26 @@ public sealed partial class Transcript : View
         writing.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         working.Visibility = talk.Session.Working ? Visibility.Visible : Visibility.Collapsed;
         thought.Text = text.Length > 0 ? "" : thinks;
+        Passed();
+    }
+
+    /// <summary>Says at the end what the running turn is at once its own line went out of view at the top, and no more once that is back or the turn is over.
+    /// The line makes the page taller, which moves the turn's own further out of view while the end is followed, and back into it when it goes: neither undoes the other.</summary>
+    private void Passed()
+    {
+        if (passing) return;
+        passing = true;
+        // The view changes while the page is laid out, when it takes no other children: they change right after.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            passing = false;
+            var at = talk.Rows.Count - 1;
+            while (at >= 0 && talk.Rows[at] is not Wire.Row.Head { Running: true }) at--;
+            // At the detail level the line that the agent is at it always shows.
+            var gone = at >= 0 && run.Replay is null && !talk.Session.Working
+                && (at < talk.Start || (rows.Of($"{talk.Rows[at].Id}") is FrameworkElement own && Place(own) + own.ActualHeight < RowPainter.Space(Wire.Gap.Block)));
+            going.Show(gone ? [paint.AtEnd((Wire.Row.Head)talk.Rows[at])] : []);
+        });
     }
 
     private Button Earlier(int start)

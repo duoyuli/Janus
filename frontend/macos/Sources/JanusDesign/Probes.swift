@@ -14,6 +14,8 @@ package protocol Probes: AnyObject {
     func sessionScrolled(visible: CGRect, content: CGFloat, above: CGFloat)
     /// Whether the conversation follows its newest row.
     func sessionFollowing(_ on: Bool)
+    /// What the line at the end of the conversation says the running turn is at; nil without one.
+    func sessionGoing(_ words: String?)
     /// Part `part` of the main window is at `frame`, in the window's coordinates.
     func page(_ part: PagePart, at frame: CGRect)
     /// The composer of session `session` is at `frame`, in the window's coordinates; nil once it left.
@@ -45,6 +47,9 @@ extension View {
 
     /// A conversation's scroll view, measured for the driver.
     package func probedSessionScroll(following: Bool) -> some View { modifier(ProbedSessionScroll(following: following)) }
+
+    /// The line at the end of a conversation that says what its running turn is at.
+    package func probedSessionGoing(_ words: String) -> some View { modifier(ProbedSessionGoing(words: words)) }
 
     /// A part of the main window, measured for the driver.
     package func probedPage(_ part: PagePart) -> some View { modifier(ProbedPage(part: part)) }
@@ -87,6 +92,21 @@ private struct ProbedSessionScroll: ViewModifier {
                     probes.sessionScrolled(visible: CGRect(x: 0, y: r.minY, width: 0, height: r.height), content: r.width, above: r.minX)
                 }
                 .onChange(of: following, initial: true) { probes.sessionFollowing(following) }
+        } else {
+            content
+        }
+    }
+}
+
+private struct ProbedSessionGoing: ViewModifier {
+    let words: String
+    @Environment(\.probes) private var probes
+
+    func body(content: Content) -> some View {
+        if let probes {
+            content
+                .onChange(of: words, initial: true) { probes.sessionGoing(words) }
+                .onDisappear { probes.sessionGoing(nil) }
         } else {
             content
         }

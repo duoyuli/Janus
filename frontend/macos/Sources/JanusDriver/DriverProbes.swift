@@ -40,12 +40,16 @@ package final class DriverProbes: Probes {
 
     package func sessionFollowing(_ on: Bool) { following = on }
 
+    private var going: String?
+
+    package func sessionGoing(_ words: String?) { going = words }
+
     /// The conversation for `state` (`conversation`): rows in the conversation's order (a row's id is
     /// its first event's sequence number, negative for a turn's own rows).
     var conversation: JSON {
         let built = rows.sorted { (order[$0.key] ?? 0) < (order[$1.key] ?? 0) }
         let trail = JSON.array(trail.map { JSON.array([JSON(Int($0.at)), JSON(Int($0.offset.rounded())), JSON(Int($0.content.rounded())), .bool($0.following)]) })
-        return ["following": .bool(following), "content": JSON(Int(content.rounded())), "trail": trail,
+        return ["following": .bool(following), "going": going.map { JSON($0) } ?? .null, "content": JSON(Int(content.rounded())), "trail": trail,
                 "offset": JSON(Int(visible.minY.rounded())), "height": JSON(Int(visible.height.rounded())),
                 "rows": JSON.array(built.map { ["id": JSON($0.key), "top": JSON(Int(($0.value.minY + above).rounded())), "bottom": JSON(Int(($0.value.maxY + above).rounded()))] })]
     }

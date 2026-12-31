@@ -46,34 +46,46 @@ package struct TurnHead: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// `工作了 2 分 13 秒 · 运行 3 条命令 · 改 1 个文件` as the server wrote it, or how far a running turn is.
     @ViewBuilder private var line: some View {
         if turn.running {
-            TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                let now = ctx.date.timeIntervalSince1970 * 1000
-                HStack(spacing: 8) {
-                    Shimmer(text: summary(now: now))
-                    if let quiet, let words = quiet.line(at: now) {
-                        Text(verbatim: words).font(.note).foregroundStyle(Color.faint).lineLimit(1).help(quiet.help)
-                    }
-                }
-            }
+            RunningLine(run: run, st: st, turn: turn, quiet: quiet)
         } else {
-            Text(verbatim: summary(now: 0)).font(.note).lineLimit(1)
+            Text(verbatim: turn.summary).font(.note).lineLimit(1)
         }
-    }
-
-    /// `工作了 2 分 13 秒 · 运行 3 条命令 · 改 1 个文件` as the server wrote it, or
-    /// `正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log` with the clock running while it runs.
-    private func summary(now: Double) -> String {
-        guard turn.running else { return turn.summary }
-        let step = Self.step(run, st, turn)
-        return ([L.text("正在工作 · \(L.dur(max(0, now - turn.start)))"), turn.stats, step].filter { !$0.isEmpty }).joined(separator: " · ")
     }
 
     /// The step a running turn's line names, as its call's line (or newest frame) words it.
     package static func step(_ run: RecordModel, _ st: Served.Record, _ turn: Served.Session.Head) -> String {
         guard let seq = turn.step, let e = st.event(seq), case .tool(let t)? = st.lines[seq] else { return "" }
         return ToolRow.words(run, t, e)
+    }
+}
+
+/// What a running turn is at, the clock running: `正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log`, and since
+/// when nothing came. At the top of the turn (`TurnHead`), and without its counts at the end of the page once
+/// that is out of view (`LiveRow`).
+struct RunningLine: View {
+    let run: RecordModel
+    let st: Served.Record
+    let turn: Served.Session.Head
+    var quiet: SessionQuiet?
+    var counts = true
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let now = ctx.date.timeIntervalSince1970 * 1000
+            HStack(spacing: 8) {
+                Shimmer(text: Self.words(run, st, turn, counts: counts, now: now))
+                if let quiet, let words = quiet.line(at: now) {
+                    Text(verbatim: words).font(.note).foregroundStyle(Color.faint).lineLimit(1).help(quiet.help)
+                }
+            }
+        }
+    }
+
+    static func words(_ run: RecordModel, _ st: Served.Record, _ turn: Served.Session.Head, counts: Bool, now: Double) -> String {
+        [L.text("正在工作 · \(L.dur(max(0, now - turn.start)))"), counts ? turn.stats : "", TurnHead.step(run, st, turn)].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

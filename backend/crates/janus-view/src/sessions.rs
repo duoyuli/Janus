@@ -177,6 +177,10 @@ impl SessionFold {
         members.dedup();
         for a in members {
             self.events.entry(member_key(a)).or_default().push(e.seq);
+            // A subtask the lead does itself has a session of its own beside the lead's (`RunState::lead_turn`).
+            if Actor::of(a) == Actor::Lead && e.subtask.is_some() {
+                continue;
+            }
             let turn = self.turns.entry(a.to_string()).or_insert(SessionTurn::OPENED);
             *turn = turn.after(e, d);
         }
@@ -197,7 +201,7 @@ impl SessionFold {
         }
     }
 
-    /// Agent `a`'s turn over its own events; a session it never had is one that just opened.
+    /// Agent `a`'s turn over its own events, for the lead those outside any subtask; a session it never had is one that just opened.
     pub(super) fn turn(&self, a: &str) -> SessionTurn {
         self.turns.get(a).copied().unwrap_or(SessionTurn::OPENED)
     }
@@ -438,6 +442,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
         let busy = f.open && live && !f.idle && !f.asking && !replaying;
         let shown = turns::shown(&evs, st, &conflicts);
+        let with = subtask.and_then(|t| st.subtask(t)).map(|t| t.member.as_str()).or(member).unwrap_or("lead");
         let options = turns::Options {
             detail: drawn.detail,
             busy,
@@ -448,12 +453,12 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             st,
             words: drawn.words,
             news: drawn.news,
+            whose: with,
         };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mut mode = mode(&f, composer, live, st.run.kind, drawn);
         if drawn.reports && mode.enabled {
-            let with = subtask.and_then(|t| st.subtask(t)).map(|t| t.member.as_str()).or(member);
-            let name = &(drawn.member)(with.unwrap_or("lead"));
+            let name = &(drawn.member)(with);
             mode.placeholder = match l {
                 Lang::Zh => joined_zh(&["直接和", name, "说，说了就由你接手"]),
                 Lang::En => format!("Talk to {name} directly; from then on it is yours"),
@@ -552,8 +557,8 @@ fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
 fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
     let status = st.run.status;
     let working = matches!(status, Some(RecordStatus::Starting | RecordStatus::Running));
-    let turn = st.sessions.turn(a);
     let lead = Actor::of(a) == Actor::Lead;
+    let turn = if lead { st.lead_turn() } else { st.sessions.turn(a) };
     if lead && st.run.kind.solo().is_some() {
         Facts {
             open: live && working,

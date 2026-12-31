@@ -874,8 +874,10 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], said: &[i64]) {
     let mut it = posts.iter().filter(|p| p.group).peekable();
     for mut r in rows.drain(..) {
         let at = start(&r);
+        // A turn that did nothing yet has its line from the start itself (`turns::rows`): below the word of it.
+        let starts = |p: &Post| p.kind == PostKind::Start && p.seq == at && matches!(r, Row::Head { .. });
         let mut after_post = false;
-        while let Some(p) = it.next_if(|p| p.seq < at) {
+        while let Some(p) = it.next_if(|p| p.seq < at || starts(p)) {
             out.push(row(p));
             after_post = true;
         }

@@ -549,6 +549,11 @@ impl<'a> Turn<'a> {
         self.last = e.seq;
     }
 
+    /// Its last event.
+    fn newest(&self) -> Option<&'a Event> {
+        self.items.last().copied().or(self.opener)
+    }
+
     /// Whose work the turn is: the first agent that did something in it.
     fn member(&self) -> String {
         self.items
@@ -656,6 +661,8 @@ pub(super) struct Options<'a> {
     pub words: &'a Words,
     /// The seqs of what a waiting lead heard, oldest first (`Post::is_news`).
     pub news: &'a [i64],
+    /// The member whose conversation it is.
+    pub whose: &'a str,
 }
 
 impl Options<'_> {
@@ -673,15 +680,27 @@ impl Options<'_> {
 }
 
 /// Whether section `e` starts the session of `turn`, the newest before it, anew: an attempt, a Loop's wake.
-/// A subtask the lead does itself starts beside the lead's own turn, which goes on.
-fn starts_anew(e: &Event, turn: Option<&Turn<'_>>) -> bool {
+/// A subtask the lead does itself starts beside the lead's own turn, which may go on.
+fn starts_anew(e: &Event, turn: Option<&Turn<'_>>, st: &RunState) -> bool {
     match e.kind() {
         EventKind::LoopWoke => true,
-        EventKind::AttemptStarted => {
-            let same = |t: &Turn<'_>| t.items.last().copied().or(t.opener).is_some_and(|x| x.subtask == e.subtask);
-            e.to() != Some(Actor::Lead) || turn.is_none_or(same)
+        EventKind::AttemptStarted if e.to() == Some(Actor::Lead) => {
+            let same = |t: &Turn<'_>| t.newest().is_some_and(|x| x.subtask == e.subtask);
+            st.is_going(e.subtask.as_deref()) && turn.is_none_or(|t| same(t) || !may_go_on(t, st))
         }
+        EventKind::AttemptStarted => true,
         _ => false,
+    }
+}
+
+/// Whether `turn` may still go on while its conversation is busy. The lead's has more than one session: its own,
+/// and that of each subtask it does itself.
+fn may_go_on(turn: &Turn<'_>, st: &RunState) -> bool {
+    let Some(e) = turn.newest() else { return true };
+    let itself = |id: &&str| st.subtask(id).is_some_and(|t| Actor::of(&t.member) == Actor::Lead);
+    match e.subtask.as_deref().filter(itself) {
+        Some(id) => st.is_going(Some(id)),
+        None => !(e.actor() == Actor::Lead || e.to() == Some(Actor::Lead)) || st.is_going(None),
     }
 }
 
@@ -691,7 +710,7 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
     let newest = parts.iter().rposition(|p| matches!(p, Part::Turn(_)));
     let before = newest.and_then(|k| if let Part::Turn(t) = &parts[k] { Some(t) } else { None });
     let anew = parts[newest.map_or(0, |k| k + 1)..].iter().rev().find_map(|p| match p {
-        Part::Section(e, _) if starts_anew(e, before) => Some(*e),
+        Part::Section(e, _) if starts_anew(e, before, o.st) => Some(*e),
         _ => None,
     });
     // The turn that may still be going on. Once its session started anew it is over, and the next one, which
@@ -702,6 +721,7 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
             Some(parts.len() - 1)
         }
         Some(_) => None,
+        None if o.busy => parts.iter().rposition(|p| matches!(p, Part::Turn(t) if may_go_on(t, o.st))),
         None => newest,
     };
     let mut rows: Vec<Row> = vec![];
@@ -709,6 +729,8 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
     let mut waits: Vec<Turn<'_>> = vec![];
     // Since when the session has been at it, right after it started anew.
     let mut since: Option<i64> = None;
+    // Whose turn one is that nobody spoke in yet: who the attempt went to, or whose conversation it is.
+    let mut whose = o.whose.to_string();
     for (k, p) in parts.into_iter().enumerate() {
         let running = o.busy && Some(k) == last_turn;
         if let Part::Turn(mut t) = p {
@@ -720,6 +742,9 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
                 t.items.retain(|e| e.kind() != EventKind::ToolStarted);
             }
             t.settle(!running && !(o.replaying && Some(k) == last_turn), o);
+            if t.by.is_empty() {
+                t.by.clone_from(&whose);
+            }
             if !running && waits_only(&t) {
                 waits.push(t);
                 continue;
@@ -731,6 +756,9 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
         flush_waits(&mut rows, &mut waits, o);
         if let Part::Section(e, injected) = p {
             since = matches!(e.kind(), EventKind::AttemptStarted | EventKind::LoopWoke).then_some(e.ts);
+            if let Some(to) = e.to.as_ref().filter(|_| e.kind() == EventKind::AttemptStarted) {
+                whose.clone_from(to);
+            }
             // The system layer is how Janus set the session up, not what was said in it.
             let injected = if o.detail { injected.iter().map(|x| x.seq).collect() } else { vec![] };
             rows.push(Row::Section { id: e.seq, seq: e.seq, injected, gap: Gap::Round });
