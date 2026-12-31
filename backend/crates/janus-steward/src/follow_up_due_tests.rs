@@ -53,7 +53,7 @@ async fn one_due_while_janus_was_off_is_told_once() {
     due(&app, "去年的旧事", 30 * DAY, 8 * DAY);
     due(&app, "记下时就过了", 2 * HOUR, 3 * HOUR);
     due(&app, "已经做完", 9 * DAY, 3 * DAY);
-    app.mark_follow_up("f-已经做完", Some(FollowUpState::Done)).unwrap();
+    app.mark_follow_up("f-已经做完", FollowUpState::Done).unwrap();
     let app = opened_again(&app).await;
     let first = told(&app);
     assert_eq!(first.len(), 1, "{first:?}");
@@ -100,7 +100,7 @@ async fn a_message_names_none_settled_meanwhile() {
     due(&app, "乙", 9 * DAY, HOUR);
     let at = |id: &str| app.k.db.follow_up(id).unwrap().unwrap().due.unwrap();
     let both = [("f-甲", at("f-甲")), ("f-乙", at("f-乙"))];
-    app.mark_follow_up("f-乙", Some(FollowUpState::Done)).unwrap();
+    app.mark_follow_up("f-乙", FollowUpState::Done).unwrap();
     let m = crate::store::Message {
         id: "d-1".into(),
         kind: MessageKind::Due,

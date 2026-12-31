@@ -15,6 +15,7 @@ use janus_steward::store::wiki::FollowUpState;
 use janus_steward::store::wiki::WikiDb;
 use janus_steward::testkit::TestStewardDb;
 use janus_steward::testkit::typed;
+use janus_steward::{Picked, SettleAs, SettleAsk};
 
 /// Set up the steward of `h`'s app with its project `ws` turned `on` or off, and note what
 /// its runs do.
@@ -516,11 +517,16 @@ async fn a_follow_up_goes_to_its_project_in_one_step() {
     let stopped = h.app.k.db.activity(20).unwrap().into_iter().find(|e| e.id == dispatched.id).unwrap();
     assert!(h.app.steward.undo_steward(&stopped.id).await.is_err(), "undone once");
 
-    // A follow-up done or taken back is not sent.
-    for (text, state) in [("回复小李", FollowUpState::Done), ("回复小张", FollowUpState::Dismissed)] {
+    // A follow-up done or ignored is not sent.
+    for (text, done) in [("回复小李", true), ("回复小张", false)] {
         say(&h.app, &noted(text, "ws")).await;
         let other = h.app.k.db.follow_ups(0).unwrap().into_iter().find(|f| f.text == text).unwrap();
-        h.app.steward.mark_follow_up(&other.id, Some(state)).unwrap();
+        if done {
+            h.app.steward.mark_follow_up(&other.id, FollowUpState::Done).unwrap();
+        } else {
+            let follow_ups = vec![Picked { id: other.id.clone(), state: FollowUpState::Open }];
+            h.app.steward.settle_follow_ups(SettleAsk { to: SettleAs::Dismissed, follow_ups }).unwrap();
+        }
         assert!(h.app.steward.send_follow_up(&other.id, to_team(text)).is_err());
     }
     let _ = std::fs::remove_dir_all(&h.dir);

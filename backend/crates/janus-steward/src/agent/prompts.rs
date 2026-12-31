@@ -102,10 +102,10 @@ pub fn follow_ups(l: Lang) -> String {
         l,
         "\n\n列出来的跟进：\n\
          - 还开着的不要重复记；新信息表明哪条做完了、不再需要或被取代，用 close_follow_up 关掉；内容或时间变了用 update_follow_up 改；已交出去的不用管。\n\
-         - 最近处理过的（用户完成、撤销或删掉的，和你关掉的）已经了结，不要再记成跟进，不要再提醒，回答和简报里也不要再当成待办提起；撤销和删掉的说明那不是要跟进的事，同一件事换个说法也不要再记。",
+         - 最近处理过的（用户完成、忽略或删掉的，和你关掉的）已经了结，不要再记成跟进，不要再提醒，回答和简报里也不要再当成待办提起；忽略和删掉的说明那不是要跟进的事，同一件事换个说法也不要再记。",
         "\n\nThe follow-ups listed:\n\
          - The open ones: do not note them again; when new information shows one is done, no longer needed or overtaken, close it with close_follow_up; when what it is or when it is due changed, change it with update_follow_up; leave the ones passed on.\n\
-         - Those settled lately (done, taken back or deleted by the person, or closed by you) are over; do not note them again, remind of them, or bring them up as to-dos in answers and briefs. One taken back or deleted was not one to follow up: do not note the same thing in other words either."
+         - Those settled lately (done, ignored or deleted by the person, or closed by you) are over; do not note them again, remind of them, or bring them up as to-dos in answers and briefs. One ignored or deleted was not one to follow up: do not note the same thing in other words either."
     )
 }
 

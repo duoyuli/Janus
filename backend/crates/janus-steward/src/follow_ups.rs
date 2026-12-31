@@ -1,14 +1,15 @@
 //! Follow-ups: what the person has to follow up (a promise, someone waiting, a deadline), noted by
 //! the steward, with the project it is for when it recognizes one, or by Janus (`FollowUpSource`).
-//! The person marks one done, takes it back (not one to follow up), deletes it, or passes it on in
-//! one step: the goal is shown to them first, written by Janus from the follow-up, and goes as a
-//! goal run of a project (`Origin::Steward`), or as the first message of a chat with a digital
-//! employee or an Agent, which the steward started as it does a draft's (again only once that run
-//! or chat stopped, failed or was deleted); the follow-up then shows how it stands. What the person
-//! settled stays settled: it is not noted again, reminded of or brought up in a brief.
+//! The person marks one done, ignores or deletes it (`settling`), or passes it on in one step: the
+//! goal is shown to them first, written by Janus from the follow-up, and goes as a goal run of a
+//! project (`Origin::Steward`), or as the first message of a chat with a digital employee or an
+//! Agent, which the steward started as it does a draft's (again only once that run or chat stopped,
+//! failed or was deleted); the follow-up then shows how it stands. What the person settled stays
+//! settled: it is not noted again, reminded of or brought up in a brief.
 
 use crate::Steward;
 use crate::agent::work::Wake;
+use crate::settling::Resettle;
 use crate::store::activity::{
     ActivityData, DispatchedFrom, DispatchedLog, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas,
     PassedTo,
@@ -56,14 +57,14 @@ pub(super) const TEXT_MAX: usize = 300;
 pub(super) const GOAL_MAX: usize = 2000;
 const DAY_MS: i64 = 24 * 3600 * 1000;
 /// How long follow-ups no longer open stay on the follow-ups page and in the steward's prompt, and
-/// how long one done or closed keeps the same words from being noted again. Those the person took
-/// back or deleted keep them from it for good.
+/// how long one done or closed keeps the same words from being noted again. Those the person
+/// ignored or deleted keep them from it for good.
 const SETTLED_MS: i64 = 30 * DAY_MS;
 /// The most settled follow-ups the steward's prompt lists.
 const SETTLED_TOLD: usize = 40;
 
-/// A follow-up marked done, taken back or opened again by the person
-/// (`PUT /api/steward/follow-ups/{id}`): `state` is `done`, `dismissed` or `open`.
+/// A follow-up marked done or opened again by the person (`PUT /api/steward/follow-ups/{id}`):
+/// `state` is `done` or `open`. Ignoring and deleting can be taken back (`settling`).
 #[derive(serde::Deserialize)]
 pub struct FollowUpMark {
     pub state: FollowUpState,
@@ -74,7 +75,7 @@ fn settled_words(f: &FollowUp, l: Lang) -> String {
     match f.state() {
         FollowUpState::Open => String::new(),
         FollowUpState::Done => tr!(l, "用户已完成", "done by the person"),
-        FollowUpState::Dismissed => tr!(l, "用户撤销了，不算跟进", "taken back by the person: not one to follow up"),
+        FollowUpState::Dismissed => tr!(l, "用户忽略了", "ignored by the person"),
         FollowUpState::Closed => tr!(l, "你关掉了", "closed by you"),
         FollowUpState::Deleted => tr!(l, "用户删掉了", "deleted by the person"),
     }
@@ -130,14 +131,14 @@ impl Steward {
         crate::agent::tools::log(self, wake, ActivityData::FollowUp(FollowUpLog { follow_up: f.id, text: f.text }))?;
         Ok(tr!(
             l,
-            "已记进跟进：用户能看到，可以一键交出去，也能撤回。",
-            "Noted as a follow-up: the person sees it, may pass it on in one step, or take it back."
+            "已记进跟进：用户能看到，可以一键交出去，也能忽略。",
+            "Noted as a follow-up: the person sees it, may pass it on in one step, or ignore it."
         ))
     }
 
     /// Keep follow-up `f`, newly noted, by the steward or by Janus, unless it repeats one: the
     /// same words (letters and digits, any case) as one still open are not noted again, nor as one
-    /// the person took back or deleted, or one done or closed lately; nor a second from the same
+    /// the person ignored or deleted, or one done or closed lately; nor a second from the same
     /// consolidation (whether it was kept). Nothing of the steward's settings is read, so one is
     /// kept with the steward off too.
     pub fn note_follow_up(&self, f: &FollowUp) -> Result<bool> {
@@ -152,7 +153,7 @@ impl Steward {
             match was.state() {
                 FollowUpState::Open => bail!("已经记着这一条了：「{}」，不用再记", was.text),
                 FollowUpState::Dismissed | FollowUpState::Deleted => {
-                    bail!("用户撤销或删掉过这一条：「{}」，不是要跟进的事，不要再记", was.text)
+                    bail!("用户忽略或删掉过这一条：「{}」，不是要跟进的事，不要再记", was.text)
                 }
                 FollowUpState::Done | FollowUpState::Closed => bail!("这一条已经处理完了：「{}」，不要再记", was.text),
             }
@@ -237,10 +238,10 @@ impl Steward {
     }
 
     /// Put follow-up `f` in `to`, while it still stands as it was read: one the person or the
-    /// steward settled meanwhile is not settled over. Every change of where a follow-up stands
-    /// goes through here.
+    /// steward settled meanwhile is not settled over.
     fn settle_follow_up(&self, f: &FollowUp, to: Standing) -> Result<()> {
-        if !self.k.db.settle_follow_up(&f.id, f.state(), &to)? {
+        let change = Resettle { id: f.id.clone(), from: f.standing.clone(), to };
+        if self.k.db.resettle_follow_ups(vec![change])?.is_empty() {
             bail!("这条跟进刚被处理过，重新看一遍再说");
         }
         Ok(())
@@ -265,8 +266,8 @@ impl Steward {
         }
     }
 
-    /// Undo the steward's noting follow-up `id`: the person takes it back, as from the
-    /// follow-ups page, so it is not noted again.
+    /// Undo the steward's noting follow-up `id`: the person ignores it, as from the follow-ups
+    /// page, so it is not noted again.
     pub(super) fn take_back_follow_up(&self, id: &str) -> Result<()> {
         let f = self.k.db.follow_up(id)?.context("这条跟进已经删了")?;
         self.settle_follow_up(&f, Standing::Dismissed { at: now_ms() })
@@ -277,7 +278,7 @@ impl Steward {
         Ok(match self.k.db.follow_up(id)? {
             None => Some("这条跟进已经删了".into()),
             Some(f) if f.state() == FollowUpState::Deleted => Some("这条跟进已经删了".into()),
-            Some(f) if f.state() == FollowUpState::Dismissed => Some("这条跟进已经撤销了".into()),
+            Some(f) if f.state() == FollowUpState::Dismissed => Some("这条跟进已经忽略了".into()),
             Some(f) if self.follow_up_out(&f)? => Some(OUT.into()),
             Some(_) => None,
         })
@@ -456,13 +457,14 @@ impl Steward {
         ))
     }
 
-    /// The person marks follow-up `id` done, takes it back (not one to follow up) or opens it
-    /// again; with none, deletes it. A deleted one is kept, out of every list, so the steward does
-    /// not note it again.
-    pub fn mark_follow_up(&self, id: &str, state: Option<FollowUpState>) -> Result<Value> {
+    /// The person marks follow-up `id` done, or opens it again.
+    pub fn mark_follow_up(&self, id: &str, state: FollowUpState) -> Result<Value> {
         let f = self.k.db.follow_up(id)?.filter(|f| f.state() != FollowUpState::Deleted).context("没有这条跟进")?;
-        let to = Standing::by_person(state.unwrap_or(FollowUpState::Deleted), now_ms())
-            .context("state 只能是 open、done 或 dismissed")?;
+        let to = match state {
+            FollowUpState::Open => Standing::Open,
+            FollowUpState::Done => Standing::Done { at: now_ms() },
+            _ => bail!("state 只能是 open 或 done"),
+        };
         self.settle_follow_up(&f, to)?;
         self.steward_changed();
         Ok(json!({ "ok": true }))
@@ -664,7 +666,7 @@ impl Steward {
                 let closed = match &f.standing {
                     Standing::Open | Standing::Deleted { .. } => None,
                     Standing::Done { at } => Some(tr!(l, "完成于 {}", "Done {}", c.date_time_within(*at, l))),
-                    Standing::Dismissed { .. } => Some(tr!(l, "撤销了：不算跟进", "Taken back: not one to follow up")),
+                    Standing::Dismissed { at } => Some(tr!(l, "忽略于 {}", "Ignored {}", c.date_time_within(*at, l))),
                     Standing::Closed { why, .. } => Some(tr!(l, "管家关掉：{why}", "Closed by the steward: {why}")),
                 };
                 Ok(json!({
@@ -744,8 +746,8 @@ impl Steward {
             "overdue": overdue > 0,
             "note": tr!(
                 l,
-                "管家从你的信息里、Janus 从项目记忆的整理里找出的要跟进的事。做完了点「完成」；不是要跟进的事点「撤销」。处理过的不会再提醒，简报里也不再提，撤销和删掉的管家以后不会再记。",
-                "What the steward found you have to follow up, and what Janus found consolidating project memory. Mark one Done once you did it; Take back one that is not a follow-up. Settled ones are not reminded of or brought up in briefs again, and the steward does not note those taken back or deleted again."
+                "管家从你的信息里、Janus 从项目记忆的整理里找出的要跟进的事。做完了就勾上；不用跟进的选「忽略」，30 天内能在「处理过的」里重新打开；「删除」的不再列出。处理过的不会再提醒，简报里也不再提，忽略和删掉的管家以后不会再记。",
+                "What the steward found you have to follow up, and what Janus found consolidating project memory. Tick one off once you did it. Ignore one that is not a follow-up: for 30 days you can open it again under Settled. Delete takes it off every list. Settled ones are not reminded of or brought up in briefs again, and the steward does not note those ignored or deleted again."
             ),
             "open": open,
             "settled": settled,

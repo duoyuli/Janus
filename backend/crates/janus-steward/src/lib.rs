@@ -62,7 +62,9 @@ pub mod routines;
 pub mod store;
 pub use follow_ups::{FollowUpMark, FollowUpSend};
 mod sessions;
+mod settling;
 pub use sessions::Said;
+pub use settling::{Picked, SettleAs, SettleAsk};
 pub mod sidecar;
 mod sources;
 pub use projects::DraftSend;
@@ -652,6 +654,8 @@ pub struct StewardState {
     /// Held while a goal is handed off or a draft is decided, from the check to the record: a
     /// draft sent and declined at once, or a follow-up sent twice, does one of them.
     pub(crate) dispatching: Mutex<()>,
+    /// The last follow-ups ignored or deleted, to take back (`settling`): none after a restart.
+    pub(crate) settled: Mutex<settling::Settled>,
     /// The night (its revisit time) found to have nothing to revisit: git is not asked again.
     pub(crate) revisit_needless: Mutex<Option<i64>>,
     /// Up to when what came in was found to hold nothing for each routine by items, by its number:
@@ -1092,6 +1096,7 @@ impl Steward {
         // Set up again, it starts afresh: the first look a month back, tonight's revisit.
         *self.state.revisit_needless.lock().unwrap() = None;
         self.state.routines_needless.lock().unwrap().clear();
+        self.state.settled.lock().unwrap().clear();
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
