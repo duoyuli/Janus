@@ -267,8 +267,10 @@ enum StewardWindow {
         return max(0, messages.count - batch)
     }
 
-    /// The first message built when there were `was` of them, to hold on to as more is said; nil when there are none.
+    /// The first message built when there were `was` of them, to hold on to as more is said; nil when there are none,
+    /// and when more than a batch came at once (read for the first time, or after a while away): that opens anew.
     static func held(_ messages: [JSON], from: String?, was: Int) -> String? {
+        guard messages.count - was <= batch else { return nil }
         if let from, messages.contains(where: { $0["id"].str == from }) { return from }
         return messages.isEmpty ? nil : messages[max(0, min(was, messages.count) - batch)]["id"].str
     }

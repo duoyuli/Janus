@@ -66,6 +66,12 @@ import Testing
         await long.show(all)
         #expect(long.height == page.height && long.height > 1400 && long.height < 3500, "\(long.height), \(page.height)")
         #expect(long.below < 1, "it opens at its end")
+        for few in [0, 4] {
+            let late = Page()
+            await late.show(Array(all.prefix(few)))
+            await late.show(all)
+            #expect(late.height < 12000 && late.below < 1, "read after \(few): \(late.height), \(late.below) below")
+        }
     }
 
     /// Going up, the messages before come in above without moving what is read, up to the first one; back
@@ -98,8 +104,10 @@ import Testing
         #expect(StewardWindow.earlier(m, from: nil) == "m2" && StewardWindow.earlier(m, from: "m2") == "m0")
         #expect(StewardWindow.earlier(m, from: "m0") == "m0", "all are")
         #expect(StewardWindow.start(m, from: "gone") == 6, "one no longer there is as none")
-        #expect(StewardWindow.held(m, from: nil, was: 9) == "m5" && StewardWindow.held(m, from: "gone", was: 4) == "m0", "a new message takes none away")
+        #expect(StewardWindow.held(m, from: nil, was: 9) == "m5" && StewardWindow.held(Array(m.prefix(5)), from: "gone", was: 4) == "m0", "a new message takes none away")
         #expect(StewardWindow.held(m, from: "m2", was: 9) == "m2" && StewardWindow.held([], from: "m2", was: 9) == nil)
+        let many = Self.messages(400)
+        #expect(StewardWindow.held(many, from: nil, was: 0) == nil && StewardWindow.held(many, from: "m0", was: 4) == nil, "many at once open as a long conversation does")
     }
 
     /// What the person scrolled while more came in above is not taken back.
