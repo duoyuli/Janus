@@ -8,9 +8,11 @@ use janus_base::pill::{Pill, Tone};
 use janus_base::tr;
 use janus_model::dispatch::{Merged, MergedBy};
 use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::issues::Issue;
 use janus_model::shown::{Brought, Span};
+use janus_model::tools::CalledTool;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -82,6 +84,12 @@ pub struct Found {
 }
 
 impl Found {
+    /// The arguments a critique handed in what it found with, when `e` is that call and it was taken.
+    pub(super) fn reported(e: &Event) -> Option<&Value> {
+        let d = e.data.as_ref().filter(|d| e.kind() == EventKind::ToolCompleted && d["status"] != "failed")?;
+        (CalledTool::janus_call(d["tool"].as_str()?) == Some("report_issues")).then_some(&d["args"])
+    }
+
     /// What critique `id` came to, from the run's list of issues; `skipped` when the person ended it early.
     pub(super) fn of(st: &RunState, id: &str, skipped: bool, w: &Words) -> Found {
         let l = w.lang;

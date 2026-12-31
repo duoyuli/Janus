@@ -158,7 +158,10 @@ impl SessionFold {
         }
         let mut actors: Vec<Actor> = vec![];
         if shown {
-            actors.extend([Some(e.actor()), e.to()].into_iter().flatten());
+            // What a collaborator says to the lead (its progress, its question) is its own doing: the group has
+            // it as a post under its name (`feed`), not as the lead's work.
+            let to = e.to().filter(|_| !matches!(e.actor(), Actor::Member(_)));
+            actors.extend([Some(e.actor()), to].into_iter().flatten());
         }
         if lead_mark(e, d) {
             actors.push(Actor::Lead);

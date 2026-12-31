@@ -64,7 +64,7 @@ use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::event_data::OutputKind;
-use janus_model::session::delivery::{Delivery, PromptChannel};
+use janus_model::session::delivery::Delivery;
 use janus_model::session::status::MemberStatus;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -250,14 +250,8 @@ impl Fold {
         let lead_key = sessions::member_key("lead");
         let lead_shown = only.is_none_or(|k| k == lead_key);
         if let Some(lead) = sessions.get_mut(&lead_key).filter(|_| lead_shown) {
-            let pushes: Vec<i64> = self
-                .shown
-                .values()
-                .filter(|e| e.kind() == EventKind::SessionPrompt && e.subtask.is_none())
-                .filter(|e| e.data.as_ref().and_then(PromptChannel::of) == Some(PromptChannel::Board))
-                .map(|e| e.seq)
-                .collect();
-            feed::merge(&mut lead.rows, &posts, &pushes);
+            let said = feed::said_by_posts(self.shown.values(), &posts);
+            feed::merge(&mut lead.rows, &posts, &said);
             if !detail {
                 feed::summarize_results(&mut lead.rows);
             }
