@@ -43,6 +43,7 @@ So Janus gives them an organization that doesn't depend on good behavior:
 - **Someone owns the result.** A lead breaks the goal down, hands out the work, keeps it moving, and answers for the delivery. People working at the same time each have their own files.
 - **Nobody grades their own work.** Someone else critiques it first, and whatever is left unresolved is put in front of you. Nobody can take it off the list.
 - **What was learned stays.** Decisions and pitfalls are kept with the project, where whoever works on it next can look them up.
+- **Your habits are remembered.** The Steward keeps your preferences, and whichever agent does the work gets them.
 
 Janus itself was built by agents. Between the first line of code at the end of October 2026 and December 28 there were more than 3,000 commits and 280 stable releases. Coding agents write, review and merge the code; people set the goals and make the decisions ([how the quality holds up](#how-does-janus-keep-its-own-quality-up)).
 
@@ -186,9 +187,29 @@ The Liaison reads the code, then gives the paging to Claude Code and the search 
 
 ## The Steward
 
-**Mention it in passing. It gets written down, and it gets done.**
+**First it gets to know you. Then it gets things done for you.**
 
-The invoice export could just as well have started as small talk. Tell the Steward "the customer is waiting for the export, and I promised it by Friday", and it notes a follow-up. You look over the goal, click Dispatch, and the Liaison in ledger takes it from there: asking what needs asking, handing out the work and checking it. The outcome comes back to your conversation with the Steward.
+The Steward is your personal agent. Switch coding agents, and you have to explain all over again how you like things done. The Steward stays, and remembers it for you. Tell Codex once to keep commit messages to one line from now on, and the next time Claude Code starts, it already knows.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/steward-wiki-en-dark.png">
+    <img src="docs/assets/screenshots/steward-wiki-en-light.png" width="880" alt="The Steward's wiki in Janus, open at the page called Me. Ways of working says the answer first, then the reasons; a test that shows the bug, before the fix; ask when unsure instead of guessing. Preferences says the standard library before a new dependency; text in an app is one short sentence; commit messages are one line. Each item ends with the number of its source, and the last one's is open: “From now on, keep commit messages to one line”, said in a session with Codex">
+  </picture>
+</p>
+<p align="center"><sub>The Me page of the wiki. Click a number to see what you said, in your own words.</sub></p>
+
+**How it gets to know you**
+
+- **From your sessions with agents, it learns how you work.** What you ask for and what you correct are distilled into principles.
+- **From your day, it learns what you're busy with.** Mail, Calendar, Reminders, Notes, GitHub, Notion: it reads the ones you choose, and learns what's on your plate, who you deal with and what you've promised.
+- **What it learns is yours to keep.** All of it is written as pages of Markdown, each entry with its source. You can edit it, undo it, open it in Obsidian, or sync it to a Git repository of your own. Change agents or models, and it's still there.
+- **Every agent starts out knowing how you like things done.** That goes for chats, teams and Loops alike, so you don't have to ask for the same thing twice. Only your preferences and ways of working go along. Your mail and calendar don't.
+- **It keeps track of what you promised.** It reminds you when something is due. When it sees that a thing is done, it closes the follow-up itself and says how it knows. Every morning, you get a brief.
+
+**How it gets things done for you**
+
+The invoice export could just as well have started as small talk. You say "the customer is waiting for the export, and I promised it by Friday", and the Steward notes a follow-up. Click Dispatch, and the Liaison in ledger takes it from there. The outcome comes back to your conversation with the Steward.
 
 <p align="center">
   <picture>
@@ -197,12 +218,10 @@ The invoice export could just as well have started as small talk. Tell the Stewa
   </picture>
 </p>
 
-- **It knows you.** What you're working on and the people you deal with become pages of Markdown, each entry with its source, for you to edit or undo. Your preferences and ways of working also go to every agent as it starts, so you don't have to ask for the same thing twice.
-- **It keeps track of your promises.** It reminds you when something is due. When it sees that a thing is done, it closes the follow-up itself and says how it knows. Every morning, you get a brief.
-- **Ask once, and it keeps doing it.** Say "every Friday, draft my weekly report" or "when an issue mentions signing in, draft a reply", and once you agree, that holds from then on. When the time comes it puts a draft into the conversation, and sends nothing.
-- **It watches over every project.** Ask "how are things?" and it tells you where each project stands. Ask about one project, and it looks at the Liaison's work, the team tasks and the one-on-one chats together before it answers. Say the word and it passes on a message, stops a task or retries one. Name who should do something in a project, as in "have Codex fix it", and it goes straight to that agent or team; name nobody, and the [Liaison](#the-liaison) sorts out who does it. It comes to you as a draft and starts when you click Dispatch; in a project you trust, turn on "Let the steward start work directly" and it starts as soon as you ask. Questions that come up along the way are answered with a click in your conversation with the Steward. Anything that belongs to no project goes to an agent in a Temporary Chat. It can read the chats you opened yourself, but it only looks and never steps in. It also tells you when an agent's sign-in expired or its quota is almost used up, and where to deal with it.
-- **It's on WeChat too.** Scan a code to connect your own WeChat ClawBot. Questions and results come to your phone, and you reply in your own words.
-- **It can do things itself.** It follows Skills and runs terminal commands, with every step on record. When it tidies your Downloads folder, it shows you a plan, moves nothing until you confirm, and can undo it afterwards.
+- **You can run things away from your desk.** Mention it on WeChat and the Steward writes a draft; reply "dispatch 1" and the work starts. Questions and results come to your phone too.
+- **It watches over every project.** Ask "how are things?" and it tells you where everything stands. It can also pass on a message, stop a task or retry one. When you name an agent or a team, the work goes straight to them; when you don't, the [Liaison](#the-liaison) sorts out who does it.
+- **Ask once, and it keeps doing it.** Say "every Friday, draft my weekly report", and once you agree, that holds from then on. It only writes drafts and never sends them.
+- **It can do things itself.** It follows Skills and runs terminal commands, with every step on record.
 
 <p align="center">
   <picture>
