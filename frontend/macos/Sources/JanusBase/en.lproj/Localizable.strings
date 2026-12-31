@@ -2157,6 +2157,7 @@
 "装不了，查看原因" = "Can't be installed. See why.";
 "派出的活" = "Work handed out";
 "展开派出的活" = "Show the work handed out";
+"%lld 件" = "%lld";
 "收起派出的活" = "Hide the work handed out";
 "还有 %lld 件" = "%lld more";
 "来自：%@" = "From: %@";

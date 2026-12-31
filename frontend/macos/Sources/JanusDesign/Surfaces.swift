@@ -247,13 +247,24 @@ package struct TwoLines: View {
 /// A word that says what a thing is, on a quiet ground: 「负责人」, a kind of memory.
 package struct Tag: View {
     let text: String
-    package init(_ text: String) { self.text = text }
+    /// Set when a click on it folds and opens what it counts: whether that is open.
+    package let open: Bool?
+    package init(_ text: String, open: Bool? = nil) {
+        self.text = text
+        self.open = open
+    }
 
     package var body: some View {
-        Text(text).font(.fine).foregroundStyle(Color.dim).lineLimit(1)
-            .padding(.horizontal, 6).padding(.vertical, 1)
-            .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.chip))
-            .fixedSize()
+        HStack(spacing: 3) {
+            Text(text).lineLimit(1)
+            if let open {
+                Image(systemName: "chevron.down").font(.icon(.mini, .semibold)).rotationEffect(.degrees(open ? 0 : -90)).accessibilityHidden(true)
+            }
+        }
+        .font(.fine).foregroundStyle(Color.dim)
+        .padding(.horizontal, 6).padding(.vertical, 1)
+        .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.chip))
+        .fixedSize()
     }
 }
 

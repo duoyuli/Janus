@@ -191,14 +191,14 @@ struct Sidebar: View {
 
     @ViewBuilder private func inside(_ p: SidebarView.Group) -> some View {
         if let l = p.loops {
-            SidebarRow(title: L.text("值班"), selected: store.screen == .loops(p.id), waiting: l.waiting, inside: true, action: { store.open(.loops(p.id)) }) {
+            SidebarRow(title: L.text("值班"), selected: store.screen == .loops(p.id), waiting: l.waiting, place: .inside, action: { store.open(.loops(p.id)) }) {
                 Image(systemName: "clock").font(.icon(.regular))
             } trail: {
                 Text(l.line)
             }
         }
         if p.records.isEmpty && p.more == 0 {
-            SidebarRow(title: L.text("还没有内容，从这里开始"), faint: true, inside: true, action: { store.open(.start(.project(p.id))) }) { EmptyView() }
+            SidebarRow(title: L.text("还没有内容，从这里开始"), faint: true, place: .inside, action: { store.open(.start(.project(p.id))) }) { EmptyView() }
         }
         rows(p.records, more: p.more, all: .project(p.id), inside: true)
     }
@@ -216,26 +216,25 @@ struct Sidebar: View {
         } else {
             ForEach(listed) { withUnder($0, project: project, inside: inside) }
             if more > 0 {
-                SidebarRow(title: L.text("更早的 \(more) 个"), faint: true, inside: inside, action: { Task { await model.showAll(all) } }) { EmptyView() }
+                SidebarRow(title: L.text("更早的 \(more) 个"), faint: true, place: inside ? .inside : .edge, action: { Task { await model.showAll(all) } }) { EmptyView() }
             }
         }
     }
 
-    /// A record, and the work it handed out under it once unfolded. Folded, its own row is lit for a
-    /// page in there.
+    /// A record, and the work it handed out under it once unfolded, hung on a line from its mark. Folded,
+    /// its own row is lit for a page in there.
     @ViewBuilder private func withUnder(_ r: RecordRow, project: Bool, inside: Bool) -> some View {
         if inside, let under = r.under {
             let open = model.unfolded.contains(r.id)
-            row(r, inside: true, open: open, holds: !open && under.records.contains { $0.id == store.shownRun })
-                .overlay(alignment: .leading) { UnderFold(title: r.title, open: open) { model.unfold(r.id) } }
+            row(r, place: .inside, open: open, holds: !open && under.records.contains { $0.id == store.shownRun })
             if open {
-                ForEach(under.records) { row($0, inside: true, deeper: true) }
+                ForEach(under.records) { row($0, place: .under(last: under.more == 0 && $0.id == under.records.last?.id)) }
                 if under.more > 0 {
-                    SidebarRow(title: L.text("还有 \(under.more) 件"), faint: true, inside: true, deeper: true, action: { store.open(.record(r.id, r.owner)) }) { EmptyView() }
+                    SidebarRow(title: L.text("还有 \(under.more) 件"), faint: true, place: .under(last: true), action: { store.open(.record(r.id, r.owner)) }) { EmptyView() }
                 }
             }
         } else {
-            row(r, project: project, inside: inside)
+            row(r, project: project, place: inside ? .inside : .edge)
         }
     }
 
@@ -252,34 +251,41 @@ struct Sidebar: View {
     }
 
     /// `open`: the work it handed out is listed under it; otherwise what waits on the person in there is said
-    /// at its end, unless it waits itself. `holds`: the page shown is folded away under it. `deeper`: it was handed out by the record over it.
-    @ViewBuilder private func row(_ r: RecordRow, project: Bool = false, inside: Bool = false, open: Bool = false, holds: Bool = false, deeper: Bool = false) -> some View {
+    /// at its end, unless it waits itself. `holds`: the page shown is folded away under it.
+    @ViewBuilder private func row(_ r: RecordRow, project: Bool = false, place: SidebarPlace = .edge, open: Bool = false, holds: Bool = false) -> some View {
         if store.renaming == .init(r.id, in: .sidebar) {
             // The mark and the words stay where they were: the box opens round the words.
             HStack(spacing: 1) {
                 PeopleDots(r.people, pace: r.pace).frame(width: 16)
                 RenameField(title: r.title, in: .sidebar, commit: { t in Task { await store.rename(r.id, owner: r.owner, to: t) } }, cancel: { store.renaming = nil })
             }
-            .padding(.leading, 9 + sidebarInset * (deeper ? 2 : inside ? 1 : 0))
+            .padding(.leading, 9 + place.inner).hung(place)
         } else {
             let selected = store.shownRun == r.id || holds
             let below = open || r.waiting > 0 ? "" : r.under?.label ?? ""
             let waits = r.waiting > 0 || !below.isEmpty
+            let end = Text(verbatim: below.isEmpty ? r.time : below).fontWeight(waits ? .semibold : .regular).foregroundStyle(waits ? Color.you : .faint(on: selected))
+            let under = place == .inside ? r.under.map { Tag(L.text("\($0.records.count + $0.more) 件"), open: open) } : nil
             SidebarRow(title: r.title, selected: selected, bright: waits || r.atWork,
                        help: [r.inCopy?.hint ?? r.title, project ? r.projectName ?? "" : "", r.people.map(\.name).joined(separator: L.text("、")), r.label.0].filter { !$0.isEmpty }.joined(separator: "\n"),
-                       inside: inside, deeper: deeper, action: { store.open(.record(r.id, r.owner)) }) {
+                       place: place, action: { store.open(.record(r.id, r.owner)) }) {
                 PeopleDots(r.people, pace: r.pace)
             } trail: {
                 HStack(spacing: 8) {
                     // What was handed out is in a copy as a rule, and is brought back by who handed it out.
-                    if !deeper, let copy = r.inCopy {
+                    if !place.isUnder, let copy = r.inCopy {
                         HStack(spacing: 3) {
                             Image(systemName: "square.on.square").font(.icon(.small)).accessibilityHidden(true)
                             Text(verbatim: "\(copy.files)").accessibilityLabel(L.text("\(copy.files) 个文件还在副本里"))
                         }
                     }
-                    Text(verbatim: below.isEmpty ? r.time : below).fontWeight(waits ? .semibold : .regular).foregroundStyle(waits ? Color.you : .faint(on: selected))
+                    // Its room. A button in a button is not one to VoiceOver, so it lies over the row, below.
+                    under.hidden()
+                    end
                 }
+            }
+            .overlay(alignment: .trailing) {
+                if let under { HStack(spacing: 8) { UnderFold(title: r.title, count: under) { model.unfold(r.id) }; end.hidden() }.font(.fine).lineLimit(1).fixedSize().padding(.trailing, 8) }
             }
             .contextMenu { RecordMenu(store: store, record: r, list: .sidebar) }
         }
@@ -291,22 +297,19 @@ extension RecordRow {
     var pace: PeopleDots.Pace { atWork ? .working : waiting > 0 ? .waiting : .quiet }
 }
 
-/// Folds and opens the work a record handed out, before the record's own mark.
+/// How many things a record handed out, at the end of its row (`count`), to click: folds and opens them.
 private struct UnderFold: View {
     let title: String
-    let open: Bool
+    let count: Tag
     let toggle: () -> Void
     @Local private var id = UUID()
 
     var body: some View {
-        let label = open ? L.text("收起派出的活") : L.text("展开派出的活")
+        let label = count.open == true ? L.text("收起派出的活") : L.text("展开派出的活")
         Button(action: toggle) {
-            Image(systemName: "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint)
-                .rotationEffect(.degrees(open ? 0 : -90))
-                .frame(width: sidebarInset, height: 32).contentShape(Rectangle())
+            count.hoverable(Radius.chip).frame(height: 32).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.leading, 7)
         .help(label)
         .accessibilityLabel(L.text("\(label)「\(title)」"))
         .probedButton(L.text("\(label)「\(title)」"), id: id, action: toggle)
@@ -343,8 +346,46 @@ private struct SidebarEdge: View {
     }
 }
 
-/// How far what is in a project is set in: its marks stand under the project's name.
-private let sidebarInset: CGFloat = 20
+/// Where a row of the sidebar stands.
+enum SidebarPlace: Equatable {
+    case edge
+    /// In a project, set in under its name.
+    case inside
+    /// Handed out by the record over it: hung on the line that comes down from that one's mark, which
+    /// ends at the last.
+    case under(last: Bool)
+
+    var isUnder: Bool { if case .under = self { true } else { false } }
+    var height: CGFloat { isUnder ? 28 : 32 }
+    /// How far its mark is set in on its ground, past a row's own room, and its ground from the edge.
+    var inner: CGFloat { self == .edge ? 0 : isUnder ? 3 : 12 }
+    var outer: CGFloat { isUnder ? 32 : 0 }
+    /// The middle of the mark of a record in a project, which the line comes down from.
+    static let line: CGFloat = 9 + SidebarPlace.inside.inner + 8
+}
+
+private extension View {
+    /// On its ground at `place`, with the line it hangs on.
+    func hung(_ place: SidebarPlace) -> some View {
+        padding(.leading, place.outer).overlay(alignment: .leading) {
+            if case .under(let last) = place { UnderLine(last: last).stroke(Color.line2).frame(width: 9).padding(.leading, SidebarPlace.line).allowsHitTesting(false) }
+        }
+    }
+}
+
+/// Down from the row above to this one's middle, or past it to the next, and across to its mark.
+private struct UnderLine: Shape {
+    let last: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 0.5, y: 0))
+        p.addLine(to: CGPoint(x: 0.5, y: last ? rect.midY : rect.maxY))
+        p.move(to: CGPoint(x: 0.5, y: rect.midY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return p
+    }
+}
 
 /// One line of the sidebar: a mark, the words, a quiet end. The page it opens is lit.
 struct SidebarRow<Lead: View, Trail: View>: View {
@@ -356,10 +397,7 @@ struct SidebarRow<Lead: View, Trail: View>: View {
     var bright = false
     var faint = false
     var help = ""
-    /// It is in a project, set in under its name.
-    var inside = false
-    /// It was handed out by the record over it, set in once more.
-    var deeper = false
+    var place = SidebarPlace.edge
     let action: () -> Void
     @ViewBuilder var lead: Lead
     @ViewBuilder var trail: Trail
@@ -368,7 +406,7 @@ struct SidebarRow<Lead: View, Trail: View>: View {
         Button(action: action) {
             HStack(spacing: 9) {
                 lead.frame(width: 16).foregroundStyle(selected ? Color.accent : .dim)
-                Text(title).lineLimit(1).truncationMode(.tail)
+                Text(title).font(place.isUnder ? .note : .text).lineLimit(1).truncationMode(.tail)
                     .foregroundStyle(faint ? Color.faint(on: selected) : selected || bright ? Color.ink : .dim)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 trail.font(.fine).foregroundStyle(Color.faint(on: selected)).lineLimit(1).fixedSize()
@@ -377,20 +415,21 @@ struct SidebarRow<Lead: View, Trail: View>: View {
                         .accessibilityLabel(L.text("\(waiting) 件待处理"))
                 }
             }
-            .padding(.leading, 9 + sidebarInset * (deeper ? 2 : inside ? 1 : 0)).padding(.trailing, 8).frame(minHeight: 32)
+            .padding(.leading, 9 + place.inner).padding(.trailing, 8).frame(minHeight: place.height)
             .background(selected ? Color.picked : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverable(Radius.control)
+        .hung(place)
         .help(help)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
 extension SidebarRow where Trail == EmptyView {
-    init(title: String, selected: Bool = false, waiting: Int = 0, bright: Bool = false, faint: Bool = false, help: String = "", inside: Bool = false, deeper: Bool = false, action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
-        self.init(title: title, selected: selected, waiting: waiting, bright: bright, faint: faint, help: help, inside: inside, deeper: deeper, action: action, lead: lead, trail: { EmptyView() })
+    init(title: String, selected: Bool = false, waiting: Int = 0, bright: Bool = false, faint: Bool = false, help: String = "", place: SidebarPlace = .edge, action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
+        self.init(title: title, selected: selected, waiting: waiting, bright: bright, faint: faint, help: help, place: place, action: action, lead: lead, trail: { EmptyView() })
     }
 }
 
@@ -440,7 +479,8 @@ private struct LeftoversHead: View {
     }
 }
 
-/// A project's name over what was done in it: a click opens its page, the plus starts something there.
+/// A project's name over what was done in it, a title: a click opens its page, the mark after it folds
+/// what is in it, the plus starts something there.
 private struct ProjectHead: View {
     let stores: AppStores
     let group: SidebarView.Group
@@ -448,22 +488,22 @@ private struct ProjectHead: View {
     @Local private var adding = false
     @Local private var plusId = UUID()
     @Local private var liaisonId = UUID()
+    @Local private var foldId = UUID()
     private var store: AppStore { stores.root }
 
     var body: some View {
         let on = store.screen == .project(group.id) || store.screen == .start(.project(group.id)) || store.screen == .memory(group.id)
         HStack(spacing: 0) {
-            Button { stores.sidebar.fold(group.id) } label: {
-                Image(systemName: "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint(on: on))
-                    .rotationEffect(.degrees(folded ? -90 : 0))
-                    .frame(width: 26, height: 26).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(folded ? L.text("展开 \(group.name)") : L.text("折叠 \(group.name)"))
+            let name = Text(group.name).font(.section).lineLimit(1).padding(.leading, 8)
             Button { store.open(.project(group.id)) } label: {
-                Text(group.name).font(.strong).lineLimit(1).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).padding(.leading, 4).contentShape(Rectangle())
+                // Room after the name for the mark, which lies over it.
+                HStack(spacing: 0) { name; Color.clear.frame(width: 28, height: 1) }
+                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .overlay(alignment: .leading) {
+                HStack(spacing: 0) { name.hidden(); mark(on: on) }
+            }
             if folded, group.waiting > 0 {
                 Text(verbatim: "\(group.waiting)").font(.fine.weight(.semibold)).foregroundStyle(Color.you).padding(.trailing, 4)
             }
@@ -490,8 +530,21 @@ private struct ProjectHead: View {
         .padding(.trailing, 2)
         .background(on ? Color.picked : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
         .hoverable(Radius.control)
-        .padding(.top, 4)
+        .padding(.top, 6)
         .contextMenu { if let p = store.project(group.id) { ProjectMenu(stores: stores, project: p) } }
+    }
+
+    private func mark(on: Bool) -> some View {
+        let label = folded ? L.text("展开 \(group.name)") : L.text("折叠 \(group.name)"), fold = { stores.sidebar.fold(group.id) }
+        return Button(action: fold) {
+            Image(systemName: "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint(on: on))
+                .rotationEffect(.degrees(folded ? -90 : 0))
+                .frame(width: 28, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverable(Radius.chip)
+        .accessibilityLabel(label)
+        .probedButton(label, id: foldId, action: fold)
     }
 }
 
@@ -502,21 +555,21 @@ private struct CloningRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
+                Text(clone.name).font(.section).lineLimit(1)
                 Group {
                     if clone.failed { Image(systemName: "exclamationmark.circle").foregroundStyle(Color.del) } else { ProgressView().controlSize(.mini) }
                 }
                 .frame(width: 16)
-                Text(clone.name).font(.strong).lineLimit(1)
                 Spacer(minLength: 6)
                 Text(clone.line).font(.fine).foregroundStyle(Color.faint)
                 IconButton(symbol: "xmark", label: clone.failed ? L.text("去掉") : L.text("取消克隆"), size: .small, color: .faint) {
                     Task { await store.mutate(.delete, "/api/setup/clones/\(API.q(clone.id))", .null) { await store.loadRuns() } }
                 }
             }
-            if let why = clone.why { Text(why).font(.fine).foregroundStyle(Color.del).fixedSize(horizontal: false, vertical: true).padding(.leading, 25) }
+            if let why = clone.why { Text(why).font(.fine).foregroundStyle(Color.del).fixedSize(horizontal: false, vertical: true) }
         }
-        .padding(.leading, 9).padding(.trailing, 2).padding(.vertical, 4)
+        .padding(.leading, 8).padding(.trailing, 2).padding(.vertical, 4)
         .help(clone.path)
     }
 }
