@@ -161,7 +161,10 @@ impl SessionFold {
             // What a collaborator says to the lead (its progress, its question) is its own doing: the group has
             // it as a post under its name (`feed`), not as the lead's work.
             let to = e.to().filter(|_| !matches!(e.actor(), Actor::Member(_)));
-            actors.extend([Some(e.actor()), to].into_iter().flatten());
+            // An answer to a collaborator's question goes on in the collaborator's conversation, not in the
+            // turn of the lead that gave it.
+            let by = (kind != EventKind::QuestionAnswered || e.subtask.is_none()).then_some(e.actor());
+            actors.extend([by, to].into_iter().flatten());
         }
         if lead_mark(e, d) {
             actors.push(Actor::Lead);
@@ -170,6 +173,10 @@ impl SessionFold {
         members.dedup();
         for a in members {
             self.events.entry(member_key(a)).or_default().push(e.seq);
+            // A subtask the lead does itself has a session of its own beside the lead's (`RunState::lead_turn`).
+            if Actor::of(a) == Actor::Lead && e.subtask.is_some() {
+                continue;
+            }
             let turn = self.turns.entry(a.to_string()).or_insert(SessionTurn::OPENED);
             *turn = turn.after(e, d);
         }
@@ -190,7 +197,7 @@ impl SessionFold {
         }
     }
 
-    /// Agent `a`'s turn over its own events; a session it never had is one that just opened.
+    /// Agent `a`'s turn over its own events, for the lead those outside any subtask; a session it never had is one that just opened.
     pub(super) fn turn(&self, a: &str) -> SessionTurn {
         self.turns.get(a).copied().unwrap_or(SessionTurn::OPENED)
     }
@@ -368,6 +375,8 @@ struct Facts {
     rest: Option<LeadRest>,
     /// The event that says it tries a failed model request again (`SessionTurn::retrying`).
     retrying: Option<i64>,
+    /// Its turn ended on a question of its own (`SessionTurn::asking`).
+    asking: bool,
 }
 
 impl Facts {
@@ -423,7 +432,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         // Not on the client's screen: its state, not its rows nor what sits beside them.
         let events = if drawn.only.is_some_and(|k| k != key) { vec![] } else { events };
         let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
-        let busy = f.open && live && !f.idle && !replaying;
+        let busy = f.open && live && !f.idle && !f.asking && !replaying;
         let shown = turns::shown(&evs, st, &conflicts);
         let options = turns::Options {
             detail: drawn.detail,
@@ -528,6 +537,7 @@ fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
         chat: false,
         rest: None,
         retrying: turn.and_then(|s| s.retrying),
+        asking: turn.is_some_and(|s| s.asking),
     }
 }
 
@@ -536,8 +546,8 @@ fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
 fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
     let status = st.run.status;
     let working = matches!(status, Some(RecordStatus::Starting | RecordStatus::Running));
-    let turn = st.sessions.turn(a);
     let lead = Actor::of(a) == Actor::Lead;
+    let turn = if lead { st.lead_turn() } else { st.sessions.turn(a) };
     if lead && st.run.kind.solo().is_some() {
         Facts {
             open: live && working,
@@ -553,6 +563,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             chat: true,
             rest: None,
             retrying: turn.retrying,
+            asking: turn.asking,
         }
     } else {
         let done = st.run.is_done();
@@ -569,6 +580,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             chat: false,
             rest: if lead { st.lead_rest() } else { None },
             retrying: turn.retrying,
+            asking: turn.asking,
         }
     }
 }

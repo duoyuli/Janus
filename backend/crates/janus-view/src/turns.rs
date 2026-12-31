@@ -16,9 +16,9 @@ use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::tr;
 use janus_model::calls::{Counted, Purpose, counted};
-use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
+use janus_model::record::{Actor, RecordKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::tools::janus_echo;
 use serde::Serialize;
@@ -66,6 +66,7 @@ pub(super) fn role(e: &Event) -> Role {
             _ => Role::Opener,
         },
         EventKind::UserMessage => Role::Opener,
+        EventKind::QuestionAnswered if answers_a_collaborator(e) => Role::Opener,
         EventKind::MessageRouted => {
             if super::delivery_of(d) == Some(Delivery::Steer) {
                 Role::Pinned
@@ -94,6 +95,11 @@ pub(super) fn role(e: &Event) -> Role {
     }
 }
 
+/// Whether `e` answers a collaborator's question. Asking ended its turn, so the next one begins here.
+fn answers_a_collaborator(e: &Event) -> bool {
+    e.kind() == EventKind::QuestionAnswered && e.subtask.is_some() && matches!(e.to(), Some(Actor::Member(_)))
+}
+
 /// Whether a conversation shows `e` at all, besides its tool calls (`tool_hidden`).
 /// `conflicts`: every conflict recorded in the run.
 fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
@@ -101,11 +107,10 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
     let msg = |id: &str| st.msgs.iter().find(|m| m.id == id);
     match e.kind() {
         EventKind::UserMessage => !present(&d["id"]),
-        // The card of what was asked says who settled it and with what.
-        EventKind::QuestionAnswered
-        | EventKind::ApprovalGranted
-        | EventKind::ApprovalDenied
-        | EventKind::InputAnswered => false,
+        // The card of what was asked says who settled it and with what; the answer opens a turn all the same
+        // (`untold`).
+        EventKind::QuestionAnswered => answers_a_collaborator(e),
+        EventKind::ApprovalGranted | EventKind::ApprovalDenied | EventKind::InputAnswered => false,
         EventKind::QuestionEscalated => st.run.kind != RecordKind::Goal && e.subtask.is_none(),
         // A Loop has no goal to open its session with; each wake is marked where it starts.
         EventKind::RunCreated => d["kind"] != "loop",
@@ -144,6 +149,7 @@ fn untold(e: &Event, st: &RunState) -> bool {
     let ids = match e.kind() {
         EventKind::MessageRouted => vec![text(&d["id"])],
         EventKind::MessageDelivered => super::texts(&d["ids"]),
+        EventKind::QuestionAnswered => return true,
         _ => return false,
     };
     let left_out =
@@ -517,7 +523,10 @@ impl<'a> Turn<'a> {
 
     /// Tell what its calls did from what they looked at (`acts`); `over` once it goes on no more.
     fn settle(&mut self, over: bool, st: &RunState) {
-        self.by = self.member();
+        let by = self.member();
+        if !by.is_empty() {
+            self.by = by;
+        }
         self.said = Said::of(&self.items, over, st);
         let away = &self.said.away;
         self.items.retain(|e| !away.contains(&e.seq));
@@ -532,6 +541,11 @@ impl<'a> Turn<'a> {
         self.items.push(e);
         self.end = e.ts;
         self.last = e.seq;
+    }
+
+    /// Its last event.
+    fn newest(&self) -> Option<&'a Event> {
+        self.items.last().copied().or(self.opener)
     }
 
     /// Whose work the turn is: the first agent that did something in it.
@@ -595,11 +609,12 @@ fn parts<'a>(evs: &[&'a Event]) -> Vec<Part<'a>> {
             }
             Role::Opener => {
                 // Janus's prompt carrying the message that just opened the turn belongs to that turn.
-                if let Some(t) = turn
-                    .as_mut()
-                    .filter(|t| e.kind() == EventKind::SessionPrompt && t.opener.is_some() && t.items.is_empty())
-                {
-                    t.push(e);
+                // So does the answer, when that message is what answered.
+                let follows = matches!(e.kind(), EventKind::SessionPrompt | EventKind::QuestionAnswered);
+                if let Some(t) = turn.as_mut().filter(|t| follows && t.opener.is_some() && t.items.is_empty()) {
+                    if e.kind() == EventKind::SessionPrompt {
+                        t.push(e);
+                    }
                     continue;
                 }
                 out.extend(turn.take().map(Part::Turn));
@@ -645,16 +660,60 @@ impl Options<'_> {
     }
 }
 
+/// Whether section `e` starts the session of `turn`, the newest before it, anew: an attempt, a Loop's wake.
+/// A subtask the lead does itself starts beside the lead's own turn, which may go on.
+fn starts_anew(e: &Event, turn: Option<&Turn<'_>>, st: &RunState) -> bool {
+    match e.kind() {
+        EventKind::LoopWoke => true,
+        EventKind::AttemptStarted if e.to() == Some(Actor::Lead) => {
+            let same = |t: &Turn<'_>| t.newest().is_some_and(|x| x.subtask == e.subtask);
+            st.is_going(e.subtask.as_deref()) && turn.is_none_or(|t| same(t) || !may_go_on(t, st))
+        }
+        EventKind::AttemptStarted => true,
+        _ => false,
+    }
+}
+
+/// Whether `turn` may still go on while its conversation is busy. The lead's has more than one session: its own,
+/// and that of each subtask it does itself.
+fn may_go_on(turn: &Turn<'_>, st: &RunState) -> bool {
+    let Some(e) = turn.newest() else { return true };
+    let itself = |id: &&str| st.subtask(id).is_some_and(|t| Actor::of(&t.member) == Actor::Lead);
+    match e.subtask.as_deref().filter(itself) {
+        Some(id) => st.is_going(Some(id)),
+        None => !(e.actor() == Actor::Lead || e.to() == Some(Actor::Lead)) || st.is_going(None),
+    }
+}
+
 /// The rows to show for a conversation's shown events.
 pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
-    let parts = parts(evs);
-    let last_turn = parts.iter().rposition(|p| matches!(p, Part::Turn(_)));
+    let mut parts = parts(evs);
+    let newest = parts.iter().rposition(|p| matches!(p, Part::Turn(_)));
+    let before = newest.and_then(|k| if let Part::Turn(t) = &parts[k] { Some(t) } else { None });
+    let anew = parts[newest.map_or(0, |k| k + 1)..].iter().rev().find_map(|p| match p {
+        Part::Section(e, _) if starts_anew(e, before, o.st) => Some(*e),
+        _ => None,
+    });
+    // The turn that may still be going on. Once its session started anew it is over, and the next one, which
+    // did nothing yet, has its line already.
+    let last_turn = match anew {
+        Some(e) if o.busy => {
+            parts.push(Part::Turn(Turn { by: e.to.clone().unwrap_or_default(), ..Turn::new(e, false) }));
+            Some(parts.len() - 1)
+        }
+        Some(_) => None,
+        None if o.busy => parts.iter().rposition(|p| matches!(p, Part::Turn(t) if may_go_on(t, o.st))),
+        None => newest,
+    };
     let mut rows: Vec<Row> = vec![];
     // Finished turns that only waited on the collaborators, gathered until something else happens.
     let mut waits: Vec<Turn<'_>> = vec![];
+    // Since when the session has been at it, right after it started anew.
+    let mut since: Option<i64> = None;
     for (k, p) in parts.into_iter().enumerate() {
         let running = o.busy && Some(k) == last_turn;
         if let Part::Turn(mut t) = p {
+            t.start = since.take().filter(|_| running).unwrap_or(t.start);
             // A turn that is over has no call still running: one started and never back was cut
             // off with it (a turn stopped before Janus recorded such calls cancelled, an agent
             // that died), with nothing to show.
@@ -672,6 +731,7 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
         }
         flush_waits(&mut rows, &mut waits, o);
         if let Part::Section(e, injected) = p {
+            since = matches!(e.kind(), EventKind::AttemptStarted | EventKind::LoopWoke).then_some(e.ts);
             // The system layer is how Janus set the session up, not what was said in it.
             let injected = if o.detail { injected.iter().map(|x| x.seq).collect() } else { vec![] };
             rows.push(Row::Section { id: e.seq, seq: e.seq, injected, gap: Gap::Round });

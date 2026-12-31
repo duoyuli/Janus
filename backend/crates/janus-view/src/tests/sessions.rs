@@ -1,7 +1,8 @@
 //! Each conversation's events and composer, as the app's session tests had them (`chatSession`,
 //! `agentSession`, `subtaskSession`, `SessionComposer`).
 
-use super::super::sessions::{self, Composer, ControlsState, Drawn, SessionView};
+use super::super::sessions::{self, Composer, ControlsState, Drawn, SessionView, member_key};
+use super::super::turns::Row;
 use std::collections::{BTreeMap, HashMap};
 
 /// The conversations of a state alone, without their events' rows.
@@ -554,4 +555,117 @@ fn a_running_turn_says_when_it_has_gone_quiet() {
         session(&log, "subtask:T1", true, false).quiet.is_none(),
         "waiting on the person is not the agent's silence"
     );
+}
+
+/// The agent's lines in conversation `key`: its line once over, `running since …` while it goes on.
+fn heads(v: &RecordView, key: &str) -> Vec<String> {
+    let head = |r: &Row| match r {
+        Row::Head { running: true, start, .. } => Some(format!("running since {start}")),
+        Row::Head { summary, .. } => Some(summary.clone()),
+        _ => None,
+    };
+    v.sessions[key].rows.iter().filter_map(head).collect()
+}
+
+/// Sent back to do again, a subtask's finished turn stays finished, with what it did not get done; the new
+/// attempt has its own line from its start on, before the agent did anything in it.
+#[test]
+fn a_new_attempt_leaves_the_finished_turn_finished() {
+    let mut log = goal_run();
+    let work = |kind: &str, d: Value| ev(kind).actor("researcher").subtask("T1").data(d);
+    let refused = json!({ "tool": "janus.ask", "callId": "c1", "args": { "question": "" }, "status": "failed" });
+    log.add(work("tool.completed", refused));
+    log.add(work("member.message", json!({ "text": "列好了。" })));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "列好了" })));
+    let key = crate::sessions::subtask_key("T1");
+    let over = heads(&log.view(), &key);
+    assert_eq!(over.len(), 1);
+    assert!(over[0].starts_with("工作了"), "{over:?}");
+    let not_done = |v: &RecordView| {
+        let lines = v.sessions[&key].rows.iter().filter(|r| matches!(r, Row::Item { fold: false, .. }));
+        lines.count()
+    };
+    assert_eq!(not_done(&log.view()), 1);
+
+    log.add(ev("attempt.started").to("researcher").subtask("T1").attempt(2).data(json!({ "session": "s1" })));
+    let start = log.events.last().unwrap().ts;
+    let running = [over[0].clone(), format!("running since {start}")];
+    for next in ["", "session.prompt", "member.thought"] {
+        if next == "session.prompt" {
+            let d = json!({ "channel": "collaboration", "prompt": "协作约定" });
+            log.add(ev(next).to("researcher").subtask("T1").data(d));
+        } else if !next.is_empty() {
+            log.add(work(next, json!({ "text": "先看哪里不对" })));
+        }
+        let v = log.view();
+        assert_eq!((heads(&v, &key), not_done(&v)), (running.to_vec(), 1), "after {next:?}");
+        assert_eq!(heads(&v, &member_key("researcher")), running, "the member's own conversation too");
+    }
+}
+
+/// A collaborator that asked is not at work until it is answered; then a new turn counts from the answer. The
+/// lead's turn that gave the answer goes on as one.
+#[test]
+fn a_collaborator_that_asked_waits_and_goes_on_from_the_answer() {
+    let mut log = goal_run();
+    let work = |kind: &str, d: Value| ev(kind).actor("researcher").subtask("T1").data(d);
+    log.add(work("member.message", json!({ "text": "要先定一件事。" })));
+    let asked = json!({ "key": "q1", "question": "上限多少？", "options": [], "blocking": true });
+    log.add(work("question.asked", asked).to("lead"));
+    let key = crate::sessions::subtask_key("T1");
+    let v = log.view();
+    let over = heads(&v, &key);
+    assert_eq!((over.len(), v.sessions[&key].busy), (1, false), "{over:?}");
+    assert!(over[0].starts_with("工作了"), "{over:?}");
+
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "我来定。" })));
+    let answer = json!({ "key": "q1", "answer": "1 万" });
+    log.add(ev("question.answered").actor("lead").subtask("T1").to("researcher").data(answer));
+    let start = log.events.last().unwrap().ts;
+    log.add(ev("member.thought").actor("lead").data(json!({ "text": "继续等" })));
+    let running = [over[0].clone(), format!("running since {start}")];
+    let v = log.view();
+    assert_eq!((heads(&v, &key), v.sessions[&key].busy), (running.to_vec(), true));
+    assert_eq!(heads(&v, &member_key("lead")).len(), 1, "one turn of the lead's");
+    log.add(work("member.message", json!({ "text": "按 1 万写。" })));
+    assert_eq!(heads(&log.view(), &key), running);
+}
+
+/// The lead does a critique itself: at it from the attempt's start on, below its own turn that is over, and done
+/// once the critique is. Its own turn, waiting in a call meanwhile, goes on.
+#[test]
+fn a_subtask_the_lead_does_itself_ends_with_its_own_session() {
+    for waiting in [false, true] {
+        let mut log = Log::default();
+        let lead = |kind: &str, d: Value| ev(kind).actor("lead").data(d);
+        log.add(ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "挑错", "workdir": "/tmp/x" })));
+        let critique = json!([{ "id": "C1", "title": "挑错", "member": "lead", "deps": [] }]);
+        log.add(lead("orchestration.accepted", json!({ "subtasks": critique })));
+        log.add(lead("member.message", json!({ "text": "分好工了。" })));
+        let own = log.events.last().unwrap().ts;
+        if !waiting {
+            log.add(lead("member.status", json!({ "status": "waiting_for_input" })));
+            assert!(!log.view().sessions["member:lead"].busy);
+        }
+        log.add(ev("attempt.started").to("lead").subtask("C1").attempt(1).data(json!({ "session": "c1" })));
+        let start = log.events.last().unwrap().ts;
+        let v = log.view();
+        assert!(v.sessions["member:lead"].busy);
+        let rows = &v.sessions["member:lead"].rows;
+        let started = rows.iter().rposition(|r| matches!(r, Row::Post { .. }));
+        let at_it = rows.iter().rposition(|r| matches!(r, Row::Head { running: true, .. }));
+        assert_eq!(started < at_it, !waiting, "that it started stands above what it is at: {rows:?}");
+        let now = heads(&v, "member:lead");
+        let running = if waiting { own } else { start };
+        assert_eq!(now.last(), Some(&format!("running since {running}")), "{now:?}");
+
+        log.add(ev("member.message").actor("lead").subtask("C1").data(json!({ "text": "没有问题。" })));
+        assert_eq!(heads(&log.view(), "member:lead").iter().filter(|h| h.starts_with("running")).count(), 1);
+        log.add(ev("subtask.succeeded").subtask("C1").attempt(1).data(json!({ "summary": "没有问题" })));
+        let v = log.view();
+        let now = heads(&v, "member:lead");
+        assert_eq!(v.sessions["member:lead"].busy, waiting, "{now:?}");
+        assert!(now.last().unwrap().starts_with("工作了"), "{now:?}");
+        assert_eq!(now.iter().any(|h| h == &format!("running since {own}")), waiting, "{now:?}");
+    }
 }

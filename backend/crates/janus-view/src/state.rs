@@ -132,14 +132,23 @@ pub struct SessionTurn {
     /// A message waits for its session, which is opening: it is about to begin a turn.
     #[serde(skip)]
     pub opening: bool,
+    /// A collaborator's turn ended on a question of its own; the answer begins the next one.
+    #[serde(skip)]
+    pub asking: bool,
 }
 
 impl SessionTurn {
     /// A session that just opened: the agent at work.
-    pub const OPENED: SessionTurn = SessionTurn { person: false, idle: false, retrying: None, opening: false };
+    pub const OPENED: SessionTurn =
+        SessionTurn { person: false, idle: false, retrying: None, opening: false, asking: false };
+
+    /// Whether the agent is at it: neither waiting for a message nor for the answer to its question.
+    pub(super) fn is_going(self) -> bool {
+        !self.idle && !self.asking
+    }
 
     fn with_idle(self, idle: bool) -> SessionTurn {
-        SessionTurn { idle, opening: false, ..self }
+        SessionTurn { idle, opening: false, asking: false, ..self }
     }
 
     /// The turn after `e`.
@@ -157,10 +166,14 @@ impl SessionTurn {
             EventKind::MemberStatus if turn_over(d) => self.with_idle(true),
             EventKind::UserMessage | EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Prompt) => {
                 // A new turn: a retry the service was stopped in is not this one's.
-                SessionTurn { idle: false, retrying: None, ..self }
+                SessionTurn { idle: false, retrying: None, asking: false, ..self }
             }
             EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Next) => SessionTurn { opening: true, ..self },
             EventKind::MessageDelivered => self.with_idle(false),
+            EventKind::QuestionAsked => {
+                SessionTurn { asking: e.subtask.is_some() && matches!(e.actor(), Actor::Member(_)), ..self }
+            }
+            EventKind::QuestionAnswered | EventKind::DecisionWithdrawn => SessionTurn { asking: false, ..self },
             EventKind::LeadFailed if sessions::broke_off_after_delivery(e, d) => self.with_idle(true),
             _ => self,
         }
@@ -714,9 +727,23 @@ impl RunState {
         self.msgs.iter_mut().find(|m| m.id == id)
     }
 
-    /// The lead's own turn in its conversation: the same fold its composer reads.
+    /// The lead's turn in its conversation: its own session's, and it is not over while a subtask it does
+    /// itself goes on.
     pub fn lead_turn(&self) -> SessionTurn {
-        self.sessions.turn("lead")
+        let own = self.sessions.turn("lead");
+        let does = |t: &&SubtaskView| Actor::of(&t.member) == Actor::Lead;
+        match self.subtasks.iter().filter(does).find_map(|t| t.session.filter(|s| s.is_going())) {
+            Some(s) => SessionTurn { idle: false, retrying: own.retrying.or(s.retrying), ..own },
+            None => own,
+        }
+    }
+
+    /// Whether the session `subtask` names goes on: the subtask's, or the lead's own.
+    pub(super) fn is_going(&self, subtask: Option<&str>) -> bool {
+        match subtask {
+            Some(id) => self.subtask(id).and_then(|t| t.session).is_some_and(SessionTurn::is_going),
+            None => self.sessions.turn("lead").is_going(),
+        }
     }
 
     /// The latest delivery, the one under review.
@@ -848,10 +875,11 @@ impl RunState {
             EventKind::DecisionWithdrawn => {
                 let key = text(&d["key"]);
                 self.drop_key(&key);
-                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id))
-                    && t.status.waits_on_person()
-                {
-                    t.status = SubtaskShown::Running;
+                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
+                    t.session = t.session.map(|s| s.after(e, d));
+                    if t.status.waits_on_person() {
+                        t.status = SubtaskShown::Running;
+                    }
                 }
             }
             kind @ (EventKind::RunCancelled | EventKind::RunRoundStopped) => {
@@ -984,6 +1012,7 @@ impl RunState {
                     if x.status == SubtaskShown::WaitingForInput {
                         x.status = SubtaskShown::Running;
                     }
+                    x.session = x.session.map(|s| s.after(e, d));
                     if let Some(q) = &mut x.question {
                         q.answer = Some(text(&d["answer"]));
                     }
@@ -1286,6 +1315,7 @@ impl RunState {
         if let Some(id) = t {
             let x = self.subtask_mut(id).expect("subtask");
             x.status = SubtaskShown::WaitingForInput;
+            x.session = x.session.map(|s| s.after(e, d));
             x.question = Some(QuestionView {
                 key: text(&d["key"]),
                 question: text(&d["question"]),
