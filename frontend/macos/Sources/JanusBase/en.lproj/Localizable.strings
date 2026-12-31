@@ -1648,7 +1648,8 @@
 "原来旁边的项目已经不在了，没有移动" = "The projects it was next to are gone, so it was not moved";
 "%@\n拖动可以调整顺序，也可以按 ⌥↑ 或 ⌥↓" = "%@\nDrag to reorder, or press ⌥↑ or ⌥↓";
 "拖动可以调整顺序，也可以按 Alt+↑ 或 Alt+↓" = "Drag to reorder, or press Alt+↑ or Alt+↓";
-"撤销移动项目" = "Undo Move Project";
+"撤销%@" = "Undo %@";
+"重做%@" = "Redo %@";
 "没有事等你" = "Nothing waits for you";
 "%lld 件事等你" = "Waiting for you: %lld";
 "要你批准、回答的，和刚交付的，都会出现在这里。" = "Whatever needs your approval or answer, and what was just delivered, shows up here.";

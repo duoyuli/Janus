@@ -39,9 +39,6 @@ public sealed partial class StewardStore
     /// <summary>The follow-ups picked, while the person picks some to ignore or delete together.</summary>
     public FollowUpPicks? Picking { get; private set => Set(ref field, value); }
 
-    /// <summary>What was ignored or deleted while its page shows and not taken back, the newest last.</summary>
-    private readonly List<string> settled = [];
-
     /// <summary>Every follow-up on the page, top to bottom.</summary>
     private IEnumerable<FollowUp> FollowUpRows => View is { } view ? [.. view.FollowUps.Open, .. view.FollowUps.Settled] : [];
 
@@ -89,36 +86,40 @@ public sealed partial class StewardStore
     /// <summary>Ignore or delete follow-ups, one or many, as the person saw them. The notice of it takes them back, and so does Ctrl+Z. Whether the server took it.</summary>
     public async Task<bool> Settle(IReadOnlyList<FollowUp> which, SettleAs how)
     {
+        var place = ShownTab;
         var ask = Json.Of(("to", how.ToString().ToLowerInvariant()), ("followUps", Json.List(which.Select(f => Json.Of(("id", f.Id), ("state", Named(f.State)))))));
         if (await Change(api => api.Post("/api/steward/follow-ups/settle", ask), how == SettleAs.Dismissed ? L.Text("没忽略成") : L.Text("没删掉")) is not { } answer) return false;
         if (answer["undo"].String is { } batch)
         {
-            settled.Add(batch);
-            Root.Show(answer["said"].Str, () => UndoSettled(batch));
+            UndoStack.Step? step = null;
+            Task Back() => UndoSettled(batch, step);
+            step = new(this, how == SettleAs.Dismissed ? L.Text("忽略跟进") : L.Text("删除跟进"), () =>
+            {
+                _ = Back();
+                return null;
+            });
+            // Unless the list it was done in went out of sight before the answer came.
+            if (place is not null && place == ShownTab) Root.Undoing.Did(step);
+            Root.Show(answer["said"].Str, Back);
         }
         else Root.Show(answer["said"].Str);
         return true;
     }
 
-    /// <summary>Ctrl+Z on the steward's page: whether there was anything to take back.</summary>
-    public bool UndoLastSettled()
-    {
-        if (settled.Count == 0) return false;
-        _ = UndoSettled(settled[^1]);
-        return true;
-    }
+    /// <summary>The tab the person sees, if they see the steward's page.</summary>
+    private StewardTab? ShownTab => Root.Screen is Screen.Steward && !Root.ShowingSettings ? Tab : null;
 
-    /// <summary>The page is left: Ctrl+Z no longer takes back what was settled on it.</summary>
+    /// <summary>The follow-ups are out of sight: Ctrl+Z no longer takes back what was settled there.</summary>
     public void LeaveFollowUps()
     {
-        settled.Clear();
+        Root.Undoing.Forget(this);
         StopPicking();
     }
 
-    private async Task UndoSettled(string batch)
+    private async Task UndoSettled(string batch, UndoStack.Step? step)
     {
-        // Gone first, so Ctrl+Z right after goes on to the one before.
-        settled.Remove(batch);
+        // Gone first, so Ctrl+Z right after goes on to what was done before.
+        if (step is not null) Root.Undoing.Forget(step);
         try
         {
             var answer = await Root.Api.Post($"/api/steward/follow-ups/settle/{Api.Q(batch)}/undo", Json.Of());
@@ -127,7 +128,7 @@ public sealed partial class StewardStore
         }
         catch (ApiException e)
         {
-            Root.Fail(e, L.Text("没撤销成"), retry: () => UndoSettled(batch));
+            Root.Fail(e, L.Text("没撤销成"), retry: () => UndoSettled(batch, null));
         }
     }
 

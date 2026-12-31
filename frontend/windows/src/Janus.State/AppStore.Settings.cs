@@ -24,7 +24,15 @@ public sealed partial class AppStore
     private const string TabKey = "janus.settingsTab";
 
     /// <summary>The settings fill the window; 返回 shows the page they were opened from again.</summary>
-    public bool ShowingSettings { get; private set => Set(ref field, value); }
+    public bool ShowingSettings
+    {
+        get;
+        private set
+        {
+            // They cover all there was to take something back in.
+            if (Set(ref field, value) && value) Undoing.Clear();
+        }
+    }
 
     /// <summary>The page of the settings. The last one opened comes back.</summary>
     public SettingsTab SettingsTab { get; private set => Set(ref field, value); } = ((Json)services.Defaults.String(TabKey)).Named(SettingsTab.General);

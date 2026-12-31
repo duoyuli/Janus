@@ -10,10 +10,20 @@ namespace Janus.State;
 /// <param name="Label">What the menu says; null leaves it out for now.</param>
 /// <param name="Keys">As the menu writes them: `Ctrl+Shift+M`.</param>
 /// <param name="On">Whether it applies now. One that does not stays in the menu, disabled.</param>
-/// <param name="InField">The keys are the field's to take, which only does so while nothing is written in it: the window does not take them itself.</param>
-public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, string?> Label, string Keys, Func<AppStores, bool> On, Action<AppStores> Run, bool InField = false)
+/// <param name="Taken">Who takes the keys.</param>
+public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, string?> Label, string Keys, Func<AppStores, bool> On, Action<AppStores> Run, WindowCommand.By Taken = WindowCommand.By.Window)
 {
     public enum Places { New, Show, Task, Help, Settings }
+
+    public enum By
+    {
+        /// <summary>The window, wherever the keyboard is.</summary>
+        Window,
+        /// <summary>The window, unless the keyboard is in a field, for which they do the same to what is written there.</summary>
+        WindowUnlessTyping,
+        /// <summary>The field of the page, while nothing is written in it.</summary>
+        Field,
+    }
 
     /// <summary>In the order of the menu.</summary>
     public static readonly IReadOnlyList<WindowCommand> All =
@@ -29,8 +39,8 @@ public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, 
         new(Places.Show, _ => L.Text("审计日志"), "Ctrl+4", s => Paged(s) is { Owner: Owner.Run }, s => Paged(s)?.Panel.Toggle(new PanelTab.Audit())),
         new(Places.Show, s => s is not null && Full(s) == true ? L.Text("右侧面板和对话并排") : L.Text("右侧面板铺满页面"), "Ctrl+Shift+M", s => Full(s) is not null, Fill),
         new(Places.Show, s => s?.Sidebar.Open == false ? L.Text("显示侧栏") : L.Text("隐藏侧栏"), "Ctrl+B", Always, s => s.Sidebar.Open = !s.Sidebar.Open),
-        // Ctrl+Z is the sidebar's while it has the keyboard: elsewhere it takes back what was typed.
-        new(Places.Show, s => s?.Mover.MayUndo == true ? L.Text("撤销移动项目") : null, "Ctrl+Z", s => s.Mover.MayUndo, s => s.Mover.Undo(), InField: true),
+        new(Places.Show, s => s?.Root.Undoing.Last is { } last ? L.Text($"撤销{last.Name}") : null, "Ctrl+Z", s => s.Root.Undoing.Last is not null, s => s.Root.Undoing.Undo(), By.WindowUnlessTyping),
+        new(Places.Show, s => s?.Root.Undoing.Next is { } next ? L.Text($"重做{next.Name}") : null, "Ctrl+Y", s => s.Root.Undoing.Next is not null, s => s.Root.Undoing.Redo(), By.WindowUnlessTyping),
         new(Places.Show, _ => L.Text("返回"), "Alt+←", s => s.Root.CanGoBack, s => s.Root.GoBack()),
         new(Places.Show, _ => L.Text("前进"), "Alt+→", s => s.Root.CanGoForward, s => s.Root.GoForward()),
         new(Places.Show, _ => L.Text("刷新"), "F5", Always, s => _ = s.Root.ReadAll()),
@@ -40,8 +50,8 @@ public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, 
         new(Places.Task, _ => L.Text("停止任务…"), "", s => Task(s)?.View.May("cancel").Ok == true, s => _ = Task(s)?.Stop()),
         // The server's words: only a turn that can be stopped has them.
         new(Places.Task, s => s is null ? null : Turn(s)?.Label, "", s => Turn(s) is not null, s => _ = Open(s)?.Do(Open(s)!.Lead, Mode.Act.Interrupt)),
-        new(Places.Task, _ => L.Text("选建议的回答"), "Ctrl+Enter", s => Open(s) is { } run && run.MayAnswer(run.Lead, deny: false), s => Open(s)?.AnswerDocked(Open(s)!.Lead, deny: false), InField: true),
-        new(Places.Task, _ => L.Text("拒绝这一次"), "Ctrl+Backspace", s => Open(s) is { } run && run.MayAnswer(run.Lead, deny: true), s => Open(s)?.AnswerDocked(Open(s)!.Lead, deny: true), InField: true),
+        new(Places.Task, _ => L.Text("选建议的回答"), "Ctrl+Enter", s => Open(s) is { } run && run.MayAnswer(run.Lead, deny: false), s => Open(s)?.AnswerDocked(Open(s)!.Lead, deny: false), By.Field),
+        new(Places.Task, _ => L.Text("拒绝这一次"), "Ctrl+Backspace", s => Open(s) is { } run && run.MayAnswer(run.Lead, deny: true), s => Open(s)?.AnswerDocked(Open(s)!.Lead, deny: true), By.Field),
         new(Places.Task, s => s is not null && Open(s)?.View.Chat == true ? L.Text("删除对话…") : L.Text("删除任务…"), "",
             s => Open(s) is { } run && (run.Owner == Owner.Run || run.View.Chat) && run.View.May("delete").Ok, s => _ = Open(s)?.Delete()),
         new(Places.Task, _ => L.Text("复制交付摘要"), "Ctrl+Shift+C", s => Open(s)?.View.Summary is not null, s => Open(s)?.CopySummary()),

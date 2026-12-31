@@ -155,13 +155,14 @@ public sealed class MainWindow : Window
         var held = false;
         root.PreviewKeyDown += (_, e) => held = e.KeyStatus.WasKeyDown;
         root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-        foreach (var command in WindowCommand.All.Where(c => c.Keys.Length > 0 && !c.InField))
+        foreach (var command in WindowCommand.All.Where(c => c.Keys.Length > 0 && c.Taken != WindowCommand.By.Field))
         {
             var (key, with) = Pressed(command.Keys);
             var accelerator = new KeyboardAccelerator { Key = key, Modifiers = with };
             accelerator.Invoked += (_, e) =>
             {
                 if (model.Stores is not { Root.Sheet: null } stores || !command.On(stores)) return;
+                if (command.Taken == WindowCommand.By.WindowUnlessTyping && TextField.Typing(root.XamlRoot)) return;
                 e.Handled = true;
                 if (!held) command.Run(stores);
             };

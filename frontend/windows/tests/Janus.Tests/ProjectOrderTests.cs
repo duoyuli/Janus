@@ -16,7 +16,7 @@ public sealed class ProjectOrderTests
     private static string Of(AppStores s) => string.Concat(s.Root.Sidebar.ProjectIds);
 
     /// <summary>A service that takes every move, with the store that has read it.</summary>
-    private static async Task<(FakeService Service, AppStores Stores)> Made(string ids)
+    internal static async Task<(FakeService Service, AppStores Stores)> Made(string ids)
     {
         var service = new FakeService();
         var stores = new AppStores(service.Api, new(service.Effects, new()), null);
@@ -86,9 +86,9 @@ public sealed class ProjectOrderTests
     public void Moves_go_one_place_and_back_and_forth() => Run(async () =>
     {
         var (service, stores) = await Made("abc");
-        var mover = stores.Mover;
+        var (mover, undoing) = (stores.Mover, stores.Root.Undoing);
         stores.Sidebar.Grouping = SidebarModel.By.Project;
-        Assert.Equal((false, false, true, false), (mover.MayMove("a", -1), mover.MayMove("c", 1), mover.MayMove("a", 1), mover.MayUndo));
+        Assert.Equal((false, false, true, null), (mover.MayMove("a", -1), mover.MayMove("c", 1), mover.MayMove("a", 1), undoing.Last));
         mover.By("a", 1);
         mover.By("a", 1);
         mover.By("a", 1);
@@ -97,24 +97,26 @@ public sealed class ProjectOrderTests
         Assert.Equal((true, "撤销移动项目"), (undo.On(stores), undo.Label(stores)));
         undo.Run(stores);
         Assert.Equal("bac", Of(stores));
-        mover.Redo();
+        var redo = WindowCommand.All.Single(c => c.Keys == "Ctrl+Y");
+        Assert.Equal((true, "重做移动项目"), (redo.On(stores), redo.Label(stores)));
+        redo.Run(stores);
         Assert.Equal("bca", Of(stores));
-        mover.Undo();
-        mover.Undo();
-        mover.Undo();
+        undoing.Undo();
+        undoing.Undo();
+        undoing.Undo();
         Assert.Equal(("abc", false, null), (Of(stores), undo.On(stores), undo.Label(stores)));
         await Until(() => service.Sent.Count == 6 && service.Count("GET /api/sidebar") >= 7, "every move sent");
         await Task.Delay(50);
         Assert.Equal("abc", Of(stores));
         // A move of the person's own leaves nothing to do again.
-        Assert.True(mover.MayRedo);
+        Assert.NotNull(undoing.Next);
         mover.By("b", 1);
-        Assert.False(mover.MayRedo);
+        Assert.Null(undoing.Next);
         // Those it was between are gone.
         await Until(() => service.Sent.Count == 7, "the move sent");
         service.Says("/api/sidebar", Listed("b"));
         await stores.Root.LoadSidebar();
-        mover.Undo();
+        undoing.Undo();
         Assert.Equal("原来旁边的项目已经不在了，没有移动", stores.Root.Toast);
         stores.Sidebar.Grouping = SidebarModel.By.State;
         Assert.False(mover.MayMove("b", 1) || mover.Begin("b", 0, (0, 0), 400));

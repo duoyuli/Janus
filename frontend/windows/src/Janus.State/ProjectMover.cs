@@ -74,13 +74,17 @@ public sealed class ProjectMover : Observable
 {
     private readonly AppStore root;
     private readonly SidebarModel side;
-    private readonly Stack<(string Id, ProjectSpot To)> undo = [], redo = [];
 
     public ProjectMover(AppStore root, SidebarModel side)
     {
         (this.root, this.side) = (root, side);
         root.Changed += what => { if (what == nameof(AppStore.Sidebar) && Drag is { } drag && !Ids.Contains(drag.Id)) Drop(); };
-        side.Changed += what => { if (what == nameof(SidebarModel.Grouping)) Drop(); };
+        side.Changed += what =>
+        {
+            if (what == nameof(SidebarModel.Grouping)) Drop();
+            // The order is out of sight.
+            if (!side.Open || side.Grouping != SidebarModel.By.Project) root.Undoing.Forget(this);
+        };
     }
 
     private IReadOnlyList<string> Ids => root.Sidebar.ProjectIds;
@@ -105,7 +109,7 @@ public sealed class ProjectMover : Observable
         if (Drag is not { } drag) return;
         var lands = drag.Lands;
         Drop();
-        Put(drag.Id, ProjectSpot.At(lands, [.. Ids.Where(i => i != drag.Id)]), undo, anew: true);
+        Did(drag.Id, ProjectSpot.At(lands, [.. Ids.Where(i => i != drag.Id)]));
     }
 
     /// <summary>Everything is where it was.</summary>
@@ -114,34 +118,30 @@ public sealed class ProjectMover : Observable
     /// <summary>Move project <paramref name="id"/> one place up (-1) or down (1), if there is one.</summary>
     public void By(string id, int step)
     {
-        if (MayMove(id, step)) Put(id, ProjectSpot.At(Ids.ToList().IndexOf(id) + step, [.. Ids.Where(i => i != id)]), undo, anew: true);
+        if (MayMove(id, step)) Did(id, ProjectSpot.At(Ids.ToList().IndexOf(id) + step, [.. Ids.Where(i => i != id)]));
     }
 
     public bool MayMove(string id, int step) => side.Grouping == SidebarModel.By.Project && Ids.ToList().IndexOf(id) is >= 0 and var at && at + step >= 0 && at + step < Ids.Count;
 
-    public bool MayUndo => undo.Count > 0;
-    public bool MayRedo => redo.Count > 0;
+    private void Did(string id, ProjectSpot spot)
+    {
+        if (Put(id, spot) is { } back) root.Undoing.Did(back);
+    }
 
-    /// <summary>Put the project moved last back between those it was between.</summary>
-    public void Undo() { if (undo.TryPop(out var last)) Put(last.Id, last.To, redo, anew: false); }
-
-    public void Redo() { if (redo.TryPop(out var last)) Put(last.Id, last.To, undo, anew: false); }
-
-    /// <param name="back">Where the way back from this is kept.</param>
-    /// <param name="anew">The person's own move, after which there is nothing to do again.</param>
-    private void Put(string id, ProjectSpot spot, Stack<(string, ProjectSpot)> back, bool anew)
+    /// <summary>Put project <paramref name="id"/> at <paramref name="spot"/>; what puts it back between those it was between, null where it did not move.</summary>
+    private UndoStack.Step? Put(string id, ProjectSpot spot)
     {
         var ids = Ids;
         if (spot.Moving(id, ids) is not { } after)
         {
             root.Show(ids.Contains(id) ? L.Text("原来旁边的项目已经不在了，没有移动") : L.Text("这个项目已经不在了"));
-            return;
+            return null;
         }
-        if (after.SequenceEqual(ids)) return;
-        back.Push((id, ProjectSpot.At(ids.ToList().IndexOf(id), [.. ids.Where(i => i != id)])));
-        if (anew) redo.Clear();
+        if (after.SequenceEqual(ids)) return null;
+        var was = ProjectSpot.At(ids.ToList().IndexOf(id), [.. ids.Where(i => i != id)]);
         _ = root.Place(id, spot);
         var name = root.Sidebar.Projects.First(p => p.Id == id).Name;
         Last = new(id, L.Text($"「{name}」移到了第 {after.ToList().IndexOf(id) + 1} 个，共 {after.Count} 个"));
+        return new(this, L.Text("移动项目"), () => Put(id, was));
     }
 }

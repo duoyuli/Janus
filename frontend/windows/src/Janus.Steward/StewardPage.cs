@@ -34,27 +34,20 @@ public sealed partial class StewardPage : View
         var leave = new KeyboardAccelerator { Key = VirtualKey.Escape };
         leave.Invoked += (_, e) => e.Handled = StepBack();
         KeyboardAccelerators.Add(leave);
-        Key(VirtualKey.A, () =>
+        // In a field it is the field's. Anywhere else it picks, as Esc leaves: what had the keyboard may be gone.
+        var all = new KeyboardAccelerator { Key = VirtualKey.A, Modifiers = VirtualKeyModifiers.Control };
+        all.Invoked += (_, e) =>
         {
-            if (store.Picking is null) return false;
+            if (store.Root.Sheet is not null || store.Picking is null || TextField.Typing(XamlRoot)) return;
             store.PickAll();
-            return true;
-        });
-        Key(VirtualKey.Z, store.UndoLastSettled);
+            e.Handled = true;
+        };
+        KeyboardAccelerators.Add(all);
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         Watch(store, Draw, nameof(StewardStore.Read), nameof(StewardStore.Tab), nameof(StewardStore.Full), nameof(StewardStore.Written), nameof(StewardStore.Seeks));
         Watch(store.Root, Taken, nameof(AppStore.StewardAt));
         Unloaded += (_, _) => { if (!IsLoaded) store.LeaveFollowUps(); };
         _ = store.Load();
-    }
-
-    /// <summary>Ctrl and <paramref name="key"/> do <paramref name="act"/>, which says whether they did anything. In a field they are the field's. Anywhere else they do, as Esc does: the button that
-    /// deleted, or took back, is gone, and Windows may have given the keyboard to one outside the page.</summary>
-    private void Key(VirtualKey key, Func<bool> act)
-    {
-        var press = new KeyboardAccelerator { Key = key, Modifiers = VirtualKeyModifiers.Control };
-        press.Invoked += (_, e) => e.Handled = store.Root.Sheet is null && FocusManager.GetFocusedElement(XamlRoot) is not (TextBox or PasswordBox or RichEditBox) && act();
-        KeyboardAccelerators.Add(press);
     }
 
     /// <summary>The person was taken to a tab from elsewhere in the app.</summary>

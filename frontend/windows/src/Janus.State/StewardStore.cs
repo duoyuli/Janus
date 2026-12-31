@@ -37,7 +37,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
         {
             placed = true;
             if (!Set(ref field, value)) return;
-            StopPicking();
+            LeaveFollowUps();
             if (value is null) Full = false;
         }
     } = StewardTab.Today;

@@ -127,6 +127,9 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
         };
     }
 
+    /// <summary>What Ctrl+Z takes back.</summary>
+    public UndoStack Undoing { get; } = new();
+
     // MARK: Toast
 
     /// <summary>A word on something done, shown for a moment.</summary>

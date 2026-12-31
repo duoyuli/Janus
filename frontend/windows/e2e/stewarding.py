@@ -429,6 +429,88 @@ def steward_follow_ups(ctx, c):
     c(not wrong, f"没有不认的命令，执行中没有出错（{wrong}）")
 
 
+@scenario("undo-order")
+def undo_order(ctx, c):
+    """Ctrl+Z 按做的先后撤销，不管是在侧栏移动项目还是删除跟进，也不管焦点在哪边：最近做的先撤，再按一次撤前一件；倒过来做也一样；菜单写着会撤哪一件；换了栏、离开管家页，跟进就不再撤，移动过的项目还能撤；收起侧栏，移动也不再撤；在输入框里归输入框"""
+    server = begin(ctx)
+    set_up(ctx)
+    ctx.hire()
+    for id_, name in (("ledger", "账本"), ("site", "官网"), ("notes", "笔记")):
+        ctx.project(id_, id_, name)
+    app = ctx.open()
+    app.ready()
+    app.until(lambda s: s["screen"] == "steward", "管家页", "appearance light", "open steward")
+    texts = ["续订域名", "看抽奖活动结果"]
+    for text in texts:
+        tell(app, call("add_follow_up", {"text": text}))
+        app.until(lambda s: any(f["text"] == text for f in s["steward"]["followUps"]["open"]) and not s["stewardWorking"], f"记下「{text}」")
+    left = lambda: sorted(f["text"] for f in server.view()["followUps"]["open"])  # noqa: E731
+    order = lambda: [p["id"] for p in ctx.api("GET", "/api/sidebar")["projects"]]  # noqa: E731
+    start, moved = ["notes", "site", "ledger"], ["ledger", "notes", "site"]
+
+    def comes(ids, ups, undo, what):
+        # Not only that it comes to this: a step too many would be taken a moment later.
+        now = lambda s: ([p["id"] for p in s["sidebar"]["projects"]], order(), sorted(f["text"] for f in s["steward"]["followUps"]["open"]), left(), s["sidebar"]["undo"])  # noqa: E731
+        wanted = (ids, ids, sorted(ups), sorted(ups), undo)
+        app.until(lambda s: now(s) == wanted, what, show=lambda s: (now(s), s["focused"], s["unknown"]))
+        time.sleep(0.5)
+        st = app.do()
+        c(now(st) == wanted, f"{what}（焦点在「{st['focused']}」）")
+        return st
+
+    def delete():
+        app.do("click 选择", *(f"click {t}" for t in texts))
+        app.do("mouse 删除 2 条")
+
+    def drag():
+        app.do("drag -150 账本", "mouse-up")
+
+    comes(start, texts, None, "开始时没有能撤的")
+    app.do("steward-tab followUps")
+    delete()
+    comes(start, [], "删除跟进", "删除了两条跟进")
+    drag()
+    comes(moved, [], "移动项目", "再把账本拖到最上面")
+    st = app.do("click 窗口菜单", "click 显示", "shot-screen undo-order-menu")
+    c("撤销移动项目" in st["clickable"] and drawn(app.picture("undo-order-menu")), "窗口菜单写着会撤哪一件（undo-order-menu.png）")
+    app.do("key escape", "key escape")
+    c(app.do()["stewardTab"] == "followUps", "菜单关上了，跟进还开着")
+    app.do("key ctrl-z")
+    comes(start, [], "删除跟进", "Ctrl+Z 先撤移动，跟进还没回来")
+    app.do("key ctrl-z")
+    comes(start, texts, None, "再按一次，跟进回来")
+
+    drag()
+    comes(moved, texts, "移动项目", "倒过来：先移动")
+    delete()
+    comes(moved, [], "删除跟进", "再删除")
+    app.until(lambda s: "撤销" not in s["clickable"], "提示已经消失")
+    app.do("key ctrl-z")
+    comes(moved, texts, "移动项目", "Ctrl+Z 先把跟进放回来，项目没动")
+    app.do("key ctrl-z")
+    comes(start, texts, None, "再按一次，项目回到原处")
+    app.do("key ctrl-y")
+    comes(moved, texts, "移动项目", "Ctrl+Y 重做移动")
+
+    delete()
+    comes(moved, [], "删除跟进", "又删除了跟进")
+    app.do("steward-tab wiki")
+    comes(moved, [], "移动项目", "换到另一栏，跟进不再能撤，移动还能")
+    c("abc" in str(app.do("type abc")["fields"]), "在输入框里打了字")
+    c("abc" not in str(app.do("key ctrl-z")["fields"]), "Ctrl+Z 撤掉了打的字")
+    comes(moved, [], "移动项目", "项目没有动")
+    app.do("mouse 收件箱", "key ctrl-z")
+    comes(start, [], None, "离开管家页，Ctrl+Z 撤的是看得见的项目顺序")
+    app.do("key ctrl-z")
+    comes(start, [], None, "没有能撤的时，按了也没有变化")
+    drag()
+    comes(moved, [], "移动项目", "又移了一次")
+    app.do("sidebar closed", "key ctrl-z")
+    comes(moved, [], None, "收起侧栏，Ctrl+Z 不动看不见的项目")
+    wrong = app.do()["unknown"]
+    c(not wrong, f"没有不认的命令，执行中没有出错（{wrong}）")
+
+
 @scenario("steward-handoffs", menus=True)
 def steward_handoffs(ctx, c):
     """管家转交、今天、跟进：起草的目标列在对话末尾和「今天」，改目标、改在哪里做；换了地方要重新选交给谁，选好才能派出，对话以改过的目标开头；没点名的交给项目主控，不能选人，挪到临时对话再挪回来还是主控；主控接不了活时卡片写着原因，也派不出去；不用了的不开对话，点「还是要做」就回来；跟进能做完、重新打开、忽略，也能交给人；「今天」列出交出去的，点开就是那个对话"""

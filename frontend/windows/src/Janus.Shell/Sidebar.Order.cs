@@ -14,7 +14,7 @@ using VirtualKey = Windows.System.VirtualKey;
 
 namespace Janus.Shell;
 
-/// <summary>The person puts the projects in another order (<see cref="ProjectMover"/>): dragged by their names, with Alt and the arrows, and back with Ctrl+Z.</summary>
+/// <summary>The person puts the projects in another order (<see cref="ProjectMover"/>): dragged by their names, or with Alt and the arrows.</summary>
 internal sealed partial class Sidebar
 {
     private ProjectMover Mover => stores.Mover;
@@ -41,7 +41,6 @@ internal sealed partial class Sidebar
             press = null;
             Mover.Drop();
         };
-        KeyDown += Undoes;
         Watch(Mover, DrawDrag, nameof(ProjectMover.Drag));
         Mover.Changed += Heard;
         Unloaded += (_, _) => { if (!IsLoaded) { Mover.Changed -= Heard; Mover.Drop(); } };
@@ -157,17 +156,6 @@ internal sealed partial class Sidebar
             Mover.By(id, e.Key == VirtualKey.Up ? -1 : 1);
         };
         return name;
-    }
-
-    /// <summary>Ctrl+Z and Ctrl+Y while the sidebar has the keyboard; a field in it has its own.</summary>
-    private void Undoes(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Handled || e.OriginalSource is TextBox || !Composer.Held(VirtualKey.Control) || Composer.Held(VirtualKey.Menu)) return;
-        var again = e.Key == VirtualKey.Y || e.Key == VirtualKey.Z && Composer.Held(VirtualKey.Shift);
-        if (again ? !Mover.MayRedo : e.Key != VirtualKey.Z || !Mover.MayUndo) return;
-        e.Handled = true;
-        if (again) Mover.Redo();
-        else Mover.Undo();
     }
 }
 

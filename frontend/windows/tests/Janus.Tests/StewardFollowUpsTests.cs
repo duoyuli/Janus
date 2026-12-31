@@ -26,6 +26,7 @@ public sealed class StewardFollowUpsTests
         var service = new FakeService();
         service.Says(At, View(open, settled));
         var store = new StewardStore(service.Store());
+        store.Root.Open(new Screen.Steward());
         store.Tab = StewardTab.FollowUps;
         await store.Load();
         return (service, store);
@@ -106,7 +107,7 @@ public sealed class StewardFollowUpsTests
         await store.Root.UndoToast();
         await undo;
         Assert.Equal((1, "恢复了 3 条", null), (service.Count($"POST {Settle}/b1/undo"), store.Root.Toast, store.Root.ToastUndo));
-        Assert.False(store.UndoLastSettled());
+        Assert.Null(store.Root.Undoing.Last);
     });
 
     [Fact]
@@ -119,14 +120,15 @@ public sealed class StewardFollowUpsTests
         Assert.Equal("dismissed", service.Sent[^1].Body["to"].Str);
         service.Says(Settle, """{"changed":1,"said":"忽略了 1 条","undo":"b2"}""");
         await store.Settle([b], SettleAs.Dismissed);
-        Assert.True(store.UndoLastSettled());
+        Assert.Equal("忽略跟进", store.Root.Undoing.Last?.Name);
+        store.Root.Undoing.Undo();
         await Until(() => service.Count($"POST {Settle}/b2/undo") == 1, "the last one first");
         // Nothing changed, nothing to take back.
         service.Says(Settle, """{"changed":0,"said":"什么也没动","undo":null}""");
         await store.Settle([b], SettleAs.Dismissed);
         Assert.Null(store.Root.ToastUndo);
         store.LeaveFollowUps();
-        Assert.False(store.UndoLastSettled());
+        Assert.Null(store.Root.Undoing.Last);
         Assert.Equal(0, service.Count($"POST {Settle}/b1/undo"));
     });
 

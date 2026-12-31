@@ -2,6 +2,7 @@ using Janus.Base;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.System;
 using Windows.UI.Core;
@@ -80,6 +81,9 @@ public sealed partial class TextField : UserControl
 {
     /// <summary>Whether <paramref name="key"/> is held down now.</summary>
     public static bool Held(VirtualKey key) => Written.Held(key);
+
+    /// <summary>Whether the keyboard is in a field.</summary>
+    public static bool Typing(XamlRoot window) => FocusManager.GetFocusedElement(window) is TextBox or PasswordBox or RichEditBox;
 
     private readonly TextBox input;
     private readonly Written written;
