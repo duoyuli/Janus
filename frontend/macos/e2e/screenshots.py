@@ -2,9 +2,10 @@
 """The screenshots in docs/assets/screenshots.
 
 Stages demonstration data on a scratch Janus home with the end-to-end test's drivers, in English
-and in Chinese, and pictures seven pages of the app in the light and the dark appearance: the start
-page, a project, a task while its team works, the same one delivered, the inbox, the steward, and a
-chat with the liaison that has handed three pieces of work out.
+and in Chinese, and pictures eight pages of the app in the light and the dark appearance: the start
+page, a project, a task while its team works, the same one delivered, the inbox, the steward, the
+person's own page in the steward's wiki, and a chat with the liaison that has handed three pieces of
+work out.
 The scripted agent says and writes what `content.json` gives it, and the stand-in steward what
 its lines file gives it, so the pages show plausible work, not test strings.
 The pictures are converted to sRGB and reduced to 256 colours with ImageMagick. Taken again when
@@ -16,13 +17,16 @@ Usage: frontend/macos/e2e/screenshots.py [--lang en|zh ...] [--out DIR] [--vm] [
 """
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 
 # Imports from e2e/ must not leave __pycache__ in the checkout (AGENTS.md rule 9).
 sys.dont_write_bytecode = True
@@ -32,7 +36,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import APP_BUILT, App, app_files  # noqa: E402
 import vm  # noqa: E402
-from lib import ROOT, SCRATCH, SERVER_BUILT, Fake, Failure, Registry, Server, free_addr, git_repo, http, run, say, server_files, stand_in_runtimes, wait  # noqa: E402
+from lib import ROOT, SCRATCH, SERVER_BUILT, Fake, Failure, Registry, Server, free_addr, git_repo, home_db, http, run, say, server_files, stand_in_runtimes, wait  # noqa: E402
 from product import build  # noqa: E402
 from stand_in_steward import stand_in_sidecar  # noqa: E402
 
@@ -40,7 +44,7 @@ from stand_in_steward import stand_in_sidecar  # noqa: E402
 BASE = "/tmp/demo"
 MARK = os.path.join(BASE, ".janus-screenshots")
 SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
-PAGES = ("start", "project", "session", "delivery", "inbox", "steward", "liaison")
+PAGES = ("start", "project", "session", "delivery", "inbox", "steward", "steward-wiki", "liaison")
 
 EXPORT_PY = '''"""Invoices as CSV rows."""
 import csv
@@ -299,6 +303,33 @@ TEXTS = {
                  [("dispatch", {"goal": "Fix the stale links in the on-call guide; the link check passes", "project": "handbook"})],
                  "Drafted for the liaison in handbook. It starts when you say go."),
             ],
+            # Its wiki: what was said to agents over the last days (which agent, how many days ago, the
+            # person's lines), and the pages written from it. Each item: its section, its words, and
+            # the words it rests on, found in one of those sessions, in `said` or in a file.
+            "sessions": [
+                ("codex", 9, ["Add a notes column to customers", "Good, commit it. From now on, keep commit messages to one line"]),
+                ("claude", 6, ["Tax is off by a cent on some invoices, find out why", "Write a test that shows it before you fix it, every time"]),
+                ("codex", 4, ["Compare the two exchange rate services and pick one", "Always give me the answer first, then the reasons"]),
+                ("claude", 2, ["Should the export do Excel as well? Accounting works in ledger all day", "If the standard library can do it, don't add a dependency",
+                               "When you're not sure, ask me instead of guessing"]),
+                ("codex", 1, ["The note beside the export button is too long", "Text in the app should always be one short sentence"]),
+            ],
+            "pages": [
+                {"page": "ledger", "kind": "project", "add": [("Status", "Invoices and tax, for accounting", ["Accounting works in ledger all day"])]},
+                {"page": "Maria", "kind": "person", "add": [("With you", "Waiting on the Q3 revenue report, promised by Friday", ["I promised Maria the Q3 revenue report by Friday"])]},
+                {"page": "Sam", "kind": "person", "add": [("With you", "Works from your API docs", ["Tell Sam the API docs will be ready Wednesday"])]},
+                {"page": "Me", "kind": "me", "summary": "Builds [[ledger]], the invoicing app accounting uses.", "add": [
+                    ("Who and work", "Reports revenue to [[Maria]], works with [[Sam]] on the API",
+                     ["I promised Maria the Q3 revenue report by Friday", "Tell Sam the API docs will be ready Wednesday"]),
+                    ("Ways of working", "The answer first, then the reasons", ["Always give me the answer first, then the reasons"]),
+                    ("Ways of working", "A test that shows the bug, before the fix", ["Write a test that shows it before you fix it, every time"]),
+                    ("Ways of working", "Ask when unsure instead of guessing", ["When you're not sure, ask me instead of guessing"]),
+                    ("Preferences", "The standard library before a new dependency", ["If the standard library can do it, don't add a dependency"]),
+                    ("Preferences", "Text in an app is one short sentence", ["Text in the app should always be one short sentence"]),
+                    ("Preferences", "Commit messages are one line", ["From now on, keep commit messages to one line"])]},
+            ],
+            # Where the number of the commit messages' source is on that page, for its click.
+            "source_at": "645,519",
             # What the liaison in handbook does with it once sent (the demonstration video).
             "guide": {"title": "Fix the links in docs/on-call.md",
                       "goal": "Two links in docs/on-call.md lead nowhere. Point them at the pages that took their place. Done when the link check passes.",
@@ -431,6 +462,27 @@ TEXTS = {
                  [("dispatch", {"goal": "修好值班手册里的失效链接，链接检查不再报错", "project": "handbook"})],
                  "写好了草稿，交给 handbook 的接口人。你点头它就开工。"),
             ],
+            "sessions": [
+                ("codex", 9, ["给客户表加一列备注", "可以，提交吧。以后提交信息用英文"]),
+                ("claude", 6, ["有几张发票的税额差一分钱，查一下", "每次都先写个能复现的测试，再动手改"]),
+                ("codex", 4, ["对比一下这两家汇率服务，选一个", "以后先给结论，理由放后面"]),
+                ("claude", 2, ["导出要不要也支持 Excel？财务的同事天天用 ledger 开票", "标准库能做的就别加依赖", "拿不准的先问我，别自己猜"]),
+                ("codex", 1, ["导出按钮旁边那句说明太长了", "界面上的字都要短，一句话说完"]),
+            ],
+            "pages": [
+                {"page": "ledger", "kind": "project", "add": [("现状", "财务的同事用它开票、算税", ["财务的同事天天用 ledger 开票"])]},
+                {"page": "王总", "kind": "person", "add": [("和你的关系", "在等第三季度营收报表，你答应了周五前发", ["我答应王总周五前把第三季度营收报表发给他"])]},
+                {"page": "小李", "kind": "person", "add": [("和你的关系", "照你的接口文档做对接", ["跟小李说接口文档周三前给他"])]},
+                {"page": "我", "kind": "me", "summary": "在做 [[ledger]]，财务同事用的开票工具。", "add": [
+                    ("身份与工作", "营收报给 [[王总]]，接口和 [[小李]] 一起做", ["我答应王总周五前把第三季度营收报表发给他", "跟小李说接口文档周三前给他"]),
+                    ("做事的方式", "先给结论，再讲理由", ["以后先给结论，理由放后面"]),
+                    ("做事的方式", "修缺陷先写能复现的测试，再改代码", ["每次都先写个能复现的测试，再动手改"]),
+                    ("做事的方式", "拿不准的先问，不自己猜", ["拿不准的先问我，别自己猜"]),
+                    ("偏好", "标准库能做的，不加新的依赖", ["标准库能做的就别加依赖"]),
+                    ("偏好", "界面上的字要短，一句话说完", ["界面上的字都要短，一句话说完"]),
+                    ("偏好", "提交信息用英文", ["以后提交信息用英文"])]},
+            ],
+            "source_at": "551,519",
             "guide": {"title": "修好 docs/on-call.md 的链接",
                       "goal": "docs/on-call.md 里有两个链接打不开，改成现在的地址。做完的标准：链接检查通过。",
                       "said": "只动一个文件，交给 Claude Code。做完我自己跑一遍链接检查，再告诉你。",
@@ -536,6 +588,58 @@ def steward_setup(api, t, lines):
     with open(lines, "w") as f:
         json.dump(script, f, ensure_ascii=False)
     api("POST", "/api/steward/brief", None, 120)
+
+
+def steward_wiki(api, t, lines, home):
+    """The steward's wiki, once `steward_setup` ran: the sessions with Codex and Claude Code the
+    person had on the days before, collected, and the look that writes the pages from them. What it
+    may cite and where, Janus checks as it does a model's (`edit_page`)."""
+    a, host = t["steward"], os.path.join(BASE, "host")
+    claude, codex = os.path.join(host, ".claude", "projects"), os.path.join(host, ".codex", "sessions")
+    for n, (agent, ago, said) in enumerate(a["sessions"]):
+        at = time.localtime(time.time() - ago * 86400)
+        at = time.mktime((at.tm_year, at.tm_mon, at.tm_mday, 10 + n, 12 + 7 * n, 0, 0, 0, -1))
+        if agent == "codex":
+            rows = [{"type": "session_meta", "payload": {"id": f"c{n}", "cwd": "/work/ledger", "source": "cli"}}]
+            rows += [{"type": "event_msg", "payload": {"type": "user_message", "message": text}} for text in said]
+            day = time.localtime(at)
+            path = os.path.join(codex, time.strftime("%Y", day), time.strftime("%m", day), time.strftime("%d", day),
+                                time.strftime("rollout-%Y-%m-%dT%H-%M-%S", day) + f"-c{n}.jsonl")
+        else:
+            rows = [{"type": "user", "cwd": "/work/ledger", "message": {"role": "user", "content": text}} for text in said]
+            path = os.path.join(claude, "-work-ledger", f"w{n}.jsonl")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+        os.utime(path, (at, at))
+    source = next(s for s in api("GET", "/api/steward")["sources"] if s["kind"] == "sessions")["id"]
+    api("PUT", f"/api/steward/sources/{source}", {"records": [{"of": "claude", "path": claude}, {"of": "codex", "path": codex}]})
+    api("POST", "/api/steward/collect", None, 60)
+    with contextlib.closing(sqlite3.connect(home_db(home))) as db:
+        items = db.execute("SELECT id, body FROM steward_items").fetchall()
+
+    def cited(quote):
+        item = next((i for i, body in items if quote in body), None)
+        if not item:
+            raise Failure(f"没有收进来的条目里有「{quote}」")
+        return {"item": item, "quote": quote}
+    calls = [["edit_page", {**page, "add": [{"section": s, "text": text, "refs": [cited(q) for q in quotes]} for s, text, quotes in page["add"]]}]
+             for page in a["pages"]]
+    # What came in before this look has to be read in it before it is cited.
+    calls[:0] = [["read_item", {"id": i}] for i, _ in items]
+    with open(lines) as f:
+        script = json.load(f)
+    # The look's prompt too is in the language the Mac app gives agents.
+    script[:0] = [{"when": when, "say": "", "calls": calls} for when in ("归纳新收进的内容", "Look over what came in")]
+    with open(lines, "w") as f:
+        json.dump(script, f, ensure_ascii=False)
+    api("POST", "/api/steward/organize")
+    me = a["pages"][-1]
+
+    def written():
+        page = api("GET", "/api/steward/wiki/page?name=" + urllib.parse.quote(me["page"])) if api("GET", "/api/steward")["wiki"]["me"] else None
+        return page and sum(len(i["refs"]) > 0 for s in page["sections"] for i in s["items"]) == len(me["add"])
+    wait(written, "管家写好了「我」页，每条都有出处", 60)
 
 
 class Stage:
@@ -707,15 +811,21 @@ class Stage:
         self.app.do("size 1280x800")
         return self.app
 
-    def picture(self, name, *commands, settle=1.0):
+    def picture(self, name, *commands, settle=1.0, source=None):
         """The window after `commands`, in the dark and the light appearance: `<name>-dark.png`
-        and `<name>-light.png` in `raw`. With its title bar and toolbar, drawn by the app itself:
+        and `<name>-light.png` in `raw`; `source` is where a click then opens a source of a wiki page: `…-source.png` is its popover as it is
+        on screen, and `…-over.png` the window with it, in which the app cannot draw the popover's edge;
+        `publish` puts them together (`with_source`). With its title bar and toolbar, drawn by the app itself:
         the window server's picture needs Screen Recording, and without it `shot` falls back to the
         content alone, the toolbar's page switcher lost."""
         for look in ("dark", "light"):
             self.app.do(f"appearance {look}", *commands)
             time.sleep(settle)
             self.app.do(f"shot-frame {name}-{look}")
+            if source:
+                self.app.do(f"click-at {source}")
+                time.sleep(settle)
+                self.app.do(f"shot {name}-{look}-source", f"shot-frame {name}-{look}-over")
 
 
 def stage(lang, server_bin, app_bin, node, raw):
@@ -765,6 +875,14 @@ def stage(lang, server_bin, app_bin, node, raw):
             s.api("POST", "/api/steward/messages", {"text": said}, 120)
         shoot("steward", "open steward", "steward-tab today")
 
+        # The person's own page in its wiki, given the whole page, a source open: where the steward has it from.
+        steward_wiki(s.api, t, s.lines, s.home)
+        app.do("size 1120x760", "steward-full")
+        s.picture(f"steward-wiki-{lang}", "reload", "open steward", "steward-tab today", "steward-tab wiki",
+                  f"steward-wiki-open {t['steward']['pages'][-1]['page']}", settle=2.0, source=t["steward"]["source_at"])
+        app.do("steward-full")
+        say(f"  {lang}：steward-wiki")
+
         # Taller, as the delivery is: from what the person said to the report. Its work is listed in the
         # sidebar too, and the finished piece is open beside it.
         chat, done = s.liaison()
@@ -773,6 +891,30 @@ def stage(lang, server_bin, app_bin, node, raw):
         time.sleep(3)
         s.picture(f"liaison-{lang}")
         say(f"  {lang}：liaison")
+
+
+def with_source(raw, name):
+    """The window `name` of `raw` with the popover of a source over it where it opened, its shadow and hairline drawn
+    here: the window server adds them, and its picture of the popover has neither."""
+    def magick(*args):
+        done = subprocess.run(["magick", *args], cwd=raw, capture_output=True, text=True)
+        if done.returncode != 0:
+            raise Failure(f"magick 处理 {name} 失败：{done.stderr.strip()[-400:]}")
+        return done.stdout.strip()
+    popover, over, laid = f"{name}-source.png", f"{name}-over.png", f"{name}-laid.png"
+    width, height = map(int, magick("identify", "-format", "%w %h", popover).split())
+    # The number it opens from may look different too, right above it: the bottom edge is the popover's.
+    changed = magick(f"{name}.png", over, "-alpha", "off", "-compose", "difference", "-composite", "-threshold", "0", "-trim", "-format", "%w %h %X %Y", "info:")
+    wide, tall, x, y = map(int, changed.split())
+    if wide != width or tall < height:
+        # `shot` takes the whole window when no popover is open.
+        raise Failure(f"{name}：没有点开出处，或者点开时页面别处也变了；先重拍，还不行就看着图改 source_at")
+    magick(f"{name}.png", "(", popover, "(", "+clone", "-background", "black", "-shadow", "28x16+0+8", ")", "+swap",
+           "(", "-clone", "1", "-alpha", "extract", "-morphology", "EdgeIn", "Diamond", "-background", "gray50", "-alpha", "shape",
+           "-channel", "A", "-evaluate", "multiply", "0.4", "+channel", ")",
+           "-background", "none", "-layers", "merge", "+repage", ")",
+           "-geometry", f"+{x - 32}+{y + tall - height - 24}", "-composite", laid)
+    return laid
 
 
 def publish(raw, out, lang):
@@ -790,7 +932,8 @@ def publish(raw, out, lang):
             red, green = map(float, subprocess.run(["magick", os.path.join(raw, name), "-format", "%[fx:p{31,28}.r] %[fx:p{31,28}.g]", "info:"], capture_output=True, text=True).stdout.split())
             if red - green < 0.3:
                 behind.append(name)
-            cmd = ["magick", os.path.join(raw, name), "-profile", SRGB]
+            taken = with_source(raw, name.removesuffix(".png")) if os.path.exists(os.path.join(raw, name.replace(".png", "-source.png"))) else name
+            cmd = ["magick", os.path.join(raw, taken), "-profile", SRGB]
             cmd += ["-strip", "-dither", "None", "-colors", "256"]
             done = subprocess.run(cmd + ["-define", "png:compression-level=9", os.path.join(out, name)], capture_output=True, text=True)
             if done.returncode != 0:
