@@ -671,6 +671,30 @@ fn a_subtask_the_lead_does_itself_ends_with_its_own_session() {
     }
 }
 
+/// The lead cuts in before the collaborator said anything: the turn is the collaborator's all the same, and stays
+/// theirs once the subtask is given to another.
+#[test]
+fn a_turn_nobody_spoke_in_yet_names_whose_session_it_is() {
+    let mut log = goal_run();
+    let told = json!({ "id": "m9", "text": "文件名带月份。", "delivery": "steer" });
+    log.add(ev("message.routed").actor("lead").to("researcher").subtask("T1").data(told));
+    log.add(ev("message.delivered").subtask("T1").data(json!({ "id": "m9" })));
+    let names = |log: &Log, key: &str| -> Vec<String> {
+        let rows = log.view().sessions[key].rows.clone();
+        rows.iter().filter_map(|r| if let Row::Head { member, .. } = r { Some(member.clone()) } else { None }).collect()
+    };
+    let key = crate::sessions::subtask_key("T1");
+    assert_eq!(names(&log, &key), ["researcher"]);
+    assert_eq!(names(&log, &member_key("researcher")), ["researcher"]);
+
+    let given = json!({ "subtasks": [{ "id": "T1", "title": "调研", "member": "implementer", "deps": [] }] });
+    log.add(ev("orchestration.changed").actor("lead").data(given));
+    log.add(ev("attempt.started").to("implementer").subtask("T1").attempt(2).data(json!({ "session": "s2" })));
+    let now = names(&log, &key);
+    assert_eq!(now.last().unwrap(), "implementer");
+    assert!(now.len() == 1 || now[0] == "researcher", "{now:?}");
+}
+
 /// The composer of a dispatched team's page names whom it talks to: the collaborator in its conversation, the
 /// lead in the lead's.
 #[test]

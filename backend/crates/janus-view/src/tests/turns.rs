@@ -59,7 +59,17 @@ fn rows_of(log: &Log, detail: bool, busy: bool, workdir: &str) -> Vec<Row> {
     let news: Vec<i64> = vec![];
     turns::rows(
         &evs,
-        &Options { detail, busy, replaying: false, workdir, lang: Lang::Zh, counts: &c, st: &st, news: &news },
+        &Options {
+            detail,
+            busy,
+            replaying: false,
+            workdir,
+            lang: Lang::Zh,
+            counts: &c,
+            st: &st,
+            news: &news,
+            whose: "lead",
+        },
     )
 }
 
@@ -517,6 +527,7 @@ fn cut_off_calls_show_only_what_they_gave_back() {
             counts: &c,
             st: &RunState::default(),
             news: &[],
+            whose: "lead",
         },
     );
     assert_eq!(kinds(&log, &replay), ["head:open", "activity:2:-"], "a replay shows it as it was then");

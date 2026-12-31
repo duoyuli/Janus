@@ -653,6 +653,8 @@ pub(super) struct Options<'a> {
     pub st: &'a RunState,
     /// The seqs of what a waiting lead heard, oldest first (`Post::is_news`).
     pub news: &'a [i64],
+    /// The member whose conversation it is.
+    pub whose: &'a str,
 }
 
 impl Options<'_> {
@@ -719,6 +721,8 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
     let mut waits: Vec<Turn<'_>> = vec![];
     // Since when the session has been at it, right after it started anew.
     let mut since: Option<i64> = None;
+    // Whose turn one is that nobody spoke in yet: who the attempt went to, or whose conversation it is.
+    let mut whose = o.whose.to_string();
     for (k, p) in parts.into_iter().enumerate() {
         let running = o.busy && Some(k) == last_turn;
         if let Part::Turn(mut t) = p {
@@ -730,6 +734,9 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
                 t.items.retain(|e| e.kind() != EventKind::ToolStarted);
             }
             t.settle(!running && !(o.replaying && Some(k) == last_turn), o.st);
+            if t.by.is_empty() {
+                t.by.clone_from(&whose);
+            }
             if !running && waits_only(&t) {
                 waits.push(t);
                 continue;
@@ -741,6 +748,9 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
         flush_waits(&mut rows, &mut waits, o);
         if let Part::Section(e, injected) = p {
             since = matches!(e.kind(), EventKind::AttemptStarted | EventKind::LoopWoke).then_some(e.ts);
+            if let Some(to) = e.to.as_ref().filter(|_| e.kind() == EventKind::AttemptStarted) {
+                whose.clone_from(to);
+            }
             // The system layer is how Janus set the session up, not what was said in it.
             let injected = if o.detail { injected.iter().map(|x| x.seq).collect() } else { vec![] };
             rows.push(Row::Section { id: e.seq, seq: e.seq, injected, gap: Gap::Round });

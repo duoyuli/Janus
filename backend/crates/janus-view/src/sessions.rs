@@ -436,6 +436,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
         let busy = f.open && live && !f.idle && !f.asking && !replaying;
         let shown = turns::shown(&evs, st, &conflicts);
+        let with = subtask.and_then(|t| st.subtask(t)).map(|t| t.member.as_str()).or(member).unwrap_or("lead");
         let options = turns::Options {
             detail: drawn.detail,
             busy,
@@ -445,12 +446,12 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             counts: drawn.counts,
             st,
             news: drawn.news,
+            whose: with,
         };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mut mode = mode(&f, composer, live, st.run.kind, drawn);
         if drawn.reports && mode.enabled {
-            let with = subtask.and_then(|t| st.subtask(t)).map(|t| t.member.as_str()).or(member);
-            let name = &(drawn.member)(with.unwrap_or("lead"));
+            let name = &(drawn.member)(with);
             mode.placeholder = match l {
                 Lang::Zh => joined_zh(&["直接和", name, "说，说了就由你接手"]),
                 Lang::En => format!("Talk to {name} directly; from then on it is yours"),
