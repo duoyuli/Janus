@@ -56,14 +56,22 @@ extension Snapshots {
         // (`steward-drop-brief <id>`, `steward-clear`).
         case "steward-drop-brief": await steward.dropStewardBrief(arg)
         case "steward-clear": await steward.clearStewardMessages()
-        // A chat channel as its buttons do (`steward-channel wechat open`, `connect`, `cancel`, `disconnect` once
-        // confirmed, `pin 123456`).
+        // A chat channel as its buttons do (`steward-channel wechat open`, `connect`, with what is filled in as
+        // `connect token=…`, `cancel`, `confirm`, `disconnect` once confirmed, `pin 123456`), and where reminders go
+        // (`steward-channel wechat push`).
         case "steward-channel":
             let p = arg.split(separator: " ").map(String.init)
             guard p.count > 1 else { return }
             switch p[1] {
             case "open": steward.stewardPanels.channelOpen = p[0]
-            case "connect": await steward.connectChannel(p[0])
+            case "connect":
+                let given = p.dropFirst(2).compactMap { f -> (String, String)? in
+                    guard let at = f.firstIndex(of: "=") else { return nil }
+                    return (String(f[..<at]), String(f[f.index(after: at)...]))
+                }
+                await steward.connectChannel(p[0], given: Dictionary(given) { $1 })
+            case "confirm": await steward.confirmChannel(p[0])
+            case "push": await steward.setPushChannel(p[0])
             case "cancel": await steward.cancelChannel(p[0])
             case "disconnect": await steward.disconnectChannel(p[0])
             case "pin": await steward.channelPin(p[0], p.count > 2 ? p[2] : "")

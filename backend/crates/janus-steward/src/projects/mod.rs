@@ -353,13 +353,13 @@ mod tests {
         };
         app.k.db.put_dispatch(&draft).unwrap();
         // Its employee is gone: no chat, and the draft still waits for the person.
-        assert!(app.send_steward_draft("d1", Default::default()).is_err());
+        assert!(app.send_steward_draft("d1", Default::default(), Via::App).is_err());
         let now = app.k.db.dispatch("d1").unwrap().unwrap();
         assert_eq!((now.state, now.run, now.decided_at, now.chat_sends), (DispatchState::Draft, None, None, 0));
         // Claimed once only: a second send finds it taken and starts nothing.
         assert!(app.k.db.claim_draft(&draft, "r1", 5).unwrap());
         assert!(!app.k.db.claim_draft(&draft, "r2", 6).unwrap());
-        let refused = app.send_steward_draft("d1", Default::default()).unwrap_err();
+        let refused = app.send_steward_draft("d1", Default::default(), Via::App).unwrap_err();
         assert!(refused.to_string().contains("处理过"), "{refused}");
         // Left claimed by a Janus that stopped before starting it: the next check reopens it.
         app.settle_sending_drafts().unwrap();
@@ -548,7 +548,7 @@ mod tests {
         };
         write(&to);
         let send = |edit: Value| {
-            let why = app.send_steward_draft("d1", crate::testkit::typed(edit)).unwrap_err().to_string();
+            let why = app.send_steward_draft("d1", crate::testkit::typed(edit), Via::App).unwrap_err().to_string();
             (why, app.k.db.dispatch("d1").unwrap().unwrap())
         };
         let view = app.steward_view(Lang::En, None).unwrap()["projects"].clone();

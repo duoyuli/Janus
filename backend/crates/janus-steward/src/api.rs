@@ -67,6 +67,7 @@ pub fn routes() -> Router<Arc<Steward>> {
         .route("/api/steward/channels/{channel}", delete(channel_disconnect))
         .route("/api/steward/channels/{channel}/connect", post(channel_connect))
         .route("/api/steward/channels/{channel}/pin", post(channel_pin))
+        .route("/api/steward/channels/{channel}/confirm", post(channel_confirm))
         .route("/api/steward/channels/{channel}/cancel", post(channel_cancel))
         // Where the person's browser comes back from signing a connector in: no token (the
         // browser has none), and only to this Mac (`janus_access::guard`). The
@@ -227,7 +228,7 @@ async fn send_dispatch(
     UrlPath(id): UrlPath<String>,
     Body(ask): Body<crate::DraftSend>,
 ) -> ApiResult {
-    reply(app.send_steward_draft(&id, ask)?)
+    reply(app.send_steward_draft(&id, ask, crate::store::Via::App)?)
 }
 
 async fn decline_dispatch(State(app): State<Arc<Steward>>, UrlPath(id): UrlPath<String>) -> ApiResult {
@@ -330,8 +331,16 @@ fn channel_of(name: &str) -> Result<ChannelKind, ApiError> {
     ChannelKind::parse(name).ok_or_else(|| ApiError::not_found(format!("没有这个聊天渠道：{name}")))
 }
 
-async fn channel_connect(State(app): State<Arc<Steward>>, UrlPath(channel): UrlPath<String>) -> ApiResult {
-    reply(app.channel_connect(channel_of(&channel)?)?)
+async fn channel_connect(
+    State(app): State<Arc<Steward>>,
+    UrlPath(channel): UrlPath<String>,
+    Body(ask): Body<crate::channels::ConnectAsk>,
+) -> ApiResult {
+    reply(app.channel_connect(channel_of(&channel)?, ask)?)
+}
+
+async fn channel_confirm(State(app): State<Arc<Steward>>, UrlPath(channel): UrlPath<String>) -> ApiResult {
+    reply(app.channel_confirm(channel_of(&channel)?)?)
 }
 
 /// The number the person's phone shows while binding a channel.

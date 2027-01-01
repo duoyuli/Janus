@@ -230,9 +230,22 @@ package final class StewardStore {
         await root.mutate(.delete, "/api/steward/sources/\(API.q(s["id"].str))", failed: L.text("没移除"), then: loadSteward)
     }
 
-    /// Start connecting a chat app: the server fetches a code to scan, and the stream brings each step.
-    package func connectChannel(_ channel: String) async {
-        await root.mutate(.post, "/api/steward/channels/\(API.q(channel))/connect", failed: L.text("没开始连接"), then: loadSteward)
+    /// Start connecting a chat app the way the person chose (the server's first when none), with what they filled
+    /// in for it; the stream brings each step.
+    package func connectChannel(_ channel: String, way: String? = nil, given: [String: String] = [:]) async {
+        let ask: JSON = ["way": way.map { JSON($0) } ?? .null, "given": JSON(any: given)]
+        await root.mutate(.post, "/api/steward/channels/\(API.q(channel))/connect", ask, failed: L.text("没开始连接"), then: loadSteward)
+    }
+
+    /// The account that answered is the person's.
+    package func confirmChannel(_ channel: String) async {
+        await root.mutate(.post, "/api/steward/channels/\(API.q(channel))/confirm", failed: L.text("没提交上"), then: loadSteward)
+    }
+
+    /// Which chat app gets what nobody asked for, one of the view's `channels.push.choices`.
+    @discardableResult
+    package func setPushChannel(_ channel: String) async -> Bool {
+        await saveStewardSettings(["pushTo": JSON(channel)])
     }
 
     /// The number the chat app shows on the phone, when the server asks for it.

@@ -7,7 +7,8 @@ pub(crate) mod ilink;
 use super::Words;
 use super::bind::BIND_STEP;
 use super::{
-    Batch, BindError, Bound, Channel, Creds, Desk, Later, Media, Part, Polled, ReplyTo, Stage, Traits, Unsent,
+    Batch, BindError, Bound, Channel, Code, Creds, Desk, Later, Media, Part, Polled, ReplyTo, Stage, Traits, Unsent,
+    Way,
 };
 use anyhow::{Context, Result};
 use ilink::{Ilink, PROTOCOL, STALE_TOKEN};
@@ -25,6 +26,7 @@ pub(super) static TRAITS: Traits = Traits {
     text_max: ilink::TEXT_MAX,
     measure: |_| 1,
     markdown: false,
+    buttons: false,
     typing_every: if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(5) },
     lapse_retry: Some(3600 * 1000),
     long_poll: ilink::LONG_POLL,
@@ -49,13 +51,22 @@ fn words(l: Lang) -> Words {
             "用手机微信扫码，连到你的微信 ClawBot。需要微信 8.0.70 以上，并且已经开通 ClawBot。",
             "Scan with WeChat on your phone to connect your WeChat ClawBot. Needs WeChat 8.0.70 or later with ClawBot turned on."
         ),
-        connect_button: tr!(l, "我知道了，连接微信", "Got it, connect WeChat"),
+        ways: vec![Way {
+            id: "scan",
+            name: tr!(l, "扫码连接", "Scan a code"),
+            guide: vec![],
+            inputs: vec![],
+            button: tr!(l, "我知道了，连接微信", "Got it, connect WeChat"),
+        }],
         steps: vec![
             tr!(l, "在手机上确认连接", "Confirm on your phone"),
             tr!(l, "如果手机上显示一串数字，这里会让你输入", "If the phone shows a number, you type it here"),
             tr!(l, "二维码过期会自动换新的，一共最多 3 张", "An expired code is replaced by itself, 3 codes at most"),
         ],
         qr_label: tr!(l, "连接微信的二维码", "Code to connect WeChat"),
+        open_link: String::new(),
+        say_label: String::new(),
+        confirm: String::new(),
         code_hint: tr!(
             l,
             "数字不对会让你重输；错太多次会换一张二维码",
@@ -82,14 +93,14 @@ fn words(l: Lang) -> Words {
     }
 }
 
-fn stage(stage: &Stage, l: Lang) -> (String, String) {
+fn stage(stage: &Stage, _: &Code, l: Lang) -> (String, String) {
     let code = tr!(l, "输入手机微信上显示的数字", "Type the number WeChat shows on your phone");
     match stage {
         Stage::Starting => (tr!(l, "正在取二维码…", "Getting a code…"), String::new()),
         Stage::Scan => {
             (tr!(l, "打开手机微信，扫这个二维码", "Scan this code with WeChat on your phone"), String::new())
         }
-        Stage::Scanned | Stage::Typed(_) => {
+        Stage::Scanned | Stage::Typed(_) | Stage::Confirm { .. } | Stage::Confirmed => {
             (tr!(l, "已扫码，在手机上确认连接", "Scanned: confirm on your phone"), String::new())
         }
         Stage::Code { wrong: true } => {
@@ -141,7 +152,7 @@ impl Ilink {
     async fn bind_by_code(&self, desk: &Desk) -> Result<Bound, BindError> {
         let start = self.start().to_string();
         let (mut qrcode, content) = self.qrcode(&start).await?;
-        desk.show_code(content);
+        desk.show_code(Code { qr: Some(content), ..Code::default() });
         let mut base = start.clone();
         let mut codes = 1;
         loop {
@@ -163,7 +174,7 @@ impl Ilink {
                     }
                     let (next, content) = self.qrcode(&start).await?;
                     qrcode = next;
-                    desk.show_code(content);
+                    desk.show_code(Code { qr: Some(content), ..Code::default() });
                 }
                 "scaned_but_redirect" => {
                     let host = st["redirect_host"].as_str().unwrap_or_default();
@@ -194,10 +205,13 @@ impl Ilink {
         }
         Ok(Bound {
             bot_id: bot_id.to_string(),
+            bot_name: String::new(),
             user_id: user_id.to_string(),
+            user_name: String::new(),
             base_url,
             protocol: PROTOCOL,
             token: token.to_string(),
+            cursor: String::new(),
         })
     }
 }
@@ -214,7 +228,12 @@ impl Channel for Ilink {
                 // the token either.
                 Ok(None) => Polled::Nothing,
                 Ok(Some(u)) => match u.error {
-                    None => Polled::Batch(Batch { messages: u.messages, cursor: u.cursor, next_wait: u.next_wait }),
+                    None => Polled::Batch(Batch {
+                        messages: u.messages,
+                        presses: vec![],
+                        cursor: u.cursor,
+                        next_wait: u.next_wait,
+                    }),
                     Some(STALE_TOKEN) => Polled::Stale,
                     Some(ret) => Polled::Failed(format!("ret {ret}")),
                 },
@@ -227,16 +246,31 @@ impl Channel for Ilink {
         Box::pin(self.fetch_picture(m))
     }
 
-    fn send<'a>(&'a self, c: &'a Creds, to: &'a ReplyTo, id: &'a str, part: &'a Part) -> Later<'a, Result<(), Unsent>> {
+    fn send<'a>(
+        &'a self,
+        c: &'a Creds,
+        to: &'a ReplyTo,
+        id: &'a str,
+        part: &'a Part,
+    ) -> Later<'a, Result<Option<String>, Unsent>> {
         Box::pin(async move {
             let (base, user) = (&c.link.base_url, &c.link.user_id);
             match self.send_text(base, &c.token, user, &to.context, id, &part.text).await {
-                Ok(None) => Ok(()),
+                Ok(None) => Ok(None),
                 Ok(Some(STALE_TOKEN)) => Err(Unsent::Stale),
                 Ok(Some(ret)) => Err(Unsent::Refused(format!("ret {ret}"))),
                 Err(e) => Err(Unsent::Failed(format!("{e:#}"))),
             }
         })
+    }
+
+    /// A ClawBot's messages have no buttons and do not change.
+    fn edit<'a>(&'a self, _: &'a Creds, _: &'a str, _: &'a Part) -> Later<'a, Result<(), Unsent>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn pressed<'a>(&'a self, _: &'a Creds, _: &'a str, _: &'a str) -> Later<'a, ()> {
+        Box::pin(async {})
     }
 
     fn typing_ticket<'a>(&'a self, c: &'a Creds, to: &'a ReplyTo) -> Later<'a, Option<String>> {

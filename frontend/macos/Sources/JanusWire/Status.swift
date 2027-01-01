@@ -176,7 +176,7 @@ package enum ChannelState: String, CaseIterable {
 
 /// Where binding a channel is (`binding.step` of the view; `Step` in `backend/crates/janus-steward/src/channels/bind.rs`).
 package enum ChannelStep: String, CaseIterable {
-    case starting, scan, scanned, code
+    case starting, scan, scanned, code, confirm
 }
 
 /// How the person answers an agent's form (`InputAction` in `backend/crates/janus-session/src/ask.rs`):

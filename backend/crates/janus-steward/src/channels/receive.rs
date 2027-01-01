@@ -5,13 +5,15 @@
 //! order, the way the app's are, and waits for its answer on its own: one written while the
 //! steward answers goes into that run. Each answer goes back to the channel as a reply to the
 //! message it answers (the newest of those answered together), while the connection is still the
-//! one receiving.
+//! one receiving. What cannot go for now (the network is down, the channel has it wait) is tried again in
+//! its place, in order, for as long as the channel still takes it.
 
-use super::{Channel, Creds, Traits};
+use super::buttons::{Button, Press};
+use super::{Channel, Creds, Told, Traits, Trouble, WAITS_FOR};
 use crate::Steward;
 use crate::agent::conversation::Asked;
 use crate::store::StewardDb;
-use crate::store::channels::{ChannelIn, ChannelKind, ChannelsDb, Delivery, Lapse, Lapsed};
+use crate::store::channels::{ChannelIn, ChannelKind, ChannelsDb, Delivery, Lapse, Lapsed, OutboxKind};
 use crate::store::{Message, Via};
 use anyhow::Result;
 use janus_base::here;
@@ -22,10 +24,14 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 /// The pause after a failed poll, and after three in a row.
-const RETRY: Duration = if cfg!(test) { Duration::from_millis(20) } else { Duration::from_secs(2) };
+pub(super) const RETRY: Duration = if cfg!(test) { Duration::from_millis(20) } else { Duration::from_secs(2) };
 const BACK_OFF: Duration = if cfg!(test) { Duration::from_millis(100) } else { Duration::from_secs(30) };
-/// How many times a reply is tried when the channel cannot be reached.
+/// How many times a reply is tried when the channel cannot be reached: where it goes only for a while
+/// (`Traits::window`), and where it may go any time, once receiving works all the same.
 const SEND_TRIES: u32 = 3;
+const SEND_TRIES_OPEN: u32 = 10;
+/// The longest sleep in a wait to send, before it is asked again whether it may still go.
+const LOOK: Duration = Duration::from_secs(5);
 
 /// A message a channel delivered.
 #[derive(Clone, Debug)]
@@ -66,10 +72,17 @@ pub(crate) enum Polled {
     Stale,
     /// The channel could not be reached or answered something else: what the log says.
     Failed(String),
+    /// The channel has it ask again only after this long.
+    Wait(Duration),
+    /// The channel gives nothing until the person puts something right: what the page says. It is
+    /// asked again every so often.
+    Told(Told),
 }
 
 pub(crate) struct Batch {
     pub messages: Vec<Incoming>,
+    /// The buttons pressed, by whoever did.
+    pub presses: Vec<Press>,
     /// Where receiving stands after them; empty keeps the last.
     pub cursor: String,
     /// How long the next wait may take, when the channel says.
@@ -89,6 +102,8 @@ pub(crate) struct Part {
     pub text: String,
     /// Whether `text` is Markdown, which the channel shows (`Traits::markdown`); else it is shown as it is.
     pub markdown: bool,
+    /// Under it, where the channel has them (`Traits::buttons`).
+    pub buttons: Vec<Button>,
 }
 
 /// Why a part was not taken.
@@ -99,6 +114,8 @@ pub(crate) enum Unsent {
     Refused(String),
     /// The channel could not be reached; it may be tried again.
     Failed(String),
+    /// The channel takes it only after this long.
+    Wait(Duration),
 }
 
 /// One connection, as receiving and answering use it: what it was when it started. Once
@@ -130,6 +147,8 @@ pub(super) enum Reply {
     Waiting { id: String, to: ReplyTo },
     /// The runs' notes of rows `ids`, which waited together: one message saying what they are.
     Digest { ids: Vec<String>, to: ReplyTo },
+    /// A button the person pressed.
+    Pressed(Press),
 }
 
 impl Steward {
@@ -143,7 +162,7 @@ impl Steward {
         }
     }
 
-    async fn receive_until_stopped(&self, conn: &Conn, tx: &mpsc::UnboundedSender<Reply>) -> Result<()> {
+    async fn receive_until_stopped(self: &Arc<Self>, conn: &Conn, tx: &mpsc::UnboundedSender<Reply>) -> Result<()> {
         let (kind, traits) = (conn.kind(), conn.traits());
         let mut wait = traits.long_poll;
         let mut failures = 0;
@@ -173,6 +192,20 @@ impl Steward {
             let batch = match conn.channel.poll(&conn.creds, &link.cursor, wait).await {
                 Polled::Nothing => continue,
                 Polled::Batch(b) => b,
+                Polled::Wait(long) => {
+                    kind.log(format!("渠道要求等 {} 秒再收", long.as_secs()));
+                    tokio::time::sleep(long).await;
+                    continue;
+                }
+                Polled::Told(told) => {
+                    failures += 1;
+                    // Once may be Janus's own last wait, which the channel has not let go of yet.
+                    if failures > 1 {
+                        self.channel_trouble(conn, Some(Trouble::Told(told)));
+                    }
+                    tokio::time::sleep(if failures > 1 { BACK_OFF } else { RETRY }).await;
+                    continue;
+                }
                 Polled::Stale => {
                     let again = link.lapse.is_none() && traits.lapse_retry.is_some();
                     self.channel_lapsed(conn, if again { Lapse::Paused } else { Lapse::Stopped })?;
@@ -182,7 +215,7 @@ impl Steward {
                     failures += 1;
                     kind.log(format!("收消息失败（第 {failures} 次）：{why}"));
                     if failures >= 3 {
-                        failures = 0;
+                        self.channel_trouble(conn, Some(Trouble::Unreached(why)));
                         tokio::time::sleep(BACK_OFF).await;
                     } else {
                         tokio::time::sleep(RETRY).await;
@@ -191,6 +224,7 @@ impl Steward {
                 }
             };
             failures = 0;
+            self.channel_trouble(conn, None);
             if link.lapse.is_some() {
                 kind.log("凭据又能用了");
                 self.k.db.set_channel_lapse(&link.id, None)?;
@@ -210,6 +244,24 @@ impl Steward {
         }
     }
 
+    /// Note why `conn` receives nothing for now, or that it does; the page shows it.
+    fn channel_trouble(&self, conn: &Conn, now: Option<Trouble>) {
+        let one = self.state.channels.of(conn.kind());
+        let changed = {
+            let receiving = one.receiving.lock().unwrap();
+            let mut trouble = one.trouble.lock().unwrap();
+            let live = receiving.as_ref().is_some_and(|r| r.era == conn.era);
+            let changed = live && trouble.is_some() != now.is_some();
+            if live {
+                *trouble = now;
+            }
+            changed
+        };
+        if changed {
+            self.steward_changed();
+        }
+    }
+
     /// The channel said the token of `conn` is no longer good. Stopped for good, what was not asked
     /// for and waits there goes to another channel connected, if any.
     fn channel_lapsed(&self, conn: &Conn, how: Lapse) -> Result<()> {
@@ -223,8 +275,8 @@ impl Steward {
         Ok(())
     }
 
-    /// Keep what the person the bot is bound to wrote in `batch` and was not seen before, with the
-    /// cursor after it; drop everyone else's. What to answer comes back, in order; none when
+    /// Keep what the person the bot is bound to wrote and pressed in `batch` and was not seen before, with
+    /// the cursor after it; drop everyone else's. What to answer comes back, in order; none when
     /// `conn` is no longer the connection, and then nothing is kept.
     pub(super) fn keep_received(&self, conn: &Conn, batch: Batch) -> Result<Option<Vec<Reply>>> {
         let (kind, link) = (conn.kind(), &conn.creds.link);
@@ -241,14 +293,23 @@ impl Steward {
             let key = m.key.as_ref().map(|k| format!("{}/{k}", link.bot_id));
             kept.push((key, said, m));
         }
+        let of_others = batch.presses.len();
+        let mut presses = batch.presses;
+        presses.retain(|p| p.from.as_deref() == Some(link.user_id.as_str()));
+        dropped += of_others - presses.len();
         if dropped > 0 {
             kind.log(format!("丢掉 {dropped} 条不是绑定的人发来的消息"));
         }
-        let new: Vec<ChannelIn> =
-            kept.iter().map(|(key, said, _)| ChannelIn { key: key.clone(), said: said.as_ref() }).collect();
-        let Some(fresh) = self.k.db.channel_received(link, &new, &batch.cursor, last_in, now_ms())? else {
+        let pressed = |p: &Press| p.key.as_ref().map(|k| format!("{}/press/{k}", link.bot_id));
+        let new: Vec<ChannelIn> = kept
+            .iter()
+            .map(|(key, said, _)| ChannelIn { key: key.clone(), said: said.as_ref() })
+            .chain(presses.iter().map(|p| ChannelIn { key: pressed(p), said: None }))
+            .collect();
+        let Some(mut fresh) = self.k.db.channel_received(link, &new, &batch.cursor, last_in, now_ms())? else {
             return Ok(None);
         };
+        let fresh_presses = fresh.split_off(kept.len());
         let mut replies = vec![];
         let mut latest: Option<ReplyTo> = None;
         for ((_, said, m), fresh) in kept.into_iter().zip(fresh) {
@@ -270,6 +331,8 @@ impl Steward {
             self.keep_reply_to(conn, &to);
             replies.splice(0..0, self.waiting(kind, &to));
         }
+        let pressed = presses.into_iter().zip(fresh_presses).filter(|(_, fresh)| *fresh);
+        replies.extend(pressed.map(|(p, _)| Reply::Pressed(p)));
         if last_in.is_some() {
             self.steward_changed();
         }
@@ -288,6 +351,8 @@ impl Steward {
                 Reply::NotText { to } => {
                     self.send_plain(&conn, &kind.words(l).not_text, &to).await;
                 }
+                // One after another: a second press of the same finds the first done.
+                Reply::Pressed(p) => self.press(&conn, &p).await,
                 Reply::Waiting { id, to } => {
                     if let Err(e) = self.send_waiting(&conn, &id, &to).await {
                         kind.log(format!("等着发的消息没发：{e:#}"));
@@ -316,7 +381,7 @@ impl Steward {
                     let asked = self.steward_ask(&said, move || app.channel_live(kind, era), None);
                     let (app, conn) = (self.clone(), conn.clone());
                     answering.spawn(async move {
-                        let outcome = app.answer_one(&conn, asked, &to).await;
+                        let outcome = app.answer_one(&conn, &said.id, asked, &to).await;
                         app.answered(kind, &said.id, outcome);
                     });
                 }
@@ -367,12 +432,12 @@ impl Steward {
         words || !said.images.is_empty()
     }
 
-    /// Wait for the answer to the message sent at `at` (`asked`) and send it back: what became
+    /// Wait for the answer to message `said` (`asked`) and send it back: what became
     /// of it; none when the conversation was cleared meanwhile, or when it was answered together
     /// with a later message from there, which sends the answer for both (and notes it for this
     /// one). "Typing" is shown in the same task, so it stops with the answer however that ends
     /// (an abort too).
-    async fn answer_one(self: &Arc<Self>, conn: &Conn, asked: Asked, to: &ReplyTo) -> Option<Delivery> {
+    async fn answer_one(self: &Arc<Self>, conn: &Conn, said: &str, asked: Asked, to: &ReplyTo) -> Option<Delivery> {
         let kind = conn.kind();
         let ticket = OnceLock::new();
         let answered = {
@@ -391,7 +456,11 @@ impl Steward {
         }
         match answered {
             Ok(Some(a)) if a.deliver => {
-                let d = self.send_written(conn, &a.reply.text, to).await;
+                let sent = self.send_row(conn, said, OutboxKind::Answer, &a.reply, to).await;
+                let d = sent.unwrap_or_else(|e| {
+                    kind.log(format!("没写好要发的回答：{e:#}"));
+                    Delivery::Failed
+                });
                 for id in &a.with {
                     if let Err(e) = self.k.db.set_outbox(id, kind, d, now_ms()) {
                         kind.log(format!("没记下回答发回的结果：{e:#}"));
@@ -439,44 +508,72 @@ impl Steward {
 
     /// Why nothing more may be sent on `conn` for a message sent at `at`, if anything stops it:
     /// the connection was replaced or disconnected, has lapsed, or the channel takes no reply to it
-    /// any more (`Traits::window`).
+    /// any more (`Traits::window`; where it always does, it is too old, `WAITS_FOR`).
     fn why_not_send(&self, conn: &Conn, at: i64) -> Option<Delivery> {
         let kind = conn.kind();
         if !self.channel_live(kind, conn.era) {
             return Some(Delivery::Disconnected);
         }
-        if conn.traits().window.is_some_and(|w| now_ms() - at > w) {
+        if now_ms() - at > conn.traits().window.unwrap_or(WAITS_FOR) {
             return Some(Delivery::Expired);
         }
         let link = self.k.db.channel_link(kind).ok().flatten();
         link.is_none_or(|l| l.id != conn.creds.link.id || l.lapse.is_some()).then_some(Delivery::Lapsed)
     }
 
-    /// Send what the steward wrote, in Markdown where the channel shows it.
-    pub(super) async fn send_written(&self, conn: &Conn, text: &str, to: &ReplyTo) -> Delivery {
-        self.send_parts(conn, parts(text, conn.traits(), conn.traits().markdown), to).await
+    /// Send message `m`, which row `message` of the outbox sends as `kind`, with the buttons for what it
+    /// asks where the channel has them.
+    pub(super) async fn send_row(
+        &self,
+        conn: &Conn,
+        message: &str,
+        kind: OutboxKind,
+        m: &Message,
+        to: &ReplyTo,
+    ) -> Result<Delivery> {
+        let mut parts = self.parts_to_send(conn, kind, m)?;
+        let face = if conn.traits().buttons { self.face(conn, message, kind)? } else { Default::default() };
+        if !face.buttons.is_empty()
+            && let Some(last) = parts.pop()
+        {
+            parts.push(face.on(last, conn));
+        }
+        let (d, sent) = self.send_parts(conn, parts, to).await;
+        if let Some(sent) = sent.filter(|_| !face.buttons.is_empty()) {
+            self.offer(conn, message, &sent, &face).await;
+        }
+        Ok(d)
     }
 
     /// Send words of Janus's or a tool's, shown as they are.
     pub(super) async fn send_plain(&self, conn: &Conn, text: &str, to: &ReplyTo) -> Delivery {
-        self.send_parts(conn, parts(text, conn.traits(), false), to).await
+        self.send_parts(conn, parts(text, conn.traits(), false), to).await.0
     }
 
-    /// Send `parts` to the person in answer to `to`: each tried a few times under one id when the
+    /// Send `parts` to the person in answer to `to`: each tried under one id again when the
     /// channel cannot be reached, and none once anything stops it (`why_not_send`, asked before every try).
-    async fn send_parts(&self, conn: &Conn, parts: Vec<Part>, to: &ReplyTo) -> Delivery {
-        let kind = conn.kind();
+    /// What became of them, and what the channel calls the last, once all went.
+    async fn send_parts(&self, conn: &Conn, parts: Vec<Part>, to: &ReplyTo) -> (Delivery, Option<String>) {
+        let (kind, open) = (conn.kind(), conn.traits().window.is_none());
+        let mut sent = None;
         for (i, part) in parts.iter().enumerate() {
             // Once a part went, whatever stops the rest leaves the answer half sent.
-            let stopped = |d: Delivery| if i > 0 { Delivery::Partial } else { d };
+            let stopped = |d: Delivery| (if i > 0 { Delivery::Partial } else { d }, None);
             let id = new_id(&format!("janus-{kind}-"));
             let mut tries = 0;
             loop {
                 if let Some(d) = self.why_not_send(conn, to.at) {
                     return stopped(d);
                 }
-                match conn.channel.send(&conn.creds, to, &id, part).await {
-                    Ok(()) => break,
+                let pause = match conn.channel.send(&conn.creds, to, &id, part).await {
+                    Ok(as_what) => {
+                        sent = as_what;
+                        break;
+                    }
+                    Err(Unsent::Wait(long)) => {
+                        kind.log(format!("渠道要求等 {} 秒再发", long.as_secs()));
+                        long
+                    }
                     Err(Unsent::Stale) => return stopped(Delivery::Lapsed),
                     Err(Unsent::Refused(why)) => {
                         kind.log(format!("没有收下回答（{why}）"));
@@ -484,27 +581,33 @@ impl Steward {
                     }
                     Err(Unsent::Failed(why)) => {
                         tries += 1;
-                        if tries >= SEND_TRIES {
+                        // Where it may go any time, it waits for the network to come back.
+                        let down = open && self.state.channels.of(kind).trouble.lock().unwrap().is_some();
+                        if tries >= if open { SEND_TRIES_OPEN } else { SEND_TRIES } && !down {
                             kind.log(format!("回答没发出去：{why}"));
                             return stopped(Delivery::Network);
                         }
-                        tokio::time::sleep(RETRY).await;
+                        if open { BACK_OFF.min(RETRY * (1 << (tries - 1).min(8))) } else { RETRY }
                     }
+                };
+                let until = tokio::time::Instant::now() + pause;
+                while tokio::time::Instant::now() < until && self.why_not_send(conn, to.at).is_none() {
+                    tokio::time::sleep_until(until.min(tokio::time::Instant::now() + LOOK)).await;
                 }
             }
         }
-        Delivery::Sent
+        (Delivery::Sent, sent)
     }
 }
 
 /// `text` in parts no longer than the channel takes, each cut after a line where one is near the end. Cut
 /// inside a code block of Markdown, a part ends the block and the next begins it again.
-fn parts(text: &str, traits: &Traits, markdown: bool) -> Vec<Part> {
+pub(super) fn parts(text: &str, traits: &Traits, markdown: bool) -> Vec<Part> {
     let mut out = vec![];
     let mut rest = text.to_string();
     loop {
-        let (part, more) = cut(&rest, traits, markdown);
-        out.push(Part { text: part, markdown });
+        let (part, more) = cut(&rest, traits.text_max, traits.measure, markdown);
+        out.push(Part { text: part, markdown, buttons: vec![] });
         match more {
             Some(more) => rest = more,
             None => return out,
@@ -512,17 +615,17 @@ fn parts(text: &str, traits: &Traits, markdown: bool) -> Vec<Part> {
     }
 }
 
-/// The first part of `text`, and what is left for the next.
-fn cut(text: &str, traits: &Traits, markdown: bool) -> (String, Option<String>) {
-    let size = |s: &str| s.chars().map(traits.measure).sum::<usize>();
-    if size(text) <= traits.text_max {
+/// The first part of `text`, no longer than `text_max` by `measure`, and what is left for the next.
+pub(super) fn cut(text: &str, text_max: usize, measure: fn(char) -> usize, markdown: bool) -> (String, Option<String>) {
+    let size = |s: &str| s.chars().map(measure).sum::<usize>();
+    if size(text) <= text_max {
         return (text.to_string(), None);
     }
     // Room for the line that ends a code block.
-    let max = traits.text_max - if markdown { 8 } else { 0 };
+    let max = text_max.saturating_sub(if markdown { 8 } else { 0 });
     let (mut used, mut end, mut after_line) = (0, 0, None);
     for (i, c) in text.char_indices() {
-        used += (traits.measure)(c);
+        used += measure(c);
         if used > max {
             break;
         }

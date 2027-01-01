@@ -99,8 +99,12 @@ pub struct ChannelLink {
     pub id: String,
     /// The bot's account.
     pub bot_id: String,
+    /// What it is called there; empty when the channel does not say.
+    pub bot_name: String,
     /// The person it is bound to: the only one whose messages are read.
     pub user_id: String,
+    /// What they are called there; empty when the channel does not say.
+    pub user_name: String,
     /// The address its API is at.
     pub base_url: String,
     /// The protocol version Janus spoke when it was bound.
@@ -157,6 +161,17 @@ pub struct Sent {
     pub at: i64,
 }
 
+/// A message in a channel whose buttons still do something: the row of the outbox it was sent for, and
+/// what the channel calls it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Offered {
+    pub message: String,
+    pub kind: OutboxKind,
+    /// The answer it gives (`OutboxKind::Answer`).
+    pub reply: Option<String>,
+    pub sent_as: String,
+}
+
 /// What became of a message the person wrote in a channel.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Outcome {
@@ -200,11 +215,14 @@ fn link_of(r: &rusqlite::Row) -> rusqlite::Result<ChannelLink> {
         cursor: r.get(7)?,
         last_in: r.get(8)?,
         lapse,
+        bot_name: r.get(12)?,
+        user_name: r.get(13)?,
     })
 }
 
 const LINK: &str =
-    "SELECT id, bot_id, user_id, base_url, protocol, consented_at, connected_at, cursor, last_in, lapse, lapsed_at, channel
+    "SELECT id, bot_id, user_id, base_url, protocol, consented_at, connected_at, cursor, last_in, lapse, lapsed_at, channel,
+            bot_name, user_name
      FROM steward_channels";
 
 /// The queries of the steward's chat channels.
@@ -215,7 +233,8 @@ pub trait ChannelsDb {
     /// Every channel's, the one connected first first.
     fn channel_links(&self) -> Result<Vec<ChannelLink>>;
 
-    /// Bind the steward to `l`, in place of any earlier connection of its channel.
+    /// Bind the steward to `l`, in place of any earlier connection of its channel, whose buttons no
+    /// longer do anything.
     fn put_channel_link(&self, l: &ChannelLink) -> Result<()>;
 
     /// A batch received, kept at once with where receiving stands: the person's messages in it
@@ -237,7 +256,8 @@ pub trait ChannelsDb {
     /// longer the one.
     fn set_channel_lapse(&self, link: &str, lapse: Option<Lapsed>) -> Result<()>;
 
-    /// Forget the bot of `channel`: the conversation and what went to the channel stay.
+    /// Forget the bot of `channel`: the conversation and what went to the channel stay, its buttons no
+    /// longer do anything.
     fn drop_channel_link(&self, channel: ChannelKind) -> Result<()>;
 
     /// Put message `message` in the outbox as `kind`, to go to `channel`, its outcome so far
@@ -294,11 +314,30 @@ pub trait ChannelsDb {
         latest_only: bool,
     ) -> Result<Vec<String>>;
 
+    /// What row `message` of the outbox sent to `channel` is called there, while its buttons do something;
+    /// none once they no longer do.
+    fn set_sent_as(&self, message: &str, channel: ChannelKind, sent_as: Option<&str>) -> Result<()>;
+
+    /// The messages sent to `channel` whose buttons still do something.
+    fn offered(&self, channel: ChannelKind) -> Result<Vec<Offered>>;
+
+    /// The person's messages one answer went back for: `message` and those answered with it.
+    fn answered_with(&self, message: &str) -> Result<Vec<String>>;
+
     /// The channel the latest row of the outbox is of.
     fn last_channel(&self) -> Result<Option<ChannelKind>>;
 
     /// The person no longer wants briefs sent to them: those waiting to go are as if never meant to.
     fn forget_unsent_briefs(&self) -> Result<()>;
+}
+
+/// The messages sent to `channel` have no buttons that do anything from now on: another bot may call
+/// a message of its own the same.
+fn forget_buttons_in(conn: &Connection, channel: ChannelKind) -> rusqlite::Result<usize> {
+    conn.execute(
+        "UPDATE steward_outbox SET sent_as = NULL WHERE channel = ?1 AND sent_as IS NOT NULL",
+        params![channel.as_str()],
+    )
 }
 
 impl ChannelsDb for Db {
@@ -312,10 +351,14 @@ impl ChannelsDb for Db {
     }
 
     fn put_channel_link(&self, l: &ChannelLink) -> Result<()> {
-        self.conn().execute(
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        forget_buttons_in(&tx, l.channel)?;
+        tx.execute(
             "INSERT OR REPLACE INTO steward_channels
-                 (id, bot_id, user_id, base_url, protocol, consented_at, connected_at, cursor, last_in, lapse, lapsed_at, channel)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                 (id, bot_id, user_id, base_url, protocol, consented_at, connected_at, cursor, last_in, lapse, lapsed_at, channel,
+                  bot_name, user_name)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 l.id,
                 l.bot_id,
@@ -328,9 +371,12 @@ impl ChannelsDb for Db {
                 l.last_in,
                 l.lapse.map(|x| x.how.as_str()),
                 l.lapse.map(|x| x.at),
-                l.channel.as_str()
+                l.channel.as_str(),
+                l.bot_name,
+                l.user_name
             ],
         )?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -386,7 +432,11 @@ impl ChannelsDb for Db {
     }
 
     fn drop_channel_link(&self, channel: ChannelKind) -> Result<()> {
-        self.conn().execute("DELETE FROM steward_channels WHERE channel = ?1", params![channel.as_str()])?;
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        forget_buttons_in(&tx, channel)?;
+        tx.execute("DELETE FROM steward_channels WHERE channel = ?1", params![channel.as_str()])?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -537,6 +587,39 @@ impl ChannelsDb for Db {
         )?;
         tx.commit()?;
         Ok(ids)
+    }
+
+    fn set_sent_as(&self, message: &str, channel: ChannelKind, sent_as: Option<&str>) -> Result<()> {
+        self.conn().execute(
+            "UPDATE steward_outbox SET sent_as = ?3 WHERE message = ?1 AND channel = ?2",
+            params![message, channel.as_str(), sent_as],
+        )?;
+        Ok(())
+    }
+
+    fn offered(&self, channel: ChannelKind) -> Result<Vec<Offered>> {
+        self.rows(
+            "SELECT message, kind, reply, sent_as FROM steward_outbox
+             WHERE channel = ?1 AND sent_as IS NOT NULL ORDER BY at, message",
+            params![channel.as_str()],
+            |r| {
+                Ok(Offered {
+                    message: r.get(0)?,
+                    kind: wire(r, 1, OutboxKind::parse)?,
+                    reply: r.get(2)?,
+                    sent_as: r.get(3)?,
+                })
+            },
+        )
+    }
+
+    fn answered_with(&self, message: &str) -> Result<Vec<String>> {
+        self.rows(
+            "SELECT b.message FROM steward_outbox a JOIN steward_outbox b ON b.reply = a.reply
+             WHERE a.message = ?1",
+            params![message],
+            |r| r.get(0),
+        )
     }
 
     fn last_channel(&self) -> Result<Option<ChannelKind>> {

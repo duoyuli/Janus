@@ -18,7 +18,12 @@ public sealed partial class StewardStore
 
     private static string At(StewardChannel channel) => $"/api/steward/channels/{channel.Id}";
 
-    public Task ConnectChannel(StewardChannel channel) => Change(api => api.Post(At(channel) + "/connect", Json.Of()), L.Text("没开始连接"));
+    /// <summary>Connect it the way the person chose (the server's first when none), with what they filled in for it.</summary>
+    public Task ConnectChannel(StewardChannel channel, ChannelWay? way = null, IReadOnlyDictionary<string, string>? given = null) => Change(api => api.Post(At(channel) + "/connect",
+        Json.Of(("way", way?.Id), ("given", Json.Of([.. (given ?? new Dictionary<string, string>()).Select(g => (g.Key, (Json)g.Value))])))), L.Text("没开始连接"));
+
+    /// <summary>The account that answered is the person's.</summary>
+    public Task ConfirmChannel(StewardChannel channel) => Change(api => api.Post(At(channel) + "/confirm", Json.Of()), L.Text("没提交上"));
 
     /// <summary>The number the chat app shows on the phone.</summary>
     public Task ChannelNumber(StewardChannel channel, string number) => Change(api => api.Post(At(channel) + "/pin", Json.Of(("code", number))), L.Text("没提交上"));

@@ -43,7 +43,38 @@ public sealed class StewardChannelTests
         Assert.Equal(ChannelState.Off, Of("""{"state":"paused"}""").State);
         Assert.Empty(new StewardView(Json.Parse("{}")).Channels.Rows);
         Assert.Equal(("微信 · 连接失效", true), new StewardView(Json.Parse(View(Lapsed))).Channels.Bar);
+        Assert.Null(new StewardView(Json.Parse(View(Lapsed))).Channels.Push);
     }
+
+    [Fact]
+    public void What_is_filled_in_shown_and_confirmed_is_as_the_server_says()
+    {
+        var off = Of("""{"state":"off","open":"连接","ways":[{"id":"bot","name":"用令牌","guide":["第一步"],"inputs":[{"key":"token","label":"令牌","placeholder":"123:ABC","secret":true,"choices":[]},{"key":"where","label":"哪个","choices":[{"value":"a","label":"甲"}]}],"button":"连接"}]}""");
+        Assert.Equal("", off.Connect);
+        var way = off.Ways.Single();
+        Assert.Equal(("bot", "连接", true), (way.Id, way.Button, way.Inputs[0].Secret));
+        Assert.Equal([("a", "甲")], way.Inputs[1].Choices);
+        var scan = Of("""{"state":"binding","binding":{"step":"scan","qr":"https://t.me/x","link":{"label":"打开","url":"https://t.me/x"},"say":null,"who":null}}""");
+        Assert.Equal((("打开", "https://t.me/x"), null, null), (scan.Binding!.Link, scan.Binding.Say, scan.Binding.Confirm));
+        var confirm = Of("""{"state":"binding","binding":{"step":"confirm","who":{"name":"小明","confirm":"是我"}}}""");
+        Assert.Equal("是我", confirm.Binding!.Confirm);
+        var push = ChannelPush.Of(Json.Parse("""{"label":"发到","line":"这些","value":"wechat","name":"微信","choices":[{"value":"wechat","label":"微信"}]}"""));
+        Assert.Equal(("wechat", "微信"), (push.To, push.Choices.Single().Name));
+    }
+
+    [Fact]
+    public void What_was_filled_in_goes_with_connecting() => Run(async () =>
+    {
+        var (service, store) = await Opened("""{"id":"telegram","state":"off","ways":[{"id":"bot","inputs":[{"key":"token"}]}]}""");
+        var channel = store.View!.Channels.Rows.Single();
+        const string Bot = At + "/channels/telegram";
+        service.Says(Bot + "/connect", "{}");
+        service.Says(Bot + "/confirm", "{}");
+        await store.ConnectChannel(channel, channel.Ways.Single(), new Dictionary<string, string> { ["token"] = "1:x" });
+        await store.ConfirmChannel(channel);
+        Assert.Contains(service.Sent, s => s.Path == Bot + "/connect" && s.Body == Json.Parse("""{"way":"bot","given":{"token":"1:x"}}"""));
+        Assert.Contains($"POST {Bot}/confirm", service.Asked);
+    });
 
     [Fact]
     public void Each_step_is_asked_of_the_server_and_the_view_read_again() => Run(async () =>

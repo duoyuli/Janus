@@ -4,7 +4,7 @@
 //! and `stop`. What each holds is `status`'s.
 
 use super::*;
-use crate::store::projects::StewardProjectsDb;
+use crate::store::projects::{StewardProjectsDb, TeamMessage};
 use janus_base::here;
 use janus_base::zh;
 use janus_kernel::records::RecordsDb;
@@ -251,6 +251,11 @@ impl Steward {
             }
             _ => Ok(held),
         }
+    }
+
+    /// Whether what team message `t` asks may be answered from the conversation: else only on the Mac.
+    pub(crate) fn may_answer(&self, t: &TeamMessage) -> bool {
+        self.acting_on(&t.run).is_ok()
     }
 
     /// Who run or chat `h` is, by name, as the activity rows keep it.

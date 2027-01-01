@@ -13,6 +13,8 @@ internal sealed partial class ChannelsSection : View
 {
     private readonly StewardStore store;
     private readonly KeyedPanel channels = new();
+    /// <summary>Counts the picks the server did not take: the field goes back to what is saved.</summary>
+    private int refused;
 
     public ChannelsSection(StewardStore store)
     {
@@ -23,11 +25,26 @@ internal sealed partial class ChannelsSection : View
 
     private void Draw()
     {
-        if (store.View is { } view) channels.Show(view.Channels.Rows.Select(c => new Keyed(c.Id, null, () => new ChannelSection(store, c.Id))));
+        if (store.View is not { } view) return;
+        channels.Show([
+            .. view.Channels.Rows.Select(c => new Keyed(c.Id, null, () => new ChannelSection(store, c.Id))),
+            .. view.Channels.Push is { } push ? [new Keyed("push", (push, refused), () => Push(push))] : Array.Empty<Keyed>(),
+        ]);
+    }
+
+    /// <summary>Which chat app gets what nobody asked for: picked where several are connected.</summary>
+    private Border Push(ChannelPush push) => Parts.Setting(push.Label, push.Line,
+        push.Choices.Count == 0 ? Parts.Text(push.Name, color: Theme.Dim) : new ChoiceField(push.Label, [.. push.Choices.Select(c => new Option(c.Id, c.Name))], push.To, Pick));
+
+    private async void Pick(string channel)
+    {
+        if (await store.Save(("pushTo", channel))) return;
+        refused++;
+        Draw();
     }
 }
 
-/// <summary>One chat app: connect a bot of the person's to the steward: what to know before, the code to scan, the number the phone may ask for, then how the connection stands. Every word is the
+/// <summary>One chat app: connect a bot of the person's to the steward: what to know before, what to fill in, the code to scan, the number the phone may ask for or the account to confirm, then how the connection stands. Every word is the
 /// server's.</summary>
 internal sealed partial class ChannelSection : View
 {
@@ -38,6 +55,9 @@ internal sealed partial class ChannelSection : View
     private int numbers;
     /// <summary>The person chose to connect it: what to know before is shown, with the button that says they read it.</summary>
     private bool open;
+    /// <summary>The way to connect it they chose, and what they filled in for it, by each line's key: kept while it did not connect.</summary>
+    private string? way;
+    private readonly Dictionary<string, string> given = [];
 
     public ChannelSection(StewardStore store, string id)
     {
@@ -49,7 +69,12 @@ internal sealed partial class ChannelSection : View
     private void Draw()
     {
         if (store.View?.Channels.Rows.FirstOrDefault(c => c.Id == id) is not { } w) return;
-        open &= w.State == ChannelState.Off;
+        open &= w.State is ChannelState.Off or ChannelState.Lapsed;
+        if (w.State == ChannelState.Connected)
+        {
+            way = null;
+            given.Clear();
+        }
         rows.Show(Rows(w));
     }
 
@@ -62,10 +87,11 @@ internal sealed partial class ChannelSection : View
     private IEnumerable<Keyed> Rows(StewardChannel w)
     {
         yield return new("head", (w.State, w.Tone, w.Title, w.Line, w.Connect, open), () => Head(w));
-        if (w.State != ChannelState.Binding && w.Problem is { } problem) yield return new("problem", problem, () => ProblemView.Note(problem, store.Root, () => store.ConnectChannel(w)));
+        if (w.State != ChannelState.Binding && w.Problem is { } problem) yield return new("problem", problem, () => ProblemView.Note(problem, store.Root, () => Again(w)));
         if (w.Binding is { } b)
         {
-            if (b.Types) yield return new("number", (b, numbers), () => Number(w, b));
+            if (b.Confirm is { } confirm) yield return new("confirm", b, () => Parts.Line(8, Asks(Parts.Primary, confirm, () => store.ConfirmChannel(w))));
+            else if (b.Types) yield return new("number", (b, numbers), () => Number(w, b));
             else yield return new("scan", b, () => Scan(b));
             yield break;
         }
@@ -73,14 +99,53 @@ internal sealed partial class ChannelSection : View
         if (!w.Linked && !open) yield break;
         var notes = w.Linked ? w.Notes : w.Intro;
         yield return new("notes", notes, () => Quiet(notes));
-        if (open) yield return new("connect", w.Connect, () => Parts.Line(8, Asks(Parts.Primary, w.Connect, () => store.ConnectChannel(w))));
+        if (open && (w.Ways.FirstOrDefault(o => o.Id == way) ?? w.Ways.FirstOrDefault()) is { } now) yield return new("connect", (now, w.Ways), () => Connecting(w, now));
+    }
+
+    /// <summary>Connect again after it did not: with something to fill in first, that is shown.</summary>
+    private async Task Again(StewardChannel w)
+    {
+        if (w.Ways is [{ Inputs.Count: > 0 }, ..]) Open(true);
+        else await store.ConnectChannel(w);
+    }
+
+    /// <summary>A way to connect it: how to come by what it asks for, the lines to fill in, the button that begins, and the other ways there are.</summary>
+    private StackPanel Connecting(StewardChannel w, ChannelWay now)
+    {
+        var begin = Asks(Parts.Primary, now.Button, () => store.ConnectChannel(w, now, now.Inputs.Where(i => given.ContainsKey(i.Key)).ToDictionary(i => i.Key, i => given[i.Key].Trim())));
+        void Ready() => begin.IsEnabled = now.Inputs.All(i => i.Choices.Count > 0 || given.GetValueOrDefault(i.Key, "").Trim().Length > 0);
+        void Typed(string key, string value)
+        {
+            given[key] = value;
+            Ready();
+        }
+        UIElement Line(ChannelInput i)
+        {
+            var value = given.GetValueOrDefault(i.Key, "");
+            return i.Choices.Count > 0 ? new ChoiceField(i.Label, [.. i.Choices.Select(c => new Option(c.Id, c.Name))], value.Length > 0 ? value : i.Choices[0].Id, v => Typed(i.Key, v))
+                : i.Secret ? new SecretField(i.Label, value, v => Typed(i.Key, v), i.Placeholder)
+                : new TextField(i.Label, value, v => Typed(i.Key, v), i.Placeholder);
+        }
+        Ready();
+        var others = w.Ways.Where(o => o.Id != now.Id).Select(o => Parts.Plain(o.Name, () =>
+        {
+            way = o.Id;
+            Draw();
+        }));
+        var column = Parts.Column(14, [
+            now.Guide.Count > 0 ? Parts.Column(6, [.. now.Guide.Select(s => Parts.Text(s, color: Theme.Dim, wrap: true))]) : null,
+            .. now.Inputs.Select(i => Parts.FormField(i.Label, Line(i))),
+            Parts.Line(8, [begin, .. others]),
+        ]);
+        (column.MaxWidth, column.HorizontalAlignment) = (620, HorizontalAlignment.Left);
+        return column;
     }
 
     private Grid Head(StewardChannel w)
     {
         var connect = w.State switch
         {
-            ChannelState.Off => Parts.Plain(open ? w.Cancel : w.Open, () => Open(!open)),
+            ChannelState.Off or ChannelState.Lapsed when w.Connect.Length == 0 => Parts.Plain(open ? w.Cancel : w.Open, () => Open(!open)),
             ChannelState.Lapsed => Asks(Parts.Primary, w.Connect, () => store.ConnectChannel(w)),
             _ => null,
         };
@@ -100,12 +165,17 @@ internal sealed partial class ChannelSection : View
         return button;
     }
 
-    private static Grid Scan(ChannelBinding b)
+    private Grid Scan(ChannelBinding b)
     {
         const double Side = 184;
-        var code = b.Scan is { } says && QrCode.Of(says) is { } made ? (UIElement)QrView.Of(made, b.ScanLabel, Side)
+        var code = b.Scan is { } says && QrCode.Of(says) is { } made ? (UIElement?)QrView.Of(made, b.ScanLabel, Side)
             : new Grid { Width = Side, Height = Side, Children = { new ProgressRing { Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } } };
-        return Parts.Row(18, 1, code, Parts.Column(8, [.. b.Steps.Select(s => Parts.Text(s, color: Theme.Dim, wrap: true))]));
+        // Words to send alone need no code.
+        if (b.Scan is null && b.Say is not null) code = null;
+        var say = b.Say is { } words ? Parts.Line(8, Parts.Named(Parts.Text(words.Text, Face.Heading), words.Label), Parts.Plain(L.Text("复制"), () => store.Root.Copy(words.Text))) : null;
+        var link = b.Link is { } at && Uri.TryCreate(at.Url, UriKind.Absolute, out var url) ? Parts.Plain(at.Label, () => store.Root.Services.Effects.Open(url)) : null;
+        if (link is not null) link.HorizontalAlignment = HorizontalAlignment.Left;
+        return Parts.Row(18, 1, code, Parts.Column(8, [say, link, .. b.Steps.Select(s => Parts.Text(s, color: Theme.Dim, wrap: true))]));
     }
 
     private StackPanel Number(StewardChannel w, ChannelBinding b)

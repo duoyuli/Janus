@@ -348,7 +348,7 @@ impl Steward {
 
     /// Why draft `d`, which the person named, no longer waits: sent (where to), not sent, its
     /// project gone, or too old.
-    pub(super) fn draft_gone(&self, d: &Dispatch, l: Lang) -> Result<String> {
+    pub(crate) fn draft_gone(&self, d: &Dispatch, l: Lang) -> Result<String> {
         let code = d.code.unwrap_or_default();
         Ok(match (d.state, &d.run) {
             (DispatchState::Sending | DispatchState::Dispatched, Some(run)) => {
@@ -424,27 +424,31 @@ impl Steward {
         Ok(run)
     }
 
-    /// The person sends draft `id` from the app (`edit`: what they changed of it). A line of
+    /// The person sends draft `id` from `from`, by its button (`edit`: what they changed of it). A line of
     /// Janus's in the conversation says so, as it does for 「派N」, so the agent, which reads the
     /// conversation, does not take the draft for one still waiting.
-    pub fn send_steward_draft(self: &Arc<Self>, id: &str, edit: DraftSend) -> Result<Value> {
+    pub fn send_steward_draft(self: &Arc<Self>, id: &str, edit: DraftSend, from: Via) -> Result<Value> {
         let d = self.k.db.dispatch(id)?.context("没有这个草稿")?;
         let note = new_id("a");
         let run = self.send_draft(&d, &edit, Some(note.clone()))?;
         let d = self.k.db.dispatch(id)?.context("没有这个草稿")?;
         let l = self.k.language();
         let code = d.code.unwrap_or_default();
+        let place = match from {
+            Via::App => l.pick("应用", "the app"),
+            Via::Channel(kind) => kind.name(l),
+        };
         let m = Message {
             id: note,
             kind: MessageKind::Reply,
             text: tr!(
                 l,
-                "草稿 {code} 已在应用里派出：{}。",
-                "Draft {code} was dispatched from the app: {}.",
+                "草稿 {code} 已在{place}里派出：{}。",
+                "Draft {code} was dispatched from {place}: {}.",
                 self.passed(&d, l).goes(l)
             ),
             at: now_ms(),
-            via: Via::App,
+            via: from,
             images: vec![],
             looked: vec![],
             calls: vec![],
@@ -510,9 +514,15 @@ impl Steward {
     /// How many drafts written for the person's message `said` still wait for them.
     pub(crate) fn drafts_waiting_for(&self, said: &str) -> Result<usize> {
         let now = now_ms();
-        let recent = self.k.db.dispatches(now - DISPATCHED_DAYS * DAY)?;
-        let of = |d: &Dispatch| d.asked.said().is_some_and(|m| m.id == said) && self.draft_open(d, now);
-        Ok(recent.iter().filter(|d| of(d)).count())
+        Ok(self.drafts_for(&[said.to_string()])?.iter().filter(|d| self.draft_open(d, now)).count())
+    }
+
+    /// The drafts written for the person's messages `said`, waiting or decided, oldest first.
+    pub(crate) fn drafts_for(&self, said: &[String]) -> Result<Vec<Dispatch>> {
+        let mut recent = self.k.db.dispatches(now_ms() - DISPATCHED_DAYS * DAY)?;
+        recent.retain(|d| d.code.is_some() && d.asked.said().is_some_and(|m| said.contains(&m.id)));
+        recent.sort_by_key(|d| (d.created_at, d.code));
+        Ok(recent)
     }
 
     /// When the person's message `said` sends a draft or says not to (「派3」, 「不派3」; a bare

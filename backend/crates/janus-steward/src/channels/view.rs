@@ -2,9 +2,9 @@
 //! with what the app draws (the code to scan) and the words of each button.
 
 use super::bind::{Bind, BindError, Stage, Step};
-use super::{ChannelKind, Words};
+use super::{ChannelKind, Trouble, Way, Words};
 use crate::Steward;
-use crate::store::channels::Lapse;
+use crate::store::channels::{ChannelLink, ChannelsDb, Lapse};
 use anyhow::Result;
 use janus_base::here;
 use janus_base::lang::Lang;
@@ -18,7 +18,37 @@ impl Steward {
     /// Every channel's page, and the channel that gets what was not asked for.
     pub(crate) fn channels_view(&self, c: &Clock, l: Lang) -> Result<Value> {
         let rows: Vec<Value> = ChannelKind::ALL.iter().map(|k| self.channel_view(*k, c, l)).collect::<Result<_>>()?;
-        Ok(json!({ "bar": bar(&rows, l), "rows": rows }))
+        Ok(json!({ "bar": bar(&rows, l), "push": self.push_view(l)?, "rows": rows }))
+    }
+
+    /// Where what nobody asked for goes, with the channels to pick from when there are several; none with no
+    /// channel connected.
+    fn push_view(&self, l: Lang) -> Result<Option<Value>> {
+        let links = self.k.db.channel_links()?;
+        let Some(to) = self.push_to()? else { return Ok(None) };
+        let choices: Vec<Value> =
+            links.iter().map(|k| json!({ "value": k.channel, "label": k.channel.name(l) })).collect();
+        let stopped = |k: &&ChannelLink| k.channel == to && k.lapse.is_some_and(|x| x.how == Lapse::Stopped);
+        let line = match links.iter().find(stopped) {
+            Some(_) => tr!(
+                l,
+                "{}的连接失效了，这些现在发不出去，重新连接后才会再发。",
+                "The {} connection lapsed: none of this goes until you connect again.",
+                to.name(l)
+            ),
+            None => tr!(
+                l,
+                "没人问也会发的都发到这一个：简报（开着时）、任务的提问和结果、到期的跟进、Janus 自己出的事。",
+                "What goes without your asking goes to this one: briefs (when on), what runs ask and how they end, follow-ups due, trouble with Janus."
+            ),
+        };
+        Ok(Some(json!({
+            "label": tr!(l, "主动提醒发到", "Send reminders to"),
+            "line": line,
+            "value": to,
+            "name": to.name(l),
+            "choices": if choices.len() > 1 { choices } else { vec![] },
+        })))
     }
 
     /// Channel `kind`'s page.
@@ -66,11 +96,18 @@ impl Steward {
             },
         });
         if let Some(b) = binding {
-            let (title, line) = (traits.stage)(&b.stage, l);
+            let (title, line) = (traits.stage)(&b.stage, &b.code, l);
             stands(&mut view, "binding", Tone::Blue, title, line);
+            let shown = matches!(b.stage.step(), Step::Scan | Step::Scanned);
             view["binding"] = json!({
                 "step": b.stage.step(),
-                "qr": (!b.qr.is_empty() && b.stage.step() != Step::Code).then_some(b.qr.clone()),
+                "qr": b.code.qr.filter(|_| shown),
+                "link": b.code.link.filter(|_| shown).map(|url| json!({ "label": words.open_link, "url": url })),
+                "say": b.code.say.filter(|_| shown).map(|text| json!({ "label": words.say_label, "text": text })),
+                "who": match &b.stage {
+                    Stage::Confirm { who } => Some(json!({ "name": who, "confirm": words.confirm })),
+                    _ => None,
+                },
                 "wrong": b.stage == Stage::Code { wrong: true },
                 "steps": words.steps,
                 "codeHint": words.code_hint,
@@ -83,7 +120,7 @@ impl Steward {
             stands(&mut view, "off", Tone::Gray, name.to_string(), words.connect);
             // The intro shows once they choose to connect; the button under it says they read it.
             view["open"] = json!(tr!(l, "连接", "Connect"));
-            view["button"] = json!(words.connect_button);
+            view["ways"] = ways(words.ways);
             return Ok(view);
         };
         view["disconnect"] = json!(tr!(l, "断开", "Disconnect"));
@@ -99,15 +136,32 @@ impl Steward {
                 Lapse::Paused => words.paused,
                 Lapse::Stopped => words.stopped,
             });
-            view["button"] = json!(tr!(l, "重新连接", "Connect again"));
+            // With nothing to fill in, connecting again begins at once.
+            let plain = words.ways.first().is_none_or(|w| w.inputs.is_empty());
+            view[if plain { "button" } else { "open" }] = json!(tr!(l, "重新连接", "Connect again"));
+            view["ways"] = ways(words.ways);
             return Ok(view);
         }
-        stands(&mut view, "connected", Tone::Green, tr!(l, "{name} · 已连接", "{name} · Connected"), String::new());
+        match self.state.channels.of(kind).trouble.lock().unwrap().clone() {
+            None => {
+                stands(&mut view, "connected", Tone::Green, tr!(l, "{name} · 已连接", "{name} · Connected"), "".into())
+            }
+            Some(trouble) => {
+                let title = tr!(l, "{name} · 暂时收不到消息", "{name} · Not receiving for now");
+                stands(&mut view, "connected", Tone::Amber, title, String::new());
+                view["problem"] = json!(receive_problem(trouble, name, l));
+            }
+        }
         let last = link.last_in.map_or_else(|| tr!(l, "还没有", "None yet"), |at| c.date_time(at, l));
-        let mut rows = vec![
+        let mut rows = vec![];
+        let accounts = [(tr!(l, "机器人", "Bot"), link.bot_name), (tr!(l, "你的账号", "Your account"), link.user_name)];
+        for (label, account) in accounts.into_iter().filter(|(_, account)| !account.is_empty()) {
+            rows.push(json!({ "label": label, "value": account }));
+        }
+        rows.extend([
             json!({ "label": tr!(l, "连接时间", "Connected"), "value": c.date_time(link.connected_at, l) }),
             json!({ "label": tr!(l, "最近收到", "Last message"), "value": last }),
-        ];
+        ]);
         if let Some(window) = traits.window {
             let until = match link.last_in {
                 Some(at) if at + window > c.now => {
@@ -121,6 +175,19 @@ impl Steward {
         view["rows"] = json!(rows);
         Ok(view)
     }
+}
+
+/// The ways to connect, as the page shows them.
+fn ways(ways: Vec<Way>) -> Value {
+    let input = |i: super::Input| {
+        let choices: Vec<Value> = i.choices.iter().map(|(v, name)| json!({ "value": v, "label": name })).collect();
+        json!({ "key": i.key, "label": i.label, "placeholder": i.placeholder, "secret": i.secret, "choices": choices })
+    };
+    let way = |w: Way| {
+        let inputs: Vec<Value> = w.inputs.into_iter().map(input).collect();
+        json!({ "id": w.id, "name": w.name, "guide": w.guide, "inputs": inputs, "button": w.button })
+    };
+    ways.into_iter().map(way).collect()
 }
 
 /// What the steward's page says of them in its top bar, and whether that needs the person: the one
@@ -180,6 +247,15 @@ fn intro(name: &str, window: bool, words: &Words, other_runs: &str, l: Lang) -> 
         "While this Mac sleeps or is off it does not answer; it catches up when it wakes."
     ));
     intro
+}
+
+/// Why a connected channel receives nothing for now, and what to do. It goes on trying by itself.
+fn receive_problem(trouble: Trouble, name: &str, l: Lang) -> Problem {
+    match trouble {
+        Trouble::Told(words) => words(l),
+        Trouble::Unreached(why) => janus_base::problem::net::reach(&why, Some(name), l)
+            .unwrap_or_else(|| Problem::unknown(tr!(l, "{name}连不上", "{name} can't be reached"), &why, l)),
+    }
 }
 
 /// Why the last binding ended without a connection, and what to do.

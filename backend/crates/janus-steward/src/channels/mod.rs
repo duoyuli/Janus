@@ -18,6 +18,7 @@
 //! or a route's answer.
 
 mod bind;
+mod buttons;
 mod receive;
 mod send;
 #[cfg(test)]
@@ -25,7 +26,9 @@ mod tests;
 mod view;
 pub(crate) mod wechat;
 
-pub(crate) use bind::{BindError, Bound, Desk, Stage};
+pub use bind::ConnectAsk;
+pub(crate) use bind::{BindError, Bound, Code, Desk, Stage};
+pub(crate) use buttons::{Button, Look, Press};
 pub(crate) use receive::{Batch, Incoming, Media, Part, Polled, ReplyTo, Unsent};
 
 use crate::Steward;
@@ -33,6 +36,7 @@ use crate::config::StewardConfig;
 use crate::store::channels::{ChannelKind, ChannelLink, ChannelsDb, Delivery, Lapse, OutboxKind};
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
+use janus_base::problem::Problem;
 use janus_base::util::now_ms;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -61,6 +65,9 @@ pub(crate) struct Traits {
     pub measure: fn(char) -> usize,
     /// Whether it shows Markdown: an answer and a brief go as they were written, not in plain words.
     pub markdown: bool,
+    /// Whether a message can have buttons under it, and be changed once one was pressed
+    /// (`Channel::edit`): what the person can answer with a click gets them (`buttons`).
+    pub buttons: bool,
     /// How often "typing" is shown again while the steward thinks.
     pub typing_every: Duration,
     /// How long receiving stops once the channel says the token is no longer good, before one more
@@ -69,8 +76,36 @@ pub(crate) struct Traits {
     /// How long one wait for new messages may take, until the channel says otherwise.
     pub long_poll: Duration,
     pub words: fn(Lang) -> Words,
-    /// What the person does at a stage of binding: what to do, and a line under it.
-    pub stage: fn(&Stage, Lang) -> (String, String),
+    /// What the person does at a stage of binding, with what it shows them: what to do, and a line under it.
+    pub stage: fn(&Stage, &Code, Lang) -> (String, String),
+}
+
+/// Something a channel has the person do, in whichever language they read.
+pub(crate) type Told = Arc<dyn Fn(Lang) -> Problem + Send + Sync>;
+
+/// A way to connect a channel: what the person does first, and the button that begins it.
+pub(crate) struct Way {
+    /// What a request to connect names it by (`ConnectAsk::way`).
+    pub id: &'static str,
+    /// What choosing it over the first is called, where a channel has several.
+    pub name: String,
+    /// How to come by what is filled in, a step a line.
+    pub guide: Vec<String>,
+    pub inputs: Vec<Input>,
+    /// It says they read the page's words too.
+    pub button: String,
+}
+
+/// A line the person fills in to connect.
+pub(crate) struct Input {
+    /// What the binding asks for it by (`Desk::given`).
+    pub key: &'static str,
+    pub label: String,
+    pub placeholder: String,
+    /// It lets who has it act as the bot: shown as dots, and never given back by a route.
+    pub secret: bool,
+    /// What may be picked, each by its value, the first unless they pick another; empty for a line to type.
+    pub choices: Vec<(&'static str, String)>,
 }
 
 /// What the app says of a channel, in the person's language. The rest is the same for every channel (`view`).
@@ -80,16 +115,22 @@ pub(crate) struct Words {
     pub servers: String,
     /// Before they connect: the one person listened to.
     pub only: String,
-    /// How connecting begins: what to do and have at hand, and the button that says they read this.
+    /// How connecting goes, and what to have at hand.
     pub connect: String,
-    pub connect_button: String,
+    /// The ways to connect, the plain one first.
+    pub ways: Vec<Way>,
     /// The steps of binding, in order.
     pub steps: Vec<String>,
     /// What the code to scan is.
     pub qr_label: String,
+    /// What opening the code's link on this computer is called (`Code::link`), and what the words to send are (`Code::say`).
+    pub open_link: String,
+    pub say_label: String,
     /// How a code the person types is taken, and its field's name.
     pub code_hint: String,
     pub code_placeholder: String,
+    /// The account that answered is shown: what says it is theirs.
+    pub confirm: String,
     /// The connection lapsed: why that may be, and what to do while it may come back by itself
     /// (`Traits::lapse_retry`) and once it stopped for good.
     pub lapsed: String,
@@ -117,8 +158,22 @@ pub(crate) trait Channel: Send + Sync {
     /// A picture of a message. Its error says which step failed.
     fn picture<'a>(&'a self, c: &'a Creds, m: &'a Media) -> Later<'a, Result<Vec<u8>>>;
 
-    /// Send `part` to the person, in answer to `to`; `id` names it, the same on every try of it.
-    fn send<'a>(&'a self, c: &'a Creds, to: &'a ReplyTo, id: &'a str, part: &'a Part) -> Later<'a, Result<(), Unsent>>;
+    /// Send `part` to the person, in answer to `to`; `id` names it, the same on every try of it. What
+    /// the channel calls the message sent, where it can be changed after.
+    fn send<'a>(
+        &'a self,
+        c: &'a Creds,
+        to: &'a ReplyTo,
+        id: &'a str,
+        part: &'a Part,
+    ) -> Later<'a, Result<Option<String>, Unsent>>;
+
+    /// Put `part` in place of the message `sent` (`Traits::buttons`).
+    fn edit<'a>(&'a self, c: &'a Creds, sent: &'a str, part: &'a Part) -> Later<'a, Result<(), Unsent>>;
+
+    /// Tell the person what came of a button they pressed (`Press::ack`), by the button, where the channel
+    /// can. Failures do not matter: the message changes too.
+    fn pressed<'a>(&'a self, c: &'a Creds, ack: &'a str, said: &'a str) -> Later<'a, ()>;
 
     /// What showing "typing" takes, if the channel gives it.
     fn typing_ticket<'a>(&'a self, c: &'a Creds, to: &'a ReplyTo) -> Later<'a, Option<String>>;
@@ -164,8 +219,20 @@ struct Receiving {
     era: u64,
     poll: JoinHandle<()>,
     answer: JoinHandle<()>,
+    /// Keeps the buttons sent there as what they ask about stands, where it has buttons.
+    tend: Option<JoinHandle<()>>,
     /// What the answering takes, in order: the person's messages and what waits to go.
     tx: tokio::sync::mpsc::UnboundedSender<receive::Reply>,
+}
+
+impl Receiving {
+    /// Nothing more comes in; the answers being written go on.
+    fn stop_receiving(&self) {
+        self.poll.abort();
+        if let Some(t) = &self.tend {
+            t.abort();
+        }
+    }
 }
 
 /// One channel's work under way.
@@ -181,6 +248,20 @@ struct One {
     /// it starts only after, so the two never arrive the other way round.
     stopping: Mutex<Option<watch::Receiver<bool>>>,
     channel: OnceLock<Arc<dyn Channel>>,
+    /// Why nothing comes in although it is connected, until something does.
+    trouble: Mutex<Option<Trouble>>,
+    /// Of each message sent with buttons, how much of what it asks about it was last shown settled
+    /// (`tend`); held while they are put right, so an older state never comes after a newer one.
+    shown: tokio::sync::Mutex<HashMap<String, usize>>,
+}
+
+/// Why a connected channel receives nothing for now; it goes on trying.
+#[derive(Clone)]
+pub(super) enum Trouble {
+    /// It cannot be reached; the words say how it went.
+    Unreached(String),
+    /// What the person has to put right first.
+    Told(Told),
 }
 
 /// The channels' work under way, in `StewardState`. Of the locks of one, the binding's is taken
@@ -323,9 +404,10 @@ impl Steward {
             let mut finishing = one.finishing.lock().unwrap();
             finishing.retain(|t| !t.is_finished());
             if let Some(r) = receiving.take() {
-                r.poll.abort();
+                r.stop_receiving();
                 finishing.push(r.answer);
             }
+            *one.trouble.lock().unwrap() = None;
             if for_good {
                 finishing.drain(..).for_each(|t| t.abort());
             }
@@ -397,13 +479,15 @@ impl Steward {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         // What waited on the connection replaced is settled before the new one receives.
         if let Some(old) = receiving.take() {
-            old.poll.abort();
+            old.stop_receiving();
             old.answer.abort();
             self.k.db.outbox_not_sent(kind, &[OutboxKind::Answer], Delivery::Disconnected, now_ms())?;
         }
         let answer = tokio::spawn(self.clone().answer_channel(conn.clone(), rx));
+        let tend = conn.traits().buttons.then(|| tokio::spawn(self.clone().tend_buttons(conn.clone())));
         let poll = tokio::spawn(self.clone().receive(conn, tx.clone()));
-        *receiving = Some(Receiving { era, poll, answer, tx });
+        *self.state.channels.of(kind).trouble.lock().unwrap() = None;
+        *receiving = Some(Receiving { era, poll, answer, tend, tx });
         Ok(())
     }
 

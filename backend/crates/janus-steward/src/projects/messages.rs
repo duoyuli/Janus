@@ -115,7 +115,6 @@ struct Note {
     body: String,
     /// Its message id is filled in as it is kept.
     team: TeamMessage,
-    /// Where it is told.
     /// The channel it goes to besides the app, if any.
     push: Option<ChannelKind>,
 }

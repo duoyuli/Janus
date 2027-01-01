@@ -197,7 +197,7 @@ fn confirmed(url: &str, user: &str) -> Value {
 /// Bind the stand-in's ClawBot for `me`, straight through.
 async fn connected(app: &Arc<Steward>, url: &str, s: &Shared) {
     s.lock().unwrap().statuses.extend([json!({ "status": "scaned" }), confirmed(url, "me")]);
-    app.channel_connect(ChannelKind::Wechat).unwrap();
+    app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     until("connected", || wechat(app)["state"] == "connected").await;
 }
 
@@ -218,7 +218,7 @@ async fn binding_shows_the_code_then_keeps_the_token_secret_and_receives() {
         intro.iter().any(|line| line.as_str().unwrap().contains("超过时等你下次在微信里说话再发")),
         "what was not asked for goes too, within the 24 hours or when the person next writes: {intro:?}"
     );
-    app.channel_connect(ChannelKind::Wechat).unwrap();
+    app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     step_is(&app, "scan").await;
     assert_eq!(wechat(&app)["tone"], "blue");
     assert_eq!(wechat(&app)["binding"]["qr"], "https://qr.test/1", "the app draws what iLink gave");
@@ -248,7 +248,7 @@ async fn binding_shows_the_code_then_keeps_the_token_secret_and_receives() {
     assert_eq!(poll["iLink-App-Id"], "bot");
     assert!(poll.get("Authorization").is_none(), "a status poll carries the app's headers only");
     drop(st);
-    assert!(app.channel_connect(ChannelKind::Wechat).is_err(), "one connection at a time");
+    assert!(app.channel_connect(ChannelKind::Wechat, Default::default()).is_err(), "one connection at a time");
 }
 
 #[tokio::test]
@@ -256,7 +256,7 @@ async fn the_number_goes_with_the_next_poll_and_a_wrong_one_is_asked_again() {
     let (url, s) = stand_in().await;
     let app = ready("pin", &url);
     s.lock().unwrap().statuses.push_back(json!({ "status": "need_verifycode" }));
-    app.channel_connect(ChannelKind::Wechat).unwrap();
+    app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     step_is(&app, "code").await;
     assert_eq!(wechat(&app)["binding"]["wrong"], false);
     assert!(app.channel_pin(ChannelKind::Wechat, "12a").is_err(), "digits only");
@@ -285,7 +285,7 @@ async fn codes_are_renewed_three_times_at_most() {
         json!({ "status": "verify_code_blocked" }),
         json!({ "status": "expired" }),
     ]);
-    app.channel_connect(ChannelKind::Wechat).unwrap();
+    app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     until("given up", || wechat(&app)["problem"].is_object()).await;
     assert_eq!(s.lock().unwrap().codes, 3, "the first code and two new ones");
     assert_eq!(wechat(&app)["state"], "off");
@@ -300,21 +300,21 @@ async fn a_redirect_moves_the_polls_and_a_bound_bot_is_said_so() {
     let host = other.strip_prefix("http://").unwrap();
     s.lock().unwrap().statuses.push_back(json!({ "status": "scaned_but_redirect", "redirect_host": host }));
     s2.lock().unwrap().statuses.push_back(confirmed(&other, "me"));
-    app.channel_connect(ChannelKind::Wechat).unwrap();
+    app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     until("connected", || wechat(&app)["state"] == "connected").await;
     assert!(!s2.lock().unwrap().polls.is_empty(), "polled where it was sent");
     assert_eq!(app.k.db.channel_link(ChannelKind::Wechat).unwrap().unwrap().base_url, other);
     app.channel_disconnect(ChannelKind::Wechat).unwrap();
 
     s.lock().unwrap().statuses.push_back(json!({ "status": "binded_redirect" }));
-    app.channel_connect(ChannelKind::Wechat).unwrap();
+    app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     until("refused", || wechat(&app)["problem"].is_object()).await;
     assert!(wechat(&app)["problem"].to_string().contains("已经连在别处"));
     assert!(!app.k.cfg.layout.steward_channel("wechat").exists());
 
     // A confirmation whose address is not HTTPS is not kept.
     s.lock().unwrap().statuses.push_back(confirmed("http://ilinkai.example.test", "me"));
-    app.channel_connect(ChannelKind::Wechat).unwrap();
+    app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     until("refused", || wechat(&app)["problem"].is_object()).await;
     assert!(app.k.db.channel_link(ChannelKind::Wechat).unwrap().is_none());
 }
@@ -527,7 +527,7 @@ async fn disconnecting_withdrawing_consent_or_forgetting_stops_and_removes_the_t
         app.k.db.channel_link(ChannelKind::Wechat).unwrap().is_none()
             && !app.k.cfg.layout.steward_channel("wechat").exists()
     );
-    assert!(app.channel_connect(ChannelKind::Wechat).is_err(), "not without the steward's consent");
+    assert!(app.channel_connect(ChannelKind::Wechat, Default::default()).is_err(), "not without the steward's consent");
 
     app.steward_consent(typed(json!({ "agree": true }))).unwrap();
     connected(&app, &url, &s).await;
@@ -542,7 +542,7 @@ async fn disconnecting_withdrawing_consent_or_forgetting_stops_and_removes_the_t
 async fn cancelling_a_binding_leaves_nothing() {
     let (url, s) = stand_in().await;
     let app = ready("cancel", &url);
-    app.channel_connect(ChannelKind::Wechat).unwrap();
+    app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     step_is(&app, "scan").await;
     app.channel_cancel(ChannelKind::Wechat).unwrap();
     assert_eq!(wechat(&app)["state"], "off");
@@ -867,17 +867,17 @@ async fn a_late_confirmation_of_an_old_binding_keeps_nothing() {
     let (url, s) = stand_in().await;
     let app = ready("late-confirm", &url);
     let bound = || -> Bound { Ilink::new(&url).unwrap().confirmed(&confirmed(&url, "me"), &url).unwrap() };
-    app.channel_connect(ChannelKind::Wechat).unwrap();
+    app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     step_is(&app, "scan").await;
     let first = app.state.channels.binding_era(ChannelKind::Wechat).unwrap();
-    app.channel_connect(ChannelKind::Wechat).unwrap();
+    app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     let e = app.bound(ChannelKind::Wechat, first, bound()).unwrap_err();
     assert!(format!("{e:#}").contains("取消"), "{e:#}");
     let second = app.state.channels.binding_era(ChannelKind::Wechat).unwrap();
     app.channel_cancel(ChannelKind::Wechat).unwrap();
     assert!(app.bound(ChannelKind::Wechat, second, bound()).is_err());
 
-    app.channel_connect(ChannelKind::Wechat).unwrap();
+    app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     let third = app.state.channels.binding_era(ChannelKind::Wechat).unwrap();
     let mut settings = app.steward_settings().unwrap();
     settings.consented_at = None;
@@ -941,6 +941,7 @@ async fn a_token_and_a_row_that_do_not_match_are_no_connection() {
 fn batch_of(id: u64) -> Batch {
     Batch {
         messages: vec![incoming(&said(id, "me", "旧连接收到的", "ctx"))],
+        presses: vec![],
         cursor: "old-cursor".into(),
         next_wait: None,
     }
@@ -1159,7 +1160,7 @@ async fn forgetting_while_a_binding_completes_leaves_no_token() {
     assert!(!app.k.cfg.layout.steward_channel("wechat").exists(), "the token kept meanwhile is removed");
     assert!(app.k.db.channel_link(ChannelKind::Wechat).unwrap().is_none());
     assert!(app.state.channels.of(ChannelKind::Wechat).receiving.lock().unwrap().is_none());
-    assert!(app.channel_connect(ChannelKind::Wechat).is_err(), "nothing connects after");
+    assert!(app.channel_connect(ChannelKind::Wechat, Default::default()).is_err(), "nothing connects after");
 }
 
 /// `data` encrypted the way the CDN keeps pictures: AES-128-ECB, PKCS7 padding.

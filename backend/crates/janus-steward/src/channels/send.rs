@@ -7,13 +7,13 @@
 //! person next writes, the latest brief still waiting goes first. It goes in the queue the answers
 //! go in.
 
-use super::receive::{Conn, Reply, ReplyTo};
+use super::receive::{Conn, Part, Reply, ReplyTo, parts};
 use super::{ChannelKind, WAITS_FOR};
 use crate::Steward;
-use crate::store::Message;
 use crate::store::channels::{ChannelLink, ChannelsDb, Delivery, Lapse, OutboxKind};
 use crate::store::projects::StewardProjectsDb;
 use crate::store::routines::RoutineDb;
+use crate::store::{Message, StewardDb};
 use anyhow::{Context, Result};
 use janus_base::tr;
 use janus_base::util::now_ms;
@@ -147,18 +147,25 @@ impl Steward {
         let (Some(r), Some(to)) = (receiving.as_ref(), to) else {
             return self.k.db.outbox_not_sent(kind, &[OutboxKind::Answer], Delivery::Interrupted, now_ms());
         };
+        // Where the bot may write any time, an answer still goes only for a while after what it answers.
+        let after = |said: &Message| match kind.traits().window {
+            Some(_) => to.clone(),
+            None => ReplyTo { context: to.context.clone(), at: said.at },
+        };
         for id in self.k.db.channel_answers_to_go(kind)? {
-            if r.tx.send(Reply::Waiting { id, to: to.clone() }).is_err() {
+            let to = self.k.db.message(&id)?.map_or_else(|| to.clone(), |said| after(&said));
+            if r.tx.send(Reply::Waiting { id, to }).is_err() {
                 kind.log("写好的回答没排上发送");
             }
         }
         for said in self.k.db.channel_pending(kind)? {
-            // Only pictures, and none of them fetched: nothing to answer.
-            if said.text.trim().is_empty() && said.images.is_empty() {
+            // Only pictures, and none of them fetched: nothing to answer. Nor is what is too old by now.
+            let to = after(&said);
+            if (said.text.trim().is_empty() && said.images.is_empty()) || now_ms() - to.at > WAITS_FOR {
                 self.k.db.set_outbox(&said.id, kind, Delivery::Interrupted, now_ms())?;
                 continue;
             }
-            if r.tx.send(Reply::Answer { said, pictures: vec![], to: to.clone() }).is_err() {
+            if r.tx.send(Reply::Answer { said, pictures: vec![], to }).is_err() {
                 kind.log("等着回答的消息没排上");
             }
         }
@@ -167,19 +174,34 @@ impl Steward {
 
     /// What waits to go to `kind` now, by the person's message `to`: the latest brief (older ones no
     /// longer go), then the runs' notes (several waiting together go as one message,
-    /// `Reply::Digest`), the follow-ups said due, what Janus told of itself or of an upgrade, and the
+    /// `Reply::Digest`, but for those the channel can put buttons under), the follow-ups said due, what Janus told of itself or of an upgrade, and the
     /// routines' drafts, oldest first. None that waited longer than `WAITS_FOR`.
     pub(super) fn waiting(&self, kind: ChannelKind, to: &ReplyTo) -> Vec<Reply> {
         let now = now_ms();
         let mut out = vec![];
         for &what in OutboxKind::PUSHED {
             match self.k.db.outbox_waiting(kind, what, now - WAITS_FOR, now, what == OutboxKind::Brief) {
-                Ok(ids) if what == OutboxKind::Team && ids.len() > 1 => out.push(Reply::Digest { ids, to: to.clone() }),
+                Ok(mut ids) if what == OutboxKind::Team && ids.len() > 1 => {
+                    if kind.traits().buttons {
+                        let asking = ids.extract_if(.., |id| self.asks_with_choices(id));
+                        out.extend(asking.map(|id| Reply::Waiting { id, to: to.clone() }));
+                    }
+                    if !ids.is_empty() {
+                        out.push(Reply::Digest { ids, to: to.clone() });
+                    }
+                }
                 Ok(ids) => out.extend(ids.into_iter().map(|id| Reply::Waiting { id, to: to.clone() })),
                 Err(e) => kind.log(format!("没找到要补发的消息（{what}）：{e:#}")),
             }
         }
         out
+    }
+
+    /// Whether the runs' note `id` tells of a question or an approval.
+    fn asks_with_choices(&self, id: &str) -> bool {
+        use crate::store::projects::TeamMessageKind::{Approval, Question};
+        let told = janus_base::config::logged(self.k.db.team_messages_of(&[id]), "team message not read");
+        told.is_some_and(|ts| ts.iter().any(|t| matches!(t.kind, Question | Approval)))
     }
 
     /// Send what row `id` of the outbox has to go (a brief, a run's note, an answer kept before
@@ -203,19 +225,26 @@ impl Steward {
             self.steward_changed();
             return Ok(());
         }
-        let outcome = match what {
-            OutboxKind::Answer => self.send_written(conn, &m.text, to).await,
-            OutboxKind::Brief => self.send_written(conn, &self.brief_to_send(&m), to).await,
-            OutboxKind::Routine => self.send_written(conn, &self.routine_to_send(&m)?, to).await,
-            OutboxKind::Team => self.send_plain(conn, &self.team_message_to_send(&m)?, to).await,
-            OutboxKind::Due | OutboxKind::Trouble | OutboxKind::Upgrade => self.send_plain(conn, &m.text, to).await,
-        };
+        let outcome = self.send_row(conn, id, what, &m, to).await?;
         if self.keeps_waiting(kind, what, outcome)? {
             return Ok(());
         }
         self.k.db.set_outbox(id, kind, outcome, now_ms()).context("没记下发出去的结果")?;
         self.steward_changed();
         Ok(())
+    }
+
+    /// Message `m` as `conn` gets it for a row of `kind`: what the steward wrote in Markdown, where the
+    /// channel shows it; words of Janus's or a tool's as they are.
+    pub(super) fn parts_to_send(&self, conn: &Conn, kind: OutboxKind, m: &Message) -> Result<Vec<Part>> {
+        let traits = conn.traits();
+        Ok(match kind {
+            OutboxKind::Answer => parts(&m.text, traits, traits.markdown),
+            OutboxKind::Brief => parts(&self.brief_to_send(m), traits, traits.markdown),
+            OutboxKind::Routine => parts(&self.routine_to_send(m)?, traits, traits.markdown),
+            OutboxKind::Team => parts(&self.team_message_to_send(m)?, traits, false),
+            OutboxKind::Due | OutboxKind::Trouble | OutboxKind::Upgrade => parts(&m.text, traits, false),
+        })
     }
 
     /// Send the runs' notes of rows `ids`, which waited together, as one message: a line each
