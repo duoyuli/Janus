@@ -206,6 +206,21 @@ impl Solos {
         }
         Ok(options)
     }
+
+    /// What the person should know of the plan mode they picked for a chat with `who` (`plan_mode::note`), which
+    /// the start page says; none when they picked none, or the Agent's needs no words.
+    pub fn plan_note(
+        &self,
+        who: &One,
+        picks: &Map<String, Value>,
+        swap: &BTreeMap<String, String>,
+        l: Lang,
+    ) -> Result<Option<&'static str>> {
+        let employee = self.chat_with(who, picks, swap)?;
+        let agent = self.agents.agent(&employee.agent)?;
+        let session = plan_mode::chat_session(&employee.session, &json!(picks), &agent);
+        Ok(session.as_object().into_iter().flatten().find_map(|(_, v)| plan_mode::note(agent.kind, v, l)))
+    }
 }
 
 /// A chat as a kind of Solo (`Solos::kinds`): in a project it is told of the shared context and the

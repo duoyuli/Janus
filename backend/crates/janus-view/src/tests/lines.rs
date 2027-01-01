@@ -1187,6 +1187,29 @@ fn a_switch_names_what_the_session_offered() {
     assert_eq!(note_of(&en, model), "↺ You set Model to Claude Opus");
 }
 
+/// Switched to a plan mode that does not keep every change back, the line says so; to another mode, or in the
+/// plan mode of an agent that does, it says the switch alone.
+#[test]
+fn a_switch_to_opencodes_plan_mode_says_what_it_lets_through() {
+    let switched = |kind: &str, value: &str, l: Lang| {
+        let mut log = chat_opened();
+        let data = json!({ "id": "mode", "value": value, "via": "mode", "by": "user" });
+        log.add(ev("session.control").actor("lead").to("lead").data(data));
+        let snapshot = json!({ "members": [{ "id": "lead", "name": "小开", "lead": true, "kind": kind }] });
+        note_of(&log.view_in(l, true, &snapshot), log.events.len() as i64)
+    };
+    assert_eq!(
+        switched("opencode", "plan", Lang::Zh),
+        "↺ 你把模式切换为 plan。OpenCode 的计划模式只拦编辑文件的工具，不拦 Shell 命令，它仍可能用命令改文件。"
+    );
+    assert_eq!(
+        switched("opencode", "plan", Lang::En),
+        "↺ You switched the mode to plan. OpenCode's plan mode holds back its edit tools but not shell commands, so it may still change files with one."
+    );
+    assert_eq!(switched("opencode", "build", Lang::Zh), "↺ 你把模式切换为 build");
+    assert_eq!(switched("claude", "plan", Lang::Zh), "↺ 你把模式切换为 plan");
+}
+
 /// Reports of the mode a session already ran in, recorded before Janus stopped recording them,
 /// are not in its conversation: the mode Janus set at opening, the same report twice, the agent
 /// echoing the person's switch. Switches to another mode are.
