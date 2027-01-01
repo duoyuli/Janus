@@ -504,8 +504,8 @@ pub trait RecordsDb {
     /// The runs and Solos of ids `ids` there are, however old, in one read each.
     fn records_of(&self, ids: &[&str]) -> Result<Vec<RecordRow>>;
 
-    /// The agent sessions a run or a Solo opened: each attempt's, and the lead's or the Solo's
-    /// (recorded when it starts thinking). Their transcripts in the agents' own folders go with
+    /// The agent sessions a run or a Solo opened: each attempt's, the lead's or the Solo's
+    /// (recorded when it starts thinking), and those of the subagents its agents started. Their transcripts in the agents' own folders go with
     /// the record.
     fn record_sessions(&self, record_id: &str) -> Result<std::collections::HashSet<String>>;
 
@@ -869,10 +869,13 @@ impl RecordsDb for Db {
             EventKind::SessionPrompt,
             EventKind::SessionRewind,
         ]);
+        // Some agents keep a subagent's session as one of its own.
+        let handed = sql_kinds(&[EventKind::SubagentSpawned]);
         let mut stmt = conn.prepare(&format!(
             "SELECT json_extract(data, '$.session') FROM events WHERE record_id = ?1
                AND type IN ({opened})
-               AND json_extract(data, '$.session') IS NOT NULL"
+               AND json_extract(data, '$.session') IS NOT NULL
+             UNION SELECT json_extract(data, '$.id') FROM events WHERE record_id = ?1 AND type IN ({handed})"
         ))?;
         let found = stmt.query_map(params![record_id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(found)

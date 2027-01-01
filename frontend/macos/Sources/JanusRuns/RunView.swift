@@ -47,7 +47,7 @@ package struct RunPane: View {
         case .member(let id): MemberPane(run: run, st: st, id: id).id(id)
         case .plan: PlanPane(run: run, st: st)
         case .audit: AuditPane(run: run)
-        case .changes, .files, .work: EmptyView()
+        case .changes, .files, .work, .subagent: EmptyView()
         }
     }
 }

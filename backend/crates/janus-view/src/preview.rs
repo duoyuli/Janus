@@ -11,6 +11,7 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::session::goal_settle::unmarked_so_far;
+use janus_session::subagents::Doing;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -46,12 +47,24 @@ pub struct Tool {
     pub mono: bool,
 }
 
+/// A subagent at work as its newest frame has it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct AtWork {
+    /// What it does now (`subagents::doing`).
+    pub doing: String,
+    /// Counts what it did.
+    pub moved: u64,
+}
+
 /// One session's preview: its text and thought not yet recorded, its running calls by call id.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Preview {
     pub text: String,
     pub thought: String,
     pub tools: BTreeMap<String, Tool>,
+    /// The subagents at work, by id: one a page shows opened is read again when its entry changes.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub subagents: BTreeMap<String, AtWork>,
     /// The run's newest event when the text was previewed.
     #[serde(skip)]
     seq: i64,
@@ -59,7 +72,7 @@ pub struct Preview {
 
 impl Preview {
     fn is_empty(&self) -> bool {
-        self.text.is_empty() && self.thought.is_empty() && self.tools.is_empty()
+        self.text.is_empty() && self.thought.is_empty() && self.tools.is_empty() && self.subagents.is_empty()
     }
 }
 
@@ -111,6 +124,10 @@ impl Previews {
                 let removed = self.sessions.get_mut(&k).is_some_and(|s| s.tools.remove(&id).is_some());
                 if removed { self.touched(&k) } else { vec![] }
             }
+            EventKind::SubagentEnded => {
+                let removed = self.sessions.get_mut(&k).is_some_and(|s| s.subagents.remove(&text(&d["id"])).is_some());
+                if removed { self.touched(&k) } else { vec![] }
+            }
             _ => vec![],
         }
     }
@@ -153,11 +170,26 @@ impl Previews {
                 };
                 self.sessions.entry(k.clone()).or_default().tools.insert(id, tool);
             }
-            "end" => {
-                if self.sessions.remove(&k).is_none() {
-                    return vec![];
+            "subagent" => {
+                let id = text(&f["id"]);
+                let of = &mut self.sessions.entry(k.clone()).or_default().subagents;
+                if f["over"] == true {
+                    if of.remove(&id).is_none() {
+                        return vec![];
+                    }
+                } else {
+                    let doing = super::subagents::doing(&Doing::of(f), &self.workdir, self.lang);
+                    of.insert(id, AtWork { doing, moved: f["moved"].as_u64().unwrap_or_default() });
                 }
             }
+            // Its subagents may go on after its turn.
+            "end" => match self.sessions.remove(&k) {
+                None => return vec![],
+                Some(s) if !s.subagents.is_empty() => {
+                    self.sessions.insert(k.clone(), Preview { subagents: s.subagents, ..Preview::default() });
+                }
+                Some(_) => {}
+            },
             _ => return vec![],
         }
         self.touched(&k)

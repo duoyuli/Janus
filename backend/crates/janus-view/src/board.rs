@@ -472,6 +472,9 @@ pub(super) fn request_fact(st: &RunState, r: &Request) -> PendingFact {
     o.recommend = text(&r.d["recommend"]);
     o.first = r.first.clone();
     o.returned = r.d["returned"].clone();
+    if r.d["subagent"].is_object() {
+        o.data = serde_json::json!({ "subagent": r.d["subagent"] });
+    }
     match r.kind {
         RequestKind::Question if r.subtask.is_some() => {
             let q = t.and_then(|t| t.question.as_ref());

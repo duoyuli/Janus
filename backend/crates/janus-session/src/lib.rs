@@ -53,6 +53,7 @@ pub mod state;
 mod status_move;
 mod steer;
 mod steering;
+pub mod subagents;
 pub mod testkit;
 mod tokens;
 pub mod turn;
@@ -99,6 +100,8 @@ pub struct Sessions {
     pub checks: checks::CheckState,
     /// What the person and the agents say on the pages of the artifacts.
     pub comments: Arc<Desk>,
+    /// The agents its sessions' agents hand work to by themselves.
+    pub subagents: subagents::Subagents,
     /// 「关于你」, from the steward's wiki.
     about_you: Arc<dyn AboutYouSource>,
     /// Held while a record's members change (`changing_members`).
@@ -132,6 +135,7 @@ impl Sessions {
             changing_members: Default::default(),
             returning: Default::default(),
             comments: Default::default(),
+            subagents: Default::default(),
             about_you,
             said,
         })

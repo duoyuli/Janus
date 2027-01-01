@@ -85,6 +85,7 @@ pub(super) static PROFILE: Profile = Profile {
     // by loosening the loop detection for every lead.
     goal: None,
     plan_call: None,
+    subagents: Some(&super::subagents::OPENCODE),
     retrying: None,
     compaction: None,
     turn_failed: None,
