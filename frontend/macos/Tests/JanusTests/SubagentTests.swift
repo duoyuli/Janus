@@ -86,7 +86,7 @@ struct SubagentPanelTests {
         run.openSubagent(try #require(subagent(run.state.lines[1])))
         let page = try #require(run.subagent)
         try await until { page.state.seq == 9 }
-        #expect(run.panel == .subagent("k1") && page.loaded && !page.canAct && page.readOnly && run.subagentTitles == ["查 k1"])
+        #expect(run.panel == .subagent("k1") && page.loaded && !page.canAct && page.readOnly && run.subagents.map(\.name) == ["查 k1"])
         let path = "/api/solos/c/subagents/k1/view"
         let first = server.reads(path)
         #expect(!server.all.contains { $0.contains("/subagents/") && $0.contains("/usage") })

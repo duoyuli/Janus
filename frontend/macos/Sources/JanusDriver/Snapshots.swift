@@ -186,7 +186,9 @@ package final class Snapshots {
             case "files": r.panel = .files
             case "audit": r.panel = .audit
             case "work": r.panel = .work(kv.last ?? "")
-            case "subagent": r.panel = .subagent(kv.last ?? "")
+            case "subagent":
+                let named = r.shown.lines.values.lazy.compactMap { if case .subagent(let a) = $0, a.id == kv.last { a } else { nil } }.first
+                if let named { r.openSubagent(named) }
             case "full": r.panelFull.toggle()
             case "timeline": UserDefaults.janus.set(!UserDefaults.janus.bool(forKey: "janus.timelineFolded"), forKey: "janus.timelineFolded")
             case "replay": r.replay = Int(kv.last ?? "") ?? 1; r.panel = nil

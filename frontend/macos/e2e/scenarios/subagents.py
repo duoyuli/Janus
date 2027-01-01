@@ -1,6 +1,8 @@
 """The agents an agent hands work to by itself, as the person sees them in its conversation. What the service makes of
 them is in backend/src/tests/flow/subagents.rs."""
 
+import json
+
 from app import drawn
 from lib import wait
 from scenarios import scenario
@@ -51,8 +53,10 @@ def subagents(ctx, c):
         st = ctx.app.until(lambda s: answer in ((s["run"] or {}).get("subagent") or {}).get("said", []), "打开着的全程跟到它的结果")
         c(True, "应用：打开着的全程跟到它的结果")
         # Left and come back to: read again from the agent's own session.
+        ctx.app.until(lambda s: s["run"] and s["run"]["id"] == h.id and s["run"]["subagent"] is None and drawn_kids(s["run"]), "换页回来，两行还在",
+                      "page talk", "open inbox", f"open solo:{h.id}", "density detail")
         st = ctx.app.until(lambda s: s["run"] and s["run"]["id"] == h.id and answer in ((s["run"]["subagent"]) or {}).get("said", []), "换页回来后再打开",
-                           "page talk", "open inbox", f"open solo:{h.id}", "density detail", f"page subagent:{first['id']}")
+                           f"page subagent:{first['id']}")
         c(st["run"]["subagent"]["tabs"] == [first["name"]], f"应用：换页回来还能打开，标签写着它的名字（{st['run']['subagent']['tabs']}）")
         ctx.app.do("page talk", f"shot {h.id}-subagents-done")
         c(drawn(ctx.app.picture(f"{h.id}-subagents-done")), f"应用：做完后的两行画出来了（{h.id}-subagents-done.png）")
@@ -68,6 +72,7 @@ def subagents(ctx, c):
         st = ctx.app.until(lambda s: "内层说的话，只在内层里。" in ((s["run"] or {}).get("subagent") or {}).get("said", []), "打开里层", f"click 打开「{inner['name']}」",
                            f"shot {h.id}-subagent-inner")
         c(st["run"]["subagent"]["tabs"] == [outer["name"], inner["name"]], f"应用：里层在外层上面打开，两个标签（{st['run']['subagent']['tabs']}）")
+        c("「分两步查清楚」派给它的" in json.dumps(served(f"/subagents/{inner['id']}")["lines"], ensure_ascii=False), "里层的开头写着是外层派给它的")
         st = ctx.app.until(lambda s: ((s["run"] or {}).get("subagent") or {}).get("id") == outer["id"], "Esc 回到外层", "key escape")
         st = ctx.app.until(lambda s: s["run"]["subagent"] is None, "再按 Esc 关掉面板", "key escape")
         c(True, "应用：Esc 先回到外层，再关掉面板")

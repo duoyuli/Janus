@@ -38,8 +38,8 @@ extension RecordModel {
             subagents = []
             return
         }
-        // Those opened from it go with it; one named from elsewhere stands alone.
-        subagents = subagents.firstIndex { $0.id == id }.map { Array(subagents.prefix(through: $0)) } ?? [SubagentTab(id: id, name: "")]
+        // Those opened from it go with it.
+        subagents = subagents.firstIndex { $0.id == id }.map { Array(subagents.prefix(through: $0)) } ?? []
         guard subagent?.within?.id != id else { return }
         subagent?.close()
         let next = RecordModel(id: self.id, owner: owner, store: store, within: Within(host: self, id: id))

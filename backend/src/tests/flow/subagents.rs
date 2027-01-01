@@ -224,6 +224,7 @@ async fn a_subagents_own_subagent_is_on_its_page() {
         assert!(!said(&outer).iter().any(|s| s.contains("内层说的话")), "{:?}", said(&outer));
         let inner = opened(&h, &id, inner["id"].as_str().unwrap()).await;
         assert!(said(&inner).iter().any(|s| s.contains("内层说的话")), "{restarted}: {:?}", said(&inner));
+        assert!(inner["lines"].to_string().contains("「分两步查清楚」派给它的"), "{restarted}: {}", inner["lines"]);
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }

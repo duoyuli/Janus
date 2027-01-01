@@ -248,11 +248,17 @@ pub struct SubagentPage {
     live: bool,
 }
 
+/// Who handed a subagent its work.
+enum By {
+    Member(String),
+    /// Another subagent, whose name mostly is the work it was given itself.
+    Subagent(String),
+}
+
 /// What a subagent's page is made from.
 struct Subject {
     of: OnRecord,
-    /// The member whose agent handed it the work, or the subagent that did.
-    by: String,
+    by: By,
     snapshot: Value,
     workdir: String,
 }
@@ -280,7 +286,7 @@ impl Pages {
         }
         (me["id"], me["lead"], me["name"]) = (json!("lead"), json!(true), json!(of(spawned, "name")));
         Ok(Some(Subject {
-            by: by.map_or_else(|| member.name.clone(), |e| of(e, "name")),
+            by: by.map_or_else(|| By::Member(member.name.clone()), |e| By::Subagent(of(e, "name"))),
             snapshot: json!({ "members": [me] }),
             workdir: of(spawned, "cwd"),
             of: OnRecord {
@@ -362,9 +368,11 @@ impl Pages {
             lead.mode.enabled = false;
             lead.requests = vec![];
         }
-        let line = match lang {
-            Lang::Zh => joined_zh(&[&s.by, "派给它的"]),
-            Lang::En => format!("From {}", s.by),
+        let line = match (lang, &s.by) {
+            (Lang::Zh, By::Member(name)) => joined_zh(&[name, "派给它的"]),
+            (Lang::Zh, By::Subagent(name)) => format!("「{name}」派给它的"),
+            (Lang::En, By::Member(name)) => format!("From {name}"),
+            (Lang::En, By::Subagent(name)) => format!("From “{name}”"),
         };
         let by = SentBy { line, ..SentBy::default() };
         for line in view.lines.values_mut() {

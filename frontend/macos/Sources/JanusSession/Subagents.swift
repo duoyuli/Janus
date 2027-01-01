@@ -97,9 +97,7 @@ struct SubagentPane: View {
 
 extension RecordModel {
     /// The tabs of the subagent shown and of those it was opened from.
-    var subagentTabs: [PanelTab] { zip(subagents, subagentTitles).map { PanelTab(.subagent($0.id), $1) } }
-    /// What those tabs are called.
-    package var subagentTitles: [String] { subagents.map { $0.name.isEmpty ? subagent?.who("lead").name ?? "" : $0.name } }
+    var subagentTabs: [PanelTab] { subagents.map { PanelTab(.subagent($0.id), $0.name) } }
 }
 
 extension View {

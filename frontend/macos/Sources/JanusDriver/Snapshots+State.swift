@@ -648,7 +648,7 @@ extension Snapshots {
         guard let page = r.subagent, let id = page.within?.id else { return .null }
         let st = page.shown, info = st.session(.member("lead"))
         let rows = SessionCard.rows(run: page, st: st, info: info, target: .member("lead"))
-        return ["id": JSON(id), "loaded": .bool(page.loaded), "tabs": JSON.array(r.subagentTitles.map { JSON($0) }), "rows": JSON.array(rows.map { row($0, run: page, st: st) }),
+        return ["id": JSON(id), "loaded": .bool(page.loaded), "tabs": JSON.array(r.subagents.map { JSON($0.name) }), "rows": JSON.array(rows.map { row($0, run: page, st: st) }),
                 "subagents": JSON.array(rows.compactMap { if case .item(let e, _) = $0, case .subagent(let a)? = st.lines[e.seq] { subagent(a, in: page) } else { nil } }),
                 "asked": JSON.array(st.lines.sorted { $0.key < $1.key }.flatMap { _, l -> [JSON] in
                     guard case .bubbles(let all) = l else { return [] }
