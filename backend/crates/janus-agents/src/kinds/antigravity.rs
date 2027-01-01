@@ -131,13 +131,14 @@ pub(super) static PROFILE: Profile = Profile {
     trusts_workspaces: false,
     refuses,
     reopens_gone: false,
-    // Not tried, as `loads_new_skills` and `loads_new_servers`: off until someone does.
-    loads_elsewhere: false,
+    // Tried: its commands run in the new folder. Its model hears of a new server; of a changed skill it hears
+    // the new text beside the old one.
+    loads_elsewhere: true,
     // agy 1.6.3: a session a new process loads answers with its model, effort and mode, each back at
     // its default, and its next turn runs on what it is switched to.
     loads_with_options: true,
     loads_new_skills: false,
-    loads_new_servers: false,
+    loads_new_servers: true,
     http_mcp: HttpMcp::Declared,
     computer_use: None,
     plan_pool: None,

@@ -96,14 +96,13 @@ pub(super) static PROFILE: Profile = Profile {
     trusts_workspaces: false,
     refuses,
     reopens_gone: false,
-    // Tried: `session/load` fails in another folder. Whether its model hears of new skills and servers
-    // was not tried.
+    // Tried: it fails in another folder. Its model hears of a skill and a server the session did not open with.
     loads_elsewhere: false,
     // 2.6.7: a session a new process loads answers with its model and mode, and its next turn runs on
     // the model it is switched to.
     loads_with_options: true,
-    loads_new_skills: false,
-    loads_new_servers: false,
+    loads_new_skills: true,
+    loads_new_servers: true,
     http_mcp: HttpMcp::Declared,
     computer_use: None,
     plan_pool: None,
