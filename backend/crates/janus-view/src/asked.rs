@@ -262,6 +262,7 @@ impl Fact {
                 None if self.kind == AskedKind::Form => text(&self.d["message"]),
                 None => question.into(),
             },
+            plan: plan.is_some(),
             markdown: approval.is_none() || plan.is_some(),
             command: match &approval {
                 Some(_) if plan.is_some() => String::new(),

@@ -66,7 +66,7 @@ fn a_plan_is_read_whole_and_answered_in_the_persons_words() {
     );
 
     let a = asked(&log, Lang::Zh);
-    assert_eq!((a.text.as_str(), a.markdown, a.command.as_str()), (PLAN, true, ""));
+    assert_eq!((a.text.as_str(), a.markdown, a.plan, a.command.as_str()), (PLAN, true, true, ""));
     assert_eq!(a.line, "Claude Code 写好了计划，等你定");
     assert_eq!(asked(&log, Lang::En).line, "Claude Code has a plan for you to review");
     assert_eq!(asked(&handed_over(claude(), true), Lang::Zh).text, "", "said in the reply right above");
@@ -80,6 +80,7 @@ fn a_plan_is_read_whole_and_answered_in_the_persons_words() {
     let c = card(&handed_over(grok, false));
     let options: Vec<_> = c.actions.iter().map(|a| a.body["option"].as_str().unwrap()).collect();
     assert_eq!(options, ["approve", "drop"]);
+    assert!(c.actions[0].prominent && !card(&log).actions.iter().any(|a| a.prominent), "only the one way is suggested");
     assert_eq!(serde_json::to_value(c.reply.unwrap()).unwrap()["body"]["option"], "revise");
 }
 
@@ -133,7 +134,7 @@ fn the_plan_mode_shows_in_a_chat_alone() {
         "permission": true, "options": [{ "value": "default", "name": "Off" }, { "value": "plan", "name": "On" }] } } })));
     let label = |log: &Log| {
         let evs: Vec<&Event> = log.events.iter().collect();
-        aside::controls(&evs, true, Lang::Zh).iter().map(|c| c.label.clone()).collect::<Vec<_>>()
+        aside::controls(&evs, true, Lang::Zh).iter().map(|c| c.value.clone()).collect::<Vec<_>>()
     };
     assert_eq!(label(&log), ["计划模式：关"]);
     log.add(ev("session.control").actor("lead").data(json!({ "id": "plan-mode", "value": "plan", "via": "mode" })));

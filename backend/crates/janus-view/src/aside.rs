@@ -164,6 +164,10 @@ fn labelled(mut out: Vec<Control>, l: Lang) -> Vec<Control> {
     for c in &mut out {
         c.value = c.options.iter().find(|o| o.value == c.current).map_or(c.current.clone(), |o| o.name.clone());
         c.label = tr!(l, "{}：{}", "{}: {}", c.name, c.value);
+        // On or off alone does not say of what.
+        if c.id == PLAN_SWITCH {
+            c.value.clone_from(&c.label);
+        }
     }
     out
 }

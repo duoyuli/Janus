@@ -535,6 +535,11 @@ fn as_plan(c: &mut RequestCard, plan: String, l: janus_base::lang::Lang) {
         a.help = l.pick("不按这份计划做，这一轮到此为止", "Leaves the plan; this turn ends here").into();
         a.deny = true;
     }
+    // The one way to go on is what is suggested; of several, which one is the person's own choice.
+    let ways = c.actions.iter().filter(|a| !a.deny).count();
+    for a in &mut c.actions {
+        a.prominent = ways == 1 && !a.deny;
+    }
     c.footnote = l.pick("同意之前，它不会动手。", "It starts nothing before you approve.").into();
 }
 
