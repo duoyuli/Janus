@@ -61,6 +61,10 @@ fn tool_calls_read_as_a_verb_and_their_object() {
         ("运行".into(), "cargo test".into(), true)
     );
     assert_eq!(
+        lines::label("execute", "/bin/zsh -lc 'cargo test'", "", Stage::Running, "/w", Lang::En),
+        ("Running".into(), "cargo test".into(), true)
+    );
+    assert_eq!(
         lines::label("read", "/w/src/lib.rs", "", Stage::Running, "/w", Lang::En),
         ("Reading".into(), "lib.rs".into(), true)
     );
@@ -111,6 +115,27 @@ fn a_place_a_call_named_always_reads_as_something() {
     let Line::Tool(t) = &v.lines[&5] else { panic!("{:?}", v.lines[&5]) };
     let names: Vec<&str> = t.open.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["/tmp/x", "src/lib.rs", "/tmp/xy"]);
+}
+
+/// Codex titles every change "Editing files": one file changed is named, several are as titled and counted.
+#[test]
+fn a_change_names_the_one_file_it_is_in() {
+    let mut log = goal_run();
+    let edit = |id: &str, files: &[&str]| {
+        let diffs: Vec<_> = files.iter().map(|f| json!({ "path": f, "old": "a\n", "new": "b\n" })).collect();
+        let d =
+            json!({ "tool": "edit", "input": "Editing files", "status": "completed", "callId": id, "diffs": diffs });
+        ev("tool.call").actor("lead").text("Editing files").data(d)
+    };
+    log.add(edit("c1", &["/tmp/x/src/my ledger.py", "/tmp/x/src/my ledger.py"]));
+    log.add(edit("c2", &["/tmp/x/a.py", "/tmp/x/b.py"]));
+    let v = log.view();
+    let says = |seq: i64| match &v.lines[&seq] {
+        Line::Tool(t) => (t.what.clone(), t.mono, t.files.clone()),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(says(5), ("my ledger.py".into(), true, String::new()));
+    assert_eq!(says(6), ("Editing files".into(), false, "改了 2 个文件".into()));
 }
 
 /// A call's state, and its badge in a word: waiting for its first frame, failed, cancelled.

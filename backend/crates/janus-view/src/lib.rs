@@ -23,6 +23,7 @@ mod audit;
 mod board;
 mod card;
 mod cards;
+mod command;
 mod dispatched;
 pub mod docs;
 mod edits;

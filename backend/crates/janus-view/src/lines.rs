@@ -443,7 +443,10 @@ pub fn label(kind: &str, input: &str, title: &str, stage: Stage, workdir: &str, 
     let v = verb(kind, stage, l).to_string();
     let path = in_workdir(input, workdir);
     match kind {
-        "execute" => (v, input.split('\n').next().unwrap_or(input).to_string(), true),
+        "execute" => {
+            let command = super::command::typed(input);
+            (v, command.split('\n').next().unwrap_or_default().to_string(), true)
+        }
         "read" | "edit" | "delete" | "move" => {
             // A plain path names the file; anything else (a range, a pattern) reads as titled.
             if !path.contains(' ') && !path.is_empty() {
@@ -1380,7 +1383,8 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let first =
         output.split('\n').find(|x| !x.trim().starts_with("```") && !x.trim().is_empty()).unwrap_or("").to_string();
     // A file changed in several places is one file.
-    let n = list(&d["diffs"]).iter().map(|x| text(&x["path"])).collect::<std::collections::HashSet<_>>().len();
+    let changed = list(&d["diffs"]).iter().map(|x| text(&x["path"])).collect::<std::collections::HashSet<_>>();
+    let n = changed.len();
     let files = if n > 1 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
     let badge = state.badge(d["exit"].as_i64(), l);
     let asks = request.map(|r| approver(r.first.as_ref(), l)).unwrap_or_default();
@@ -1444,7 +1448,12 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         };
         (l.pick(used.0, used.1).to_string(), at.join(" · "), false)
     } else {
-        label(&name, &c.st.run.relative(&input), &e.text, stage, workdir, l)
+        // Codex titles every change "Editing files": one file changed is named by what changed.
+        let only = changed.iter().next().filter(|_| n == 1 && name == "edit");
+        match only.and_then(|path| path.rsplit(std::path::is_separator).next()) {
+            Some(file) => (verb(&name, stage, l).to_string(), file.to_string(), true),
+            None => label(&name, &c.st.run.relative(&input), &e.text, stage, workdir, l),
+        }
     };
     ToolLine {
         board: false,

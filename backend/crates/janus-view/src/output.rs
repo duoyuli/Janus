@@ -2,7 +2,6 @@
 //! A call still running and one that came back read the same.
 
 use janus_base::lang::Lang;
-use janus_base::text::clip;
 use janus_base::tr;
 use serde::Serialize;
 
@@ -37,8 +36,16 @@ pub fn tail(output: &str, more: bool, l: Lang) -> Option<Tail> {
     } else {
         String::new()
     };
-    let lines: Vec<String> = last.into_iter().map(|x| clip(x.trim_end_matches('\r'), LINE_CHARS)).collect();
+    let lines: Vec<String> = last.into_iter().map(|x| line(x.trim_end())).collect();
     Some(Tail { text: lines.join("\n"), cut })
+}
+
+/// One line with its indentation, which says what belongs to what.
+fn line(s: &str) -> String {
+    match s.char_indices().nth(LINE_CHARS) {
+        Some((at, _)) => format!("{}…", &s[..at]),
+        None => s.to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -54,6 +61,11 @@ mod tests {
         let whole = tail("ok\r\n3 passed\n\n", false, Lang::Zh).unwrap();
         assert_eq!((whole.text.as_str(), whole.cut.as_str()), ("ok\n3 passed", ""));
         assert_eq!(tail("ok", true, Lang::En).unwrap().cut, "Too long to show in full", "one line, and not its start");
+        assert_eq!(
+            tail("def a():\n    return 1\n", false, Lang::Zh).unwrap().text,
+            "def a():\n    return 1",
+            "indented"
+        );
         assert_eq!(tail(" \n\n", false, Lang::Zh), None);
         let wide = tail(&"x".repeat(16_000), false, Lang::Zh).unwrap();
         assert!(wide.text.chars().count() <= LINE_CHARS + 1 && !wide.cut.is_empty(), "one endless line is cut too");
