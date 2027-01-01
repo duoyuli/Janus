@@ -10,6 +10,10 @@ public sealed class Conversation(SessionTarget target) : Observable
     public const int Batch = 60;
 
     private readonly Dictionary<int, bool> hand = [];
+    /// <summary>The turns that ran in view while the person read further up: each stays open once it is over, so that what they read does not move, until they are back.</summary>
+    private readonly HashSet<int> held = [];
+    /// <summary>The person reads further up.</summary>
+    private bool away;
     private RecordView view = RecordView.Empty;
     private readonly Stretch<Row, int> made = new(Batch, r => r.Id);
     /// <summary>A preview of what the view shown does not cover yet: it goes in with the one that does.</summary>
@@ -126,8 +130,20 @@ public sealed class Conversation(SessionTarget target) : Observable
     /// <summary>Counts the messages sent: each brings the page to the newest.</summary>
     public int Sent { get; private set => Set(ref field, value); }
 
-    /// <summary>The rows opened by hand, which the view has to bring whole.</summary>
-    public IEnumerable<int> Opened => hand.Where(h => h.Value).Select(h => h.Key).Order();
+    /// <summary>The rows opened by hand or held open, which the view has to bring whole.</summary>
+    public IEnumerable<int> Opened => Hand.Where(h => h.Value).Select(h => h.Key).Order();
+
+    /// <summary>The rows open or folded otherwise than they start: as the person left them, and the turns held open.</summary>
+    private Dictionary<int, bool> Hand
+    {
+        get
+        {
+            if (held.Count == 0) return hand;
+            var all = held.ToDictionary(id => id, _ => true);
+            foreach (var (id, open) in hand) all[id] = open;
+            return all;
+        }
+    }
 
     /// <summary>The place in <see cref="Rows"/> of the first one the page makes.</summary>
     public int Start => made.Start(Rows);
@@ -142,6 +158,8 @@ public sealed class Conversation(SessionTarget target) : Observable
     /// <summary>The person reads further up: rows that arrive at the end no longer push the oldest out at the top.</summary>
     public void Hold()
     {
+        away = true;
+        HoldOpen();
         if (made.Held || Rows.Count == 0) return;
         made.Reach(Rows, Start);
         Tell(nameof(Rows));
@@ -150,9 +168,19 @@ public sealed class Conversation(SessionTarget target) : Observable
     /// <summary>Back at the newest: only the newest batch is made from now on.</summary>
     public void Release()
     {
-        if (!made.Held) return;
-        made.Release();
-        Tell(nameof(Rows));
+        away = false;
+        var over = held.Count > 0;
+        held.Clear();
+        if (!made.Held && !over) return;
+        if (made.Held) made.Release();
+        if (over) Lay();
+        else Tell(nameof(Rows));
+    }
+
+    /// <summary>A turn that runs in view while the person reads further up does not fold over what they read.</summary>
+    private void HoldOpen()
+    {
+        if (Rows.LastOrDefault(r => r is Row.Head { Running: true }) is Row.Head { Open: true } head) held.Add(head.Id);
     }
 
     /// <summary>The line of the turn that went on at <paramref name="at"/> (ms); null while there is no turn.</summary>
@@ -216,7 +244,8 @@ public sealed class Conversation(SessionTarget target) : Observable
 
     private void Lay()
     {
-        Rows = Row.All(Session.Rows, view, hand);
+        Rows = Row.All(Session.Rows, view, Hand);
+        if (away) HoldOpen();
         Tell(nameof(Rows));
     }
 }

@@ -53,6 +53,8 @@ public sealed partial class Transcript : View
     {
         var documents = new Documents(run.Root, windows);
         (this.run, this.talk, sent, jumped) = (run, talk, talk.Sent, talk.Jump?.Times ?? 0);
+        // It opens at the newest, whatever was held for who read further up the last time.
+        talk.Release();
         var beside = documents.Links(run, this);
         paint = new(run, talk, effects, beside);
         writing = new(effects, beside: beside) { Margin = new(0, RowPainter.Space(Wire.Gap.Loose), 0, 0) };
@@ -225,7 +227,7 @@ public sealed partial class Transcript : View
         {
             // The rows made stay while the person reads; back at the end, only the newest batch.
             if (Following) talk.Release();
-            else talk.Hold();
+            else run.Hold(talk);
             DrawBack();
         });
     }

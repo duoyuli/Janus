@@ -248,7 +248,7 @@ public sealed class RecordView(Json j) : Served(j)
 }
 
 /// <summary>What a session writes and runs right now, before it is on record (`live` frames of the record's stream).</summary>
-public sealed record LivePreview(string Text, string Thought, Json Tools)
+public sealed record LivePreview(string Text, string Thought, Json Tools, string? Heading = null)
 {
-    public static LivePreview? Of(Json j) => j.IsNull ? null : new(j["text"].Str, j["thought"].Str, j["tools"]);
+    public static LivePreview? Of(Json j) => j.IsNull ? null : new(j["text"].Str, j["thought"].Str, j["tools"], j["heading"].String);
 }

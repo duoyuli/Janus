@@ -47,8 +47,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         // What the row shows besides itself, so that it is drawn again when that changes.
         object? beside = row switch
         {
-            Row.Head head => (Whose(head), head.Running ? talk.Session.Quiet : null, Live(head.Step)),
-            Row.Activity activity => new Many<Json>([.. activity.Calls.Select(Live)]),
+            Row.Head head => (Whose(head), head.Running ? talk.Session.Quiet : null, Called(head.Step)),
+            Row.Activity activity => new Many<Json>([.. activity.Calls.Select(Called)]),
             Row.Post post => PostView.Drawn(run, post.News, talk),
             Row.Item { Piece.Line: Line.Dispatched given } => View.Dispatched.Item(given.Id),
             Row.Item { Piece.Line: Line.HandedBack back } => (View.Dispatched.Item(back.Id) is not null, back.Asks is { } asked ? AskedView.Drawn(run, talk, asked) : null),
@@ -105,19 +105,23 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     }
 
     /// <summary>The same line without its counts, for the end of the page while the one at the top of the turn is out of view.</summary>
-    public Keyed AtEnd(Row.Head head) => new("going", (head.Start, head.Step, talk.Session.Quiet, Live(head.Step)), () =>
+    public Keyed AtEnd(Row.Head head) => new("going", (head.Start, head.Step, head.Open, talk.Session.Quiet, Called(head.Step)), () =>
     {
         var line = Going(head, counts: false);
         line.Margin = new(0, Space(Gap.Block), 0, 0);
         return line;
     });
 
-    /// <summary>`正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log`, the clock running; whom the call waits for comes after it.</summary>
+    /// <summary>`正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log`, the clock running, or what the agent calls its thinking where its steps are in view under it or there is
+    /// none to name; whom the call waits for comes after it.</summary>
     private string Running(Row.Head head, bool counts)
     {
         var took = Format.Dur(Math.Max(0, Format.NowMs() - head.Start));
-        var step = head.Step is { Line: Line.Tool tool } call ? Said(tool, Live(call)).Words : "";
-        return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), counts ? head.Stats : "", step }.Where(s => !string.IsNullOrEmpty(s)));
+        var (step, waits) = head.Step is { Line: Line.Tool tool } call ? (Said(tool, Live(call)).Words, tool.Asks.Length > 0) : ("", false);
+        // A call that waits for approval is what it is at, whatever it thought before.
+        var heading = waits ? "" : talk.Preview?.Heading ?? head.Heading ?? "";
+        string[] rest = head.Open == true && heading.Length > 0 ? [heading] : [counts ? head.Stats : "", step.Length > 0 ? step : heading];
+        return string.Join(" · ", rest.Prepend(L.Text($"正在工作 · {took}")).Where(s => s.Length > 0));
     }
 
     /// <summary>What work that was handed out came to, one line until it is opened. Opened, the line names the work: what it says is right under it.</summary>
@@ -130,6 +134,9 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     /// <summary>The newest frame of a call that still runs: a title the agent filled in later, its output so far. One that waits to be approved has
     /// none: its frames say it runs.</summary>
     private Json Live(Piece? call) => call is { Line: Line.Tool { Runs: true, Asks: "" } } ? talk.Preview?.Tools[call.Event.Data["callId"].Str] ?? Json.Null : Json.Null;
+
+    /// <summary>What of that frame words the call's line. Its output changes ten times a second, and is followed in its own place (<see cref="RunningOutput"/>).</summary>
+    private Json Called(Piece? call) => Live(call) is { IsNull: false } live ? Json.Of(("verb", live["verb"]), ("what", live["what"]), ("input", live["input"])) : Json.Null;
 
     private static Line.Tool Said(Line.Tool tool, Json live) => live.IsNull || tool.Board ? tool : new(tool.Said.With("verb", live["verb"]).With("what", live["what"]).With("mono", live["mono"]));
 
@@ -176,27 +183,53 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         var tool = Said(recorded, live);
         var failed = tool.State == Line.Tool.States.Failed;
         var data = call.Event.Data;
+        var diffs = View.Diffs(call.Event.Seq);
+        var typed = live["input"].Str is { Length: > 0 } sent ? sent : data["input"].Truthy ? data["input"].Str : call.Event.Text;
         FrameworkElement Words()
         {
             var ink = failed ? Theme.You : tool.Runs ? Theme.Ink : Theme.Dim;
             var ended = tool.Asks.Length > 0 ? Parts.Text(tool.Asks, Face.Note, Theme.You)
                 : tool.Badge is { } badge ? Parts.Text(badge.Text, Face.Note, badge.Tone == Tone.Red ? Theme.You : Theme.Faint) : null;
-            var line = Parts.Line(6, tool.Verb.Length == 0 ? null : Parts.Text(tool.Verb, Face.Note, failed ? Theme.You : Theme.Faint), Narrow(Parts.Text(tool.What, tool.Mono ? Face.MonoText : Face.Note, ink)), ended,
+            var line = Parts.Line(6, tool.Verb.Length == 0 ? null : Parts.Text(tool.Verb, Face.Note, failed ? Theme.You : Theme.Faint), Narrow(Parts.Text(tool.What, tool.Mono ? Face.MonoText : Face.Note, ink)),
+                tool is { Since: { } since, Asks: "" } ? Parts.Ticking(() => Format.Dur(Math.Max(0, Format.NowMs() - since)), Face.Note, Theme.Faint) : null,
+                diffs.Count == 0 ? null : FileLine.Counts(diffs.Sum(d => d.Added), diffs.Sum(d => d.Removed)), ended,
                 tool.More.Length == 0 ? null : Parts.Text(tool.More, Face.Note, Theme.Faint));
-            return Told(line, live["input"].Str is { Length: > 0 } typed ? typed : data["input"].Truthy ? data["input"].Str : call.Event.Text);
+            return Told(line, typed);
         }
-        var fold = Fold($"call {call.Event.Seq}", Words, tool.Words, () =>
+        OutputTail? Tail() => OutputTail.Of(Live(call)["tail"]) ?? recorded.Tail;
+        // A long call only once it is opened: its output runs to many kilobytes.
+        string Output() => Live(call)["output"].String ?? data["full"]["output"].String ?? data["output"].Str;
+        // What a running call writes goes on under its line.
+        FrameworkElement Follows(Func<object?> of, Func<UIElement?> draw) => recorded.Runs ? new RunningPart(talk, of, draw) : new ContentControl { Content = draw(), IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+
+        // What it changed is in view; what it was given and gave back, once the person asks.
+        var (key, folded) = ($"call {call.Event.Seq}", $"shut {call.Event.Seq}");
+        var column = Parts.Column(4);
+        void Turn(bool open)
         {
-            // A long call only once it is opened: its output runs to many kilobytes.
-            var input = live["input"].Str is { Length: > 0 } typed ? typed
-                : data["full"]["input"].String ?? (data["input"].Truthy ? data["input"].Str : call.Event.Text);
-            var output = live["output"].String ?? data["full"]["output"].String ?? data["output"].Str;
-            return Parts.Column(4, [new CodeBox(effects, output.Length == 0 ? input : $"{input}\n\n→ {output}"), .. tool.Cut.Select(c => Parts.Text(c, Face.Fine, Theme.Faint, wrap: true)),
-                tool.Files.Count == 0 ? null : Named(tool.Files), .. View.Diffs(call.Event.Seq).Select(d => Code.Diff(d, View.Workdir))]);
-        });
-        var so = tool.Runs ? live["output"].String ?? data["output"].Str : "";
-        if (so.Length > 0) fold.Children.Add(Tail(so));
-        return fold;
+            _ = open ? opened.Add(key) : opened.Remove(key);
+            _ = open ? opened.Remove(folded) : opened.Add(folded);
+            Lay();
+        }
+        void Lay()
+        {
+            var open = diffs.Count > 0 ? !opened.Contains(folded) : opened.Contains(key);
+            column.Children.Clear();
+            column.Children.Add(Parts.FoldLine(Words(), tool.Words, open, () =>
+            {
+                Turn(!open);
+                (column.Children[0] as Microsoft.UI.Xaml.Controls.Control)?.Focus(FocusState.Programmatic);
+            }));
+            var under = !open ? diffs.Count > 0 || !recorded.Runs && recorded.Tail is null ? null : Follows(Tail, () => Tail() is { } tail ? ToolOutput.Tail(typed, tail, () => Turn(true)) : null)
+                : Parts.Column(8, diffs.Count > 0 ? ToolOutput.Changes(diffs, View.Workdir, $"all {call.Event.Seq}", opened)
+                    : Follows(Output, () => ToolOutput.Whole(live["input"].Str.Length > 0 ? typed : data["full"]["input"].String ?? typed, Output(), recorded, effects)),
+                    tool.Files.Count == 0 ? null : Named(tool.Files));
+            if (under is null) return;
+            under.Margin = new(Inset, 0, 0, 6);
+            column.Children.Add(under);
+        }
+        Lay();
+        return column;
     }
 
     /// <summary>The files a call named, each a click from being read.</summary>
@@ -210,20 +243,6 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             named.Children.Add(link);
         }
         return named;
-    }
-
-    /// <summary>The last lines a running command wrote, as its terminal ends.</summary>
-    private static Border Tail(string output)
-    {
-        const int shown = 16;
-        var lines = output.TrimEnd().Split('\n');
-        var text = Parts.Text(string.Join('\n', lines.TakeLast(shown)), Face.MonoText, Theme.Dim);
-        text.IsTextSelectionEnabled = true;
-        return new()
-        {
-            Child = Parts.Column(2, lines.Length > shown ? Parts.Text(L.Text("更早的输出没有显示"), Face.Fine, Theme.Faint) : null, text),
-            Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Field, Padding = new(10), Margin = new(Inset, 0, 0, 0),
-        };
     }
 
     /// <summary>So that what stands after it stays in view.</summary>

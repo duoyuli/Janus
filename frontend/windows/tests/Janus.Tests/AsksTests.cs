@@ -261,6 +261,7 @@ public sealed class AsksTests
     {
         var diff = CallDiff.Of(Json.Parse("""{"path":"C:/账本/a/b.md","lines":[{"mark":" ","text":"一"},{"mark":"-","text":"二"},{"mark":"+","text":"三"},{"mark":"+","text":""}]}"""));
         Assert.Equal([(" ", " 一"), ("-", "-二"), ("+", "+三\n+")], diff.Blocks());
+        Assert.Equal(0, diff.Gutter);
         Assert.Equal("a/b.md", diff.In(@"c:\账本\".Replace('\\', '/')));
         Assert.Equal("C:/账本/a/b.md", diff.In("C:/账"));
         Assert.Equal("C:/账本/a/b.md", diff.In(""));
