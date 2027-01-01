@@ -306,6 +306,11 @@ impl Sessions {
                         c.frame["seq"] = json!(h.hub().log.last_seq());
                     }
                     tell(&child, &self.k.live, record);
+                    // The one it works for shows what it does.
+                    let parent = child.lock().unwrap().parent.clone();
+                    if let Some(parent) = parent.and_then(|id| self.subagents.find(record, &id)) {
+                        tell(&parent, &self.k.live, record);
+                    }
                 }
             }
             News::Ended { id, how, said } => {
@@ -427,7 +432,7 @@ impl Sessions {
             c.transcript.over(now, &c.cwd, &c.own_server);
             let said = if said.trim().is_empty() { c.transcript.answer() } else { said };
             let data = json!({
-                "id": c.id, "parent": c.parent, "state": how, "ms": now - c.began, "calls": c.transcript.calls,
+                "id": c.id, "parent": c.parent, "name": c.name, "state": how, "ms": now - c.began, "calls": c.transcript.calls,
                 "said": clip(said.trim(), ON_RECORD),
             });
             (data, c.name.clone(), c.parent.clone())
@@ -438,7 +443,7 @@ impl Sessions {
             Ended::Cancelled => "被停止了",
             Ended::Disconnected => "断开了",
         };
-        let e = ev(EventKind::SubagentEnded, Actor::of(ctx.member), format!("子 Agent {name} {text}"))
+        let e = ev(EventKind::SubagentEnded, Actor::of(ctx.member), format!("子 Agent「{name}」{text}"))
             .data(data)
             .scope(ctx.subtask, ctx.attempt);
         self.under_parent(&h.hub().id, parent.as_deref(), &e, now);

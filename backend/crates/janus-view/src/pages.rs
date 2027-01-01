@@ -43,7 +43,7 @@ pub struct Pages {
     pub(crate) k: Arc<Kernel>,
     pub(crate) views: Arc<Views>,
     pub(crate) library: Arc<Library>,
-    sessions: Arc<Sessions>,
+    pub(crate) sessions: Arc<Sessions>,
     pub(crate) records: Arc<dyn Records>,
     loops: Arc<dyn SoloStarts>,
 }
@@ -96,6 +96,7 @@ impl Pages {
         words.sender_deleted = from.as_ref().is_some_and(|f| f.record.is_none());
         words.reports = row.origin.chat_id().is_some() && !words.sender_deleted && !self.k.db.taken_over(id)?;
         words.id = id.to_string();
+        words.subagents = until.is_none().then(|| self.sessions.subagents.at_work(id));
         words.numbers = self.k.db.numbers_in(id)?.into_iter().map(|(n, r)| ((r.record_id, r.key), n)).collect();
         // What its lines name of the work it dispatched, before they are written.
         let given = match &of_loop {

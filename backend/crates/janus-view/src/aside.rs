@@ -481,7 +481,10 @@ pub(super) fn requests(evs: &[&Event], st: &RunState, rows: &[Row]) -> Vec<Waiti
                     })
                 })
                 .flatten();
-            let row = made.and_then(|x| row_of(rows, x.seq)).or_else(|| row_of(rows, e.seq));
+            // A subagent's: where it was handed its work.
+            let handed = data(e)["subagent"]["id"].as_str().and_then(|id| st.subagents.shown_at(id));
+            let at = handed.or(made.map(|x| x.seq));
+            let row = at.and_then(|seq| row_of(rows, seq)).or_else(|| row_of(rows, e.seq));
             Waiting { key: text(&data(e)["key"]), row }
         })
         .collect()

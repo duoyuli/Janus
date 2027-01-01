@@ -89,7 +89,7 @@ prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is canc
 FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stop:<reason>]" ends the turn with that stopReason; "[fail]" answers the prompt with a JSON-RPC error, as OpenCode does when its model is down; "[notice]" first sends a warning notice; "[play:<name>]" first sends the updates acp_updates.json keeps under that name, as a real agent sent them (`play`); "[stream]" writes the reply in 40
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[plan]" first sets out a plan of three steps, on the second, and says its context is 26% full; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
-"[calls]" first runs short commands one after another without a pause, hundreds a second, each on record at once, until FAKE_DIR/chat-go exists, which it then removes;
+"[kids:<how>]" first hands work to agents of its own (`fake_subagents.py`); "[calls]" first runs short commands one after another without a pause, hundreds a second, each on record at once, until FAKE_DIR/chat-go exists, which it then removes;
 "[change <file>,<file>]" first edits those files in its directory and reports each edit with its lines; "[ask-diff]" first asks to approve writing a 300-line file; "[ask-run]" first
 announces the command `git push origin main` and asks to approve it, says how it went, and stays at work until FAKE_DIR/ask-run-go exists, which it then removes; "[run-long]" first runs a command for
 about 16 s whose output streams in; "[computer:works|denied|down]" first calls the program that operates this Mac as
@@ -161,6 +161,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 if "login" in sys.argv:
     import fake_login
     fake_login.run()
+import fake_subagents  # noqa: E402
 import fake_work  # noqa: E402
 
 # @project-doc docs/operations/20261031-testing.md#fake_agent
@@ -1037,6 +1038,9 @@ def prompt(msg):
             return {"stopReason": "cancelled"}
         if "[run-long]" in text and fake_work.run_long(here, sid):
             return {"stopReason": "cancelled"}
+        kids = re.search(r"\[kids:(\w+)\]", text)
+        if kids and fake_subagents.run(here, sid, kids.group(1)):
+            return {"stopReason": "cancelled"}
         computer = re.search(r"\[computer:(\w+)\]", text)
         if computer:
             fake_work.operate_computer(here, sid, computer.group(1))
@@ -1872,6 +1876,8 @@ for line in STDIN:
             CONFIG[msg["params"]["configId"]] = msg["params"]["value"]
             log(f"set {msg['params']['configId']} {json.dumps(msg['params']['value'])}")
             res = {"configOptions": config_options()}
+        elif method == "_session/read":
+            res = fake_subagents.read(sys.modules[__name__], msg["params"])
         elif method == "_session/goal":
             log(f"goal {msg['params']['action']}")
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": msg["params"]["sessionId"], "update": {

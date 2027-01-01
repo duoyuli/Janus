@@ -43,6 +43,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::ToolCall,
     EventKind::ToolStarted,
     EventKind::ToolCompleted,
+    // Work it handed to an agent of its own: one line, which its end changes.
+    EventKind::SubagentSpawned,
     // A library skill the agent read: a line among its calls.
     EventKind::SkillUsed,
     EventKind::QuestionAsked,
@@ -480,6 +482,8 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let quiet = match retrying {
             _ if !busy || !requests.is_empty() => None,
             Some(e) => Some(Quiet::retrying(e, l)),
+            // It waits for those it handed work to, each of whose lines says what it does.
+            None if st.subagents.any_at_work(&evs, drawn.words) => None,
             None => Quiet::of(last, l),
         };
         out.insert(

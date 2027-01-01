@@ -125,6 +125,20 @@ pub fn said(e: &Event, l: Lang) -> String {
             Some(why) => why.text(l).to_string(),
             None => e.text.clone(),
         },
+        EventKind::SubagentSpawned => {
+            let name = clip(&text(&d["name"]), 80);
+            tr!(l, "派出子 Agent：{name}", "Started a subagent: {name}")
+        }
+        EventKind::SubagentEnded => {
+            let how = match d["state"].as_str() {
+                Some("completed") => ("做完了", "finished"),
+                Some("failed") => ("失败了", "failed"),
+                Some("cancelled") => ("被停止了", "was stopped"),
+                _ => ("断开了", "was cut off"),
+            };
+            let (name, how) = (clip(&text(&d["name"]), 80), l.pick(how.0, how.1));
+            tr!(l, "子 Agent「{name}」{how}", "Subagent “{name}” {how}")
+        }
         EventKind::QuestionReturned => Returned::said(d, l).unwrap_or_else(|| e.text.clone()),
         EventKind::MemberStatus => StatusNote::parse(&text(&d["note"]))
             .map_or_else(|| e.text.clone(), |n| n.text(l, d["seats"].as_u64().unwrap_or(0))),

@@ -87,6 +87,7 @@ mod steward_health;
 mod steward_hub;
 mod steward_named;
 mod steward_shown;
+mod subagents;
 mod subtasks;
 mod system;
 mod unresolved;

@@ -91,6 +91,7 @@ pub(super) fn role(e: &Event) -> Role {
         // The session's own status lines (`member.status` once a turn is idle) say where it stands: they stay.
         EventKind::MemberThought
         | EventKind::SkillUsed
+        | EventKind::SubagentSpawned
         | EventKind::SessionControl
         | EventKind::QuestionAnswered
         | EventKind::ApprovalGranted
@@ -98,6 +99,11 @@ pub(super) fn role(e: &Event) -> Role {
         | EventKind::InputAnswered => Role::Work,
         _ => Role::Pinned,
     }
+}
+
+/// Whether `e` hands work to an agent of the agent's own.
+fn handed(e: &Event) -> bool {
+    e.kind() == EventKind::SubagentSpawned
 }
 
 /// Whether `e` answers a collaborator's question. Asking ended its turn, so the next one begins here.
@@ -119,6 +125,7 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
         // The lead's goal confirmed, with nothing said besides (`without_marker`).
         EventKind::MemberMessage => !text(&d["text"]).is_empty(),
         EventKind::QuestionEscalated => st.run.kind != RecordKind::Goal && e.subtask.is_none(),
+        EventKind::SubagentSpawned => super::subagents::first_hand(e),
         // A Loop has no goal to open its session with; each wake is marked where it starts.
         EventKind::RunCreated => d["kind"] != "loop",
         // Shown beside the conversation (plan, controls, commands, usage, a retry), not in it.
@@ -248,13 +255,16 @@ pub(super) struct Stats {
     pub waited: usize,
     /// Calls of Janus's own that were refused.
     pub refused: usize,
+    /// Agents of its own it handed work to.
+    pub subagents: usize,
 }
 
 impl Stats {
     /// Over the tool calls among `items`; a file named by its path in `workdir` and by its full path
     /// is one file.
     pub(super) fn of(items: &[&Event], workdir: &str) -> Stats {
-        let mut s = Stats::default();
+        let subagents = items.iter().filter(|e| e.kind() == EventKind::SubagentSpawned).count();
+        let mut s = Stats { subagents, ..Stats::default() };
         let mut calls = HashSet::new();
         let mut paths = HashSet::new();
         let rel = |p: &str| -> String {
@@ -308,6 +318,7 @@ impl Stats {
             of(self.reads, ["读", "个文件"], ["Read ", "file"]),
             of(self.searches, ["搜索", "次"], ["Searched ", "time"]),
             of(self.edited, ["改", "个文件"], ["Edited ", "file"]),
+            of(self.subagents, ["派出", "个子 Agent"], ["Started ", "subagent"]),
             of(self.waited, ["等协作者进展", "次"], ["Waited for the collaborators ", "time"]),
             Counted::LOOKED.text(self.looked, l),
             of(self.issues, ["看问题", "次"], ["Looked at the issues ", "time"]),
@@ -574,7 +585,8 @@ impl<'a> Turn<'a> {
     fn step(&self) -> Option<i64> {
         let newest = self.items.iter().rev().find(|e| self.role(e) == Role::Tool)?;
         let looked = newest.kind() != EventKind::ToolStarted && purpose_of(newest).is_some_and(Purpose::quiet);
-        let since = self.said.away.iter().chain(&self.said.here).any(|s| *s > newest.seq);
+        let since = self.said.away.iter().chain(&self.said.here).any(|s| *s > newest.seq)
+            || self.items.iter().any(|e| handed(e) && e.seq > newest.seq);
         (!looked && !since).then_some(newest.seq)
     }
 
@@ -912,7 +924,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
     let after: Vec<&Event> = reply.map_or(vec![], |r| t.items[r.1..].to_vec());
     let has_work = !after.is_empty() || work.iter().any(|e| !matches!(t.role(e), Role::Pinned | Role::Opener));
     if has_work || reply.is_some() || running {
-        let calls: Vec<&Event> = t.items.iter().copied().filter(|e| t.role(e) == Role::Tool).collect();
+        let calls: Vec<&Event> = t.items.iter().copied().filter(|e| t.role(e) == Role::Tool || handed(e)).collect();
         let stats = o.stats_line(&o.stats(&calls), t.id, t.last);
         let summary = if running {
             String::new()
@@ -1066,7 +1078,9 @@ fn work_rows(work: &[&Event], turn: i64, running: bool, said: &Said, o: &Options
         } else {
             flush_group(&mut group, &mut rows);
             flush_text(&mut text, &mut rows);
-            rows.push(item(e, Some(turn), !matches!(r, Role::Pinned | Role::Opener)));
+            // A subagent at work stays in view, whatever its turn does.
+            let stays = matches!(r, Role::Pinned | Role::Opener) || (handed(e) && o.st.subagents.at_work(e, o.words));
+            rows.push(item(e, Some(turn), !stays));
         }
     }
     flush_group(&mut group, &mut rows);
