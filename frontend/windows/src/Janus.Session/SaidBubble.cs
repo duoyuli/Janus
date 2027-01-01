@@ -50,10 +50,10 @@ public static class SaidBubble
     }
 
     /// <summary>The pictures of a message, as the service keeps them.</summary>
-    internal static Flow Pictures(RecordModel run, Many<string> stored)
+    internal static Flow Pictures(RecordModel run, Many<string> stored, double size = 96)
     {
         var pictures = new Flow();
-        foreach (var image in stored) pictures.Children.Add(ImageFile.Thumb(() => run.Stored(image), L.Text($"图片 {System.IO.Path.GetFileName(image)}"), 96));
+        foreach (var image in stored) pictures.Children.Add(ImageFile.Thumb(() => run.Stored(image), L.Text($"图片 {System.IO.Path.GetFileName(image)}"), size));
         return pictures;
     }
 }

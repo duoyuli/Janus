@@ -36,6 +36,10 @@ pub trait Reason: std::fmt::Debug + Send + Sync + 'static {
     /// The record's state refuses it (409), not the request (400).
     fn conflict(&self) -> bool;
     fn text(&self, lang: Lang) -> String;
+    /// What the person can do about it, when that is not what its kind of refusal says of itself.
+    fn fix(&self, _lang: Lang) -> &'static str {
+        ""
+    }
 }
 
 /// Why an action cannot be done now, as the service refuses it (the error a rule's refusal
@@ -50,6 +54,10 @@ impl Why {
 
     pub fn text(&self, lang: Lang) -> String {
         self.0.text(lang)
+    }
+
+    pub fn fix(&self, lang: Lang) -> &'static str {
+        self.0.fix(lang)
     }
 }
 

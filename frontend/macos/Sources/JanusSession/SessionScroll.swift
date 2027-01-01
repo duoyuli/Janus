@@ -228,6 +228,7 @@ package struct SessionScroll: View {
         case .activity(_, let es, let open, let summary, _): ActivityRow(run: run, events: es, open: open, summary: summary, st: st) { toggle(r.id, !(open ?? true)) }
         case .text(_, let es, let reply, let folded, _):
             TextRow(events: es, reply: reply, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
+                .modifier(ReplyFoot(run: run, said: st.session(target).saidAt[r.id], events: es))
         case .edits(_, let files, _): EditsCard(run: run, files: files, diffs: st.diffs, workdir: workdir)
         case .post(_, let p, let folded, _):
             PostRow(run: run, st: st, post: p, named: named, docked: docked, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }

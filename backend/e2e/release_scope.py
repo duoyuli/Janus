@@ -164,7 +164,7 @@ AREAS = (
          ("agent-editor", "settings", "preferences")),
     Area("对话", r"janus-solos/|model/src/(solo|chat)|JanusSolos/|Janus\.Solos/|start(page|view|store|draft)", ("chats", "project-chats"), ("first-path",)),
     Area("会话", r"janus-(session|view)/|model/src/(session|record)/|(JanusSession|Janus\.(Session|Review|Markdown|Wire))/|composer|markdown|timeline|attachment|record(model|store|page)|conversation|sidepanel|sidewindows",
-         ("sessions", "chats", "retract", "retract-forgets"), ("writing", "taking-back", "session-bar", "chat-edits")),
+         ("sessions", "chats", "retract", "retract-forgets", "waiting"), ("writing", "taking-back", "session-bar", "chat-edits")),
     Area("窗口和系统", rf"{SWIFT}(Platform|Shell)?/|{CS}(Platform|Shell)/|^frontend/windows/src/Janus/|tray|notifier|windowcommand", ("app-server", "launch-at-login", "navigation"), ("service", "window", "tray")),
     Area("应用的公共代码", rf"{SWIFT}(Base|Design|State|Wire|People)/|{CS}(Base|Design|State|People|Projects|Overview)/|^frontend/windows/Draws\.props$", ("chats", "navigation"), ("first-path", "enlarged")),
     Area("服务的公共代码", rf"{CRATE}(base|kernel|model|ports|assets|library)/|^backend/(src/|Cargo\.|rust|clippy)", ("setup", "goal-claude", "chats"), service=("setup", "restart")),

@@ -75,6 +75,10 @@ impl Runs {
             let Some(row) = self.k.db.record(run_id)? else { return Err(Refused::NotFound) };
             return Ok(self.sessions.rename(&self.registry, &row, title)?);
         }
+        // A message that waits is its session's to give back, or the log's when there is none.
+        if let Some((what, id, to)) = action.on_waiting() {
+            return Ok(self.sessions.on_waiting(&self.registry, run_id, what, id, to).await?);
+        }
         // Settled on the record whether the run is live or not; one that is not is opened again then.
         if let RecordAction::Quota { key, to, always } = action {
             return self.answer_quota(run_id, key, to.as_deref(), *always).await;
@@ -241,6 +245,8 @@ impl Runs {
             | RecordAction::MergeTarget { .. }
             | RecordAction::Project { .. }
             | RecordAction::Crew { .. }
+            | RecordAction::Unsend { .. }
+            | RecordAction::SendNow { .. }
             | RecordAction::Quota { .. } => {
                 unreachable!("{} does not go through a live run", action.name())
             }

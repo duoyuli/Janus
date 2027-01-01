@@ -228,11 +228,27 @@ def writing(ctx, c):
     st = app.until(lambda s: {waiting()[0]["label"], waiting()[0]["text"]} <= set(s["texts"]), "输入框上方写着在等的消息")
     app.do("shot on-its-way")
     c(drawn(app.picture("on-its-way")), f"等着的消息最多两行（{waiting()[0]['label']}，on-its-way.png）")
+    acts = [a["label"] for a in waiting()[0]["acts"]]
+    c(lead(st)["pending"][0]["acts"] == acts == ["立即发送", "编辑", "删除"], f"旁边的按钮和服务端一致（{acts}）")
+    for words in ("这条不发了", "这条要改"):
+        app.do(f"draft member:lead {words}", "press return")
+        wait(lambda: words in [m["text"] for m in waiting()], f"「{words}」排上队", 20)  # noqa: B023
+    app.until(lambda s: len(lead(s)["pending"]) == 3, "三条都列着", show=lead)
+    app.do("click 删除 这条不发了", "draft member:lead 写了一点", "click 编辑 这条要改")
+    app.until(lambda s: lead(s)["draft"] == "这条要改\n写了一点" and len(lead(s)["pending"]) == 1, "删掉一条；要改的那条回到输入框，接在已经写的前面", show=lead)
+    c(len(waiting()) == 1, "服务端也只剩一条在等")
+    app.do("draft member:lead ")
     st = app.do("size 720x640", "shot narrow")
     c("停止这一轮" in st["clickable"] and "插话" in st["texts"] and not st["beyond"], f"最窄的窗口里，设置让出地方，按钮都看得到（narrow.png，{st['beyond']}）")
     app.do("size 1100x720")
     open(os.path.join(ctx.fake.dir, "chat-go"), "w").close()
     app.until(lambda s: len(replies(s)) == 4, "这一轮结束，那条消息也有了回复", show=replies)
+    said = lambda s: [r["said"] for r in lead(s)["rows"] if r["kind"] == "reply"]  # noqa: E731
+    st = app.until(lambda s: all(said(s)), "每条回复写着时间", show=said)
+    served = ctx.api("GET", f"{ctx.at(talk)}/view?session=member:lead&lang=zh")["sessions"]["member:lead"]["saidAt"]
+    c(said(st)[-1] in served.values(), f"回复的时间和服务端一致（{said(st)}）")
+    st = app.do("click 复制")
+    c(st["copied"] in replies(st), f"「复制」拿到的是一条回复的原文（{st['copied']}）")
 
     app.do("draft member:lead [slow] 写错了", f"paste {picture}", "press return")
     app.until(lambda s: lead(s)["bubbles"][-1]["text"] == "[slow] 写错了" and lead(s)["retract"] and lead(s)["draft"] == "" and "Esc 撤回上一条" in lead(s)["placeholder"] + " ".join(f["name"] for f in s["fields"]), "输入框写着可以撤回", show=lead)

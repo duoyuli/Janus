@@ -49,6 +49,7 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 - `session/prompt` 返回不等于目标做完。目标还在进行时，主会话继续跟随 Agent 的输出：它可能自己再开一轮。
 - 负责人等看板时不占着一轮反复查，各种 Agent 有自己的等法（[`NativeWait`](../../backend/crates/janus-agents/src/kinds/profile.rs)），由 `Run::lead_waits_by` 按当时的情况选。
 - 用户的话优先插进正在进行的一轮，插不进去就排到这一轮结束。十几秒没等到答复时，Agent 可能已经收到，所以不重发也不排队，只告诉用户没有确认（[`Sessions::steer_into_turn`](../../backend/crates/janus-session/src/steering.rs)）。
+- 排着的消息，用户能改、能删、能立即发送，都由会话自己的循环裁决：它取走消息和答复这些请求在同一处，所以一条消息要么拿得回来，要么已经送出，不会两样都成（[`Sessions::on_waiting`](../../backend/crates/janus-session/src/waiting.rs)）。立即发送先试插话，插不进去就打断这一轮。
 - 斜杠命令和新目标总是单独作为一条提示：和别的话拼在一起，Agent 只把它当文字读（[`Sessions::take_queued`](../../backend/crates/janus-session/src/messages.rs)）。
 
 <a id="rewind"></a>
