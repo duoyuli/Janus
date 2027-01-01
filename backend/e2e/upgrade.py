@@ -20,6 +20,9 @@ the current build on the same home. Then it checks what the upgrade promises:
   Loops are as they were (`write_projects`);
 - from such a release, a team's task that was under way is done where it was begun
   (`check_work_under_way`);
+- from a release Grok could lead in, nobody on Grok is marked to lead, a preset it leads keeps its
+  people and says who can lead instead, its task under way stops and says why, and the one it delivered
+  stands (`check_led_by_grok`);
 - a second start upgrades nothing and takes no new backup;
 - a database from a newer Janus is refused.
 
@@ -76,6 +79,8 @@ ONLY_TELLS = "只告诉我的早报"
 RETURNS_REQUESTS = 164
 # The data version from which a release works in the folder itself when it is clean; before, always in a copy.
 IN_FOLDER = 160
+# From this data version on nobody leads on Grok.
+NOT_GROK = 176
 # From this data version on the daily brief is turned off with a switch of its own; before, by a time left empty.
 BRIEF_SWITCH = 174
 # A snooze still on whenever the test runs (2100-01-01).
@@ -723,6 +728,55 @@ def check_work_under_way(tag, tmp, old_bin, new_bin):
         new.stop()
 
 
+def check_led_by_grok(tag, tmp, old_bin, new_bin):
+    """What a release has of a team Grok leads: an employee marked to lead, a preset, a task it delivered and one under way."""
+    home, log = os.path.join(tmp, "home-grok-" + tag), os.path.join(tmp, f"janus-grok-{tag}.log")
+    stand_in_runtimes(home, sys.executable)
+    old, new = Release(old_bin, home, log, env=QUIET), Fresh(new_bin, home, log, env=QUIET)
+    old.start()
+    ctx = Ctx(addr=old.addr, home=home, tmp=os.path.join(tmp, "grok-" + tag))
+    try:
+        t = ctx.team("led", lead="grok", script={"T1": ["write:notes.md"], "T2": ["sh:half.md,never"]})
+        done = t.run("升级前由 Grok 带队交付的事")
+        done.orchestrate(subtask("T1", t.member("m1")))
+        done.wait_event("subtask.succeeded", subtask="T1")
+        done.finish("做完了")
+        t.fake.remove("lead-go")
+        going = t.run("升级时由 Grok 带队做到一半的事")
+        going.orchestrate(subtask("T2", t.member("m1")))
+        half = wait(lambda: next((p for p in [os.path.join(going.workdir(), "half.md")] if os.path.exists(p)), None), "做到一半的文件", 60)
+        before = ctx.api("GET", "/api/setup")
+    finally:
+        old.stop()
+    boss = t.preset["lead"]["employee"]
+    one = lambda rows, i: next(x for x in rows if x["id"] == i)  # noqa: E731
+    was = one(before["employees"], boss)
+    check(was["lead"] is True and {"employee": boss} in before["leads"], f"{tag} 里绑着 Grok 的数字员工能当负责人")
+    new.start()
+    ctx.addr = new.addr
+    try:
+        setup = ctx.api("GET", "/api/setup?lang=zh")
+        now, preset = one(setup["employees"], boss), one(setup["presets"], t.preset["id"])
+        kept = ("name", "duty", "prompt", "agent", "group", "model", "session")
+        check(now["lead"] is False and {k: now.get(k) for k in kept} == {k: was.get(k) for k in kept}, "升级后只关掉它的「可以担任负责人」，别的不变")
+        check(all(x not in setup["leads"] for x in ({"employee": boss}, {"agent": was["agent"]})), "能当负责人的名单里没有它，也没有 Grok")
+        why = " ".join(x["text"] for x in preset["problems"])
+        check((preset["lead"], preset["seats"]) == (t.preset["lead"], t.preset["seats"]) and "不能担任负责人，可以换成 Codex 或 Claude Code" in why,
+              f"由它带队的预设人都还在，写明要换成谁（{why}）")
+        stopped = wait(lambda: next((e for e in going.events() if e["type"] == "run.interrupted"), None), "做到一半的任务停下", 60)
+        time.sleep(3)  # Long enough for one that goes on by itself to be at it.
+        check(not going.has("run.recovered") and going.status() == "interrupted" and os.path.exists(half),
+              f"由它带队、做到一半的任务停下，没有自己接着跑，改过的文件还在（{stopped['text']}）")
+        code, text = ctx.api_error("POST", f"{ctx.at(going.id)}/actions", {"type": "message", "member": "lead", "text": "接着做"})
+        check(code == 400 and "Grok 不能再担任负责人" in text and text.strip("。").endswith("用 Codex 或 Claude Code 当负责人重新发起"), f"让它接着做被拒绝，写明为什么和怎么办（{code} {text}）")
+        asks = json.dumps(ctx.api("GET", "/api/inbox?lang=zh"), ensure_ascii=False)
+        check("负责人要换人，不能接着做" in asks, "收件箱里写着这个任务不能接着做")
+        review = ctx.api("GET", f"{ctx.at(done.id)}/view?lang=zh")["review"]
+        check(done.status() == "delivered" and review["stage"] == "delivered" and not done.has("lead.failed"), "由它交付的任务照常能看")
+    finally:
+        new.stop()
+
+
 # ---- a release's home in one file, for a system that release does not run on
 
 # What a packed home leaves out: what every start or install makes again, the token of the machine, the pictures of the digital
@@ -916,6 +970,8 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, steward, current_seeds, log)
         if old_version < IN_FOLDER:
             check_work_under_way(tag, tmp, old_bin, new_bin)
+        if old_version < NOT_GROK:
+            check_led_by_grok(tag, tmp, old_bin, new_bin)
         return
     was = setup_names(before)
     teams = {t["name"]: t["id"] for t in before[was["teams"]]}
