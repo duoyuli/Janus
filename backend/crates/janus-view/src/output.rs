@@ -12,14 +12,17 @@ const LINE_CHARS: usize = 400;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Tail {
+    /// The command that wrote it, as its agent typed it.
+    pub command: String,
     pub text: String,
     /// What it leaves out, empty when that is nothing: there is more to open then.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub cut: String,
 }
 
-/// The end of `output`; none of one that says nothing. `more`: there was more before it than it holds.
-pub fn tail(output: &str, more: bool, l: Lang) -> Option<Tail> {
+/// The end of `output`, which `ran` wrote; none of one that says nothing. `more`: there was more before it than it
+/// holds.
+pub fn tail(ran: &str, output: &str, more: bool, l: Lang) -> Option<Tail> {
     let output = output.trim_end();
     if output.trim_start().is_empty() {
         return None;
@@ -37,7 +40,7 @@ pub fn tail(output: &str, more: bool, l: Lang) -> Option<Tail> {
         String::new()
     };
     let lines: Vec<String> = last.into_iter().map(|x| line(x.trim_end())).collect();
-    Some(Tail { text: lines.join("\n"), cut })
+    Some(Tail { command: super::command::typed(ran).into_owned(), text: lines.join("\n"), cut })
 }
 
 /// One line with its indentation, which says what belongs to what.
@@ -55,19 +58,26 @@ mod tests {
     #[test]
     fn a_long_output_ends_as_its_terminal_does() {
         let long: String = (1..=5000).map(|i| format!("line {i}\n")).collect();
-        let t = tail(&long, false, Lang::Zh).unwrap();
+        let t = tail("", &long, false, Lang::Zh).unwrap();
         assert!(t.text.starts_with("line 4985\n") && t.text.ends_with("line 5000"), "{t:?}");
         assert_eq!(t.cut, "只显示最后 16 行");
-        let whole = tail("ok\r\n3 passed\n\n", false, Lang::Zh).unwrap();
-        assert_eq!((whole.text.as_str(), whole.cut.as_str()), ("ok\n3 passed", ""));
-        assert_eq!(tail("ok", true, Lang::En).unwrap().cut, "Too long to show in full", "one line, and not its start");
+        let whole = tail("/bin/zsh -lc 'cargo test'", "ok\r\n3 passed\n\n", false, Lang::Zh).unwrap();
         assert_eq!(
-            tail("def a():\n    return 1\n", false, Lang::Zh).unwrap().text,
+            (whole.command.as_str(), whole.text.as_str(), whole.cut.as_str()),
+            ("cargo test", "ok\n3 passed", "")
+        );
+        assert_eq!(
+            tail("", "ok", true, Lang::En).unwrap().cut,
+            "Too long to show in full",
+            "one line, and not its start"
+        );
+        assert_eq!(
+            tail("", "def a():\n    return 1\n", false, Lang::Zh).unwrap().text,
             "def a():\n    return 1",
             "indented"
         );
-        assert_eq!(tail(" \n\n", false, Lang::Zh), None);
-        let wide = tail(&"x".repeat(16_000), false, Lang::Zh).unwrap();
+        assert_eq!(tail("", " \n\n", false, Lang::Zh), None);
+        let wide = tail("", &"x".repeat(16_000), false, Lang::Zh).unwrap();
         assert!(wide.text.chars().count() <= LINE_CHARS + 1 && !wide.cut.is_empty(), "one endless line is cut too");
     }
 }

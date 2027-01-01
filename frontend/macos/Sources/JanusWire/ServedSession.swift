@@ -491,15 +491,16 @@ package struct ServedDiff: Equatable {
     package func first(_ n: Int) -> ServedDiff { lines.count <= n ? self : ServedDiff(self, lines: Array(lines.prefix(n))) }
 }
 
-/// The end of what a command wrote, and what that leaves out in the server's words, empty for nothing
+/// A command, the end of what it wrote, and what that leaves out in the server's words, empty for nothing
 /// (`backend/crates/janus-view/src/output.rs`).
 package struct OutputTail: Equatable {
+    package let command: String
     package let text: String
     package let cut: String
 
     init?(_ j: JSON) {
         guard !j.isNull else { return nil }
-        (text, cut) = (j["text"].str, j["cut"].str)
+        (command, text, cut) = (j["command"].str, j["text"].str, j["cut"].str)
     }
 }
 

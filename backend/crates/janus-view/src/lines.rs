@@ -1391,7 +1391,9 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let cut = cut(&d["full"], l);
     let command = name == "execute" && !d["mcp"].is_object();
     let tail = match d["full"]["output"].as_str().or(d["output"].as_str()).filter(|_| command) {
-        Some(out) => output::tail(&c.st.run.relative(out), d["full"]["outputChars"].is_u64(), l),
+        Some(out) => {
+            output::tail(&c.st.run.relative(&input), &c.st.run.relative(out), d["full"]["outputChars"].is_u64(), l)
+        }
         None => None,
     };
     let since = (command && stage == Stage::Running).then_some(e.ts);

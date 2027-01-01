@@ -82,6 +82,6 @@ def turn(ctx, api, c, kind, agent):
     time.sleep(1)
     app.do(f"shot {kind}-opened", "appearance dark", f"shot {kind}-opened-dark", "appearance light")
     run = next(x for x in lead(st)["calls"] if "check.py" in x.get("what", ""))
-    c((run["badge"] or "").endswith(" 3") and run["what"] == "python3 check.py" and run["tail"].splitlines()[-1] == "case 41 FAILED" and "\x1b" not in run["tail"], f"{name}：失败写着退出码，输出留着最后几行（{run}）")
+    c((run["badge"] or "").endswith(" 3") and run["what"] == run["ran"] == "python3 check.py" and run["tail"].splitlines()[-1] == "case 41 FAILED" and "\x1b" not in run["tail"], f"{name}：失败写着退出码，输出留着最后几行（{run}）")
     c(any(x.get("what") == "ledger.py" for x in lead(st)["calls"]), f"{name}：改动写着文件名（{[x.get('what') for x in lead(st)['calls']]}）")
     c(drawn(app.picture(f"{kind}-over")) and drawn(app.picture(f"{kind}-opened")), f"{name}：做完的样子（{kind}-over.png、{kind}-opened.png）")

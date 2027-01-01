@@ -220,7 +220,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
                 Turn(!open);
                 (column.Children[0] as Microsoft.UI.Xaml.Controls.Control)?.Focus(FocusState.Programmatic);
             }));
-            var under = !open ? diffs.Count > 0 || !recorded.Runs && recorded.Tail is null ? null : Follows(Tail, () => Tail() is { } tail ? ToolOutput.Tail(typed, tail, () => Turn(true)) : null)
+            var under = !open ? diffs.Count > 0 || !recorded.Runs && recorded.Tail is null ? null : Follows(Tail, () => Tail() is { } tail ? ToolOutput.Tail(tail, () => Turn(true)) : null)
                 : Parts.Column(8, diffs.Count > 0 ? ToolOutput.Changes(diffs, View.Workdir, $"all {call.Event.Seq}", opened)
                     : Follows(Output, () => ToolOutput.Whole(live["input"].Str.Length > 0 ? typed : data["full"]["input"].String ?? typed, Output(), recorded, effects)),
                     tool.Files.Count == 0 ? null : Named(tool.Files));

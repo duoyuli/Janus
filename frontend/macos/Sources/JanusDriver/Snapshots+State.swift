@@ -672,7 +672,7 @@ extension Snapshots {
         case .tool(let t)?:
             let tail = ToolRow.live(run, t, e)?.tail ?? t.tail
             return ["verb": JSON(t.verb), "what": JSON(t.what), "badge": t.badge.map { JSON($0.text) } ?? .null, "icon": JSON(t.icon),
-                    "about": JSON(t.about), "took": JSON(t.took), "tail": JSON(tail?.text), "cut": JSON(tail?.cut), "files": JSON.array(t.open.map { JSON($0.name) })]
+                    "about": JSON(t.about), "took": JSON(t.took), "ran": JSON(tail?.command), "tail": JSON(tail?.text), "cut": JSON(tail?.cut), "files": JSON.array(t.open.map { JSON($0.name) })]
         case .thought(let label)?: return ["thought": JSON(label)]
         default: return nil
         }

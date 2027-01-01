@@ -104,7 +104,6 @@ struct CallChanges: View {
 /// A command and the end of what it wrote, as a terminal ends: while it runs its newest lines, and the same once
 /// it is over. All of it opens from its foot.
 struct CommandOutput: View {
-    let command: String
     let tail: OutputTail
     let open: () -> Void
     @Local private var wholeId = UUID()
@@ -112,7 +111,7 @@ struct CommandOutput: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: "$ \(command)").foregroundStyle(Color.ink).lineLimit(3)
+                Text(verbatim: "$ \(tail.command)").foregroundStyle(Color.ink).lineLimit(3)
                 Text(verbatim: tail.text).foregroundStyle(Color.dim)
             }
             .font(.mono)

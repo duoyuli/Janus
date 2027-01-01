@@ -181,7 +181,7 @@ package struct ToolRow: View {
                         if !t.open.isEmpty { CallFiles(files: t.open) }
                     }
                 } else if let tail = live?.tail ?? t.tail {
-                    CommandOutput(command: L.inTeam(input, st.run.workdir), tail: tail) { opened = true }
+                    CommandOutput(tail: tail) { opened = true }
                 }
             }
             .padding(.leading, 17).padding(.bottom, 6)

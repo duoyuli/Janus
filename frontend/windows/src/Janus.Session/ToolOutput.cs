@@ -37,9 +37,9 @@ internal static class ToolOutput
     }
 
     /// <summary>A command and the end of what it wrote, as a terminal ends. All of it opens from its foot.</summary>
-    public static Border Tail(string command, OutputTail tail, Action open)
+    public static Border Tail(OutputTail tail, Action open)
     {
-        var asked = Parts.Text($"$ {command}", Face.MonoText, Theme.Ink, wrap: true);
+        var asked = Parts.Text($"$ {tail.Command}", Face.MonoText, Theme.Ink, wrap: true);
         (asked.MaxLines, asked.TextTrimming, asked.IsTextSelectionEnabled) = (3, TextTrimming.CharacterEllipsis, true);
         var wrote = Parts.Text(tail.Text, Face.MonoText, Theme.Dim, wrap: true);
         wrote.IsTextSelectionEnabled = true;

@@ -114,10 +114,10 @@ public sealed class AskReply(Json j) : Served(j)
     private static bool Blank(Json v) => v.IsNull || v.String is "" || v == Nothing;
 }
 
-/// <summary>The end of what a command wrote, and what that leaves out in the server's words, empty for nothing (`backend/crates/janus-view/src/output.rs`).</summary>
-public sealed record OutputTail(string Text, string Cut)
+/// <summary>A command, the end of what it wrote, and what that leaves out in the server's words, empty for nothing (`backend/crates/janus-view/src/output.rs`).</summary>
+public sealed record OutputTail(string Command, string Text, string Cut)
 {
-    public static OutputTail? Of(Json j) => j.IsNull ? null : new(j["text"].Str, j["cut"].Str);
+    public static OutputTail? Of(Json j) => j.IsNull ? null : new(j["command"].Str, j["text"].Str, j["cut"].Str);
 }
 
 /// <summary>The lines an edit takes out and puts in, as a call or an approval shows them. <paramref name="Rest"/>: how many changed lines come after the last of them.</summary>

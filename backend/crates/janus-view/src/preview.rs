@@ -156,7 +156,16 @@ impl Previews {
                 let (verb, what, mono) =
                     super::lines::label(&kind, &shown, &title, Stage::Running, &self.workdir, self.lang);
                 let output = text(&f["output"]);
-                let tail = (kind == "execute").then(|| output::tail(&output, truthy(&f["cut"]), self.lang)).flatten();
+                let tail = (kind == "execute")
+                    .then(|| {
+                        output::tail(
+                            &super::lines::in_workdir(&shown, &self.workdir),
+                            &output,
+                            truthy(&f["cut"]),
+                            self.lang,
+                        )
+                    })
+                    .flatten();
                 let tool =
                     Tool { title, tool: kind, input, output, tail, status: text(&f["status"]), verb, what, mono };
                 self.sessions.entry(k.clone()).or_default().tools.insert(id, tool);
