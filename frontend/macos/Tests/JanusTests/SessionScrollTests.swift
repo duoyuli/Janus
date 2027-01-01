@@ -527,4 +527,20 @@ extension RealWindow {
         let left = try #require(page.tall(SessionPage.long))
         #expect(page.follows && left < 200 && whole > 1000, "back at the newest, only its beginning: \(left) of \(whole)")
     }
+
+    /// Where rows rush by only those in view are built; taken to one further up, it is there all the same.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
+    @MainActor func aConversationGoesToARowWhereRowsRushBy() async throws {
+        let page = SessionPage(300, apart: 3)
+        defer { page.window.close() }
+        try await page.opened()
+        for n in 1...2 {
+            page.run.jump = RecordModel.Jump(target: .member("lead"), row: 151, n: n)
+            await page.settle()
+            #expect((0..<40).contains(page.under(151) ?? -1) && !page.follows, "time \(n): \(page.under(151) ?? -1) under the top")
+            try page.click(350, page.backAt)
+            await page.settle()
+            #expect(page.follows && page.under(151) == nil)
+        }
+    }
 }

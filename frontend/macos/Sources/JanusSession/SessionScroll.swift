@@ -43,6 +43,8 @@ package struct SessionScroll: View {
     @Local private var passed: Int?
     /// How many of the newest rows cover the view twice over, as tall as those built are (`SessionWindow.fit`).
     @Local private var fit = SessionWindow.batch
+    /// The view is taken to a row further up, which is built for it also where rows rush by.
+    @Local private var sought = false
 
     package var body: some View {
         let all = lines
@@ -102,6 +104,7 @@ package struct SessionScroll: View {
         // more are put above what the person reads.)
         // Back at the newest, a turn that was over meanwhile folds.
         .onChange(of: thread.near) { _, near in
+            sought = false
             guard near else { run.away(target); return hold() }
             seen = last
             run.release(target)
@@ -137,7 +140,7 @@ package struct SessionScroll: View {
     /// out of view again, or gone, before anyone got to them.
     private func first(_ all: [Line]) -> Int {
         let start = SessionWindow.start(all.map(\.id), from: run.sessionFrom[target], step: step)
-        return thread.near && SessionWindow.rushes(rows) ? max(start, all.count - fit) : start
+        return thread.near && !sought && SessionWindow.rushes(rows) ? max(start, all.count - fit) : start
     }
 
     /// What would fold as the conversation goes on, by its row, while the person reads further up: the running turn once it
@@ -178,7 +181,7 @@ package struct SessionScroll: View {
     private func reveal(_ id: Int) {
         let ids = lines.map(\.id)
         guard let i = ids.firstIndex(of: id), i < SessionWindow.start(ids, from: run.sessionFrom[target], step: step) else { return }
-        run.sessionFrom[target] = id
+        (run.sessionFrom[target], sought) = (id, true)
     }
 
     @ViewBuilder private func line(_ l: Line) -> some View {
@@ -294,6 +297,7 @@ package struct SessionScroll: View {
     }
 
     private func toEnd() {
+        sought = false
         // Back to the newest batch: what is dropped above is out of view on the way to the end.
         if run.sessionFrom[target] != nil { step = SessionWindow.steps.count; run.sessionFrom[target] = nil }
         thread.go(to: .end, animated: false)
