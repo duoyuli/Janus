@@ -103,6 +103,8 @@ struct ComposerArea: View {
     @Local private var over: CGFloat = 0
     /// Whose buttons these are, for a scenario to click.
     @Local private var buttonsId = UUID()
+    /// Counts the messages taken back out of the queue: each puts the cursor in the composer.
+    @Local private var refocus = 0
 
     /// Requests of the session still waiting for the person, oldest first, each with the row of
     /// the conversation it is about.
@@ -157,7 +159,7 @@ struct ComposerArea: View {
                 .padding(.horizontal, inner)
             }
             PlanStrip(steps: info.plan, left: info.planLeft).padding(.horizontal, inner)
-            PendingTray(pending: info.pending).padding(.horizontal, inner)
+            WaitingTray(run: run, target: target, pending: info.pending) { refocus += 1 }.padding(.horizontal, inner)
             if place.whole, let left = st.page.copy?.left {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "square.on.square").font(.icon(.small)).accessibilityHidden(true)
@@ -178,7 +180,7 @@ struct ComposerArea: View {
             // arrow and a gap to the window's top.
             let room = over - 60
             Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled,
-                     minHeight: place.narrow ? 22 : 40, focus: to == .member("lead") ? run.leadFocus : 0,
+                     minHeight: place.narrow ? 22 : 40, focus: refocus + (to == .member("lead") ? run.leadFocus : 0),
                      caret: caret, onNavigate: { picker.handle($0, draft: draft, caret: caret) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil },
                      large: !place.narrow, onSubmit: { send(.message) }) { footer(live) }
                 .popover(isPresented: Binding(get: { run.janusPanel[to] != nil && room > 0 }, set: { if !$0 { run.janusPanel[to] = nil } }),
@@ -283,14 +285,7 @@ struct ComposerArea: View {
         let key = target
         Task {
             guard await run.act(.retract(key, id: r.id)) else { return }
-            var pics: [PastedImage] = []
-            for path in r.images {
-                let data = await run.store.picture(run.imageURL(path))
-                if let p = Attach.prepare(data, name: (path as NSString).lastPathComponent) { pics.append(p) }
-            }
-            let typed = run.sessionDrafts[key] ?? ""
-            run.sessionDrafts[key] = typed.isEmpty ? r.text : r.text + "\n" + typed
-            run.sessionImages[key] = Array((pics + (run.sessionImages[key] ?? [])).prefix(Attach.maxImages))
+            await run.putBack(r.text, images: r.images, in: key)
         }
         return true
     }
@@ -339,31 +334,6 @@ struct ComposerArea: View {
                 run.sessionDrafts[key] = text
                 run.sessionImages[key] = images
             }
-        }
-    }
-}
-
-/// Messages sent to this session that have not reached the agent yet, newest last.
-struct PendingTray: View {
-    let pending: [Served.Session.Pending]
-
-    var body: some View {
-        if !pending.isEmpty {
-            Yielding {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(pending, id: \.id) { m in
-                        HStack(spacing: 8) {
-                            if m.delivery == .pending { ProgressView().controlSize(.mini) }
-                            Text(m.label).foregroundStyle(m.tone.needsPerson ? Color.you : .faint)
-                            Text(m.text).foregroundStyle(Color.dim).lineLimit(2)
-                        }
-                        .font(.note)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(L.text("待发送 \(pending.count)"))
         }
     }
 }
