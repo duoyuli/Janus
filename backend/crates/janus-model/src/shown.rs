@@ -324,6 +324,9 @@ pub struct Asked {
     /// What is asked, as whoever asks wrote it. Empty for an approval whose `command` says it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// It is a plan, which `text` has whole; empty when the agent's reply right above it says it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plan: bool,
     /// `text` is Markdown. An approval's is not: it names a step, a command or a path as it is written.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub markdown: bool,

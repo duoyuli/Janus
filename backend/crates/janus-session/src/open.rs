@@ -255,7 +255,7 @@ pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> R
     let options = |session: &Value| {
         let listed = janus_agents::session_options::session_options(session);
         let mut opts = listed.clone();
-        janus_agents::session_options::add_opening_mode(&mut opts, m.kind, &m.session);
+        janus_agents::plan_mode::for_opening(&mut opts, m.kind, &m.session);
         (listed, opts)
     };
     let (mut listed, mut opts) = options(session);
@@ -297,7 +297,7 @@ pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> R
         let id = c["id"].as_str().unwrap_or_default();
         let current = c["current"].clone();
         let mut want = wants.get(id).cloned().unwrap_or(Value::Null);
-        // A session that starts in a plan mode (the agent's own default) moves to the first other option.
+        // A session that starts in a plan mode nobody chose (the agent's own default) moves to the first other option.
         if want.is_null() && janus_agents::session_options::is_plan_value(&current) {
             want = c["options"][0]["value"].clone();
         }
@@ -320,13 +320,14 @@ pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> R
         let over = |o: &Value| o["id"] == c["id"] && o["via"] == janus_agents::session_options::AT_OPENING;
         c["category"] == "mode" && opts["controls"].as_array().is_some_and(|a| a.iter().any(over))
     };
-    if let Some(c) = listed["controls"].as_array().and_then(|a| a.iter().find(covered))
+    if !janus_agents::plan_mode::plans(&wants)
+        && let Some(c) = listed["controls"].as_array().and_then(|a| a.iter().find(covered))
         && janus_agents::session_options::is_plan_value(&c["current"])
         && let Err(err) = set_control_value(conn, sid, c, &c["options"][0]["value"]).await
     {
         bail!("关闭 {} 的 {} 失败：{err}", m.agent_name, str_of_value(&c["name"], "mode"));
     }
-    // Plan toggles are switched off; a plan mode never runs (Codex will not pursue /goal in one).
+    // Plan toggles are switched off (Codex will not pursue /goal in a plan mode).
     for t in opts["planToggles"].as_array().cloned().unwrap_or_default() {
         if let Some(off) = janus_agents::session_options::plan_off_value(&t) {
             let id = t["id"].as_str().unwrap_or_default();

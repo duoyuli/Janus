@@ -218,7 +218,8 @@ impl Sessions {
                     self.steered_while_following(h, c, ctx, &mut s)
                 }
                 answer = s.requests.answered() => {
-                    let (id, reply) = answer?;
+                    let (request, decision) = answer?;
+                    let (id, reply) = self.reply_to(h, ctl.as_deref_mut(), ctx, request, decision);
                     conn.respond(id, reply).await?;
                     // The quiet was the wait's.
                     s.heard = tokio::time::Instant::now();
@@ -537,11 +538,12 @@ impl Sessions {
                 }
             }
             Some(Incoming::Request { id, method, params }) => {
-                if is_user_request(&method) {
+                let plan = conn.kind.profile().plan_review.and_then(|read| read(&method, &params));
+                if plan.is_some() || is_user_request(&method) {
                     // What it said before asking is ahead of the request.
                     self.flush_said(h, conn, s, ctx);
-                    self.user_request(h, (conn, s.sid), AgentRequest { id, method, params }, ctx, &mut s.requests)
-                        .await?;
+                    let request = AgentRequest { id, method, params, plan };
+                    self.user_request(h, (conn, s.sid), request, ctx, &mut s.requests).await?;
                 } else {
                     conn.respond_error(id, "janus does not implement this client method").await?;
                 }
@@ -878,6 +880,7 @@ impl Sessions {
     /// Record what the session said or had done (an update, its options, a switch), in the session
     /// it came from. The agent reporting the mode the session already runs in is not recorded.
     pub fn show<H: Holder + ?Sized>(&self, h: &H, (kind, text, data): crate::acp::updates::Shown, ctx: &Ctx<'_>) {
+        self.keep_mode(h, kind, &data, ctx);
         if !self.follow_mode(h, kind, &data, ctx) {
             return;
         }

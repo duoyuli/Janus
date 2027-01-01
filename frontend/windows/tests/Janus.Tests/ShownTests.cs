@@ -110,4 +110,12 @@ public sealed class ShownTests
         var call = Read<Line.Tool>("""{"kind":"tool","board":true,"icon":"eye","what":"看了进展"}""");
         Assert.Equal((true, "eye", "看了进展"), (call.Board, call.Icon, call.Words));
     }
+
+    [Fact]
+    public void A_plan_is_told_from_any_other_question()
+    {
+        var asked = new Shown.Asked(Json.Parse("""{"key":"p","text":"1. 加一行","plan":true,"markdown":true,"you":true}"""));
+        Assert.True(asked.Plan && asked.Markdown && asked.Text == "1. 加一行");
+        Assert.False(new Shown.Asked(Json.Parse("""{"key":"q","text":"发不发？"}""")).Plan);
+    }
 }

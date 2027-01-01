@@ -2,7 +2,7 @@
 //! an agent's request (an approval or a form).
 
 use super::holder::Cancelled;
-use super::{Holder, Own};
+use super::{Holder, Msg, Own};
 use crate::Sessions;
 use anyhow::{Result, anyhow, bail};
 use janus_base::wire_enum;
@@ -14,6 +14,7 @@ use serde_json::Value;
 use serde_json::json;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::sync::oneshot;
 
@@ -25,11 +26,12 @@ pub struct Owner {
 }
 
 /// What a pending decision asks for: an answer to a question, or a reply to an agent's request
-/// (an approval or a form).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// (an approval or a form), or a word on the plan it hands over, one of these options of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
     Question,
     Request,
+    Plan(Arc<[Value]>),
 }
 
 /// A decision someone waits on. It belongs to the session that asked: when that session ends,
@@ -61,9 +63,20 @@ wire_enum! {
 /// What the person (or the lead) decided on a pending request, for the session waiting on it.
 #[derive(Debug, Clone)]
 pub enum Decision {
-    Answer { answer: String, note: String },
-    Approval { allow: bool, option: Option<String> },
-    Input { action: InputAction, content: Value },
+    Answer {
+        answer: String,
+        note: String,
+    },
+    /// `said`: what goes to the agent with the answer, what to change in its plan.
+    Approval {
+        allow: bool,
+        option: Option<String>,
+        said: Option<Msg>,
+    },
+    Input {
+        action: InputAction,
+        content: Value,
+    },
 }
 
 /// The decision a session waits on (`Sessions::wait_for`); the holder stopping ends the wait with

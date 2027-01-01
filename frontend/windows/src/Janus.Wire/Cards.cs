@@ -19,7 +19,7 @@ public sealed class QuickAction(Json j) : Served(j)
 /// <summary>A request that waits on the person, worded and laid out by the server (`RequestCard`, `backend/crates/janus-view/src/cards.rs`).</summary>
 public sealed class AskCard(Json j) : Served(j)
 {
-    public enum Kinds { Session, Question, Decision, Approval, Link, Form }
+    public enum Kinds { Session, Question, Decision, Approval, Plan, Link, Form }
 
     public Kinds Kind { get; } = j["kind"].Named(Kinds.Session);
     /// <summary>What it is answered by; empty for a session's turn.</summary>
@@ -49,7 +49,7 @@ public sealed class AskCard(Json j) : Served(j)
     public string Footnote { get; } = j["footnote"].Str;
     /// <summary>The conversation a session's card opens.</summary>
     public SessionTarget? Session { get; } = SessionTarget.Of(j["session"].Str);
-    /// <summary>None for an approval, whose <see cref="Actions"/> carry their bodies.</summary>
+    /// <summary>None for an approval, whose <see cref="Actions"/> carry their bodies; a plan's sends what to change in it.</summary>
     public AskReply? Reply { get; } = j["reply"].IsNull ? null : new(j["reply"]);
     /// <summary>The work it comes from, in the chat that handed that out: it is answered there. Null for a request of the record that shows it.</summary>
     public AskOrigin? Of { get; } = j["of"].IsNull ? null : new(j["of"]);

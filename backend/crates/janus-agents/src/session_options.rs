@@ -1,5 +1,5 @@
 //! The controls an agent's session offers (model, effort, modes, config options), the values an employee
-//! keeps for them, and the rule that a plan mode never runs.
+//! keeps for them, and the rule that only a chat has a plan mode (`plan_mode`).
 
 use crate::Agent;
 use crate::kinds::AgentKind;
@@ -52,14 +52,10 @@ pub fn session_options(session: &Value) -> Value {
             "options": modes.as_array().unwrap().iter().map(|m| json!({ "value": m["id"], "name": m["name"], "desc": m["description"] })).collect::<Vec<_>>(),
         }));
     }
-    // Janus never runs an agent in a plan mode: plan toggles leave the controls (kept apart so a
-    // session can switch them off) and "plan" leaves every select's options.
+    // Only a chat offers a plan mode (`plan_mode::offer_plan_mode`): plan toggles leave the controls (kept
+    // apart so a session can switch them off) and "plan" leaves every select's options.
     let (plans, mut controls): (Vec<Value>, Vec<Value>) = controls.into_iter().partition(is_plan_toggle);
-    for c in controls.iter_mut() {
-        if let Some(o) = c["options"].as_array_mut() {
-            o.retain(|x| !is_plan_value(&x["value"]));
-        }
-    }
+    out["plan"] = crate::plan_mode::taken_out(&mut controls);
     if let Some(mode) = controls.iter().find(|c| c["category"] == "mode") {
         out["mode"] = json!({ "id": mode["id"], "current": mode["current"], "options": mode["options"] });
     }
@@ -111,12 +107,14 @@ pub fn offer_opening_modes(options: &mut Value, kind: AgentKind) {
 /// is switched among them, and not to one that takes another opening.
 pub fn add_opening_mode(options: &mut Value, kind: AgentKind, chosen: &Value) {
     let Some(opened) = kind.profile().opening_mode(chosen) else { return };
+    let listed = options["mode"]["current"].clone();
     offer_opening_modes(options, kind);
     let Some(control) = mode_control(options) else { return };
     if control["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == opened.value)) {
         control["current"] = json!(opened.value);
         control["via"] = json!(AT_OPENING);
         options["mode"]["current"] = json!(opened.value);
+        crate::plan_mode::beside_opening(options, kind, &listed, chosen);
     }
 }
 
@@ -318,6 +316,11 @@ pub struct ModeTrack {
 }
 
 impl ModeTrack {
+    /// The mode it runs in, once something said it.
+    pub fn value(&self) -> Option<&str> {
+        self.value.as_deref()
+    }
+
     /// The mode of the session of `actor` (and `subtask`) as `events` leave it.
     pub fn on_record(events: &[Event], actor: &str, subtask: Option<&str>) -> ModeTrack {
         let mut t = ModeTrack::default();
@@ -411,6 +414,7 @@ mod session_option_tests {
             "options": [{ "value": "default" }, { "value": "acceptEdits" }, { "value": "plan" }] }] }),
         );
         assert_eq!(claude["controls"][0]["options"].as_array().unwrap().len(), 2);
+        assert_eq!((&claude["plan"]["control"], &claude["plan"]["at"]), (&json!("mode"), &json!(2)), "kept for a chat");
         assert_eq!(employee_session(&json!({ "mode": "plan" }), claude["controls"].as_array().unwrap()), json!({}));
         // Codex: Plan mode is an on/off select; it is switched off, never offered.
         let codex_plan = session_options(

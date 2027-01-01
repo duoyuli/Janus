@@ -171,6 +171,7 @@ pub fn test_run(project_size: usize) -> Run {
                 model: String::new(),
                 effort: String::new(),
                 session: json!({}),
+                began: None,
                 permission: String::new(),
                 kind: AgentKind::Claude,
                 prompt: String::new(),

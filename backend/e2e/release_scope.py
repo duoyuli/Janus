@@ -149,6 +149,7 @@ AREAS = (
     Area("选人和拉人", r"crew|peoplepicker|whopicker|peoplelist|peoplesearch|pickfield|seats|startteam|worksentence", ("bring-in", "temporary-team"), ("bring-in", "start-team")),
     Area("Agent 自己派的子 Agent", r"subagent", ("subagents",), ("subagents",)),
     Area("用 @ 引用文件", r"mentions|suggest|draftcaret|/caret\.", ("at-files",), ("at-files", "writing")),
+    Area("对话里的计划模式", r"plan_(mode|review|answer)|planask|requestcard\.plan", ("plan-mode",), ("plan-mode",)),
     Area("挑错", r"critique|critic\.rs", ("critique",), ("team-task",)),
     Area("收件箱", r"inbox", ("decisions",), ("inbox",)),
     Area("审批和提问", r"/(ask|ask_user|asked_first|first_asked|requests?|permission|questions|pending|asks|stops)\.|requestcard", ("decisions", "settled_asks", "as-it-comes"), ("requests", "answering")),

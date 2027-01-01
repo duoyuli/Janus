@@ -119,6 +119,8 @@ pub(super) static PROFILE: Profile = Profile {
         meta: &[],
         args: &["--dangerously-skip-permissions"],
     }],
+    plan_unlisted: false,
+    plan_review: None,
     // Its `/goal` reports no progress over ACP.
     goal: None,
     plan_call: Some(plan_call),

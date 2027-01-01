@@ -7,6 +7,7 @@
 use crate::json::{list, text, truthy};
 use crate::session::first_asked::FirstAsked;
 use crate::session::permission::PermissionKind;
+use crate::session::plan_answer::PlanAnswer;
 use janus_base::lang::Lang;
 use janus_base::text::{clip, show_hidden};
 use janus_base::tr;
@@ -262,6 +263,9 @@ pub struct QuickAction {
     /// kind ACP does not name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<PermissionKind>,
+    /// What an answer to a plan does; none for any other request.
+    #[serde(skip)]
+    pub plan: Option<PlanAnswer>,
     /// What `POST /api/runs/{id}/actions` takes for it.
     pub body: Value,
 }
@@ -316,6 +320,8 @@ pub struct Approval {
     pub deny_first: bool,
     /// The command, a path or an edit holds a character that does not show (`text::has_hidden`).
     pub hidden: bool,
+    /// The plan it hands over, whole, when that is what it asks about.
+    pub plan: Option<String>,
 }
 
 impl Approval {
@@ -335,6 +341,7 @@ impl Approval {
             runs: runs.is_some(),
             deny_first: air["defaultToNo"] == true,
             hidden: seen.iter().any(|s| janus_base::text::has_hidden(s)),
+            plan: d["plan"]["text"].as_str().map(show_hidden),
         }
     }
 
@@ -345,6 +352,7 @@ impl Approval {
         said.extend(Some(self.description.clone()).filter(|s| !s.is_empty()));
         let command = clip(&self.command, COMMAND_READ);
         said.extend(Some(command).filter(|c| !c.is_empty() && !said.contains(c)));
+        said.extend(self.plan.clone());
         for c in list(&d["content"]).iter().filter(|c| c["type"] == "diff") {
             let path = show_hidden(&text(&c["path"]));
             let part = |key: &str| clip(&show_hidden(&text(&c[key])), CHANGE_READ);
@@ -376,6 +384,9 @@ impl Approval {
 
     /// Its title, or a plain one when the agent gave none.
     pub fn title(&self, l: Lang) -> String {
+        if self.plan.is_some() {
+            return l.pick("动手前的计划", "The plan before it starts").into();
+        }
         if self.title.is_empty() { l.pick("执行操作", "Perform an operation").into() } else { self.title.clone() }
     }
 }

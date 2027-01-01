@@ -29,6 +29,7 @@ package struct RequestCard: View {
             switch card.kind {
             case .question, .decision: QuestionAsk(run: run, card: card)
             case .approval: ApprovalAsk(run: run, st: st, card: card, docked: docked, showAsked: showAsked)
+            case .plan: PlanAsk(run: run, card: card, showAsked: showAsked)
             case .link, .form: InputAsk(run: run, card: card)
             case .session: SessionAsk(run: run, card: card)
             }
@@ -222,7 +223,7 @@ struct ApprovalAsk: View {
 }
 
 /// One of an approval's answers, which the driver can press by its words.
-private struct ApprovalChoice: View {
+struct ApprovalChoice: View {
     let option: QuickAction
     let enabled: Bool
     let help: String

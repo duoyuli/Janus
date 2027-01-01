@@ -32,6 +32,7 @@ mod loop_times;
 mod loops;
 mod memory;
 mod memory_history;
+mod plan_mode;
 mod project_chats;
 mod quota;
 mod reopening;

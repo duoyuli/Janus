@@ -488,7 +488,7 @@ pub(super) fn request_fact(st: &RunState, r: &Request) -> PendingFact {
         RequestKind::Approval => {
             o.options = r.d["options"].clone();
             let asks = Approval::of(&r.d);
-            o.text = asks.command.clone();
+            o.text = asks.plan.as_ref().map_or_else(|| asks.command.clone(), |p| janus_base::text::clip(p, 200));
             o.approval = Some(asks);
         }
         RequestKind::Input => {

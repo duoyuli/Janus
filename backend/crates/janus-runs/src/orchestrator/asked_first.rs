@@ -154,7 +154,7 @@ impl Runs {
         };
         let asker = {
             let st = run.hub.st.lock().unwrap();
-            st.pending.get(&key).map(|p| (p.ask, p.owner.session.clone()))
+            st.pending.get(&key).map(|p| (p.ask.clone(), p.owner.session.clone()))
         };
         let Some((ask, session)) = asker else {
             return Err(tr!(

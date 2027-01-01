@@ -43,6 +43,7 @@ impl Library {
             let theirs: Vec<_> = people.iter().filter(|x| x.agent == p.agent).collect();
             let needs = Needs {
                 lead: leads && people[0].agent == p.agent,
+                plan: false,
                 models: theirs.iter().map(|x| x.model.clone()).filter(|m| !m.is_empty()).collect(),
             };
             let able = choices(&self.k, &agent.id, &needs, l)?;

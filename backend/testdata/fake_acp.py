@@ -169,6 +169,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 if "login" in sys.argv:
     import fake_login
     fake_login.run()
+import fake_plan  # noqa: E402
 import fake_reopen  # noqa: E402
 import fake_subagents  # noqa: E402
 import fake_rewind  # noqa: E402
@@ -530,7 +531,7 @@ def config_options():
         return model_options() + [
             {"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": CONFIG["mode"],
              "options": [{"value": v, "name": v.title()} for v in ("default", "accept-edits", "auto", "plan")]}]
-    return model_options() + [
+    return fake_plan.own_modes(sys.modules[__name__], model_options() + [
         {"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": CONFIG["mode"],
          "options": [{"value": v, "name": v.title()} for v in ("read-only", "ask", "agent", "full")]},
         {"id": "plan_mode", "name": "Plan", "type": "boolean", "currentValue": CONFIG["plan_mode"]},
@@ -538,7 +539,7 @@ def config_options():
         {"id": "collaboration_mode", "name": "Collaboration mode", "category": "collaboration_mode", "type": "select",
          "currentValue": CONFIG["collaboration_mode"],
          "options": [{"value": "default", "name": "Default"}, {"value": "plan", "name": "Plan"}]},
-    ]
+    ])
 
 
 class Stdin:
@@ -1018,6 +1019,9 @@ def prompt(msg):
     if sid in CHATS:
         # What came of work it dispatched quotes a reply, whose marks were for the agent that did the work. It may
         # wait for a turn to end and then come in one prompt after something else.
+        planned = fake_plan.turn(sys.modules[__name__], sid, text)
+        if planned:
+            return planned
         whole, text = text, re.split(r"^(?:（Janus 送来的|\(Sent by Janus)", text, maxsplit=1, flags=re.M)[0]
         if ("[slow]" in text and wait_cancel(600)) or ("[hold]" in text and held("chat-go")):
             return {"stopReason": "cancelled"}
@@ -1931,6 +1935,7 @@ for line in STDIN:
             res = {}
         elif method == "session/set_mode":
             log(f"mode {msg['params']['modeId']}")
+            CONFIG["mode"] = msg["params"]["modeId"]
             res = {}
         elif method == "quota/status":
             log("quota status")

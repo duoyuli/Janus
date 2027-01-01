@@ -35,7 +35,7 @@ fn snapshot() -> Value {
 }
 
 /// A run's entries, its events read as a live run's.
-fn entries(log: &Log, status: RecordStatus) -> Vec<InboxEntry> {
+pub(super) fn entries(log: &Log, status: RecordStatus) -> Vec<InboxEntry> {
     entries_in(log, status, Lang::Zh)
 }
 
