@@ -165,12 +165,14 @@ def _run(ctx, c):
     place = lambda s: next((r["top"] for r in s["run"]["conversation"]["rows"] if r["id"] == at), -1)  # noqa: E731
     app.until(lambda s: 0 <= place(s) < 500, "翻到那里", "swipe 400", show=place)
     time.sleep(1)
-    before = app.do(f"shot {chat}-turn-older")["run"]["conversation"]
+    st = app.do(f"shot {chat}-turn-older")
+    # What stands under the link: they come between it and the turns before.
+    under = {**st["run"]["conversation"], "rows": [r for r in st["run"]["conversation"]["rows"] if r["top"] > place(st)]}
     st = app.until(lambda s: older(s) == 220, "再要 60 条", f"click {link}", show=lambda s: (older(s), s["clickable"]))
     time.sleep(1)
     after = app.do(f"shot {chat}-turn-older-more")["run"]["conversation"]
     c(call(st, "ls part221") and call(st, "ls part400"), "应用：点「显示更早的」，前面 60 条来了，后面的还在")
-    c(stays(before, after), f"应用：更早的加进来时，看着的地方不动（{moves(before, after)}）")
+    c(stays(under, after), f"应用：更早的加进来时，看着的地方不动（{moves(under, after)}）")
     t.fake.touch("chat-go")
     app.until(lambda s: not head(s)["running"], "翻上去的时候做完")
     time.sleep(1)

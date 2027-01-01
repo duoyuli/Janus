@@ -67,9 +67,10 @@ def background(ctx, c):
     c(h.has("turn.began"), "Agent 自己开始的一轮记录在案")
     if ctx.app:
         ctx.ui(c, chat, lambda r, s: shows(r) is None and any("我看过结果了" in x.get("text", "") for x in r["conversations"][lead]["rows"]), "那一行消失，Agent 接着说的话显示出来")
-        # A turn nobody's words open folds like any other once it has answered, and says how long it took.
+        # A turn nobody's words open has its line too, with how long it took; this one only says something, so there is nothing to fold.
         heads = lambda s: [x for x in s["run"]["conversations"][lead]["rows"] if x["kind"] == "head"]  # noqa: E731
         st = ctx.app.until(lambda s: heads(s) and not heads(s)[-1]["running"], "Agent 自己的一轮做完", f"shot {chat}-background-done")
+        c("全部输出" not in st["clickable"], "跑完的命令在会话里只留一行，输出点开才看")
         own = heads(st)[-1]
-        c(own["open"] is False and own["summary"].startswith("工作了"), f"Agent 自己开始的一轮，做完也收成一行、写明用时（{own['open']}，{own['summary']}）")
+        c(own["open"] is None and own["summary"].startswith("工作了"), f"Agent 自己开始的一轮，做完也写明用时（{own['open']}，{own['summary']}）")
     ctx.api("DELETE", ctx.at(chat))
