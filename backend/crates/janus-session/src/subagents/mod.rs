@@ -377,7 +377,7 @@ impl Sessions {
     /// Stop those the agent on `conn` has at work, where they do not stop with its turn. It says itself that they
     /// ended.
     pub(crate) async fn stop_subagents<H: Holder + ?Sized>(&self, h: &H, conn: &AcpConn) {
-        let Some(stop) = conn.kind.profile().subagents.and_then(|s| s.stop) else { return };
+        let Some(method) = conn.kind.profile().subagents.and_then(|s| s.stop) else { return };
         let at_work = |c: &Arc<Mutex<Child>>| {
             let c = c.lock().unwrap();
             let here = c.conn.upgrade().is_some_and(|of| std::ptr::eq(&*of, conn));
@@ -385,7 +385,7 @@ impl Sessions {
         };
         let ids: Vec<String> = self.subagents.all(&h.hub().id).iter().filter_map(at_work).collect();
         for id in ids {
-            let (method, params) = stop(&id);
+            let params = json!({ "sessionId": id });
             if let Exchange::Failed(err) | Exchange::Unknown(err) =
                 conn.exchange(method, params, Some(self.cfg.steer_timeout)).await
             {

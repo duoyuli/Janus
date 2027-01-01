@@ -88,6 +88,9 @@ impl Pages {
         words.look(&row.snapshot, self.looks(&row.snapshot)?);
         // A replayed position has no live session to work or to be held.
         let live = until.is_none() && self.records.live(id);
+        if live {
+            words.now = self.records.now(id);
+        }
         let facts = self.records.facts(&row);
         let from = self.dispatched_from(&row, lang)?;
         words.sender = from.as_ref().map(|f| f.by.clone());

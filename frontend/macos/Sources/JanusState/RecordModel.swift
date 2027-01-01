@@ -756,11 +756,13 @@ package final class RecordModel {
     }
 
     /// A live frame of the run's stream: the previews it brings wait for the view that covers its
-    /// event (`seq`).
+    /// event (`seq`). One that says the view reads otherwise now (`view`), with no event of its own, has it
+    /// read again.
     func received(live f: JSON) {
         let seq = f["seq"].int ?? 0
         for (key, p) in f["previews"].object { nextPreview[key] = (seq, p.isNull ? nil : LivePreview(p)) }
         showPreviews()
+        if f["view"].bool == true { scheduleLoad() }
     }
 
     /// Put in place each preview whose event the view shown covers. A preview cleared because its

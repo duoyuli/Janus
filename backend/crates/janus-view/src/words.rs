@@ -25,6 +25,7 @@ use janus_model::run::issues::Issue;
 use janus_model::run::unfinished::words_for_gaps;
 use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::first_asked::Returned;
+use janus_model::session::now::Now;
 use janus_model::session::number;
 use janus_model::session::permission;
 use janus_model::session::status::MemberStatus;
@@ -84,6 +85,8 @@ pub struct Words {
     /// The subagents of it at work now (`Subagents::at_work`); `None` at a past position, where one that had not
     /// ended was at work.
     pub subagents: Option<HashMap<String, janus_session::subagents::Now>>,
+    /// Its open sessions as they are now, which its log does not say (`Records::now`).
+    pub now: Vec<Now>,
     /// The time zone the reader's times are written in (`Kernel::time_zone`).
     pub zone: jiff::tz::TimeZone,
 }
@@ -171,6 +174,7 @@ impl Words {
             title: String::new(),
             loop_title: None,
             loop_stopped: None,
+            now: vec![],
             quota: HashMap::new(),
             dispatches: false,
             dispatched: HashMap::new(),

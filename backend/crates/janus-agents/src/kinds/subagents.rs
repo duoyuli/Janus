@@ -18,9 +18,9 @@ pub struct Subagents {
     pub replay: Option<ReplayWith>,
     /// How what its replay says it was told begins, where the agent noted that for itself and nobody said it.
     pub noted: Option<&'static str>,
-    /// The request that stops one, for a kind whose subagents go on when the turn is cancelled. None when they stop
+    /// The request that stops one, given its session, for a kind whose subagents go on when the turn is cancelled. None when they stop
     /// with it.
-    pub stop: Option<fn(id: &str) -> (&'static str, Value)>,
+    pub stop: Option<&'static str>,
 }
 
 /// The method of that request and its parameters.
@@ -202,7 +202,7 @@ pub static OPENCODE: Subagents = Subagents {
     replay: Some(load),
     noted: None,
     // 2.7.0: `session/cancel` of either session leaves them at work; closing one interrupts it.
-    stop: Some(|id| ("session/close", json!({ "sessionId": id }))),
+    stop: Some("session/close"),
 };
 
 /// A child's update without what marks it as a child's: its session before the call's id, its title before

@@ -604,11 +604,9 @@ impl Sessions {
                             conn.respond_error(id, "janus does not implement this client method").await?;
                         }
                     }
-                    // Between turns only a new command list is the session's news (a skill it
-                    // found, the list after a load), and what its subagents still do; the rest waits for nothing.
                     Some(Incoming::Notification { method, params }) => {
                         if !self.subagent_between_turns(h, ctx, conn, &method, &params) {
-                            self.record_commands(h, &params["update"], ctx);
+                            self.said_between_turns(h, sid, &params, ctx);
                         }
                     }
                 }

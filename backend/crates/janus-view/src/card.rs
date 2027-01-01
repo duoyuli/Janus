@@ -113,10 +113,13 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
             let mine: Vec<_> = st.subtasks.iter().filter(|t| &t.member == id).collect();
             let cur = mine.iter().find(|t| t.status.is_busy());
             let next = mine.iter().find(|t| t.status.is_waiting_to_start());
+            // The call it is in says more than its log: what it is called by now, while nothing it asked is open.
+            let open = w.now.iter().filter(|n| n.member == *id).max_by_key(|n| n.heard);
+            let call = open.and_then(|n| n.call.as_ref()).filter(|_| st.asks(id).is_none());
             let said = match &rest {
                 _ if finished => MemberStatus::Idle,
                 Some(rest) => rest.phase(),
-                None => a.map(|a| a.phase).unwrap_or_default(),
+                None => call.map(|c| c.phase).or(a.map(|a| a.phase)).unwrap_or_default(),
             };
             let left = st.left.contains(id);
             let phase = if !lead && cur.is_none() && said != MemberStatus::Error { MemberStatus::Idle } else { said };
@@ -129,7 +132,10 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
             // Once the run is over nobody is at what they last said they were; the lead may still answer the
             // person after a delivery.
             let talks = *lead && st.run.is_done() && !st.lead_turn().idle;
-            let note = a.filter(|_| !finished || talks).map(|a| a.note_in(l)).unwrap_or_default();
+            let note = match call {
+                Some(call) => call.title.clone(),
+                None => a.filter(|_| !finished || talks).map(|a| a.note_in(l)).unwrap_or_default(),
+            };
             let no_quota = !finished && cur.is_none() && st.quota.iter().any(|w| w.members.contains(id));
             let line = if left {
                 l.pick("离开了队伍", "Left the team").into()
@@ -195,7 +201,8 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
                 l.pick("待命", "Standing by").into()
             };
             let phase = if no_quota { MemberStatus::Idle } else { phase };
-            let beat = a.map(|a| a.beat).filter(|b| phase != MemberStatus::Idle && *b > 0);
+            let beat =
+                a.map(|a| a.beat.max(open.map_or(0, |n| n.heard))).filter(|b| phase != MemberStatus::Idle && *b > 0);
             let stats = (!lead).then(|| {
                 let ended: Vec<_> = mine
                     .iter()
