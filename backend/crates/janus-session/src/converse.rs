@@ -608,7 +608,11 @@ impl Sessions {
                             conn.respond_error(id, "janus does not implement this client method").await?;
                         }
                     }
-                    Some(Incoming::Notification { params, .. }) => self.said_between_turns(h, sid, &params, ctx),
+                    Some(Incoming::Notification { method, params }) => {
+                        // A subagent at work in the background goes on using tokens.
+                        self.tokens_said(h, conn.kind, sid, (&method, &params), ctx);
+                        self.said_between_turns(h, sid, &params, ctx);
+                    }
                 }
             }
         }

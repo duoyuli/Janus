@@ -35,10 +35,9 @@ carries 1200 input / 300 output / 1500 total for the main loop plus `_meta.quota
 (1500) and a subagent (500), the shape the Claude Code and Codex runtimes send; "usage-quiet" reports a context snapshot
 but no token usage at all; "usage-turns" asks a question in the first turn (1000 tokens) and reports 2500 for the
 answered turn: per-turn numbers that grow, which add up to 3500.
-Records outcomes write the session's transcript as Claude Code does, into
-`$CLAUDE_CONFIG_DIR/projects/<cwd>/<sid>.jsonl`: one response streamed on two lines (its last one counts: 300 input,
-80 output, 100 cache reads, 480 in all) and a subagent's response in `<sid>/subagents/` (80 in all). "records" then
-hands in and returns a prompt response claiming 1500 tokens, which must not count again; "records-crash" exits
+Calls outcomes tell each model call as it ends, as Claude Code does (`token_usage`): two of the session (300 and 180)
+and one of a subagent, under a session id of its own (80). "calls" then hands in, tells the session's total and returns a
+prompt response whose sums have 40 more, of calls it did not tell and under the model's other name; "calls-crash" exits
 mid-turn without answering, as an agent that dies.
 session/set_mode is logged ("mode <id>"), and the resource links of each prompt ("links <name>…", then each one's address, "link <uri>").
 With a `goal-sticky` file the lead reports its /goal active and never clears it; Janus's ask whether
@@ -243,21 +242,11 @@ def tokens(total):
 CRITICS = {}  # sessions that critique -> the issues they are to answer for
 
 
-def write_records(sid):
-    """The session's transcript in the agent's config directory, as Claude Code keeps it."""
-    project = os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "projects", re.sub(r"[^A-Za-z0-9]", "-", os.getcwd()))
-    os.makedirs(os.path.join(project, sid, "subagents"), exist_ok=True)
-
-    def line(mid, model, output, **usage):
-        return json.dumps({"type": "assistant", "requestId": "req-" + mid, "message": {"id": mid, "model": model, "usage": {
-            "input_tokens": usage.get("input", 0), "output_tokens": output,
-            "cache_read_input_tokens": usage.get("read", 0), "cache_creation_input_tokens": 0}}}) + "\n"
-    with open(os.path.join(project, sid + ".jsonl"), "a") as f:
-        f.write(json.dumps({"type": "user", "message": {"role": "user", "content": "go"}}) + "\n")
-        f.write(line("m1", "claude-main", 50, input=300, read=100))
-        f.write(line("m1", "claude-main", 80, input=300, read=100))
-    with open(os.path.join(project, sid, "subagents", "agent-1.jsonl"), "a") as f:
-        f.write(line("m2", "claude-sub", 20, input=60))
+def model_call(sid, model, input, output, cached=0):
+    """One model call of session `sid`, told as it ends; `input` has what was read from the cache in it."""
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+        "sessionUpdate": "token_usage", "model": model, "usage": {
+            "inputTokens": input, "outputTokens": output, "totalTokens": input + output, "cachedReadTokens": cached}}}})
 
 
 def result(unresolved=None, **fields):
@@ -1256,12 +1245,21 @@ def prompt(msg):
             return {"stopReason": "end_turn", "usage": tokens(2500)}
         hand_in(sid, result(summary="需要确认", question={"question": "用哪个名字？", "options": ["alpha", "beta"]}))
         return {"stopReason": "end_turn", "usage": tokens(1000)}
-    if outcome in ("records", "records-crash"):
-        write_records(sid)
-        if outcome == "records-crash":
+    if outcome in ("calls", "calls-crash"):
+        model_call(sid, "claude-main", 250, 50, cached=100)
+        model_call(sid, "claude-main", 150, 30, cached=100)
+        model_call(sid + "-sub", "claude-sub", 60, 20)
+        if outcome == "calls-crash":
             os._exit(1)
         hand_in(sid, result())
-        return {"stopReason": "end_turn", "usage": tokens(1500)}
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+            "sessionUpdate": "usage_update", "used": 400, "size": 200000, "cumulativeUsage": {"models": [
+                {"model": "auto/main", "usage": {"inputTokens": 440, "outputTokens": 80, "totalTokens": 520, "cachedReadTokens": 200}},
+                {"model": "claude-sub", "usage": tokens(80)}]}}}})
+        quota = {"model_usage": [
+            {"model": "auto/main", "token_count": {"totalTokens": 520, "inputTokens": 240, "cachedInputTokens": 200, "outputTokens": 80}},
+            {"model": "claude-sub", "token_count": {"totalTokens": 80, "inputTokens": 60, "outputTokens": 20}}]}
+        return {"stopReason": "end_turn", "_meta": {"quota": quota}}
     if outcome == "content" and sid in CRITICS:
         return content_turn(sid, subtask, next((ids.get(subtask, {}) for goal, ids in content()["critiques"].items() if goal in text), {}))
     if outcome == "content":

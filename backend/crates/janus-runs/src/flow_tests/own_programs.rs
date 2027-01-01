@@ -124,8 +124,11 @@ async fn a_grok_turn_counts_its_usage_once() {
     wait_until(&h.runs, &run, "the turn's usage", |e| has(e, "subtask.succeeded") && !turns(e).is_empty()).await;
     let turns = turns(&events(&h.runs, &run));
     assert_eq!(turns.len(), 1, "{turns:?}");
-    assert_eq!((&turns[0]["totalTokens"], &turns[0]["cachedReadTokens"]), (&json!(28698), &json!(16384)));
-    assert_eq!(turns[0]["models"][0]["model"], "grok-4.7");
+    let of = &turns[0]["models"][0];
+    assert_eq!(
+        (&of["model"], &of["totalTokens"], &of["cachedReadTokens"]),
+        (&json!("grok-4.7"), &json!(28698), &json!(16384))
+    );
     assert_eq!(turns[0]["turnCost"], json!({ "amount": 0.01128664, "currency": "USD" }));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
