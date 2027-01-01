@@ -8,26 +8,33 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use std::collections::HashMap;
 
-/// Where each call of a conversation began, by its agent and id: its record comes once it is over, after
-/// what else happened meanwhile. An id may be used again in a later turn.
+/// Where each call of a conversation that came back began, by the seq of its record: that comes once it is
+/// over, after what else happened meanwhile. An agent may use an id again in a later turn, and one that is over
+/// as it is told of has no start.
 #[derive(Default)]
-pub(super) struct Begun(HashMap<String, Vec<i64>>);
+pub(super) struct Begun(HashMap<i64, i64>);
 
 impl Begun {
     pub(super) fn of(evs: &[&Event]) -> Begun {
-        let started = evs.iter().filter(|e| e.kind() == EventKind::ToolStarted);
+        let mut out: HashMap<String, i64> = HashMap::new();
         let mut begun = Begun::default();
-        for (k, seq) in started.filter_map(|e| Some((key(e)?, e.seq))) {
-            begun.0.entry(k).or_default().push(seq);
+        for e in evs {
+            match e.kind() {
+                EventKind::ToolStarted => out.extend(key(e).map(|k| (k, e.seq))),
+                EventKind::ToolCall | EventKind::ToolCompleted => {
+                    if let Some(at) = key(e).and_then(|k| out.remove(&k)) {
+                        begun.0.insert(e.seq, at);
+                    }
+                }
+                _ => {}
+            }
         }
         begun
     }
 
     /// The seq `e` keeps from its start to its end: a call's first, any other event's own.
     pub(super) fn seq(&self, e: &Event) -> i64 {
-        let ended = matches!(e.kind(), EventKind::ToolCall | EventKind::ToolCompleted);
-        let starts = ended.then(|| key(e)).flatten().and_then(|k| self.0.get(&k));
-        starts.and_then(|all| all.iter().rfind(|&&at| at < e.seq).copied()).unwrap_or(e.seq)
+        self.0.get(&e.seq).copied().unwrap_or(e.seq)
     }
 
     /// `evs` with each call where it began, so that a row does not move when its call comes back.
