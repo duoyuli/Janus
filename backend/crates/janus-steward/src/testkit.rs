@@ -333,6 +333,10 @@ impl janus_ports::Records for Nothing {
         false
     }
 
+    fn now(&self, _: &str) -> Vec<janus_model::session::now::Now> {
+        vec![]
+    }
+
     fn facts(&self, row: &RecordRow) -> OpFacts {
         panic!("no action rule for {} in this test", row.id)
     }

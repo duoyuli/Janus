@@ -39,6 +39,7 @@ mod login;
 pub mod mcp;
 mod member;
 pub mod messages;
+mod now;
 pub mod open;
 pub mod quota;
 mod records;

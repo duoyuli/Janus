@@ -13,7 +13,7 @@ use janus_kernel::http::{ApiResult, Params, Wording};
 use janus_kernel::records::RecordsDb;
 use janus_kernel::stream::{StreamEvent, lagged, message};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::sync::Arc;
 use tokio_stream::wrappers::ReceiverStream;
@@ -28,7 +28,8 @@ pub(crate) struct After {
 /// (`view::preview`): each frame holds the whole preview of the conversations it changed, or
 /// null for one with nothing left to preview, and the seq of the newest event it goes with: the app
 /// puts it in place once its view covers that event, so a preview gives way to its record in one
-/// redraw. A frame missed is not worth a reload, so they never ask for one. A backlog that cannot
+/// redraw. A frame with `view: true` says the view itself reads otherwise with no event for it (how full a
+/// context is, the call a member is in: `Words::now`). A frame missed is not worth a reload, so they never ask for one. A backlog that cannot
 /// be read is an error, not an empty one: the stream would go on from the newest event and the
 /// client would never see the ones in between.
 pub(crate) async fn record(
@@ -97,6 +98,10 @@ fn run_events(
                     Err(RecvError::Closed) => return,
                 },
                 msg = frames.recv() => match msg {
+                    Ok(f) if f.run == id && f.data["kind"] == "now" => {
+                        let moved = json!({ "previews": {}, "view": true, "seq": newest });
+                        out.send(live(moved)).await.is_ok()
+                    }
                     Ok(f) if f.run == id => {
                         let keys = previews.apply(&f.data);
                         match previews.frame(&keys, newest.max(f.data["seq"].as_i64().unwrap_or(0))) {

@@ -1,7 +1,9 @@
 """How the scripted agent works in a chat before it answers: one function for each word in the prompt that asks for it
 (`fake_acp.py` lists them). `agent` is that script, for what it sends with and how it waits."""
 
+import json
 import os
+import threading
 import time
 
 
@@ -121,3 +123,54 @@ def operate_computer(agent, sid, how):
     agent.send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
         **call, "sessionUpdate": "tool_call", "toolCallId": "computer-" + how, "kind": "other",
         "content": [{"type": "content", "content": {"type": "text", "text": said}}]}}})
+
+
+def ask_two(agent, sid):
+    """"[ask-two]" in a chat, "permission-two" on a subtask: as Codex and Antigravity do with two calls of one reply, asks about both at
+    once, works on and says so meanwhile, and goes on with each as soon as it is answered. What came of each, by its
+    call; None when cancelled."""
+    def upd(u):
+        agent.send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+
+    calls = {"two-1": ["git", "push", "origin", "main"], "two-2": ["npm", "publish"]}
+    for call, command in calls.items():
+        upd({"sessionUpdate": "tool_call", "toolCallId": call, "title": " ".join(command), "kind": "execute",
+             "status": "pending", "rawInput": {"command": command}})
+    for call, command in calls.items():
+        agent.send({"jsonrpc": "2.0", "id": call, "method": "session/request_permission", "params": {
+            "sessionId": sid, "toolCall": {"toolCallId": call, "title": " ".join(command), "kind": "execute", "rawInput": {"command": command}},
+            "options": [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"},
+                        {"optionId": "r1", "name": "Reject", "kind": "reject_once"}]}})
+    upd({"sessionUpdate": "tool_call", "toolCallId": "two-3", "title": "ls docs", "kind": "execute",
+         "status": "in_progress", "rawInput": {"command": ["ls", "docs"]}})
+    agent.snapshot(sid, 61000, 200000)
+    agent.say(sid, "两件事等你定，我先看看文档。")
+    upd({"sessionUpdate": "tool_call_update", "toolCallId": "two-3", "status": "completed", "rawOutput": "index.md"})
+    agent.say(sid, "文档看完了。")
+    threading.Thread(target=agent.die_asking, args=(threading.Event(),), daemon=True).start()
+    picked = {}
+    while len(picked) < len(calls):
+        line = agent.STDIN.readline()
+        if not line:
+            raise SystemExit(0)
+        msg = json.loads(line)
+        if msg.get("method") == "session/cancel":
+            return None
+        if msg.get("id") not in calls or "method" in msg:
+            continue
+        outcome = msg["result"]["outcome"]
+        picked[msg["id"]] = outcome.get("optionId") or outcome["outcome"]
+        allowed = picked[msg["id"]] == "a1"
+        upd({"sessionUpdate": "tool_call_update", "toolCallId": msg["id"], "status": "completed" if allowed else "failed"})
+        agent.say(sid, f"{calls[msg['id']][0]} {'做了' if allowed else '不做了'}。")
+    return picked
+
+
+def ask_once(agent, sid):
+    """"[ask-once]" in a chat: asks about a command, and when refused ends its turn as Codex does, to be told what to do
+    instead. True when refused."""
+    push = {"toolCallId": "once-1", "title": "git push", "kind": "execute", "rawInput": {"command": ["git", "push"]}}
+    r = agent.ask_client("session/request_permission", {"sessionId": sid, "toolCall": push, "options": [
+        {"optionId": "a1", "name": "Yes", "kind": "allow_once"},
+        {"optionId": "r1", "name": "No, and tell Codex what to do differently", "kind": "reject_once"}]})
+    return r["outcome"].get("optionId") != "a1"
