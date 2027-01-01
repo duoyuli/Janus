@@ -383,7 +383,9 @@ impl Steward {
         };
         // Seen where they said it: in a channel, once it went to one before their message.
         let seen = match (said.via, note.sent) {
-            (Via::Channel(_), Some(s)) => matches!(s.outcome, Delivery::Sent | Delivery::Partial) && s.at <= said.at,
+            (Via::Channel(_), Some(s)) => {
+                matches!(s.outcome, Delivery::Sent | Delivery::Partial | Delivery::Merged) && s.at <= said.at
+            }
             _ => at <= said.at,
         };
         if !seen {

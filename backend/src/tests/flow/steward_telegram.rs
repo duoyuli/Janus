@@ -6,7 +6,7 @@
 use super::steward::{handed_to_team, lead_ready, wait_note, with_project_hub, with_steward};
 use super::*;
 use janus_model::session::first_asked::Returned;
-use janus_steward::store::channels::ChannelKind;
+use janus_steward::store::channels::{ChannelKind, ChannelsDb};
 use janus_steward::store::projects::{StewardProjectsDb, TeamMessageKind};
 use janus_steward::testkit::telegram::{ME, STRANGER, Telegram};
 
@@ -224,5 +224,24 @@ async fn what_is_forwarded_decides_nothing() {
     // Their own words still do.
     t.says(&format!("#{n} A\ncall send {pass}"));
     wait_until(&h.app, &run, "granted", |e| has(e, "approval.granted")).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A request told of in one message with others, which says to reply with its number, is answered so.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_told_of_with_others_is_answered_by_its_number() {
+    let (h, t) = connected("steward-tg-merged", &[("lead", false)], json!({})).await;
+    let run = h.app.runs.enqueue(ws_goal("人自己提的")).await.unwrap();
+    lead_ready(&h.app, &run).await;
+    let ask = json!({ "question": "报错写哪种？", "options": ["用中文", "用英文"], "recommend": "用中文" });
+    let (text, err) = tool(&h.app, &run, "lead", "ask", ask).await;
+    assert!(!err, "{text}");
+    offered(&h, &t, "报错写哪种？").await;
+    let told = wait_note(&h.app, TeamMessageKind::Question).await;
+    let merged = janus_steward::store::channels::Delivery::Merged;
+    h.app.k.db.set_outbox(&told.id, ChannelKind::Telegram, merged, janus_base::util::now_ms()).unwrap();
+    let n = h.app.k.db.next_team_message().unwrap() - 1;
+    t.says(&format!("#{n} B\ncall send {}", json!({ "to": format!("#{n}"), "text": "B" })));
+    wait_until(&h.app, &run, "answered", |e| has(e, "question.answered")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
