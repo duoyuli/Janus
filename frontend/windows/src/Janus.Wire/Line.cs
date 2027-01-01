@@ -93,6 +93,10 @@ public abstract record Line
         public Many<File> Files { get; } = [.. Said["open"].Array.Select(f => new File(f["path"].Str, f["name"].Str, f["line"].Int))];
         /// <summary>What the opened call leaves out.</summary>
         public Many<string> Cut { get; } = [.. Said["cut"].Strings];
+        /// <summary>The end of what a command wrote; while it runs, its newest frame has it.</summary>
+        public OutputTail? Tail { get; } = OutputTail.Of(Said["tail"]);
+        /// <summary>Since when a command still out has been running (ms).</summary>
+        public double? Since { get; } = Said["since"].Double;
         public bool Runs => State is States.Waiting or States.Running;
         /// <summary>The call in a few words: `正在运行 git log`.</summary>
         public string Words => Board ? What : string.Join(' ', new[] { Verb, What }.Where(s => s.Length > 0));

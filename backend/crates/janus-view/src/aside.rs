@@ -20,7 +20,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::event_data::ReopenReason;
 use janus_model::session::delivery::Delivery;
-use janus_model::session::message::MsgView;
+use janus_model::session::message::{MsgView, Retraction};
 use janus_model::session::now::ContextRead;
 use serde::Serialize;
 use serde_json::Value;
@@ -465,11 +465,13 @@ pub(super) fn pending(
 
 /// The person's newest message to a conversation, taken back or not: nothing of theirs came after it, and
 /// their steward has not spoken for them since. What it passes on is not theirs to write anew, and is what the agent
-/// goes by from then on.
+/// goes by from then on. What they took back before the agent read it is as if never sent.
 pub fn last_from_person<'a>(st: &'a RunState, subtask: Option<&str>, member: Option<&str>) -> Option<&'a MsgView> {
     st.msgs
         .iter()
-        .filter(|m| m.by == Actor::User && in_session(st, m, subtask, member))
+        .filter(|m| {
+            m.by == Actor::User && m.retracted != Some(Retraction::Unread) && in_session(st, m, subtask, member)
+        })
         .max_by_key(|m| m.seq)
         .filter(|m| !m.of_steward)
 }

@@ -12,8 +12,8 @@ public sealed class SubagentTests
 
     private static string Told(string id) => $$"""{"kind":"subagent","id":"{{id}}","label":"子 Agent","name":"查 {{id}}","state":"running","doing":"刚开始","start":1000,"opens":true}""";
 
-    private static string View(int seq, string id, bool live) => $$$"""
-        {"seq":{{{seq}}},"live":{{{(live ? "true" : "false")}}},"run":{"kind":"chat","status":"running"},"events":[{"seq":1,"type":"subagent.spawned"}],"lines":{"1":{{{Told(id)}}}},
+    private static string View(int seq, string id, bool live) => $$$$"""
+        {"seq":{{{{seq}}}},"live":{{{{(live ? "true" : "false")}}}},"run":{"kind":"chat","status":"running"},"events":[{"seq":1,"type":"subagent.spawned"}],"lines":{"1":{{{{Told(id)}}}}},
          "sessions":{"member:lead":{"mode":{"enabled":false},"rows":[{"kind":"item","id":1,"gap":"block","seq":1}]}}}
         """;
 

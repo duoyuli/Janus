@@ -80,7 +80,7 @@ package struct SessionCard: View {
     /// The conversation in turns as the server laid it out at the display level, with what the
     /// person opened or folded by hand.
     package static func rows(run: RecordModel, st: Served.Record, info: Served.Session, target: SessionTarget) -> [Served.Session.Row] {
-        Served.Session.rows(info.rows, events: st.event, open: run.sessionOpen[target] ?? [:])
+        Served.Session.rows(info.rows, events: st.event, open: run.rowsOpen(in: target))
     }
 }
 

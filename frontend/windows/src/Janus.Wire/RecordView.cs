@@ -269,7 +269,7 @@ public sealed class RecordView(Json j) : Served(j)
 /// <summary>What a session writes and runs right now, before it is on record (`live` frames of the record's stream).</summary>
 /// <param name="Background">The last lines of what runs in the background, by its id.</param>
 /// <param name="Subagents">The agents it handed work to by itself that are at work, by id: what each does now (`doing`), and how far it has got (`moved`).</param>
-public sealed record LivePreview(string Text, string Thought, Json Tools, Json Background, Json Subagents)
+public sealed record LivePreview(string Text, string Thought, Json Tools, Json Background, Json Subagents, string? Heading = null)
 {
-    public static LivePreview? Of(Json j) => j.IsNull ? null : new(j["text"].Str, j["thought"].Str, j["tools"], j["background"], j["subagents"]);
+    public static LivePreview? Of(Json j) => j.IsNull ? null : new(j["text"].Str, j["thought"].Str, j["tools"], j["background"], j["subagents"], j["heading"].String);
 }

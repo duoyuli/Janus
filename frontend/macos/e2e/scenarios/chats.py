@@ -159,9 +159,8 @@ def chats(ctx, c):
           + "".join(f"；{trail[max(0, i - 2):i + 4]}" for i in back[:3]) + "）")
         c(drawn(ctx.app.picture(f"{chat}-working")), f"应用：干活时会话最后一行是一行思考（{chat}-working.png）")
 
-        # The two levels look apart. While the agent works, the summary is its turn's one live line
-        # naming the step it is on: no call, no thought and no line of work under it; the detail lists
-        # them as they come.
+        # The two levels look apart once the turn is over. While the agent works, both show its calls and
+        # what it says as they come; the detail adds what it thinks.
         h.act("message", member="lead", text="[work] 两档对照")
         shots = []
 
@@ -175,12 +174,11 @@ def chats(ctx, c):
         def summary_at_work(s):
             cv = _lead(s)
             heads = [r for r in cv["rows"] if r["kind"] == "head"]
-            return (heads[-1]["running"] and heads[-1]["open"] is False and heads[-1]["step"]
-                    and not any(r["kind"] in ("activity", "text") for r in cv["rows"]) and not cv["calls"] and not cv["working"])
-        st = ctx.app.until(summary_at_work, "摘要档：干活的一轮只有一行活的状态，接着它此刻的一步",
+            return heads[-1]["running"] and heads[-1]["open"] is True and any(r["kind"] == "text" for r in cv["rows"]) and cv["calls"]
+        st = ctx.app.until(summary_at_work, "摘要档：干活的一轮展开，列出命令和过程中说的话",
                            "density summary", f"open {ctx.owner(chat)}:{chat}", show=lambda s: _lead(s)["rows"][-3:])
-        head = [r for r in _lead(st)["rows"] if r["kind"] == "head"][-1]
-        c("ls step" in head["step"], f"应用：摘要档干活时 Agent 那一行接着它此刻的一步（{head['step']!r}），没有调用、思考和转圈")
+        ran = [x["what"] for x in _lead(st)["calls"] if x.get("what")]
+        c(ran == [f"ls step{n + 1}" for n in range(len(ran))], f"应用：摘要档干活时按先后列出它跑的每条命令，各一次（{ran}）")
         look("summary-working", f"open {ctx.owner(chat)}:{chat}")
         st = ctx.app.until(lambda s: any(r["kind"] == "activity" for r in _lead(s)["rows"]) and _lead(s)["calls"] and _lead(s)["working"],
                            "详细档：干活的一轮列出调用和思考，下面是在干活的一行", "density detail", show=lambda s: _lead(s)["rows"][-3:])

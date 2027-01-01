@@ -1,6 +1,7 @@
 //! What a chat's agent runs in the background: the row over the composer while it runs, and the line each
 //! command leaves in the conversation once it is over.
 
+use super::command::typed;
 use super::lines::{CallState, ToolLine};
 use super::text;
 use janus_agents::kinds::background::HowEnded;
@@ -43,8 +44,12 @@ impl BackgroundFold {
         match e.kind() {
             EventKind::BackgroundStarted => {
                 let since = d["since"].as_i64().unwrap_or(e.ts);
-                let command =
-                    Command { id, command: typed(&text(&d["command"])), since, can_stop: d["canStop"] == true };
+                let command = Command {
+                    id,
+                    command: typed(&text(&d["command"])).into_owned(),
+                    since,
+                    can_stop: d["canStop"] == true,
+                };
                 self.0.push((e.actor.clone(), command));
             }
             EventKind::BackgroundEnded => self.0.retain(|(who, c)| *who != e.actor || c.id != id),
@@ -92,32 +97,6 @@ pub(super) fn ended(line: ToolLine, d: &Value, l: Lang) -> ToolLine {
         HowEnded::Completed | HowEnded::Failed | HowEnded::Over => l.pick("后台运行完", "Finished in the background"),
         HowEnded::Stopped | HowEnded::Closed | HowEnded::Lost => l.pick("后台运行过", "Ran in the background"),
     };
-    ToolLine { verb: verb.into(), what: typed(&line.what), state, badge, ..line }
-}
-
-/// `command` without the shell Codex names around it (`/bin/zsh -lc '…'`).
-fn typed(command: &str) -> String {
-    let inner = || {
-        let (shell, rest) = command.split_once(" -lc ").or_else(|| command.split_once(" -c "))?;
-        let inner = rest.strip_prefix('\'')?.strip_suffix('\'')?;
-        matches!(shell.rsplit('/').next()?, "sh" | "bash" | "zsh").then(|| inner.replace(r"'\''", "'"))
-    };
-    inner().unwrap_or_else(|| command.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::typed;
-
-    #[test]
-    fn a_command_reads_as_it_was_typed() {
-        for (told, read) in [
-            ("/bin/zsh -lc 'npm run dev'", "npm run dev"),
-            (r"bash -c 'echo '\''a'\'' b'", "echo 'a' b"),
-            ("/bin/zsh -lc ls", "/bin/zsh -lc ls"),
-            ("git log -c 'x'", "git log -c 'x'"),
-        ] {
-            assert_eq!(typed(told), read);
-        }
-    }
+    // One line between the turns: what it wrote is a click away.
+    ToolLine { verb: verb.into(), state, badge, tail: None, ..line }
 }

@@ -65,6 +65,9 @@ struct ViewQuery {
     /// The ids of the rows the person opened, comma-separated: their events come too.
     #[serde(default)]
     open: String,
+    /// The ids of the rows a long turn is read from, further up than its newest (`Row::Older`, `Head::kept`).
+    #[serde(default)]
+    from: String,
     /// `drawn` only: the rows open before, whose events the client has already.
     #[serde(default)]
     had: String,
@@ -82,8 +85,13 @@ async fn view(
     Params(q): Params<ViewQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let layout =
-        Layout { detail: q.detail == 1, session: q.session.clone(), events: q.events == 1, open: ids(&q.open) };
+    let layout = Layout {
+        detail: q.detail == 1,
+        session: q.session.clone(),
+        events: q.events == 1,
+        open: ids(&q.open),
+        from: ids(&q.from),
+    };
     found(
         janus_kernel::http::blocking(move || Ok(pages.record_view(&id, q.until, lang, layout)?.map(|v| json!(v))))
             .await?,
@@ -99,7 +107,8 @@ async fn drawn(
     Wording(lang): Wording,
 ) -> ApiResult {
     let Some(session) = q.session.clone() else { return Err(ApiError::bad_request("缺少 session")) };
-    let layout = Layout { detail: q.detail == 1, session: Some(session), events: true, open: ids(&q.open) };
+    let layout =
+        Layout { detail: q.detail == 1, session: Some(session), events: true, open: ids(&q.open), from: ids(&q.from) };
     let had = ids(&q.had);
     found(
         janus_kernel::http::blocking(move || Ok(pages.drawn(&id, q.until, lang, layout, &had)?.map(|d| json!(d))))
@@ -120,8 +129,13 @@ async fn subagent_view(
     Params(q): Params<ViewQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let layout =
-        Layout { detail: q.detail == 1, session: q.session.clone(), events: q.events == 1, open: ids(&q.open) };
+    let layout = Layout {
+        detail: q.detail == 1,
+        session: q.session.clone(),
+        events: q.events == 1,
+        open: ids(&q.open),
+        from: ids(&q.from),
+    };
     found(pages.subagent_view(id, child, lang, layout).await?.map(|v| json!(v)))
 }
 
@@ -133,7 +147,8 @@ async fn subagent_drawn(
     Wording(lang): Wording,
 ) -> ApiResult {
     let Some(session) = q.session.clone() else { return Err(ApiError::bad_request("缺少 session")) };
-    let layout = Layout { detail: q.detail == 1, session: Some(session), events: true, open: ids(&q.open) };
+    let layout =
+        Layout { detail: q.detail == 1, session: Some(session), events: true, open: ids(&q.open), from: ids(&q.from) };
     found(pages.subagent_drawn(id, child, lang, layout, &ids(&q.had)).await?.map(|d| json!(d)))
 }
 

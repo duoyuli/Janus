@@ -29,6 +29,9 @@ use tokio::time::Instant;
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// How much of a command's output is kept, in bytes: enough for the `FULL` characters of its record.
 const KEPT: usize = 4 * FULL;
+/// What a frame carries of a command's output: its last lines, as its own terminal ends.
+const TAIL_LINES: usize = 16;
+const TAIL_CHARS: usize = 4000;
 /// An agent that does not say when a turn of its own is over (`OwnTurn::Quiet`) is done once it said
 /// something and then nothing for this long, or once it did something and then nothing for the longer one:
 /// its model may be at it.
@@ -406,7 +409,7 @@ impl Sessions {
                 let due = t.shown && readers > 0 && (t.moved || readers != t.readers) && !t.out.is_empty();
                 due.then(|| {
                     (t.moved, t.readers) = (false, readers);
-                    json!({ "kind": "background", "id": id, "output": crate::live::last_lines(&t.out) })
+                    json!({ "kind": "background", "id": id, "output": last_lines(&t.out) })
                 })
             };
             if let Some(frame) = frame {
@@ -579,6 +582,13 @@ fn still_on(started: &[Event], ended: &[Event]) -> Vec<(String, Started)> {
         .collect()
 }
 
+/// The last lines of a command's output, as a frame carries it.
+fn last_lines(text: &str) -> String {
+    let lines: Vec<&str> = text.trim_end().lines().collect();
+    let start = lines.len().saturating_sub(TAIL_LINES);
+    tail(&lines[start..].join("\n"), TAIL_CHARS)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -607,6 +617,14 @@ mod tests {
         bound(&mut kept);
         assert!(kept.len() > KEPT / 2, "a line longer than what is kept stays, without its start");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_frame_carries_the_last_lines() {
+        let out: String = (1..=40).map(|i| format!("line {i}\n")).collect();
+        let t = last_lines(&out);
+        assert!(t.starts_with("line 25\n") && t.ends_with("line 40"), "{t}");
+        assert_eq!((last_lines("ok\n").as_str(), last_lines("").as_str()), ("ok", ""));
     }
 
     #[test]

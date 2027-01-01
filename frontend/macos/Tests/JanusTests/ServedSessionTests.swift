@@ -39,11 +39,64 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
         case .item(let e, _): return "item:\(e.seq)"
         case .head(_, _, let open, _): return "head:\(open.map { $0 ? "open" : "folded" } ?? "-")"
         case .activity(_, let es, let open, _, _): return "activity:\(es.count):\(open.map { $0 ? "open" : "folded" } ?? "-")"
+        case .older(_, let count, let from, _): return "older:\(count)<\(from)"
         case .text(_, let es, let reply, _, _): return "text:\(es.count)\(reply ? ":reply" : "")"
         case .edits(_, let files, _): return "edits:\(files.count)"
         case .post(_, let p, _, _): return "post:\(p.kind.rawValue)"
         }
     }
+}
+
+/// A chat's running turn has its changes where it made them: their card shows only while the person has the turn folded.
+@Test func theCardOfARunningTurnIsForWhenItIsFolded() {
+    var rows = served.array
+    rows[1] = ["kind": "head", "id": -25, "turn": 3, "member": "m1", "running": true, "open": true, "start": 3000, "end": 6000,
+               "stats": "", "summary": "", "heading": "Checking the order", "gap": "block"]
+    rows[5] = ["kind": "edits", "id": -27, "turn": 3, "files": [["path": "/w/a.js", "added": 2, "removed": 1, "changes": []]], "whileFolded": true, "gap": "block"]
+    let shown = { (open: [Int: Bool]) in Served.Session.rows(.array(rows), events: { s in events.first { $0.seq == s } }, open: open) }
+    #expect(kinds(shown([:])) == ["section:1+1", "head:open", "activity:2:folded", "activity:1:open", "text:1:reply"])
+    #expect(kinds(shown([-25: false])) == ["section:1+1", "head:folded", "text:1:reply", "edits:1"])
+    guard case .head(_, let head, _, _) = shown([:])[1] else { Issue.record("no head"); return }
+    #expect(head.heading == "Checking the order")
+}
+
+/// The older rows of a long turn are one line that says how many they are, and where to ask from; it goes when the turn folds.
+@Test func theOlderWorkOfALongTurnIsOneLine() {
+    var rows = served.array
+    rows[1] = ["kind": "head", "id": -25, "turn": 3, "member": "m1", "running": true, "open": true, "start": 3000, "end": 6000,
+               "stats": "", "summary": "", "kept": 6, "gap": "block"]
+    rows[2] = ["kind": "older", "id": -29, "turn": 3, "count": 70, "from": 4, "fold": true, "gap": "line"]
+    let shown = { (open: [Int: Bool]) in kinds(Served.Session.rows(.array(rows), events: { s in events.first { $0.seq == s } }, open: open)) }
+    #expect(shown([:]) == ["section:1+1", "head:open", "older:70<4", "activity:1:open", "text:1:reply", "edits:1"])
+    #expect(shown([-25: false]) == ["section:1+1", "head:folded", "text:1:reply", "edits:1"])
+}
+
+/// Reading further up, the view is asked for from where it starts now, and from what the person asked to see above that; back at the
+/// newest, for the newest alone.
+@Test @MainActor func aViewKeepsTheRowsBeingRead() {
+    let run = RecordModel(id: "long", owner: .run, store: testStore), lead = SessionTarget.member("lead")
+    let head: JSON = ["kind": "head", "id": -25, "turn": 3, "running": true, "open": true, "start": 0, "end": 0, "stats": "", "summary": "", "kept": 90, "gap": "none"]
+    run.show(view: Served.Record(["run": ["status": "running", "goal": "x"], "sessions": ["member:lead": ["events": [], "rows": [head]]]], events: []))
+    #expect(!run.viewPath(lead, until: nil).contains("from="))
+    run.away(lead)
+    #expect(run.viewPath(lead, until: nil).hasSuffix("&from=90"))
+    run.showOlder(from: 30, in: lead)
+    #expect(run.viewPath(lead, until: nil).hasSuffix("&from=30,90"))
+    run.release(lead)
+    #expect(!run.viewPath(lead, until: nil).contains("from="))
+}
+
+/// Rows that rush by are built as far as they are seen; rows that come as they are read are all there.
+@Test func rowsThatRushByAreBuiltAsFarAsTheyAreSeen() {
+    let rows = { (apart: Int) in
+        (1...40).map { Served.Session.Row.item(Event(["seq": JSON($0), "ts": JSON($0 * apart), "type": "tool.call", "actor": "lead", "text": "", "data": [:]]), gap: .line) }
+    }
+    #expect(SessionWindow.rushes(rows(3)))
+    #expect(!SessionWindow.rushes(rows(500)))
+    #expect(!SessionWindow.rushes(Array(rows(3).prefix(30))), "a few at once are no rush")
+    #expect(SessionWindow.fit(60, content: 6000, view: 700) == 20)
+    #expect(SessionWindow.fit(20, content: 480, view: 700) == 60, "all of the batch where the rows are low")
+    #expect(SessionWindow.fit(0, content: 0, view: 700) == SessionWindow.batch)
 }
 
 /// The group's posts come in the lead's rows as the server put them, and never fold with a turn;

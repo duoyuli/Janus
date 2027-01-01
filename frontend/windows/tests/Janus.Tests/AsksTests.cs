@@ -260,7 +260,8 @@ public sealed class AsksTests
     public void An_edits_lines_of_a_kind_are_together_and_its_path_is_from_the_folder()
     {
         var diff = CallDiff.Of(Json.Parse("""{"path":"C:/账本/a/b.md","lines":[{"mark":" ","text":"一"},{"mark":"-","text":"二"},{"mark":"+","text":"三"},{"mark":"+","text":""}]}"""));
-        Assert.Equal([(" ", " 一"), ("-", "-二"), ("+", "+三\n+")], diff.Blocks());
+        Assert.Equal([(" ", " 一", [1]), ("-", "-二", [1]), ("+", "+三\n+", [1, 4])], diff.Blocks());
+        Assert.Equal(0, diff.Gutter);
         Assert.Equal("a/b.md", diff.In(@"c:\账本\".Replace('\\', '/')));
         Assert.Equal("C:/账本/a/b.md", diff.In("C:/账"));
         Assert.Equal("C:/账本/a/b.md", diff.In(""));

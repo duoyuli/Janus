@@ -6,6 +6,7 @@
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
 use super::rest::LeadRest;
 use super::turns::{self, EditedFile, Row};
+use super::unfold;
 use super::{RunState, SessionTurn, Words, text, turn_over};
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
@@ -491,7 +492,10 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let busy = f.open && live && !f.idle && !f.asking && !replaying;
         let shown = turns::shown(&evs, st, &conflicts);
         let with = subtask.and_then(|t| st.subtask(t)).map(|t| t.member.as_str()).or(member).unwrap_or("lead");
+        let begun = unfold::Begun::of(&evs);
         let options = turns::Options {
+            unfolds: !drawn.detail && st.run.kind == RecordKind::Solo(SoloKind::Chat),
+            begun: &begun,
             detail: drawn.detail,
             busy,
             replaying,
@@ -505,8 +509,10 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             whose: with,
         };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
+        // One that is not open yet has not said that it does not.
+        let steers = drawn.words.now.iter().filter(of).all(|n| n.steers);
         let background = st.background.running(member.filter(|_| f.open), l);
-        let mut mode = mode(&f, composer, live, st.run.kind, drawn);
+        let mut mode = mode(&f, composer, live, steers, st.run.kind, drawn);
         if f.chat && f.open && live && composer == Composer::Converse && st.subagents.any_at_work(&evs, drawn.words) {
             super::subagents::still_at_work(&mut mode, background.is_some(), l);
         }
@@ -732,8 +738,9 @@ pub struct Mode {
     pub enabled: bool,
 }
 
-/// The composer of a session with facts `f`, whose composer is `c`.
-fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, drawn: &Drawn<'_>) -> Mode {
+/// The composer of a session with facts `f`, whose composer is `c`; its agent `steers`: what it is told joins the
+/// running turn.
+fn mode(f: &Facts, c: Composer, live: bool, steers: bool, kind: RecordKind, drawn: &Drawn<'_>) -> Mode {
     let (name, l) = ((drawn.member)("lead"), drawn.lang);
     let b = |act, zh: &str, en: &str, primary: bool, danger: bool| Button {
         act,
@@ -742,6 +749,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, drawn: &Drawn<'_>)
         danger,
     };
     let send = |zh: &str, en: &str| b(Act::Message, zh, en, true, false);
+    let add = || if steers { send("插话", "Steer") } else { send("排队", "Queue") };
     let agent = || l.pick("发消息给 Agent", "Message the Agent").to_string();
     let m = |state: &str, tone, buttons, placeholder: String, enabled| Mode {
         state: state.into(),
@@ -801,9 +809,13 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, drawn: &Drawn<'_>)
         Composer::Managed if f.chat => m(
             l.pick("正在处理", "Working"),
             Tone::Blue,
-            vec![b(Act::Interrupt, "停止这一轮", "Stop This Turn", false, true), send("插话", "Steer")],
-            l.pick("补充或更正，会插入正在进行的这一轮", "Add or correct something; it joins the turn in progress")
-                .into(),
+            vec![b(Act::Interrupt, "停止这一轮", "Stop This Turn", false, true), add()],
+            if steers {
+                l.pick("补充或更正，会插入正在进行的这一轮", "Add or correct something; it joins the turn in progress")
+            } else {
+                l.pick("补充或更正，这一轮结束后发送", "Add or correct something; it is sent after this turn")
+            }
+            .into(),
             true,
         ),
         Composer::Managed => m(
@@ -823,7 +835,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, drawn: &Drawn<'_>)
                 None => vec![
                     b(Act::Interrupt, "打断并接管", "Stop & Take Over", false, true),
                     b(Act::TakeOver, "接管", "Take Over", false, false),
-                    send("插话", "Steer"),
+                    add(),
                 ],
             },
             agent(),

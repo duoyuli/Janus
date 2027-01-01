@@ -3,17 +3,18 @@
 
 use super::super::asked::AskedFold;
 use super::super::turns::{self, Gap, Options, Row, Stats};
+use super::super::unfold::Begun;
 use super::*;
 use std::collections::HashMap;
 
 /// A subtask session's events: `m1` on `T1` unless said otherwise, one second apart.
-fn add(log: &mut Log, kind: &str, d: Value) {
+pub(super) fn add(log: &mut Log, kind: &str, d: Value) {
     log.add(ev(kind).actor("m1").subtask("T1").data(d));
 }
 
 /// An attempt with Janus's system layer, then one turn: thinking, two commands, an edit, a remark
 /// between them, and the reply.
-fn turn() -> Log {
+pub(super) fn turn() -> Log {
     let mut l = Log::default();
     l.add(ev("attempt.started").to("m1").subtask("T1").data(json!({ "agentName": "Claude Code", "prompt": "做 T1" })));
     l.add(
@@ -48,19 +49,40 @@ fn counts(log: &Log) -> impl Fn(i64, usize) -> (usize, usize) + '_ {
     move |seq, i| {
         let e = log.events.iter().find(|e| e.seq == seq).unwrap();
         let x = &e.data.as_ref().unwrap()["diffs"][i];
-        janus_model::run::diff::edit(&text(&x["old"]), &text(&x["new"])).1
+        janus_model::run::diff::edit(&text(&x["old"]), &text(&x["new"]), None).1
     }
 }
 
 /// The rows of `log` at a level, `busy` when its newest turn runs.
 fn rows_of(log: &Log, detail: bool, busy: bool, workdir: &str) -> Vec<Row> {
     let evs: Vec<&Event> = log.events.iter().collect();
+    rows_with(log, &evs, &Begun::of(&evs), detail, busy, workdir, false)
+}
+
+/// The rows of `log` as a chat's summary has them (`unfold`), without the calls that came back.
+pub(super) fn chat_rows(log: &Log, busy: bool) -> Vec<Row> {
+    let evs: Vec<&Event> = log.events.iter().collect();
+    let begun = Begun::of(&evs);
+    rows_with(log, &turns::shown(&evs, &RunState::default(), &[]), &begun, false, busy, "", true)
+}
+
+fn rows_with(
+    log: &Log,
+    evs: &[&Event],
+    begun: &Begun,
+    detail: bool,
+    busy: bool,
+    workdir: &str,
+    unfolds: bool,
+) -> Vec<Row> {
     let c = counts(log);
     let st = RunState::default();
     let news: Vec<i64> = vec![];
     turns::rows(
-        &evs,
+        evs,
         &Options {
+            unfolds,
+            begun,
             detail,
             busy,
             replaying: false,
@@ -77,7 +99,7 @@ fn rows_of(log: &Log, detail: bool, busy: bool, workdir: &str) -> Vec<Row> {
 }
 
 /// What a client shows: the rows with the person's clicks (`open`, by row id) applied.
-fn shown_rows(rows: &[Row], open: &HashMap<i64, bool>) -> Vec<Row> {
+pub(super) fn shown_rows(rows: &[Row], open: &HashMap<i64, bool>) -> Vec<Row> {
     let heads: HashMap<i64, Option<bool>> = rows
         .iter()
         .filter_map(|r| match r {
@@ -103,7 +125,7 @@ fn shown_rows(rows: &[Row], open: &HashMap<i64, bool>) -> Vec<Row> {
         .collect()
 }
 
-fn kinds(log: &Log, rows: &[Row]) -> Vec<String> {
+pub(super) fn kinds(log: &Log, rows: &[Row]) -> Vec<String> {
     let kind = |seq: i64| log.events.iter().find(|e| e.seq == seq).unwrap().kind.clone();
     let state = |o: &Option<bool>| match o {
         Some(true) => "open",
@@ -116,6 +138,7 @@ fn kinds(log: &Log, rows: &[Row]) -> Vec<String> {
             Row::Item { seq, .. } => format!("item:{}", kind(*seq)),
             Row::Head { open, .. } => format!("head:{}", state(open)),
             Row::Activity { events, open, .. } => format!("activity:{}:{}", events.len(), state(open)),
+            Row::Older { count, .. } => format!("older:{count}"),
             Row::Text { events, reply, .. } => format!("text:{}{}", events.len(), if *reply { ":reply" } else { "" }),
             Row::Edits { files, .. } => format!("edits:{}", files.len()),
             Row::Post { post, .. } => format!("post:{}", post.kind.as_str()),
@@ -123,7 +146,7 @@ fn kinds(log: &Log, rows: &[Row]) -> Vec<String> {
         .collect()
 }
 
-fn none() -> HashMap<i64, bool> {
+pub(super) fn none() -> HashMap<i64, bool> {
     HashMap::new()
 }
 
@@ -240,6 +263,7 @@ fn an_open_turn_shows_its_work_in_order() {
             | Row::Item { gap, .. }
             | Row::Head { gap, .. }
             | Row::Activity { gap, .. }
+            | Row::Older { gap, .. }
             | Row::Text { gap, .. }
             | Row::Edits { gap, .. }
             | Row::Post { gap, .. } => *gap,
@@ -572,6 +596,8 @@ fn cut_off_calls_show_only_what_they_gave_back() {
     let replay = turns::rows(
         &evs,
         &Options {
+            unfolds: false,
+            begun: &Begun::of(&evs),
             detail: true,
             busy: false,
             replaying: true,

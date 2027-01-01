@@ -2,7 +2,7 @@
 //! from its session updates as `turn` records those of a session. The view draws it with what draws every
 //! conversation (`janus_view::subagents`).
 
-use crate::acp::updates::{Turn, diffs, event_for, merge_call, tool_started};
+use crate::acp::updates::{Turn, event_for, merge_call, tool_started};
 use crate::calls;
 use crate::turn::summarize_input;
 use janus_model::record::events::EventKind;
@@ -200,7 +200,7 @@ impl Transcript {
         self.running.remove(id);
         let ms = self.turn.started.remove(id).map(|at| now - at);
         let mut data = calls::record(id, &entry, how, cwd, ms, own_server);
-        let changed = diffs(&entry);
+        let changed = crate::edits::edits(&entry, cwd);
         if !changed.is_empty() {
             data["diffs"] = json!(changed);
         }
@@ -264,7 +264,7 @@ impl Transcript {
             if let Some(d) = e.data.as_mut() {
                 d["tool"] = json!(entry["kind"].as_str().unwrap_or("tool"));
                 d["input"] = json!(summarize_input(&entry["rawInput"], title));
-                d["output"] = json!(crate::live::tool_tail(entry));
+                d["output"] = json!(crate::live::tool_tail(entry).0);
             }
             e.text = title.to_string();
         }

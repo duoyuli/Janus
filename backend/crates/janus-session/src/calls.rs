@@ -92,6 +92,11 @@ fn full_input(raw: &Value) -> String {
 /// (`_meta.terminal_output`), else its raw output. Codex wraps a command's output in a JSON
 /// envelope and an MCP call's in `{result, error}`; the text a person would read comes out.
 pub(crate) fn output_text(call: &Value) -> String {
+    let text = text_of(call);
+    if call["kind"] == "execute" { janus_base::terminal::shown(&text) } else { text }
+}
+
+fn text_of(call: &Value) -> String {
     let mut parts: Vec<String> = call["content"]
         .as_array()
         .into_iter()
@@ -139,8 +144,11 @@ pub fn unwrap(s: &str) -> String {
 
 /// A command's exit code: from its terminal (`_meta.terminal_exit`), or Codex's output envelope.
 pub(crate) fn exit_code(call: &Value) -> Option<i64> {
-    if let Some(code) = call["_meta"]["terminal_exit"]["exit_code"].as_i64() {
-        return Some(code);
+    let meta = &call["_meta"];
+    if let Some(code) = meta["terminal_exit"]["exit_code"].as_i64() {
+        // Claude Code's runtime says 1 of every failure; the output it passes on opens with the command's own.
+        let own = || text_of(call).trim_start().lines().next()?.strip_prefix("Exit code ")?.trim().parse().ok();
+        return if code == 1 && meta["claudeCode"].is_object() { own().or(Some(code)) } else { Some(code) };
     }
     let envelope = |v: &Value| v["exit_code"].as_i64();
     match &call["rawOutput"] {
@@ -336,6 +344,9 @@ mod tests {
         let air = json!({ "_meta": { "terminal_output": { "data": "ok\n" }, "terminal_exit": { "exit_code": 0 } } });
         assert_eq!((exit_code(&air), output_text(&air)), (Some(0), "ok\n".to_string()));
         assert_eq!(exit_code(&json!({ "rawOutput": "plain" })), None);
+        let claude = |out: &str| json!({ "_meta": { "claudeCode": { "toolName": "Bash" }, "terminal_output": { "data": out }, "terminal_exit": { "exit_code": 1 } } });
+        assert_eq!(exit_code(&claude("Exit code 3\ncase 1 ok")), Some(3), "its runtime says 1 of every failure");
+        assert_eq!(exit_code(&claude("case 1 ok\nExit code 3")), Some(1), "only where Claude Code itself puts it");
         assert_eq!(output_text(&json!({ "rawOutput": { "error": { "message": "no such repo" } } })), "no such repo");
     }
 

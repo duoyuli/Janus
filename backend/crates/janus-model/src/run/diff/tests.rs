@@ -184,7 +184,7 @@ fn a_long_list_of_untracked_files_reads_at_once() {
 }
 
 fn marks(old: &str, new: &str) -> Vec<String> {
-    edit(old, new).0.into_iter().map(|m| format!("{}{}", m.mark, m.text)).collect()
+    edit(old, new, None).0.into_iter().map(|m| format!("{}{}", m.mark, m.text)).collect()
 }
 
 /// An edit shows what it removed and added, with three lines of context, the rest left out.
@@ -232,11 +232,11 @@ fn an_edit_counts_its_lines_as_git_does() {
         ("a\nb\nc", "a\nb\nc", (0, 0)),
         ("a\nb\nc\nd\n", "b\nd\ne\n", (1, 2)),
     ] {
-        assert_eq!(edit(old, new).1, counts, "{old:?} → {new:?}");
+        assert_eq!(edit(old, new, None).1, counts, "{old:?} → {new:?}");
         assert_eq!(git_counts(&dir, old, new), counts, "git: {old:?} → {new:?}");
     }
     // A piece of a file, not the whole: what follows it stays on a line of its own.
-    assert_eq!(edit("a\nb", "a\nb\n").1, (1, 0));
+    assert_eq!(edit("a\nb", "a\nb\n", None).1, (1, 0));
 }
 
 /// A new file shows its own lines and nothing before or after them; how a line ends is not shown.
@@ -282,4 +282,44 @@ fn what_was_brought_in_is_told_apart() {
     let text = format!("{}{}{mark}\n{}", file("a.md", mark), file("b.md", "他改的"), file("a.md", "原来的"));
     let files: Vec<(String, bool)> = parse(&text).into_iter().map(|f| (f.path, f.carried)).collect();
     assert_eq!(files, [("a.md".into(), false), ("b.md".into(), false), ("a.md".into(), true)]);
+}
+
+/// A removed line has the number it had, the others the one they have now.
+#[test]
+fn an_edit_numbers_its_lines_by_where_it_is() {
+    let numbers = |from| edit("a\nb\nc\n", "a\nB\nx\nc\n", from).0.iter().map(|m| (m.mark, m.line)).collect::<Vec<_>>();
+    let (kept, out, came) = (" ", "-", "+");
+    assert_eq!(
+        numbers(Some((10, 12))),
+        [(kept, Some(12)), (out, Some(11)), (came, Some(13)), (came, Some(14)), (kept, Some(15))]
+    );
+    assert!(numbers(None).iter().all(|(_, line)| line.is_none()), "nobody said where");
+}
+
+/// Of a long text only what changed stays; one rewritten whole says how much it was.
+#[test]
+fn a_long_edit_keeps_the_stretches_that_changed() {
+    let old: String = (1..=3000).map(|i| format!("line {i}\n")).collect();
+    let new = old.replace("line 10\n", "ten\n").replace("line 14\n", "").replace("line 2990\n", "a\nb\n");
+    let kept = pieces(&old, &new, 1000);
+    assert_eq!(kept.iter().map(|p| p.line).collect::<Vec<_>>(), [7, 2986], "{kept:?}");
+    assert_eq!(
+        kept[0].old,
+        "line 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\n"
+    );
+    assert_eq!(kept[0].new, "line 7\nline 8\nline 9\nten\nline 11\nline 12\nline 13\nline 15\nline 16\nline 17\n");
+    assert!(kept.iter().all(|p| p.whole.is_none()));
+
+    let rewritten = pieces(&old, &old.replace("line", "row"), 1000);
+    assert_eq!((rewritten.len(), rewritten[0].whole), (1, Some((3000, 3000))));
+    assert!(rewritten[0].old.len() <= 1000 && rewritten[0].new.ends_with('\n'), "whole lines");
+    // One endless line is cut inside it, at a character.
+    let endless = pieces("", &"长".repeat(5000), 1000);
+    assert!(endless[0].new.ends_with("长…") && endless[0].new.len() <= 1003 && endless[0].whole == Some((1, 0)));
+    // Many changes: what there is no more room for is counted with the last one kept.
+    let sparse: String = (1..=3000).map(|i| if i % 20 == 0 { "x\n".into() } else { format!("line {i}\n") }).collect();
+    let many = pieces(&old, &sparse, 1000);
+    let count = |p: &Piece| p.whole.unwrap_or_else(|| edit(&p.old, &p.new, None).1).0;
+    assert!(many.len() < 60);
+    assert_eq!(many.iter().map(count).sum::<usize>(), 150);
 }

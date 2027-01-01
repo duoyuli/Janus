@@ -183,6 +183,23 @@ def drawn(path):
     return min(w, h) >= 120 and w * h >= 50_000 and os.path.getsize(path) > w * h / 400
 
 
+def inked(path, color, near=32):
+    """How many pixels of a picture are of `color` ("#rrggbb"), each part of it within `near`."""
+    flat = path + ".bmp"
+    subprocess.run(["sips", "-s", "format", "bmp", path, "--out", flat], check=True, capture_output=True)
+    with open(flat, "rb") as f:
+        data = f.read()
+    os.remove(flat)
+    start, width, bits = struct.unpack_from("<I", data, 10)[0], *struct.unpack_from("<i6xH", data, 18)
+    step, n = bits // 8, 0
+    line = (width * step + 3) // 4 * 4
+    b, g, r = (int(color[i:i + 2], 16) for i in (5, 3, 1))
+    for at in range(start, len(data) - line + 1, line):
+        row = data[at:at + width * step]
+        n += sum(abs(x - b) <= near and abs(y - g) <= near and abs(z - r) <= near for x, y, z in zip(row[0::step], row[1::step], row[2::step]))
+    return n
+
+
 def speak_while_it_works(ctx, c, app, fake, talk, times=3):
     """Messages sent from the composer of chat `talk`, open in `app`, while its agent (`fake`) runs one command after
     another: the log has moved on between what the app read and what it sends, every time. None is refused, and each

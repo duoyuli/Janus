@@ -159,7 +159,7 @@ impl Post {
     }
 }
 
-fn is_zero(n: &usize) -> bool {
+pub(super) fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
@@ -870,7 +870,7 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], said: &[i64]) {
     let start = |r: &Row| -> i64 {
         match r {
             Row::Section { seq, .. } | Row::Item { seq, .. } => *seq,
-            Row::Head { turn, .. } | Row::Edits { turn, .. } => *turn,
+            Row::Head { turn, .. } | Row::Edits { turn, .. } | Row::Older { turn, .. } => *turn,
             Row::Activity { events, .. } | Row::Text { events, .. } => events.first().copied().unwrap_or(i64::MAX),
             Row::Post { post, .. } => post.seq,
         }
