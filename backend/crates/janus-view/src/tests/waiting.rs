@@ -51,6 +51,9 @@ fn what_waits_offers_what_can_still_be_done() {
     );
     let gone = acts(&lead(&log, false, Lang::Zh));
     assert_eq!(gone.iter().find(|(id, _)| id == "排着").unwrap().1, [Edit, Delete]);
+    let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC);
+    let earlier = fold(&log.events).view(true, true, &words, Layout::default()).sessions["member:lead"].clone();
+    assert!(acts(&earlier).iter().all(|(_, a)| a.is_empty()), "nothing can be done at an earlier moment");
     let en = lead(&log, true, Lang::En);
     assert_eq!(en.pending[0].acts.iter().map(|a| a.label).collect::<Vec<_>>(), ["Send now", "Edit", "Delete"]);
 }

@@ -6,7 +6,7 @@
 
 use super::lines::SentBy;
 use super::turns::Row;
-use super::waiting::{WaitingButton, buttons};
+use super::waiting::{Place, WaitingButton, buttons};
 use super::{RunState, Words, data, list, text, truthy};
 use janus_agents::session_options::AT_OPENING;
 use janus_base::lang::Lang;
@@ -387,19 +387,19 @@ pub(super) fn in_session(st: &RunState, m: &MsgView, subtask: Option<&str>, memb
 
 /// The messages to a conversation still on their way, oldest first, with whose they are when not the person's;
 /// one the person took back is not on its way any more. What comes of dispatched work is worded for the agent, and
-/// shows as a line or a card of its own. `open`: the session is.
+/// shows as a line or a card of its own.
 pub(super) fn pending(
     st: &RunState,
     subtask: Option<&str>,
     member: Option<&str>,
-    open: bool,
+    place: Option<Place>,
     w: &Words,
 ) -> Vec<Pending> {
     let l = w.lang;
     let label = |d: Delivery| -> Option<(&'static str, Tone)> {
         Some(match d {
             Delivery::Pending => (l.pick("发送中…", "Sending…"), Tone::Blue),
-            Delivery::Queued => (l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"), Tone::Amber),
+            Delivery::Queued => (l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"), Tone::Gray),
             Delivery::Next => (l.pick("留言 · 下次会话带给它", "Note · Delivered at its next session"), Tone::Gray),
             Delivery::Interrupt => {
                 (l.pick("正在打断这一轮，马上送达", "Interrupting this turn to deliver the message"), Tone::Blue)
@@ -419,7 +419,7 @@ pub(super) fn pending(
                 None => how.into(),
             };
             let Retract { id, text, images } = Retract::of(m);
-            Some((m.seq, Pending { id, text, delivery: m.delivery, label, tone, images, acts: buttons(m, open, l) }))
+            Some((m.seq, Pending { id, text, delivery: m.delivery, label, tone, images, acts: buttons(m, place, l) }))
         })
         .collect();
     out.sort_by_key(|(seq, _)| *seq);

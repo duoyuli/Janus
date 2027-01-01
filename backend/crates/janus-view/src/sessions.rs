@@ -476,6 +476,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             };
         }
         let retract = if mode.enabled { aside::retractable(st, subtask, member).map(Retract::of) } else { None };
+        let place = (!replaying).then_some(super::waiting::Place { open: f.open && live, writes: mode.enabled });
         let rows = turns::rows(&shown, &options);
         let requests = aside::requests(&evs, st, &rows);
         let plan = aside::plan(&evs);
@@ -506,7 +507,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 git: subtask.and_then(|t| aside::subtask_git(&evs, t, l)),
                 notes,
                 mode,
-                pending: aside::pending(st, subtask, member, f.open && live, drawn.words),
+                pending: aside::pending(st, subtask, member, place, drawn.words),
                 requests,
                 retract,
                 said_at: super::waiting::reply_times(&rows, drawn.events, drawn.clock, l),

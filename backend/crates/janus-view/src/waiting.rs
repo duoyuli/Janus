@@ -43,11 +43,18 @@ fn waits(m: &MsgView) -> bool {
         && matches!(m.delivery, Delivery::Queued | Delivery::Next)
 }
 
-/// The buttons beside message `m`; `open`: its session is, so there is a turn to send it into.
-pub(super) fn buttons(m: &MsgView, open: bool, l: Lang) -> Vec<WaitingButton> {
-    if !waits(m) {
-        return vec![];
-    }
+/// The conversation a message waits in, as it is now.
+#[derive(Clone, Copy)]
+pub(super) struct Place {
+    /// Its session is open: there is a turn to send it into.
+    pub open: bool,
+    /// Its composer takes a message: there is where to change it.
+    pub writes: bool,
+}
+
+/// The buttons beside message `m`; none at a replayed position (no `place`), where nothing can be done.
+pub(super) fn buttons(m: &MsgView, place: Option<Place>, l: Lang) -> Vec<WaitingButton> {
+    let Some(Place { open, writes }) = place.filter(|_| waits(m)) else { return vec![] };
     let mut out = vec![];
     if open && m.delivery == Delivery::Queued {
         out.push(WaitingButton {
@@ -60,7 +67,7 @@ pub(super) fn buttons(m: &MsgView, open: bool, l: Lang) -> Vec<WaitingButton> {
         });
     }
     // What was left on a page is worded for the agent: it is changed on the page.
-    if !m.of_page {
+    if writes && !m.of_page {
         out.push(WaitingButton {
             act: WaitingAct::Edit,
             label: l.pick("编辑", "Edit"),
