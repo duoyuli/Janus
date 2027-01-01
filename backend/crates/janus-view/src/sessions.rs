@@ -18,7 +18,10 @@ use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::event_data::LeadNext;
+use janus_model::session::SessionKey;
+use janus_model::session::compaction::{Compaction, CompactionState};
 use janus_model::session::delivery::PromptChannel;
+use janus_model::session::now::Now;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -61,6 +64,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::SessionNotice,
     // A failed model request the agent tries again: beside the turn (`Quiet`), not a line of its own.
     EventKind::SessionRetrying,
+    // The agent making room in its context: a line across the conversation, and beside the turn meanwhile.
+    EventKind::SessionCompaction,
     // The member's session as it changed Agents: the same one, or a new one.
     EventKind::SessionMoved,
     EventKind::ResultSubmitted,
@@ -284,6 +289,22 @@ impl Quiet {
         }
     }
 
+    /// The agent makes room in its context, since `e` (`session.compaction`): at once, as it does nothing
+    /// else meanwhile.
+    fn compacting(e: &Event, l: Lang) -> Quiet {
+        Quiet {
+            since: e.ts,
+            from: e.ts,
+            text: Compaction::new(CompactionState::InProgress).text(l),
+            help: l
+                .pick(
+                    "Agent 在把前面的对话缩成摘要，给后面腾出地方，完成后接着做",
+                    "The Agent is summing up the conversation so far to make room, and goes on once it is done",
+                )
+                .into(),
+        }
+    }
+
     fn of(last: Option<i64>, l: Lang) -> Option<Quiet> {
         let since = last?;
         Some(Quiet {
@@ -390,6 +411,8 @@ struct Facts {
     rest: Option<LeadRest>,
     /// The event that says it tries a failed model request again (`SessionTurn::retrying`).
     retrying: Option<i64>,
+    /// The event that says it makes room in its context (`SessionTurn::compacting`).
+    compacting: Option<i64>,
     /// Its turn ended on a question of its own (`SessionTurn::asking`).
     asking: bool,
 }
@@ -443,7 +466,13 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         // A stopped chat has no session to come back to.
         let chat = f.chat && st.run.kind == RecordKind::Solo(SoloKind::Chat) && status != Some(RecordStatus::Cancelled);
         let controls_state = f.controls(live, replaying, chat);
+        let of = |n: &&Now| match (subtask, member) {
+            (Some(t), _) => n.session == SessionKey::subtask(t),
+            (None, member) => member == Some(n.member.as_str()),
+        };
+        let context = drawn.words.now.iter().filter(of).filter_map(|n| n.context).max_by_key(|c| c.at);
         let last = events.iter().max().and_then(|s| drawn.events.get(s)).map(|e| e.ts);
+        let last = last.map(|ts| ts.max(context.map_or(0, |c| c.at)));
         // Not on the client's screen: its state, not its rows nor what sits beside them.
         let events = if drawn.only.is_some_and(|k| k != key) { vec![] } else { events };
         let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
@@ -477,10 +506,12 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let requests = aside::requests(&evs, st, &rows);
         let plan = aside::plan(&evs);
         let retrying = f.retrying.and_then(|s| drawn.events.get(&s));
-        let quiet = match retrying {
+        let compacting = f.compacting.and_then(|s| drawn.events.get(&s));
+        let quiet = match (retrying, compacting) {
             _ if !busy || !requests.is_empty() => None,
-            Some(e) => Some(Quiet::retrying(e, l)),
-            None => Quiet::of(last, l),
+            (Some(e), _) => Some(Quiet::retrying(e, l)),
+            (None, Some(e)) => Some(Quiet::compacting(e, l)),
+            (None, None) => Quiet::of(last, l),
         };
         out.insert(
             key,
@@ -499,7 +530,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 controls: aside::controls(&evs, l),
                 controls_state,
                 commands: aside::commands(&evs),
-                usage: aside::usage(&evs, l),
+                usage: aside::usage(&evs, context, l),
                 git: subtask.and_then(|t| aside::subtask_git(&evs, t, l)),
                 notes,
                 mode,
@@ -556,6 +587,7 @@ fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
         chat: false,
         rest: None,
         retrying: turn.and_then(|s| s.retrying),
+        compacting: turn.and_then(|s| s.compacting),
         asking: turn.is_some_and(|s| s.asking),
     }
 }
@@ -582,6 +614,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             chat: true,
             rest: None,
             retrying: turn.retrying,
+            compacting: turn.compacting,
             asking: turn.asking,
         }
     } else {
@@ -599,6 +632,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             chat: false,
             rest: if lead { st.lead_rest() } else { None },
             retrying: turn.retrying,
+            compacting: turn.compacting,
             asking: turn.asking,
         }
     }

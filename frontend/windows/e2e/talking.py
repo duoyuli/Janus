@@ -513,6 +513,31 @@ def session_plan(ctx, c):
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 
+@scenario("session-compaction", beside=True)
+def session_compaction(ctx, c):
+    """Agent 压缩上下文：活动行写正在压缩，会话里一条分隔线写着进行中，完成后写前后各占多少；失败的写明原因"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "对账 [play:claude-compact]"})["id"]
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", f"open solo:{talk}")
+    now = lambda s: lead(s)["quiet"]
+    app.until(lambda s: now(s) == "正在压缩上下文" and "正在压缩上下文" in s["texts"], "活动行和分隔线都写着正在压缩", show=now)
+    app.do("shot compacting")
+    for gate in ("play-go", "play-end"):
+        ctx.fake.touch(gate)
+    done = "已压缩上下文 · 13.2K → 3.4K tokens"
+    st = app.until(lambda s: done in s["texts"] and replies(s), "压缩完写着前后各占多少", show=lambda s: s["texts"])
+    c("正在压缩上下文" not in st["texts"], "还是那一条分隔线，不再写正在压缩")
+    ctx.api("POST", f"{ctx.at(talk)}/actions", {"type": "message", "member": "lead", "text": "再来 [play:opencode-compact-failed]"})
+    st = app.until(lambda s: {"上下文没有压缩成功", "Model request failed: overloaded"} <= set(s["texts"]), "失败的写明原因", show=lambda s: s["texts"])
+    app.do("appearance dark", "shot compacted")
+    c(drawn(app.picture("compacting")) and drawn(app.picture("compacted")), "压缩中和压缩后（compacting.png、compacted.png）")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
 @scenario("hiring")
 def hiring(ctx, c):
     """缺人时找招聘顾问：开始页写的事带进对话；提议在对话里是一张卡片，查看后创建，新的人加进刚才要开始的队伍；不要的一批点「不用了」"""
