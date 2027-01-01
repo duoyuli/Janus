@@ -17,6 +17,7 @@ pub mod api;
 pub mod artifact_tool;
 mod ask;
 mod ask_user;
+pub mod background;
 pub mod calls;
 mod checks;
 pub mod compaction;

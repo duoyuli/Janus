@@ -64,6 +64,9 @@ const SHOWN: &[EventKind] = &[
     EventKind::SessionHandedBack,
     EventKind::SessionInterrupted,
     EventKind::TurnStopped,
+    EventKind::TurnBegan,
+    // A command the agent had in the background, over; one that runs is over the composer (`background`).
+    EventKind::BackgroundEnded,
     EventKind::SessionNotice,
     // A failed model request the agent tries again: beside the turn (`Quiet`), not a line of its own.
     EventKind::SessionRetrying,
@@ -366,6 +369,8 @@ pub struct SessionView {
     pub notes: BTreeMap<i64, SectionNote>,
     /// What the composer shows and offers: its state, its buttons and its placeholder.
     pub mode: Mode,
+    /// What its agent runs in the background now, over the composer; `None` while nothing does.
+    pub background: Option<super::background::Running>,
     /// Messages on their way to it, and its requests waiting on the person.
     pub pending: Vec<Pending>,
     pub requests: Vec<Waiting>,
@@ -506,9 +511,10 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         // One that is not open yet has not said that it does not.
         let steers = drawn.words.now.iter().filter(of).all(|n| n.steers);
+        let background = st.background.running(member.filter(|_| f.open), l);
         let mut mode = mode(&f, composer, live, steers, st.run.kind, drawn);
         if f.chat && f.open && live && composer == Composer::Converse && st.subagents.any_at_work(&evs, drawn.words) {
-            super::subagents::still_at_work(&mut mode, l);
+            super::subagents::still_at_work(&mut mode, background.is_some(), l);
         }
         if drawn.reports && mode.enabled {
             let name = &(drawn.member)(with);
@@ -553,6 +559,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 git: subtask.and_then(|t| aside::subtask_git(&evs, t, l)),
                 notes,
                 mode,
+                background,
                 pending: aside::pending(st, subtask, member, place, drawn.words),
                 requests,
                 retract,

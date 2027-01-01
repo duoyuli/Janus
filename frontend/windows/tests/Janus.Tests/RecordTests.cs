@@ -663,6 +663,29 @@ public sealed class RecordTests
     }
 
     [Fact]
+    public void A_session_says_what_runs_in_the_background()
+    {
+        var session = new SessionView(Json.Parse("""
+            {"background":{"title":"2 个命令在后台运行","commands":[{"id":"b1","command":"npm run dev","since":1000,"canStop":true},{"id":"b2","command":"tail -f a","since":2000,"canStop":false}]}}
+            """));
+        Assert.Equal(new("2 个命令在后台运行", [new("b1", "npm run dev", 1000, true), new("b2", "tail -f a", 2000, false)]), session.Background);
+        Assert.Null(new SessionView(Json.Parse("""{"background":null}""")).Background);
+        Assert.Equal("ready", LivePreview.Of(Json.Parse("""{"text":"","background":{"b1":"ready"}}"""))?.Background["b1"].Str);
+    }
+
+    [Fact]
+    public void One_command_in_the_background_is_stopped_by_its_id() => OneThread.Run(async () =>
+    {
+        var (service, _) = Busy();
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        Assert.True(await model.StopBackground(model.Lead, "b1"));
+        var sent = service.Done.Last(s => s.Path == Path + "/actions").Body;
+        Assert.Equal(("stopBackground", "b1", "lead"), (sent["type"].Str, sent["id"].Str, sent["member"].Str));
+        model.Close();
+    });
+
+    [Fact]
     public void A_proposal_says_who_and_what_became_of_them()
     {
         var line = Assert.IsType<Line.Proposal>(Line.Of(Json.Parse("""

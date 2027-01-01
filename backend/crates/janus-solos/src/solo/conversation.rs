@@ -10,7 +10,7 @@ use crate::dispatch::Look;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::tr;
-use janus_kernel::records::{RecordRow, RecordsDb};
+use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
 use janus_kernel::told::Happened;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -178,8 +178,8 @@ impl Solos {
 
     /// Keep at most `max_open_chats` chats open: beyond that, the ones used longest ago (opened,
     /// messaged or answered) close, but never `used`, the one used just now, nor one at work or
-    /// waiting on the person. When every other one is busy it stays over the limit until one of
-    /// them ends its turn and comes here.
+    /// waiting on the person. When every other one is busy it stays over the limit until one ends
+    /// its turn and comes here with an idle one among the rest.
     fn trim_chats(&self, used: &Solo) {
         let chats: Vec<Arc<Solo>> = self.registry.all().into_iter().filter(|s| s.kind == SoloKind::Chat).collect();
         let open = chats.iter().filter(|s| s.hub.st.lock().unwrap().main.sid().is_some()).count();
@@ -333,10 +333,20 @@ impl Conversant for Solo {
         self.kind.closes_when_idle()
     }
 
-    /// Between turns, and not stopped.
+    /// Between turns with nothing in the background and no subagent at work, which would end with its session, and not stopped.
     fn parkable(&self) -> bool {
         let st = self.hub.st.lock().unwrap();
-        st.main.idle_since().is_some() && st.status != RecordStatus::Cancelled && !self.subagents_at_work()
+        st.main.idle_since().is_some()
+            && st.status != RecordStatus::Cancelled
+            && !st.background.any()
+            && !self.subagents_at_work()
+    }
+
+    /// A chat the person began. One handed out is over for whoever waits for it once its turn is, like a goal run's
+    /// subtask.
+    fn keeps_background(&self) -> bool {
+        let of_person = |solos: &Arc<Solos>| Some(solos.k.db.record(&self.hub.id).ok()??.origin == RecordOrigin::User);
+        self.kind == SoloKind::Chat && self.solos().as_ref().and_then(of_person) == Some(true)
     }
 
     /// It is interrupted, as after a restart; until it leaves memory it is marked parked, so the

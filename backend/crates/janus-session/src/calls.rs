@@ -143,7 +143,7 @@ pub fn unwrap(s: &str) -> String {
 }
 
 /// A command's exit code: from its terminal (`_meta.terminal_exit`), or Codex's output envelope.
-fn exit_code(call: &Value) -> Option<i64> {
+pub(crate) fn exit_code(call: &Value) -> Option<i64> {
     let meta = &call["_meta"];
     if let Some(code) = meta["terminal_exit"]["exit_code"].as_i64() {
         // Claude Code's runtime says 1 of every failure; the output it passes on opens with the command's own.

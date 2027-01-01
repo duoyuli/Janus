@@ -16,7 +16,12 @@ fn unwrapped(ran: &str) -> Option<Cow<'_, str>> {
         return None;
     }
     if let Some(inner) = script.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
-        return (!inner.contains('\'')).then_some(Cow::Borrowed(inner));
+        if !inner.contains('\'') {
+            return Some(Cow::Borrowed(inner));
+        }
+        // A quote in it ends the string, stands by itself and begins the string again.
+        let parts: Vec<&str> = inner.split(r"'\''").collect();
+        return parts.iter().all(|p| !p.contains('\'')).then(|| Cow::Owned(parts.join("'")));
     }
     if let Some(inner) = script.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
         return unescaped(inner).map(Cow::Owned);
@@ -50,6 +55,8 @@ mod tests {
     fn a_command_reads_as_it_was_typed() {
         assert_eq!(typed("/bin/zsh -lc 'cat a.py && cat b.md'"), "cat a.py && cat b.md");
         assert_eq!(typed(r#"bash -lc "echo \"it's\" \$HOME""#), r#"echo "it's" $HOME"#);
+        assert_eq!(typed("/bin/zsh -lc 'npm run dev'"), "npm run dev");
+        assert_eq!(typed(r"bash -c 'echo '\''a'\'' b'"), "echo 'a' b", "a quote between single quotes");
         assert_eq!(typed("/bin/zsh -lc ls"), "ls");
         assert_eq!(typed("/bin/zsh -lc 'printf \"a\nb\"'"), "printf \"a\nb\"", "over several lines");
         for other in [
@@ -57,6 +64,7 @@ mod tests {
             "zsh -lc",
             "zsh run.sh 'a'",
             "zsh -lc 'a' 'b'",
+            "git log -c 'x'",
             r#"zsh -lc "a" "b""#,
             "zsh -lc 'a' && rm b",
             "python3 -c 'print(1)'",

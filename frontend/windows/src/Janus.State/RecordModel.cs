@@ -436,6 +436,9 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
     public Task<bool> Pick(Conversation on, Control control, string value) =>
         Act(on.Target.Action("control").With("id", control.Id).With("value", value).With("via", control.Via));
 
+    /// <summary>Stop one of the commands the agent of <paramref name="on"/> runs in the background.</summary>
+    public Task<bool> StopBackground(Conversation on, string id) => Act(on.Target.Action("stopBackground").With("id", id));
+
     /// <summary>The approval over <paramref name="on"/>'s composer, answered from the keyboard while nothing is written there and no picture waits to go. Whether there was one to answer.</summary>
     public bool AnswerDocked(Conversation on, bool deny) => MayAnswer(on, deny) && Asks.AnswerDocked(on.Waiting[on.Showing].Card, deny);
 

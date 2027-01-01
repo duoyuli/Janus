@@ -3,8 +3,18 @@
 
 import json
 import os
+import re
 import threading
 import time
+
+
+def works(agent, sid, prompt):
+    """The turns of plain work `prompt` asks for. True when cancelled."""
+    calls = re.search(r"\[calls(?::(\d+))?\]", prompt)
+    return bool("[work]" in prompt and work(agent, sid)
+                or calls and run_calls(agent, sid, calls.group(1) and int(calls.group(1)))
+                or "[run-long]" in prompt and run_long(agent, sid)
+                or "[patch]" in prompt and patch(agent, sid))
 
 
 def work(agent, sid):

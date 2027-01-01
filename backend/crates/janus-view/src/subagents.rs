@@ -151,10 +151,14 @@ impl SubagentFold {
 
 /// The composer `mode` of a chat whose turn is over while those its agent handed work to go on: the person can stop
 /// them.
-pub(super) fn still_at_work(mode: &mut Mode, l: Lang) {
+pub(super) fn still_at_work(mode: &mut Mode, commands: bool, l: Lang) {
     mode.state = l.pick("子 Agent 还在做", "Its subagents are still working").into();
     mode.tone = Tone::Blue;
-    let label = l.pick("停止子 Agent", "Stop Subagents").into();
+    let label = match commands {
+        true => l.pick("停止子 Agent 和后台命令", "Stop Subagents and Commands"),
+        false => l.pick("停止子 Agent", "Stop Subagents"),
+    };
+    let label = label.into();
     mode.buttons.insert(0, Button { act: Act::Interrupt, label, primary: false, danger: true });
 }
 

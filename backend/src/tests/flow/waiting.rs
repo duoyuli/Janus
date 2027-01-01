@@ -315,3 +315,24 @@ async fn what_was_taken_back_is_still_said_when_the_message_saying_it_goes() {
         let _ = std::fs::remove_dir_all(&h.dir);
     }
 }
+
+/// Sent now while the agent is in a turn it began by itself, the message ends that turn and goes in next.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_sent_now_takes_the_place_of_the_agents_own_turn() {
+    for kind in ["claude", "grok", "opencode"] {
+        let h = harness(&format!("waiting-own-{kind}"), &[("lead", false), ("m1", true)], json!({}));
+        let mut fake = h.app.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+        fake["kind"] = json!(kind);
+        h.app.k.db.put_config(ConfigKind::Agent, "fake", &fake, now_ms()).unwrap();
+        let run = chat(&h.app.solos, "m1", "[bg:one]").await;
+        wait_until(&h.app, &run, "the command left running", |e| has(e, "background.started")).await;
+        std::fs::write(h.dir.join("fake/own-hold"), "").unwrap();
+        std::fs::write(h.dir.join("fake/bg-one"), "").unwrap();
+        wait_until(&h.app, &run, "its own turn", |e| has(e, "turn.began")).await;
+        let id = queue(&h, &run, "先看这个").await;
+        assert!(done(&send_now(&h, &run, &id).await), "{kind}");
+        wait_logged(&h, "own turn cancelled").await;
+        wait_until(&h.app, &run, "the message in", |e| went_in(e, &id)).await;
+        assert!(waiting(&h, &run, "lead").is_empty(), "{kind}");
+    }
+}

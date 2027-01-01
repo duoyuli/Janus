@@ -134,6 +134,9 @@ fn air(root: &str, method: &str, params: &Value) -> Option<News> {
             Some(how) => News::Ended { id: text(&u["subagentSessionId"]), how, said: String::new() },
             None => News::Nothing,
         }),
+        // What one left running in the background is followed with the session's (`background::AIR`): it may outlive
+        // who started it.
+        Some("async_task_spawned" | "async_task_progress" | "async_task_state_update") => None,
         _ => did(root, method, params),
     }
 }

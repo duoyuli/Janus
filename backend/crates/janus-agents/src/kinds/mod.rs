@@ -7,6 +7,7 @@
 //! matching on the kind, and what follows from the facts is derived once, on `Profile`.
 
 mod antigravity;
+pub mod background;
 mod claude;
 mod claude_sessions;
 pub(crate) mod codex;

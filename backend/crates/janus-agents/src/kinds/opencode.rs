@@ -5,6 +5,7 @@
 //! when its process starts, in its inline config (`OPENCODE_CONFIG_CONTENT`); its MCP servers go
 //! in `session/new` as for any agent.
 
+use super::background;
 use super::refusal::{self, NotReopened, Refusal};
 use super::{ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Place, Profile};
 use crate::catalog::{Auth, Kind};
@@ -95,6 +96,7 @@ pub(super) static PROFILE: Profile = Profile {
     tokens_said: None,
     turn_usage: None,
     account_notice: None,
+    background: Some(background::OPENCODE),
     instructions: InstructionChannel::System,
     launch_opening: Some(launch_opening),
     own_server: Some(own_server),

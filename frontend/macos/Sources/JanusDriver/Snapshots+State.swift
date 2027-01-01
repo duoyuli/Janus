@@ -501,6 +501,12 @@ extension Snapshots {
                         // Where that panel and the composer are on the screen.
                         "panelLayout": r.janusPanel[target] == nil ? .null : probes.panelLayout(target.label),
                         // The messages that wait above the composer to be read.
+                        // What runs in the background, over the composer, with the last lines each wrote.
+                        "background": info.background.map { b in
+                            ["title": JSON(b.title), "commands": JSON.array(b.commands.map {
+                                ["id": JSON($0.id), "command": JSON($0.command), "canStop": JSON($0.canStop), "output": JSON(live?.background[$0.id] ?? "")]
+                            })]
+                        } ?? .null,
                         "pending": JSON.array(info.pending.map { ["text": JSON($0.text), "label": JSON($0.label), "images": JSON($0.images.count), "acts": JSON($0.acts.map(\.label))] }),
                         // When each finished reply was said, by its row, in the conversation's order.
                         "replies": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).compactMap { row in info.saidAt[row.id].map { ["row": JSON(row.id), "said": JSON($0)] } }),

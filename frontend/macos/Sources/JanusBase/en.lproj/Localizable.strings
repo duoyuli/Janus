@@ -979,6 +979,7 @@
 "收起这一轮的工作过程" = "Collapse this turn's work";
 "展开这一轮的工作过程" = "Expand this turn's work";
 "正在工作 · %@" = "Working · %@";
+"更早的输出没有显示" = "Earlier output not shown";
 "全部输出" = "All Output";
 "显示全部 %lld 行" = "Show All %lld Lines";
 "新增" = "Added";
@@ -2204,3 +2205,4 @@
 "停止「%@」" = "Stop “%@”";
 "这个请求不用回答了，你写的已移到输入框" = "This request no longer needs an answer. What you wrote is in the message box.";
 "Janus 自带的，固定在这一组" = "Comes with Janus and stays in this group";
+"还没有输出" = "No output yet";

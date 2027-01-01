@@ -74,6 +74,7 @@ pub(super) fn role(e: &Event) -> Role {
         },
         EventKind::UserMessage if d["handed"]["why"] == HandedWhy::Asked.as_str() => Role::Pinned,
         EventKind::UserMessage => Role::Opener,
+        EventKind::TurnBegan => Role::Opener,
         EventKind::QuestionAnswered if answers_a_collaborator(e) => Role::Opener,
         EventKind::MessageRouted => {
             if super::delivery_of(d) == Some(Delivery::Steer) {
@@ -166,7 +167,8 @@ fn untold(e: &Event, st: &RunState) -> bool {
     let ids = match e.kind() {
         EventKind::MessageRouted => vec![text(&d["id"])],
         EventKind::MessageDelivered => super::texts(&d["ids"]),
-        EventKind::QuestionAnswered => return true,
+        // Nobody's words opened it: what it says tells enough.
+        EventKind::QuestionAnswered | EventKind::TurnBegan => return true,
         _ => return false,
     };
     let elsewhere = |m: &MsgView| {
@@ -623,8 +625,9 @@ impl<'a> Turn<'a> {
 
     fn push(&mut self, e: &'a Event) {
         self.items.push(e);
-        // What comes back to a Loop may come long after its turn: no work of that turn's.
-        if e.kind() != EventKind::LoopDispatchEnded {
+        // What comes back to a Loop, or was left in the background, may come long after its turn: no work of
+        // that turn's.
+        if !matches!(e.kind(), EventKind::LoopDispatchEnded | EventKind::BackgroundEnded) {
             self.end = self.end.max(e.ts);
         }
         self.last = self.last.max(e.seq);

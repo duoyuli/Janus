@@ -147,7 +147,7 @@ what Janus's launcher would hand Pi (`as_pi`); a new session's response names a 
 API in JANUS_PI_PROVIDER is logged with its key left out ("pi provider <api> <baseUrl> <model> key"). "[pi-fail:<name>]"
 in a chat's message fails the turn as Pi's model did (`PI_ERRORS`), "[pi-retry]" asks it once more and then answers; while FAKE_DIR/pi-fails exists, every turn fails as the one it names.
 
-With a `rewind` file in FAKE_DIR it remembers each session's prompts and can forget the last ones, as its kind does (fake_rewind.py).
+"[bg:<name>]" in a chat's message leaves a command running in the background (fake_background.py). With a `rewind` file in FAKE_DIR it remembers each session's prompts and can forget the last ones, as its kind does (fake_rewind.py).
 
 Started to sign in to an account it is fake_login.py.
 """
@@ -169,6 +169,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 if "login" in sys.argv:
     import fake_login
     fake_login.run()
+import fake_background  # noqa: E402
 import fake_plan  # noqa: E402
 import fake_reopen  # noqa: E402
 import fake_subagents  # noqa: E402
@@ -573,6 +574,7 @@ def on_term(signum, _frame):
     """Stop as asked, once FAKE_DIR/exit-hold is gone (an agent slow to stop)."""
     while os.path.exists(os.path.join(DIR, "exit-hold")):
         time.sleep(0.02)
+    fake_background.end_all()
     signal.signal(signum, signal.SIG_DFL)
     os.kill(os.getpid(), signum)
 
@@ -603,6 +605,7 @@ def ask_client(method, params):
         if msg.get("id") == rid and "method" not in msg:
             answered.set()
             return msg.get("result")
+        fake_background.takes(HERE, msg)
     sys.exit(0)
 
 
@@ -730,7 +733,6 @@ def held(name):
 
 def wait_cancel(seconds):
     """Sleep, but stop early when the client sends session/cancel. Steering joins meanwhile."""
-    import time
     end = time.time() + seconds
     while time.time() < end:
         check_account()
@@ -1046,14 +1048,8 @@ def prompt(msg):
                 {"content": "再算一遍", "status": "pending", "priority": "low"}]}}})
             snapshot(sid, 52000, 200000)
         here = sys.modules[__name__]
-        if "[work]" in text and fake_work.work(here, sid):
-            return {"stopReason": "cancelled"}
-        calls = re.search(r"\[calls(?::(\d+))?\]", text)
-        if calls and fake_work.run_calls(here, sid, calls.group(1) and int(calls.group(1))):
-            return {"stopReason": "cancelled"}
-        if "[run-long]" in text and fake_work.run_long(here, sid):
-            return {"stopReason": "cancelled"}
-        if "[patch]" in text and fake_work.patch(here, sid):
+        fake_background.start(here, sid, text)
+        if fake_work.works(here, sid, text):
             return {"stopReason": "cancelled"}
         kids = re.search(r"\[kids:(\w+)\]", text)
         if kids and fake_subagents.run(here, sid, kids.group(1)):
@@ -1845,6 +1841,8 @@ def log_collaboration(params):
 for line in STDIN:
     msg = json.loads(line)
     method, mid = msg.get("method"), msg.get("id")
+    if fake_background.takes(sys.modules[__name__], msg):
+        continue
     if mid is None:
         continue
     try:
@@ -1872,6 +1870,7 @@ for line in STDIN:
             if os.path.exists(os.path.join(DIR, "steer")):
                 res["_meta"] = {"steering": {"supported": True}}
             fake_rewind.declare(HERE, res)
+            fake_background.declare(sys.modules[__name__], msg["params"], res)
         elif method == "session/new":
             msg["params"] = as_kind(msg["params"])
             if lead_session(msg["params"]):

@@ -215,11 +215,12 @@ async fn some_go_on_after_the_turn() {
     assert_eq!(mode(&id).await["state"], "等你回话");
     assert!(solo.parkable());
 
-    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "[kids:on] 再来" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "[bg:web] [kids:on] 再来" }));
     let waits = |e: &[Event]| {
         e.iter().filter(|e| e.kind.as_str() == "member.status" && e.text.contains("等待你的消息")).count() == 2
     };
     wait_until(&h.app, &id, "the second turn over", waits).await;
+    assert_eq!(mode(&id).await["buttons"][0]["label"], "停止子 Agent 和后台命令", "it says all it stops");
     act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &id, "stopped", over(2)).await;
     assert_eq!(kids(&h, &id).await[1]["state"], "stopped");

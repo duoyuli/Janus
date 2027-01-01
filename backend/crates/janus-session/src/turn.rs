@@ -6,7 +6,7 @@ use crate::acp::client::{AcpConn, Incoming};
 use crate::subagents::Heard;
 use crate::watch::CallsOut;
 use crate::*;
-use crate::{open::*, requests::*, steering::Steered};
+use crate::{background, open::*, requests::*, steering::Steered};
 use anyhow::{Result, bail};
 use janus_agents::kinds::subagents::News;
 use janus_base::lang::Lang;
@@ -58,6 +58,11 @@ struct Streaming<'t> {
     /// Why the turn failed, for an agent that says so before it ends the turn as any other
     /// (`Profile::turn_failed`).
     failed: Option<String>,
+    /// The turn is the agent's own, with no prompt to wait for, and once it is over, whether it was done.
+    own: bool,
+    own_over: Option<bool>,
+    /// Its words were the last of it: no call since.
+    spoke: bool,
     sid: &'t str,
     /// What its agent asked and waits for.
     requests: Requests<'t>,
@@ -84,6 +89,11 @@ impl Streaming<'_> {
         self.flushed == 0 && conn.kind.profile().answered(&self.out).is_err()
     }
 
+    /// When its own turn is over, for an agent that does not say so (`background::quiet_end`).
+    fn own_end(&self) -> Option<tokio::time::Instant> {
+        crate::background::quiet_end(self.heard, self.spoke, !self.turn.tools.is_empty()).filter(|_| self.own)
+    }
+
     /// The lead got somewhere since Janus last asked: quiet again, it is asked anew.
     fn moved_on(&mut self) {
         self.asks = 0;
@@ -95,6 +105,15 @@ impl Streaming<'_> {
         janus_model::session::goal_settle::confirmed(&self.out[self.said_from..])
     }
 }
+
+/// What opens a turn: words sent to the agent, or the agent itself, with what it sent of it so far.
+enum Opens<'a> {
+    Prompt(&'a str),
+    Agent(Option<Incoming>),
+}
+
+/// The agent's answer to a prompt, which ends its turn.
+type Answer = std::pin::Pin<Box<dyn Future<Output = Result<Value>> + Send>>;
 
 /// What one wake-up of a streaming turn leads to.
 enum Next {
@@ -119,9 +138,34 @@ impl Sessions {
         ctx: &Ctx<'_>,
         ctl: Option<&mut Control>,
     ) -> Result<String> {
+        self.stream(h, session, Opens::Prompt(text), ctx, ctl).await
+    }
+
+    /// Stream a turn the agent began by itself, `first` being what it sent of it so far.
+    pub(crate) async fn stream_own_turn<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        session: &mut PromptSession<'_>,
+        first: Option<Incoming>,
+        ctx: &Ctx<'_>,
+        ctl: &mut Control,
+    ) -> Result<String> {
+        let out = self.stream(h, session, Opens::Agent(first), ctx, Some(ctl)).await;
+        self.own_turn_over(h);
+        out
+    }
+
+    async fn stream<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        session: &mut PromptSession<'_>,
+        opens: Opens<'_>,
+        ctx: &Ctx<'_>,
+        ctl: Option<&mut Control>,
+    ) -> Result<String> {
         let mut turn = crate::acp::updates::Turn::default();
         let started = now_ms();
-        let out = self.stream_turn(h, session, text, ctx, ctl, &mut turn).await;
+        let out = self.stream_turn(h, session, opens, ctx, ctl, &mut turn).await;
         self.retry_over(h, &mut turn, ctx);
         self.end_compactions(h, &mut turn.compactions, ctx);
         self.end_calls(h, &mut turn, ctx);
@@ -136,7 +180,7 @@ impl Sessions {
         &self,
         h: &H,
         session: &mut PromptSession<'_>,
-        text: &str,
+        opens: Opens<'_>,
         ctx: &Ctx<'_>,
         mut ctl: Option<&mut Control>,
         turn: &mut crate::acp::updates::Turn,
@@ -147,12 +191,15 @@ impl Sessions {
         // The prompt goes out here, before the loop first waits on it: a message the person sent
         // while the session opened is steered right away, and must reach the agent after the
         // prompt it joins, not as a steer into an idle session that the agent turns down.
-        let send = |text: &str| {
+        let send = |text: &str| -> Answer {
             let params = json!({ "sessionId": sid, "prompt": self.prompt_blocks(h, conn, text) });
             Box::pin(conn.send_request("session/prompt", params, None))
         };
         h.before_prompt(ctx).await;
-        let mut prompt = send(text);
+        let (mut prompt, own, first) = match opens {
+            Opens::Prompt(text) => (send(text), false, None),
+            Opens::Agent(first) => (Box::pin(std::future::pending()) as Answer, true, first),
+        };
         let mut s = Streaming {
             turn,
             out: String::new(),
@@ -164,6 +211,9 @@ impl Sessions {
             said_from: 0,
             work_open: false,
             failed: None,
+            own,
+            own_over: None,
+            spoke: false,
             sid,
             requests: Requests::default(),
         };
@@ -171,7 +221,13 @@ impl Sessions {
         let _live_end = LiveEnd { sessions: self, h, ctx };
         let _tokens_end = self.tokens_turn(h, ctx, conn.kind, sid);
         let out: Result<String> = async {
+        if let Some(first) = first {
+            self.incoming(h, session, Some(first), ctx, &mut s).await?;
+        }
         loop {
+            if s.own && s.own_over.is_some() {
+                return Ok(self.own_turn_done(h, conn, ctx, &mut ctl, &mut s));
+            }
             let held = ctl.as_deref().is_some_and(Control::held_by_person) || !s.requests.is_empty();
             let (look, quiet_goal) = self.look_at_goal(h, conn, ctx, held, &mut s);
             let look = until(look);
@@ -182,12 +238,19 @@ impl Sessions {
             let unshown = (s.out.len() > s.flushed && !notice) || !s.turn.thought.is_empty();
             let quiet = until(unshown.then(|| tokio::time::Instant::now() + MESSAGE_QUIET));
             let live_tick = until(crate::live::live_due(s.turn));
+            let background_tick = until(self.background_due(h));
+            let own_end = until(s.own_end().filter(|_| s.requests.is_empty() && self.own_turn_unnamed(h)));
             let next = tokio::select! {
                 _ = live_tick => {
                     let said = if notice { "" } else { &s.out[s.flushed..] };
                     self.live_frame(h, ctx, said, s.turn);
                     Next::Wait
                 }
+                _ = background_tick => {
+                    self.look_at_background(h, ctx);
+                    Next::Wait
+                }
+                _ = own_end => Next::Done(self.own_turn_done(h, conn, ctx, &mut ctl, &mut s)),
                 // Looked at anew: its board may have gone to work since the wait began, which nothing here tells.
                 _ = look => match quiet_goal && self.look_at_goal(h, conn, ctx, held, &mut s).1 {
                     true => self.settle_goal(h, conn, ctx, sid, &mut s).await?,
@@ -197,7 +260,7 @@ impl Sessions {
                     self.flush_said(h, conn, &mut s, ctx);
                     Next::Wait
                 }
-                res = &mut prompt, if !s.following => self.prompt_returned(h, session, ctx, &mut ctl, &mut s, res?).await?,
+                res = &mut prompt, if !s.following && !s.own => self.prompt_returned(h, session, ctx, &mut ctl, &mut s, res?).await?,
                 cmd = steer => {
                     let Some(c) = ctl.as_deref_mut() else { continue };
                     // The attempt's sender only goes away when the run is cancelled.
@@ -266,11 +329,6 @@ impl Sessions {
         s: &mut Streaming<'_>,
     ) {
         self.tokens_said(h, conn.kind, s.sid, (method, params), ctx);
-        if let Some(said) = crate::compaction::said(conn.kind, s.sid, (method, params)) {
-            // What it said before stands above it.
-            self.flush_said(h, conn, s, ctx);
-            return self.compacting(h, said, &mut s.turn.compactions, ctx);
-        }
         let whole;
         let params = match s.turn.subagents.hear(conn.kind, s.sid, method, params) {
             Heard::Own => params,
@@ -288,6 +346,25 @@ impl Sessions {
                 return;
             }
         };
+        match self.heard_of_background(h, conn, (method, params), ctx, Some(&*s.turn)) {
+            background::Heard::Pass => {}
+            background::Heard::Taken => return,
+            background::Heard::TurnOver { done, answer } => {
+                // In a turn of the person's, what it said in its own is a piece apart.
+                self.flush_said(h, conn, s, ctx);
+                // What it used is on record call by call; its sum has what it did not say so, and its cost.
+                if s.own {
+                    self.prompt_tokens(h, conn.kind, s.sid, &answer, ctx);
+                }
+                s.own_over = Some(done);
+                return;
+            }
+        }
+        if let Some(said) = crate::compaction::said(conn.kind, s.sid, (method, params)) {
+            // What it said before stands above it.
+            self.flush_said(h, conn, s, ctx);
+            return self.compacting(h, said, &mut s.turn.compactions, ctx);
+        }
         if method != "session/update" {
             return;
         }
@@ -305,6 +382,11 @@ impl Sessions {
             self.flush_said(h, conn, s, ctx);
         }
         self.on_update(h, plan.as_ref().unwrap_or(u), &mut s.out, &mut s.flushed, s.turn, ctx);
+        match u["sessionUpdate"].as_str() {
+            Some("agent_message_chunk") => s.spoke = true,
+            Some("agent_thought_chunk" | "tool_call") => s.spoke = false,
+            _ => {}
+        }
         if u["sessionUpdate"] == "tool_call" {
             s.said_from = s.out.len();
             // At work in a turn of its own. What it does in answer to an ask counts once it took a
@@ -313,6 +395,24 @@ impl Sessions {
                 s.moved_on();
             }
         }
+        self.show_background(h, ctx, s.turn);
+    }
+
+    /// The agent's own turn is over: what it said goes on record, and the conversation goes on.
+    fn own_turn_done<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        ctx: &Ctx<'_>,
+        ctl: &mut Option<&mut Control>,
+        s: &mut Streaming<'_>,
+    ) -> String {
+        self.flush_said(h, conn, s, ctx);
+        let interrupted = ctl.as_mut().is_some_and(|c| std::mem::take(&mut c.interrupted));
+        if s.own_over == Some(false) && !interrupted {
+            self.own_turn_failed(h, ctx);
+        }
+        std::mem::take(&mut s.out)
     }
 
     /// The prompt came back: answer what arrived with it, then end the turn, or, in goal mode,
@@ -401,7 +501,7 @@ impl Sessions {
         held: bool,
         s: &mut Streaming<'_>,
     ) -> (Option<tokio::time::Instant>, bool) {
-        if ctx.subtask.is_some() || !(s.following || goal_active(h, ctx)) {
+        if ctx.subtask.is_some() || s.own || !(s.following || goal_active(h, ctx)) {
             return (None, false);
         }
         let calls = s.turn.calls_out(|c| h.sleeps_in(ctx, c));
@@ -691,7 +791,7 @@ impl Sessions {
                         .scope(ctx.subtask, ctx.attempt);
                     self.emit(h, e);
                 }
-                if let Some(status) = ended {
+                if let Some(status) = ended.map(|end| self.call_end(h, &id, entry, end)) {
                     turn.live_tools.remove(&id);
                     self.out_of_call(h, Some(&id), ctx);
                     let entry = turn.tools.remove(&id).unwrap();
@@ -820,8 +920,9 @@ impl Sessions {
         self.out_of_call(h, None, ctx);
         for (id, call) in open {
             let ms = turn.started.remove(&id).map(|at| now_ms() - at);
-            self.record_call(h, &id, &call, CallEnd::Cancelled, ms, ctx);
+            self.record_call(h, &id, &call, self.call_end(h, &id, &call, CallEnd::Cancelled), ms, ctx);
         }
+        self.show_background(h, ctx, turn);
         self.note_calls_out(h, turn, ctx);
     }
 
@@ -1021,7 +1122,7 @@ pub(crate) fn summarize_output(entry: &Value) -> String {
 }
 
 /// Sleeps until `at`; with no `at` it never wakes: a `select!` branch that is not due.
-async fn until(at: Option<tokio::time::Instant>) {
+pub(crate) async fn until(at: Option<tokio::time::Instant>) {
     match at {
         Some(at) => tokio::time::sleep_until(at).await,
         None => std::future::pending().await,

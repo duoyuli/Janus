@@ -20,6 +20,7 @@ mod aside;
 mod asked;
 pub use aside::{commands_in, last_from_person, retractable, session_controls};
 mod audit;
+mod background;
 mod board;
 mod card;
 mod cards;

@@ -153,6 +153,18 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
     #expect(s.requests.map(\.row) == [5, nil], "the row a request is about, when the server names one")
 }
 
+/// What runs in the background reads back as served, each command's last lines from the live previews; a
+/// session with nothing there has no strip.
+@Test func whatRunsInTheBackgroundReadsBack() throws {
+    let j: JSON = ["events": [], "background": ["title": "2 个命令在后台运行", "commands": [["id": "b1", "command": "npm run dev", "since": 1000, "canStop": true], ["id": "b2", "command": "tail -f a", "since": 2000, "canStop": false]]]]
+    let infos = Served.Record.infos(["member:lead": j, "member:m1": ["background": .null]], events: [])
+    let b = try #require(infos["member:lead"]?.background)
+    #expect(b.title == "2 个命令在后台运行" && b.commands.map(\.id) == ["b1", "b2"] && b.commands.map(\.command) == ["npm run dev", "tail -f a"])
+    #expect(b.commands.map(\.since) == [1000, 2000] && b.commands.map(\.canStop) == [true, false])
+    #expect(infos["member:m1"]?.background == nil)
+    #expect(LivePreview(["background": ["b1": "ready\nGET /"]]).background == ["b1": "ready\nGET /"])
+}
+
 /// The composer's suggestions: the arrows wrap, ↩ takes the row's completion and puts the caret where it goes
 /// on, Esc closes the list until the draft changes.
 @Test func theSuggestionKeysMoveTakeAndClose() {

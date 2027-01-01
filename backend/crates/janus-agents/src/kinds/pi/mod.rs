@@ -115,6 +115,7 @@ pub(super) static PROFILE: Profile = Profile {
     tokens_said: None,
     turn_usage: None,
     account_notice: None,
+    background: None,
     instructions: InstructionChannel::System,
     launch_opening: Some(launch_opening),
     own_server: None,

@@ -127,6 +127,11 @@ impl Sessions {
         events: &[Event],
     ) -> Result<Option<String>> {
         let (conn, sid) = (session.conn, session.sid);
+        // Codex says no by itself; in another session nobody would hear of them.
+        let hub = h.hub();
+        if hub.st.lock().unwrap().background.any() || self.subagents.any_at_work(&hub.id) {
+            bail!("the agent still has something at work in the background");
+        }
         let sent = self.prompt_blocks(h, conn, turn.prompt);
         let text = sent.first().and_then(|b| b["text"].as_str()).unwrap_or_default();
         if way == Rewind::Points {

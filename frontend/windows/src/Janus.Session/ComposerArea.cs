@@ -42,7 +42,7 @@ public sealed partial class ComposerArea : View
     /// <summary>The button that sends, and what holds it: one that is off has no tip of its own.</summary>
     private (Button Button, Grid Held)? send;
     private int called;
-    private bool planOpen;
+    private bool planOpen, backgroundOpen;
 
     public ComposerArea(RecordModel run, Conversation talk, AppServices services, bool focus = true, Func<string?>? note = null)
     {
@@ -101,6 +101,11 @@ public sealed partial class ComposerArea : View
             .. Session.PlanLeft ? [new Keyed("plan", (Session.Plan, planOpen), () => PlanStrip.Make(Session.Plan, planOpen, () =>
             {
                 planOpen = !planOpen;
+                Draw();
+            }))] : Array.Empty<Keyed>(),
+            .. Session.Background is { } running ? [new Keyed("background", (running, backgroundOpen, run.Live), () => new BackgroundStrip(run, talk, running, backgroundOpen, () =>
+            {
+                backgroundOpen = !backgroundOpen;
                 Draw();
             }))] : Array.Empty<Keyed>(),
         ]);

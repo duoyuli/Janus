@@ -353,6 +353,9 @@ impl Sessions {
                 }
                 Some(Steer::Control(c)) => self.apply_control(h, session.conn, session.sid, c, ctx).await,
                 Some(Steer::Retract(id)) => self.retract_between_turns(h, ctl, ctx, &id),
+                Some(Steer::StopBackground(id)) => {
+                    self.stop_background(h, session.conn, session.sid, &id, ctx).await;
+                }
                 // Queued before they took over: sent now, it is their word.
                 Some(Steer::Waiting(w)) => {
                     if let Some(m) = self.take_waiting(h, ctl, ctx, w) {
