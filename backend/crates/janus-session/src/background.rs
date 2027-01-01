@@ -442,7 +442,8 @@ impl Sessions {
             Incoming::Request { method, .. } => crate::requests::is_user_request(method),
             Incoming::Closed => false,
         };
-        if begins && how.own_turn == OwnTurn::Quiet && !self.in_own_turn(h) {
+        let asks = matches!(msg, Incoming::Request { .. });
+        if begins && (how.own_turn == OwnTurn::Quiet || asks) && !self.in_own_turn(h) {
             // What is over stands before the turn that is about it.
             self.look_at_background(h, ctx);
             h.hub().st.lock().unwrap().background.own_turn = Some(String::new());
@@ -453,6 +454,11 @@ impl Sessions {
     /// Whether the agent is in a turn it began by itself.
     pub(crate) fn in_own_turn<H: Holder + ?Sized>(&self, h: &H) -> bool {
         h.hub().st.lock().unwrap().background.own_turn.is_some()
+    }
+
+    /// Whether that turn has no name: OpenCode's, and one that an approval asked for between turns began.
+    pub(crate) fn own_turn_unnamed<H: Holder + ?Sized>(&self, h: &H) -> bool {
+        h.hub().st.lock().unwrap().background.own_turn.as_deref() == Some("")
     }
 
     /// The agent's own turn starts: the next one of the conversation, which nobody's words opened.
@@ -472,11 +478,10 @@ impl Sessions {
     }
 }
 
-/// When a turn of its own is over for an agent that does not say so, last heard from at `heard`: `said` when
-/// its words were the last thing. Not while a call is out.
-pub(crate) fn quiet_end(conn: &AcpConn, heard: Instant, said: bool, calls_out: bool) -> Option<Instant> {
-    let quiet = conn.background.is_some_and(|b| b.own_turn == OwnTurn::Quiet) && !calls_out;
-    quiet.then(|| heard + if said { SAID_QUIET } else { WORK_QUIET })
+/// When a turn of its own that the agent does not name, and so will not say is over, is over, last heard from at
+/// `heard`: `said` when its words were the last thing. Not while a call is out.
+pub(crate) fn quiet_end(heard: Instant, said: bool, calls_out: bool) -> Option<Instant> {
+    (!calls_out).then(|| heard + if said { SAID_QUIET } else { WORK_QUIET })
 }
 
 /// Whether update `u` is an agent's work, which only a turn has.

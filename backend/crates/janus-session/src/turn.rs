@@ -84,8 +84,8 @@ impl Streaming<'_> {
     }
 
     /// When its own turn is over, for an agent that does not say so (`background::quiet_end`).
-    fn own_end(&self, conn: &AcpConn) -> Option<tokio::time::Instant> {
-        crate::background::quiet_end(conn, self.heard, self.spoke, !self.turn.tools.is_empty()).filter(|_| self.own)
+    fn own_end(&self) -> Option<tokio::time::Instant> {
+        crate::background::quiet_end(self.heard, self.spoke, !self.turn.tools.is_empty()).filter(|_| self.own)
     }
 
     /// The lead got somewhere since Janus last asked: quiet again, it is asked anew.
@@ -228,7 +228,7 @@ impl Sessions {
             let live_tick = until(crate::live::live_due(s.turn));
             let records_tick = until(records.due());
             let background_tick = until(self.background_due(h));
-            let own_end = until(s.own_end(conn));
+            let own_end = until(s.own_end().filter(|_| self.own_turn_unnamed(h)));
             let next = tokio::select! {
                 _ = live_tick => {
                     let said = if notice { "" } else { &s.out[s.flushed..] };

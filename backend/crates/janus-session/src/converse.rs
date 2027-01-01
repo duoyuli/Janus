@@ -245,7 +245,8 @@ pub fn previous_system<'a>(events: &[Event], sid: Option<&'a str>, standing: &st
 /// The system layer session `sid` last opened with, put back together from what Janus recorded of
 /// it (`session.prompt` events with a `via`). Loading the session with exactly this layer changes
 /// nothing in it: the runtime re-sends instructions only when the layer differs (codex-acp treats
-/// a different one as a system prompt change). A session recorded twice keeps its last layer.
+/// a different one as a system prompt change). A session recorded twice keeps its last layer; one that took
+/// another's place so that the agent forgets a message has that one's (`rewind`).
 // @project-doc docs/interfaces/20261031-acp_integration.md#system_layer
 pub(crate) fn recorded_system(events: &[Event], sid: &str) -> Option<String> {
     let mut parts: Vec<(Option<PromptChannel>, &str)> = vec![];
@@ -260,7 +261,7 @@ pub(crate) fn recorded_system(events: &[Event], sid: &str) -> Option<String> {
         parts.push((channel, d["prompt"].as_str().unwrap_or_default()));
     }
     if parts.is_empty() {
-        return None;
+        return crate::rewind::went_on_from(events, sid).and_then(|from| recorded_system(events, from));
     }
     let texts: Vec<&str> = parts.iter().rev().map(|(_, t)| *t).collect();
     Some(system_layer(&texts))
@@ -387,8 +388,9 @@ impl Sessions {
         h.turn_starting();
         let text = match opens {
             TurnOpens::Prompt(channel, prompt) => {
-                self.record_session_prompt(h, ctx, session.sid, channel, prompt);
-                self.stream_prompt(h, session, prompt, ctx, Some(ctl)).await?
+                let prompt = ctl.unsaid.as_ref().map_or_else(|| prompt.to_string(), |u| u.out_of(prompt));
+                self.record_session_prompt(h, ctx, session.sid, channel, &prompt);
+                self.stream_prompt(h, session, &prompt, ctx, Some(ctl)).await?
             }
             TurnOpens::Agent(first) => {
                 self.own_turn_begins(h, ctx);
@@ -559,7 +561,7 @@ impl Sessions {
         h: &H,
         conn: &Arc<AcpConn>,
         rx: &mut mpsc::UnboundedReceiver<Incoming>,
-        sid: &str,
+        sid: &mut String,
         ctl: &mut Control,
         ctx: &Ctx<'_>,
     ) -> Result<Option<Goes>> {
@@ -580,6 +582,7 @@ impl Sessions {
                         return Ok(Some(Goes::Prompt(m.text)));
                     }
                     Some(Steer::Message(m)) => {
+                        let m = ctl.owed_in(m);
                         self.route_message(h, "lead", "", 0, &m.id, Delivery::Prompt);
                         // A slash command goes alone; what was left meanwhile waits for words.
                         let notes = match janus_base::text::is_command(&m.text) {
@@ -590,7 +593,13 @@ impl Sessions {
                     }
                     Some(Steer::Control(c)) => self.apply_control(h, conn, sid, c, ctx).await,
                     Some(Steer::StopBackground(id)) => self.stop_background(h, conn, sid, &id, ctx).await,
-                    Some(Steer::Retract(id)) => self.retract_between_turns(h, ctl, ctx, &id),
+                    Some(Steer::Retract(id)) => {
+                        self.retract_between_turns(h, ctl, ctx, &id);
+                        let mut session = PromptSession { conn, rx: &mut *rx, sid };
+                        if let Some(new) = self.forget_taken_back(h, &mut session, ctl).await? {
+                            *sid = new;
+                        }
+                    }
                     Some(Steer::Finish) => return Ok(None),
                     Some(Steer::Park(why)) if h.parkable() => {
                         h.park(why);
@@ -758,7 +767,7 @@ impl Sessions {
             }
         };
         let result = async {
-            let (sid, applied, controls) = main_session_ready(&conn, &session, &lead, &resources).await?;
+            let (mut sid, applied, controls) = main_session_ready(&conn, &session, &lead, &resources).await?;
             let opened = h.opened_note(loaded, old_session.is_some());
             self.emit(
                 &**h,
@@ -789,6 +798,12 @@ impl Sessions {
                     self.record_system(&**h, &ctx, &sid, &channel, SystemPart::History, &history);
                 }
                 self.record_system(&**h, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
+            } else {
+                // Taken back while it was closed, or as it broke off.
+                let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
+                if let Some(new) = self.forget_taken_back(&**h, &mut session, &mut ctl).await? {
+                    sid = new;
+                }
             }
             // The message that opened it was left as a note; otherwise wait for one. A slash
             // command among the notes (a new goal) goes as a prompt of its own, the rest queue
@@ -807,7 +822,7 @@ impl Sessions {
             ctl.queued.extend(later);
             if prompt.is_empty() {
                 h.waits_first();
-                match self.wait_for_message(&**h, &conn, &mut rx, &sid, &mut ctl, &ctx).await? {
+                match self.wait_for_message(&**h, &conn, &mut rx, &mut sid, &mut ctl, &ctx).await? {
                     Some(Goes::Prompt(text)) => prompt.push(Msg { id: "chat-open".into(), text, from: Sender::User }),
                     Some(own) => {
                         let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
@@ -832,6 +847,7 @@ impl Sessions {
         }
         .await;
         self.end_main_session(&**h, &owner, &conn).await;
+        self.retract_left(&**h, &mut ctl);
         h.leave(true);
         result
     }
@@ -851,6 +867,9 @@ impl Sessions {
         mut next: Goes,
         mut opening: Option<PromptChannel>,
     ) -> Result<String> {
+        // Another one from where the agent forgets what the person took back, if it goes on in another.
+        let PromptSession { conn, rx, sid } = session;
+        let mut sid = sid.to_string();
         loop {
             let (prompt, opens) = match &mut next {
                 Goes::Prompt(prompt) => {
@@ -859,7 +878,14 @@ impl Sessions {
                 }
                 Goes::Agent(first) => ("", TurnOpens::Agent(first.take())),
             };
-            let (text, goal_turn) = self.main_turn(h, session, ctl, ctx, opens).await?;
+            let mut session = PromptSession { conn, rx, sid: &sid };
+            let (text, goal_turn) = self.main_turn(h, &mut session, ctl, ctx, opens).await?;
+            if std::mem::take(&mut ctl.taken_back)
+                && let Some(new) = self.forget_taken_back(h, &mut session, ctl).await?
+            {
+                sid = new;
+            }
+            let session = &mut PromptSession { conn, rx, sid: &sid };
             if h.turn_ended(prompt, &text)? == Next::Stop {
                 return Ok(text);
             }
@@ -898,8 +924,7 @@ impl Sessions {
                 continue;
             }
             h.off_turn();
-            let PromptSession { conn, rx, sid } = session;
-            match self.wait_for_message(h, conn, rx, sid, ctl, ctx).await? {
+            match self.wait_for_message(h, conn, rx, &mut sid, ctl, ctx).await? {
                 Some(goes) => next = goes,
                 None => return Ok(text),
             }

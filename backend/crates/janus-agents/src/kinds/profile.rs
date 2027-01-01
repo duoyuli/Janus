@@ -115,6 +115,9 @@ pub struct Profile {
     /// `session/load` takes a session on in another folder than the one it ran in. Off for one
     /// that refuses, stays in the old folder (Pi) or was not tried.
     pub loads_elsewhere: bool,
+    /// How its session is taken back to before the person's last message (`Rewind`); none: what it read
+    /// stays with it, and their next message says what they took back.
+    pub rewind: Option<Rewind>,
     /// `session/load` answers with the session's options, so the loaded session can be switched to
     /// another model or effort (`configure_session`). Off for one that was not tried.
     pub loads_with_options: bool,
@@ -153,6 +156,18 @@ pub struct Profile {
     /// Its folder in there for each directory its sessions worked in; `None` for one that keeps no such
     /// folders.
     pub session_folders: Option<SessionFolders>,
+}
+
+/// How an agent takes its own session back to before a prompt: what it read and said since is out of the
+/// session, and the files it changed stay as they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rewind {
+    /// To the cursor it gives for each prompt (`_session/rewind`), when it declares `sessionRewind`.
+    Cursor,
+    /// To one of the points it lists (`_x.ai/rewind/*`).
+    Points,
+    /// By going on in a fork made after an earlier message (`session/fork`), when it declares one.
+    Fork,
 }
 
 /// Where an agent keeps a folder for each directory its sessions worked in, which stays, empty, when the

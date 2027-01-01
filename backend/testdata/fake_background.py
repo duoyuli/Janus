@@ -1,11 +1,12 @@
 """What the scripted agent runs in the background, told the way each kind tells it: Claude Code and Codex by AIR's
 `asyncTasks`, Grok by notifications of its own, OpenCode in the call alone (as the real ones were seen to on
-2027-01-01; docs/interfaces/20261031-acp_integration.md#background).
+2027-01-01).
 
 "[bg:<name>]" in a chat's message starts a real command that prints "<name> <n>" ten times a second until
 FAKE_DIR/bg-<name> exists (it then ends with the exit code that file holds, 0 for an empty one) or it is stopped, and the turn
 goes on. "[bg:<name>:<lines>]" first prints that many lines at once. Once it is done every kind but Codex says so in a turn
 of its own ("<name> 跑完了"). While FAKE_DIR/own-hold exists that turn stays at work; with FAKE_DIR/own-asks it asks for an approval first.
+With FAKE_DIR/bg-asks an approval is asked for while the command runs, in no turn at all.
 An agent that was not told Janus follows them, or was told to keep from it, logs "background off" and starts none.
 """
 
@@ -56,7 +57,8 @@ def declare(agent, params, res):
     air = (((params.get("clientCapabilities") or {}).get("_meta") or {}).get("jetbrains") or {}).get("air") or {}
     ON = "asyncTasks" in (air.get("capabilities") or []) and not os.environ.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS")
     agent.log("background " + ("on" if ON else "off"))
-    res.setdefault("_meta", {})["jetbrains"] = {"air": {"version": 1, "capabilities": ["asyncTasks"]}}
+    its = res.setdefault("_meta", {}).setdefault("jetbrains", {"air": {"version": 1, "capabilities": []}})
+    its["air"]["capabilities"].append("asyncTasks")
 
 
 def update(agent, sid, u, **more):
@@ -107,6 +109,9 @@ def begin(agent, sid, name, lines):
 def follow(agent, sid, k, name, out, p):
     """Tell of the command while it runs, and what became of it."""
     call, task, at = f"call-{name}", f"task-{name}", 0
+    if os.path.exists(os.path.join(agent.DIR, "bg-asks")):
+        time.sleep(0.3)
+        agent.log(f"bg {name} was told {ask(agent, sid)}")
     while p.poll() is None:
         time.sleep(0.1)
         if at == 0 and os.path.getsize(out):
@@ -140,6 +145,17 @@ def follow(agent, sid, k, name, out, p):
         own_turn(agent, sid, k, name)
 
 
+def ask(agent, sid):
+    """What the person picks when asked for leave to push."""
+    got = threading.Event()
+    ANSWER["own-asks"] = got
+    agent.send({"jsonrpc": "2.0", "id": "own-asks", "method": "session/request_permission", "params": {"sessionId": sid,
+        "toolCall": {"toolCallId": "own-push", "title": "git push", "kind": "execute", "rawInput": {"command": "git push"}},
+        "options": [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"}, {"optionId": "r1", "name": "Reject", "kind": "reject_once"}]}})
+    got.wait()
+    return ANSWER.pop("said")
+
+
 def own_turn(agent, sid, k, name):
     """A turn nobody asked for: what the agent says once its command is done."""
     with OWN:
@@ -151,13 +167,7 @@ def own_turn(agent, sid, k, name):
         say = lambda said: update(agent, sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": said}}, **meta)
         say(f"{name} 跑完了，")
         if os.path.exists(os.path.join(agent.DIR, "own-asks")):
-            got = threading.Event()
-            ANSWER["own-asks"] = got
-            agent.send({"jsonrpc": "2.0", "id": "own-asks", "method": "session/request_permission", "params": {"sessionId": sid,
-                "toolCall": {"toolCallId": "own-push", "title": "git push", "kind": "execute", "rawInput": {"command": "git push"}},
-                "options": [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"}, {"optionId": "r1", "name": "Reject", "kind": "reject_once"}]}})
-            got.wait()
-            agent.log(f"own turn was told {ANSWER.pop('said')}")
+            agent.log(f"own turn was told {ask(agent, sid)}")
         while os.path.exists(os.path.join(agent.DIR, "own-hold")) and not CANCEL.is_set():
             time.sleep(0.05)
         if CANCEL.is_set():

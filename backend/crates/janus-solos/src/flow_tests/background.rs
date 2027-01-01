@@ -178,6 +178,20 @@ async fn an_approval_in_its_own_turn_waits_on_the_person() {
     }
 }
 
+/// So does one asked for in no turn (by a subagent in the background): it is not turned down for the person.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_approval_asked_for_between_turns_waits_on_the_person() {
+    for kind in KINDS {
+        let h = on_kind("bg-between", kind, |_| {});
+        std::fs::write(h.dir.join("fake/bg-asks"), "").unwrap();
+        let id = chat(&h.solos, "m1", "[bg:one]").await;
+        wait_until(&h.solos, &id, "the request", |e| has(e, "approval.requested")).await;
+        let key = data_of(&events(&h.solos, &id), "approval.requested")[0]["key"].clone();
+        act(&h, &id, json!({ "type": "approve", "member": "lead", "key": key, "allow": true, "option": "a1" }));
+        wait_logged(&h, "bg one was told a1").await;
+    }
+}
+
 /// A chat with something in the background is at work: it does not close to make room for another, whoever
 /// asks, and quitting Janus asks first. Once nothing runs it is as any.
 #[tokio::test(flavor = "multi_thread")]

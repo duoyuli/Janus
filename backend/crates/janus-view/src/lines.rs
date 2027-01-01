@@ -26,7 +26,7 @@ use janus_model::record::log::Event;
 use janus_model::record::status::{AfterRestart, RecordStatus, RunOrigin};
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
-use janus_model::session::message::{MsgView, UpstreamChange};
+use janus_model::session::message::{MsgView, UpstreamChange, Work};
 use janus_model::shown::{Act, Asked, Body, Brought, Span, fill};
 use janus_model::tools::CalledTool;
 use janus_model::worktrees::{PlaceWhy, Placed};
@@ -1277,9 +1277,16 @@ fn thought_label(ms: Option<i64>, l: Lang) -> String {
     }
 }
 
-/// What a bubble says under a message the person took back, in place of how it went in.
+/// What a bubble says under a message the person took back, in place of how it went in: that the files the agent
+/// changed for it stay as they are, when it changed any.
 fn taken_back(m: &MsgView, l: Lang) -> Option<String> {
-    m.retracted.map(|_| l.pick("已撤回", "Taken back").to_string())
+    m.retracted?;
+    Some(match m.work == Work::Changed {
+        true => {
+            l.pick("已撤回，Agent 改过的文件没有还原", "Taken back · files the Agent changed were not restored").into()
+        }
+        false => l.pick("已撤回", "Taken back").into(),
+    })
 }
 
 fn bubble(t: &str, images: Vec<String>, via: String, insert: bool) -> Bubble {
