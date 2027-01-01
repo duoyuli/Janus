@@ -5,7 +5,7 @@ namespace Janus.Tests;
 public sealed class DiagramsTests
 {
     /// <summary>A page that does what it is told: how wide the picture is, or a way to go wrong.</summary>
-    private sealed class Told : IDiagramPage
+    private sealed class Told(Task held) : IDiagramPage
     {
         public int Drew { get; private set; }
         public bool Gone { get; private set; }
@@ -15,6 +15,11 @@ public sealed class DiagramsTests
         {
             Drew++;
             await Task.Yield();
+            if (source == "held")
+            {
+                await held;
+                return null;
+            }
             if (source == "never") await Task.Delay(Timeout.Infinite);
             if (source == "ends") Gone = true;
             if (source is "ends" or "wrong") throw new InvalidOperationException(source);
@@ -25,6 +30,8 @@ public sealed class DiagramsTests
     }
 
     private readonly List<Told> opened = [];
+    /// <summary>Until then the page is at the diagram "held".</summary>
+    private readonly TaskCompletionSource goes = new();
 
     private static Task<DiagramPicture?> Draw(Diagrams diagrams, string source, bool dark) => diagrams.Draw(source, dark, TestContext.Current.CancellationToken);
 
@@ -32,7 +39,7 @@ public sealed class DiagramsTests
         new(html =>
         {
             Assert.Equal("page", html);
-            opened.Add(new());
+            opened.Add(new(goes.Task));
             return Task.FromResult<IDiagramPage?>(opened[^1]);
         })
         { Patience = TimeSpan.FromMilliseconds(300), Idle = idle ?? TimeSpan.FromMinutes(1), Reads = reads ?? (() => Task.FromResult<string?>("page")) };
@@ -106,11 +113,13 @@ public sealed class DiagramsTests
     {
         var diagrams = Made();
         var gone = new CancellationTokenSource();
+        var first = Draw(diagrams, "held", false);
         var all = Enumerable.Range(1, 20).Select(n => diagrams.Draw($"{n}", false, n % 2 == 0 ? gone.Token : default)).ToList();
         await gone.CancelAsync();
-        await Task.WhenAll(all);
+        goes.SetResult();
+        await Task.WhenAll([first, .. all]);
         Assert.Equal(19, (await all[18])?.Width);
-        Assert.True(opened.Single().Drew < 20);
+        Assert.Equal(11, opened.Single().Drew);
         Assert.Null(diagrams.Drawn("20", false));
     }
 }

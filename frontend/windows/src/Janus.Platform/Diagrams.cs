@@ -53,6 +53,8 @@ public sealed class Diagrams(Func<string, Task<IDiagramPage?>> open)
         try
         {
             if (Known(key) is (true, var meanwhile)) return meanwhile;
+            // Its turn may come in the moment it is let go of.
+            if (stop.IsCancellationRequested) return null;
             resting?.Cancel();
             if (page is { Gone: true }) Close();
             // Without the page, as while the service starts, it is asked for again the next time.
