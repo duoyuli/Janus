@@ -10,9 +10,15 @@ from scenarios.chats import _lead as lead
 from scenarios.chats import _settled as settled
 
 
-@scenario("chat-turns", app=True, budget=75)
+@scenario("chat-turns", own=True, app=True, budget=90)
 def chat_turns(ctx, c):
     """对话里进行中的一轮展开，做完收成一行：改动带行号，命令和输出分开，只留最后 16 行，能看全部，失败写退出码；思考的小标题写在「正在工作」那一行；自己点过的以点过的为准，停下来没有回答的不收，上翻时不收、位置不动"""
+    # Of its own: it turns the app, and with it the service, to English and back.
+    with ctx.private("chat-turns") as ctx:
+        _run(ctx, c)
+
+
+def _run(ctx, c):
     t = ctx.team("chat-turns", members=("m1",))
     h = ctx.open_chat(t.member("m1"))
     chat, app = h.id, ctx.app
@@ -52,11 +58,11 @@ def chat_turns(ctx, c):
     time.sleep(1)
     st = app.until(lambda s: "case_40 " in (call(s, "cargo test")["tail"] or ""), "离开再回来", f"open {ctx.owner(chat)}:{chat}", show=lambda s: lead(s)["calls"][-1:])
     c(call(st, "cargo test")["tail"] == test["tail"], "应用：命令没有新输出时，离开再回来，已有的输出还在")
-    lines = {d["path"]: d["lines"] for ds in served()["diffs"].values() for d in ds}
-    of = lambda name: next(v for k, v in lines.items() if k.endswith(name))  # noqa: E731
+    diffs = [d for ds in served()["diffs"].values() for d in ds]
+    of = lambda name: [x for d in diffs if d["path"].endswith(name) for x in d["lines"]]  # noqa: E731
     changed = [(x["mark"], x["line"]) for x in of("ledger.rs") if x["mark"] in "+-" and x.get("line")]
-    c(changed == [("-", 41), ("+", 41)] or changed == [("-", 41), ("+", 41), ("-", 100), ("+", 100)], f"服务：改动的每一行带着它在文件里的行号（{changed}）")
-    c(len(of("report.rs")) == 30 and "显示全部 30 行" in st["clickable"] and "显示全部 10 行" not in st["clickable"],
+    c(changed == [("-", 41), ("+", 41), ("-", 100), ("+", 100)], f"服务：改动的每一行带着它在文件里的行号（{changed}）")
+    c(len(of("report.rs")) == 30 and "显示全部 30 行" in st["clickable"] and "显示全部 12 行" not in st["clickable"],
       "应用：30 行的新文件先显示开头，多的点开；改了几行的直接看全")
     for appearance in ("light", "dark"):
         app.do(f"appearance {appearance}", f"shot {chat}-turn-{appearance}")
@@ -65,7 +71,7 @@ def chat_turns(ctx, c):
     st = app.do("click 收起", "click 全部输出", f"shot {chat}-turn-whole-output")
     c("全部输出" not in st["clickable"] and "显示全部 30 行" in st["clickable"], "应用：点「全部输出」看到整段输出")
     app.do("guide-language en")
-    st = app.until(lambda s: "Show All 30 Lines" in s["clickable"] and "All Output" in s["clickable"], "英文", f"shot {chat}-turn-en")
+    st = app.until(lambda s: "Show All 30 Lines" in s["clickable"] and "Working" in s["run"]["conversation"]["going"], "英文", f"shot {chat}-turn-en")
     app.do("guide-language zh-Hans")
     c(all(drawn(app.picture(f"{chat}-turn-{x}")) for x in ("light", "dark", "whole-change", "whole-output", "en")),
       f"应用：进行中的一轮，深浅色、整个改动、整段输出和英文（{chat}-turn-*.png）")

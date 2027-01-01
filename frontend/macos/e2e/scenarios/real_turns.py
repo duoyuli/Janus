@@ -71,7 +71,8 @@ def turn(ctx, api, c, kind, agent):
     view = api("GET", f"/api/solos/{chat}/view?session=member:lead&events=1&detail=1&lang=zh")
     with open(os.path.join(ctx.report, f"real-turns-{kind}.json"), "w", encoding="utf-8") as f:
         json.dump({"events": [e for e in events if e["type"].startswith(("tool.", "member."))], "view": {k: view[k] for k in ("lines", "diffs")}, "seen": seen, "running": running}, f, ensure_ascii=False, indent=1)
-    c(seen and all(s[0] is True for s in seen), f"{name}：进行中一直展开（展开、小标题、调用数：{seen}）")
+    # Nothing to open until the turn has something in it.
+    c(any(n for _, _, n in seen) and all(o is True for o, _, n in seen if n), f"{name}：进行中一直展开（展开、小标题、调用数：{seen}）")
     c(running and "\x1b" not in running["tail"] and "```" not in running["tail"], f"{name}：命令跑着时看得到输出的最后几行（{running}）")
     changed = [x for ds in view["diffs"].values() for d in ds for x in d["lines"] if x["mark"] in "+-" and "return" in x["text"]]
     c(changed and all(x.get("line") == 44 for x in changed), f"{name}：改动带文件里的行号（{changed}）")
@@ -81,5 +82,6 @@ def turn(ctx, api, c, kind, agent):
     time.sleep(1)
     app.do(f"shot {kind}-opened", "appearance dark", f"shot {kind}-opened-dark", "appearance light")
     run = next(x for x in lead(st)["calls"] if "check.py" in x.get("what", ""))
-    c("3" in (run["badge"] or "") and run["tail"].splitlines()[-1] == "case 41 FAILED" and "\x1b" not in run["tail"], f"{name}：失败写着退出码，输出留着最后几行（{run}）")
+    c((run["badge"] or "").endswith(" 3") and run["what"] == "python3 check.py" and run["tail"].splitlines()[-1] == "case 41 FAILED" and "\x1b" not in run["tail"], f"{name}：失败写着退出码，输出留着最后几行（{run}）")
+    c(any(x.get("what") == "ledger.py" for x in lead(st)["calls"]), f"{name}：改动写着文件名（{[x.get('what') for x in lead(st)['calls']]}）")
     c(drawn(app.picture(f"{kind}-over")) and drawn(app.picture(f"{kind}-opened")), f"{name}：做完的样子（{kind}-over.png、{kind}-opened.png）")
