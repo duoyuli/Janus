@@ -82,9 +82,14 @@ def _run(ctx, c):
       "应用：30 行的新文件先显示开头，多的点开；改了几行的直接看全")
     for appearance in ("light", "dark"):
         app.do(f"appearance {appearance}", f"shot {chat}-turn-{appearance}")
+    app.do("swipe 500")
+    for appearance in ("light", "dark"):
+        app.do(f"appearance {appearance}", f"shot {chat}-turn-code-{appearance}")
     # The keywords' color, which nothing else there has (`Theme.swift`, `codeKeyword`).
-    keywords = [inked(app.picture(f"{chat}-turn-{x}"), color) for x, color in (("light", "#8a4fa3"), ("dark", "#c9a0e6"))]
-    c(min(keywords) >= 20, f"应用：改动里的代码有颜色，深浅色各用自己的（关键字的像素数 {keywords}）")
+    keywords = [inked(app.picture(f"{chat}-turn-code-{x}"), color) for x, color in (("light", "#8a4fa3"), ("dark", "#c9a0e6"))]
+    c(min(keywords) >= 20, f"应用：改动里的代码有颜色，深浅色各用自己的（关键字的像素数 {keywords}，{chat}-turn-code-*.png）")
+    # All the way, as a person gets there: `scroll-end` stops a few points short, where what is opened is not followed.
+    app.until(lambda s: settled(s["run"]["conversation"]), "回到最新一行", "swipe -2000")
     st = app.do("appearance system", "click 显示全部 30 行", f"shot {chat}-turn-whole-change")
     c("收起" in st["clickable"] and "显示全部 30 行" not in st["clickable"], "应用：点「显示全部 30 行」看到整个改动，再点收起")
     st = app.do("click 收起", "click 全部输出", f"shot {chat}-turn-whole-output")
@@ -154,11 +159,14 @@ def _run(ctx, c):
     c(len(st["run"]["conversation"]["rows"]) <= 60, f"应用：只画最新的一段（画了 {len(st['run']['conversation']['rows'])} 行）")
     app.do("swipe 300")
     app.until(lambda s: not s["run"]["conversation"]["following"], "往上翻了")
-    want = lambda s: next((x for x in s["clickable"] if x.startswith("显示更早的 60 条（还有 280 条）")), None)  # noqa: E731
-    st = app.until(want, "翻到服务端没发的那些", "earlier", "swipe 2000", show=lambda s: (s["clickable"], s["run"]["conversation"]["offset"]))
+    link = "显示更早的 60 条（还有 280 条）"
+    app.until(lambda s: link in s["clickable"], "画到服务端没发的那些", "earlier", show=lambda s: s["clickable"])
+    at = next(r["id"] for r in served()["sessions"]["member:lead"]["rows"] if r["kind"] == "older")
+    place = lambda s: next((r["top"] for r in s["run"]["conversation"]["rows"] if r["id"] == at), -1)  # noqa: E731
+    app.until(lambda s: 0 <= place(s) < 500, "翻到那里", "swipe 400", show=place)
     time.sleep(1)
     before = app.do(f"shot {chat}-turn-older")["run"]["conversation"]
-    st = app.until(lambda s: older(s) == 220, "再要 60 条", f"click {want(st)}", show=lambda s: (older(s), s["clickable"]))
+    st = app.until(lambda s: older(s) == 220, "再要 60 条", f"click {link}", show=lambda s: (older(s), s["clickable"]))
     time.sleep(1)
     after = app.do(f"shot {chat}-turn-older-more")["run"]["conversation"]
     c(call(st, "ls part221") and call(st, "ls part400"), "应用：点「显示更早的」，前面 60 条来了，后面的还在")

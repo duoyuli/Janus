@@ -167,12 +167,8 @@ package struct SessionScroll: View {
     private func earlier(_ start: Int) -> some View {
         // With those the view leaves out of them.
         let more = rows[..<start].reduce(start) { if case .older(_, let count, _, _) = $1 { $0 + count - 1 } else { $0 } }
-        return older(min(SessionWindow.batch, start), of: more) { run.sessionFrom[target] = SessionWindow.earlier(lines.map(\.id), from: run.sessionFrom[target]) }
+        return OlderLink(next: min(SessionWindow.batch, start), count: more) { run.sessionFrom[target] = SessionWindow.earlier(lines.map(\.id), from: run.sessionFrom[target]) }
             .padding(.bottom, SessionRhythm.round)
-    }
-
-    private func older(_ next: Int, of count: Int, action: @escaping () -> Void) -> some View {
-        Button(L.text("显示更早的 \(next) 条（还有 \(count) 条）"), action: action).buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
     }
 
     /// Loads the rows down from `id` when it is older than the rows built.
@@ -258,7 +254,7 @@ package struct SessionScroll: View {
                     if out { passed = id } else if passed == id { passed = nil }
                 }
         case .activity(_, let es, let open, let summary, _): ActivityRow(run: run, events: es, open: open, summary: summary, st: st) { toggle(r.id, !(open ?? true)) }
-        case .older(_, let count, let from, _): older(min(SessionWindow.batch, count), of: count) { run.showOlder(from: from, in: target) }
+        case .older(_, let count, let from, _): OlderLink(next: min(SessionWindow.batch, count), count: count) { run.showOlder(from: from, in: target) }
         case .text(_, let es, let reply, let folded, _):
             TextRow(events: es, reply: reply, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
                 .modifier(ReplyFoot(run: run, said: st.session(target).saidAt[r.id], events: es))
@@ -305,6 +301,19 @@ package struct SessionScroll: View {
         guard run.sessionFrom[target] == nil else { return }
         let ids = lines.map(\.id)
         run.sessionFrom[target] = ids[SessionWindow.start(ids, from: nil, step: step)]
+    }
+}
+
+/// Brings the `next` of the `count` older rows that are not there.
+private struct OlderLink: View {
+    let next: Int
+    let count: Int
+    let action: () -> Void
+    @Local private var probe = UUID()
+
+    var body: some View {
+        let words = L.text("显示更早的 \(next) 条（还有 \(count) 条）")
+        Button(words, action: action).buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim).probedButton(words, id: probe, action: action)
     }
 }
 
