@@ -21,7 +21,7 @@ use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::delivery::PromptChannel;
 use janus_model::session::first_asked::FirstAsked;
-use janus_model::session::message::{MsgView, Retraction, Upstream, UpstreamChange};
+use janus_model::session::message::{MsgView, Retraction, Upstream, UpstreamChange, Work};
 use janus_model::session::status::StatusNote;
 use janus_model::shown::AskedKind;
 use janus_model::tools::{CalledTool, JanusTool, janus_echo};
@@ -877,6 +877,34 @@ impl RunState {
         }
     }
 
+    /// Follow what the agent does with the message it read last (`MsgView::work`).
+    fn works_on(&mut self, e: &Event, d: &Value) {
+        let in_it = |m: &&mut MsgView, who: Option<&str>| {
+            m.routed_subtask.as_ref().or(m.subtask.as_ref()) == e.subtask.as_ref() && who == Some(m.to.as_str())
+        };
+        match e.kind() {
+            EventKind::SessionPrompt if PromptChannel::of(d).is_some_and(PromptChannel::opens_turn) => {
+                let taken = self.msgs.iter_mut().filter(|m| m.retracted.is_some() && in_it(m, e.to.as_deref()));
+                taken.for_each(|m| {
+                    if m.work == Work::None {
+                        m.work = Work::Over;
+                    }
+                });
+            }
+            EventKind::ToolCall | EventKind::ToolStarted
+                if matches!(d["tool"].as_str(), Some("edit" | "delete" | "move" | "execute")) =>
+            {
+                let read = |m: &&mut MsgView| m.delivered_seq.is_some() || m.delivery.reached_turn();
+                let mut of_person =
+                    self.msgs.iter_mut().rev().filter(|m| m.by == Actor::User && in_it(m, Some(&e.actor)));
+                if let Some(m) = of_person.find(read).filter(|m| m.work == Work::None) {
+                    m.work = Work::Changed;
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Fold one more event in.
     pub fn apply(&mut self, e: &Event) {
         let null = Value::Null;
@@ -884,6 +912,7 @@ impl RunState {
         self.run.now = e.ts;
         self.seq = e.seq;
         self.sessions.apply(e, d);
+        self.works_on(e, d);
         janus_model::record::quota::follow(&mut self.quota, e);
         if e.kind() == EventKind::MemberMessage && e.subtask.is_none() && e.actor() == Actor::Lead {
             let said = text(&d["text"]);
@@ -1403,6 +1432,7 @@ impl RunState {
                 routed_seq: None,
                 delivered_seq: None,
                 retracted: None,
+                work: Work::None,
                 handed: janus_model::dispatch::HandedBack::deserialize(&d["handed"]).ok(),
                 of_steward: By::steward_said(d),
                 passed: Passed::of(d),
