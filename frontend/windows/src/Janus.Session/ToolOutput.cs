@@ -30,11 +30,14 @@ internal static class ToolOutput
                     _ = all ? opened.Remove(key) : opened.Add(key);
                     Lay();
                 }));
-            if (rest > 0 && (all || !cuts)) column.Children.Add(Parts.Text(L.Text($"还有 {rest} 行没有显示，完整内容在工作目录里查看。"), Face.Note, Theme.Faint, wrap: true));
+            if ((all || !cuts) && LeftOut(rest) is { } more) column.Children.Add(more);
         }
         Lay();
         return column;
     }
+
+    /// <summary>That <paramref name="rest"/> lines of a change come after those shown; null for none.</summary>
+    public static TextBlock? LeftOut(int rest) => rest == 0 ? null : Parts.Text(L.Text($"还有 {rest} 行没有显示，完整内容在工作目录里查看。"), Face.Note, Theme.Faint, wrap: true);
 
     /// <summary>A command and the end of what it wrote, as a terminal ends. All of it opens from its foot.</summary>
     public static Border Tail(OutputTail tail, Action open)

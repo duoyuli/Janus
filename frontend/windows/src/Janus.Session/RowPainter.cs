@@ -233,6 +233,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             var under = !open ? diffs.Count > 0 || !recorded.Runs && recorded.Tail is null ? null : Follows(Tail, () => Tail() is { } tail ? ToolOutput.Tail(tail, () => Turn(true)) : null)
                 : Parts.Column(8, diffs.Count > 0 ? ToolOutput.Changes(diffs, View.Workdir, $"all {call.Event.Seq}", opened)
                     : Follows(Output, () => ToolOutput.Whole(live["input"].Str.Length > 0 ? typed : data["full"]["input"].String ?? typed, Output(), recorded, effects)),
+                    // What it would have changed does not say why it did not.
+                    failed && diffs.Count > 0 && (Output().Length > 0 || recorded.Cut.Count > 0) ? ToolOutput.Whole("", Output(), recorded, effects) : null,
                     tool.Files.Count == 0 ? null : Named(tool.Files));
             if (under is null) return;
             under.Margin = new(Inset, 0, 0, 6);
@@ -384,7 +386,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             foreach (var file in all ? edits.Files : edits.Files.Take(Files))
             {
                 var path = Inside(file.Path);
-                var line = Fold($"file {edits.Id} {file.Path}", () => Told(FileLine.Of(path, file.Added, file.Removed), Format.Path(file.Path)), FileLine.Said(path, file.Added, file.Removed), () => Parts.Column(6, [.. file.Edits.Select(e => Code.Lines(e))]));
+                var line = Fold($"file {edits.Id} {file.Path}", () => Told(FileLine.Of(path, file.Added, file.Removed), Format.Path(file.Path)), FileLine.Said(path, file.Added, file.Removed), () => Parts.Column(6, [.. file.Edits.SelectMany(e => new UIElement?[] { Code.Lines(e), ToolOutput.LeftOut(e.Rest) })]));
                 list.Children.Add(new Border { Child = line, Padding = new(0, 4, 0, 4), BorderBrush = Theme.Line, BorderThickness = new(0, 1, 0, 0) });
             }
             if (!all && edits.Files.Count > Files)

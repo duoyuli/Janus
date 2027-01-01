@@ -249,7 +249,11 @@ public sealed partial class RequestCard : View
         // Docked, all of what it asks scrolls together.
         var tallest = docked ? double.PositiveInfinity : 240;
         if (card.Command.Length > 0) about.Children.Add(Code.Block(card.Command, tallest));
-        foreach (var diff in diffs) about.Children.Add(Code.Diff(diff, card.Of?.Folder ?? asks.Record.Folder, tallest));
+        foreach (var diff in diffs)
+        {
+            about.Children.Add(Code.Diff(diff, card.Of?.Folder ?? asks.Record.Folder, tallest));
+            if (diff.Rest > 0) Add(about, L.Text($"这处改动还有 {diff.Rest} 行没有显示"), Face.Note, Theme.You);
+        }
         var answers = new Flow { Down = 8 };
         foreach (var action in card.Actions)
         {
