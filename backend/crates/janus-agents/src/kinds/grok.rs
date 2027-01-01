@@ -135,6 +135,7 @@ pub(super) static PROFILE: Profile = Profile {
     // It has a `/goal` of its own, which Janus does not lead with.
     goal: None,
     plan_call: None,
+    subagents: Some(&super::subagents::GROK),
     retrying: None,
     compaction: Some(compaction),
     turn_failed: None,

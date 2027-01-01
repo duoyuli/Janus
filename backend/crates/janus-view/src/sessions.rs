@@ -46,6 +46,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::ToolCall,
     EventKind::ToolStarted,
     EventKind::ToolCompleted,
+    // Work it handed to an agent of its own: one line, which its end changes.
+    EventKind::SubagentSpawned,
     // A library skill the agent read: a line among its calls.
     EventKind::SkillUsed,
     EventKind::QuestionAsked,
@@ -496,6 +498,9 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mut mode = mode(&f, composer, live, st.run.kind, drawn);
+        if f.chat && f.open && live && composer == Composer::Converse && st.subagents.any_at_work(&evs, drawn.words) {
+            super::subagents::still_at_work(&mut mode, l);
+        }
         if drawn.reports && mode.enabled {
             let name = &(drawn.member)(with);
             mode.placeholder = match l {
@@ -513,6 +518,8 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             _ if !busy || !requests.is_empty() => None,
             (Some(e), _) => Some(Quiet::retrying(e, l)),
             (None, Some(e)) => Some(Quiet::compacting(e, l)),
+            // It waits for those it handed work to, each of whose lines says what it does.
+            (None, None) if st.subagents.any_at_work(&evs, drawn.words) => None,
             (None, None) => Quiet::of(last, l),
         };
         out.insert(

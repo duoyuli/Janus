@@ -100,6 +100,7 @@ pub(super) static PROFILE: Profile = Profile {
         },
     }),
     plan_call: None,
+    subagents: Some(&super::subagents::AIR_CODEX),
     retrying: Some(retrying),
     compaction: None,
     turn_failed: None,

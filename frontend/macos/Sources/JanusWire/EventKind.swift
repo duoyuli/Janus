@@ -102,6 +102,8 @@ package enum EventKind: String {
     case sessionCommands = "session.commands"
     case sessionUsage = "session.usage"
     case toolCompleted = "tool.completed"
+    case subagentSpawned = "subagent.spawned"
+    case subagentEnded = "subagent.ended"
     case userMessage = "user.message"
     case messageRouted = "message.routed"
     case messageDelivered = "message.delivered"

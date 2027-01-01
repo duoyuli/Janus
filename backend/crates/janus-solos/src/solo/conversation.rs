@@ -336,7 +336,7 @@ impl Conversant for Solo {
     /// Between turns, and not stopped.
     fn parkable(&self) -> bool {
         let st = self.hub.st.lock().unwrap();
-        st.main.idle_since().is_some() && st.status != RecordStatus::Cancelled
+        st.main.idle_since().is_some() && st.status != RecordStatus::Cancelled && !self.subagents_at_work()
     }
 
     /// It is interrupted, as after a restart; until it leaves memory it is marked parked, so the

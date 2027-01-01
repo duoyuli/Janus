@@ -87,6 +87,8 @@ pub enum Line {
     /// Work brought to a branch.
     Merged(Brought),
     Tool(ToolLine),
+    /// Work the agent handed to an agent of its own.
+    Subagent(super::subagents::SubagentLine),
     /// The agent's thinking, folded to how long it thought (`想了 12 秒`); the thinking itself is
     /// its own text.
     Thought {
@@ -815,6 +817,9 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             acts::line(e, st, w, c.own.contains(&e.seq)).or_else(|| Some(Line::Tool(tool(c, e, d))))
         }
         EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => Some(Line::Tool(tool(c, e, d))),
+        EventKind::SubagentSpawned => {
+            super::subagents::first_hand(e).then(|| Line::Subagent(super::subagents::line(e, st, c.asked, w)))
+        }
         // A library skill the agent read, among its calls.
         EventKind::SkillUsed => {
             let name = text(&d["skill"]);

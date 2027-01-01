@@ -16,6 +16,7 @@ mod opencode;
 mod pi;
 mod profile;
 pub mod refusal;
+pub mod subagents;
 
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;

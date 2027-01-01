@@ -87,6 +87,16 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 - Agent 压缩上下文时，状态行写「正在压缩上下文」，会话里一条分隔线写着结果；自动压缩和用户用命令压缩的一样显示（[`compaction.rs`](../../backend/crates/janus-session/src/compaction.rs)）。前后大小只在 Agent 给了时写。不报压缩的 Agent（Pi 只有一段回复，Antigravity 什么都不说）不从正文里猜。
 - Agent 自己重试模型请求时显示「正在重试」，不算有动静。Agent 把登录问题当普通回复说出来的，按出错处理（[`Profile::answered`](../../backend/crates/janus-agents/src/kinds/profile.rs)）；`pi-acp` 把模型报错的一轮当正常结束，原因由 Janus 的启动器从 Pi 的输出里取出来带上（[`janus-pi-report.mjs`](../../backend/crates/janus-assets/pi/janus-pi-report.mjs)），不读它的会话记录。
 
+<a id="subagents"></a>
+## Agent 自己派出的子 Agent
+
+ACP v1 没有子 Agent，各种 Agent 各报各的：怎样听懂、怎样读回全程，写在 [`kinds/subagents.rs`](../../backend/crates/janus-agents/src/kinds/subagents.rs)，没填的就是没有。Antigravity 只说派出过，不说过程和结果，所以没有「打开」。
+
+- 带子会话 id 的更新只进这个子 Agent，绝不写进主会话（[`InTurn`](../../backend/crates/janus-session/src/subagents/mod.rs)）。
+- SQLite 里一个子 Agent 只有两条事件：派出（名字、任务、它的会话 id）和结束（状态、用时、调用次数、最后的话），另有它要过的审批。全程留在 Agent 自己的会话里，打开时才读（[`Sessions::subagent_whole`](../../backend/crates/janus-session/src/subagents/replay.rs)）：还在跑的读内存，结束了又不在内存里的起一个临时进程回放。代价是 Agent 删了自己的记录，就只剩派出和结果。
+- 停下这一轮，它们也停。有的 Agent（OpenCode）的子 Agent 不跟着主会话停，要另外逐个请求（`Subagents::stop`）；它们也可能在这一轮结束后接着做，这时会话不因空闲关闭，用户可以单独停掉它们。
+- 它不是团队成员：没有数字员工，不进看板，也不能和它说话。
+
 <a id="new_kind"></a>
 ## 新增一种 Agent
 

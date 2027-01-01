@@ -15,7 +15,7 @@ use serde_json::Value;
 const TURNED_DOWN: &[&str] =
     &["The user doesn't want to proceed with this tool use", "The user doesn't want to take this action"];
 const REASON: &str = "the user said:";
-const STOPPED: &str = "[Request interrupted by user";
+pub(super) const STOPPED: &str = "[Request interrupted by user";
 const PLAN: &str = "ExitPlanMode";
 
 #[derive(Default)]

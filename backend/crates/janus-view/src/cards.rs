@@ -280,6 +280,10 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
         };
         Some((whence_label(l).into(), format!("{} · {place}", w.name(member))))
     };
+    // Which of its subagents asks, when one does.
+    let subagent = Some(text(&d["subagent"]["name"]))
+        .filter(|name| !name.is_empty())
+        .map(|name| (l.pick("子 Agent", "Subagent").to_string(), name));
     let mut c = RequestCard {
         kind: CardKind::Session,
         key: r.key.clone(),
@@ -389,7 +393,8 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             let name = w.name(&c.member);
             let ask = Approval::of(d);
             let op = ask.title(l);
-            c.title = tr!(l, "「{name}」等你拍板：{op}", "{name} needs your call: {op}");
+            let who = super::subagents::titled(&name, &d["subagent"], l);
+            c.title = tr!(l, "{who}等你拍板：{op}", "{who} needs your call: {op}");
             c.text = ask.description.clone();
             if !ask.command.is_empty() && ask.command != ask.title {
                 c.command = format!("$ {}", st.run.told(&ask));
@@ -403,6 +408,7 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
                     .into();
             }
             c.facts.extend(whence(&c.member.clone()));
+            c.facts.extend(subagent.clone());
             if r.first.is_none() {
                 c.facts.push((
                     l.pick("原因", "Reason").into(),
@@ -432,6 +438,8 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             let name = w.name(&c.member);
             c.text = text(&d["message"]);
             c.facts.extend(whence(&c.member.clone()));
+            c.facts.extend(subagent.clone());
+            let who = super::subagents::titled(&name, &d["subagent"], l);
             // Accepted with what was filled in; declining or cancelling changes `action` alone.
             let mut reply = Reply::new(json!({
                 "type": "input", "key": r.key, "subtask": subtask_id, "member": c.member, "action": "accept", "content": {},
@@ -439,12 +447,12 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             if InputMode::of(d) == Some(InputMode::Url) {
                 c.kind = CardKind::Link;
                 c.pill.text = l.pick("打开链接", "Open Link").into();
-                c.title = tr!(l, "「{name}」需要你打开一个链接", "{name} needs you to open a link");
+                c.title = tr!(l, "{who}需要你打开一个链接", "{who} needs you to open a link");
                 c.url = text(&d["url"]);
             } else {
                 c.kind = CardKind::Form;
                 c.pill.text = l.pick("等你输入", "Needs input").into();
-                c.title = tr!(l, "「{name}」需要你填一张表", "{name} needs you to fill in a form");
+                c.title = tr!(l, "{who}需要你填一张表", "{who} needs you to fill in a form");
                 c.fields = fields(&d["schema"], w);
                 c.footnote = l.pick("内容原样交回 Agent。", "Your answer goes back to the Agent as written.").into();
                 reply.form = "content".into();
