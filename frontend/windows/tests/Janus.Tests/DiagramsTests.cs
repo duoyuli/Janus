@@ -47,10 +47,10 @@ public sealed class DiagramsTests
         Assert.Equal([0, 1], light.Png.Concat(dark!.Png));
         Assert.Same(light, diagrams.Drawn("20", false));
         Assert.Same(light, await Draw(diagrams, "20", false));
-        foreach (var bad in new[] { "nothing", "wrong", "nothing", "wrong" }) Assert.Null(await Draw(diagrams, bad, false));
-        Assert.Equal(4, opened.Single().Drew);
+        foreach (var bad in new[] { "nothing", "nothing", "nothing" }) Assert.Null(await Draw(diagrams, bad, false));
+        Assert.Equal(3, opened.Single().Drew);
         foreach (var none in new[] { "", " \n", new string('1', Diagrams.Longest + 1) }) Assert.Null(await Draw(diagrams, none, false));
-        Assert.Equal(4, opened.Single().Drew);
+        Assert.Equal(3, opened.Single().Drew);
     }
 
     [Fact]
@@ -59,7 +59,19 @@ public sealed class DiagramsTests
         var diagrams = Made();
         foreach (var (source, width) in new (string, double?)[] { ("20", 20), ("never", null), ("30", 30), ("ends", null), ("40", 40), ("never", null) })
             Assert.Equal(width, (await Draw(diagrams, source, false))?.Width);
-        Assert.Equal([true, true, false], opened.Select(p => p.Closed));
+        Assert.Equal([true, true, true], opened.Select(p => p.Closed));
+    }
+
+    /// <summary>The computer slept or the web view ended: that says nothing of the diagram. It is tried again when it is next looked at, and then no more.</summary>
+    [Theory]
+    [InlineData("never")]
+    [InlineData("ends")]
+    [InlineData("wrong")]
+    public async Task What_went_wrong_once_is_tried_once_more(string source)
+    {
+        var diagrams = Made();
+        for (var i = 0; i < 4; i++) Assert.Null(await Draw(diagrams, source, false));
+        Assert.Equal(2, opened.Sum(p => p.Drew));
     }
 
     [Fact]
