@@ -92,10 +92,13 @@ impl Sessions {
         }
     }
 
-    /// What a session says while no turn of Janus's runs: another command list (a skill it found, the list
-    /// after a load), or how full its context is, which is on record from its last turn.
-    pub(crate) fn said_between_turns<H: Holder + ?Sized>(&self, h: &H, u: &Value, ctx: &Ctx<'_>) {
+    /// What session `sid` says while no turn of Janus's runs: another command list (a skill it found, the
+    /// list after a load), or how full its context is, which is on record from its last turn. Another
+    /// session of the same agent's has a context of its own.
+    pub(crate) fn said_between_turns<H: Holder + ?Sized>(&self, h: &H, sid: &str, params: &Value, ctx: &Ctx<'_>) {
+        let u = &params["update"];
         match u["sessionUpdate"].as_str() {
+            Some("usage_update") if params["sessionId"].as_str() != Some(sid) => {}
             Some("usage_update") => self.keep_context(h, u, ctx),
             _ => self.record_commands(h, u, ctx),
         }

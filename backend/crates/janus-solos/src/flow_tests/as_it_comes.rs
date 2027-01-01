@@ -96,6 +96,22 @@ async fn a_turns_context_is_on_record_once() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What its session says of its context between turns (Codex does once it is back in a session) is shown, and
+/// what another session of the same agent's says is not taken for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_context_told_between_turns_is_the_sessions_own() {
+    let h = harness("between", &[("lead", false), ("m1", true)], json!({}));
+    std::fs::write(h.dir.join("fake/context-after"), "").unwrap();
+    let mut frames = h.solos.k.live.subscribe();
+    let id = chat(&h.solos, "m1", "你好").await;
+    let now = || h.solos.solo(&id).and_then(|s| s.hub.now().into_iter().find_map(|n| n.context)).and_then(|c| c.used);
+    eventually("the context told after the turn", || now() == Some(77_000)).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(now(), Some(77_000), "the session beside it has a context of its own");
+    assert!(std::iter::from_fn(|| frames.try_recv().ok()).any(|f| f.data["kind"] == "now"), "a page is told");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The keys of what is asked and not settled.
 fn open(evs: &[Event]) -> Vec<String> {
     let keys = |kind: &str| data_of(evs, kind).iter().map(|d| d["key"].as_str().unwrap().to_string()).collect();

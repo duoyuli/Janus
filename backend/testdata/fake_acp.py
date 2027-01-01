@@ -74,6 +74,7 @@ With a `commands` file in FAKE_DIR it announces its slash commands as Claude Cod
 response to session/new or session/load (compact and its own mcp; a load first replays an older list and an old
 reply, then announces "after-load" too), and half a second after each prompt response, between turns
 ("found-skill" added, as a skill found while working).
+With a `context-after` file it says between turns how full its context is, and a session it runs beside then says its own.
 With a `steer` file in FAKE_DIR it declares `_session/steering`: a steer that arrives during
 a prompt is logged ("steer <text>") and answered "injected" (never answered with a `steer-mute` file, answered
 with a JSON-RPC error with a `steer-refuse` file). While an `open-hold` file exists, a
@@ -1948,6 +1949,10 @@ for line in STDIN:
             announce(res["sessionId"])
         elif method == "session/load":
             announce(msg["params"]["sessionId"], "after-load")
+        elif method == "session/prompt" and os.path.exists(os.path.join(DIR, "context-after")):
+            later = threading.Timer(0.5, lambda sid: (snapshot(sid, 77000, 200000), snapshot("beside", 1000, 200000)), [msg["params"]["sessionId"]])
+            later.daemon = True
+            later.start()
         elif method == "session/prompt" and os.path.exists(os.path.join(DIR, "commands")):
             later = threading.Timer(0.5, announce, (msg["params"]["sessionId"], "found-skill"))
             later.daemon = True

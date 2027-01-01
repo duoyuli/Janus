@@ -602,7 +602,7 @@ impl Sessions {
                             conn.respond_error(id, "janus does not implement this client method").await?;
                         }
                     }
-                    Some(Incoming::Notification { params, .. }) => self.said_between_turns(h, &params["update"], ctx),
+                    Some(Incoming::Notification { params, .. }) => self.said_between_turns(h, sid, &params, ctx),
                 }
             }
         }
