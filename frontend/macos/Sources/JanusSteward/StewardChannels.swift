@@ -70,7 +70,8 @@ private struct StewardChannel: View {
                 .controlSize(.small)
             }
             if state != .binding, let p = Problem(w["problem"]) {
-                ProblemNote(problem: p, store: store) { await again() }
+                // One still connected goes on by itself, and connecting it again is refused.
+                if state == .connected { ProblemNote(problem: p, store: store) } else { ProblemNote(problem: p, store: store) { await again() } }
             }
             switch state {
             case .off:

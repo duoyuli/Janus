@@ -453,7 +453,7 @@ impl Steward {
     }
 
     /// Whether something message `id` told of is still wrong: told late, what is right again is not
-    /// sent to WeChat.
+    /// sent to a chat app.
     pub(crate) fn trouble_current(&self, id: &str) -> Result<bool> {
         let found = self.check_up(self.k.language())?;
         Ok(self.k.db.troubles()?.iter().filter(|k| k.message.as_deref() == Some(id)).any(|k| {

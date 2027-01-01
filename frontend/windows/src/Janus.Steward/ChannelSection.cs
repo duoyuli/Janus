@@ -87,7 +87,12 @@ internal sealed partial class ChannelSection : View
     private IEnumerable<Keyed> Rows(StewardChannel w)
     {
         yield return new("head", (w.State, w.Tone, w.Title, w.Line, w.Connect, open), () => Head(w));
-        if (w.State != ChannelState.Binding && w.Problem is { } problem) yield return new("problem", problem, () => ProblemView.Note(problem, store.Root, () => Again(w)));
+        if (w.State != ChannelState.Binding && w.Problem is { } problem)
+        {
+            // One still connected goes on by itself, and connecting it again is refused.
+            Func<Task>? again = w.State == ChannelState.Connected ? null : () => Again(w);
+            yield return new("problem", (problem, w.State), () => ProblemView.Note(problem, store.Root, again));
+        }
         if (w.Binding is { } b)
         {
             if (b.Confirm is { } confirm) yield return new("confirm", b, () => Parts.Line(8, Asks(Parts.Primary, confirm, () => store.ConfirmChannel(w))));
