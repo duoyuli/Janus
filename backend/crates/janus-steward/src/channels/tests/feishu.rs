@@ -686,6 +686,14 @@ async fn a_limit_is_waited_out_and_markdown_it_cannot_show_goes_as_words() {
     until("as words", || sent(&s) == 2).await;
     assert_eq!(words(&s, 1), ("text".into(), "**粗**".into()));
 
+    // Still on its way from the try before, and the limits of sending: again later, not given up.
+    for (i, code) in [230049, 11232, 11233, 11247].into_iter().enumerate() {
+        s.lock().unwrap().sends.push_back((400, json!({ "code": code }), Some(1)));
+        hand(&s, &format!("l{i}"), &event(&format!("om_l{i}"), ME, &format!("answer 第{i}句")));
+        until("sent after all", || sent(&s) == 3 + i).await;
+        assert!(words(&s, 2 + i).1.contains(&format!("第{i}句")), "{code}");
+    }
+
     // Refused for good: said so in the app, and not tried again.
     let tried = s.lock().unwrap().tried.len();
     s.lock().unwrap().sends.push_back((400, json!({ "code": 230028 }), None));
@@ -723,6 +731,27 @@ async fn a_token_gone_early_is_renewed() {
     s.lock().unwrap().tokens += 5;
     hand(&s, "e1", &event("om_1", ME, "在吗"));
     until("answered", || sent(&s) == 1).await;
+    assert_eq!(s.lock().unwrap().tokens, 7, "one new one");
+}
+
+/// A picture is often the first thing asked for after the computer slept, when the token is over and its
+/// clock has not moved: it is renewed for that too.
+#[tokio::test]
+async fn a_token_gone_early_is_renewed_for_a_picture() {
+    let (url, s) = stand_in().await;
+    let app = ready("token-picture", &url);
+    connected(&app, &s).await;
+    {
+        let mut s = s.lock().unwrap();
+        s.picture = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-a-photo".to_vec();
+        s.tokens += 5;
+    }
+    let mut v = event("om_1", ME, "");
+    v["event"]["message"]["message_type"] = json!("image");
+    v["event"]["message"]["content"] = json!(json!({ "image_key": "img_v3_a" }).to_string());
+    hand(&s, "e1", &v);
+    until("answered", || sent(&s) == 1).await;
+    assert_eq!(app.k.db.messages(0).unwrap()[0].images.len(), 1, "{:?}", words(&s, 0));
     assert_eq!(s.lock().unwrap().tokens, 7, "one new one");
 }
 

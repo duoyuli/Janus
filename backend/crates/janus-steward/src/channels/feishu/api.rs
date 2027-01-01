@@ -164,7 +164,9 @@ const OFF: [i64; 3] = [10014, 99991662, 99991673];
 const NO_SUCH_APP: i64 = 10003;
 /// The token is not good (any more): a new one is asked for, once.
 const TOKEN_GONE: [i64; 6] = [99991661, 99991663, 99991664, 99991665, 99991668, 99991671];
-const LIMITED: [i64; 2] = [230020, 99991400];
+/// Too much asked at once, of sending too; or the try before, under the same id, is still on its way
+/// (230049), and asked again a moment later says what became of it.
+const LIMITED: [i64; 6] = [230020, 99991400, 11232, 11233, 11247, 230049];
 
 /// What `code` in an answer with `status` means; none when it is an answer.
 fn trouble(status: StatusCode, code: Option<i64>, reset: Option<u64>) -> Option<Trouble> {
@@ -346,17 +348,25 @@ impl Api {
         }
     }
 
-    /// The picture `key` of message `message`: at most the largest one taken.
+    /// The picture `key` of message `message`: at most the largest one taken. With a new token once, as
+    /// `call`: after sleep the one there is may be over though `Token::until`, whose clock stood still, is not.
     pub(super) async fn picture(&self, app: &App, message: &str, key: &str) -> Result<Vec<u8>> {
-        let token = self.token(app, None).await.map_err(|t| anyhow::anyhow!("{t}"))?;
         let path = format!("/open-apis/im/v1/messages/{message}/resources/{key}?type=image");
-        let req = self.http().get(format!("{}{path}", app.base)).bearer_auth(&token).timeout(PICTURE_TIMEOUT);
-        let (status, _, body) = self.answer(req, janus_model::attachments::MAX_IMAGE_BYTES).await?;
-        if !status.is_success() {
+        let mut gone: Option<String> = None;
+        loop {
+            let token = self.token(app, gone.as_deref()).await.map_err(|t| anyhow::anyhow!("{t}"))?;
+            let req = self.http().get(format!("{}{path}", app.base)).bearer_auth(&token).timeout(PICTURE_TIMEOUT);
+            let (status, _, body) = self.answer(req, janus_model::attachments::MAX_IMAGE_BYTES).await?;
+            if status.is_success() {
+                return Ok(body);
+            }
             let code = serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["code"].as_i64());
+            if gone.is_none() && code.is_some_and(|c| TOKEN_GONE.contains(&c)) {
+                gone = Some(token);
+                continue;
+            }
             bail!("下载失败（{}）", code.unwrap_or(i64::from(status.as_u16())));
         }
-        Ok(body)
     }
 }
 
