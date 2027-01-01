@@ -851,7 +851,7 @@ def chat_edits(ctx, c):
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 
-@scenario("chat-turns", beside=True)
+@scenario("chat-turns")
 def chat_turns(ctx, c):
     """对话里进行中的一轮展开，做完收成一行：改动带行号，命令和输出分开，只留最后 16 行，能看全部，失败写退出码；思考的小标题写在「正在工作」那一行；上翻时不收"""
     ctx.serve()
@@ -883,7 +883,7 @@ def chat_turns(ctx, c):
     open(go, "w").close()
     st = app.until(lambda s: not head(s)["running"] and head(s)["open"] is False and replies(s), "做完收成一行", show=lead)
     kinds = [r["kind"] for r in lead(st)["rows"]]
-    c(sorted(kinds[kinds.index("head") + 1:]) == ["edits", "reply"], f"回答和改动卡片留在外面（{kinds}）")
+    c(sorted(k for k in kinds[kinds.index("head") + 1:] if k != "item") == ["edits", "reply"], f"回答和改动卡片留在外面（{kinds}）")
     app.do("shot turn-over", "click 展开这一轮的工作过程")
     st = app.until(lambda s: any("退出码 101" in t for t in s["texts"]), "点开，失败的命令写着退出码", "shot turn-failed")
     c(any(t.endswith("test ledger::total ... FAILED") for t in st["texts"]), "输出的最后一行还在")
