@@ -57,6 +57,7 @@ fn words(l: Lang) -> Words {
             guide: vec![],
             inputs: vec![],
             button: tr!(l, "我知道了，连接微信", "Got it, connect WeChat"),
+            within: super::bind::BIND_LIMIT,
         }],
         steps: vec![
             tr!(l, "在手机上确认连接", "Confirm on your phone"),

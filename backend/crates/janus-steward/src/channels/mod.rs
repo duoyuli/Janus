@@ -54,6 +54,10 @@ use tokio::task::JoinHandle;
 /// How long what was not asked for waits to go, in any channel: older, it stays in the app only.
 pub(crate) const WAITS_FOR: i64 = 24 * 3600 * 1000;
 
+/// Before the words of a message the person passed on, which somebody else wrote, where the channel says
+/// so. One with these before it typed by hand only does less.
+pub(crate) const FORWARDED: &str = "[转发 / Forwarded]";
+
 /// What a channel can do, as it says itself: what the shared code goes by.
 pub(crate) struct Traits {
     /// Its name, as it stands in a sentence.
@@ -96,6 +100,8 @@ pub(crate) struct Way {
     pub inputs: Vec<Input>,
     /// It says they read the page's words too.
     pub button: String,
+    /// How long connecting this way may take, from the click to the confirmation.
+    pub within: Duration,
 }
 
 /// A line the person fills in to connect.

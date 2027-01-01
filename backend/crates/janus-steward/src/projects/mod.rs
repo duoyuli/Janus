@@ -91,6 +91,20 @@ fn answering(wake: &Wake) -> Result<&Message> {
     wake.said.as_ref().context("只有回答用户的消息时才能这样做")
 }
 
+/// Whether the person passed `said` on and somebody else wrote it.
+fn forwarded(said: &Message) -> bool {
+    said.text.starts_with(crate::channels::FORWARDED)
+}
+
+/// `answering`, for what only the person's own words decide: what they passed on does not.
+fn in_their_words(wake: &Wake) -> Result<&Message> {
+    let said = answering(wake)?;
+    if forwarded(said) {
+        bail!("这是用户转发来的话，不是用户自己说的：请用户自己说一句再处理");
+    }
+    Ok(said)
+}
+
 impl Steward {
     /// Set in `s` whether work handed off to each project of `asked` goes without the person's go;
     /// one to turn on has to be there.

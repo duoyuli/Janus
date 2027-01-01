@@ -686,6 +686,14 @@ async fn a_limit_is_waited_out_and_markdown_it_cannot_show_goes_as_words() {
     until("as words", || sent(&s) == 2).await;
     assert_eq!(words(&s, 1), ("text".into(), "**粗**".into()));
 
+    // Still on its way from the try before, and the limits of sending: again later, not given up.
+    for (i, code) in [230049, 11232, 11233, 11247].into_iter().enumerate() {
+        s.lock().unwrap().sends.push_back((400, json!({ "code": code }), Some(1)));
+        hand(&s, &format!("l{i}"), &event(&format!("om_l{i}"), ME, &format!("answer 第{i}句")));
+        until("sent after all", || sent(&s) == 3 + i).await;
+        assert!(words(&s, 2 + i).1.contains(&format!("第{i}句")), "{code}");
+    }
+
     // Refused for good: said so in the app, and not tried again.
     let tried = s.lock().unwrap().tried.len();
     s.lock().unwrap().sends.push_back((400, json!({ "code": 230028 }), None));
@@ -726,6 +734,27 @@ async fn a_token_gone_early_is_renewed() {
     assert_eq!(s.lock().unwrap().tokens, 7, "one new one");
 }
 
+/// A picture is often the first thing asked for after the computer slept, when the token is over and its
+/// clock has not moved: it is renewed for that too.
+#[tokio::test]
+async fn a_token_gone_early_is_renewed_for_a_picture() {
+    let (url, s) = stand_in().await;
+    let app = ready("token-picture", &url);
+    connected(&app, &s).await;
+    {
+        let mut s = s.lock().unwrap();
+        s.picture = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-a-photo".to_vec();
+        s.tokens += 5;
+    }
+    let mut v = event("om_1", ME, "");
+    v["event"]["message"]["message_type"] = json!("image");
+    v["event"]["message"]["content"] = json!(json!({ "image_key": "img_v3_a" }).to_string());
+    hand(&s, "e1", &v);
+    until("answered", || sent(&s) == 1).await;
+    assert_eq!(app.k.db.messages(0).unwrap()[0].images.len(), 1, "{:?}", words(&s, 0));
+    assert_eq!(s.lock().unwrap().tokens, 7, "one new one");
+}
+
 /// Turned off on the platform, the page says where to look, and it comes back by itself once it is on again.
 #[tokio::test]
 async fn an_app_turned_off_says_so_and_comes_back_when_it_does() {
@@ -746,6 +775,58 @@ async fn an_app_turned_off_says_so_and_comes_back_when_it_does() {
     until("back before anyone writes", || feishu(&app)["problem"].is_null()).await;
     hand(&s, "e1", &event("om_1", ME, "回来了"));
     until("answered", || sent(&s) == 1).await;
+}
+
+/// Turned off while the connection stays open, it is found out by what could not be sent: said on the page, and
+/// sent once the app is on again.
+#[tokio::test]
+async fn an_app_turned_off_is_found_out_by_sending() {
+    let (url, s) = stand_in().await;
+    let app = ready("off-open", &url);
+    connected(&app, &s).await;
+    {
+        let mut s = s.lock().unwrap();
+        // Another secret: refused when a token is asked for, and under a code of its own at the connection.
+        (s.token_error, s.endpoint_error) = (Some(10014), Some(1000040343));
+        s.tokens += 5;
+    }
+    hand(&s, "e1", &event("om_1", ME, "在吗"));
+    until("said", || feishu(&app)["problem"].is_object()).await;
+    let problem = feishu(&app)["problem"].to_string();
+    assert!(problem.contains("App Secret") && !problem.contains(SECRET), "{problem}");
+    assert_eq!(sent(&s), 0);
+    {
+        let mut s = s.lock().unwrap();
+        (s.token_error, s.endpoint_error) = (None, None);
+    }
+    until("sent after all", || sent(&s) == 1).await;
+    until("well again", || feishu(&app)["problem"].is_null()).await;
+}
+
+/// What waited while the connection lapsed goes once connected again, before the person writes; and connecting again
+/// offers the way by hand too, which may be the only one a company allows.
+#[tokio::test]
+async fn what_waited_out_a_lapse_goes_once_connected_again() {
+    let (url, s) = stand_in().await;
+    let app = ready("lapse-waits", &url);
+    connected(&app, &s).await;
+    app.save_steward_settings(typed(json!({ "briefPush": true }))).unwrap();
+    {
+        let mut s = s.lock().unwrap();
+        s.endpoint_error = Some(20002);
+        s.push.as_ref().unwrap().send(Message::Close(None)).unwrap();
+    }
+    until("lapsed", || feishu(&app)["state"] == "lapsed").await;
+    let brief = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
+    let outcome = || app.k.db.outbox(&brief).unwrap().map(|s| s.outcome);
+    until("waits", || outcome() == Some(Delivery::Pending)).await;
+    let shown = feishu(&app);
+    assert!(shown["button"].is_null() && shown["open"] == "重新连接", "the ways are shown first: {shown}");
+    assert_eq!(shown["ways"].as_array().unwrap().len(), 2);
+    s.lock().unwrap().endpoint_error = None;
+    s.lock().unwrap().registers.push_back(made(json!({ "open_id": ME })));
+    app.channel_connect(ChannelKind::Feishu, ConnectAsk::default()).unwrap();
+    until("sent", || outcome() == Some(Delivery::Sent)).await;
 }
 
 /// An app that is gone is not asked for all the time: once more after an hour, and then no more.
@@ -964,6 +1045,9 @@ async fn a_button_does_what_it_says_once_and_only_for_the_person() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(state("d3"), DispatchState::Draft, "none of them does anything");
     assert!(s.lock().unwrap().edited.is_empty());
+    // A button of the person's that is dead says so in words, as nothing changes under it.
+    assert_eq!(sent(&s), 3);
+    assert!(words(&s, 1).1.contains("已经失效") && words(&s, 2).1.contains("已经失效"));
 
     hand(&s, "p6", &press("p6", ME, "om_sent_1", &drop));
     until("changed", || s.lock().unwrap().edited.len() == 1).await;
@@ -978,7 +1062,19 @@ async fn a_button_does_what_it_says_once_and_only_for_the_person() {
     }
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(app.k.db.dispatch("d3").unwrap().unwrap().decided_at, was);
-    assert_eq!((sent(&s), s.lock().unwrap().edited.len()), (1, 1));
+    assert_eq!((sent(&s), s.lock().unwrap().edited.len()), (3, 1));
+}
+
+/// A button is there to press as soon as its message is, though others are being put right, which waits out limits.
+#[tokio::test]
+async fn a_button_works_while_others_are_put_right() {
+    let (url, s) = stand_in().await;
+    let app = ready("buttons-busy", &url);
+    connected(&app, &s).await;
+    let others = app.state.channels.of(ChannelKind::Feishu).shown.lock().await;
+    drafted(&app, &s, 3).await;
+    until("offered", || !app.k.db.offered(ChannelKind::Feishu).unwrap().is_empty()).await;
+    drop(others);
 }
 
 /// Dealt with on the computer, the card says so; one that can no longer be changed is left.

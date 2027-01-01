@@ -104,13 +104,16 @@ internal sealed partial class ChannelSection : View
         if (!w.Linked && !open) yield break;
         var notes = w.Linked ? w.Notes : w.Intro;
         yield return new("notes", notes, () => Quiet(notes));
-        if (open && (w.Ways.FirstOrDefault(o => o.Id == way) ?? w.Ways.FirstOrDefault()) is { } now) yield return new("connect", (now, w.Ways), () => Connecting(w, now));
+        if (open && Way(w) is { } now) yield return new("connect", (now, w.Ways), () => Connecting(w, now));
     }
 
-    /// <summary>Connect again after it did not: with something to fill in first, that is shown.</summary>
+    /// <summary>The way to connect it they chose, the plain one until they do.</summary>
+    private ChannelWay? Way(StewardChannel w) => w.Ways.FirstOrDefault(o => o.Id == way) ?? w.Ways.FirstOrDefault();
+
+    /// <summary>Connect again after it did not, the way they chose: with something to fill in first, that is shown.</summary>
     private async Task Again(StewardChannel w)
     {
-        if (w.Ways is [{ Inputs.Count: > 0 }, ..]) Open(true);
+        if (Way(w) is { Inputs.Count: > 0 }) Open(true);
         else await store.ConnectChannel(w);
     }
 

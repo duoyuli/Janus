@@ -95,12 +95,18 @@ private struct StewardChannel: View {
         }
     }
 
-    /// Connect again after it did not: with something to fill in first, that is shown.
+    /// The way to connect it they chose, the plain one until they do.
+    private var way: JSON? {
+        let ways = w["ways"].array
+        return ways.first { $0["id"].str == steward.stewardPanels.channelWay[channel] } ?? ways.first
+    }
+
+    /// Connect again after it did not, the way they chose: with something to fill in first, that is shown.
     private func again() async {
-        if w["ways"].array.first?["inputs"].array.isEmpty ?? true {
-            await steward.connectChannel(channel)
-        } else {
+        if let way, !way["inputs"].array.isEmpty {
             steward.stewardPanels.channelOpen = channel
+        } else {
+            await steward.connectChannel(channel)
         }
     }
 
@@ -122,8 +128,7 @@ private struct StewardChannel: View {
     /// The way to connect it: how to come by what it asks for, the lines to fill in, the button that begins, and
     /// the other ways there are.
     @ViewBuilder private var connecting: some View {
-        let ways = w["ways"].array
-        if let now = ways.first(where: { $0["id"].str == steward.stewardPanels.channelWay[channel] }) ?? ways.first {
+        if let now = way {
             let inputs = now["inputs"].array
             if !now["guide"].strings.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -143,7 +148,7 @@ private struct StewardChannel: View {
                 }
                 .buttonStyle(.primary)
                 .disabled(inputs.contains { $0["choices"].array.isEmpty && typed($0["key"].str).isEmpty })
-                ForEach(ways.filter { $0["id"].str != now["id"].str }, id: \.["id"].str) { other in
+                ForEach(w["ways"].array.filter { $0["id"].str != now["id"].str }, id: \.["id"].str) { other in
                     Button(other["name"].str) { steward.stewardPanels.channelWay[channel] = other["id"].str }.buttonStyle(.line)
                 }
             }
