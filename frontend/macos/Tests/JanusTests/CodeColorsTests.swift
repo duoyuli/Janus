@@ -81,6 +81,25 @@ struct CodeColorsTests {
         }
     }
 
+    @Test("A letter written in another way is another text")
+    @MainActor func composed() {
+        Typeface.register()
+        // é as one character, then as a letter with its accent after it: as long as each other to Swift, and not in units.
+        let one = "# caf\u{e9}\u{e9}\u{e9}\nif 1", two = "# cafe\u{301}e\u{301}e\u{301}\nif 1 or 2"
+        let grown = CodeTextView(), whole = CodeTextView()
+        func colors(_ v: CodeTextView) -> [String] {
+            (0..<v.string.utf16.count).map { "\(v.layoutManager!.temporaryAttribute(.foregroundColor, atCharacterIndex: $0, effectiveRange: nil) as? NSColor ?? .clear)" }
+        }
+        for (from, to) in [(one, two), (two, one)] {
+            _ = said(from, "python")
+            #expect(said(to, "python").filter { !$0.hasPrefix("#") } == (to == two ? ["if", "1", "or", "2"] : ["if", "1"]))
+            grown.show(from, "python")
+            grown.show(to, "python")
+            whole.show(to, "python")
+            #expect(Array(grown.string.utf16) == Array(to.utf16) && colors(grown) == colors(whole))
+        }
+    }
+
     @Test("Of a change, what was taken out goes on from the old text and what was put in from the new")
     func change() {
         let lines: [(mark: String, text: String)] = [(" ", "x = 1"), ("-", "'''old"), ("+", "y = 2"), ("-", "if'''"), ("+", "if y: pass"), (" ", "if x: pass")]

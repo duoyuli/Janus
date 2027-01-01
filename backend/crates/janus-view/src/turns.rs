@@ -27,7 +27,7 @@ use janus_model::record::status::RecordFailure;
 use janus_model::record::{Actor, RecordKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::message::MsgView;
-use janus_model::tools::janus_echo;
+use janus_model::tools::{CallEnd, janus_echo};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -324,7 +324,7 @@ impl Stats {
             for p in super::texts(&d["paths"]) {
                 paths.insert(rel(&p));
             }
-            for x in list(&d["diffs"]) {
+            for x in changes(e) {
                 paths.insert(rel(&text(&x["path"])));
             }
         }
@@ -1192,11 +1192,20 @@ fn work_rows(work: &[&Event], turn: i64, running: bool, said: &Said, o: &Options
     rows
 }
 
+/// What call `e` changed: nothing where it failed or was cancelled, whose record has what it would have.
+pub(super) fn changes(e: &Event) -> &[Value] {
+    let d = data(e);
+    match d["status"].as_str().and_then(CallEnd::parse) {
+        Some(CallEnd::Failed | CallEnd::Cancelled) => &[],
+        _ => list(&d["diffs"]),
+    }
+}
+
 /// The files the calls of a turn changed, with lines added and removed over all their edits.
 fn edited(items: &[&Event], counts: &dyn Fn(i64, usize) -> (usize, usize)) -> Vec<EditedFile> {
     let mut files: Vec<EditedFile> = vec![];
     for e in items.iter().filter(|e| e.kind() == EventKind::ToolCall) {
-        for (index, x) in list(&data(e)["diffs"]).iter().enumerate() {
+        for (index, x) in changes(e).iter().enumerate() {
             let path = text(&x["path"]);
             let (added, removed) = counts(e.seq, index);
             let change = ChangeRef { seq: e.seq, index };

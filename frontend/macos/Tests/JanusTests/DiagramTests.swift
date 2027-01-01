@@ -68,8 +68,8 @@ private let told = """
         #expect(await painter.draw("sequenceDiagram\n  甲->>乙: 你好", dark: false) != nil, "one that cannot be drawn spoils nothing")
     }
 
-    /// The page asks the network for nothing and goes nowhere, whatever runs in it.
-    @Test func thePageReachesNothing() async throws {
+    /// How many times `work`, given the address of a server here, had something connect to it.
+    private func connections(_ work: (String) async throws -> Void) async throws -> Int {
         let server = try NWListener(using: .tcp, on: .any), (asked, ask) = AsyncStream.makeStream(of: Void.self)
         server.newConnectionHandler = { $0.cancel(); ask.yield() }
         let (ready, isReady) = AsyncStream.makeStream(of: Void.self)
@@ -77,29 +77,60 @@ private let told = """
         server.start(queue: .global())
         defer { server.cancel() }
         for await _ in ready { break }
-        let port = try #require(server.port?.rawValue)
-        let page = try servedPage(library: """
-        globalThis.mermaid = { run: async () => {
-          const box = document.querySelector(".mermaid"), at = "http://127.0.0.1:\(port)/";
-          const image = new Promise((done) => { const i = new Image(); i.onload = i.onerror = done; i.src = at; });
-          const got = await fetch(at, { mode: "no-cors" }).then(() => true, () => false);
-          const script = document.createElement("script"); script.src = at; document.body.append(script);
-          const frame = document.createElement("iframe"); frame.src = at; document.body.append(frame);
-          window.open(at);
-          await image;
-          if (box.textContent === "go") location.href = at;
-          box.innerHTML = `<svg width="${got ? 10 : 20}" height="10"></svg>`;
-        } };
-        """)
-        let painter = DiagramPainter()
-        painter.reads { page }
-        #expect(await painter.draw("stay", dark: false)?.size.width == 20)
-        _ = await painter.draw("go", dark: false)
-        #expect(await painter.draw("after", dark: false)?.size.width == 20, "the page is still there")
+        try await work("http://127.0.0.1:\(try #require(server.port?.rawValue))/")
         try await Task.sleep(for: .milliseconds(300))
         ask.finish()
         var times = 0
         for await _ in asked { times += 1 }
+        return times
+    }
+
+    /// What an agent writes to get out of the diagram: markup, links, settings of its own and styles run nothing, load nothing and lead nowhere.
+    @Test func aDiagramWrittenToGetOutDoesNot() async throws {
+        let page = try servedPage(), painter = DiagramPainter(patience: .seconds(60))
+        painter.reads { page }
+        let state = { try await painter.web?.view?.evaluateJavaScript("String(window.got) + ' ' + location.href + ' ' + document.querySelectorAll('script, iframe').length") as? String }
+        #expect(await painter.draw("graph TD\n  A --> B", dark: false) != nil)
+        let before = try #require(try await state())
+        #expect(before.hasPrefix("undefined about:blank "))
+        let times = try await connections { at in
+            let out = "<img src='\(at)a.png' onerror='window.got=1'><img src='file:///etc/hosts' onload='window.got=1'><script>window.got=1</script><iframe src='\(at)'></iframe>"
+            let loose = "%%{init: {\"securityLevel\": \"loose\", \"flowchart\": {\"htmlLabels\": true}, \"themeCSS\": \"* { background: url(\(at)b.png) } @import url(\(at)c.css);\"}}%%\n"
+            for source in ["graph TD\n  A[\"\(out)\"] --> B", loose + "graph TD\n  A[\"\(out)\"] --> B", loose + "graph TD\n  A --> B\n  click A href \"\(at)\" _self\n  click B call alert()",
+                           "graph TD\n  A --> B\n  style A fill:url(\(at)d.png)\n  classDef x background:url(\(at)e.png)\n  class B x",
+                           "graph TD\n  A@{ img: \"\(at)f.png\", label: \"图\", w: 60, h: 60 } --> B", "---\nconfig:\n  securityLevel: loose\n  fontFamily: \"x; background: url(\(at)g.png)\"\n---\ngraph TD\n  A[\"\(out)\"]",
+                           "sequenceDiagram\n  participant A\n  link A: 看 @ \(at)\n  A->>A: \(out)"] {
+                _ = await painter.draw(source, dark: false)
+                let now = try await state()
+                #expect(now == before, "\(source.prefix(60))")
+            }
+            #expect(await painter.draw("graph TD\n  A --> B", dark: false) != nil, "the page is as it was")
+        }
+        #expect(times == 0)
+    }
+
+    /// The page asks the network for nothing and goes nowhere, whatever runs in it.
+    @Test func thePageReachesNothing() async throws {
+        let times = try await connections { at in
+            let page = try servedPage(library: """
+            globalThis.mermaid = { run: async () => {
+              const box = document.querySelector(".mermaid"), at = "\(at)";
+              const image = new Promise((done) => { const i = new Image(); i.onload = i.onerror = done; i.src = at; });
+              const got = await fetch(at, { mode: "no-cors" }).then(() => true, () => false);
+              const script = document.createElement("script"); script.src = at; document.body.append(script);
+              const frame = document.createElement("iframe"); frame.src = at; document.body.append(frame);
+              window.open(at);
+              await image;
+              if (box.textContent === "go") location.href = at;
+              box.innerHTML = `<svg width="${got ? 10 : 20}" height="10"></svg>`;
+            } };
+            """)
+            let painter = DiagramPainter()
+            painter.reads { page }
+            #expect(await painter.draw("stay", dark: false)?.size.width == 20)
+            _ = await painter.draw("go", dark: false)
+            #expect(await painter.draw("after", dark: false)?.size.width == 20, "the page is still there")
+        }
         #expect(times == 0)
     }
 
@@ -108,6 +139,30 @@ private let told = """
         painter.reads { told }
         for (source, width) in [("20", 20), ("never", nil), ("30", 30), ("forever", nil), ("40", 40), ("wrong", nil), ("nothing", nil), ("99999", nil), ("50", 50)] as [(String, CGFloat?)] {
             #expect(await painter.draw(source, dark: false)?.size.width == width, "\(source)")
+        }
+    }
+
+    /// A page that never comes back is not left at work: its process would take a whole core until the app quits.
+    @Test func thePageGivenUpOnIsGone() async throws {
+        let painter = DiagramPainter(patience: .seconds(2))
+        painter.reads { told }
+        #expect(await painter.draw("20", dark: false) != nil)
+        weak let view = painter.web?.view
+        let process = try #require(view?.value(forKey: "_webProcessIdentifier") as? pid_t)
+        try #require(kill(process, 0) == 0)
+        #expect(await painter.draw("forever", dark: false) == nil)
+        for _ in 0..<100 where view != nil || kill(process, 0) == 0 { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(view == nil && kill(process, 0) != 0)
+    }
+
+    /// Too slow once says nothing about the picture, as with the Mac asleep meanwhile; twice, it is not tried again.
+    @Test func whatWasTooSlowOnceIsTriedOnceMore() async {
+        let painter = DiagramPainter(patience: .milliseconds(1500))
+        painter.reads { told }
+        for patience in [true, true, false] {
+            let from = ContinuousClock.now
+            #expect(await painter.draw("never", dark: false) == nil)
+            #expect((from.duration(to: .now) > .milliseconds(1400)) == patience)
         }
     }
 

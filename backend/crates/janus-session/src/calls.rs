@@ -32,7 +32,10 @@ pub fn ended(call: &Value) -> Option<CallEnd> {
 pub fn record(id: &str, call: &Value, status: CallEnd, cwd: &Path, ms: Option<i64>, own_server: &str) -> Value {
     let title = call["title"].as_str().unwrap_or("工具调用");
     let input = summarize_input(&call["rawInput"], title);
-    let output = summarize_output(call);
+    // One that came back while its command goes on only says that it does, in the agent's words for itself
+    // ("Command running in background with ID: …"): what the command writes is the background's.
+    let goes_on = status == CallEnd::Background && ended(call) == Some(CallEnd::Completed);
+    let output = if goes_on { String::new() } else { summarize_output(call) };
     let mut data = json!({
         "callId": id,
         "tool": call["kind"].as_str().unwrap_or("tool"),
@@ -49,7 +52,7 @@ pub fn record(id: &str, call: &Value, status: CallEnd, cwd: &Path, ms: Option<i6
             full.insert("inputChars".into(), json!(n));
         }
     }
-    let out = output_text(call);
+    let out = if goes_on { String::new() } else { output_text(call) };
     let n = out.chars().count();
     if !out.trim().is_empty() && out.trim() != output {
         full.insert("output".into(), json!(tail(&out, FULL)));

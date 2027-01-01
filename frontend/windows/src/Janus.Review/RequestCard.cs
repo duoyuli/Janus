@@ -251,8 +251,9 @@ public sealed partial class RequestCard : View
         if (card.Command.Length > 0) about.Children.Add(Code.Block(card.Command, tallest));
         foreach (var diff in diffs)
         {
+            // Over it: under a change this long nobody would come to it before they answer.
+            if (diff.Rest > 0) Add(about, L.Text($"下面的改动还有 {diff.Rest} 行没有显示"), Face.Note, Theme.You);
             about.Children.Add(Code.Diff(diff, card.Of?.Folder ?? asks.Record.Folder, tallest));
-            if (diff.Rest > 0) Add(about, L.Text($"这处改动还有 {diff.Rest} 行没有显示"), Face.Note, Theme.You);
         }
         var answers = new Flow { Down = 8 };
         foreach (var action in card.Actions)

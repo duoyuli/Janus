@@ -433,6 +433,31 @@ fn a_file_counts_once_whatever_its_path() {
     assert_eq!(Stats::of(&evs, "/w").edited, 1);
 }
 
+/// An edit that failed or was cancelled changed nothing: neither the card of changed files nor the turn's line has it. A
+/// file whose edit went through the second time is there once, with the lines of that one.
+#[test]
+fn only_edits_that_went_through_are_changes() {
+    let edits = |tried: &[(&str, &str, &str)]| {
+        let mut log = Log::default();
+        for (i, (path, new, status)) in tried.iter().enumerate() {
+            let diffs = json!([{ "path": format!("/w/{path}"), "old": "", "new": new }]);
+            add(
+                &mut log,
+                "tool.call",
+                json!({ "callId": format!("c{i}"), "tool": "edit", "status": status, "output": "x", "diffs": diffs }),
+            );
+        }
+        add(&mut log, "member.message", json!({ "text": "改好了" }));
+        let rows = rows_of(&log, false, false, "/w");
+        let files: Vec<(String, usize)> = turns::edited_files(&rows).into_iter().map(|f| (f.path, f.added)).collect();
+        let evs: Vec<&Event> = log.events.iter().collect();
+        (files, Stats::of(&evs, "/w").edited)
+    };
+    assert_eq!(edits(&[("a.js", "x", "failed"), ("b.js", "x", "cancelled")]), (vec![], 0));
+    let again = edits(&[("a.js", "1\n2\n3", "failed"), ("a.js", "1\n2", "completed"), ("b.js", "x", "failed")]);
+    assert_eq!(again, (vec![("/w/a.js".into(), 2)], 1));
+}
+
 /// A turn's line counts what its Janus calls looked at, waited for and published, and those refused.
 #[test]
 fn looks_waits_and_refusals_are_counted_as_what_they_are() {

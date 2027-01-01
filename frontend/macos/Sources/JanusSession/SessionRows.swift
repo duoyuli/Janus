@@ -31,6 +31,8 @@ package struct TurnHead: View {
     var quiet: SessionQuiet?
     /// Nil when the turn has no work to fold, only its reply.
     let open: Bool?
+    /// The person reads further up (`RecordModel.hold`): the line stays once the turn is over, so that what is under it does not move.
+    var held = false
     let toggle: () -> Void
 
     package var body: some View {
@@ -39,7 +41,7 @@ package struct TurnHead: View {
             if let open {
                 FoldLine(open: open, action: toggle) { line }
                     .accessibilityLabel(open ? L.text("收起这一轮的工作过程") : L.text("展开这一轮的工作过程"))
-            } else if turn.running {
+            } else if turn.running || held {
                 // Just sent, nothing to fold yet: the line still says the agent is at it.
                 line
             }
@@ -473,7 +475,10 @@ struct EditedFileRow: View {
             if open {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(file.changes.enumerated()), id: \.offset) { _, c in
-                        if let list = diffs[c.seq], c.index < list.count { InlineDiff(file: list[c.index].path, lines: list[c.index].lines).equatable() }
+                        if let list = diffs[c.seq], c.index < list.count {
+                            InlineDiff(file: list[c.index].path, lines: list[c.index].lines).equatable()
+                            if list[c.index].rest > 0 { LinesLeftOut(count: list[c.index].rest) }
+                        }
                     }
                 }
                 .padding(.bottom, 8)

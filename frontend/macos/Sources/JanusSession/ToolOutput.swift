@@ -99,9 +99,18 @@ struct CallChanges: View {
                     .probedButton(words, id: moreId) { all.toggle() }
             }
             if rest > 0, all || !cuts {
-                Text(L.text("还有 \(rest) 行没有显示，完整内容在工作目录里查看。")).font(.note).foregroundStyle(Color.faint)
+                LinesLeftOut(count: rest)
             }
         }
+    }
+}
+
+/// How many lines of a change there are after those shown.
+struct LinesLeftOut: View {
+    let count: Int
+
+    var body: some View {
+        Text(L.text("还有 \(count) 行没有显示，完整内容在工作目录里查看。")).font(.note).foregroundStyle(Color.faint)
     }
 }
 

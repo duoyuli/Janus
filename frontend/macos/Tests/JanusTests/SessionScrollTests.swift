@@ -34,9 +34,12 @@ extension RealWindow {
         let painter: DiagramPainter?
         private var written = 0
 
+        /// How long after one another the messages came, in milliseconds.
+        let apart: Int
+
         /// Opened by going to row `to`, when there is one.
-        init(_ last: Int, live: Bool = false, short: Bool = false, to: Int? = nil, diagram: Int? = nil, painter: DiagramPainter? = nil) {
-            (self.live, self.short, self.diagram, self.painter) = (live, short, diagram, painter)
+        init(_ last: Int, live: Bool = false, short: Bool = false, apart: Int = 1000, to: Int? = nil, diagram: Int? = nil, painter: DiagramPainter? = nil) {
+            (self.live, self.short, self.apart, self.diagram, self.painter) = (live, short, apart, diagram, painter)
             run.jump = to.map { RecordModel.Jump(target: .member("lead"), row: $0, n: 1) }
             window.contentView = host
             // Deliver display cycles as well as layout passes while other main-actor tests run.
@@ -56,8 +59,8 @@ extension RealWindow {
                 return Event(["seq": JSON(n), "ts": JSON(n * 1000), "type": "member.message", "actor": "lead", "text": "", "data": ["text": "```mermaid\ngraph TD\n```"]])
             }
             return n % 2 == 0
-                ? Event(["seq": JSON(n), "ts": JSON(n * 1000), "type": "user.message", "actor": "user", "to": "lead", "text": "", "data": ["text": JSON("第 \(n) 条消息"), "delivery": "prompt"]])
-                : Event(["seq": JSON(n), "ts": JSON(n * 1000), "type": "member.message", "actor": "lead", "text": "", "data": ["text": JSON("第 \(n) 条回复\n\n" + Array(repeating: "- 一行", count: n % 7 == 1 && !short ? 40 : 2).joined(separator: "\n"))]])
+                ? Event(["seq": JSON(n), "ts": JSON(n * apart), "type": "user.message", "actor": "user", "to": "lead", "text": "", "data": ["text": JSON("第 \(n) 条消息"), "delivery": "prompt"]])
+                : Event(["seq": JSON(n), "ts": JSON(n * apart), "type": "member.message", "actor": "lead", "text": "", "data": ["text": JSON("第 \(n) 条回复\n\n" + Array(repeating: "- 一行", count: n % 7 == 1 && !short ? 40 : 2).joined(separator: "\n"))]])
         }
 
         func arrives(_ n: Int = 1) {
@@ -87,8 +90,9 @@ extension RealWindow {
         private(set) var rowIds: [Int] = []
 
         /// The turn after all of these, as a chat's summary has it (`unfold`): open while it runs, its line and its reply once over.
-        enum Work { case none, running, over }
-        static let turn = -90_001
+        /// Or one that is all reply (`long`), while it runs, over, and with the next one under it, which has said something.
+        enum Work { case none, running, over, replying, replied, next }
+        static let turn = -90_001, long = 9101
         private var work = Work.none
 
         func works(_ now: Work) {
@@ -115,8 +119,24 @@ extension RealWindow {
                 rows.append(["kind": "text", "id": JSON(n + 1), "events": [JSON(n + 1)], "reply": true, "turn": JSON(n), "fold": false, "gap": "block"])
             }
             // Said along the way, then the reply.
-            let said = work == .none ? [] : (9001...9031).map { n in Event(["seq": JSON(n), "ts": JSON(n), "type": "member.message", "actor": "lead", "text": "", "data": ["text": JSON("干活时的第 \(n - 9000) 句")]]) }
-            if work != .none {
+            let steps = work == .running || work == .over, replies = !steps && work != .none
+            var said = !steps ? [] : (9001...9031).map { n in Event(["seq": JSON(n), "ts": JSON(n), "type": "member.message", "actor": "lead", "text": "", "data": ["text": JSON("干活时的第 \(n - 9000) 句")]]) }
+            if replies {
+                let after = work == .next
+                let head = { (n: Int, running: Bool) -> JSON in
+                    ["kind": "head", "id": JSON(-n * 10), "turn": JSON(n), "member": "lead", "running": .bool(running), "open": .null,
+                     "start": JSON(n), "end": JSON(n + 1), "stats": "", "summary": "工作了 9 秒", "gap": "block"]
+                }
+                said = [Event(["seq": JSON(Self.long), "ts": 9101, "type": "member.message", "actor": "lead", "text": "", "data": ["text": JSON((1...60).map { "长回复的第 \($0) 段" }.joined(separator: "\n\n"))]])]
+                rows.append(head(9100, work == .replying))
+                rows.append(["kind": "text", "id": JSON(Self.long), "events": [JSON(Self.long)], "reply": true, "turn": 9100, "fold": false, "gap": "block",
+                             "open": after ? false : .null, "summary": after ? "长回复的第 1 段" : .null])
+                if after {
+                    said.append(Event(["seq": 9201, "ts": 9201, "type": "member.message", "actor": "lead", "text": "", "data": ["text": "接着做"]]))
+                    rows += [head(9200, true), ["kind": "text", "id": 9201, "events": [9201], "reply": true, "turn": 9200, "fold": false, "gap": "block"]]
+                }
+            }
+            if steps {
                 let running = work == .running
                 rows.append(["kind": "head", "id": JSON(Self.turn), "turn": 9000, "member": "lead", "running": .bool(running), "open": .bool(running),
                              "start": 9000, "end": 9031, "stats": "", "summary": "工作了 9 秒", "gap": "block"])
@@ -133,6 +153,9 @@ extension RealWindow {
 
         /// How far under the view's top a row that is built is.
         func under(_ id: Int) -> Int? { probes.conversation["rows"].array.first { $0["id"].int == id }?["top"].int }
+
+        /// How tall a row that is built is.
+        func tall(_ id: Int) -> Int? { probes.conversation["rows"].array.first { $0["id"].int == id }.flatMap { r in r["bottom"].int.flatMap { b in r["top"].int.map { b - $0 } } } }
 
         /// Waits by giving the main actor up: a nested run loop inside a main-actor test does not run
         /// the main queue, where SwiftUI's updates and the view's own follow-up scrolls are queued.
@@ -479,5 +502,45 @@ extension RealWindow {
         page.works(.over)
         await page.settleAtEnd()
         #expect(page.under(9010) != nil, "opened by hand")
+    }
+
+    /// A long reply read from further up stays as it is when its turn is over, whose line then goes, and when the next turn
+    /// has said something, which leaves only the beginning of it; back at the newest, that is all there is.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
+    @MainActor func aLongReplyBeingReadStaysWhole() async throws {
+        let page = SessionPage(40, live: true)
+        defer { page.window.close() }
+        try await page.opened()
+        page.works(.replying)
+        await page.settleAtEnd()
+        try await RealWindow.swipe(page.chat, 300)
+        await page.settle()
+        #expect(!page.follows)
+        let read = try #require(page.under(SessionPage.long)), whole = try #require(page.tall(SessionPage.long))
+        for work in [SessionPage.Work.replied, .next] {
+            page.works(work)
+            await page.settle()
+            #expect(page.under(SessionPage.long) == read, "\(work): \(page.under(SessionPage.long) ?? 0), \(read)")
+        }
+        try page.click(350, page.backAt)
+        await page.settleAtEnd()
+        let left = try #require(page.tall(SessionPage.long))
+        #expect(page.follows && left < 200 && whole > 1000, "back at the newest, only its beginning: \(left) of \(whole)")
+    }
+
+    /// Where rows rush by only those in view are built; taken to one further up, it is there all the same.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
+    @MainActor func aConversationGoesToARowWhereRowsRushBy() async throws {
+        let page = SessionPage(300, apart: 3)
+        defer { page.window.close() }
+        try await page.opened()
+        for n in 1...2 {
+            page.run.jump = RecordModel.Jump(target: .member("lead"), row: 151, n: n)
+            await page.settle()
+            #expect((0..<40).contains(page.under(151) ?? -1) && !page.follows, "time \(n): \(page.under(151) ?? -1) under the top")
+            try page.click(350, page.backAt)
+            await page.settle()
+            #expect(page.follows && page.under(151) == nil)
+        }
     }
 }

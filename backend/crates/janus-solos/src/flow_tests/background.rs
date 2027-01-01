@@ -77,6 +77,11 @@ async fn a_command_outlives_its_turn_and_the_agent_goes_on_by_itself() {
         assert_eq!(started[0]["canStop"], kind != "opencode", "{kind}");
         let calls = data_of(&evs, "tool.call");
         assert_eq!((calls.len(), &calls[0]["status"]), (1, &json!("background")), "{kind}: neither done nor cancelled");
+        // That it went on is the agent's note to itself; Codex's call is still out, with what the command wrote.
+        let wrote = if kind == "codex" { "build 0" } else { "" };
+        assert!(calls[0]["output"].as_str().unwrap().starts_with(wrote), "{kind}: {}", calls[0]);
+        assert_eq!(calls[0]["output"] == "", kind != "codex", "{kind}: {}", calls[0]);
+        assert!(calls[0]["full"]["output"].is_null() || kind == "codex", "{kind}: {}", calls[0]);
         assert!(is_running(pid(&h, "build")), "{kind}");
         finish(&h, "build", "");
         wait_until(&h.solos, &id, "the command over", |e| has(e, "background.ended")).await;
