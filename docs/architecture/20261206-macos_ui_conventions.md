@@ -105,7 +105,7 @@
 ## SwiftUI 约束
 
 - **窗口、sheet、popover 的最小尺寸由根给出**，不交给内容。SwiftUI 按零宽问最小尺寸，按内容定高的长文字会一字一行，把窗口撑得比屏幕还高。根只在 `Layout.swift`、`SheetRouter` 和 `PopoverBody` 里做，`PageLayoutTests` 逐个量。
-- **会话上方和输入框上方高度会变的内容用 [`Yielding`](../../frontend/macos/Sources/JanusDesign/Layout.swift) 包起来**，放不下时在原地滚动。否则一个带长 diff 的审批会把标题和输入框挤出窗口。
+- **会话上方和输入框上方高度会变的内容用 [`Yielding`](../../frontend/macos/Sources/JanusDesign/Layout.swift) 包起来**，放不下时在原地滚动。否则一个带长 diff 的审批会把标题和输入框挤出窗口。等用户决定的那张卡先占高度，别的让给它：要批准什么和按钮必须看得见。
 - **输入法正在组合时不写回文字、不发送**（`ComposerField`）。重绘用旧草稿覆盖候选字，就会吞字。
 - **持续的动画交给 Core Animation**（`PulseView`），不逐帧驱动 SwiftUI：每一帧都要走一遍整个窗口。
 - **画很多行的视图不读高频变化的状态**，每一行也不遍历整份事件。输入框是单独的视图，打字不重算对话。

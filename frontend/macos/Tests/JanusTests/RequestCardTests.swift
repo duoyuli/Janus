@@ -29,8 +29,8 @@ private func long(_ lines: Int) -> JSON { JSON((1...lines).map { "第 \($0) 行"
     return (run, st)
 }
 
-/// Where the fill of a main button shows in `view` at `size`, from its top; empty when none does.
-@MainActor private func mainButton(_ view: some View, _ size: CGSize) async throws -> CGRect {
+/// Where the fill of a main button shows in `view` at `size`, from its top, or from that of the card it is in (`above`); empty when none does.
+@MainActor private func mainButton(_ view: some View, _ size: CGSize, above: Bool = false) async throws -> CGRect {
     let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(Color.pane))
     let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
@@ -48,7 +48,12 @@ private func long(_ lines: Int) -> JSON { JSON((1...lines).map { "第 \($0) 行"
             if c.blueComponent > 0.6, c.redComponent < 0.4 { found = found.union(CGRect(x: CGFloat(x) / scale, y: CGFloat(y) / scale, width: 1, height: 1)) }
         }
     }
-    return found.isNull ? .zero : found
+    guard above, !found.isNull else { return found.isNull ? .zero : found }
+    // The card's ground goes up from the button without a break, at its left edge.
+    let x = Int((found.minX - 6) * scale), ground = shot.colorAt(x: x, y: Int(found.midY * scale))?.usingColorSpace(.sRGB)
+    var top = Int(found.midY * scale)
+    while top > 0, let c = shot.colorAt(x: x, y: top - 1)?.usingColorSpace(.sRGB), let ground, abs(c.greenComponent - ground.greenComponent) < 0.02 || c.greenComponent < ground.greenComponent { top -= 1 }
+    return found.offsetBy(dx: 0, dy: -CGFloat(top) / scale)
 }
 
 /// In the smallest window a card taller than its place above the composer keeps what it is answered with in
@@ -82,6 +87,34 @@ private func long(_ lines: Int) -> JSON { JSON((1...lines).map { "第 \($0) 行"
         return NSHostingView(rootView: ApprovalAsk(run: run, st: st, card: card, docked: false, showAsked: nil).frame(width: 500)).fittingSize.height
     }
     #expect(try height(rest: 100) > height(rest: 0) + 10)
+}
+
+/// With a plan, commands in the background and messages that wait beside it, an approval over the composer is still seen
+/// whole, from who asks to the buttons: what it asks for was squeezed out between them.
+@Test @MainActor func anApprovalIsSeenWholeAmongAllElse() async throws {
+    let approval = { (n: Int) -> JSON in
+        ["key": JSON("a\(n)"), "seq": JSON(n), "ts": 1000, "member": "lead", "kind": "approval", "title": "要运行这条命令", "command": "git push origin main", "answerable": true,
+         "actions": [["label": "允许一次", "prominent": true, "body": [:]], ["label": "拒绝", "deny": true, "body": [:]]]]
+    }
+    func seen(_ size: CGSize, crowded: Bool) async throws -> CGFloat {
+        let (run, _) = waiting()
+        let wait = { (n: Int) -> JSON in ["id": JSON("m\(n)"), "text": "再把测试跑一遍", "delivery": "queued", "label": "排队 · 这一轮结束后发送", "tone": "gray", "images": []] }
+        let session: JSON = ["events": [], "open": true, "requests": [["key": "a1"], ["key": "a2"]], "mode": ["placeholder": "发消息", "state": "", "enabled": true],
+                             "plan": crowded ? [["content": "核对账本", "status": "in_progress"]] : [], "planLeft": .bool(crowded), "pending": crowded ? [wait(1), wait(2), wait(3)] : [],
+                             "background": crowded ? ["title": "2 个命令在后台运行", "commands": [["id": "b1", "command": "npm run dev", "since": 0, "canStop": true], ["id": "b2", "command": "make", "since": 0, "canStop": true]]] : .null]
+        let st = Served.Record(["run": ["status": "running", "goal": "x"], "cards": [approval(1), approval(2)], "sessions": ["member:lead": session]])
+        #expect(st.session(.member("lead")).pending.count == (crowded ? 3 : 0) && (st.session(.member("lead")).background != nil) == crowded)
+        let page = SessionCard(run: run, st: st, title: "lead", info: st.session(.member("lead")), target: .member("lead"), place: .page)
+        let button = try await mainButton(page, size, above: true)
+        #expect(button.height >= 24, "\(size): \(button)")
+        return button.minY
+    }
+    let whole = try await seen(CGSize(width: 730, height: 1400), crowded: false)
+    #expect(whole > 80)
+    for size in [CGSize(width: 730, height: 590), CGSize(width: 1000, height: 800)] {
+        let now = try await seen(size, crowded: true)
+        #expect(abs(now - whole) < 3, "\(size): \(now) of \(whole) over the button")
+    }
 }
 
 /// An approval that whoever handed the work out left to the person says so on its card, as a question does.

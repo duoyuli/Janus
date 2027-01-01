@@ -143,7 +143,9 @@ struct ComposerArea: View {
             let list = live ? requests : []
             let noted = place.whole && Notices.any(run, st)
             if noted || !list.isEmpty {
-                Yielding {
+                // With all else there is over the composer, what the person decides on is seen first: a card with a
+                // command, whole. Not while they pick from the suggestions, which need the room then.
+                Yielding(least: list.isEmpty || picker.open(for: run.sessionDrafts[target] ?? "") ? 80 : 220) {
                     VStack(alignment: .leading, spacing: 8) {
                         if noted { Notices(run: run, st: st) }
                         if !list.isEmpty {
@@ -159,9 +161,10 @@ struct ComposerArea: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, inner)
+                .layoutPriority(1)
             }
-            PlanStrip(steps: info.plan, left: info.planLeft).padding(.horizontal, inner)
-            if let b = info.background { BackgroundStrip(run: run, target: target, running: b).padding(.horizontal, inner) }
+            PlanStrip(steps: info.plan, left: info.planLeft, least: list.isEmpty ? 80 : 40).padding(.horizontal, inner)
+            if let b = info.background { BackgroundStrip(run: run, target: target, running: b, least: list.isEmpty ? 80 : 40).padding(.horizontal, inner) }
             WaitingTray(run: run, target: target, pending: info.pending) { refocus += 1 }.padding(.horizontal, inner)
             if place.whole, let left = st.page.copy?.left {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

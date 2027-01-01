@@ -11,6 +11,8 @@ struct BackgroundStrip: View {
     let run: RecordModel
     let target: SessionTarget
     let running: Served.Session.Background
+    /// How much of what the commands wrote is in view where there is little room.
+    var least: CGFloat = 80
     @Local private var open = false
     @Local private var foldId = UUID()
 
@@ -32,7 +34,7 @@ struct BackgroundStrip: View {
             }
             if open {
                 // Long output scrolls in its place, below the conversation's share of the page.
-                Yielding {
+                Yielding(least: least) {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(running.commands) { c in
                             VStack(alignment: .leading, spacing: 4) {

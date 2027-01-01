@@ -10,6 +10,8 @@ struct PlanStrip: View {
     let steps: [Served.Session.Step]
     /// Whether anything of it is left to do, as the server says.
     let left: Bool
+    /// How much of the steps is in view where there is little room.
+    var least: CGFloat = 80
     @Local private var open = false
 
     var body: some View {
@@ -21,7 +23,7 @@ struct PlanStrip: View {
                     if !open, let now = steps.first(where: { $0.status == .inProgress }) { Text(now.content).lineLimit(1) }
                 }
                 // A long plan scrolls in its place, below the conversation's share of the page.
-                if open { Yielding { PlanSteps(steps: steps).padding(.leading, 17) } }
+                if open { Yielding(least: least) { PlanSteps(steps: steps).padding(.leading, 17) } }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
