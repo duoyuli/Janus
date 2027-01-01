@@ -34,6 +34,14 @@ private func diff(_ lines: Int, path: String = "/w/a.py", long: Bool = false, re
     #expect(height("done", "ok") == height("done", ""))
 }
 
+/// The newest of what a command wrote is what is in view: one row a line, and the end of the last line is no line.
+@Test @MainActor func theNewestOutputIsTheOneInView() {
+    let (lines, cut) = LiveOutput.last(2, of: "one\n\(String(repeating: "x", count: 900))\nthree\n")
+    #expect(lines.map(\.count) == [900, 5] && cut)
+    #expect(LiveOutput.last(8, of: "one\n\ntwo").lines == ["one", "", "two"] && !LiveOutput.last(3, of: "a\nb\nc\n").cut)
+    #expect(LiveOutput.last(8, of: "a\r\nb\r\n").lines.count == 2)
+}
+
 /// What the color and the sign say to the eye is said to VoiceOver.
 @Test @MainActor func aChangedLineIsSaidWithWhatWasDoneToIt() {
     let said = { (mark: String, line: JSON) in InlineDiff.said(ServedDiff(["path": "a", "lines": [["mark": JSON(mark), "text": "return 0", "line": line]]]).lines[0]) }
