@@ -194,9 +194,13 @@ impl AcpConn {
                                     "fs": { "readTextFile": false, "writeTextFile": false },
                                     "terminal": false,
                                     "elicitation": { "form": {}, "url": {} },
-                                    // Notices (a server unavailable, a fallback) are shown as a
-                                    // line in the session, never passed back to the agent.
-                                    "session": { "notices": {} },
+                                    "session": {
+                                        // Notices (a server unavailable, a fallback) are shown as a
+                                        // line in the session, never passed back to the agent.
+                                        "notices": {},
+                                        // What each model call used, as it ends (`tokens`).
+                                        "tokenUsage": {}
+                                    },
                                     // AIR clients get the goal extension and the AIR tool-call report. A
                                     // command's output comes in `_meta.terminal_output_delta` pieces: an AIR
                                     // client that does not take them gets no output from Codex at all.

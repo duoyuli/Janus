@@ -40,7 +40,6 @@ mod member;
 pub mod messages;
 pub mod open;
 pub mod quota;
-mod records;
 mod recover;
 pub mod registry;
 pub mod requests;
@@ -52,6 +51,7 @@ mod status_move;
 mod steer;
 mod steering;
 pub mod testkit;
+mod tokens;
 pub mod turn;
 pub mod watch;
 

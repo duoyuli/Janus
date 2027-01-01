@@ -54,6 +54,7 @@ struct Streaming<'t> {
     /// Why the turn failed, for an agent that says so before it ends the turn as any other
     /// (`Profile::turn_failed`).
     failed: Option<String>,
+    sid: &'t str,
 }
 
 /// Janus asked the lead whether its goal is done.
@@ -155,11 +156,11 @@ impl Sessions {
             said_from: 0,
             work_open: false,
             failed: None,
+            sid,
         };
         // However the turn ends, the app drops what it previewed of it.
         let _live_end = LiveEnd { sessions: self, h, ctx };
-        // The agent's own records of the session: read while the turn runs and as it ends.
-        let mut records = self.records_turn(h, ctx, sid);
+        let _tokens_end = self.tokens_turn(h, ctx, conn.kind, sid);
         let out: Result<String> = async {
         loop {
             let held = ctl.as_deref().is_some_and(Control::held_by_person);
@@ -172,15 +173,10 @@ impl Sessions {
             let unshown = (s.out.len() > s.flushed && !notice) || !s.turn.thought.is_empty();
             let quiet = until(unshown.then(|| tokio::time::Instant::now() + MESSAGE_QUIET));
             let live_tick = until(crate::live::live_due(s.turn));
-            let records_tick = until(records.due());
             let next = tokio::select! {
                 _ = live_tick => {
                     let said = if notice { "" } else { &s.out[s.flushed..] };
                     self.live_frame(h, ctx, said, s.turn);
-                    Next::Wait
-                }
-                _ = records_tick => {
-                    records.poll();
                     Next::Wait
                 }
                 // Looked at anew: its board may have gone to work since the wait began, which nothing here tells.
@@ -242,6 +238,7 @@ impl Sessions {
         ctx: &Ctx<'_>,
         s: &mut Streaming<'_>,
     ) {
+        self.tokens_said(h, conn.kind, s.sid, (method, params), ctx);
         if method != "session/update" {
             return;
         }
@@ -296,9 +293,7 @@ impl Sessions {
             }
         }
         self.flush_said(h, conn, s, ctx);
-        if let Some(u) = crate::acp::updates::prompt_usage(conn.kind, &res) {
-            self.show(h, u, ctx);
-        }
+        self.prompt_tokens(h, conn.kind, sid, &res, ctx);
         if let Some(why) = crate::acp::updates::stopped_short(&res) {
             self.show(h, why, ctx);
         }

@@ -102,6 +102,12 @@ fn session_usage_is_labelled_apart_from_the_run_total() {
     add(&mut log, "session.usage", json!({ "totalTokens": 700 }));
     let t = aside::usage(&subtask_events(&log), Lang::Zh).unwrap();
     assert_eq!((t.labels.as_str(), t.meter.as_str()), ("上一轮 700 tokens", "700 tokens"));
+    // A turn told call by call: its calls together, and not the turn's before.
+    let call = |n: i64| json!([{ "model": "opus", "totalTokens": n }]);
+    add(&mut log, "session.usage", json!({ "models": call(200) }));
+    add(&mut log, "session.usage", json!({ "models": call(300), "sameTurn": true }));
+    add(&mut log, "session.usage", json!({ "reached": call(1200) }));
+    assert_eq!(aside::usage(&subtask_events(&log), Lang::Zh).unwrap().tokens, Some(500));
 }
 
 /// An attempt's header says which session it is in and why it runs again, and where it works.

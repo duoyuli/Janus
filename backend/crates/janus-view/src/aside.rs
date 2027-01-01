@@ -8,6 +8,7 @@ use super::lines::SentBy;
 use super::turns::Row;
 use super::{RunState, Words, data, list, text, truthy};
 use janus_agents::session_options::AT_OPENING;
+use janus_agents::usage::Tokens;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::text::{compact, num};
@@ -214,8 +215,10 @@ pub(super) fn usage(evs: &[&Event], l: Lang) -> Option<Usage> {
         if let Some(s) = d["size"].as_i64() {
             size = Some(s);
         }
-        if let Some(t) = d["totalTokens"].as_i64() {
-            tokens = Some(t);
+        let rows = Tokens::rows(d);
+        if !rows.is_empty() {
+            let before = tokens.filter(|_| d["sameTurn"] == true).unwrap_or(0);
+            tokens = Some(before + rows.iter().filter_map(|(_, t)| t.total).sum::<i64>());
         }
     }
     if used.is_none() && tokens.is_none() {

@@ -167,38 +167,30 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Tokens come from the agent's own records in its isolated config directory: a turn that crashes
-/// still counts what it used, and a turn that also reports usage in its prompt response is not
-/// counted twice.
+/// Each model call is on record as the agent tells it: a turn that crashes still counts what it used, and
+/// what its prompt's sums have beyond the calls it told is added once.
 #[tokio::test(flavor = "multi_thread")]
-async fn tokens_come_from_the_agents_records_even_when_the_turn_crashes() {
+async fn tokens_are_on_record_call_by_call_even_when_the_turn_crashes() {
     let h = harness(
-        "collab-records",
+        "collab-tokens",
         &[("lead", false), ("m1", true)],
-        json!({ "T_CRASH": ["records-crash", "work-fail"], "T_OK": ["records"] }),
+        json!({ "T_CRASH": ["calls-crash", "work-fail"], "T_OK": ["calls"] }),
     );
     let run = start(&h, json!([subtask("T_CRASH", "m1", json!({})), subtask("T_OK", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T_CRASH failed, T_OK done", |e| {
         subtask_event(e, "subtask.failed", "T_CRASH") && subtask_event(e, "subtask.succeeded", "T_OK")
     })
     .await;
-    let readings: Vec<Event> = events(&h.app, &run)
-        .into_iter()
-        .filter(|e| e.kind.as_str() == "session.usage" && e.data.as_ref().is_some_and(|d| d["source"] == "records"))
-        .collect();
-    assert!(
-        readings.iter().all(|e| e.data.as_ref().unwrap()["turnEnded"] == true),
-        "turns this short end before the first poll: {readings:?}"
-    );
     let ledger = h.app.runs.usage(&h.app.runs.run(&run).unwrap());
-    // 300 + 80 + 100 for the main response's last line, 80 for the subagent's.
-    assert_eq!(ledger.subtask("T_CRASH").unwrap().tokens.total, Some(560), "the crashed turn is counted");
-    assert_eq!(ledger.subtask("T_OK").unwrap().tokens.total, Some(560), "the prompt response's 1500 is not added");
+    // 300 and 180 of the session's own calls, 80 of its subagent's.
+    let crashed = ledger.subtask("T_CRASH").unwrap();
+    assert_eq!((crashed.tokens.total, crashed.turns), (Some(560), 1), "the crashed turn is counted");
     let usage = ledger.subtask_usage("T_OK", &Default::default(), janus_base::lang::Lang::Zh);
     let models: Vec<(&str, Option<i64>, usize)> =
         usage[0].models.iter().map(|m| (m.model.as_str(), m.tokens.total, m.turns)).collect();
-    assert_eq!(models, vec![("claude-main", Some(480), 1), ("claude-sub", Some(80), 1)]);
+    assert_eq!(models, vec![("claude-main", Some(520), 1), ("claude-sub", Some(80), 1)], "40 more than the calls told");
     assert_eq!(usage[0].turns, 1);
+    assert_eq!(usage[0].models[0].tokens.cached_read, Some(200));
 
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;

@@ -1092,6 +1092,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Grok 不能再担任负责人：绑着 Grok 的数字员工关掉「可以担任负责人」（lead），其余不变，历史里多一版，来源记为迁移；预设和任务里由它带队的队伍不动，用到时写明要换成谁",
         steps: &[Step::Custom(steps::employees::nobody_leads_on_grok)],
     },
+    Migration {
+        version: 180,
+        name: "token 改用 Agent 自己上报的：会话用量（session.usage）只记比上一条多用了多少，同一轮的第二条起写明（sameTurn）；以前从 Claude Code 和 Codex 的会话记录里读出的累计数（source: records）逐条换算成多用的，这些会话的回复里重复报的那份去掉，总数、轮数和算在哪个子任务上都不变",
+        steps: &[Step::Custom(steps::usage::readings_say_what_was_used)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

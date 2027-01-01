@@ -601,106 +601,78 @@ fn attempts_split_time_into_work_critique_and_rework() {
     assert_eq!(l.time.rework_ms, 40_000);
 }
 
-/// A reading of the agent's records: the session's running totals by model.
-fn records(sid: &str, ended: bool, rows: &[(&str, i64)]) -> Value {
+/// What was used since the event before: rows by model; `same` unless it opens a turn.
+fn used(sid: &str, same: bool, rows: &[(&str, i64)]) -> Value {
     let models: Vec<Value> = rows
         .iter()
         .map(|(model, total)| json!({ "model": model, "inputTokens": total / 2, "outputTokens": total - total / 2, "totalTokens": total }))
         .collect();
-    json!({ "source": RECORDS_SOURCE, "session": sid, "turnEnded": ended, "models": models })
+    let mut data = json!({ "session": sid, "models": models });
+    if same {
+        data["sameTurn"] = json!(true);
+    }
+    data
 }
 
 #[test]
-fn records_readings_count_each_increment_where_it_is_read() {
+fn a_turn_told_call_by_call_is_one_turn_and_each_call_counts_where_it_is() {
     let mut e = vec![];
     created(&mut e);
     started(&mut e, 2, 2_000, "m1", "T1", 1, "warm");
-    usage(&mut e, 3, 3_000, "m1", Some("T1"), Some(1), records("warm", false, &[("opus", 400)]));
-    usage(&mut e, 4, 4_000, "m1", Some("T1"), Some(1), records("warm", false, &[("opus", 400)]));
-    usage(&mut e, 5, 5_000, "m1", Some("T1"), Some(1), records("warm", true, &[("opus", 700)]));
-    // The next subtask continues the same native session: only what came after is its own.
-    started(&mut e, 6, 6_000, "m1", "T2", 1, "warm");
-    usage(&mut e, 7, 7_000, "m1", Some("T2"), Some(1), records("warm", true, &[("opus", 1000), ("haiku", 50)]));
-    let l = ledger(&e);
-    assert_eq!(l.subtask("T1").unwrap().tokens.total, Some(700));
-    assert_eq!(l.subtask("T2").unwrap().tokens.total, Some(350));
-    assert_eq!(
-        (l.subtask("T1").unwrap().turns, l.subtask("T2").unwrap().turns),
-        (1, 1),
-        "a turn is counted as it ends"
+    usage(&mut e, 3, 3_000, "m1", Some("T1"), Some(1), used("warm", false, &[("opus", 400)]));
+    // The session's total alone uses nothing.
+    usage(
+        &mut e,
+        4,
+        4_000,
+        "m1",
+        Some("T1"),
+        Some(1),
+        json!({ "session": "warm", "reached": [{ "model": "opus", "totalTokens": 400 }] }),
     );
-    let usage = l.subtask_usage("T1", &Names::new(), Lang::Zh);
-    let lines: Vec<(&str, Option<i64>, usize)> =
-        usage[0].models.iter().map(|m| (m.model.as_str(), m.tokens.total, m.turns)).collect();
-    assert_eq!(lines, [("opus", Some(700), 1)], "two readings of one turn are one turn of the model");
-    assert_eq!(usage[0].turns, 1);
-    // Usage over part of the session takes the increments read in it.
+    usage(&mut e, 5, 5_000, "m1", Some("T1"), Some(1), used("warm", true, &[("opus", 300)]));
+    // The next subtask continues the same native session.
+    started(&mut e, 6, 6_000, "m1", "T2", 1, "warm");
+    usage(&mut e, 7, 7_000, "m1", Some("T2"), Some(1), used("warm", false, &[("opus", 300), ("haiku", 50)]));
+    usage(&mut e, 8, 7_500, "m1", Some("T2"), Some(1), used("warm", false, &[("haiku", 10)]));
+    let running = ledger(&e[..3]);
+    assert_eq!(
+        (running.run.tokens.total, running.run.completeness),
+        (Some(400), Completeness::Complete),
+        "a turn still running, or one that broke off, has what it got to"
+    );
+    let l = ledger(&e);
+    let (t1, t2) = (l.subtask("T1").unwrap(), l.subtask("T2").unwrap());
+    assert_eq!((t1.tokens.total, t2.tokens.total), (Some(700), Some(360)));
+    assert_eq!((t1.turns, t2.turns), (1, 2));
+    let lines = |subtask: &str| -> Vec<(String, Option<i64>, usize)> {
+        let usage = l.subtask_usage(subtask, &Names::new(), Lang::Zh);
+        usage[0].models.iter().map(|m| (m.model.clone(), m.tokens.total, m.turns)).collect()
+    };
+    assert_eq!(lines("T1"), [("opus".into(), Some(700), 1)], "two calls of one turn are one turn of the model");
+    assert_eq!(lines("T2"), [("opus".into(), Some(300), 1), ("haiku".into(), Some(60), 2)]);
+    // Usage over part of the session takes what was used in it.
     let early: i64 =
         l.sessions_of("warm").flat_map(|s| &s.spend).filter(|x| x.ts < 4_500).filter_map(|x| x.tokens.total).sum();
     assert_eq!(early, 400);
 }
 
+/// OpenCode's output leaves its thinking out, which the others have in theirs.
 #[test]
-fn a_session_with_records_counts_no_prompt_response_tokens() {
-    let mut e = vec![];
-    created(&mut e);
-    started(&mut e, 2, 2_000, "m1", "T1", 1, "s1");
-    // The prompt response comes before the turn's last reading, and once after it.
-    usage(
-        &mut e,
-        3,
-        3_000,
-        "m1",
-        Some("T1"),
-        Some(1),
-        json!({ "totalTokens": 9000, "models": [{ "model": "opus", "totalTokens": 9000 }] }),
-    );
-    usage(&mut e, 4, 3_100, "m1", Some("T1"), Some(1), records("s1", true, &[("opus", 1200)]));
-    usage(
-        &mut e,
-        5,
-        4_000,
-        "m1",
-        Some("T1"),
-        Some(1),
-        json!({ "totalTokens": 800, "used": 5000, "size": 200000, "cost": { "amount": 0.5, "currency": "USD" } }),
-    );
-    // Another member's session without records keeps its prompt responses.
-    e.push(ev(6, 5_000, "attempt.started", "janus", Some("T2"), Some(1), json!({ "session": "s2" })));
-    e.last_mut().unwrap().to = Some("m2".into());
-    usage(&mut e, 7, 6_000, "m2", Some("T2"), Some(1), json!({ "totalTokens": 300 }));
-    let l = ledger(&e);
-    let t1 = l.subtask("T1").unwrap();
-    assert_eq!(t1.tokens.total, Some(1200), "the records alone");
-    assert_eq!((t1.context.used, t1.cost.lines[0].amount), (Some(5000), 0.5), "context and cost as before");
-    assert_eq!(t1.turns, 1);
-    assert_eq!(l.subtask("T2").unwrap().tokens.total, Some(300));
-    assert_eq!(l.run.completeness, Completeness::Complete);
-}
-
-#[test]
-fn a_crashed_turn_is_counted_from_its_records() {
-    let mut e = vec![];
-    created(&mut e);
-    started(&mut e, 2, 2_000, "m1", "T1", 1, "s1");
-    usage(&mut e, 3, 22_000, "m1", Some("T1"), Some(1), records("s1", false, &[("opus", 500)]));
-    usage(&mut e, 4, 30_000, "m1", Some("T1"), Some(1), records("s1", true, &[("opus", 650)]));
-    e.push(ev(5, 30_100, "attempt.failed", "m1", Some("T1"), Some(1), json!({ "error": "Agent 进程意外退出" })));
-    // Before the turn ends, its tokens so far are already there, and reported.
-    let running = ledger(&e[..3]);
-    assert_eq!((running.run.tokens.total, running.run.completeness), (Some(500), Completeness::Complete));
-    let l = ledger(&e);
-    let a = &l.attempts[0];
-    assert_eq!((a.state, a.tokens.total, a.completeness), (AttemptState::Failed, Some(650), Completeness::Complete));
+fn a_prompts_counts_read_the_same_whoever_gives_them() {
+    let opencode = json!({ "inputTokens": 6898, "outputTokens": 111, "totalTokens": 27173, "thoughtTokens": 452, "cachedReadTokens": 19712 });
+    let t = Tokens::of_prompt(&opencode);
+    assert_eq!((t.output, t.thought, t.total, t.cached_write), (Some(563), Some(452), Some(27173), None));
+    let codex = json!({ "totalTokens": 3000, "inputTokens": 500, "cachedInputTokens": 2000, "cacheWriteInputTokens": 0, "outputTokens": 500, "reasoningOutputTokens": 200 });
+    let t = Tokens::of_prompt(&codex);
+    assert_eq!((t.output, t.thought, t.cached_read, t.cached_write), (Some(500), Some(200), Some(2000), Some(0)));
 }
 
 /// The ledger kept event by event is the ledger of the whole log: for every shared case, at every
-/// prefix. A session whose first own record comes after its prompt responses makes the running
-/// ledger stale (those responses must not count), and the one made again from the log agrees.
+/// prefix.
 #[test]
 fn the_running_ledger_is_the_ledger_of_the_whole_log() {
     let cases: Value = serde_json::from_str(include_str!("../../../../testdata/usage_cases.json")).unwrap();
-    let mut stale_seen = false;
     for case in cases.as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         let events: Vec<Event> =
@@ -709,13 +681,8 @@ fn the_running_ledger_is_the_ledger_of_the_whole_log() {
         for n in 0..events.len() {
             running.apply(&events[n]);
             let prefix = &events[..=n];
-            let got = running.ledger().unwrap_or_else(|| {
-                stale_seen = true;
-                running = Running::of(prefix);
-                running.ledger().unwrap()
-            });
             assert_eq!(
-                serde_json::to_value(&got).unwrap(),
+                serde_json::to_value(running.ledger()).unwrap(),
                 serde_json::to_value(ledger(prefix)).unwrap(),
                 "{name}: after event {}",
                 events[n].seq
@@ -724,12 +691,11 @@ fn the_running_ledger_is_the_ledger_of_the_whole_log() {
         // An event already counted (read again after a rebuild) counts once.
         running.apply(events.last().unwrap());
         assert_eq!(
-            serde_json::to_value(running.ledger().unwrap()).unwrap(),
+            serde_json::to_value(running.ledger()).unwrap(),
             serde_json::to_value(ledger(&events)).unwrap(),
             "{name}"
         );
     }
-    assert!(stale_seen, "some case has a session whose records come after it counted responses");
 }
 
 /// The sessions of a log read only for `SESSION_KINDS` are the sessions of the whole log, so a
@@ -772,7 +738,7 @@ fn sessions_are_made_of_their_kinds_alone() {
     push(&mut e, 2_100, "tool.call", "m1", Some("T1"), json!({ "title": "跑测试" }));
     push(&mut e, 2_200, "session.control", "m1", Some("T1"), json!({ "id": "model", "value": "opus" }));
     push(&mut e, 2_300, "question.asked", "m1", Some("T1"), json!({ "key": "q1" }));
-    push(&mut e, 2_400, "session.usage", "m1", Some("T1"), records("s1", false, &[("opus", 400)]));
+    push(&mut e, 2_400, "session.usage", "m1", Some("T1"), used("s1", false, &[("opus", 400)]));
     push(&mut e, 2_500, "question.answered", "lead", Some("T1"), json!({ "key": "q1" }));
     push(
         &mut e,
@@ -782,7 +748,7 @@ fn sessions_are_made_of_their_kinds_alone() {
         Some("T1"),
         json!({ "totalTokens": 50, "cost": { "amount": 0.2, "currency": "USD" } }),
     );
-    push(&mut e, 2_700, "session.usage", "m1", Some("T1"), records("s1", true, &[("opus", 900)]));
+    push(&mut e, 2_700, "session.usage", "m1", Some("T1"), used("s1", true, &[("opus", 500)]));
     push(&mut e, 2_800, "result.submitted", "m1", Some("T1"), json!({ "summary": "改好了" }));
     push(&mut e, 2_900, "attempt.failed", "m1", Some("T1"), json!({ "error": "超时" }));
     push(

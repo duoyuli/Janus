@@ -3,10 +3,11 @@
 
 use super::{
     Account, AccountLogin, ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Place,
-    Profile,
+    Profile, Said,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::runtimes::{Release, RuntimeDef, Source};
+use crate::usage::Tokens;
 use crate::{Agent, AuthMethod};
 use anyhow::Result;
 use janus_base::paths::Written;
@@ -122,6 +123,7 @@ pub(super) static PROFILE: Profile = Profile {
     plan_call: Some(plan_call),
     retrying: None,
     turn_failed: None,
+    tokens_said: Some(tokens_said),
     turn_usage: None,
     account_notice: Some(account_notice),
     instructions: InstructionChannel::System,
@@ -170,6 +172,15 @@ fn account_notice(said: &str) -> bool {
     ["Verification Required", "Verify your account to continue", "Verify your account to continue using Antigravity"]
         .iter()
         .any(|notice| said.eq_ignore_ascii_case(notice))
+}
+
+/// Antigravity's `usage_update` carries the turn's usage so far, in the shape of ACP's `usage`.
+fn tokens_said(method: &str, params: &Value) -> Option<Said> {
+    let u = &params["update"];
+    if method != "session/update" || u["sessionUpdate"] != "usage_update" {
+        return None;
+    }
+    Some(&u["_meta"]["antigravity"]["turnUsage"]).filter(|t| t.is_object()).map(|t| Said::Turn(Tokens::of_prompt(t)))
 }
 
 impl Driver for Antigravity {

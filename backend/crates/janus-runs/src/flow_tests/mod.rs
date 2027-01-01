@@ -440,7 +440,10 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     assert_eq!(call.data.as_ref().unwrap()["diffs"][0]["new"], "a\nsdk()\n");
     let usage: Vec<Value> =
         evs.iter().filter(|e| e.kind.as_str() == "session.usage").map(|e| e.data.clone().unwrap()).collect();
-    assert!(usage.iter().any(|u| u["used"] == 52000) && usage.iter().any(|u| u["totalTokens"] == 1500), "{usage:?}");
+    assert!(
+        usage.iter().any(|u| u["used"] == 52000) && usage.iter().any(|u| u["models"][0]["totalTokens"] == 1500),
+        "{usage:?}"
+    );
     // It reported the mode Janus set twice before switching: only the switch is recorded.
     let reported: Vec<&Value> = evs
         .iter()
