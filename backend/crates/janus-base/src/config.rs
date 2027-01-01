@@ -66,6 +66,9 @@ pub struct Settings {
     /// (`https://api.telegram.org`), which is the only other address taken. Only the tests set it, to a stand-in
     /// on the loopback.
     pub telegram_url: String,
+    /// Where Feishu and Lark are instead of their own servers: `JANUS_FEISHU_URL`. Empty, the default,
+    /// for their own. Only the tests set it, to a stand-in on the loopback.
+    pub feishu_url: String,
     /// Where the steward's connector presets are reached instead of their makers' servers:
     /// `JANUS_CONNECTORS_URL`, each preset under it (`<it>/github`). Empty, the default, for the
     /// makers' own. Only the tests set it, to a stand-in on the loopback.
@@ -190,6 +193,7 @@ pub fn read() -> Settings {
             .unwrap_or_else(|| PathBuf::from(std::env::var(crate::sys::HOME_VAR).unwrap_or_default())),
         wechat_url: pick("JANUS_WECHAT_URL", "wechat_url", "https://ilinkai.weixin.qq.com"),
         telegram_url: pick("JANUS_TELEGRAM_URL", "telegram_url", "https://api.telegram.org"),
+        feishu_url: pick("JANUS_FEISHU_URL", "feishu_url", ""),
         connectors_url: pick("JANUS_CONNECTORS_URL", "connectors_url", ""),
         mail_url: pick("JANUS_MAIL_URL", "mail_url", ""),
         computer_use_url: pick("JANUS_COMPUTER_USE_URL", "computer_use_url", ""),

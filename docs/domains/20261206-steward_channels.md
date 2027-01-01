@@ -1,6 +1,6 @@
 # 管家的聊天渠道
 
-用户把自己的机器人连到管家之后，在手机的聊天应用里说的话就是管家对话里的一条消息，由同一个 Agent 回答，再发回那个应用。现在能连的是[微信](#wechat)和 [Telegram](#telegram)。代码在 [`janus-steward/src/channels`](../../backend/crates/janus-steward/src/channels)，为什么这样做见[决策：管家的聊天渠道](../decisions/20270101-steward_channels.md)，边界见[安全边界：管家](../operations/20261206-security_steward.md#steward_channels)。
+用户把自己的机器人连到管家之后，在手机的聊天应用里说的话就是管家对话里的一条消息，由同一个 Agent 回答，再发回那个应用。现在能连的是[微信](#wechat)、[Telegram](#telegram) 和[飞书（Lark）](#feishu)。代码在 [`janus-steward/src/channels`](../../backend/crates/janus-steward/src/channels)，为什么这样做见[决策：管家的聊天渠道](../decisions/20270101-steward_channels.md)，边界见[安全边界：管家](../operations/20261206-security_steward.md#steward_channels)。
 
 各渠道共用的部分只写一份：绑定、只听本人、收发不重不漏、发件箱、分段、重试和断线。一个渠道只写自己的协议（[`Channel`](../../backend/crates/janus-steward/src/channels/mod.rs)）、能做什么（[`Traits`](../../backend/crates/janus-steward/src/channels/mod.rs)）和界面上的话（[`Words`](../../backend/crates/janus-steward/src/channels/mod.rs)），放在自己的目录里。共用的部分按 `Traits` 里的声明做，不看是哪个渠道。加一个渠道：加一个 `ChannelKind`，写它的目录，在 `ChannelKind::traits` 和 `ChannelKind::open` 各加一行。
 
@@ -59,3 +59,17 @@
 - Telegram 没有防重复的发送编号：发出去了、回应却没收到时，同一段会再发一次。
 
 自动测试都对着替身跑，没有连过真实的 Telegram。要在开发版里连真实的机器人：不设 `JANUS_TELEGRAM_URL`，用一个临时的 `JANUS_HOME` 启动，设置好管家，再到「设置 › 管家 › 聊天渠道」按界面上的步骤连。用专门建的机器人，试完在 @BotFather 那里删掉。
+
+<a id="feishu"></a>
+## 飞书和 Lark
+
+用户在飞书或 Lark 上有一个自己的应用，由它的机器人和用户单聊。协议照官方 Node.js SDK 的一个固定版本实现，版本写在 [`api.rs`](../../backend/crates/janus-steward/src/channels/feishu/api.rs)，升级时先和 SDK 的新版本对照。
+
+- **两种连法**（[`register.rs`](../../backend/crates/janus-steward/src/channels/feishu/register.rs)）：扫码由飞书创建应用，扫码的人就是本人；或者填自己建好的应用，再把应用上显示的 6 位数字发给机器人，发来的人就是本人。数字错 5 次就停下。
+- **手填的应用要先连上，才能在开放平台保存「使用长连接」**，所以订阅和发布放在填完 App ID 之后做，Janus 连着等。
+- **由 Janus 发起长连接**（[`socket.rs`](../../backend/crates/janus-steward/src/channels/feishu/socket.rs)），本机不开监听。间隔照飞书给的来；心跳没有回应就当断了，睡眠醒来立刻重连。走系统代理，连不上后重新读一次代理设置。
+- **先存下再确认**：下一次从新的位置接着收，才告诉飞书这条收到了。没确认的飞书会再发，按消息的编号认出来，不重复回答。
+- **坏数据不影响后面的**：读不懂的帧和事件跳过，帧的字段、分段的数量和总长都有上限（[`frame.rs`](../../backend/crates/janus-steward/src/channels/feishu/frame.rs)）。
+- 带按钮的消息发成卡片，点击也从长连接来。飞书显示不了的卡片和 Markdown 改发纯文字，内容不丢（[`message.rs`](../../backend/crates/janus-steward/src/channels/feishu/message.rs)）。
+- 应用停用、没发布或换过 App Secret 时，界面说明去开放平台看什么，停用的恢复后自己接着收；App ID 或 App Secret 不对，才算连接失效。
+- 回答的时候，用户那条消息上有一个「正在输入」的表情，答完去掉。

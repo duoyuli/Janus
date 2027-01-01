@@ -19,6 +19,7 @@
 
 mod bind;
 mod buttons;
+mod feishu;
 mod receive;
 mod send;
 mod telegram;
@@ -192,6 +193,7 @@ impl ChannelKind {
         match self {
             ChannelKind::Wechat => &wechat::TRAITS,
             ChannelKind::Telegram => &telegram::TRAITS,
+            ChannelKind::Feishu => &feishu::TRAITS,
         }
     }
 
@@ -200,6 +202,7 @@ impl ChannelKind {
         Ok(match self {
             ChannelKind::Wechat => Arc::new(wechat::ilink::Ilink::new(&cfg.wechat_url)?),
             ChannelKind::Telegram => Arc::new(telegram::Telegram::new(&cfg.telegram_url)?),
+            ChannelKind::Feishu => Arc::new(feishu::Feishu::new(&cfg.feishu_url)?),
         })
     }
 

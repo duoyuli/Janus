@@ -18,6 +18,7 @@ wire_enum! {
     pub enum ChannelKind {
         Wechat = "wechat",
         Telegram = "telegram",
+        Feishu = "feishu",
     }
 }
 
