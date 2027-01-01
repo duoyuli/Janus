@@ -336,8 +336,15 @@ fn attempt_note(d: &Value, subtask: Option<&str>, l: Lang) -> String {
                     l.pick("新开会话（原会话上下文超过 75%）", "New session (previous one was over 75% of its context)")
                 }
                 "unsupported" => {
-                    l.pick("新开会话（Agent 不支持加载会话）", "New session (the agent cannot load sessions)")
+                    l.pick("新开会话（Agent 不支持回到会话）", "New session (the agent cannot go back into sessions)")
                 }
+                "gone" => {
+                    l.pick("新开会话（Agent 找不到原会话了）", "New session (the agent no longer has the previous one)")
+                }
+                "moved" => l.pick(
+                    "新开会话（换了文件夹，原会话带不过去）",
+                    "New session (the folder changed, and the previous one cannot be taken along)",
+                ),
                 "no_session" => {
                     l.pick("新开会话（这个子任务之前没有会话）", "New session (this subtask had no session before)")
                 }

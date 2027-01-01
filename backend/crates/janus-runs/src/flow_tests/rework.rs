@@ -332,3 +332,37 @@ async fn a_retry_whose_session_never_opened_survives_a_restart() {
     h.runs.run(id).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A subtask whose agent only fails to go back into the session it continues is tried again in that session,
+/// never in a new one that knows nothing of it. Only once the agent has it no more does a new one go on, and
+/// the board says why.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_continued_session_is_given_up_only_when_it_is_gone() {
+    let refusal = json!({ "code": -32000, "message": "Authentication required", "times": 1 }).to_string();
+    for (name, how, gone) in [("collab-refused-once", refusal.as_str(), false), ("collab-gone", "", true)] {
+        let members = [("lead", false), ("m1", true)];
+        let h = harness_with(name, &members, json!({ "T1": ["ok"], "T2": ["ok"] }), |c| {
+            c.runs.retry_after = Duration::from_millis(100)
+        });
+        let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+        wait_until(&h.runs, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+        std::fs::write(h.dir.join("fake/fail-load"), how).unwrap();
+        let t2 = subtask("T2", "m1", json!({ "continues": "T1" }));
+        let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", json!({ "subtasks": [t2] })).await;
+        assert!(!err, "{text}");
+        wait_until(&h.runs, &run, "T2 done", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
+        let evs = events(&h.runs, &run);
+        let (t1, t2) = (started(&evs, "T1", 1), started(&evs, "T2", if gone { 1 } else { 2 }));
+        assert_eq!(t2["session"] == t1["session"], !gone, "{name}: {t2}");
+        let how = json!({ "from": "T1", "session": t1["session"], "loaded": !gone });
+        let mut how = how.as_object().unwrap().clone();
+        if gone {
+            how.insert("fallback".into(), json!("gone"));
+        }
+        assert_eq!(t2["continuation"], Value::Object(how), "{name}");
+        assert_eq!(has(&evs, "attempt.failed"), !gone, "{name}");
+        finish_lead(&h);
+        wait_delivered(&h.runs, &run).await;
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
+}

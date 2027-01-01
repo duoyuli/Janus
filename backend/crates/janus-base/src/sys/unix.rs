@@ -284,7 +284,7 @@ pub fn in_shell(command: &str, home: &Path, env: Option<&[(String, String)]>) ->
 /// Processes: one started with what it starts leads a process group of its own, which is asked to end
 /// (TERM) and then ended (KILL).
 pub mod process {
-    use rustix::process::{Pid, Signal, kill_process_group, test_kill_process};
+    use rustix::process::{Pid, Signal, kill_process_group, test_kill_process, test_kill_process_group};
     use std::io;
     use std::os::unix::process::CommandExt;
     use std::process::Command;
@@ -353,6 +353,11 @@ pub mod process {
                 std::thread::sleep(grace);
                 let _ = kill_process_group(group, Signal::KILL);
             });
+        }
+
+        /// Signal 0 reaches one of it.
+        pub fn is_running(&self) -> bool {
+            self.0.is_some_and(|group| test_kill_process_group(group).is_ok())
         }
 
         /// Nothing holds a group to Janus.

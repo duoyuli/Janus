@@ -123,6 +123,24 @@ pub fn carry(kind: AgentKind, from: &Path, to: &Path, sid: &str) -> std::io::Res
     walk(&from.join(top), &to.join(top), sid, records.layout.depth + 2, false)
 }
 
+/// Whether an agent of `kind` that goes back into any session (`Profile::reopens_gone`) no longer has the
+/// record of session `sid` in `config`.
+pub fn missing(kind: AgentKind, config: &Path, sid: &str) -> bool {
+    let p = kind.profile();
+    let Some(records) = p.records.as_ref().filter(|_| p.reopens_gone) else { return false };
+    !kept_in(&config.join(records.layout.dir), records.layout.depth + 1, sid)
+}
+
+/// Whether `dir` has a file of session `sid`'s, at most `depth` levels down. Links are not followed.
+fn kept_in(dir: &Path, depth: u8, sid: &str) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else { return false };
+    entries.flatten().any(|e| match e.file_type() {
+        Ok(t) if t.is_file() => e.file_name().to_str().is_some_and(|name| of_session(name, sid)),
+        Ok(t) if t.is_dir() && depth > 1 => kept_in(&e.path(), depth - 1, sid),
+        _ => false,
+    })
+}
+
 /// Whether a file or directory name in the agent's configuration directory is session `sid`'s:
 /// `<sid>`, `<sid>.jsonl`, Codex's `rollout-<time>-<sid>.jsonl`, Pi's `<time>_<sid>.jsonl`, or
 /// Antigravity's `<sid>.pb` and `<sid>.pbtxt`.
@@ -295,5 +313,26 @@ mod tests {
         for sid in ["", "..", "../s1", "-tmp-w/s1"] {
             assert!(!carry(AgentKind::Claude, &from, &to, sid).unwrap(), "{sid}");
         }
+    }
+
+    /// Only of a kind that goes back into a session without its record is it asked whether there is one.
+    #[test]
+    fn a_record_is_missed_where_the_agent_would_not_say() {
+        let config = dir("missing");
+        for (kind, file) in [
+            (AgentKind::Codex, "sessions/2026/11/26/rollout-2026-11-26T10-00-00-s1.jsonl"),
+            (AgentKind::Pi, "sessions/--work--/2026-11-26T10-00-00_s1.jsonl"),
+        ] {
+            assert!(missing(kind, &config, "s1"), "{kind:?}");
+            let file = config.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, "{}").unwrap();
+            assert!(!missing(kind, &config, "s1") && missing(kind, &config, "s2"), "{kind:?}");
+            std::fs::remove_file(&file).unwrap();
+        }
+        for kind in [AgentKind::Claude, AgentKind::Opencode, AgentKind::Grok, AgentKind::Antigravity] {
+            assert!(!missing(kind, &config, "s1"), "{kind:?} says so itself");
+        }
+        let _ = std::fs::remove_dir_all(&config);
     }
 }
