@@ -156,6 +156,7 @@ impl<X> Hub<X> {
                 heard: 0,
                 context: s.context,
                 call: s.call.clone(),
+                steers: s.steerable(),
             };
             st.sessions.iter().map(now).collect()
         };

@@ -373,7 +373,10 @@ fn a_commands_terminal_output_is_its_output() {
             &mut turn,
         );
     }
-    assert!(janus_session::live::tool_tail(&turn.tools["c1"]).ends_with("test result: FAILED"), "the preview shows it");
+    assert!(
+        janus_session::live::tool_tail(&turn.tools["c1"]).0.ends_with("test result: FAILED"),
+        "the preview shows it"
+    );
     update(
         json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "failed", "_meta": { "terminal_exit": { "terminal_id": "c1", "exit_code": 101 } } }),
         &mut turn,

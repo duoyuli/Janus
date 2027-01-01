@@ -9,7 +9,7 @@ BROKEN = "graph TD\n  A[没写完 -->"
 SAID = f"""代码和图
 
 ```swift
-// 读一行
+// 读一行，第一行写得很长：它从语言名和按钮的下面过去，往右滑才看得到结尾，不和右上角的字叠在一起，窄窗口里也一样，写到这里应该已经比一行宽了
 func read(_ line: String) -> Int {{ return line.count + 1 }}
 ```
 
@@ -24,7 +24,7 @@ func read(_ line: String) -> Int {{ return line.count + 1 }}
 
 @scenario("reply-code", app=True)
 def reply_code(ctx, c):
-    """回复里的代码块按语言上色，Mermaid 画成图：图可以切到源码再切回来，点开看大图，深浅色各用自己的颜色；语法不对的 Mermaid 显示源码"""
+    """回复里的代码块按语言上色，语言名和按钮单独占一行；Mermaid 画成图：图可以切到源码再切回来，点开看大图，深浅色各用自己的颜色；语法不对的 Mermaid 显示源码"""
     t = ctx.team("reply-code", members=("m1",))
     chat = ctx.chat(t.member("m1"), SAID)
     want = ["para", "code:swift", "diagram", "diagram"]

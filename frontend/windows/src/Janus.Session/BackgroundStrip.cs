@@ -66,7 +66,20 @@ public sealed partial class BackgroundStrip : View
         foreach (var (id, held) in outputs)
         {
             var output = talk.Preview?.Background[id].Str ?? "";
-            held.Content = output.Length == 0 ? Parts.Text(L.Text("还没有输出"), Face.Fine, Theme.Faint) : RowPainter.Tail(output, outputs.Count > 1 ? Few : Some);
+            held.Content = output.Length == 0 ? Parts.Text(L.Text("还没有输出"), Face.Fine, Theme.Faint) : Tail(output, outputs.Count > 1 ? Few : Some);
         }
+    }
+
+    /// <summary>The last lines it wrote, as its terminal ends.</summary>
+    private static Border Tail(string output, int shown)
+    {
+        var lines = output.TrimEnd().Split('\n');
+        var text = Parts.Text(string.Join('\n', lines.TakeLast(shown)), Face.MonoText, Theme.Dim);
+        text.IsTextSelectionEnabled = true;
+        return new()
+        {
+            Child = Parts.Column(2, lines.Length > shown ? Parts.Text(L.Text("更早的输出没有显示"), Face.Fine, Theme.Faint) : null, text),
+            Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Field, Padding = new(10),
+        };
     }
 }

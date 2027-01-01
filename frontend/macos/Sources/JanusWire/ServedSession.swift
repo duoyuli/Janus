@@ -227,6 +227,10 @@ extension Served.Session {
         /// In the summary, the step a running turn is on: its newest call, worded by that call's
         /// line (`TurnHead`).
         package let step: Int?
+        /// What a running turn's agent last said it was thinking about, when it gave that a heading.
+        package let heading: String?
+        /// The first row of its work the view has, of a turn that is long or may become so (`Served.Session.kept`).
+        let kept: Int?
     }
 
     /// A long reply or a result the summary shows in brief: the opening the server cut of a reply
@@ -238,7 +242,7 @@ extension Served.Session {
 
     /// What a served row is (`Row` in `backend/crates/janus-view/src/turns.rs`, its `kind`).
     enum RowKind: String, CaseIterable {
-        case section, item, head, activity, text, edits, post
+        case section, item, head, activity, older, text, edits, post
     }
 
     /// One row as it shows now. Ids are the server's: stable while events arrive.
@@ -251,6 +255,8 @@ extension Served.Session {
         case head(id: Int, Head, open: Bool?, gap: Gap)
         /// Calls and thinking in a row under one line (`summary`); `open` nil: no line of their own.
         case activity(id: Int, events: [Event], open: Bool?, summary: String, gap: Gap)
+        /// The older rows of a turn's work the view leaves out: `from` asks for the next of them (`RecordModel.showOlder`).
+        case older(id: Int, count: Int, from: Int, gap: Gap)
         /// The agent's text, `reply` when it ended the turn; `folded` when the summary shows it in brief.
         case text(id: Int, events: [Event], reply: Bool, folded: Folded?, gap: Gap)
         case edits(id: Int, files: [EditedFile], gap: Gap)
@@ -261,16 +267,29 @@ extension Served.Session {
         package var id: Int {
             switch self {
             case .section(let e, _, _), .item(let e, _): return e.seq
-            case .head(let id, _, _, _), .activity(let id, _, _, _, _), .text(let id, _, _, _, _), .edits(let id, _, _), .post(let id, _, _, _): return id
+            case .head(let id, _, _, _), .activity(let id, _, _, _, _), .older(let id, _, _, _), .text(let id, _, _, _, _), .edits(let id, _, _), .post(let id, _, _, _): return id
+            }
+        }
+
+        /// When what it shows began (ms), of a row made of events.
+        package var at: Double? {
+            switch self {
+            case .section(let e, _, _), .item(let e, _): return e.ts
+            case .activity(_, let es, _, _, _), .text(_, let es, _, _, _): return es.first?.ts
+            default: return nil
             }
         }
 
         package var gap: Gap {
             switch self {
-            case .section(_, _, let g), .item(_, let g), .head(_, _, _, let g), .activity(_, _, _, _, let g), .text(_, _, _, _, let g), .edits(_, _, let g), .post(_, _, _, let g): return g
+            case .section(_, _, let g), .item(_, let g), .head(_, _, _, let g), .activity(_, _, _, _, let g), .older(_, _, _, let g), .text(_, _, _, _, let g), .edits(_, _, let g), .post(_, _, _, let g): return g
             }
         }
     }
+
+    /// Where the work of its long turns starts in the view: what the next one is asked to start from as well, while the
+    /// person reads further up, so that nothing goes from under them.
+    package var kept: [Int] { rows.array.compactMap { $0["kept"].int } }
 
     /// The rows the server laid out (`rows` of a conversation), with the person's own clicks
     /// (`open`, by row id) applied: a folded turn leaves out what folds with it, an opened group of
@@ -292,6 +311,8 @@ extension Served.Session {
             let id = r["id"].int ?? 0
             let hidden = r["fold"].bool == true && r["turn"].int.map(folded.contains) == true
             if hidden { continue }
+            // Its changes are in view where the running turn made them: the card is for when it is folded.
+            if r["whileFolded"].bool == true, r["turn"].int.map(folded.contains) != true { continue }
             switch RowKind(rawValue: r["kind"].str) {
             case .section:
                 guard let e = r["seq"].int.flatMap(events) else { continue }
@@ -302,7 +323,7 @@ extension Served.Session {
             case .head:
                 let h = Head(turn: r["turn"].int ?? 0, member: r["member"].str, running: r["running"].bool ?? false,
                              start: r["start"].double ?? 0, end: r["end"].double ?? 0, stats: r["stats"].str, summary: r["summary"].str,
-                             step: r["step"].int)
+                             step: r["step"].int, heading: r["heading"].string, kept: r["kept"].int)
                 out.append(.head(id: id, h, open: r["open"].bool.map { open[id] ?? $0 }, gap: gap))
             case .activity:
                 let shown = evs(r["events"])
@@ -311,6 +332,8 @@ extension Served.Session {
                 // the group is opened (`RecordModel.viewPath`); meanwhile it is drawn without them.
                 guard !shown.isEmpty || !r["events"].array.isEmpty else { continue }
                 out.append(.activity(id: id, events: shown, open: state, summary: r["summary"].str, gap: gap))
+            case .older:
+                out.append(.older(id: id, count: r["count"].int ?? 0, from: r["from"].int ?? 0, gap: gap))
             case .text:
                 let shown = evs(r["events"])
                 guard !shown.isEmpty else { continue }
@@ -483,17 +506,47 @@ extension Served.Session {
 /// lines with three lines of context.
 package struct ServedDiff: Equatable {
     package let path: String
-    let added: Int
-    let removed: Int
-    /// `+` added, `-` removed, ` ` kept, and the line.
-    package let lines: [(mark: String, text: String)]
-    package static func == (a: ServedDiff, b: ServedDiff) -> Bool { a.path == b.path && a.lines.map(\.text) == b.lines.map(\.text) }
+    package let added: Int
+    package let removed: Int
+    package let lines: [Line]
+    /// How many changed lines come after the last of `lines`.
+    package let rest: Int
+
+    package struct Line: Equatable {
+        /// `+` added, `-` removed, ` ` kept.
+        package let mark: String
+        package let text: String
+        /// Its number in the file, a removed line's the one it had; nil where nobody said.
+        package let line: Int?
+    }
 
     init(_ j: JSON) {
         path = j["path"].str
         added = j["added"].int ?? 0
         removed = j["removed"].int ?? 0
-        lines = j["lines"].array.map { (mark: $0["mark"].str, text: $0["text"].str) }
+        lines = j["lines"].array.map { Line(mark: $0["mark"].str, text: $0["text"].str, line: $0["line"].int) }
+        rest = j["rest"].int ?? 0
+    }
+
+    private init(_ whole: ServedDiff, lines: [Line]) {
+        (path, added, removed, rest) = (whole.path, whole.added, whole.removed, whole.rest)
+        self.lines = lines
+    }
+
+    /// Its first `n` lines.
+    package func first(_ n: Int) -> ServedDiff { lines.count <= n ? self : ServedDiff(self, lines: Array(lines.prefix(n))) }
+}
+
+/// A command, the end of what it wrote, and what that leaves out in the server's words, empty for nothing
+/// (`backend/crates/janus-view/src/output.rs`).
+package struct OutputTail: Equatable {
+    package let command: String
+    package let text: String
+    package let cut: String
+
+    init?(_ j: JSON) {
+        guard !j.isNull else { return nil }
+        (command, text, cut) = (j["command"].str, j["text"].str, j["cut"].str)
     }
 }
 
@@ -520,6 +573,8 @@ package struct LivePreview: Equatable {
         let tool: String
         package let input: String
         package let output: String
+        /// The end of what a command wrote so far.
+        package let tail: OutputTail?
         let status: String
         /// The call in one line as it stands now, as the server words it.
         package let verb: String
@@ -529,6 +584,8 @@ package struct LivePreview: Equatable {
 
     package var text = ""
     package var thought = ""
+    /// What it says it is thinking about, when it gave that a heading.
+    package var heading: String?
     package var tools: [String: Tool] = [:]
     /// The last lines of what runs in the background, by its id.
     package var background: [String: String] = [:]
@@ -538,8 +595,9 @@ package struct LivePreview: Equatable {
     package init(_ j: JSON) {
         text = j["text"].str
         thought = j["thought"].str
+        heading = j["heading"].string
         tools = j["tools"].object.mapValues {
-            Tool(title: $0["title"].str, tool: $0["tool"].str, input: $0["input"].str, output: $0["output"].str, status: $0["status"].str,
+            Tool(title: $0["title"].str, tool: $0["tool"].str, input: $0["input"].str, output: $0["output"].str, tail: OutputTail($0["tail"]), status: $0["status"].str,
                  verb: $0["verb"].str, what: $0["what"].str, mono: $0["mono"].bool ?? false)
         }
         background = j["background"].object.mapValues(\.str)
@@ -579,8 +637,12 @@ package enum ServedLine {
         package let cut: [String]
         /// The SF Symbol before the line.
         package let icon: String
-        /// `用时 42 秒`, for a long call.
+        /// `用时 42 秒`, for a command, and any other call that took long.
         package let took: String
+        /// The end of what a command wrote; while it runs, its newest frame has it.
+        package let tail: OutputTail?
+        /// Since when a command still out has been running.
+        package let since: Double?
         /// What the agent said a command is for.
         package let about: String
         /// The files it named: where each is, and how the line names it.
@@ -626,7 +688,7 @@ package enum ServedLine {
                               state: Tool.State(rawValue: j["state"].str) ?? .done,
                               badge: j["badge"].isNull ? nil : (j["badge"]["text"].str, j["badge"].tone()),
                               summary: j["summary"].str, files: j["files"].str, asks: j["asks"].str, cut: j["cut"].strings,
-                              icon: j["icon"].str, took: j["took"].str, about: j["about"].str,
+                              icon: j["icon"].str, took: j["took"].str, tail: OutputTail(j["tail"]), since: j["since"].double, about: j["about"].str,
                               open: j["open"].array.map { CallFile(path: $0["path"].str, name: $0["name"].str, line: $0["line"].int) },
                               preview: j["preview"].str))
         case .proposal: self = .proposal(ProposalLine(j))

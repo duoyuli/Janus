@@ -14,6 +14,7 @@ pub mod http;
 pub mod prefs;
 mod readme;
 pub mod records;
+pub mod running;
 pub mod stream;
 pub mod testkit;
 pub mod told;
@@ -60,6 +61,8 @@ pub struct Kernel {
     pub changes: broadcast::Sender<Change>,
     /// Previews of what sessions are writing and running, before it is on record.
     pub live: broadcast::Sender<Live>,
+    /// The calls still running, as last previewed.
+    pub running: running::Running,
     /// The files built into Janus, handed in by the service.
     pub assets: &'static Assets,
     /// What Janus does on its own, a few at a time.
@@ -82,6 +85,7 @@ impl Kernel {
             events,
             changes,
             live,
+            running: Default::default(),
             assets,
             auto: Default::default(),
             opening: Default::default(),

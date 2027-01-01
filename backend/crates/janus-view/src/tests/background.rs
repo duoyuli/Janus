@@ -117,6 +117,12 @@ fn each_leaves_a_line_that_says_how_it_ended() {
     }
     let en = line("lost", json!({}), Lang::En);
     assert_eq!((en.0.as_str(), en.3.as_str()), ("Ran in the background", "Gone: Janus restarted"));
+    let codex = line("completed", json!({ "input": "/bin/zsh -lc 'npm run dev'" }), Lang::Zh);
+    assert_eq!(codex.1, "npm run dev", "without the shell it was handed to");
+    let mut wrote = running();
+    end(&mut wrote, "a", "completed", json!({ "output": "1\n2\n3" }));
+    let seq = wrote.events.last().unwrap().seq;
+    assert_eq!(line_at(&wrote, seq, Lang::Zh).tail, None, "one line, however much it wrote");
     let log = running();
     let call = log.events.iter().find(|e| e.kind() == EventKind::ToolCall).unwrap().seq;
     let t = line_at(&log, call, Lang::Zh);
@@ -153,6 +159,35 @@ fn a_turn_of_its_own_is_a_turn() {
     );
 }
 
+/// Its work is in view while it is at it and folds to one line, with how long it took, once it has answered,
+/// as in a turn the person opened.
+#[test]
+fn a_turn_of_its_own_unfolds_and_folds() {
+    let last = |log: &Log| {
+        let rows = json!(shown(log, true, Lang::Zh).rows);
+        let head = rows.as_array().unwrap().iter().rev().find(|r| r["kind"] == "head").unwrap().clone();
+        (head["open"] == true, head["running"] == true, text(&head["summary"]))
+    };
+    let mut log = running();
+    end(&mut log, "a", "completed", json!({ "exit": 0 }));
+    add(&mut log, "turn.began", json!({}));
+    assert!(last(&log).1, "at work before it has done anything");
+    add(
+        &mut log,
+        "tool.call",
+        json!({ "callId": "t", "tool": "execute", "input": "cargo test", "output": "ok", "status": "completed" }),
+    );
+    let (open, at_work, _) = last(&log);
+    assert!(open && at_work);
+    end(&mut log, "b", "stopped", json!({}));
+    let (open, at_work, _) = last(&log);
+    assert!(open && at_work, "another that ends meanwhile leaves it at work");
+    add(&mut log, "member.message", json!({ "text": "测试都过了。" }));
+    status(&mut log, "waiting_for_input");
+    let (open, at_work, summary) = last(&log);
+    assert!(!open && !at_work && summary.starts_with("工作了 "), "{summary}");
+}
+
 /// The last lines of each are in the conversation's preview until it is over, whatever its turns do.
 #[test]
 fn what_it_writes_outlives_the_turn() {
@@ -167,11 +202,12 @@ fn what_it_writes_outlives_the_turn() {
     let s = p.of(&lead).unwrap();
     assert!(s.text.is_empty() && s.background["a"] == "1\n2" && s.background["b"] == "x");
     let mut log = Log::default();
+    status(&mut log, "waiting_for_input");
     end(&mut log, "a", "completed", json!({}));
     end(&mut log, "b", "completed", json!({}));
-    p.recorded(&log.events[0]);
+    p.recorded(&log.events[1]);
     assert_eq!(p.of(&lead).unwrap().background.len(), 1);
     assert!(p.apply(&says("a", "late")).is_empty());
-    p.recorded(&log.events[1]);
+    p.recorded(&log.events[2]);
     assert!(p.of(&lead).is_none());
 }

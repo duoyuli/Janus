@@ -18,6 +18,7 @@ pub mod problem;
 pub mod process;
 pub mod search;
 pub mod sys;
+pub mod terminal;
 pub mod testkit;
 pub mod text;
 pub mod turn;

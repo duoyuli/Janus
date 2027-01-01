@@ -239,7 +239,7 @@ def writing(ctx, c):
     c(len(waiting()) == 1, "服务端也只剩一条在等")
     app.do("draft member:lead ")
     st = app.do("size 720x640", "shot narrow")
-    c("停止这一轮" in st["clickable"] and "插话" in st["texts"] and not st["beyond"], f"最窄的窗口里，设置让出地方，按钮都看得到（narrow.png，{st['beyond']}）")
+    c("停止这一轮" in st["clickable"] and "排队" in st["texts"] and not st["beyond"], f"最窄的窗口里，设置让出地方，按钮都看得到；Agent 不支持插话，写的是「排队」（narrow.png，{st['beyond']}）")
     app.do("size 1100x720")
     open(os.path.join(ctx.fake.dir, "chat-go"), "w").close()
     app.until(lambda s: len(replies(s)) == 4, "这一轮结束，那条消息也有了回复", show=replies)
@@ -817,7 +817,7 @@ def pi_failed(ctx, c):
 
 @scenario("chat-edits", beside=True)
 def chat_edits(ctx, c):
-    """对话里改了的文件：回复下列出每个文件和行数，点开就看到改了哪几行；工作过程里的调用点开也有，还能打开它提到的文件"""
+    """对话里改了的文件：回复下列出每个文件和行数，点开就看到改了哪几行；工作过程里的调用直接看得到，还能打开它提到的文件"""
     ctx.serve()
     ctx.hire()
     ctx.checked()
@@ -829,19 +829,79 @@ def chat_edits(ctx, c):
     app.do("appearance light", f"open solo:{talk}")
     st = app.until(lambda s: "改了 5 个文件" in s["texts"], "回复下写着改了几个文件", show=lead)
     c({"账目.md +2 −0", "d.txt +2 −0", "还有 1 个", "看改动"} <= set(st["clickable"]) and "e.txt +2 −0" not in st["clickable"], "先列四个，每个写着加减的行数")
+    lines = "1  +第一行\n2  +第二行"
     st = app.do("click 还有 1 个")
-    c("e.txt +2 −0" in st["clickable"] and "+第一行\n+第二行" not in st["texts"], "点开剩下的一个，改的行还收着")
+    c("e.txt +2 −0" in st["clickable"] and lines not in st["texts"], "点开剩下的一个，改的行还收着")
     st = app.do("click 账目.md +2 −0", "shot edits")
-    c("+第一行\n+第二行" in st["texts"], "点开文件，看到加的两行")
+    c(lines in st["texts"], "点开文件，看到加的两行和行号")
     app.do("appearance dark", "shot edits-dark", "appearance light")
     c(drawn(app.picture("edits")) and drawn(app.picture("edits-dark")), "改了的文件，浅色和深色（edits.png、edits-dark.png）")
     fits(app, c, "改了的文件")
     app.do("click 账目.md +2 −0", "click 展开这一轮的工作过程")
-    app.until(lambda s: "改 账目.md" in s["clickable"], "展开这一轮，看到改文件的调用", show=lambda s: s["clickable"])
-    st = app.do("click 改 账目.md", "shot edit-call")
-    c("+第一行\n+第二行" in st["texts"] and "账目.md:1" in st["clickable"], "点开调用，有改的行，也有它提到的文件")
+    st = app.until(lambda s: "改 账目.md" in s["clickable"], "展开这一轮，看到改文件的调用", show=lambda s: s["clickable"])
+    app.do("shot edit-call")
+    c(st["texts"].count(lines) == 5 and "账目.md:1" in st["clickable"], "每次改文件直接看到改的行，也有它提到的文件")
+    st = app.do("click 改 账目.md")
+    c(st["texts"].count(lines) == 4, "点一下这一行，改的行收起来")
+    app.do("click 改 账目.md")
     app.do("click 账目.md:1")
     st = app.until(lambda s: s["windows"], "点文件名，在单独的窗口里打开")
     c(any("账目.md" in w for w in st["windows"]), f"打开的是这个文件（{len(st['windows'])} 个窗口）")
     c(drawn(app.picture("edit-call")), "调用里的改动（edit-call.png）")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("chat-turns", beside=True)
+def chat_turns(ctx, c):
+    """对话里进行中的一轮展开，做完收成一行：改动带行号，命令和输出分开，只留最后 16 行，能看全部，失败写退出码；思考的小标题写在「正在工作」那一行；上翻时不收"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    folder = git_repo(os.path.join(ctx.path("chats"), "账本"))
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": "claude-e2e"}})["id"]
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "project": project, "text": "[patch] 改账本"})["id"]
+    go = os.path.join(ctx.fake.dir, "patch-go")
+    app = ctx.open()
+    app.ready()
+    head = lambda s: [r for r in lead(s)["rows"] if r["kind"] == "head"][-1]  # noqa: E731
+    tail = lambda s: next(t for t in reversed(s["texts"]) if t.startswith("test ledger::case_"))  # noqa: E731
+    runs = lambda s: head(s)["running"] and "case_40 " in tail(s)  # noqa: E731
+    app.do("appearance light", f"open solo:{talk}")
+    st = app.until(runs, "测试跑了一半", show=lambda s: (lead(s)["rows"][-4:], s["texts"][-20:]))
+    kinds = [r["kind"] for r in lead(st)["rows"]]
+    c(head(st)["open"] is True and kinds[kinds.index("head") + 1:] == ["activity", "text", "activity", "activity", "activity"], f"进行中的一轮展开，按先后排（{kinds}）")
+    c(head(st)["heading"] == "核对账本的合计" and any("核对账本的合计" in t for t in st["texts"]), "思考的小标题写在「正在工作」那一行")
+    c("$ cargo test ledger" in st["texts"] and [x.split()[1] for x in tail(st).splitlines()] == [f"ledger::case_{n}" for n in range(25, 41)] and "全部输出" in st["clickable"],
+      f"命令一行，下面是输出的最后 16 行（{tail(st).splitlines()[:1]}）")
+    c(any("41  +fn line_41()" in t for t in st["texts"]) and "显示全部 30 行" in st["clickable"], "改动带行号；30 行的新文件先显示开头")
+    app.do("shot turn", "appearance dark", "shot turn-dark", "appearance light")
+    st = app.do("click 显示全部 30 行", "click 全部输出", "shot turn-whole")
+    c("收起" in st["clickable"] and "全部输出" not in st["clickable"] and any("30  +// 第 30 行" in t for t in st["texts"]), "整个改动和整段输出都能看")
+    app.do("click 收起")
+    fits(app, c, "进行中的一轮")
+
+    open(go, "w").close()
+    st = app.until(lambda s: not head(s)["running"] and head(s)["open"] is False and replies(s), "做完收成一行", show=lead)
+    kinds = [r["kind"] for r in lead(st)["rows"]]
+    c(sorted(kinds[kinds.index("head") + 1:]) == ["edits", "reply"], f"回答和改动卡片留在外面（{kinds}）")
+    app.do("shot turn-over", "click 展开这一轮的工作过程")
+    st = app.until(lambda s: any("退出码 101" in t for t in s["texts"]), "点开，失败的命令写着退出码", "shot turn-failed")
+    c(any(t.endswith("test ledger::total ... FAILED") for t in st["texts"]), "输出的最后一行还在")
+    c(all(drawn(app.picture(x)) for x in ("turn", "turn-dark", "turn-whole", "turn-over", "turn-failed")), "进行中和做完的一轮（turn*.png）")
+
+    # Read further up as it ends: nothing moves. Back at the newest, it folds.
+    app.do("draft member:lead [patch] 往上翻着", "press return")
+    app.until(lambda s: runs(s) and s["run"]["conversation"]["below"] < 2, "又跑了一半")
+    app.do("wheel 3")
+    time.sleep(1)
+    before = app.do()["run"]["conversation"]
+    open(go, "w").close()
+    st = app.until(lambda s: not head(s)["running"], "翻上去的时候做完")
+    time.sleep(1)
+    st = app.do("shot turn-read")
+    after = st["run"]["conversation"]
+    c(not before["following"] and head(st)["open"] is True and abs(after["top"] - before["top"]) < 2, f"往上翻着时做完，这一轮不收，看着的地方不动（{before['top']:.0f} 到 {after['top']:.0f}）")
+    back = next(b for b in ("有新消息", "回到最新") if b in st["clickable"])
+    app.do(f"click {back}")
+    st = app.until(lambda s: head(s)["open"] is False and s["run"]["conversation"]["below"] < 2, "回到最新一行才收起来", show=lambda s: (head(s), s["run"]["conversation"]))
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")

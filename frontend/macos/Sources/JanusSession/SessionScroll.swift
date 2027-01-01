@@ -41,10 +41,13 @@ package struct SessionScroll: View {
     @Local private var step = 0
     /// The running turn whose own line went out of view at the top, by its row.
     @Local private var passed: Int?
+    /// How many of the newest rows cover the view twice over, as tall as those built are (`SessionWindow.fit`).
+    @Local private var fit = SessionWindow.batch
 
     package var body: some View {
         let all = lines
-        let start = SessionWindow.start(all.map(\.id), from: run.sessionFrom[target], step: step)
+        let start = first(all)
+        let built = all.count - start
         return ScrollView {
             // Every row here is built and measured: the content's height is what it is, so the
             // scroll bar and the place the person reads at never move by themselves. Rows the
@@ -63,7 +66,7 @@ package struct SessionScroll: View {
             .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
             .frame(maxWidth: .infinity)
             .coordinateSpace(.named(Self.space))
-            .background(ThreadScrollFinder(thread: thread, first: all[start].id))
+            .background(ThreadScrollFinder(thread: thread, first: [all[start].id] + all[start...].compactMap(\.from)))
         }
         // A margin of the scroll view, not padding around the rows, so that the end has the margin
         // below it in view.
@@ -82,6 +85,9 @@ package struct SessionScroll: View {
         .onScrollGeometryChange(for: Bool.self) { g in
             SessionWindow.fills(content: g.contentSize.height, view: g.containerSize.height)
         } action: { _, now in if now, step < SessionWindow.steps.count { hold() } }
+        .onScrollGeometryChange(for: Int.self) { g in
+            SessionWindow.fit(built, content: g.contentSize.height, view: g.containerSize.height)
+        } action: { _, now in fit = now }
         .onChange(of: last, initial: true) { if thread.atEnd { seen = last } }
         // Rows the person loaded stay while they read; back at the newest, the window shrinks
         // to the newest batch again once it grew well past it (out of view above the end).
@@ -94,11 +100,19 @@ package struct SessionScroll: View {
         // Leaving the end, the window holds still: new rows at the bottom no longer push the
         // oldest ones out at the top. (Also while it opens: the rows built so far stay, and none
         // more are put above what the person reads.)
-        .onChange(of: thread.near) { _, near in if near { seen = last } else { hold() } }
+        // Back at the newest, a turn that was over meanwhile folds.
+        .onChange(of: thread.near) { _, near in
+            guard near else { run.away(target); return hold() }
+            seen = last
+            run.release(target)
+        }
+        // The turn that runs in view does not fold over what the person reads further up.
+        .onChange(of: held) { _, id in if let id { run.hold(id, in: target) } }
         // Another session, or this one opened again: it starts from the newest batch, the rows
         // the person sees first, the rest of the batch a step a frame after them. Opened by 「@你」, at that row.
         .onAppear {
             run.sessionFrom[target] = nil
+            run.release(target)
             if let jump, Date().timeIntervalSince(jump.at) < 1 { go(to: jump) }
         }
         // Counted from the first rows, not from the view's appearing: the run page appears
@@ -119,6 +133,19 @@ package struct SessionScroll: View {
 
     private static let space = "session"
 
+    /// The first of `all` that is built. Where rows rush by at the end, only as many as are seen: the others would be
+    /// out of view again, or gone, before anyone got to them.
+    private func first(_ all: [Line]) -> Int {
+        let start = SessionWindow.start(all.map(\.id), from: run.sessionFrom[target], step: step)
+        return thread.near && SessionWindow.rushes(rows) ? max(start, all.count - fit) : start
+    }
+
+    /// The running turn in view, by its row, while the person reads further up.
+    private var held: Int? {
+        guard !thread.near, case .head(let id, _, true?, _)? = rows.last(where: { if case .head(_, let t, _, _) = $0 { t.running } else { false } }) else { return nil }
+        return id
+    }
+
     /// The live preview's row, always last.
     static let liveId = Int.min / 2
 
@@ -130,17 +157,18 @@ package struct SessionScroll: View {
         let index: Int
         let row: Served.Session.Row?
         var id: Int { row?.id ?? SessionScroll.liveId }
+        /// What asks for the older rows left out here: another one once more of them came.
+        var from: Int? { if case .older(_, _, let from, _)? = row { from } else { nil } }
     }
 
     private var lines: [Line] { rows.enumerated().map { Line(index: $0.offset, row: $0.element) } + [Line(index: rows.count, row: nil)] }
 
     /// Above the rows built: the older ones, a batch more at a time.
     private func earlier(_ start: Int) -> some View {
-        Button(L.text("显示更早的 \(min(SessionWindow.batch, start)) 条（还有 \(start) 条）")) {
-            run.sessionFrom[target] = SessionWindow.earlier(lines.map(\.id), from: run.sessionFrom[target])
-        }
-        .buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
-        .padding(.bottom, SessionRhythm.round)
+        // With those the view leaves out of them.
+        let more = rows[..<start].reduce(start) { if case .older(_, let count, _, _) = $1 { $0 + count - 1 } else { $0 } }
+        return OlderLink(next: min(SessionWindow.batch, start), count: more) { run.sessionFrom[target] = SessionWindow.earlier(lines.map(\.id), from: run.sessionFrom[target]) }
+            .padding(.bottom, SessionRhythm.round)
     }
 
     /// Loads the rows down from `id` when it is older than the rows built.
@@ -168,10 +196,10 @@ package struct SessionScroll: View {
     }
 
     /// The running turn when its line, which says what the agent is at, is above what is in view or built.
-    private var beneath: Served.Session.Head? {
-        guard !working, let at = rows.lastIndex(where: { if case .head(_, let t, _, _) = $0 { t.running } else { false } }), case .head(let id, let turn, _, _) = rows[at] else { return nil }
-        let start = SessionWindow.start(SessionScroll.ids(rows), from: run.sessionFrom[target], step: step)
-        return passed == id || at < start ? turn : nil
+    private var beneath: (turn: Served.Session.Head, open: Bool)? {
+        guard !working, let at = rows.lastIndex(where: { if case .head(_, let t, _, _) = $0 { t.running } else { false } }), case .head(let id, let turn, let open, _) = rows[at] else { return nil }
+        let start = first(lines)
+        return passed == id || at < start ? (turn, open == true) : nil
     }
 
     /// Whether the lead goes on in its turn after someone else's update: its name is said again.
@@ -219,13 +247,14 @@ package struct SessionScroll: View {
             }
         case .item(let e, _): SessionItem(run: run, st: st, e: e, docked: docked)
         case .head(let id, let t, let open, _):
-            TurnHead(run: run, st: st, turn: t, quiet: t.running ? quiet : nil, open: open) { toggle(r.id, !(open ?? false)) }
+            TurnHead(run: run, st: st, target: target, turn: t, quiet: t.running ? quiet : nil, open: open) { toggle(r.id, !(open ?? false)) }
                 // The line at the end makes the page taller, which moves this one further out of view while the
                 // end is followed, and back into it when the line goes: neither undoes the other.
                 .onGeometryChange(for: Bool.self) { t.running && $0.frame(in: .scrollView).maxY < SessionRhythm.block } action: { out in
                     if out { passed = id } else if passed == id { passed = nil }
                 }
         case .activity(_, let es, let open, let summary, _): ActivityRow(run: run, events: es, open: open, summary: summary, st: st) { toggle(r.id, !(open ?? true)) }
+        case .older(_, let count, let from, _): OlderLink(next: min(SessionWindow.batch, count), count: count) { run.showOlder(from: from, in: target) }
         case .text(_, let es, let reply, let folded, _):
             TextRow(events: es, reply: reply, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
                 .modifier(ReplyFoot(run: run, said: st.session(target).saidAt[r.id], events: es))
@@ -275,6 +304,19 @@ package struct SessionScroll: View {
     }
 }
 
+/// Brings the `next` of the `count` older rows that are not there.
+private struct OlderLink: View {
+    let next: Int
+    let count: Int
+    let action: () -> Void
+    @Local private var probe = UUID()
+
+    var body: some View {
+        let words = L.text("显示更早的 \(next) 条（还有 \(count) 条）")
+        Button(words, action: action).buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim).probedButton(words, id: probe, action: action)
+    }
+}
+
 /// Which rows of a conversation are built: the newest batch, or from an earlier row on once the
 /// person loaded older ones or scrolled up (`RecordModel.sessionFrom`, that row's id). A whole session
 /// built cost too much: a lead's session of 452 rows (193 groups of tool calls) took a second to
@@ -297,6 +339,19 @@ package enum SessionWindow {
     /// are often a long report and its delivery, and building the batch of 60 under them only
     /// held the page (a session switch settled in half the time without it).
     static func fills(content: CGFloat, view: CGFloat) -> Bool { view > 0 && content >= 2 * view }
+
+    /// How many rows as tall as the `built` ones, `content` points in all, cover a view `view` points tall twice over,
+    /// in tens, so that it seldom changes.
+    static func fit(_ built: Int, content: CGFloat, view: CGFloat) -> Int {
+        guard built > 0, content > 0, view > 0 else { return batch }
+        return min(batch, max(20, Int((2 * view * CGFloat(built) / content / 10).rounded(.up)) * 10))
+    }
+
+    /// Whether `rows` come faster than anyone reads: the newest `many` within `while` milliseconds.
+    static func rushes(_ rows: [Served.Session.Row], many: Int = 30, while ms: Double = 3000) -> Bool {
+        guard rows.count > many, let last = rows.last?.at, let before = rows[rows.count - 1 - many].at else { return false }
+        return last - before < ms
+    }
 
     /// Where the rows built start among lines `ids`: from row `from` when there is one (the person
     /// loaded older rows or scrolled away from the end), else the newest `batch` (the newest of
@@ -323,8 +378,8 @@ struct LiveRow: View {
     let target: SessionTarget
     /// The session's turn runs and the line that it is at work shows (`Served.Session.working`).
     let working: Bool
-    /// The running turn whose own line is out of view.
-    let going: Served.Session.Head?
+    /// The running turn whose own line is out of view, and whether its work is in view.
+    let going: (turn: Served.Session.Head, open: Bool)?
     let quiet: SessionQuiet?
 
     var body: some View {
@@ -344,8 +399,8 @@ struct LiveRow: View {
                 WorkingLine(thought: text.isEmpty ? s?.thought ?? "" : "").padding(.top, SessionRhythm.block)
             }
             if let going {
-                let line = RunningLine(run: run, st: st, turn: going, quiet: quiet, counts: false)
-                line.padding(.top, SessionRhythm.block).probedSessionGoing(line.said(now: going.start))
+                let line = RunningLine(run: run, st: st, target: target, turn: going.turn, quiet: quiet, counts: false, open: going.open)
+                line.padding(.top, SessionRhythm.block).probedSessionGoing(line.said(now: going.turn.start))
             }
             if text.isEmpty && !atWork && going == nil { Color.clear.frame(height: 1) }
         }

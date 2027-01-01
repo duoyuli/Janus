@@ -3,8 +3,18 @@
 
 import json
 import os
+import re
 import threading
 import time
+
+
+def works(agent, sid, prompt):
+    """The turns of plain work `prompt` asks for. True when cancelled."""
+    calls = re.search(r"\[calls(?::(\d+))?\]", prompt)
+    return bool("[work]" in prompt and work(agent, sid)
+                or calls and run_calls(agent, sid, calls.group(1) and int(calls.group(1)))
+                or "[run-long]" in prompt and run_long(agent, sid)
+                or "[patch]" in prompt and patch(agent, sid))
 
 
 def work(agent, sid):
@@ -35,14 +45,16 @@ def work(agent, sid):
     return False
 
 
-def run_calls(agent, sid):
+def run_calls(agent, sid, most=None):
     """"[calls]" in a chat: short commands one right after another until FAKE_DIR/chat-go exists, so the record's
-    log never stands still for whoever acts on it meanwhile. True when cancelled."""
+    log never stands still for whoever acts on it meanwhile; "[calls:<n>]" stops after that many, still at work. True when cancelled."""
     go = os.path.join(agent.DIR, "chat-go")
     for i in range(20000):
         if os.path.exists(go):
             os.remove(go)
             return False
+        if i == most:
+            return agent.held("chat-go")
         agent.send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
             "sessionUpdate": "tool_call", "toolCallId": f"calls-{i}", "title": f"ls part{i + 1}", "kind": "execute",
             "status": "completed", "rawInput": {"command": ["ls", f"part{i + 1}"]}, "rawOutput": f"part{i + 1}.txt"}}})
@@ -68,6 +80,48 @@ def run_long(agent, sid):
         if agent.wait_cancel(0.2):
             return True
     upd({"sessionUpdate": "tool_call_update", "toolCallId": "run-long", "status": "completed", "rawOutput": out})
+    return False
+
+
+LEDGER = [f"fn line_{n}() -> u32 {{ {n} }}" for n in range(1, 121)]
+
+
+def patch(agent, sid):
+    """"[patch]" in a chat: thinks under a heading of its own, reads two files, changes `ledger.rs` at two places,
+    writes `report.rs` of 30 lines, then runs a test whose first 40 lines come at once and the rest once
+    FAKE_DIR/patch-go exists; the test fails with exit code 101. True when cancelled."""
+    def upd(u):
+        agent.send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+
+    def call(id_, title, kind, **more):
+        upd({"sessionUpdate": "tool_call", "toolCallId": id_, "title": title, "kind": kind, "status": "completed", **more})
+
+    here = os.getcwd()
+    ledger, report = os.path.join(here, "ledger.rs"), os.path.join(here, "report.rs")
+    upd({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "**核对账本的合计**\n\n先看合计是怎么算的，再动手。"}})
+    for path in (ledger, report):
+        call("read-" + path, "Read " + os.path.basename(path), "read", locations=[{"path": path}], rawInput={"file_path": path})
+    agent.say(sid, "合计少算了最后一笔，我来改。\n\n")
+    new = LEDGER[:]
+    new[40], new[99] = 'fn line_41() -> u32 { "四十一".len() as u32 } // 改过', "fn line_100() -> u32 { 1000 }"
+    with open(ledger, "w", encoding="utf-8") as f:
+        f.write("\n".join(new) + "\n")
+    at = lambda lines, n: "\n".join(lines[n - 3:n + 2])  # noqa: E731
+    call("edit-ledger", "Edit ledger.rs", "edit", rawInput={"file_path": ledger}, locations=[{"path": ledger, "line": 39}, {"path": ledger, "line": 98}],
+         content=[{"type": "diff", "path": ledger, "oldText": at(LEDGER, n), "newText": at(new, n)} for n in (41, 100)])
+    body = "\n".join(f"// 第 {n} 行" for n in range(1, 31))
+    with open(report, "w", encoding="utf-8") as f:
+        f.write(body)
+    call("write-report", "Write report.rs", "edit", rawInput={"file_path": report}, content=[{"type": "diff", "path": report, "oldText": None, "newText": body}])
+    test = {"toolCallId": "test-ledger", "title": "cargo test ledger", "kind": "execute", "rawInput": {"command": ["cargo", "test", "ledger"]}}
+    upd({"sessionUpdate": "tool_call", "status": "in_progress", **test})
+    wrote = lambda text: [{"type": "content", "content": {"type": "text", "text": text}}]  # noqa: E731
+    out = "".join(f"test ledger::case_{n} ... ok\n" for n in range(1, 41))
+    upd({"sessionUpdate": "tool_call_update", "toolCallId": "test-ledger", "status": "in_progress", "content": wrote(out)})
+    if agent.held("patch-go"):
+        return True
+    out += "test ledger::total ... FAILED\n"
+    upd({"sessionUpdate": "tool_call_update", "toolCallId": "test-ledger", "status": "failed", "content": wrote(out), "_meta": {"terminal_exit": {"exit_code": 101}}})
     return False
 
 

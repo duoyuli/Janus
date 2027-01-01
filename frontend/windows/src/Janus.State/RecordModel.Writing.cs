@@ -74,7 +74,7 @@ public sealed partial class RecordModel
     {
         if (!on.Change(message)) return;
         var did = await Act(on.Target.Action(act == WaitingAct.SendNow ? "sendNow" : "unsend").With("id", message.Id));
-        on.Changed(message, free: !did, left: did && act != WaitingAct.SendNow);
+        on.Settled(message, free: !did, left: did && act != WaitingAct.SendNow);
         if (!did || act != WaitingAct.Edit) return;
         await PutBack(on, new(message.Id, message.Text, message.Images));
         on.Write();

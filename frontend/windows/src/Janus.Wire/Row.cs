@@ -17,11 +17,13 @@ public abstract record Row(int Id, Gap Gap)
     /// <summary>What opened a turn, or any single event shown as itself.</summary>
     public sealed record Item(int Id, Gap Gap, Piece Piece) : Row(Id, Gap);
     /// <summary>The agent's line at the top of its turn. <paramref name="Open"/>: whether the work under it shows; null when there is none.
-    /// <paramref name="Step"/>: the call a running turn is on.</summary>
-    public sealed record Head(int Id, Gap Gap, string Member, bool Running, double Start, string Stats, string Summary, Piece? Step, bool? Open) : Row(Id, Gap);
+    /// <paramref name="Step"/>: the call a running turn is on. <paramref name="Heading"/>: what its agent last said it was thinking about, when it gave that a heading.</summary>
+    public sealed record Head(int Id, Gap Gap, string Member, bool Running, double Start, string Stats, string Summary, Piece? Step, bool? Open, string? Heading = null) : Row(Id, Gap);
     /// <summary>Calls and thinking in a row. <paramref name="Open"/> null: they show under no line of their own. Opened and still without
     /// <paramref name="Calls"/>: they are on their way.</summary>
     public sealed record Activity(int Id, Gap Gap, Many<Piece> Calls, string Summary, bool? Open) : Row(Id, Gap);
+    /// <summary>The <paramref name="Count"/> older rows of a turn's work that the view leaves out: <paramref name="From"/> asks for the next of them.</summary>
+    public sealed record Older(int Id, Gap Gap, int Count, int From) : Row(Id, Gap);
     /// <summary>The agent's words; <paramref name="Reply"/> when they ended the turn. <paramref name="Whole"/>: whether a long one shows in full; null when
     /// it always does. <paramref name="Spoken"/>: for a reply of a turn that is over.</summary>
     public sealed record Text(int Id, Gap Gap, string Words, bool Reply, bool? Whole, Told? Spoken = null) : Row(Id, Gap);
@@ -61,6 +63,8 @@ public abstract record Row(int Id, Gap Gap)
         foreach (var r in served.Array)
         {
             if (r["fold"].Truthy && folded.Contains(r["turn"].Int)) continue;
+            // Its changes are in view where the running turn made them: the card is for when it is folded.
+            if (r["whileFolded"].Truthy && !folded.Contains(r["turn"].Int)) continue;
             var id = r["id"].Int ?? 0;
             var gap = r["gap"].Named(Gap.None);
             var one = r["seq"].Int is { } seq ? view.Piece(seq) : null;
@@ -71,8 +75,9 @@ public abstract record Row(int Id, Gap Gap)
                 "item" when one is { Line: Line.Dispatched given } && view.Dispatched.Item(given.Id) is null => null,
                 "item" when one is not null => new Item(id, gap, one),
                 "head" => new Head(id, gap, r["member"].Str, r["running"].Truthy, r["start"].Double ?? 0, r["stats"].Str, r["summary"].Str,
-                    r["step"].Int is { } step ? view.Piece(step) : null, Open(r)),
+                    r["step"].Int is { } step ? view.Piece(step) : null, Open(r), r["heading"].String),
                 "activity" when r["events"].Array.Count > 0 => new Activity(id, gap, Pieces(r["events"]), r["summary"].Str, Open(r)),
+                "older" => new Older(id, gap, r["count"].Int ?? 0, r["from"].Int ?? 0),
                 "text" when Pieces(r["events"]) is { Count: > 0 } said => Said(id, gap, said, r, Open(r), saidAt?[$"{id}"].String),
                 "edits" => new Edits(id, gap, [.. r["files"].Array.Select(f => EditedFile.Of(f, view.Json["diffs"]))]),
                 "post" => new Post(id, gap, new(r["post"]), Open(r)),

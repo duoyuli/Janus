@@ -38,6 +38,8 @@ def waiting(ctx, c):
     c([a["act"] for a in first["acts"]] == ["sendNow", "edit", "delete"] and "这一轮结束后发送" in first["label"],
       f"服务端：排队的消息写着什么时候送到，能立即发送、编辑、删除（{first}）")
     c(len(second["images"]) == 1, "服务端：排队的消息带着它的图片")
+    mode = session()["mode"]
+    c(mode["placeholder"] == "补充或更正，这一轮结束后发送" and mode["buttons"][-1]["label"] == "排队", f"服务端：Agent 不支持插话，输入框如实说这一轮结束后发送（{mode['placeholder']}）")
     en = ctx.api("GET", f"{ctx.at(chat)}/view?session=member:lead&lang=en")["sessions"]["member:lead"]["pending"][0]
     c([a["label"] for a in en["acts"]] == ["Send now", "Edit", "Delete"], f"服务端：英文的按钮（{en['acts']}）")
 
@@ -103,8 +105,28 @@ def waiting(ctx, c):
         st = ctx.app.until(lambda s: "复制" not in s["clickable"], "指针移开后收起", "point-at 1,1")
 
     # Sent now, it stops the turn of an agent that takes no steering.
-    h.act("message", member="lead", text="[slow] 慢慢做")
-    wait(lambda: prompts()[-1] == "[slow] 慢慢做", "新的一轮开始", 30)
+    if ctx.app:  # With the picture that came back above, which leaves the composer empty.
+        ctx.app.do(here, "draft member:lead [slow] 慢慢做", "press command-return")
+    else:
+        h.act("message", member="lead", text="[slow] 慢慢做")
+    wait(lambda: prompts()[-1].startswith("[slow] 慢慢做"), "新的一轮开始", 30)
+
+    # The newest one dropped, Esc takes back the one before it.
+    kept, dropped = queue("这条留着"), queue("这条不要")
+    if ctx.app:
+        ctx.app.until(lambda s: [p["text"] for p in app(s)["pending"]] == ["这条留着", "这条不要"], "应用看到两条排着", here)
+        ctx.app.do("click 删除 这条不要")
+    else:
+        h.act("unsend", member="lead", id=dropped["id"])
+    wait(lambda: (session()["retract"] or {}).get("id") == kept["id"], "删掉最新一条后，可以撤回更早的那条", 30)
+    if ctx.app:
+        ctx.app.until(lambda s: app(s)["retract"] == kept["id"], "输入框知道可以撤回哪一条", here, "draft member:lead ")
+        st = ctx.app.until(lambda s: s["run"]["drafts"].get("member:lead") == "这条留着" and not app(s)["pending"], "按 Esc 后更早的那条回到输入框", "press escape")
+        ctx.app.do("draft member:lead ")
+    else:
+        h.act("retract", member="lead", id=kept["id"])
+    wait(lambda: not texts(), "更早的那条离开队伍", 30)
+    c(not any("这条" in p for p in prompts()) and len(h.has("session.interrupted")) == 0, "删掉最新一条后按 Esc，撤回的是更早那条，正在做的这一轮照旧")
     now = queue("先做这个")
     if ctx.app:
         ctx.app.until(lambda s: [p["text"] for p in app(s)["pending"]] == ["先做这个"], "应用看到它排着", here)
