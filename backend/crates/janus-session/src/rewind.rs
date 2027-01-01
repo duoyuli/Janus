@@ -101,7 +101,7 @@ impl Sessions {
             bail!("Agent 进程已退出");
         }
         if took.is_ok() {
-            ctl.owed = None;
+            (ctl.owed, ctl.owed_by) = (None, None);
             let before = replaced(&events, turn.id).and_then(|id| still_has(&events, id));
             ctl.unsaid = Some(Unsaid {
                 words: after_retract(said_in(&events, turn.id).unwrap_or_default(), lang),

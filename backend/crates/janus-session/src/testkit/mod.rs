@@ -9,7 +9,7 @@ pub mod router;
 use crate::Sessions;
 use crate::config::{IDLE_AFTER, STALL_AFTER, SessionsConfig};
 use crate::registry::Registry;
-use janus_model::session::message::LastSaid;
+use janus_model::session::message::{LastSaid, WaitingSaid};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -50,6 +50,9 @@ impl crate::AboutYouSource for Nothing {
 
 impl crate::SaidSource for Nothing {
     fn last_said(&self, _: &str, _: Option<&str>, _: Option<&str>) -> anyhow::Result<Option<LastSaid>> {
+        Ok(None)
+    }
+    fn waiting(&self, _: &str, _: &str, _: Option<&str>, _: Option<&str>) -> anyhow::Result<Option<WaitingSaid>> {
         Ok(None)
     }
 }
