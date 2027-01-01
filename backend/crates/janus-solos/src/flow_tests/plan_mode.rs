@@ -310,3 +310,26 @@ async fn a_waiting_plan_leaves_the_background_commands_to_the_person() {
         wait_until(&h.solos, &id, "the other over", |e| count(e, "background.ended") == 2).await;
     }
 }
+
+/// What the person says as they approve a plan joins the turn that carries it out: it does not wait for its end.
+#[tokio::test]
+async fn words_with_an_approved_plan_join_the_turn() {
+    let h = with_planner("plan-words", "planner", "claude");
+    for file in ["steer", "plan-hold"] {
+        std::fs::write(h.dir.join("fake").join(file), "").unwrap();
+    }
+    let id = open(&h, "planner", plan_pick("claude")).await;
+    for n in 1..=3 {
+        say(&h, &id, &format!("写一句问候 [change:{n}.txt]"));
+        answer(&h, &id, &plan(&h, &id, n).await, "approve_auto", &format!("第 {n} 次：也更新测试"));
+        let joined = || h.calls().lines().any(|l| l == format!("steer 第 {n} 次：也更新测试"));
+        assert!(settle(&h.solos, Duration::from_secs(10), joined).await, "{n}: {}", h.calls());
+        std::fs::remove_file(h.dir.join("fake/plan-hold")).unwrap();
+        wait_until(&h.solos, &id, "the change", |e| said(e, &format!("改好了 {n}.txt")) && idle(e)).await;
+        std::fs::write(h.dir.join("fake/plan-hold"), "").unwrap();
+        let to = json!({ "type": "control", "member": "lead", "id": "mode", "value": "plan", "via": "config" });
+        act(&h, &id, to);
+        wait_until(&h.solos, &id, "it plans again", |e| count(e, "session.control") == 2 * n).await;
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -10,6 +10,7 @@ use janus_model::chat::NewChat;
 use janus_model::record::status::CutOff;
 use janus_model::who::One;
 use janus_ports::Holds;
+use janus_session::Decision;
 use janus_session::testkit::flow::data_of;
 
 /// The kinds that run commands in the background.
@@ -206,6 +207,31 @@ async fn an_approval_asked_for_between_turns_waits_on_the_person() {
         let key = data_of(&events(&h.solos, &id), "approval.requested")[0]["key"].clone();
         act(&h, &id, json!({ "type": "approve", "member": "lead", "key": key, "allow": true, "option": "a1" }));
         wait_logged(&h, "bg one was told a1").await;
+    }
+}
+
+/// The person decides a request just as the turn ends: whoever asked, a subagent that goes on, hears it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_decided_as_the_turn_ends_is_answered() {
+    let h = on_kind("bg-decided", "claude", |_| {});
+    for n in 1..=4 {
+        std::fs::write(h.dir.join("fake/goal-asks"), "").unwrap();
+        let id = chat(&h.solos, "m1", "[hold] 等一下").await;
+        wait_until(&h.solos, &id, "asked", |e| has(e, "approval.requested")).await;
+        let key = data_of(&events(&h.solos, &id), "approval.requested")[0]["key"].as_str().unwrap().to_string();
+        let solo = h.solos.solo(&id).unwrap();
+        let ends = || {
+            // The turn is over and its loop has not seen to it yet, as the decision comes.
+            let mut st = solo.hub.st.lock().unwrap();
+            std::fs::write(h.dir.join("fake/chat-go"), "").unwrap();
+            std::thread::sleep(Duration::from_millis(600));
+            let pending = st.pending.remove(&key).unwrap();
+            let yes = Decision::Approval { allow: true, option: Some("a1".into()), said: None };
+            assert!(pending.tx.send(yes).is_ok());
+        };
+        tokio::task::block_in_place(ends);
+        let told = || h.calls().matches("goal was told a1").count() == n;
+        assert!(settle(&h.solos, Duration::from_secs(10), told).await, "{n}: {}", h.calls());
     }
 }
 

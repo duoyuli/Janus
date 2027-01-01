@@ -7,7 +7,8 @@ FAKE_DIR/bg-<name> exists (it then ends with the exit code that file holds, 0 fo
 goes on. "[bg:<name>:<lines>]" first prints that many lines at once. Once it is done every kind but Codex says so in a turn
 of its own ("<name> 跑完了"). While FAKE_DIR/own-hold exists that turn stays at work; with FAKE_DIR/own-asks it asks for an approval first.
 "[bg-kid:<name>]" has a subagent start it (as AIR tells of them), which is then at work until the client cancels.
-With FAKE_DIR/bg-asks an approval is asked for while the command runs, in no turn at all.
+With FAKE_DIR/bg-asks an approval is asked for while the command runs, in no turn at all. With FAKE_DIR/goal-asks
+(then removed) a subagent asks for one as the agent starts on a prompt, which does not wait for the answer.
 An agent that was not told Janus follows them, or was told to keep from it, logs "background off" and starts none.
 """
 
@@ -200,6 +201,11 @@ def takes(agent, msg):
     """Whether client message `msg` is about a background command or the agent's own turn. A prompt waits here for that
     turn to end, then goes its way."""
     method, mid = msg.get("method"), msg.get("id")
+    asks = os.path.join(agent.DIR, "goal-asks")
+    if method == "session/prompt" and os.path.exists(asks):
+        os.remove(asks)
+        sid = msg["params"]["sessionId"]
+        threading.Thread(target=lambda: agent.log(f"goal was told {ask(agent, sid)}"), daemon=True).start()
     if method == "session/cancel" and KIDS:
         for kid in KIDS:
             update(agent, msg["params"]["sessionId"], {"sessionUpdate": "subagent_state_update", "subagentSessionId": kid, "state": "cancelled"})

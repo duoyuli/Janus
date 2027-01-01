@@ -266,11 +266,13 @@ impl Sessions {
     }
 
     /// The turn is over, as `ended` says, with requests still in `out`: nobody waits for their answers any more.
+    /// One decided as it ended is still told so: what asked may go on without the turn (a subagent).
     pub(crate) async fn requests_over<H: Holder + ?Sized, T>(
         &self,
         h: &H,
         conn: &AcpConn,
         out: &mut Requests<'_>,
+        mut ctl: Option<&mut Control>,
         ctx: &Ctx<'_>,
         ended: &Result<T>,
     ) {
@@ -290,6 +292,12 @@ impl Sessions {
         for r in self.withdraw_all(h, out, ctx, text) {
             let reply = r.withdrawn();
             let _ = conn.respond(r.id, reply).await;
+        }
+        while !out.is_empty() {
+            if let Ok((r, decision)) = out.answered().await {
+                let (id, reply) = self.reply_to(h, ctl.as_deref_mut(), ctx, r, decision);
+                let _ = conn.respond(id, reply).await;
+            }
         }
     }
 
