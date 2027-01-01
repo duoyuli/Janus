@@ -179,6 +179,8 @@ package struct ToolRow: View {
                             ToolDetail(st: st, e: e, input: live == nil ? nil : input, output: live?.output, cut: t.cut, command: t.tail != nil || t.since != nil)
                         } else {
                             CallChanges(diffs: diffs, workdir: st.run.workdir)
+                            // What it would have changed does not say why it did not.
+                            if failed { ToolDetail(st: st, e: e, input: "", output: live?.output, cut: t.cut, command: false) }
                         }
                         if !t.open.isEmpty { CallFiles(files: t.open) }
                     }
