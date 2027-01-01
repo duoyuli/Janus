@@ -26,6 +26,8 @@ pub struct Turn {
     pub started: HashMap<String, i64>,
     pub(crate) last_status: i64,
     pub thought: Thought,
+    /// How full its context is, as far as it is not on record yet.
+    pub(crate) context: crate::now::Unrecorded,
     pub skills_read: std::collections::HashSet<String>,
     /// The live preview (`session::live`): when the last frame went out, whether text or
     /// thought arrived since, and the running tool calls that moved since.
@@ -171,11 +173,6 @@ pub(crate) fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
                 json!({ "severity": u["severity"], "title": title, "description": description }),
             ))
         }
-        "usage_update" => Some((
-            EventKind::SessionUsage,
-            String::new(),
-            json!({ "used": u["used"], "size": u["size"], "cost": u["cost"] }),
-        )),
         _ => None,
     }
 }

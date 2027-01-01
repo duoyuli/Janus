@@ -1047,9 +1047,19 @@ impl RunState {
                 a.phase = if CalledTool::of(&text(&d["tool"])).is(JanusTool::Wait) {
                     MemberStatus::WaitingForMember
                 } else {
-                    MemberStatus::RunningTool
+                    MemberStatus::of_call(&text(&d["tool"]), &e.text)
                 };
                 a.say(e);
+            }
+            // The call it was last said to be in, with the name it got while it ran.
+            EventKind::ToolCall => {
+                let same = |said: &Event| {
+                    said.kind() == EventKind::ToolStarted
+                        && said.data.as_ref().is_some_and(|s| s["callId"].is_string() && s["callId"] == d["callId"])
+                };
+                if let Some(said) = self.member(&e.actor).said.as_mut().filter(|said| same(said)) {
+                    said.text = e.text.clone();
+                }
             }
             EventKind::ToolCompleted => {
                 if let (Some(id), Some(args)) = (&e.subtask, Found::reported(e)) {

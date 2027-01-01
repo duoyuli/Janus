@@ -27,6 +27,16 @@ wire_enum! {
 }
 
 impl MemberStatus {
+    /// What an agent in a call of `kind` (ACP's) called `title` is doing.
+    pub fn of_call(kind: &str, title: &str) -> MemberStatus {
+        match kind {
+            "read" | "search" | "fetch" => MemberStatus::ReadingFiles,
+            "edit" | "delete" | "move" => MemberStatus::Editing,
+            _ if title.contains("test") || title.contains("测试") => MemberStatus::RunningTest,
+            _ => MemberStatus::RunningTool,
+        }
+    }
+
     /// What an agent reads, in the run's language.
     pub fn label_in(self, lang: Lang) -> &'static str {
         match self {

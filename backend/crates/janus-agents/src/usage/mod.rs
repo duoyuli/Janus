@@ -193,12 +193,13 @@ pub struct Context {
 }
 
 impl Context {
-    /// One `usage_update`. A `used` of 0 or less says nothing yet, as on the session card.
-    fn snapshot(&mut self, used: Option<i64>, size: Option<i64>) {
+    /// One context reading, with the fullest the context was since the one before (`peak`), when that is not
+    /// this one. A `used` of 0 or less says nothing yet, as on the session card.
+    fn snapshot(&mut self, used: Option<i64>, peak: Option<i64>, size: Option<i64>) {
         self.reports += 1;
         if let Some(u) = used.filter(|u| *u > 0) {
             self.used = Some(u);
-            self.peak = Some(self.peak.map_or(u, |p| p.max(u)));
+            self.peak = self.peak.max(peak).max(Some(u));
         }
         if let Some(s) = size.filter(|s| *s > 0) {
             self.size = Some(s);
@@ -1058,7 +1059,7 @@ impl Scan {
             s.spend.push(x);
         }
         if used.is_some() || size.is_some() {
-            s.context.snapshot(used, size);
+            s.context.snapshot(used, data["peak"].as_i64(), size);
         }
         if let Some((currency, amount)) = cost {
             *s.cost.entry(currency.clone()).or_default() += amount;

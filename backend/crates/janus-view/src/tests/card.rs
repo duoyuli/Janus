@@ -2,6 +2,8 @@
 
 use super::*;
 use janus_base::pill::{Pill, Tone};
+use janus_model::session::SessionKey;
+use janus_model::session::now::{InCall, Now};
 
 fn snapshot() -> Value {
     json!({ "members": [
@@ -354,4 +356,31 @@ fn two_requests_out_at_once_are_both_shown() {
     log.add(ev("approval.granted").actor("user").subtask("T1").attempt(1).data(json!({ "key": "a-1" })));
     assert_eq!(row(&log), (MemberStatus::RunningTool, vec![]));
     assert_eq!(log.state().subtasks[0].status, SubtaskShown::Running);
+}
+
+/// The call a member is in reads as its agent words it now, from the open session; the log alone says what it
+/// was called when it started.
+#[test]
+fn a_member_shows_the_call_its_session_is_in() {
+    let mut log = goal_run();
+    log.add(ev("tool.started").actor("researcher").subtask("T1").attempt(1).text("Terminal").data(json!({
+        "callId": "c1", "tool": "execute", "live": true,
+    })));
+    let mut words = Words::of(Lang::Zh, &snapshot(), jiff::tz::TimeZone::system());
+    let row = |log: &Log, words: &Words| {
+        let v = fold(&log.events).view(true, false, words, Layout::default());
+        (v.members[1].phase, v.members[1].line.clone())
+    };
+    assert_eq!(row(&log, &words).0, MemberStatus::RunningTool);
+    words.now = vec![Now {
+        session: SessionKey::subtask("T1"),
+        member: "researcher".into(),
+        heard: 5,
+        context: None,
+        call: Some(InCall { id: "c1".into(), phase: MemberStatus::RunningTest, title: "cargo test".into() }),
+    }];
+    let (phase, line) = row(&log, &words);
+    assert!(phase == MemberStatus::RunningTest && line.contains("cargo test"), "{line}");
+    log.add(ev("approval.requested").actor("researcher").subtask("T1").attempt(1).data(json!({ "key": "a-1" })));
+    assert_eq!(row(&log, &words).0, MemberStatus::WaitingForApproval, "what it asked comes first");
 }

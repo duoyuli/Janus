@@ -18,6 +18,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::session::delivery::PromptChannel;
 use janus_model::session::goal_settle::GoalState;
+use janus_model::session::now::InCall;
 use janus_model::session::status::*;
 use janus_model::tools::CallEnd;
 use serde_json::{Value, json};
@@ -119,6 +120,7 @@ impl Sessions {
         let out = self.stream_turn(h, session, text, ctx, ctl, &mut turn).await;
         self.retry_over(h, &mut turn, ctx);
         self.end_calls(h, &mut turn, ctx);
+        self.record_context(h, &mut turn, ctx);
         if let Ok(text) = &out {
             self.turn_answered(h, ctx, started, text);
         }
@@ -631,7 +633,7 @@ impl Sessions {
                 crate::acp::updates::merge_call(entry, u);
                 let ended = crate::calls::ended(entry);
                 let title = entry["title"].as_str().unwrap_or("工具调用").to_string();
-                let phase = tool_phase(entry["kind"].as_str().unwrap_or(""), &title);
+                let phase = MemberStatus::of_call(entry["kind"].as_str().unwrap_or(""), &title);
                 // A call still running is shown at once, like in the agent's own interface; its
                 // finished record (`tool.call`, same `callId`) replaces it.
                 if first && ended.is_none() {
@@ -644,6 +646,7 @@ impl Sessions {
                 }
                 if let Some(status) = ended {
                     turn.live_tools.remove(&id);
+                    self.out_of_call(h, Some(&id), ctx);
                     let entry = turn.tools.remove(&id).unwrap();
                     if turn.tools.is_empty() {
                         h.hub().with_watch(&key, n, |w| {
@@ -661,25 +664,20 @@ impl Sessions {
                     h.call_ended(ctx, &entry, &edited, seq);
                 } else {
                     let own = crate::calls::echoes(entry, &own_server(h, ctx));
-                    turn.live_tools.insert(id);
+                    turn.live_tools.insert(id.clone());
                     h.hub().with_watch(&key, n, |w| {
                         w.phase = phase;
                         w.last_tool = clip(&title, 60);
                     });
                     self.note_calls_out(h, turn, ctx);
                     // Where the agent is in a call to Janus's own tools, Janus's record of it says.
-                    if now_ms() - turn.last_status > 1500 && !own {
-                        turn.last_status = now_ms();
-                        self.emit(
-                            h,
-                            ev(EventKind::MemberStatus, Actor::of(ctx.member), clip(&title, 80))
-                                .scope(ctx.subtask, ctx.attempt)
-                                .data(json!({ "status": phase })),
-                        );
+                    if !own {
+                        self.in_call(h, InCall { id, phase, title: clip(&title, 80) }, turn, ctx);
                     }
                 }
             }
             "available_commands_update" => self.record_commands(h, u, ctx),
+            "usage_update" => self.context_said(h, u, turn, ctx),
             _ => {
                 if let Some(mut shown) = crate::acp::updates::event_for(u, turn) {
                     if shown.0 == EventKind::SessionControls {
@@ -765,6 +763,7 @@ impl Sessions {
     pub fn end_calls<H: Holder + ?Sized>(&self, h: &H, turn: &mut crate::acp::updates::Turn, ctx: &Ctx<'_>) {
         let mut open: Vec<(String, Value)> = turn.tools.drain().collect();
         open.sort_by(|a, b| a.0.cmp(&b.0));
+        self.out_of_call(h, None, ctx);
         for (id, call) in open {
             let ms = turn.started.remove(&id).map(|at| now_ms() - at);
             self.record_call(h, &id, &call, CallEnd::Cancelled, ms, ctx);
@@ -964,15 +963,6 @@ pub(crate) fn summarize_output(entry: &Value) -> String {
     }
     // No output: nothing to show (the call's status is recorded on its own).
     clip(&parts.join(" · "), 300)
-}
-
-fn tool_phase(kind: &str, title: &str) -> MemberStatus {
-    match kind {
-        "read" | "search" | "fetch" => MemberStatus::ReadingFiles,
-        "edit" | "delete" | "move" => MemberStatus::Editing,
-        _ if title.contains("test") || title.contains("测试") => MemberStatus::RunningTest,
-        _ => MemberStatus::RunningTool,
-    }
 }
 
 /// Sleeps until `at`; with no `at` it never wakes: a `select!` branch that is not due.
