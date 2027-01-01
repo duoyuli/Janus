@@ -12,7 +12,19 @@ use janus_base::pill::Tone;
 use janus_base::problem::{Problem, Target};
 use janus_base::text::Clock;
 use janus_base::tr;
+use janus_base::wire_enum;
 use serde_json::{Value, json};
+
+wire_enum! {
+    /// Where a channel's connection stands, as its page shows it.
+    pub enum State {
+        Off = "off",
+        Binding = "binding",
+        Connected = "connected",
+        /// It takes nothing until the person connects again.
+        Lapsed = "lapsed",
+    }
+}
 
 impl Steward {
     /// Every channel's page, and the channel that gets what was not asked for.
@@ -97,7 +109,7 @@ impl Steward {
         });
         if let Some(b) = binding {
             let (title, line) = (traits.stage)(&b.stage, &b.code, l);
-            stands(&mut view, "binding", Tone::Blue, title, line);
+            stands(&mut view, State::Binding, Tone::Blue, title, line);
             let shown = matches!(b.stage.step(), Step::Scan | Step::Scanned);
             view["binding"] = json!({
                 "step": b.stage.step(),
@@ -117,7 +129,7 @@ impl Steward {
             return Ok(view);
         }
         let Some(link) = link else {
-            stands(&mut view, "off", Tone::Gray, name.to_string(), words.connect);
+            stands(&mut view, State::Off, Tone::Gray, name.to_string(), words.connect);
             // The intro shows once they choose to connect; the button under it says they read it.
             // Named, as there is one for each channel.
             view["open"] = json!(tr!(l, "连接{name}", "Connect {name}"));
@@ -128,7 +140,7 @@ impl Steward {
         if let Some(lapse) = link.lapse {
             stands(
                 &mut view,
-                "lapsed",
+                State::Lapsed,
                 Tone::Amber,
                 tr!(l, "{name} · 连接失效", "{name} · Connection lapsed"),
                 words.lapsed,
@@ -144,12 +156,16 @@ impl Steward {
             return Ok(view);
         }
         match self.channel_problem(kind, l) {
-            None => {
-                stands(&mut view, "connected", Tone::Green, tr!(l, "{name} · 已连接", "{name} · Connected"), "".into())
-            }
+            None => stands(
+                &mut view,
+                State::Connected,
+                Tone::Green,
+                tr!(l, "{name} · 已连接", "{name} · Connected"),
+                "".into(),
+            ),
             Some(problem) => {
                 let title = tr!(l, "{name} · 暂时收不到消息", "{name} · Not receiving for now");
-                stands(&mut view, "connected", Tone::Amber, title, String::new());
+                stands(&mut view, State::Connected, Tone::Amber, title, String::new());
                 view["problem"] = json!(problem);
             }
         }
@@ -201,7 +217,7 @@ fn ways(ways: Vec<Way>) -> Value {
 /// connected, how many are, or the one that lapsed or receives nothing for now.
 fn bar(rows: &[Value], l: Lang) -> Value {
     let of = |k: &str, v: &Value| rows.iter().filter(|r| r[k] == *v).map(|r| &r["title"]).collect::<Vec<_>>();
-    let (lapsed, connected) = (of("tone", &json!(Tone::Amber)), of("state", &json!("connected")));
+    let (lapsed, connected) = (of("tone", &json!(Tone::Amber)), of("state", &json!(State::Connected)));
     let text = match (lapsed.first(), &connected[..]) {
         (Some(one), _) => (*one).clone(),
         (None, []) => json!(tr!(l, "连接聊天渠道", "Connect a chat app")),
@@ -215,7 +231,7 @@ fn bar(rows: &[Value], l: Lang) -> Value {
 }
 
 /// Where a channel's connection stands, with the colour of its dot and what to do.
-fn stands(view: &mut Value, state: &str, tone: Tone, title: String, line: String) {
+fn stands(view: &mut Value, state: State, tone: Tone, title: String, line: String) {
     view["state"] = json!(state);
     view["tone"] = json!(tone);
     view["title"] = json!(title);
