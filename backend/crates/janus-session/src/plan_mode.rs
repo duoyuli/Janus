@@ -123,10 +123,18 @@ impl Sessions {
                 self.post_from_person(h, to, subtask, words, &[], with)
             }
         });
+        let words_kept = said.clone();
         // Approved with a word more, it goes into the turn that goes on.
         let (with, after) = if *allow { (None, said) } else { (said, None) };
         let decision = Decision::Approval { allow: *allow, option: option.clone(), said: with };
-        self.decide(h, key, subtask, to, ev(kind, decided.by.actor(), text).data(data), decision)?;
+        let e = ev(kind, decided.by.actor(), text).data(data);
+        if let Err(err) = self.decide(h, key, subtask, to, e, decision) {
+            // Answered or withdrawn in that moment: what was said is on record by now, and goes in with what comes next.
+            if let Some(m) = words_kept {
+                self.leave_note(h, to, m);
+            }
+            return Err(err);
+        }
         let Some(m) = after else { return Ok(()) };
         let to = SessionTarget { member: to.into(), subtask: subtask.clone() };
         self.send_steer(h, to.send_to(), Steer::Message(m))

@@ -110,6 +110,14 @@ fn a_call_that_comes_back_keeps_its_place() {
     let after = ids(&log);
     assert_eq!(after, going);
     assert!(after.len() == 3 && after.starts_with(&before) && !before.contains(&after[2]), "{after:?}");
+
+    // One that was over as soon as it was told of has no start: it is this turn's too.
+    add(&mut log, "member.message", json!({ "text": "又跑完了。" }));
+    add(&mut log, "member.status", json!({ "status": "waiting_for_input" }));
+    log.add(ev("user.message").actor("user").to("m1").data(json!({ "text": "还跑", "delivery": "prompt" })));
+    end(&mut log, "a");
+    let at_once = ids(&log);
+    assert!(at_once.len() == 4 && at_once.starts_with(&after) && !after.contains(&at_once[3]), "{at_once:?}");
 }
 
 /// The running line says what the agent last called its thinking; one that gives its thoughts no heading has

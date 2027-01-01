@@ -247,6 +247,7 @@ impl Sessions {
         }
         if !c.interrupted {
             conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
+            self.stop_subagents(h, conn).await;
             c.interrupted = true;
         }
         let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));

@@ -227,6 +227,32 @@ async fn some_go_on_after_the_turn() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A waiting message sent now stops the turn it waited for, and the subagents of that turn with it, also those of an
+/// agent that leaves them at work when a turn is cancelled.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_now_stops_the_subagents_of_the_turn() {
+    let h = harness("kids-now", &[("lead", false), ("m1", true)], json!({}));
+    let mut fake = h.app.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    fake["kind"] = json!("opencode");
+    h.app.k.db.put_config(ConfigKind::Agent, "fake", &fake, now_ms()).unwrap();
+    let id = at_work(&h, "[kids:on] 慢慢查", 1).await;
+    wait_until(&h.app, &id, "the turn over", |e| replied(e, "[kids:on]")).await;
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "[slow] 一边等" }));
+    wait_until(&h.app, &id, "the next turn", |e| e.iter().filter(|e| e.kind == "session.prompt").count() == 2).await;
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "先看这个" }));
+    let queued = |e: &[Event]| {
+        let of = e.iter().filter(|e| e.kind == "message.routed").filter_map(|e| e.data.as_ref());
+        of.into_iter().find(|d| d["delivery"] == "queued").map(|d| d["id"].clone())
+    };
+    wait_until(&h.app, &id, "queued", |e| queued(e).is_some()).await;
+    let now = json!({ "type": "sendNow", "member": "lead", "id": queued(&events(&h.app, &id)) });
+    assert!(matches!(h.app.holding.request_action(&id, &req(now)).await, Ok(janus_session::action::ActionReply::Done)));
+    wait_until(&h.app, &id, "the message in", |e| replied(e, "先看这个")).await;
+    wait_until(&h.app, &id, "the subagent stopped", |e| has(e, "subagent.ended")).await;
+    assert_eq!(kids(&h, &id).await[0]["state"], "stopped");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// One handed work on: the conversation shows the first alone, whose page has the line of the second, which opens in
 /// turn, live and read back after a restart alike.
 #[tokio::test(flavor = "multi_thread")]

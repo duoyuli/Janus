@@ -10,6 +10,7 @@ use janus_model::chat::NewChat;
 use janus_model::record::status::CutOff;
 use janus_model::who::One;
 use janus_ports::Holds;
+use janus_session::Decision;
 use janus_session::testkit::flow::data_of;
 
 /// The kinds that run commands in the background.
@@ -209,6 +210,73 @@ async fn an_approval_asked_for_between_turns_waits_on_the_person() {
     }
 }
 
+/// Once that is answered the agent is in no turn: what goes on in the background keeps neither the chat at work nor
+/// the person's message waiting.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answered_request_of_no_turn_holds_nothing_up() {
+    for kind in ["claude", "codex", "grok"] {
+        let h = on_kind("bg-answered", kind, |_| {});
+        std::fs::write(h.dir.join("fake/bg-asks"), "").unwrap();
+        let id = chat(&h.solos, "m1", "[bg:one]").await;
+        wait_until(&h.solos, &id, "asked between turns", |e| has(e, "approval.requested") && has(e, "turn.began"))
+            .await;
+        act(&h, &id, json!({ "type": "message", "member": "lead", "text": "顺便看看" }));
+        wait_until(&h.solos, &id, "the message queued", queued).await;
+        let key = data_of(&events(&h.solos, &id), "approval.requested")[0]["key"].clone();
+        act(&h, &id, json!({ "type": "approve", "member": "lead", "key": key, "allow": true, "option": "a1" }));
+        wait_logged(&h, "bg one was told a1").await;
+        let asked = now_ms();
+        let answered = || replied(&events(&h.solos, &id), "顺便看看");
+        assert!(settle(&h.solos, Duration::from_secs(15), answered).await, "{kind}: {} ms", now_ms() - asked);
+        assert!(is_running(pid(&h, "one")), "{kind}: the command goes on");
+    }
+}
+
+/// The person decides a request just as the turn ends: whoever asked, a subagent that goes on, hears it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_decided_as_the_turn_ends_is_answered() {
+    let h = on_kind("bg-decided", "claude", |_| {});
+    for n in 1..=4 {
+        std::fs::write(h.dir.join("fake/goal-asks"), "").unwrap();
+        let id = chat(&h.solos, "m1", "[hold] 等一下").await;
+        wait_until(&h.solos, &id, "asked", |e| has(e, "approval.requested")).await;
+        let key = data_of(&events(&h.solos, &id), "approval.requested")[0]["key"].as_str().unwrap().to_string();
+        let solo = h.solos.solo(&id).unwrap();
+        let ends = || {
+            // The turn is over and its loop has not seen to it yet, as the decision comes.
+            let mut st = solo.hub.st.lock().unwrap();
+            std::fs::write(h.dir.join("fake/chat-go"), "").unwrap();
+            std::thread::sleep(Duration::from_millis(600));
+            let pending = st.pending.remove(&key).unwrap();
+            let yes = Decision::Approval { allow: true, option: Some("a1".into()), said: None };
+            assert!(pending.tx.send(yes).is_ok());
+        };
+        tokio::task::block_in_place(ends);
+        let told = || h.calls().matches("goal was told a1").count() == n;
+        assert!(settle(&h.solos, Duration::from_secs(10), told).await, "{n}: {}", h.calls());
+    }
+}
+
+/// The person stops a turn of its own in the middle of a call that never comes back: the turn is over all the same,
+/// also where the agent does not say so, and the next message goes in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_turn_of_its_own_waits_for_no_call() {
+    let h = on_kind("bg-stuck", "opencode", |_| {});
+    for file in ["own-call", "own-hold"] {
+        std::fs::write(h.dir.join("fake").join(file), "").unwrap();
+    }
+    let id = chat(&h.solos, "m1", "[bg:one]").await;
+    wait_until(&h.solos, &id, "the turn over", |e| has(e, "background.started") && idle(e)).await;
+    finish(&h, "one", "");
+    let in_call = |e: &[Event]| data_of(e, "tool.started").iter().any(|d| d["callId"] == "own-call");
+    wait_until(&h.solos, &id, "the call of its own turn", in_call).await;
+    act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
+    wait_logged(&h, "own turn cancelled").await;
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "接着来" }));
+    let answered = || replied(&events(&h.solos, &id), "接着来");
+    assert!(settle(&h.solos, Duration::from_secs(15), answered).await, "it waits for the call");
+}
+
 /// A chat with something in the background is at work: it does not close to make room for another, whoever
 /// asks, and quitting Janus asks first. Once nothing runs it is as any.
 #[tokio::test(flavor = "multi_thread")]
@@ -304,6 +372,33 @@ async fn a_flood_of_output_is_kept_short() {
         for (said, of) in [(full, "what is kept"), (ended["output"].as_str().unwrap(), "what the row says")] {
             assert!(said.starts_with("flood "), "{kind}: {of} begins with a whole line: {}", &said[..40]);
         }
+    }
+}
+
+/// What colors its output and draws over its own line reads as a terminal shows it, while it runs and on record.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_command_draws_reads_as_its_terminal_shows_it() {
+    for kind in KINDS {
+        let h = on_kind("bg-bar", kind, |_| {});
+        let mut live = h.solos.k.live.subscribe();
+        let id = chat(&h.solos, "m1", "[bg:bar]").await;
+        let plain = |out: &str| !out.is_empty() && out.lines().all(|l| l.starts_with("bar ") && !l.contains('\u{1b}'));
+        let frame = tokio::time::timeout(Duration::from_secs(20), async {
+            loop {
+                if let Ok(f) = live.recv().await
+                    && f.data["kind"] == "background"
+                {
+                    return f.data["output"].as_str().unwrap().to_owned();
+                }
+            }
+        });
+        let frame = frame.await.expect("its output goes out");
+        assert!(plain(&frame), "{kind}: {frame:?}");
+        finish(&h, "bar", "");
+        wait_until(&h.solos, &id, "over", |e| has(e, "background.ended")).await;
+        let ended = data_of(&events(&h.solos, &id), "background.ended").remove(0);
+        let out = ended["full"]["output"].as_str().or(ended["output"].as_str()).unwrap();
+        assert!(plain(out), "{kind}: {out:?}");
     }
 }
 
