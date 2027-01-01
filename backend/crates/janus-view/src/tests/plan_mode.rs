@@ -49,6 +49,19 @@ fn asked(log: &Log, l: Lang) -> janus_model::shown::Asked {
     }
 }
 
+/// A plan one of its subagents hands over says so, where it was asked and in the inbox.
+#[test]
+fn a_subagents_plan_is_told_from_the_agents_own() {
+    let mut log = handed_over(claude(), false);
+    log.events.last_mut().unwrap().data.as_mut().unwrap()["subagent"] = json!({ "id": "s1", "name": "查排序" });
+    assert_eq!(asked(&log, Lang::Zh).line, "Claude Code 的子 Agent「查排序」写好了计划");
+    assert_eq!(asked(&log, Lang::En).line, "Claude Code’s subagent “查排序” wrote a plan");
+    let c = card(&log);
+    assert!(c.kind == CardKind::Plan && c.facts.contains(&("子 Agent".into(), "查排序".into())), "{:?}", c.facts);
+    let e = super::inbox::entries(&log, RecordStatus::Running);
+    assert!(e[0].title.contains("的子 Agent 写好了计划"), "{}", e[0].title);
+}
+
 /// The card has the whole plan, each way to approve it in the person's words, one that gives it up, and where to
 /// say what to change; the conversation shows the plan where it was handed over.
 #[test]

@@ -680,7 +680,8 @@ impl Words {
                 o.actions = self.answers(o, "", true);
             }
             PendingKind::Approval if o.approval.as_ref().is_some_and(|a| a.plan.is_some()) => {
-                o.title = tr!(l, "「{}」写好了计划，等你定", "{} has a plan for you to review", who);
+                let who = super::subagents::titled(&who, &o.data["subagent"], l);
+                o.title = tr!(l, "{who}写好了计划，等你定", "{who} has a plan for you to review");
                 o.actions = self.approval_actions(o, &subtask);
             }
             PendingKind::Approval => {

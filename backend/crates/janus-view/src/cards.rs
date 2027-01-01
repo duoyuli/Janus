@@ -262,6 +262,11 @@ fn whence_label(l: janus_base::lang::Lang) -> &'static str {
     l.pick("来自", "From")
 }
 
+/// The fact that names the subagent that asks.
+fn subagent_label(l: janus_base::lang::Lang) -> &'static str {
+    l.pick("子 Agent", "Subagent")
+}
+
 /// Whether a card can be answered now: never at a past position; any card of a run the service
 /// holds; and the lead's decision also when it does not, since it outlives the session that asked
 /// and answering it brings the run back (`Pending::outlives_session`, `Runs::act_on_run`).
@@ -288,7 +293,7 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
     // Which of its subagents asks, when one does.
     let subagent = Some(text(&d["subagent"]["name"]))
         .filter(|name| !name.is_empty())
-        .map(|name| (l.pick("子 Agent", "Subagent").to_string(), name));
+        .map(|name| (subagent_label(l).to_string(), name));
     let mut c = RequestCard {
         kind: CardKind::Session,
         key: r.key.clone(),
@@ -527,7 +532,7 @@ fn as_plan(c: &mut RequestCard, plan: String, l: janus_base::lang::Lang) {
     c.pill = Pill { text: l.pick("计划", "Plan").into(), tone: Tone::Amber };
     c.title = l.pick("计划写好了，等你定", "The plan is ready for your call").into();
     c.text = plan;
-    c.facts.retain(|(label, _)| label == whence_label(l));
+    c.facts.retain(|(label, _)| label == whence_label(l) || label == subagent_label(l));
     let revise = |a: &QuickAction| a.plan == Some(PlanAnswer::Revise);
     if let Some(a) = c.actions.iter().find(|a| revise(a)) {
         let mut reply = Reply::new(a.body.clone());
