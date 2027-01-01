@@ -215,7 +215,13 @@ struct DiagramBlock: View {
                     .padding(.top, 14)
                     .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.control))
                     .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.line))
-                    .overlay(alignment: .topTrailing) { CodeTools(language: "mermaid", text: source) { switcher(L.text("显示源码"), "curlybraces") } }
+                    .overlay(alignment: .topTrailing) {
+                        HStack(spacing: 6) {
+                            WrittenIn(language: "mermaid")
+                            CodeTools(text: source) { switcher(L.text("显示源码"), "curlybraces") }
+                        }
+                        .padding(6)
+                    }
             } else {
                 MarkdownCode(language: "mermaid", text: source) {
                     if shown != nil { switcher(L.text("显示图"), "point.3.connected.trianglepath.dotted") }
@@ -248,34 +254,57 @@ struct DiagramBlock: View {
     }
 }
 
-/// Code as it is written, in its colors, with what can be done with it over its corner.
+/// Code as it is written, in its colors. What it is written in and what can be done with it have a line of their own over it;
+/// without a language they are beside it: a long first line runs under neither.
 struct MarkdownCode<Tools: View>: View {
     let language: String
     let text: String
     @ViewBuilder let tools: Tools
 
     var body: some View {
+        Group {
+            if language.isEmpty {
+                HStack(alignment: .top, spacing: 0) { code.padding(.vertical, 12); buttons.padding(.trailing, 6).padding(.top, 6) }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 6) {
+                        WrittenIn(language: language)
+                        Spacer(minLength: 0)
+                        buttons
+                    }
+                    .padding(EdgeInsets(top: 4, leading: 12, bottom: 0, trailing: 6))
+                    code.padding(EdgeInsets(top: 4, leading: 0, bottom: 12, trailing: 0))
+                }
+            }
+        }
+        .background(Color.dim.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
+    }
+
+    private var code: some View {
         ScrollView(.horizontal) {
-            CodeView(text: text, language: language).fixedSize().padding(12)
+            CodeView(text: text, language: language).fixedSize().padding(.horizontal, 12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.dim.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
-        .overlay(alignment: .topTrailing) { CodeTools(language: language, text: text) { tools } }
     }
+
+    private var buttons: some View { CodeTools(text: text) { tools } }
 }
 
-struct CodeTools<Tools: View>: View {
+private struct WrittenIn: View {
     let language: String
+    var body: some View { Text(language).font(.fine).foregroundStyle(.secondary).lineLimit(1) }
+}
+
+/// What can be done with code, and with the picture of it.
+struct CodeTools<Tools: View>: View {
     let text: String
     @ViewBuilder let tools: Tools
     @Environment(\.copy) private var copy
 
     var body: some View {
         HStack(spacing: 6) {
-            if !language.isEmpty { Text(language).font(.fine).foregroundStyle(.secondary) }
             tools
             IconButton(symbol: "doc.on.doc", label: L.text("复制代码"), size: .small) { copy(text) }
         }
-        .padding(6)
     }
 }

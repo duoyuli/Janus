@@ -1,8 +1,10 @@
 import Foundation
 @testable import JanusBase
+@testable import JanusDesign
 @testable import JanusSession
 @testable import JanusState
 @testable import JanusWire
+import SwiftUI
 import Testing
 
 private func diff(_ lines: Int, path: String = "/w/a.py", long: Bool = false, rest: Int = 0) -> ServedDiff {
@@ -50,4 +52,21 @@ private func diff(_ lines: Int, path: String = "/w/a.py", long: Bool = false, re
     #expect(try said(open: false, heading: "核对排序", step: false) == "\(working) · 运行 1 条命令 · 核对排序")
     #expect(try said(open: true, heading: "核对排序", asks: "等你审批") == "\(working) · 运行 1 条命令 · 正在运行 git log · 等你审批")
     #expect(try said(open: true, heading: "核对排序", live: ["heading": "写测试"]) == "\(working) · 写测试", "the newest")
+}
+
+/// A long first line of code runs neither under what it is written in nor under the button that copies it.
+@Test @MainActor func aLongFirstLineOfCodeRunsUnderNothing() throws {
+    Typeface.register()
+    func code(_ language: String) throws -> (frame: NSRect, whole: NSRect) {
+        let host = NSHostingView(rootView: MarkdownCode(language: language, text: String(repeating: "let long = 1; ", count: 40) + "\nend") {}.frame(width: 300))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        func find(_ view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(find).first }
+        let scroll = try #require(find(host))
+        return (scroll.convert(scroll.bounds, to: host), host.bounds)
+    }
+    let named = try code("swift")
+    #expect(named.frame.width == named.whole.width && named.frame.minY >= 20, "the language and the button are over it: \(named)")
+    let plain = try code("")
+    #expect(plain.frame.maxX <= plain.whole.width - 20, "the button is beside it: \(plain)")
 }
