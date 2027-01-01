@@ -14,7 +14,8 @@ def works(agent, sid, prompt):
     return bool("[work]" in prompt and work(agent, sid)
                 or calls and run_calls(agent, sid, calls.group(1) and int(calls.group(1)))
                 or "[run-long]" in prompt and run_long(agent, sid)
-                or "[patch]" in prompt and patch(agent, sid))
+                or "[patch]" in prompt and patch(agent, sid)
+                or "[edit-fails]" in prompt and edit_fails(agent, sid))
 
 
 def work(agent, sid):
@@ -122,6 +123,19 @@ def patch(agent, sid):
         return True
     out += "test ledger::total ... FAILED\n"
     upd({"sessionUpdate": "tool_call_update", "toolCallId": "test-ledger", "status": "failed", "content": wrote(out), "_meta": {"terminal_exit": {"exit_code": 101}}})
+    return False
+
+
+def edit_fails(agent, sid):
+    """"[edit-fails]" in a chat: an edit whose old text is not in the file, reported as Claude Code does, with the change
+    it would have made and why it did not."""
+    path = os.path.join(os.getcwd(), "ledger.rs")
+    call = {"toolCallId": "edit-fails", "title": "Edit ledger.rs", "kind": "edit", "rawInput": {"file_path": path}, "locations": [{"path": path}]}
+    change = [{"type": "diff", "path": path, "oldText": "fn total() {}", "newText": "fn total() -> u32 { 0 }"}]
+    for update in ({"sessionUpdate": "tool_call", "status": "in_progress", **call, "content": change},
+                   {"sessionUpdate": "tool_call_update", "toolCallId": "edit-fails", "status": "failed",
+                    "content": [*change, {"type": "content", "content": {"type": "text", "text": "String to replace not found in file."}}]}):
+        agent.send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": update}})
     return False
 
 

@@ -90,9 +90,9 @@ FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[plan]" first sets out a plan of three steps, on the second, and says its context is 26% full; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
 "[kids:<how>]" first hands work to agents of its own (`fake_subagents.py`); "[calls]" first runs short commands one after another without a pause, hundreds a second, each on record at once, until FAKE_DIR/chat-go exists, which it then removes ("[calls:<n>]" stops after that many, still at work);
-"[change <file>,<file>]" first edits those files in its directory and reports each edit with its lines; "[ask-diff]" first asks to approve writing a 300-line file; "[ask-run]" first
+"[change <file>,<file>]" first edits those files in its directory and reports each edit with its lines; "[ask-diff]" first asks to approve writing a 300-line file ("[ask-diff:<n>]": one of n lines); "[ask-run]" first
 announces the command `git push origin main` and asks to approve it, says how it went, and stays at work until FAKE_DIR/ask-run-go exists, which it then removes; "[ask-two]" asks about two commands at once (`fake_work.ask_two`), "[ask-once]" about one, and ends the turn when refused; "[run-long]" first runs a command for
-about 16 s whose output streams in; "[patch]" first thinks under a heading, reads, changes two files and runs a test that fails, at work until FAKE_DIR/patch-go exists, which it then removes; "[computer:works|denied|down]" first calls the program that operates this Mac as
+about 16 s whose output streams in; "[patch]" first thinks under a heading, reads, changes two files and runs a test that fails, at work until FAKE_DIR/patch-go exists, which it then removes; "[edit-fails]" first makes an edit that fails and says why; "[computer:works|denied|down]" first calls the program that operates this Mac as
 Codex reports it: answered, turned down by macOS, or not started at all; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
 "propose taken|refused"; "[artifact]" first publishes a page with a stylesheet, a form and a saved count with
@@ -1057,9 +1057,10 @@ def prompt(msg):
         computer = re.search(r"\[computer:(\w+)\]", text)
         if computer:
             fake_work.operate_computer(here, sid, computer.group(1))
-        if "[ask-diff]" in text:
+        long_file = re.search(r"\[ask-diff(?::(\d+))?\]", text)
+        if long_file:
             path = os.path.join(os.getcwd(), "team.md")
-            body = "".join(f"第 {i + 1} 行：一位数字员工的说明，写得很长很长。\n" for i in range(300))
+            body = "".join(f"第 {i + 1} 行：一位数字员工的说明，写得很长很长。\n" for i in range(int(long_file.group(1) or 300)))
             ask_client("session/request_permission", {"sessionId": sid, "toolCall": {
                 "toolCallId": "ask-diff", "title": "Write team.md", "kind": "edit", "locations": [{"path": path}],
                 "content": [{"type": "diff", "path": path, "oldText": "", "newText": body}]},
