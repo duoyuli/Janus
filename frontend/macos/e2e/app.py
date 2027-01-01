@@ -207,8 +207,11 @@ def speak_while_it_works(ctx, c, app, fake, talk, times=3):
     if last:
         wait(lambda: any(last in e["data"]["text"] for e in events("member.message")), "Agent 干完，读到了这几句", 60)
     sent, prompts = [kept(said) for said in words], [e["data"]["prompt"] for e in events("session.prompt")]
-    st = app.until(lambda s: not s["run"]["conversations"]["member:lead"]["working"], "Agent 停下来了")
-    bubbles = [b["text"] for b in st["run"]["conversations"]["member:lead"]["bubbles"]]
+    # They wait beside the conversation until the turn is over, and come into it with the next one.
+    said_in = lambda s: [b["text"] for b in s["run"]["conversations"]["member:lead"]["bubbles"]]  # noqa: E731
+    st = app.until(lambda s: not s["run"]["conversations"]["member:lead"]["working"] and all(said in said_in(s) for said in words if kept(said)),
+                   "Agent 停下来了，发出的每条都在对话里", show=said_in)
+    bubbles = said_in(st)
     shown = [bubbles.count(said) for said in words]
     told = [sum(prompt.count(said) for prompt in prompts) for said in words]
     c(sent == shown == told == [1] * times and not st["problems"],
