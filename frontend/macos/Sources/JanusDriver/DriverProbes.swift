@@ -30,6 +30,9 @@ package final class DriverProbes: Probes {
         if frame != nil { self.order[id] = order }
     }
 
+    /// How far down the conversation, its margin with it, the middle of a row built is.
+    func middle(row id: Int) -> CGFloat? { rows[id].map { $0.midY + above } }
+
     package func sessionScrolled(visible: CGRect, content: CGFloat, above: CGFloat) {
         self.visible = visible
         self.content = content

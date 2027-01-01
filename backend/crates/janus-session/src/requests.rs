@@ -236,6 +236,15 @@ impl Sessions {
         match cmd {
             // A message still queued behind the requests just leaves the queue.
             Steer::Retract(id) if self.unqueue(h, c, ctx, &id) => {}
+            // Sent now, it goes in ahead of the requests, which the agent would wait on: the turn stops.
+            Steer::Waiting(w) => {
+                let Some(m) = self.take_waiting(h, c, ctx, w) else { return Ok(()) };
+                let gone = self.withdraw_all(h, out, ctx, "这一轮被打断，撤回这个请求");
+                self.send_now(h, session, c, false, m, ctx).await?;
+                for r in gone {
+                    conn.respond(r.id, cancelled_reply(&r.method)).await?;
+                }
+            }
             cmd @ (Steer::Interrupt(_) | Steer::Finish | Steer::Goal(_) | Steer::Retract(_)) => {
                 let gone = self.withdraw_all(h, out, ctx, "这一轮被打断，撤回这个请求");
                 self.steer_turn(h, conn, sid, c, cmd, ctx).await?;

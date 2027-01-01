@@ -15,9 +15,8 @@ use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_kernel::told::{Happened, Listener};
 use janus_model::inbox::RecordEntries;
 use janus_model::pending::{LoggedPause, RecordAsks};
-use janus_model::record::Actor;
 use janus_model::run::glance::{GoalGlance, SubtaskGlance};
-use janus_model::session::message::LastSaid;
+use janus_model::session::message::{LastSaid, WaitingSaid};
 use janus_session::quota::needs;
 use janus_session::{Member, RecordSnapshot};
 use std::collections::{HashMap, HashSet};
@@ -177,10 +176,20 @@ impl janus_session::SaidSource for Views {
             let msg = last_from_person(&f.state, subtask, member)?.clone();
             let retractable = retractable(&f.state, subtask, member).is_some();
             // What titles a chat is the first message the person did not take back.
-            let first = f.state.msgs.iter().all(|x| x.by != Actor::User || x.seq >= msg.seq || x.retracted.is_some());
+            let first = super::waiting::first_said(&f.state, &msg);
             Some(LastSaid { msg, retractable, first })
         })?;
         Ok(said.flatten())
+    }
+
+    fn waiting(
+        &self,
+        record_id: &str,
+        id: &str,
+        subtask: Option<&str>,
+        member: Option<&str>,
+    ) -> Result<Option<WaitingSaid>> {
+        Ok(self.with_fold(record_id, None, |f| super::waiting::said(&f.state, id, subtask, member))?.flatten())
     }
 }
 

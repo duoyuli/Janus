@@ -901,6 +901,14 @@ impl Runs {
                     return Ok(Heard::Answer(Some(self.answer_words(run, key, &answer, &note))));
                 }
                 cmd = ctl.rx.recv() => {
+                    // A message queued before it asked, sent now, answers it as one written now does.
+                    let cmd = match cmd {
+                        Some(Steer::Waiting(w)) => match self.sessions.take_waiting(run, ctl, ctx, w) {
+                            Some(m) => Some(Steer::Message(m)),
+                            None => continue,
+                        },
+                        cmd => cmd,
+                    };
                     // Taking back a message the agent already read leaves the question open, and so
                     // does switching one of the session's options: it is not a step into the session.
                     match cmd {
