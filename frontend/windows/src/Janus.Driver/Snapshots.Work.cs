@@ -271,6 +271,7 @@ public sealed partial class Snapshots
         Block.Paragraph => "para",
         Block.List l => l.From is null ? "list" : "ordered",
         Block.Code c => "code:" + c.Language,
+        Block.Diagram => "diagram",
         Block.Quote => "quote",
         Block.Table t => "table:" + string.Join(',', t.Head.Select(cell => string.Concat(cell.Select(s => s.Text)))),
         _ => "rule",

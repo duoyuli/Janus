@@ -104,14 +104,29 @@ public static class ImageFile
         };
         button.Click += async (_, _) =>
         {
-            if (image is null || button.XamlRoot is not { } window) return;
-            var large = new Image { Stretch = Stretch.Uniform, MaxWidth = window.Size.Width * 0.85, MaxHeight = window.Size.Height * 0.85, Source = await Source(image) };
-            var look = new Style(typeof(FlyoutPresenter));
-            foreach (var (property, value) in new (DependencyProperty, object)[] { (Control.PaddingProperty, new Thickness(6)), (FrameworkElement.MaxWidthProperty, double.PositiveInfinity), (FrameworkElement.MaxHeightProperty, double.PositiveInfinity) })
-                look.Setters.Add(new Setter(property, value));
-            new Flyout { Content = Parts.Named(large, label), FlyoutPresenterStyle = look, Placement = FlyoutPlacementMode.Full }.ShowAt(button);
+            if (image is not null) await Large(button, image, label);
         };
         return button;
+    }
+
+    /// <summary>A whole picture, <paramref name="wide"/> where there is room for that, large on a click.</summary>
+    public static Button Whole(byte[] image, string label, double wide)
+    {
+        var shown = new Image { Stretch = Stretch.Uniform, MaxWidth = wide };
+        var button = Parts.Bare(shown, label, () => { });
+        shown.Loaded += async (_, _) => shown.Source ??= await Source(image);
+        button.Click += async (_, _) => await Large(button, image, label);
+        return button;
+    }
+
+    private static async Task Large(Button from, byte[] image, string label)
+    {
+        if (from.XamlRoot is not { } window) return;
+        var large = new Image { Stretch = Stretch.Uniform, MaxWidth = window.Size.Width * 0.85, MaxHeight = window.Size.Height * 0.85, Source = await Source(image) };
+        var look = new Style(typeof(FlyoutPresenter));
+        foreach (var (property, value) in new (DependencyProperty, object)[] { (Control.PaddingProperty, new Thickness(6)), (FrameworkElement.MaxWidthProperty, double.PositiveInfinity), (FrameworkElement.MaxHeightProperty, double.PositiveInfinity) })
+            look.Setters.Add(new Setter(property, value));
+        new Flyout { Content = Parts.Named(large, label), FlyoutPresenterStyle = look, Placement = FlyoutPlacementMode.Full }.ShowAt(from);
     }
 
     private static async Task<BitmapImage?> Source(byte[] image, double? side = null)

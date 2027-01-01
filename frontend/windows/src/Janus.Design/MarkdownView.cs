@@ -74,6 +74,7 @@ public sealed partial class MarkdownView : UserControl
             Block.Paragraph(var words) => Words(words),
             Block.List list => List(list),
             Block.Code(var language, var text) => new CodeBox(effects, text, language),
+            Block.Diagram(var source) => new DiagramBox(effects, source),
             Block.Quote(var inside) => new Border { Child = Column(inside), BorderBrush = Theme.Line2, BorderThickness = new(2, 0, 0, 0), Padding = new(12, 0, 0, 0) },
             Block.Table table => Table(table),
             Block.Picture(var words) => Picture(words),
@@ -208,7 +209,8 @@ public sealed class Sideways
 /// <summary>Code, or what a program said, as it is, with a button that copies it.</summary>
 public sealed partial class CodeBox : UserControl
 {
-    public CodeBox(ISystemEffects effects, string text, string language = "")
+    /// <param name="tool">One more button beside the one that copies.</param>
+    public CodeBox(ISystemEffects effects, string text, string language = "", Button? tool = null)
     {
         IsTabStop = false;
         var code = Parts.Text(text, Face.MonoText);
@@ -216,11 +218,20 @@ public sealed partial class CodeBox : UserControl
         CodeColors.Paint(code, CodeText.Block(text, language));
         var side = new Sideways(code).View;
         side.Padding = new(12, 10, 12, 12);
-        var copy = Parts.Symbol(Icon.Copy, L.Text("复制代码"), () => effects.Copy(text), Theme.Faint, 12);
+        var copy = Copies(effects, text);
         // Without a language there is no line for it: the button is beside the code.
-        var head = language.Length == 0 ? null : Parts.Row(8, 0, Parts.Text(language, Face.Fine, Theme.Faint), copy);
-        if (head is not null) head.Padding = new(12, 2, 4, 0);
-        else (copy.VerticalAlignment, copy.Margin) = (VerticalAlignment.Top, new(0, 2, 4, 0));
+        var head = language.Length == 0 ? null : Head(language, tool, copy);
+        if (head is null) (copy.VerticalAlignment, copy.Margin) = (VerticalAlignment.Top, new(0, 2, 4, 0));
         Content = new Border { Child = head is null ? Parts.Row(0, 0, side, copy) : Parts.Column(0, head, side), Background = Theme.Up2, CornerRadius = Radius.Field };
+    }
+
+    internal static Button Copies(ISystemEffects effects, string text) => Parts.Symbol(Icon.Copy, L.Text("复制代码"), () => effects.Copy(text), Theme.Faint, 12);
+
+    /// <summary>The line over it: what it is written in, and what can be done with it.</summary>
+    internal static Grid Head(string language, Button? tool, Button copy)
+    {
+        var head = Parts.Row(8, 0, Parts.Text(language, Face.Fine, Theme.Faint), tool, copy);
+        head.Padding = new(12, 2, 4, 0);
+        return head;
     }
 }
