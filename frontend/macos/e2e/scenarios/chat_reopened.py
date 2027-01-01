@@ -63,8 +63,9 @@ def not_now(ctx, c, chat, t, first, session, say, restart):
       and problem["context"] == "没能回到原来的会话，它还在" and "still there" in english["context"] and not chat.has("session.replaced"),
       f"登录失效：写明原因和怎么办，没有换新会话（{problem}，{english}）")
     if ctx.app:
-        ctx.app.until(lambda s: s["run"]["id"] == chat.id and s["run"]["loaded"] and why_failed(s)[0].get("title") == problem["title"],
-                      "应用：对话页写着没能回到原来的会话", f"open solo:{chat.id}", show=why_failed)
+        ctx.app.until(lambda s: s["run"]["id"] == chat.id and s["run"]["loaded"] and why_failed(s)[0].get("title") == problem["title"]
+                      and len(chat.has("run.failed")) > 1 and len(why_failed(s)[1]) == 1,
+                      "应用：对话页写着没能回到原来的会话，打开时又试过一次，原因只写一行", "open inbox", f"open solo:{chat.id}", show=why_failed)
         ctx.app.do("shot chat-not-reopened")
         c(drawn(ctx.app.picture("chat-not-reopened")), "应用：对话页写着没能回到原来的会话，和服务端一致（chat-not-reopened.png）")
     t.fake.remove("fail-load")

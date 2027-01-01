@@ -295,6 +295,24 @@ fn a_stopped_loops_session_says_so_and_not_when_it_goes_on() {
     assert_eq!(said(Some("值班停了：没有项目主控")), ("值班停了：没有项目主控".into(), "会话已结束".into()));
 }
 
+/// Looking at a chat whose session cannot be gone back into tries again each time: why is said once, until the
+/// person writes or the reason is another.
+#[test]
+fn a_session_not_gone_back_into_is_said_once() {
+    let mut log = chat_opened();
+    let fails = |log: &mut Log, error: &str| {
+        log.add(ev("run.failed").data(json!({ "error": error, "reason": "not_reopened" })));
+        let view = log.view_in(Lang::Zh, true, &json!({}));
+        let rows = serde_json::to_value(&view.sessions["member:lead"].rows).unwrap();
+        let shown = |e: &&Event| rows.as_array().unwrap().iter().any(|r| r["seq"] == e.seq);
+        log.events.iter().filter(|e| e.kind == "run.failed").filter(shown).count()
+    };
+    assert_eq!([fails(&mut log, "signed out"), fails(&mut log, "signed out")], [1, 1]);
+    assert_eq!(fails(&mut log, "timed out"), 2);
+    log.add(ev("user.message").to("lead").data(json!({ "id": "m9", "text": "还在吗", "delivery": "note" })));
+    assert_eq!(fails(&mut log, "timed out"), 3);
+}
+
 /// Why a chat's last turn failed stays over its composer when the chat is only opened again, and goes once a
 /// turn gets through or its quota is settled; where the turn was, its line stays.
 #[test]
