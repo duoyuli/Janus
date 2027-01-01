@@ -69,10 +69,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(ConnectorPreset.allCases.map(\.rawValue)) == (try backendEnum("Preset")))
     #expect(Set(RuntimeJob.State.allCases.map(\.rawValue)) == (try backendEnum("JobState")))
     #expect(Set(RuntimeJob.Action.allCases.map(\.rawValue)) == (try backendEnum("JobAction")))
-    // A chat channel's states are written where the view is built.
-    let channels = try String(contentsOf: backend.appendingPathComponent("crates/janus-steward/src/channels/view.rs").standardizedFileURL, encoding: .utf8)
-    let states = Set(channels.matches(of: try Regex(#"stands\(&mut view, "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
-    #expect(Set(ChannelState.allCases.map(\.rawValue)) == states)
+    #expect(Set(ChannelState.allCases.map(\.rawValue)) == (try backendEnum("State", in: "crates/janus-steward/src/channels/view.rs")))
     #expect(ChannelState.of(["state": "lapsed"]).linked && ChannelState.of(["state": "新的"]) == .off)
     #expect(Set(RoutineAct.allCases.map(\.rawValue)) == (try backendEnum("RoutineAct")))
     let routines = "crates/janus-steward/src/store/routines.rs"
@@ -202,7 +199,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 
 /// How a message went into a session, which the app also knows as `pending` before the server said.
 @Test func deliveriesMatchTheBackend() throws {
-    #expect(Set(MessageDelivery.allCases.map(\.rawValue)) == (try backendEnum("Delivery")).union(["pending"]))
+    #expect(Set(MessageDelivery.allCases.map(\.rawValue)) == (try backendEnum("Delivery", in: "crates/janus-model/src/session/delivery.rs")).union(["pending"]))
 }
 
 /// Every action the app sends is one the server takes (`RecordAction::name` and `SessionAction::name`

@@ -1,7 +1,7 @@
 //! How everything stands (`status` with no id): what is at work across every project and chat, what waits
 //! on the person and which runs failed or stopped, each with its id; which projects and Loops there
-//! are and who work can go to; and how Janus itself is (`crate::health`); in plain lines, as WeChat shows
-//! them. Each part is what the app's own lists and inbox have (`Records::listed`, `Records::inbox`,
+//! are and who work can go to; and how Janus itself is (`crate::health`); in plain lines, as a chat app
+//! shows them. Each part is what the app's own lists and inbox have (`Records::listed`, `Records::inbox`,
 //! the Loops' clocks through `SoloStarts::loops`), not worked out again here.
 
 use super::status::under;
