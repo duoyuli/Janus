@@ -89,6 +89,27 @@ fn replies_say_when_they_were_said() {
     assert_eq!(lead(&log, true, Lang::Zh).said_at.keys().collect::<Vec<_>>(), [row], "none for the turn at work");
 }
 
+/// What the person dropped before the agent read it is as if never sent: the one before it is theirs to take back.
+/// What the agent had is not: nothing before it can be taken back after it.
+#[test]
+fn what_was_dropped_unread_leaves_the_one_before_to_take_back() {
+    let mut log = chatting();
+    says(&mut log, "甲", json!({}), "queued");
+    says(&mut log, "乙", json!({}), "queued");
+    let offered = |log: &Log| lead(log, true, Lang::Zh).retract.map(|r| r.id);
+    let drop = |log: &mut Log, id: &str, read: bool| {
+        log.add(ev("message.retracted").actor("user").to("lead").data(json!({ "id": id, "read": read })));
+    };
+    assert_eq!(offered(&log).as_deref(), Some("乙"));
+    drop(&mut log, "乙", false);
+    assert_eq!(offered(&log).as_deref(), Some("甲"));
+    drop(&mut log, "甲", false);
+    assert_eq!(offered(&log).as_deref(), Some("m1"));
+    says(&mut log, "丙", json!({}), "prompt");
+    drop(&mut log, "丙", true);
+    assert_eq!(offered(&log), None);
+}
+
 /// While a chat works, its composer says when what is written goes in, and the button with it: into the turn where the agent takes
 /// that, after the turn where it does not.
 #[test]

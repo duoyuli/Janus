@@ -107,6 +107,23 @@ def waiting(ctx, c):
     # Sent now, it stops the turn of an agent that takes no steering.
     h.act("message", member="lead", text="[slow] 慢慢做")
     wait(lambda: prompts()[-1] == "[slow] 慢慢做", "新的一轮开始", 30)
+
+    # The newest one dropped, Esc takes back the one before it.
+    kept, dropped = queue("这条留着"), queue("这条不要")
+    if ctx.app:
+        ctx.app.until(lambda s: [p["text"] for p in app(s)["pending"]] == ["这条留着", "这条不要"], "应用看到两条排着", here)
+        ctx.app.do("click 删除 这条不要")
+    else:
+        h.act("unsend", member="lead", id=dropped["id"])
+    wait(lambda: (session()["retract"] or {}).get("id") == kept["id"], "删掉最新一条后，可以撤回更早的那条", 30)
+    if ctx.app:
+        ctx.app.until(lambda s: app(s)["retract"] == kept["id"], "输入框知道可以撤回哪一条", here, "draft member:lead ")
+        st = ctx.app.until(lambda s: s["run"]["drafts"].get("member:lead") == "这条留着" and not app(s)["pending"], "按 Esc 后更早的那条回到输入框", "press escape")
+        ctx.app.do("draft member:lead ")
+    else:
+        h.act("retract", member="lead", id=kept["id"])
+    wait(lambda: not texts(), "更早的那条离开队伍", 30)
+    c(not any("这条" in p for p in prompts()) and len(h.has("session.interrupted")) == 0, "删掉最新一条后按 Esc，撤回的是更早那条，正在做的这一轮照旧")
     now = queue("先做这个")
     if ctx.app:
         ctx.app.until(lambda s: [p["text"] for p in app(s)["pending"]] == ["先做这个"], "应用看到它排着", here)
