@@ -104,8 +104,11 @@ fn a_call_that_comes_back_keeps_its_place() {
     add(&mut log, "member.status", json!({ "status": "waiting_for_input" }));
     log.add(ev("user.message").actor("user").to("m1").data(json!({ "text": "再跑", "delivery": "prompt" })));
     start(&mut log, "a");
+    let going = ids(&log);
+    assert!(going.len() == 3 && going.starts_with(&before), "shown while it runs: {going:?}");
     end(&mut log, "a");
     let after = ids(&log);
+    assert_eq!(after, going);
     assert!(after.len() == 3 && after.starts_with(&before) && !before.contains(&after[2]), "{after:?}");
 }
 

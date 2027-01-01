@@ -169,8 +169,9 @@ fn untold(e: &Event, st: &RunState) -> bool {
 
 /// A tool call the conversation leaves out: an agent's own report of a call to one of Janus's tools
 /// (`janus_echo`; Janus's record of it is the one shown), a call still marked running once it came back
-/// (`done`: `actor:callId`), and one cancelled with its turn before it gave anything back.
-fn tool_hidden(e: &Event, done: &HashSet<String>) -> bool {
+/// (`done`: when each `actor:callId` last did; an agent may count its calls from the start again each turn), and
+/// one cancelled with its turn before it gave anything back.
+fn tool_hidden(e: &Event, done: &HashMap<String, i64>) -> bool {
     let d = data(e);
     let kind = e.kind();
     let empty = kind == EventKind::ToolCall
@@ -179,19 +180,20 @@ fn tool_hidden(e: &Event, done: &HashSet<String>) -> bool {
         && list(&d["diffs"]).is_empty();
     janus_echo(d)
         || empty
-        || (kind == EventKind::ToolStarted && done.contains(&format!("{}:{}", e.actor, text(&d["callId"]))))
+        || (kind == EventKind::ToolStarted
+            && done.get(&format!("{}:{}", e.actor, text(&d["callId"]))).is_some_and(|&at| at > e.seq))
 }
 
 /// The events of a conversation it shows as rows: tool calls not left out, the rest visible.
 pub(super) fn shown<'a>(evs: &[&'a Event], st: &RunState, conflicts: &[&Event]) -> Vec<&'a Event> {
     // Calls that came back: Janus's board tools (`tool.completed`) and the agent's own (`tool.call`
     // with the id its running row had).
-    let done: HashSet<String> = evs
+    let done: HashMap<String, i64> = evs
         .iter()
         .filter(|e| {
             e.kind() == EventKind::ToolCompleted || (e.kind() == EventKind::ToolCall && truthy(&data(e)["callId"]))
         })
-        .map(|e| format!("{}:{}", e.actor, text(&data(e)["callId"])))
+        .map(|e| (format!("{}:{}", e.actor, text(&data(e)["callId"])), e.seq))
         .collect();
     let repeated = repeated_modes(evs);
     let told = told_beside(evs);

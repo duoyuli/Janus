@@ -398,6 +398,9 @@ fn live_previews_give_way_to_the_record() {
         json!({ "previews": { "subtask:T1": null }, "seq": 3 })
     );
     assert!(p.apply(&tool).is_empty(), "a late frame of a finished call");
+    let again = json!({ "kind": "tool", "actor": "m1", "subtask": "T1", "seq": 4, "callId": "c9", "title": "pytest -x", "tool": "execute" });
+    assert!(!p.apply(&again).is_empty(), "the same id in a later turn is another call");
+    p.apply(&json!({ "kind": "end", "actor": "m1", "subtask": "T1" }));
     p.apply(&say(3, "还在写"));
     p.apply(&json!({ "kind": "end", "actor": "m1", "subtask": "T1", "seq": 3 }));
     assert!(p.of(&Conversation::Subtask("T1".into())).is_none());

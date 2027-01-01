@@ -15,7 +15,7 @@ use janus_model::record::log::Event;
 use janus_model::session::goal_settle::unmarked_so_far;
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A conversation a preview shows in: a subtask's, or an agent's. Written as its key (`subtask:<id>`,
 /// `member:<id>`, `sessions::subtask_key`) only in the frame the client reads.
@@ -85,8 +85,8 @@ pub struct Previews {
     sessions: BTreeMap<Session, Preview>,
     /// The newest recorded text or thought of each session, by seq.
     said: BTreeMap<Session, i64>,
-    /// Tool calls already on record, by session and call id.
-    done: HashSet<(Session, String)>,
+    /// When each call came on record, by session and call id: an agent may use an id again in a later turn.
+    done: HashMap<(Session, String), i64>,
 }
 
 impl Previews {
@@ -117,7 +117,7 @@ impl Previews {
                 if id.is_empty() {
                     return vec![];
                 }
-                self.done.insert((k.clone(), id.clone()));
+                self.done.insert((k.clone(), id.clone()), e.seq);
                 let removed = self.sessions.get_mut(&k).is_some_and(|s| s.tools.remove(&id).is_some());
                 if removed { self.touched(&k) } else { vec![] }
             }
@@ -148,7 +148,7 @@ impl Previews {
             }
             "tool" => {
                 let id = text(&f["callId"]);
-                if id.is_empty() || self.done.contains(&(k.clone(), id.clone())) {
+                if id.is_empty() || self.done.get(&(k.clone(), id.clone())).is_some_and(|&at| seq < at) {
                     return vec![];
                 }
                 let (title, kind, input) = (text(&f["title"]), text(&f["tool"]), text(&f["input"]));
