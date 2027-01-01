@@ -27,8 +27,8 @@ package final class DiagramPainter {
     private var last: Task<Void, Never>?
     private var resting: Task<Void, Never>?
     private let kept = NSCache<NSString, Kept>()
-    /// What took too long once, as with the Mac asleep meanwhile: tried once more, the next time it is looked at.
-    private var slow: Set<NSString> = []
+    /// What took too long once, as with the Mac asleep meanwhile, or whose page was gone: tried once more, the next time it is looked at.
+    private var failed: Set<NSString> = []
 
     private final class Kept {
         /// Nil for what cannot be drawn: it is not tried again.
@@ -89,8 +89,8 @@ package final class DiagramPainter {
         // Too slow, or its process is gone: the next one starts anew.
         let gone = web.gone
         if picture == nil || gone { web.leave(); self.web = nil }
-        // Neither says that it cannot be drawn.
-        if gone || (picture == nil && slow.insert(key).inserted) { return }
+        // Once, neither says that it cannot be drawn.
+        if (picture ?? nil) == nil, gone || picture == nil, failed.insert(key).inserted { return }
         kept.setObject(Kept(picture ?? nil), forKey: key, cost: source.utf16.count + (picture??.pdf.count ?? 0))
     }
 
