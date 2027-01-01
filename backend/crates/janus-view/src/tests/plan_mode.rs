@@ -67,8 +67,8 @@ fn a_plan_is_read_whole_and_answered_in_the_persons_words() {
 
     let a = asked(&log, Lang::Zh);
     assert_eq!((a.text.as_str(), a.markdown, a.plan, a.command.as_str()), (PLAN, true, true, ""));
-    assert_eq!(a.line, "Claude Code 写好了计划，等你定");
-    assert_eq!(asked(&log, Lang::En).line, "Claude Code has a plan for you to review");
+    assert_eq!(a.line, "Claude Code 写好了计划");
+    assert_eq!(asked(&log, Lang::En).line, "Claude Code wrote a plan");
     assert_eq!(asked(&handed_over(claude(), true), Lang::Zh).text, "", "said in the reply right above");
 
     // Grok has an answer of its own that gives the plan up.

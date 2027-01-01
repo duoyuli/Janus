@@ -43,7 +43,7 @@ private let plan = (1...12).map { "\($0). 第 \($0) 步" }.joined(separator: "\n
     #expect(alone > over + 150, "\(alone), \(over)")
 
     func row(_ plan: String, you: Bool) -> CGFloat {
-        let asked = Shown.Asked(["key": "p1", "by": "lead", "line": "Claude Code 写好了计划，等你定", "text": JSON(plan), "plan": true, "markdown": true, "you": .bool(you)])
+        let asked = Shown.Asked(["key": "p1", "by": "lead", "line": "Claude Code 写好了计划", "text": JSON(plan), "plan": true, "markdown": true, "you": .bool(you)])
         return height(AskedRow(run: run, st: st, asked: asked, docked: ["p1"]))
     }
     let (waiting, settled, said) = (row(plan, you: true), row(plan, you: false), row("", you: true))

@@ -222,8 +222,8 @@ impl Fact {
         };
         let plan = approval.as_ref().and_then(|a| a.plan.clone());
         let line = match (l, self.kind) {
-            (Lang::Zh, _) if plan.is_some() => joined_zh(&[&by, "写好了计划，等", &whom, "定"]),
-            (Lang::En, _) if plan.is_some() => format!("{by} has a plan for {whom} to review"),
+            (Lang::Zh, _) if plan.is_some() => joined_zh(&[&by, "写好了计划"]),
+            (Lang::En, _) if plan.is_some() => format!("{by} wrote a plan"),
             (Lang::Zh, AskedKind::Question) => joined_zh(&[&by, "问", &whom]),
             (Lang::Zh, AskedKind::Approval) => joined_zh(&[&by, "请", &whom, "审批"]),
             (Lang::Zh, AskedKind::Form) => joined_zh(&[&by, "请", &whom, "填写"]),
