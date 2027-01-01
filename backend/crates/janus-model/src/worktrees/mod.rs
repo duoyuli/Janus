@@ -179,12 +179,37 @@ fn add(repo: &Path, path: &Path, from: &str, run_id: &str) -> Result<Vec<String>
     write(repo, &["worktree", "add", "--quiet", "--detach", &p, from])?;
     let rest = write(repo, &["worktree", "lock", "--reason", &format!("Janus 任务 {run_id}"), &p])
         .and_then(|_| copy_included(repo, path));
+    // Nothing of the work hangs on it (`made_from`).
+    janus_base::config::logged(note_origin(repo, path), "noting whose folder a copy is of");
     if rest.is_err()
         && let Err(err) = drop_worktree(repo, path)
     {
         janus_base::config::log(format!("could not take back the worktree {}: {err:#}", path.display()));
     }
     rest
+}
+
+/// The file beside Git's own on a worktree (`.git/worktrees/<name>`, which goes with it) that says whose
+/// folder it was made from. Git itself knows only the repository's first checkout.
+const ORIGIN: &str = "janus-origin";
+
+fn note_origin(repo: &Path, path: &Path) -> Result<()> {
+    let kept = git_folder(path).context("新建的副本没有 .git")?;
+    Ok(std::fs::write(kept.join(ORIGIN), repo.real_path()?.written())?)
+}
+
+/// Where Git keeps what it knows of the worktree at `root`; `None` of anything else.
+fn git_folder(root: &Path) -> Option<PathBuf> {
+    let said = std::fs::read_to_string(root.join(".git")).ok()?;
+    Some(root.join(paths::read(said.strip_prefix("gitdir:")?.trim())))
+}
+
+/// The folder of the person's that `dir`, in a copy Janus made, is the copy of; `None` elsewhere, of a copy
+/// made before this was noted, and when that folder is not there.
+pub fn made_from(dir: &Path) -> Option<PathBuf> {
+    let root = dir.ancestors().find(|up| up.join(".git").exists())?;
+    let origin = std::fs::read_to_string(git_folder(root)?.join(ORIGIN)).ok()?;
+    Path::new(&origin).at(&dir.name_from(root)?).real_path().ok()
 }
 
 /// The commit `name` (a branch, `HEAD`) is at in `dir`; `None` when there is none.
@@ -981,6 +1006,28 @@ mod tests {
 
     fn head(dir: &Path) -> String {
         read(dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
+    }
+
+    /// A copy knows the folder it was made from, also a folder in the repository, when that is a worktree of
+    /// the person's own, and once it was moved; no other folder is a copy of any.
+    #[test]
+    fn a_copy_knows_whose_folder_it_is_of() {
+        let dir = repo("origin");
+        let (r, own) = (dir.join("repo"), dir.join("own"));
+        write(&r, &["worktree", "add", "-q", "--detach", &own.written()]).unwrap();
+        std::fs::create_dir_all(own.join("apps/client")).unwrap();
+        let (copy, moved) = (dir.join("copies/r1"), dir.join("moved/r1"));
+        create(&own, &copy, "HEAD", "r1").unwrap();
+        std::fs::create_dir_all(copy.join("apps/client")).unwrap();
+        let real = |p: &Path| p.real_path().ok();
+        assert_eq!(made_from(&copy), real(&own));
+        assert_eq!(made_from(&copy.join("apps/client")), real(&own.join("apps/client")));
+        move_copy(&own, &copy, &moved).unwrap();
+        assert_eq!(made_from(&moved), real(&own));
+        assert_eq!((made_from(&own), made_from(&r), made_from(&dir)), (None, None, None));
+        std::fs::rename(&own, dir.join("gone")).unwrap();
+        assert_eq!(made_from(&moved), None, "the folder is not there");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The versions an earlier Janus kept of a run go with it, and no other ref does.
