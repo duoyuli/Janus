@@ -1,6 +1,9 @@
 """How the scripted agent works in a chat before it answers: one function for each word in the prompt that asks for it
 (`fake_acp.py` lists them). `agent` is that script, for what it sends with and how it waits."""
 
+import os
+import time
+
 
 def work(agent, sid):
     """"[work]" in a chat: works the way a real agent does, a few steps of thinking, running a
@@ -26,6 +29,23 @@ def work(agent, sid):
                 return True
         # A pause longer than Janus waits before it puts the reply so far on record.
         if agent.wait_cancel(1.4):
+            return True
+    return False
+
+
+def run_calls(agent, sid):
+    """"[calls]" in a chat: short commands one right after another until FAKE_DIR/chat-go exists, so the record's
+    log never stands still for whoever acts on it meanwhile. True when cancelled."""
+    go = os.path.join(agent.DIR, "chat-go")
+    for i in range(20000):
+        if os.path.exists(go):
+            os.remove(go)
+            return False
+        agent.send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+            "sessionUpdate": "tool_call", "toolCallId": f"calls-{i}", "title": f"ls part{i + 1}", "kind": "execute",
+            "status": "completed", "rawInput": {"command": ["ls", f"part{i + 1}"]}, "rawOutput": f"part{i + 1}.txt"}}})
+        time.sleep(0.002)
+        if agent.STDIN.ready(0) and agent.wait_cancel(0.1):
             return True
     return False
 

@@ -39,8 +39,8 @@ package final class RecordModel {
     var api: API { store.api }
 
     package var runJSON: JSON = .null
-    /// The seq of the run's newest event: where its stream goes on from, the position an action
-    /// is guarded with, and how many events a replay goes through (seqs run from 1 without gaps).
+    /// The seq of the run's newest event: where its stream goes on from, and how many events a
+    /// replay goes through (seqs run from 1 without gaps).
     package private(set) var lastSeq = 0
     /// The run's whole log, read only when a page needs every event (the audit, a replay's bar;
     /// `loadLog`): the conversation on screen comes with the events it is drawn from in the view.
@@ -788,8 +788,10 @@ package final class RecordModel {
     /// The least time between two reads of a live run's view (seconds).
     static let spacing = 0.3
 
-    /// A Run action: de-duplicated by `commandId`, guarded by `expectedSequence`; a 409 refreshes once and tries again.
-    /// `to`: it goes to a piece of work handed out instead, shown here; that record's own sequence is not known here.
+    /// A Run action: done once however often it is sent (`commandId`), and judged by the server on what the record is when
+    /// it arrives. Which event the page had got to goes unsaid: an agent at work writes them all the time. A 409 may have
+    /// met the record between two states (a run just off the queue), so it is read again and the action sent once more.
+    /// `to`: it goes to a piece of work handed out instead, shown here.
     @discardableResult
     package func act(_ action: RunAction, to: RecordRef? = nil) async -> Bool { await send(action, to: to) != .failed }
 
@@ -802,7 +804,6 @@ package final class RecordModel {
         var body = action.body
         body["commandId"] = JSON(UUID().uuidString)
         for attempt in 0..<2 {
-            if to == nil { body["expectedSequence"] = JSON(lastSeq) }
             do {
                 let answer = try await api.post("\(to.map { $0.owner.path($0.id) } ?? base)/actions", body)
                 // An answer to a request settled elsewhere meanwhile: the server says so, in words.

@@ -102,7 +102,7 @@ public sealed class DispatchedTests
         await Until(() => service.Count($"GET {Chat}/view") > read, "the chat read again");
         var (path, body) = Assert.Single(service.Done, s => s.Path.EndsWith("/actions", StringComparison.Ordinal));
         Assert.Equal((Work + "/actions", "a", "yes"), (path, body["key"].Str, body["option"].Str));
-        Assert.True(body["commandId"].Truthy && body["expectedSequence"].IsNull);
+        Assert.True(body["commandId"].Truthy);
         root.Close();
         hub.Close();
     });

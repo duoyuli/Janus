@@ -122,7 +122,7 @@ public sealed class TeamRecordTests
         Assert.Equal([new(new(One.Kind.Employee, "lin")), new(new(One.Kind.Employee, "han"), 2), new(new(One.Kind.Agent, "claude"), 1, "写测试")], crew.Seats);
         Assert.True(await run.Bring(crew));
         var sent = service.Sent.Single(s => s.Path == "/api/runs/r1/actions").Body;
-        Assert.Equal(("crew", 7, crew), (sent["type"].Str, sent["expectedSequence"].Int, Crew.Of(sent["team"])));
+        Assert.Equal(("crew", crew), (sent["type"].Str, Crew.Of(sent["team"])));
         run.Close();
     });
 

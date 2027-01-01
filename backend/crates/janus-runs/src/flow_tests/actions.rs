@@ -106,6 +106,41 @@ async fn answering_again_says_the_request_was_settled() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// An agent at work writes event after event. What the person does meanwhile is done the first time,
+/// as the applications send it: without `expectedSequence`. A request that names the event it goes by
+/// is still refused once the log has moved on, and does nothing; its `commandId` is free again.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_action_is_held_to_an_event_only_when_it_names_one() {
+    let h = harness("actions-moving", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1", |e| has(e, "subtask.succeeded")).await;
+    let moves = || {
+        let wrote = ev(EventKind::ToolCall, Actor::Janus, "又一条命令");
+        h.runs.sessions.emit(&h.runs.run(&run).unwrap(), wrote);
+        events(&h.runs, &run).last().unwrap().seq
+    };
+    let titled = |title: &str| {
+        events(&h.runs, &run).iter().filter(|e| e.data.as_ref().is_some_and(|d| d["title"] == title)).count()
+    };
+    for n in 1..=5 {
+        moves();
+        let rename = json!({ "type": "rename", "title": format!("第 {n} 个名字"), "commandId": format!("c-{n}") });
+        assert!(matches!(request_action(&h.runs, &run, &req(rename)).await, Ok(ActionReply::Done)));
+        assert_eq!(titled(&format!("第 {n} 个名字")), 1);
+    }
+    let seen = moves();
+    moves();
+    let rename = |expected: i64| {
+        req(json!({ "type": "rename", "title": "按旧画面改", "commandId": "c-old", "expectedSequence": expected }))
+    };
+    assert!(matches!(request_action(&h.runs, &run, &rename(seen)).await, Err(Refused::Conflict(_))));
+    assert_eq!(titled("按旧画面改"), 0);
+    let now = moves();
+    assert!(matches!(request_action(&h.runs, &run, &rename(now)).await, Ok(ActionReply::Done)));
+    h.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// An agent that dies while the person is asked takes its request with it: withdrawn, so no card is
 /// left that answers nobody, and the attempt ends as one whose agent died.
 #[tokio::test(flavor = "multi_thread")]

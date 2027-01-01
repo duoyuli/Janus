@@ -8,7 +8,7 @@ import sys
 import time
 import uuid
 
-from app import drawn
+from app import drawn, speak_while_it_works
 from lib import FIXED_RUNTIMES, ROOT, git_repo, wait
 from scenarios import fits, leave, library_items, names, scenario, stand_in_runtime
 
@@ -105,6 +105,7 @@ def first_path(ctx, c):
     c(len(grew) > 5 and [g[0] for g in grew] == sorted(g[0] for g in grew) and grew[-1][0] > grew[0][0], f"回复一边写一边出现（看了 {len(grew)} 次，{grew[0][0]} 字到 {grew[-1][0]} 字）")
     c(all(g[1] and g[2] < 24 for g in grew), f"写的时候一直停在最新处（离底部最多 {max(g[2] for g in grew):.0f}）")
     c(drawn(app.picture("streaming")), "正在写的回复（streaming.png）")
+    speak_while_it_works(ctx, c, app, ctx.fake, talk)
 
     def say(text):
         ctx.api("POST", f"{ctx.at(talk)}/actions", {"type": "message", "member": "lead", "text": text, "commandId": str(uuid.uuid4())})

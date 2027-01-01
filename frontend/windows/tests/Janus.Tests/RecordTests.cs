@@ -119,26 +119,68 @@ public sealed class RecordTests
         model.Close();
     });
 
-    [Fact]
-    public void A_message_is_sent_once_more_on_what_the_record_is_now() => OneThread.Run(async () =>
+    /// <summary>A chat whose agent writes all the while: each request finds its log one further, and an action is judged as the service does.</summary>
+    private static (FakeService Service, HashSet<string> Did) Busy()
     {
         var service = Service(2, "你好");
-        var model = Open(service, out _);
-        await OneThread.Until(() => model.Loaded, "the chat");
-        var refused = 0;
+        var (seq, did) = (2, new HashSet<string>());
+        service.Answers[Path] = _ => (HttpStatusCode.OK, $$$"""{"run":{"snapshot":{"members":[{"id":"lead","name":"小周","employee":"zhou"}]}},"seq":{{{++seq}}},"live":true}""");
+        service.Answers[Path + "/view"] = _ => (HttpStatusCode.OK, View(++seq, true, "你好"));
         service.Answers[Path + "/actions"] = _ =>
         {
-            if (refused++ > 0) return (HttpStatusCode.OK, "{}");
-            service.Says(Path, """{"run":{},"seq":7,"live":true}""");
-            return (HttpStatusCode.Conflict, """{"message":"变了"}""");
+            seq++;
+            var body = service.Sent[^1].Body;
+            if (body["expectedSequence"].Int is { } expected && expected != seq) return (HttpStatusCode.Conflict, """{"message":"状态已变化"}""");
+            if (body["type"].Str != "open") did.Add(body["commandId"].Str);
+            return (HttpStatusCode.OK, "{}");
         };
+        return (service, did);
+    }
+
+    [Fact]
+    public void An_action_goes_through_while_the_agent_writes() => OneThread.Run(async () =>
+    {
+        var (service, did) = Busy();
+        var model = Open(service, out var root);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        string[] kinds = ["message", "retract", "control", "interrupt", "takeOver", "handBack", "rename", "quota", "approve", "pause", "cancel"];
+        foreach (var kind in kinds) Assert.True(await model.Act(Json.Of(("type", kind), ("member", "lead"))), kind);
+        Assert.Equal(kinds, service.Done.Where(s => s.Path == Path + "/actions").Select(s => s.Body["type"].Str));
+        Assert.Equal(kinds.Length, did.Count);
+        Assert.Empty(root.Problems);
+        model.Close();
+    });
+
+    /// <summary>It may have met the record between two states. As the same command, a service that had begun it does not do it twice.</summary>
+    [Fact]
+    public void A_message_the_records_state_refuses_is_sent_once_more() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out var root);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        var refused = 0;
+        service.Answers[Path + "/actions"] = _ => refused++ > 0 ? (HttpStatusCode.OK, "{}") : (HttpStatusCode.Conflict, """{"message":"任务正在开始"}""");
         model.Lead.Draft = "再说一句";
         await model.Send(model.Lead);
         var sent = service.Sent.Where(s => s.Path == Path + "/actions").Select(s => s.Body).ToList();
-        Assert.Equal([2, 7], sent.Select(b => b["expectedSequence"].Int));
+        Assert.Equal(2, sent.Count);
         Assert.Single(sent.Select(b => b["commandId"].Str).Distinct());
         Assert.Equal(("message", "lead", "再说一句"), (sent[1]["type"].Str, sent[1]["member"].Str, sent[1]["text"].Str));
         Assert.Equal(("", 1), (model.Lead.Draft, model.Lead.Sent));
+        Assert.Empty(root.Problems);
+        model.Close();
+    });
+
+    [Fact]
+    public void What_the_record_rules_out_is_told_in_the_services_words() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out var root);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        service.Says(Path + "/actions", """{"message":"任务已经不在排队了"}""", HttpStatusCode.Conflict);
+        Assert.False(await model.Act(Json.Of(("type", "start"))));
+        Assert.Equal(2, service.Sent.Count(s => s.Path == Path + "/actions"));
+        Assert.Equal("任务已经不在排队了", Assert.Single(root.Problems).Problem.Title);
         model.Close();
     });
 
@@ -257,18 +299,14 @@ public sealed class RecordTests
         var (root, records, model) = await Shown(service);
         await OneThread.Until(() => service.Opened.Any(), "its session asked to open");
         var refused = 0;
-        service.Answers[Path + "/actions"] = _ =>
-        {
-            if (refused++ > 0) return (HttpStatusCode.OK, "{}");
-            service.Says(Path, """{"run":{},"seq":7,"live":true}""");
-            return (HttpStatusCode.Conflict, """{"message":"变了"}""");
-        };
+        service.Answers[Path + "/actions"] = _ => refused++ > 0 ? (HttpStatusCode.OK, "{}") : (HttpStatusCode.Conflict, """{"message":"任务正在开始"}""");
         model.Lead.Draft = "再说一句";
         var sending = model.Send(model.Lead);
         root.Open(new Screen.Record("s2", Owner.Solo));
         Assert.True(model.Closed.IsCancellationRequested);
         await sending;
-        Assert.Equal([2, 7], service.Done.Where(s => s.Path == Path + "/actions").Select(s => s.Body["expectedSequence"].Int));
+        var sent = service.Done.Where(s => s.Path == Path + "/actions").Select(s => s.Body["commandId"].Str).ToList();
+        Assert.Equal((2, 1), (sent.Count, sent.Distinct().Count()));
         // As from the review's own window, whose record the main one has left.
         Assert.True(await model.Act(Json.Of(("type", "message"))));
         Assert.Empty(root.Problems);

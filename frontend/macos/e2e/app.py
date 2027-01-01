@@ -183,6 +183,38 @@ def drawn(path):
     return min(w, h) >= 120 and w * h >= 50_000 and os.path.getsize(path) > w * h / 400
 
 
+def speak_while_it_works(ctx, c, app, fake, talk, times=3):
+    """Messages sent from the composer of chat `talk`, open in `app`, while its agent (`fake`) runs one command after
+    another: the log has moved on between what the app read and what it sends, every time. None is refused, and each
+    is there once, on the page and for the agent."""
+    events = lambda *kinds: [e for e in ctx.api("GET", ctx.at(talk))["events"] if e["type"] in kinds]  # noqa: E731
+    kept = lambda said: sum(e["data"]["text"] == said for e in events("user.message"))  # noqa: E731
+    ctx.run(talk).act("message", member="lead", text="[calls] 一条接一条地跑命令")
+    going = lambda: len(events("tool.call"))  # noqa: E731
+    wait(lambda: going() > 20, "Agent 一条接一条地跑命令", 30)
+    draft = lambda st: st["run"].get("drafts", st["run"]["conversations"]["member:lead"]).get("member:lead" if "drafts" in st["run"] else "draft", "")  # noqa: E731
+    words, refused, began = [f"干活时说的第 {n + 1} 句" for n in range(times)], [], going()
+    for said in words:
+        app.do(f"draft member:lead {said}", "press return")
+        # A message that was turned down comes back into the composer.
+        wait(lambda: kept(said) or draft(app.do()) == said, f"「{said}」发出去，或退回来", 20)
+        if not kept(said):
+            refused.append([p["title"] for p in app.do()["problems"]][-1:])
+    ran = going() - began
+    c(not refused and ran > times, f"Agent 正在输出时（这期间又跑了 {ran} 条命令）从输入框发了 {times} 条，没有一条被退回（退回 {len(refused)} 条：{refused[:3]}）")
+    fake.touch("chat-go")
+    last = next((said for said in reversed(words) if kept(said)), None)
+    if last:
+        wait(lambda: any(last in e["data"]["text"] for e in events("member.message")), "Agent 干完，读到了这几句", 60)
+    sent, prompts = [kept(said) for said in words], [e["data"]["prompt"] for e in events("session.prompt")]
+    st = app.until(lambda s: not s["run"]["conversations"]["member:lead"]["working"], "Agent 停下来了")
+    bubbles = [b["text"] for b in st["run"]["conversations"]["member:lead"]["bubbles"]]
+    shown = [bubbles.count(said) for said in words]
+    told = [sum(prompt.count(said) for prompt in prompts) for said in words]
+    c(sent == shown == told == [1] * times and not st["problems"],
+      f"每条只有一份：记录里 {sent}，对话里 {shown}，交给 Agent {told}；页面上没有报错（{[p['title'] for p in st['problems']]}）")
+
+
 # A scenario that took more than this many times its budget fails: it has become slow, or waits on
 # something it should not. Up to there the report and the summary only name it.
 OVER_BUDGET = 2
