@@ -1094,6 +1094,11 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 177,
+        name: "token 改用 Agent 自己上报的：会话用量（session.usage）只记比上一条多用了多少，同一轮的第二条起写明（sameTurn）；以前从 Claude Code 和 Codex 的会话记录里读出的累计数（source: records）逐条换算成多用的，这些会话的回复里重复报的那份去掉，总数、轮数和算在哪个子任务上都不变",
+        steps: &[Step::Custom(steps::usage::readings_say_what_was_used)],
+    },
+    Migration {
+        version: 178,
         name: "对话可以用 Agent 自己的计划模式：检查过的 Agent 记下它的计划模式叫什么、排在第几个（options.plan），Claude Code、Codex、OpenCode 和 Antigravity 补上，别的和没列出模式的记为没有",
         steps: &[Step::Custom(steps::agents::agents_say_what_their_plan_mode_is)],
     },
