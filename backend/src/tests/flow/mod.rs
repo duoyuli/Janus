@@ -91,4 +91,5 @@ mod subtasks;
 mod system;
 mod unresolved;
 mod usage;
+mod waiting;
 mod worktrees;

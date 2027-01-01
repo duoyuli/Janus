@@ -3,6 +3,7 @@
 
 use super::Owner;
 use super::holder::Holder;
+use super::waiting::Waiting;
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
 use janus_model::dispatch::Stopper;
@@ -35,6 +36,8 @@ pub enum Steer {
     /// The person takes back their message with this id: still queued, it leaves the queue; the
     /// agent already has it, the running turn stops (`Sessions::retract`).
     Retract(String),
+    /// The person takes a message that waits out of the queue, or sends it now.
+    Waiting(Waiting),
 }
 
 /// A control the person switches in an open session: its id, the new value, and how the agent
@@ -96,11 +99,13 @@ impl Sender {
 pub struct Note {
     pub msg: Msg,
     pub subtask: Option<String>,
+    /// A session starting has read it, to begin with it (`Sessions::peek_notes`).
+    pub peeked: bool,
 }
 
 impl Note {
     pub fn new(msg: Msg, subtask: &str) -> Self {
-        Note { msg, subtask: (!subtask.is_empty()).then(|| subtask.to_string()) }
+        Note { msg, subtask: (!subtask.is_empty()).then(|| subtask.to_string()), peeked: false }
     }
 
     /// Whether this note goes into a session working on `subtask` (`None`: not on a subtask, the lead).

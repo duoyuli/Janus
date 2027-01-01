@@ -353,6 +353,16 @@ impl Sessions {
                 }
                 Some(Steer::Control(c)) => self.apply_control(h, session.conn, session.sid, c, ctx).await,
                 Some(Steer::Retract(id)) => self.retract_between_turns(h, ctl, ctx, &id),
+                // Queued before they took over: sent now, it is their word.
+                Some(Steer::Waiting(w)) => {
+                    if let Some(m) = self.take_waiting(h, ctl, ctx, w) {
+                        self.route_message(h, member, subtask, n, &m.id, Delivery::Prompt);
+                        return Ok(Some(match janus_base::text::is_command(&m.text) {
+                            true => m.text,
+                            false => resume.with(m.text),
+                        }));
+                    }
+                }
                 // The person holds this session: it is not idle.
                 Some(Steer::TakeOver | Steer::Interrupt(_) | Steer::Park(_)) => {}
             }
@@ -406,12 +416,12 @@ impl Sessions {
     /// person's new goals among them come apart (`Peeked::goals`): the last one still there goes
     /// as a prompt of its own, never inside the notes' text, and replaces the earlier ones, as in a turn.
     pub fn peek_notes<H: Holder + ?Sized>(&self, h: &H, member: &str) -> Peeked {
-        let notes: Vec<Msg> = {
-            let st = h.hub().st.lock().unwrap();
-            st.notes.get(member).into_iter().flatten().map(|n| n.msg.clone()).collect()
-        };
         let is_goal = |m: &Msg| m.from == Sender::User && janus_model::session::goal_settle::starts_goal(&m.text);
-        let (goals, words): (Vec<Msg>, Vec<Msg>) = notes.into_iter().partition(|m| is_goal(m));
+        let (mut goals, mut words) = (vec![], vec![]);
+        for n in h.hub().st.lock().unwrap().notes.get_mut(member).into_iter().flatten() {
+            n.peeked = !is_goal(&n.msg);
+            if n.peeked { &mut words } else { &mut goals }.push(n.msg.clone());
+        }
         Peeked { text: notes_text(&words, h.hub().lang), ids: words.iter().map(|m| m.id.clone()).collect(), goals }
     }
 
@@ -854,7 +864,7 @@ pub struct Taken<'a> {
 }
 
 impl<'a> Taken<'a> {
-    fn unread(id: &'a str) -> Self {
+    pub(crate) fn unread(id: &'a str) -> Self {
         Taken { id, read: false, stopped: false }
     }
 }

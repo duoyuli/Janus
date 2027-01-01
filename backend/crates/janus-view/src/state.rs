@@ -1405,6 +1405,7 @@ impl RunState {
                 retracted: None,
                 handed: janus_model::dispatch::HandedBack::deserialize(&d["handed"]).ok(),
                 of_steward: By::steward_said(d),
+                of_page: By::page_said(d),
                 passed: Passed::of(d),
                 of_chat: By::chat_said(d),
                 of_loop: By::loop_said(d).then(|| text(&d["byName"])),

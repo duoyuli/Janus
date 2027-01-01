@@ -53,6 +53,7 @@ mod steer;
 mod steering;
 pub mod testkit;
 pub mod turn;
+mod waiting;
 pub mod watch;
 
 pub use above::{AboutYouSource, SaidSource};
@@ -71,6 +72,7 @@ pub use state::{HubState, OpenSession};
 pub use steer::{Control, Hold, Note, SendTo};
 pub use steer::{ControlVia, Msg, Sender, SessionControl, Steer};
 pub use turn::STEER_TIMEOUT;
+pub use waiting::{OnWaiting, Waiting};
 pub use watch::{LOOP_REPEAT, Watch};
 
 use janus_agents::Agents;

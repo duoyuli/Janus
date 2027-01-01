@@ -31,7 +31,7 @@ use janus_model::run::glance::GoalGlance;
 use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::NewGoal;
 use janus_model::session::SessionKey;
-use janus_model::session::message::LastSaid;
+use janus_model::session::message::{LastSaid, WaitingSaid};
 use janus_model::tools::Tools;
 use janus_ports::Boxed;
 use janus_session::SessionsConfig;
@@ -428,6 +428,9 @@ impl janus_ports::ProjectMemory for Nothing {
 
 impl janus_session::SaidSource for Nothing {
     fn last_said(&self, _: &str, _: Option<&str>, _: Option<&str>) -> Result<Option<LastSaid>> {
+        Ok(None)
+    }
+    fn waiting(&self, _: &str, _: &str, _: Option<&str>, _: Option<&str>) -> Result<Option<WaitingSaid>> {
         Ok(None)
     }
 }

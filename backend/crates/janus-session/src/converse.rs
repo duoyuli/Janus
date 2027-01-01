@@ -552,6 +552,12 @@ impl Sessions {
                     }
                     Some(Steer::Control(c)) => self.apply_control(h, conn, sid, c, ctx).await,
                     Some(Steer::Retract(id)) => self.retract_between_turns(h, ctl, ctx, &id),
+                    Some(Steer::Waiting(w)) => {
+                        if let Some(m) = self.take_waiting(h, ctl, ctx, w) {
+                            self.route_message(h, "lead", "", 0, &m.id, Delivery::Prompt);
+                            return Ok(Some(m.text));
+                        }
+                    }
                     Some(Steer::Finish) => return Ok(None),
                     Some(Steer::Park(why)) if h.parkable() => {
                         h.park(why);

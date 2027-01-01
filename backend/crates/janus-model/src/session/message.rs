@@ -34,6 +34,9 @@ pub struct MsgView {
     /// From the steward (`data.by`), for the person.
     #[serde(skip)]
     pub of_steward: bool,
+    /// What the person left on an artifact's page (`data.by`), worded for the agent.
+    #[serde(skip)]
+    pub of_page: bool,
     /// What it passed on, by whose each part is; `text` is what the agent reads.
     #[serde(skip)]
     pub passed: Option<Passed>,
@@ -80,6 +83,14 @@ wire_enum! {
         /// The agent had it: the person's next message tells it to go by that one instead.
         Read = "read",
     }
+}
+
+/// A message of the person's that waits to go in.
+#[derive(Clone, Debug)]
+pub struct WaitingSaid {
+    pub msg: MsgView,
+    /// It is the first thing they said in the record that they did not take back.
+    pub first: bool,
 }
 
 /// The person's newest message to a conversation, taken back or not (no other message of theirs
