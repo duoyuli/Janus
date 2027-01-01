@@ -13,6 +13,7 @@ use crate::reopen::load_again;
 use crate::*;
 use anyhow::{Context, Result, bail};
 use janus_agents::kinds::Rewind;
+use janus_agents::session_options::is_plan_value;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_kernel::records::RecordsDb;
@@ -193,9 +194,12 @@ impl Sessions {
     ) -> Result<()> {
         configure_session(conn, new, lead).await?;
         let sid = &new["sessionId"];
-        for d in
-            switched(&self.k.db.events_of_kinds(&h.hub().id, &[EventKind::MemberStatus, EventKind::SessionControl])?)
-        {
+        let of = [EventKind::MemberStatus, EventKind::SessionControl];
+        for d in switched(&self.k.db.events_of_kinds(&h.hub().id, &of)?) {
+            // A chat's member has the mode it is in by now (`keep_mode`), which its agent may have left since.
+            if h.plans() && (d["id"] == "mode" || d["via"] == ControlVia::Mode.as_str() || is_plan_value(&d["value"])) {
+                continue;
+            }
             let (id, value) = (&d["id"], &d["value"]);
             let (method, params) = match d["via"].as_str().and_then(ControlVia::parse) {
                 Some(ControlVia::Mode) => ("session/set_mode", json!({ "sessionId": sid, "modeId": value })),

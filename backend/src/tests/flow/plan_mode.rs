@@ -1,7 +1,7 @@
 //! Flow tests of a chat in its agent's plan mode where the plan meets what the person does to their messages: one sent
 //! now while the plan waits, and the one it was for taken back. The mode by itself is tested with the Solos.
 
-use super::retract::sent;
+use super::retract::{retract, sent};
 use super::*;
 use janus_session::action::ActionReply;
 
@@ -53,4 +53,40 @@ async fn a_message_sent_now_takes_the_place_of_a_waiting_plan() {
         assert!(log().lines().any(|l| l == withdrawn), "{kind}: {}", log());
         let _ = std::fs::remove_dir_all(&h.dir);
     }
+}
+
+/// The agent forgets the chat's first message in a session of its own, which goes on in the mode the chat is in by then:
+/// the plan approved, it does not plan again because the person once switched to that.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_that_forgot_a_planned_message_does_not_plan_again() {
+    for (kind, control, yes) in [("claude", "mode", "approve_auto"), ("codex", "collaboration_mode", "approve")] {
+        let (h, id) = planning("plan-forgot", kind, control, "config").await;
+        let plan = plans(&events(&h.app, &id)).remove(0);
+        let o = plan["options"].as_array().unwrap().iter().find(|o| o["plan"] == yes).unwrap();
+        act(
+            &h,
+            &id,
+            json!({ "type": "approve", "key": plan["key"], "member": "lead", "allow": true, "option": o["optionId"], "label": o["name"] }),
+        );
+        let over = |e: &[Event]| replied_with(e, "改好了 hello.txt") && e.last().unwrap().kind == "member.status";
+        wait_until(&h.app, &id, "the change", over).await;
+
+        let first = sent(&events(&h.app, &id), "写一句问候 [change:hello.txt]");
+        let taken = retract(&h, &id, json!({ "member": "lead" }), &first).await;
+        assert!(matches!(taken, Ok(ActionReply::Done)), "{kind}: {:?}", taken.err());
+        wait_until(&h.app, &id, "forgotten", |e| has(e, "session.rewind")).await;
+        let evs = events(&h.app, &id);
+        let how = evs.iter().find(|e| e.kind == "session.rewind").unwrap().data.clone().unwrap();
+        assert!(how["done"] == true && how["from"].is_string(), "{kind}: {how}");
+
+        act(&h, &id, json!({ "type": "message", "member": "lead", "text": "再写一份 [change:again.txt]" }));
+        let came = |e: &[Event]| replied_with(e, "改好了 again.txt") || plans(e).len() > 1;
+        wait_until(&h.app, &id, "what came of it", came).await;
+        assert_eq!(plans(&events(&h.app, &id)).len(), 1, "{kind}: it planned again");
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
+}
+
+fn replied_with(evs: &[Event], text: &str) -> bool {
+    evs.iter().any(|e| e.kind == "member.message" && e.text.contains(text))
 }
