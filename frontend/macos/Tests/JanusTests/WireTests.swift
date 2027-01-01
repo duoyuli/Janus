@@ -164,6 +164,11 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(Served.Session.JanusCommand.allCases.map(\.rawValue)) == (try backendEnum("JanusCommand")))
 }
 
+/// What the person does to a message that waits.
+@Test func waitingActsMatchTheBackend() throws {
+    #expect(Set(Served.Session.WaitingAct.allCases.map(\.rawValue)) == (try backendEnum("WaitingAct")))
+}
+
 /// What a conversation's rows and lines are.
 @Test func conversationKindsMatchTheBackend() throws {
     #expect(Set(Served.Session.RowKind.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-view/src/turns.rs", "Row")))
@@ -210,7 +215,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     // Answers to the person's requests: the bodies the server laid out (`ServedCard.Reply`, `QuickAction`).
     let all: [RunAction] = [.served(["type": "answer"]), .served(["type": "approve"]),
                             .served(["type": "input"]), .message(lead, text: "hi", images: []),
-                            .retract(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeOver(lead), .handBack(lead), .finish(lead),
+                            .retract(lead, id: "m1"), .unsend(lead, id: "m1"), .sendNow(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeOver(lead), .handBack(lead), .finish(lead),
                             .pause, .resume, .start, .cancel, .resumeRun, .open, .rename("周报"),
                             // Where the result goes: the body the server writes (`page.git`).
                             .served(["type": "mergeTarget", "branch": "janus/r1"]),
