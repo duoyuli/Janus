@@ -134,7 +134,7 @@ struct WorkBesideTests {
         #expect(run.panel == nil && run.work == nil, "what was not handed out here does not open")
     }
 
-    /// What is answered or stopped here goes to the record that asked, without this one's position.
+    /// What is answered or stopped here goes to the record that asked, and what is done to this one to it.
     @Test func anAnswerGoesToTheWorkThatAsked() async throws {
         let (_, run, server) = try await opened()
         defer { run.close() }
@@ -142,11 +142,10 @@ struct WorkBesideTests {
         #expect(await run.act(.served(card.actions[0].body), to: card.of?.ref))
         let answer = try #require(server.written.last)
         #expect(answer.path == "/api/solos/w1/actions" && answer.body["key"].str == "a-1" && !answer.body["commandId"].str.isEmpty)
-        #expect(!answer.body["expectedSequence"].exists)
         #expect(await run.act(.cancel, to: run.state.page.dispatched?.item("w2")?.ref))
         #expect(server.written.last?.path == "/api/runs/w2/actions" && server.written.last?.body["type"].str == "cancel")
         #expect(await run.act(.pause))
-        #expect(server.written.last?.path == "/api/solos/hub/actions" && server.written.last?.body["expectedSequence"].int == 3, "its own keeps its position")
+        #expect(server.written.last?.path == "/api/solos/hub/actions" && server.written.last?.body["type"].str == "pause")
     }
 
     /// Its question is answered at the work that asked, and what was half written when it is settled
@@ -167,7 +166,7 @@ struct WorkBesideTests {
         run.notes["w1/q1"] = "按行"
         await run.answer(try #require(run.state.cards.first))
         let sent = try #require(server.written.last)
-        #expect(sent.path == "/api/solos/w1/actions" && sent.body["key"].str == "q1" && !sent.body["expectedSequence"].exists)
+        #expect(sent.path == "/api/solos/w1/actions" && sent.body["key"].str == "q1")
         run.notes["w1/q2"] = "写到一半"
         run.show(view: asking([]))
         #expect(run.sessionDrafts[.member("lead")] == "写到一半", "what was sent does not come back")

@@ -4,6 +4,28 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.29.1
+
+**Mac 和 Windows**
+
+- 新功能：从项目直接找接口人。点项目旁边的「+」，第一行就是接口人，点一下进入和它的新对话，直接打字就能发；项目页的输入框旁边、对话的菜单里也有。
+- 改进：Janus 自带的老友、招聘顾问和接口人固定在数字员工列表的最上面，不能删除或归档，免得误删后找不回来。名字、头像、指令和 Agent 照样能改；以前归档的保持归档，可以恢复。
+- 改进：更新内容每条连成一段，不再把第一句单独断成一行。
+
+**Windows**
+
+- 改进：点项目旁边的「+」弹出接口人、对话或团队任务、值班三项，和 Mac 一样。以前只能直接新建对话。
+
+**Mac and Windows**
+
+- New: go straight to the liaison from a project. They come first behind the "+" beside a project: one click opens a new chat with them, ready to type in. They are also beside the box on the project's page and in the menus of chats.
+- Improved: the friend, the recruiter and the liaison that come with Janus stay at the top of the digital employees and cannot be deleted or archived, so they are never lost by mistake. Their names, pictures, instructions and agents can still be changed, and those you archived before stay archived and can be restored.
+- Improved: each change of a version is one paragraph, no longer broken after its first sentence.
+
+**Windows**
+
+- Improved: the "+" beside a project offers the liaison, a chat or team task, and a Loop, as on the Mac. It used to open a new chat right away.
+
 ## 2026.12.29
 
 **Mac 和 Windows**

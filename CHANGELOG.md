@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.31.5
+
+**Mac 和 Windows**
+
+- 修复：Agent 正在干活时，发消息、停止或做别的操作，有时提示「状态已变化」，要再做一次才行。现在一次就成功。
+
+**Mac and Windows**
+
+- Fixed: while an agent was working, sending a message, stopping it or doing anything else sometimes said the state had changed and had to be done again. It now works the first time.
+
 ## 2026.12.31.4
 
 **Mac**
@@ -222,31 +232,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: you can no longer bring people into a chat with the liaison, who hands out whatever others should do. With the liaison picked on the start page, "Bring People In" and "Put a Team Together" are gone too. Before, you could bring people in once everything the liaison had handed out was over.
 - The data version is now 164. A backup is made before the upgrade, as always.
 
-## 2026.12.29.1
-
-**Mac 和 Windows**
-
-- 新功能：从项目直接找接口人。点项目旁边的「+」，第一行就是接口人，点一下进入和它的新对话，直接打字就能发；项目页的输入框旁边、对话的菜单里也有。
-- 改进：Janus 自带的老友、招聘顾问和接口人固定在数字员工列表的最上面，不能删除或归档，免得误删后找不回来。名字、头像、指令和 Agent 照样能改；以前归档的保持归档，可以恢复。
-- 改进：更新内容每条连成一段，不再把第一句单独断成一行。
-
-**Windows**
-
-- 改进：点项目旁边的「+」弹出接口人、对话或团队任务、值班三项，和 Mac 一样。以前只能直接新建对话。
-
-**Mac and Windows**
-
-- New: go straight to the liaison from a project. They come first behind the "+" beside a project: one click opens a new chat with them, ready to type in. They are also beside the box on the project's page and in the menus of chats.
-- Improved: the friend, the recruiter and the liaison that come with Janus stay at the top of the digital employees and cannot be deleted or archived, so they are never lost by mistake. Their names, pictures, instructions and agents can still be changed, and those you archived before stay archived and can be restored.
-- Improved: each change of a version is one paragraph, no longer broken after its first sentence.
-
-**Windows**
-
-- Improved: the "+" beside a project offers the liaison, a chat or team task, and a Loop, as on the Mac. It used to open a new chat right away.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.29 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.29.1 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。Git 仓库里没有没提交的内容时直接改你的文件夹，否则用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；开始前和交付时都写明在哪里改。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么，负责人和协作者也能看到彼此的子任务做到哪了；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -263,7 +251,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：有 Mac 和 Windows 11 两个版本，中英文界面，应用内更新和测试版渠道，新手引导、演示和「开始使用」清单，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份，数据文件夹里有一份说明，写明每个文件夹放什么、怎样备份和恢复；用完的东西自动清掉。
 
-What 2026.12.29 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.29.1 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository with nothing uncommitted the work happens right in your folder, otherwise in a copy that is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you are told where before the start and on delivery. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what, and the lead and the collaborators can see how each other's subtasks are going. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.

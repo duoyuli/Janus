@@ -12,7 +12,7 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
     private Json members = Json.Null;
     /// <summary>Who it was given to: the team its start makes, while nobody is on it yet.</summary>
     private Who? given;
-    /// <summary>Its newest event: where its stream goes on, and what an action is guarded with.</summary>
+    /// <summary>Its newest event: where its stream goes on.</summary>
     private int last;
     private CancellationTokenSource round = new();
     private TaskCompletionSource read = new();
@@ -360,8 +360,9 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
 
     // MARK: What the person does
 
-    /// <summary>Do <paramref name="body"/>: once, however often it is sent (`commandId`), and only on what the person saw (`expectedSequence`). When the record moved on meanwhile, it is
-    /// read again and the action sent once more. Going to another page or record does not call it off. Whether it was done; if not, why is said.</summary>
+    /// <summary>Do <paramref name="body"/>: once, however often it is sent (`commandId`), and judged by the service on what the record is when it arrives. Which event the page had got
+    /// to goes unsaid: an agent at work writes them all the time. A 409 may have met the record between two states (a task just off the queue), so it is read again and the action sent
+    /// once more. Going to another page or record does not call it off. Whether it was done; if not, why is said.</summary>
     public async Task<bool> Act(Json body)
     {
         if (Replay is not null) return false;
@@ -370,7 +371,7 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
         {
             try
             {
-                var answer = await root.Api.Post($"{Path}/actions", body.With("expectedSequence", last));
+                var answer = await root.Api.Post($"{Path}/actions", body);
                 // Settled elsewhere meanwhile: the server says so, and the page still shows it as it was.
                 if (answer["note"].String is { } note)
                 {
@@ -385,28 +386,12 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
             catch (ApiException e) when (e.Status == 409 && attempt == 0)
             {
                 await Reread();
-                if (closed.IsCancellationRequested && !await CatchUp()) return false;
             }
             catch (ApiException e)
             {
                 root.Fail(e);
                 return false;
             }
-        }
-    }
-
-    /// <summary>Where the record is now, when it is no longer followed. Whether the service said; if not, why is said.</summary>
-    private async Task<bool> CatchUp()
-    {
-        try
-        {
-            last = (await root.Api.Get($"{Path}?events=0"))["seq"].Int ?? last;
-            return true;
-        }
-        catch (ApiException e)
-        {
-            root.Fail(e);
-            return false;
         }
     }
 

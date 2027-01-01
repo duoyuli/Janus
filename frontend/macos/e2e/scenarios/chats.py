@@ -3,7 +3,7 @@
 import os
 import time
 
-from app import drawn
+from app import drawn, speak_while_it_works
 from lib import Failure, paths_with, wait
 from scenarios import scenario
 
@@ -253,6 +253,7 @@ def chats(ctx, c):
         wait(lambda: replied("第三条"), "按 ↩ 发出的消息得到回复", 60)
         st = ctx.app.do(f"open {ctx.owner(chat)}:{chat}")
         c(st["run"]["drafts"].get("member:lead", "") == "", "应用：按 ↩ 把第三条发给了数字员工，输入框清空")
+        speak_while_it_works(ctx, c, ctx.app, t.fake, chat)
 
     # The person renames the chat: the server keeps the title trimmed and refuses an empty one with why.
     code, err = ctx.api_error("POST", f"{ctx.at(chat)}/actions", {"type": "rename", "title": "  "})

@@ -67,7 +67,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
         {
             try
             {
-                var answer = await Root.Api.Post($"{Path}/actions", body.With("expectedSequence", view["seq"]));
+                var answer = await Root.Api.Post($"{Path}/actions", body);
                 if (answer["note"].String is { } note) Root.Show(note);
                 return true;
             }

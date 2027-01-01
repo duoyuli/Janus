@@ -89,6 +89,7 @@ prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is canc
 FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stop:<reason>]" ends the turn with that stopReason; "[fail]" answers the prompt with a JSON-RPC error, as OpenCode does when its model is down; "[notice]" first sends a warning notice; "[play:<name>]" first sends the updates acp_updates.json keeps under that name, as a real agent sent them (`play`); "[stream]" writes the reply in 40
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[plan]" first sets out a plan of three steps, on the second, and says its context is 26% full; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
+"[calls]" first runs short commands one after another without a pause, hundreds a second, each on record at once, until FAKE_DIR/chat-go exists, which it then removes;
 "[change <file>,<file>]" first edits those files in its directory and reports each edit with its lines; "[ask-diff]" first asks to approve writing a 300-line file; "[ask-run]" first
 announces the command `git push origin main` and asks to approve it, says how it went, and stays at work until FAKE_DIR/ask-run-go exists, which it then removes; "[run-long]" first runs a command for
 about 16 s whose output streams in; "[computer:works|denied|down]" first calls the program that operates this Mac as
@@ -154,12 +155,13 @@ import sys
 import threading
 import time
 
+sys.dont_write_bytecode = True
+# Beside the script itself: Python on Windows looks beside the link it was started by.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 if "login" in sys.argv:
-    sys.dont_write_bytecode = True
-    # Beside the script itself: Python on Windows looks beside the link it was started by.
-    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
     import fake_login
     fake_login.run()
+import fake_work  # noqa: E402
 
 # @project-doc docs/operations/20261031-testing.md#fake_agent
 DIR = os.environ["FAKE_DIR"]
@@ -840,66 +842,6 @@ def lead_call(sid):
     return False
 
 
-def work(sid):
-    """"[work]" in a chat: works the way a real agent does, a few steps of thinking, running a
-    command and saying something, with a pause after each, so its thought and its reply go on record
-    while the turn goes on. True when cancelled."""
-    def upd(u):
-        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
-
-    for i in range(5):
-        for j in range(4):
-            upd({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": f"第 {i + 1} 步，想法 {j + 1}：先看看再动手。\n"}})
-            if wait_cancel(0.12):
-                return True
-        call = f"work-{i}"
-        upd({"sessionUpdate": "tool_call", "toolCallId": call, "title": f"ls step{i + 1}", "kind": "execute",
-             "status": "in_progress", "rawInput": {"command": ["ls", f"step{i + 1}"]}})
-        if wait_cancel(0.4):
-            return True
-        upd({"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed", "rawOutput": f"step{i + 1}.txt"})
-        for j in range(4):
-            say(sid, f"第 {i + 1} 步看过了，第 {j + 1} 句：这一步的结果写在这里，接着做下一步。\n\n")
-            if wait_cancel(0.12):
-                return True
-        # A pause longer than Janus waits before it puts the reply so far on record.
-        if wait_cancel(1.4):
-            return True
-    return False
-
-
-def run_long(sid):
-    """"[run-long]" in a chat: runs a command for about 16 s whose output grows by a line every
-    0.2 s, some lines long enough to wrap, as a test suite does. True when cancelled."""
-    def upd(u):
-        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
-
-    upd({"sessionUpdate": "tool_call", "toolCallId": "run-long", "title": "just e2e", "kind": "execute",
-         "status": "in_progress", "rawInput": {"command": ["just", "e2e"]}})
-    out = ""
-    for i in range(80):
-        out += f"第 {i + 1} 行输出" + "，一行很长的输出会折到下一行去" * (i % 4) + "\n"
-        upd({"sessionUpdate": "tool_call_update", "toolCallId": "run-long", "status": "in_progress",
-             "content": [{"type": "content", "content": {"type": "text", "text": out}}]})
-        if wait_cancel(0.2):
-            return True
-    upd({"sessionUpdate": "tool_call_update", "toolCallId": "run-long", "status": "completed", "rawOutput": out})
-    return False
-
-
-def operate_computer(sid, how):
-    """"[computer:<how>]" in a chat: a call to Codex Computer Use as codex-acp reports it, or its report that the
-    server did not start."""
-    call = {"title": "mcp__computer-use__startup", "status": "failed"} if how == "down" else {
-        "title": "computer-use.list_apps", "status": "completed", "_meta": {"is_mcp_tool_call": True},
-        "rawInput": {"server": "computer-use", "tool": "list_apps", "arguments": {}}}
-    said = {"works": "Calculator — com.apple.calculator", "down": "MCP server `computer-use` failed to start: it exited",
-            "denied": "Computer Use permissions are still pending. The user has not finished granting them."}[how]
-    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
-        **call, "sessionUpdate": "tool_call", "toolCallId": "computer-" + how, "kind": "other",
-        "content": [{"type": "content", "content": {"type": "text", "text": said}}]}}})
-
-
 def commit(message):
     """Everything changed in the working directory as one commit, as an agent working in a copy leaves it."""
     import subprocess
@@ -1089,13 +1031,16 @@ def prompt(msg):
                 {"content": "核对账本", "status": "completed", "priority": "high"}, {"content": "补上缺的几笔", "status": "in_progress", "priority": "high"},
                 {"content": "再算一遍", "status": "pending", "priority": "low"}]}}})
             snapshot(sid, 52000, 200000)
-        if "[work]" in text and work(sid):
+        here = sys.modules[__name__]
+        if "[work]" in text and fake_work.work(here, sid):
             return {"stopReason": "cancelled"}
-        if "[run-long]" in text and run_long(sid):
+        if "[calls]" in text and fake_work.run_calls(here, sid):
+            return {"stopReason": "cancelled"}
+        if "[run-long]" in text and fake_work.run_long(here, sid):
             return {"stopReason": "cancelled"}
         computer = re.search(r"\[computer:(\w+)\]", text)
         if computer:
-            operate_computer(sid, computer.group(1))
+            fake_work.operate_computer(here, sid, computer.group(1))
         if "[ask-diff]" in text:
             path = os.path.join(os.getcwd(), "team.md")
             body = "".join(f"第 {i + 1} 行：一位数字员工的说明，写得很长很长。\n" for i in range(300))
