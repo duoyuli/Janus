@@ -133,6 +133,7 @@ package final class RecordModel {
             let targets = self.shownSessions
             let path = self.viewPath(targets[0], until: until)
             // The rows open in each session it is read for: what the view will have drawn.
+            let from = targets.map { self.readFrom($0) }
             let drawnAs = targets.map { (session: $0, open: Self.opened(self.rowsOpen(in: $0))) }
             let asked = until == nil && early?.path == path ? early?.view : nil
             // A view lays out one session: the panel's comes in one of its own, on its way at once.
@@ -161,6 +162,8 @@ package final class RecordModel {
             }
             // Read while the person started scrolling: read again once they stop.
             if self.scrolling { self.held = true; return }
+            // The person went further up meanwhile: it may be without the rows they read.
+            if zip(targets, from).contains(where: { t, asked in !self.readFrom(t).isEmpty && self.readFrom(t) != asked }) { self.again = true; return }
             let before = self.state.run.status
             self.show(view: view)
             self.generation += 1
@@ -195,12 +198,14 @@ package final class RecordModel {
     /// The view's address at position `until` (live without), in the app's language, at the display
     /// level chosen, for session `target` (the lead's conversation has the team's posts in their
     /// place), with the events its rows are drawn from.
-    private func viewPath(_ target: SessionTarget, until: Int?) -> String {
+    func viewPath(_ target: SessionTarget, until: Int?) -> String {
         let at = until.map { "&until=\($0)" } ?? ""
         let detail = SessionDensity.current == .detail ? "&detail=1" : ""
         let opened = Self.opened(rowsOpen(in: target)).map(String.init).joined(separator: ",")
         let open = opened.isEmpty ? "" : "&open=\(opened)"
-        return "\(reads)/view?session=\(API.q(target.label))&events=1\(at)\(detail)\(open)"
+        let rows = readFrom(target).map(String.init).joined(separator: ",")
+        let from = rows.isEmpty ? "" : "&from=\(rows)"
+        return "\(reads)/view?session=\(API.q(target.label))&events=1\(at)\(detail)\(open)\(from)"
     }
 
     /// The view read for the panel's session, when it shows one.
@@ -376,8 +381,24 @@ package final class RecordModel {
         if sessionOpen[target]?[id] == nil { bringOpened(target) }
     }
 
-    /// Back at the newest: what is over folds.
+    /// The conversations the person reads further up in, and how far up they asked for more of a long turn's work.
+    @ObservationIgnored private var sessionAway: [SessionTarget: [Int]] = [:]
+
+    /// The person reads further up: no view takes the rows that are there now from under them.
+    package func away(_ target: SessionTarget) { sessionAway[target, default: []] += [] }
+
+    /// The next of the older rows a long turn leaves out (`Served.Session.Row.older`).
+    package func showOlder(from row: Int, in target: SessionTarget) {
+        sessionAway[target, default: []].append(row)
+        loadServed()
+    }
+
+    /// The rows the long turns of `target` are read from, besides their newest.
+    private func readFrom(_ target: SessionTarget) -> [Int] { sessionAway[target].map { $0 + state.session(target).kept } ?? [] }
+
+    /// Back at the newest: what is over folds, and the older rows go.
     package func release(_ target: SessionTarget) {
+        sessionAway[target] = nil
         if sessionHeld[target] != nil { sessionHeld[target] = nil }
     }
 

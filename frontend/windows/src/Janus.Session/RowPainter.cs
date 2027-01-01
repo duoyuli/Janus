@@ -76,9 +76,13 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         Row.Text { Spoken: { } said } text => ReplyFoot.Under(Words(text.Id, text.Words, Theme.Ink, text.Whole), said, run.Root.Copy),
         Row.Text text => Words(text.Id, text.Words, text.Reply ? Theme.Ink : Theme.Dim, text.Whole),
         Row.Edits edits => Edits(edits),
+        Row.Older older => OlderLink(Math.Min(Conversation.Batch, older.Count), older.Count, () => run.Older(talk, older)),
         Row.Post post => PostView.Of(run, post.News, effects, beside, shown, talk, named: named, whole: post.Whole, turn: post.Whole is { } all ? () => run.Set(talk, post.Id, !all) : null),
         _ => new Border(),
     };
+
+    /// <summary>What brings <paramref name="next"/> of the <paramref name="count"/> older rows that are not there.</summary>
+    public static Button OlderLink(int next, int count, Action action) => Parts.Link(L.Text($"显示更早的 {next} 条（还有 {count} 条）"), action);
 
     // MARK: Who speaks, and what the turn did
 

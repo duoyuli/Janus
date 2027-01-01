@@ -413,12 +413,19 @@ pub enum Row {
         step: Option<i64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         heading: Option<String>,
+        /// The first row of its work that is here (`older`): a client whose person reads further up asks for the
+        /// next view from it, so that nothing goes from under them.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        kept: Option<i64>,
         gap: Gap,
     },
     /// Tool calls and thinking in a row: one line (`summary`) that opens to every call. `open` is
     /// how it starts, nil when the calls show under no line of their own.
     #[serde(rename_all = "camelCase")]
     Activity { id: i64, events: Vec<i64>, open: Option<bool>, summary: String, turn: i64, fold: bool, gap: Gap },
+    /// The `count` older rows of a turn's work that were left out (`older`): `from` asks for the next of them.
+    #[serde(rename_all = "camelCase")]
+    Older { id: i64, turn: i64, count: usize, from: i64, fold: bool, gap: Gap },
     /// The agent's text, `reply` when it is what ended the turn. In the summary, an earlier turn's
     /// long reply shows its opening (`summary`) until the person opens it (`open` how it starts).
     #[serde(rename_all = "camelCase")]
@@ -459,6 +466,30 @@ pub enum Row {
 }
 
 impl Row {
+    pub(super) fn id(&self) -> i64 {
+        match self {
+            Row::Section { id, .. }
+            | Row::Item { id, .. }
+            | Row::Head { id, .. }
+            | Row::Activity { id, .. }
+            | Row::Older { id, .. }
+            | Row::Text { id, .. }
+            | Row::Edits { id, .. }
+            | Row::Post { id, .. } => *id,
+        }
+    }
+
+    /// The turn this row is left out with while that is folded.
+    pub(super) fn folds_with(&self) -> Option<i64> {
+        match self {
+            Row::Item { turn: Some(turn), fold: true, .. }
+            | Row::Text { turn, fold: true, .. }
+            | Row::Activity { turn, fold: true, .. }
+            | Row::Older { turn, .. } => Some(*turn),
+            _ => None,
+        }
+    }
+
     /// The space above this row.
     pub(super) fn gap_mut(&mut self) -> &mut Gap {
         match self {
@@ -466,6 +497,7 @@ impl Row {
             | Row::Item { gap, .. }
             | Row::Head { gap, .. }
             | Row::Activity { gap, .. }
+            | Row::Older { gap, .. }
             | Row::Text { gap, .. }
             | Row::Edits { gap, .. }
             | Row::Post { gap, .. } => gap,
@@ -487,10 +519,8 @@ pub fn folded_turns(rows: &[Row], open: &dyn Fn(i64) -> Option<bool>) -> HashSet
 /// Whether row `r` shows while the turns in `folded` are folded.
 pub fn shows(r: &Row, folded: &HashSet<i64>) -> bool {
     match r {
-        Row::Item { turn: Some(t), fold: true, .. } | Row::Text { turn: t, fold: true, .. } => !folded.contains(t),
-        Row::Activity { turn, fold: true, .. } => !folded.contains(turn),
         Row::Edits { turn, while_folded: true, .. } => folded.contains(turn),
-        _ => true,
+        _ => r.folds_with().is_none_or(|turn| !folded.contains(&turn)),
     }
 }
 
@@ -534,6 +564,9 @@ pub fn edits_id(turn: i64) -> i64 {
 }
 pub fn post_id(seq: i64) -> i64 {
     -(seq * 8 + 4)
+}
+pub fn older_id(turn: i64) -> i64 {
+    -(turn * 8 + 5)
 }
 
 /// One turn: what opened it and everything the agent did until the next one.
@@ -923,6 +956,7 @@ fn flush_waits(rows: &mut Vec<Row>, waits: &mut Vec<Turn<'_>>, o: &Options<'_>) 
         stats,
         step: None,
         heading: None,
+        kept: None,
         gap: Gap::None,
     });
     for t in &turns {
@@ -988,6 +1022,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
             summary,
             step,
             heading: if running { unfold::heading(&t.items) } else { None },
+            kept: None,
             gap: Gap::None,
         });
     }
@@ -1214,7 +1249,7 @@ fn gaps(rows: &mut [Row], evs: &[&Event]) {
                 )
             }
             Row::Head { .. } | Row::Edits { .. } => (Gap::Block, false),
-            Row::Activity { .. } => (Gap::Line, false),
+            Row::Activity { .. } | Row::Older { .. } => (Gap::Line, false),
             Row::Text { reply, .. } => (if *reply { Gap::Block } else { Gap::Loose }, false),
             Row::Post { .. } => (Gap::Round, false),
         };

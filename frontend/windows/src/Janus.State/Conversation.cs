@@ -174,6 +174,18 @@ public sealed class Conversation(SessionTarget target) : Observable
     /// <summary>The place in <see cref="Rows"/> of the first one the page makes.</summary>
     public int Start => made.Start(Rows);
 
+    /// <summary>How many are older than that, those the view leaves out included.</summary>
+    public int Before => Rows.Take(Start).Sum(r => r is Row.Older older ? older.Count : 1);
+
+    /// <summary>How far up the person asked for more of a long turn's work (<see cref="Row.Older"/>).</summary>
+    private readonly List<int> reached = [];
+
+    /// <summary>The rows the long turns are read from besides their newest: with these in the next view, nothing goes from under who reads further up.</summary>
+    public Many<int> From => away || reached.Count > 0 ? [.. reached, .. Session.Rows.Array.Select(r => r["kept"].Int).OfType<int>()] : [];
+
+    /// <summary>The next of what <paramref name="row"/> stands for comes with the next view.</summary>
+    internal void Reach(Row.Older row) => reached.Add(row.From);
+
     /// <summary>One batch more of what is older.</summary>
     public void Earlier()
     {
@@ -197,6 +209,7 @@ public sealed class Conversation(SessionTarget target) : Observable
         away = false;
         var over = held.Count > 0;
         held.Clear();
+        reached.Clear();
         if (!made.Held && !over) return;
         if (made.Held) made.Release();
         if (over) Lay();

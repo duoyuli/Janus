@@ -138,6 +138,7 @@ pub(super) fn kinds(log: &Log, rows: &[Row]) -> Vec<String> {
             Row::Item { seq, .. } => format!("item:{}", kind(*seq)),
             Row::Head { open, .. } => format!("head:{}", state(open)),
             Row::Activity { events, open, .. } => format!("activity:{}:{}", events.len(), state(open)),
+            Row::Older { count, .. } => format!("older:{count}"),
             Row::Text { events, reply, .. } => format!("text:{}{}", events.len(), if *reply { ":reply" } else { "" }),
             Row::Edits { files, .. } => format!("edits:{}", files.len()),
             Row::Post { post, .. } => format!("post:{}", post.kind.as_str()),
@@ -262,6 +263,7 @@ fn an_open_turn_shows_its_work_in_order() {
             | Row::Item { gap, .. }
             | Row::Head { gap, .. }
             | Row::Activity { gap, .. }
+            | Row::Older { gap, .. }
             | Row::Text { gap, .. }
             | Row::Edits { gap, .. }
             | Row::Post { gap, .. } => *gap,

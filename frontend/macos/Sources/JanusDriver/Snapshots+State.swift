@@ -690,6 +690,7 @@ extension Snapshots {
             return ["kind": "head", "id": JSON(id), "member": JSON(t.member), "open": open.map { JSON.bool($0) } ?? .null, "running": JSON(t.running), "stats": JSON(t.stats),
                     "summary": JSON(t.summary), "step": JSON(TurnHead.step(run, st, t)), "heading": JSON(t.heading)]
         case .activity(let id, let es, let open, _, _): return ["kind": "activity", "id": JSON(id), "calls": JSON(es.count), "open": open.map { JSON.bool($0) } ?? .null]
+        case .older(_, let count, _, _): return ["kind": "older", "count": JSON(count)]
         case .text(let id, let es, let reply, let folded, _):
             return ["kind": reply ? "reply" : "text", "id": JSON(id), "text": JSON(es.map { $0.data["text"].str }.joined()), "folded": self.folded(folded)]
         case .edits(_, let files, _): return ["kind": "edits", "files": JSON.array(files.map { ["path": JSON($0.path), "added": JSON($0.added), "removed": JSON($0.removed)] })]

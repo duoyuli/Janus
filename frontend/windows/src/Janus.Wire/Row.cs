@@ -22,6 +22,8 @@ public abstract record Row(int Id, Gap Gap)
     /// <summary>Calls and thinking in a row. <paramref name="Open"/> null: they show under no line of their own. Opened and still without
     /// <paramref name="Calls"/>: they are on their way.</summary>
     public sealed record Activity(int Id, Gap Gap, Many<Piece> Calls, string Summary, bool? Open) : Row(Id, Gap);
+    /// <summary>The <paramref name="Count"/> older rows of a turn's work that the view leaves out: <paramref name="From"/> asks for the next of them.</summary>
+    public sealed record Older(int Id, Gap Gap, int Count, int From) : Row(Id, Gap);
     /// <summary>The agent's words; <paramref name="Reply"/> when they ended the turn. <paramref name="Whole"/>: whether a long one shows in full; null when
     /// it always does. <paramref name="Spoken"/>: for a reply of a turn that is over.</summary>
     public sealed record Text(int Id, Gap Gap, string Words, bool Reply, bool? Whole, Told? Spoken = null) : Row(Id, Gap);
@@ -75,6 +77,7 @@ public abstract record Row(int Id, Gap Gap)
                 "head" => new Head(id, gap, r["member"].Str, r["running"].Truthy, r["start"].Double ?? 0, r["stats"].Str, r["summary"].Str,
                     r["step"].Int is { } step ? view.Piece(step) : null, Open(r), r["heading"].String),
                 "activity" when r["events"].Array.Count > 0 => new Activity(id, gap, Pieces(r["events"]), r["summary"].Str, Open(r)),
+                "older" => new Older(id, gap, r["count"].Int ?? 0, r["from"].Int ?? 0),
                 "text" when Pieces(r["events"]) is { Count: > 0 } said => Said(id, gap, said, r, Open(r), saidAt?[$"{id}"].String),
                 "edits" => new Edits(id, gap, [.. r["files"].Array.Select(f => EditedFile.Of(f, view.Json["diffs"]))]),
                 "post" => new Post(id, gap, new(r["post"]), Open(r)),

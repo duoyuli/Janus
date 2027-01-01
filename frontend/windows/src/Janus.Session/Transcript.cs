@@ -103,10 +103,12 @@ public sealed partial class Transcript : View
         var start = talk.Start;
         var all = new List<Keyed>();
         if (talk.Loaded && talk.Rows.Count == 0) all.Add(new("empty", null, () => Parts.Text(L.Text("开跑后，对话和工具调用会实时出现在这里"), color: Theme.Faint)));
-        if (start > 0) all.Add(new("earlier", start, () => Earlier(start)));
+        if (start > 0) all.Add(new("earlier", (start, talk.Before), () => Earlier(start)));
         for (var i = start; i < talk.Rows.Count; i++) all.Add(paint.Of(talk.Rows[i], i == 0 ? null : talk.Rows[i - 1]));
         // The view's own anchoring does nothing at the very top: what moved is put back here.
         var held = Following ? null : rows.Children.OfType<FrameworkElement>().FirstOrDefault(r => r.CanBeScrollAnchor && Place(r) + r.ActualHeight > 0);
+        // More of a turn's older work comes in where its link is: what is under that stays.
+        if (held is not null && Under(held) is { } under) held = under;
         var was = held is null ? 0 : Place(held);
         rows.Show(all);
         // Of the newest batch the oldest rows go as others come. As tall as before, nothing says its size changed, and the view's anchoring has moved it up by what went.
@@ -118,6 +120,13 @@ public sealed partial class Transcript : View
             if (Math.Abs(moved) > 0.5) scroll.ChangeView(null, scroll.VerticalOffset + moved, null, disableAnimation: true);
         }
         DrawBack();
+    }
+
+    /// <summary>The row under the link to a turn's older work, when that link is in view from <paramref name="first"/> on.</summary>
+    private FrameworkElement? Under(FrameworkElement first)
+    {
+        var at = talk.Rows.Index().FirstOrDefault(r => r.Item is Wire.Row.Older && rows.Of($"{r.Item.Id}") is FrameworkElement link && Place(link) >= Place(first) && Place(link) < scroll.ViewportHeight);
+        return at.Item is null || at.Index + 1 >= talk.Rows.Count ? null : rows.Of($"{talk.Rows[at.Index + 1].Id}") as FrameworkElement;
     }
 
     private double Place(FrameworkElement row) => row.TransformToVisual(scroll).TransformPoint(default).Y;
@@ -154,7 +163,7 @@ public sealed partial class Transcript : View
 
     private Button Earlier(int start)
     {
-        var button = Parts.Link(L.Text($"显示更早的 {Math.Min(Conversation.Batch, start)} 条（还有 {start} 条）"), () =>
+        var button = RowPainter.OlderLink(Math.Min(Conversation.Batch, start), talk.Before, () =>
         {
             // The view still moves from the wheel: rows put above it now would have it jump.
             if (hand.IsRunning) older = true;

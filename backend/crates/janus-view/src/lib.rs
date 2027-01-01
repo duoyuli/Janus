@@ -37,6 +37,7 @@ pub mod inbox;
 mod issues;
 pub mod lines;
 mod links;
+mod older;
 pub mod outcome;
 pub mod output;
 mod page;
@@ -70,6 +71,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::goal_title;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
+use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::event_data::OutputKind;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::status::{MemberStatus, StatusNote};
@@ -261,6 +263,9 @@ impl Fold {
             if !detail {
                 feed::summarize_results(&mut lead.rows);
             }
+            if !detail && self.state.run.kind == RecordKind::Solo(SoloKind::Chat) {
+                older::leave_out(&mut lead.rows, &layout.from);
+            }
         }
         // The events of the session shown: only their lines and diffs are written out.
         let keep: Option<HashSet<i64>> =
@@ -424,6 +429,8 @@ pub struct Layout {
     /// The rows of the shown session the person opened (by id): what they show comes with the
     /// events too.
     pub open: Vec<i64>,
+    /// The rows a chat's turns are read from further up than their newest (`older`), by id.
+    pub from: Vec<i64>,
 }
 
 /// What a run asks of the person, as the inbox reads it (`Fold::asks`).

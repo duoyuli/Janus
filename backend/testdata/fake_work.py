@@ -35,14 +35,16 @@ def work(agent, sid):
     return False
 
 
-def run_calls(agent, sid):
+def run_calls(agent, sid, most=None):
     """"[calls]" in a chat: short commands one right after another until FAKE_DIR/chat-go exists, so the record's
-    log never stands still for whoever acts on it meanwhile. True when cancelled."""
+    log never stands still for whoever acts on it meanwhile; "[calls:<n>]" stops after that many, still at work. True when cancelled."""
     go = os.path.join(agent.DIR, "chat-go")
     for i in range(20000):
         if os.path.exists(go):
             os.remove(go)
             return False
+        if i == most:
+            return agent.held("chat-go")
         agent.send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
             "sessionUpdate": "tool_call", "toolCallId": f"calls-{i}", "title": f"ls part{i + 1}", "kind": "execute",
             "status": "completed", "rawInput": {"command": ["ls", f"part{i + 1}"]}, "rawOutput": f"part{i + 1}.txt"}}})

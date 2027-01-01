@@ -941,6 +941,33 @@ public sealed class RecordTests
         Assert.Equal("folded Text Edits", Kinds(chat));
     }
 
+    /// <summary>A turn of 200 steps of which the view has the newest.</summary>
+    [Fact]
+    public void The_older_work_of_a_long_turn_is_one_row_and_what_is_read_stays()
+    {
+        var chat = new Conversation(SessionTarget.Lead);
+        chat.Take(new RecordView(Json.Parse("""
+            {"seq":9,"live":true,"run":{"kind":"chat","status":"running"},
+             "events":[{"seq":3,"type":"tool.call","data":{"callId":"c1"}}],
+             "sessions":{"member:lead":{"rows":[
+               {"kind":"head","id":-9,"turn":1,"member":"lead","running":true,"open":true,"kept":-90},
+               {"kind":"older","id":-13,"turn":1,"count":80,"from":-50,"fold":true},
+               {"kind":"activity","id":-90,"events":[3],"open":true,"turn":1,"fold":true}]}}}
+            """)));
+        Assert.Equal("open Older Activity", Kinds(chat));
+        var older = chat.Rows.OfType<Row.Older>().Single();
+        Assert.Equal(80, older.Count);
+        Assert.Empty(chat.From);
+        chat.Hold();
+        Assert.Equal([-90], chat.From);
+        chat.Reach(older);
+        Assert.Equal([-50, -90], chat.From);
+        chat.Release();
+        Assert.Empty(chat.From);
+        chat.Set(-9, false);
+        Assert.Equal("folded", Kinds(chat));
+    }
+
     /// <summary>What they read would be gone under their eyes.</summary>
     [Fact]
     public void A_turn_that_is_over_folds_once_nobody_reads_further_up()

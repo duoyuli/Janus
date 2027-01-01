@@ -252,6 +252,7 @@ public sealed partial class Snapshots
         })),
         Row.Head h => Json.Of(("kind", "head"), ("id", h.Id), ("member", h.Member), ("open", Opened(h.Open)), ("running", h.Running), ("stats", h.Stats), ("summary", h.Summary), ("heading", h.Heading)),
         Row.Activity a => Json.Of(("kind", "activity"), ("id", a.Id), ("calls", a.Calls.Count), ("open", Opened(a.Open))),
+        Row.Older o => Json.Of(("kind", "older"), ("count", o.Count)),
         Row.Text t => Json.Of(("kind", t.Reply ? "reply" : "text"), ("id", t.Id), ("text", t.Words), ("said", t.Spoken?.At)),
         Row.Edits e => Json.Of(("kind", "edits"), ("files", Json.List(e.Files.Select(f => Json.Of(("path", f.Path), ("added", f.Added), ("removed", f.Removed)))))),
         Row.Post p => Json.Of(("kind", "post"), ("id", p.Id), ("title", p.News.Title), ("subtask", p.News.Subtask), ("progress", p.News.Progress), ("drawn", Drawn(p.News.Act, p.News.Asked, p.News.Submitted, p.News.Found, p.News.Brought))),

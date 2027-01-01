@@ -89,7 +89,7 @@ prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is canc
 FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stop:<reason>]" ends the turn with that stopReason; "[fail]" answers the prompt with a JSON-RPC error, as OpenCode does when its model is down; "[notice]" first sends a warning notice; "[play:<name>]" first sends the updates acp_updates.json keeps under that name, as a real agent sent them (`play`); "[stream]" writes the reply in 40
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[plan]" first sets out a plan of three steps, on the second, and says its context is 26% full; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
-"[kids:<how>]" first hands work to agents of its own (`fake_subagents.py`); "[calls]" first runs short commands one after another without a pause, hundreds a second, each on record at once, until FAKE_DIR/chat-go exists, which it then removes;
+"[kids:<how>]" first hands work to agents of its own (`fake_subagents.py`); "[calls]" first runs short commands one after another without a pause, hundreds a second, each on record at once, until FAKE_DIR/chat-go exists, which it then removes ("[calls:<n>]" stops after that many, still at work);
 "[change <file>,<file>]" first edits those files in its directory and reports each edit with its lines; "[ask-diff]" first asks to approve writing a 300-line file; "[ask-run]" first
 announces the command `git push origin main` and asks to approve it, says how it went, and stays at work until FAKE_DIR/ask-run-go exists, which it then removes; "[ask-two]" asks about two commands at once (`fake_work.ask_two`), "[ask-once]" about one, and ends the turn when refused; "[run-long]" first runs a command for
 about 16 s whose output streams in; "[patch]" first thinks under a heading, reads, changes two files and runs a test that fails, at work until FAKE_DIR/patch-go exists, which it then removes; "[computer:works|denied|down]" first calls the program that operates this Mac as
@@ -1029,7 +1029,8 @@ def prompt(msg):
         here = sys.modules[__name__]
         if "[work]" in text and fake_work.work(here, sid):
             return {"stopReason": "cancelled"}
-        if "[calls]" in text and fake_work.run_calls(here, sid):
+        calls = re.search(r"\[calls(?::(\d+))?\]", text)
+        if calls and fake_work.run_calls(here, sid, calls.group(1) and int(calls.group(1))):
             return {"stopReason": "cancelled"}
         if "[run-long]" in text and fake_work.run_long(here, sid):
             return {"stopReason": "cancelled"}

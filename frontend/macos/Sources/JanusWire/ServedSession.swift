@@ -226,6 +226,8 @@ extension Served.Session {
         package let step: Int?
         /// What a running turn's agent last said it was thinking about, when it gave that a heading.
         package let heading: String?
+        /// The first row of its work the view has, of a turn that is long or may become so (`Served.Session.kept`).
+        let kept: Int?
     }
 
     /// A long reply or a result the summary shows in brief: the opening the server cut of a reply
@@ -237,7 +239,7 @@ extension Served.Session {
 
     /// What a served row is (`Row` in `backend/crates/janus-view/src/turns.rs`, its `kind`).
     enum RowKind: String, CaseIterable {
-        case section, item, head, activity, text, edits, post
+        case section, item, head, activity, older, text, edits, post
     }
 
     /// One row as it shows now. Ids are the server's: stable while events arrive.
@@ -250,6 +252,8 @@ extension Served.Session {
         case head(id: Int, Head, open: Bool?, gap: Gap)
         /// Calls and thinking in a row under one line (`summary`); `open` nil: no line of their own.
         case activity(id: Int, events: [Event], open: Bool?, summary: String, gap: Gap)
+        /// The older rows of a turn's work the view leaves out: `from` asks for the next of them (`RecordModel.showOlder`).
+        case older(id: Int, count: Int, from: Int, gap: Gap)
         /// The agent's text, `reply` when it ended the turn; `folded` when the summary shows it in brief.
         case text(id: Int, events: [Event], reply: Bool, folded: Folded?, gap: Gap)
         case edits(id: Int, files: [EditedFile], gap: Gap)
@@ -260,16 +264,29 @@ extension Served.Session {
         package var id: Int {
             switch self {
             case .section(let e, _, _), .item(let e, _): return e.seq
-            case .head(let id, _, _, _), .activity(let id, _, _, _, _), .text(let id, _, _, _, _), .edits(let id, _, _), .post(let id, _, _, _): return id
+            case .head(let id, _, _, _), .activity(let id, _, _, _, _), .older(let id, _, _, _), .text(let id, _, _, _, _), .edits(let id, _, _), .post(let id, _, _, _): return id
+            }
+        }
+
+        /// When what it shows began (ms), of a row made of events.
+        package var at: Double? {
+            switch self {
+            case .section(let e, _, _), .item(let e, _): return e.ts
+            case .activity(_, let es, _, _, _), .text(_, let es, _, _, _): return es.first?.ts
+            default: return nil
             }
         }
 
         package var gap: Gap {
             switch self {
-            case .section(_, _, let g), .item(_, let g), .head(_, _, _, let g), .activity(_, _, _, _, let g), .text(_, _, _, _, let g), .edits(_, _, let g), .post(_, _, _, let g): return g
+            case .section(_, _, let g), .item(_, let g), .head(_, _, _, let g), .activity(_, _, _, _, let g), .older(_, _, _, let g), .text(_, _, _, _, let g), .edits(_, _, let g), .post(_, _, _, let g): return g
             }
         }
     }
+
+    /// Where the work of its long turns starts in the view: what the next one is asked to start from as well, while the
+    /// person reads further up, so that nothing goes from under them.
+    package var kept: [Int] { rows.array.compactMap { $0["kept"].int } }
 
     /// The rows the server laid out (`rows` of a conversation), with the person's own clicks
     /// (`open`, by row id) applied: a folded turn leaves out what folds with it, an opened group of
@@ -303,7 +320,7 @@ extension Served.Session {
             case .head:
                 let h = Head(turn: r["turn"].int ?? 0, member: r["member"].str, running: r["running"].bool ?? false,
                              start: r["start"].double ?? 0, end: r["end"].double ?? 0, stats: r["stats"].str, summary: r["summary"].str,
-                             step: r["step"].int, heading: r["heading"].string)
+                             step: r["step"].int, heading: r["heading"].string, kept: r["kept"].int)
                 out.append(.head(id: id, h, open: r["open"].bool.map { open[id] ?? $0 }, gap: gap))
             case .activity:
                 let shown = evs(r["events"])
@@ -312,6 +329,8 @@ extension Served.Session {
                 // the group is opened (`RecordModel.viewPath`); meanwhile it is drawn without them.
                 guard !shown.isEmpty || !r["events"].array.isEmpty else { continue }
                 out.append(.activity(id: id, events: shown, open: state, summary: r["summary"].str, gap: gap))
+            case .older:
+                out.append(.older(id: id, count: r["count"].int ?? 0, from: r["from"].int ?? 0, gap: gap))
             case .text:
                 let shown = evs(r["events"])
                 guard !shown.isEmpty else { continue }

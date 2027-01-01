@@ -14,9 +14,19 @@ def settled(cv):
     return cv["following"] and cv["offset"] + cv["height"] >= cv["content"] - 32
 
 
-@scenario("chat-turns", own=True, app=True, budget=90)
+def moves(before, after):
+    """The rows drawn in both that are not where they were."""
+    then, now = ({r["id"]: r["top"] for r in cv["rows"]} for cv in (before, after))
+    return {i: (then[i], now[i]) for i in then.keys() & now.keys() if abs(then[i] - now[i]) > 1}
+
+
+def stays(before, after):
+    return {r["id"] for r in before["rows"]} & {r["id"] for r in after["rows"]} and not moves(before, after)
+
+
+@scenario("chat-turns", own=True, app=True, budget=120)
 def chat_turns(ctx, c):
-    """对话里进行中的一轮展开，做完收成一行：改动带行号，命令和输出分开，只留最后 16 行，能看全部，失败写退出码；思考的小标题写在「正在工作」那一行；自己点过的以点过的为准，停下来没有回答的不收，上翻时不收、位置不动"""
+    """对话里进行中的一轮展开，做完收成一行：改动带行号，命令和输出分开，只留最后 16 行，能看全部，失败写退出码；思考的小标题写在「正在工作」那一行；自己点过的以点过的为准，停下来没有回答的不收，上翻时不收、位置不动；几百条命令的一轮只给最新的一段，更早的一批批要，看着的地方不动"""
     # Of its own: it turns the app, and with it the service, to English and back.
     with ctx.private("chat-turns") as ctx:
         _run(ctx, c)
@@ -127,12 +137,34 @@ def _run(ctx, c):
     time.sleep(1)
     st = app.do(f"shot {chat}-turn-read")
     after = st["run"]["conversation"]
-    tops = lambda cv: {r["id"]: r["top"] for r in cv["rows"]}  # noqa: E731
-    same = tops(before).keys() & tops(after).keys()
-    moved = {i: (tops(before)[i], tops(after)[i]) for i in same if abs(tops(before)[i] - tops(after)[i]) > 1}
-    c(head(st)["open"] is True and not after["following"] and same and not moved, f"应用：往上翻着时做完，这一轮不收，看着的地方不动（{head(st)['open']}，动了的 {moved}）")
+    c(head(st)["open"] is True and not after["following"] and stays(before, after), f"应用：往上翻着时做完，这一轮不收，看着的地方不动（{head(st)['open']}，动了的 {moves(before, after)}）")
     st = app.until(lambda s: head(s)["id"] == row and head(s)["open"] is False and settled(s["run"]["conversation"]), "回到最新一行才收起来", "scroll-end",
                    show=lambda s: (head(s), s["run"]["conversation"]["following"]))
     kinds = [r["kind"] for r in lead(st)["rows"]]
     c("activity" not in kinds[len(kinds) - kinds[::-1].index("head"):], "应用：回到最新一行，这一轮收成一行")
+
+    # A turn of hundreds of commands: the page has its newest, and the older come a batch at a time over what is read, which stays
+    # where it is, as it does when the turn is over meanwhile.
+    h.act("message", member="lead", text="[calls:400] 跑很多命令")
+    older = lambda s: next((r["count"] for r in lead(s)["rows"] if r["kind"] == "older"), None)  # noqa: E731
+    st = app.until(lambda s: head(s)["running"] and call(s, "ls part400") and older(s) == 280 and settled(s["run"]["conversation"]), "几百条命令的一轮", show=lambda s: (older(s), lead(s)["rows"][-2:]))
+    c(len(st["run"]["conversation"]["rows"]) <= 60, f"应用：只画最新的一段（画了 {len(st['run']['conversation']['rows'])} 行）")
+    app.do("swipe 300")
+    app.until(lambda s: not s["run"]["conversation"]["following"], "往上翻了")
+    want = lambda s: next((x for x in s["clickable"] if x.startswith("显示更早的 60 条（还有 280 条）")), None)  # noqa: E731
+    st = app.until(want, "翻到服务端没发的那些", "earlier", "swipe 2000", show=lambda s: (s["clickable"], s["run"]["conversation"]["offset"]))
+    time.sleep(1)
+    before = app.do(f"shot {chat}-turn-older")["run"]["conversation"]
+    st = app.until(lambda s: older(s) == 220, "再要 60 条", f"click {want(st)}", show=lambda s: (older(s), s["clickable"]))
+    time.sleep(1)
+    after = app.do(f"shot {chat}-turn-older-more")["run"]["conversation"]
+    c(call(st, "ls part221") and call(st, "ls part400"), "应用：点「显示更早的」，前面 60 条来了，后面的还在")
+    c(stays(before, after), f"应用：更早的加进来时，看着的地方不动（{moves(before, after)}）")
+    t.fake.touch("chat-go")
+    app.until(lambda s: not head(s)["running"], "翻上去的时候做完")
+    time.sleep(1)
+    st = app.do()
+    c(head(st)["open"] is True and older(st) == 220 and stays(after, st["run"]["conversation"]), f"应用：翻着时这一轮做完，看到的还在，地方不动（{older(st)}，{moves(after, st['run']['conversation'])}）")
+    st = app.until(lambda s: head(s)["open"] is False and settled(s["run"]["conversation"]), "回到最新一行才收起来", "scroll-end", show=head)
+    c(older(st) is None, "应用：收起来以后只剩一行")
     c(not st.get("unknown"), f"没有不认识的命令（{st.get('unknown')}）")
