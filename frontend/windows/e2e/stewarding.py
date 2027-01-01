@@ -12,6 +12,9 @@ from app import drawn
 from delivering import png
 from lib import ROOT, git_repo, home_db, wait
 from scenarios import fits, scenario
+from stand_in_feishu import SECRET as APP_SECRET
+from stand_in_feishu import TICKET, Feishu, made
+from stand_in_feishu import message as in_feishu
 from stand_in_ilink import ILink, message
 from stand_in_steward import stand_in_sidecar
 from stand_in_telegram import SECRET, STRANGER, TOKEN, Telegram
@@ -1040,6 +1043,93 @@ def telegram_connected(ctx, c, bot):
     c(not os.path.exists(os.path.join(ctx.home, "data", "secrets", "steward", "telegram.json")), "凭据删掉了")
     leaks = [name for name, text in everything_written(ctx) if SECRET.encode() in text]
     c(not leaks, f"令牌没有出现在日志和驱动写的状态里（{leaks}）")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("steward-feishu", menus=True)
+def steward_feishu(ctx, c):
+    """管家接飞书：「设置 › 管家」的聊天渠道里先写明经过飞书的服务器、公司管理员可能看得到；画出二维码，扫码后连上，写着机器人的名字；自己单独说的话进对话、标着「飞书」，群里的和别人的不进；应用停用时写着去哪里看，恢复后自己接着连；断开后凭据删掉；也能手填 App ID 和 App Secret，没填全不能连，把写着的数字发给机器人的人才是本人；App Secret 和票据不在日志和驱动写的状态里"""
+    f = Feishu()
+    try:
+        feishu_connected(ctx, c, f)
+    finally:
+        f.server.shutdown()
+
+
+def feishu_connected(ctx, c, f):
+    begin(ctx, JANUS_FEISHU_URL=f.url)
+    set_up(ctx)
+    app = ctx.open()
+    app.ready()
+    phone = lambda s: next(r for r in s["steward"]["channels"]["rows"] if r["id"] == "feishu")  # noqa: E731
+
+    def both(name, what):
+        app.do("appearance light", f"shot {name}", "appearance dark", f"shot {name}-dark", "appearance light")
+        c(drawn(app.picture(name)) and drawn(app.picture(f"{name}-dark")), f"{what}，浅色和深色（{name}.png、{name}-dark.png）")
+
+    app.until(lambda s: "连接聊天渠道" in s["clickable"], "管家页的顶栏能连聊天渠道", "open steward")
+    app.do("click 连接聊天渠道")
+    app.until(lambda s: s["settingsTab"] == "steward" and "连接飞书" in s["clickable"], "带到「设置 › 管家」的聊天渠道一节")
+    app.do("click 连接飞书")
+    st = app.until(lambda s: phone(s)["ways"][0]["button"] in s["clickable"], "点了「连接飞书」，写着连接之前要知道的")
+    scan, by_hand = phone(st)["ways"]
+    c(set(phone(st)["intro"]) <= set(st["texts"]) and any("飞书的服务器" in line and "管理员也可能看得到" in line for line in phone(st)["intro"]), "写明会经过飞书的服务器，公司管理员可能看得到")
+    c(by_hand["name"] in st["clickable"], "能换成手填的连法")
+    both("steward-feishu-off", "连接之前要知道的几句和两种连法")
+
+    app.do(f"click {scan['button']}")
+    st = app.until(lambda s: phone(s)["binding"] and phone(s)["binding"]["qr"] and "取消" in s["clickable"], "取到二维码")
+    c(phone(st)["binding"]["qr"].startswith(f"{f.url}/page/launcher?user_code=JANUS-E2E") and set(phone(st)["binding"]["steps"]) <= set(st["texts"]), "画出服务给的二维码，写着接下来的几步")
+    both("steward-feishu-scan", "二维码和接下来的几步")
+    f.registers.append(made())
+    st = app.until(lambda s: phone(s)["state"] == "connected" and "断开" in s["clickable"], "扫码后连上了", timeout=60)
+    wait(lambda: f.conn and f.sent, "连上飞书，机器人先打招呼", 30)
+    c(phone(st)["rows"][0]["value"] == "Janus 管家" and "Janus 管家" in st["texts"], "写着机器人的名字")
+    both("steward-feishu-connected", "已连接的一节")
+
+    f.hand("e1", in_feishu("om_1", "ou_x", "我是陌生人"))
+    f.hand("e2", in_feishu("om_2", "ou_me", "群里的话", chat="group"))
+    f.hand("e3", in_feishu("om_3", "ou_me", "今天有什么要做的"))
+    app.do("back", "open steward")
+    st = app.until(lambda s: len(s["steward"]["messages"]) == 2 and "已发回飞书" in s["texts"], "手机上说的话和回答都在对话里", timeout=120)
+    c(said(st) == ["今天有什么要做的", "收到"] and "飞书 · 已连接" in st["clickable"], "只有自己单独说的进了对话；顶栏写着已连接")
+    both("steward-feishu-chat", "对话里从飞书来的话和回答")
+
+    # Turned off on the open platform: it says where to look, and comes back by itself.
+    f.off = 10014
+    f.cut()
+    app.do("click 飞书 · 已连接")
+    st = app.until(lambda s: phone(s)["problem"], "应用停用了，写着", timeout=60)
+    c("是不是停用了" in json.dumps(phone(st)["problem"], ensure_ascii=False) and "重新连接" not in st["clickable"], "写着去开放平台看什么；它自己会再连，没有要点的")
+    both("steward-feishu-off-there", "应用停用时要做的")
+    f.off = None
+    app.until(lambda s: phone(s)["state"] == "connected" and not phone(s)["problem"], "恢复后自己连上", timeout=60)
+    app.do("answer yes", "click 断开", "answer no")
+    app.until(lambda s: phone(s)["state"] == "off" and "连接飞书" in s["clickable"], "断开了")
+    secret = os.path.join(ctx.home, "data", "secrets", "steward", "feishu.json")
+    c(not os.path.exists(secret), "凭据删掉了")
+    wait(lambda: f.conn is None, "长连接关了", 20)
+
+    # An app of theirs, filled in: whoever sends the number is the person.
+    app.do("click 连接飞书", f"click {by_hand['name']}")
+    st = app.until(lambda s: set(by_hand["guide"]) <= set(s["texts"]), "换成手填，写着要做的几步")
+    c(by_hand["button"] not in st["clickable"], "没填时不能连")
+    _, app_id, app_secret = [i["label"] for i in by_hand["inputs"]]
+    c(by_hand["button"] not in app.do(f"fill {app_id} cli_e2e")["clickable"], "只填了 App ID 也不能连")
+    app.do(f"bring {scan['name']}")
+    both("steward-feishu-by-hand", "手填的几步和输入框")
+    app.do(f"fill {app_secret} {APP_SECRET}", f"click {by_hand['button']}")
+    st = app.until(lambda s: phone(s)["binding"] and phone(s)["binding"]["say"] and phone(s)["binding"]["say"]["text"] in s["texts"], "写着要发给机器人的数字", timeout=60)
+    both("steward-feishu-number", "要发给机器人的数字")
+    wait(lambda: f.conn, "等数字的长连接", 20)
+    number, greeted = phone(st)["binding"]["say"]["text"], len(f.sent)
+    f.hand("n1", in_feishu("om_n1", "ou_x", "你好"))
+    f.hand("n2", in_feishu("om_n2", "ou_me", number))
+    app.until(lambda s: phone(s)["state"] == "connected", "认出本人，连上了", timeout=60)
+    wait(lambda: len(f.sent) > greeted, "打招呼", 20)
+    c(f.sent[-1]["receive_id"] == "ou_me" and os.path.exists(secret), "发来数字的人就是本人")
+    leaks = [name for name, text in everything_written(ctx) if APP_SECRET.encode() in text or TICKET.encode() in text]
+    c(not leaks, f"App Secret 和票据没有出现在日志和驱动写的状态里（{leaks}）")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 

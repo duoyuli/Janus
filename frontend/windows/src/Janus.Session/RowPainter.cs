@@ -47,7 +47,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         // What the row shows besides itself, so that it is drawn again when that changes.
         object? beside = row switch
         {
-            Row.Head head => (Whose(head), head.Running ? talk.Session.Quiet : null, Called(head.Step)),
+            Row.Head head => (Whose(head), head.Running ? talk.Session.Quiet : null, Called(head.Step), talk.Holds(head.Id)),
             Row.Activity activity => new Many<Json>([.. activity.Calls.Select(Called)]),
             Row.Post post => PostView.Drawn(run, post.News, talk),
             Row.Item { Piece.Line: Line.Dispatched given } => View.Dispatched.Item(given.Id),
@@ -93,7 +93,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     {
         FrameworkElement Line() => head.Running ? Going(head) : Parts.Text(head.Summary, Face.Note, Theme.Faint);
         return Parts.Column(6, SpeakerLine.Of(run.Root, Whose(head)),
-            head.Open is { } open ? Parts.FoldLine(Line(), open ? L.Text("收起这一轮的工作过程") : L.Text("展开这一轮的工作过程"), open, () => run.Set(talk, head.Id, !open)) : head.Running ? Line() : null);
+            head.Open is { } open ? Parts.FoldLine(Line(), open ? L.Text("收起这一轮的工作过程") : L.Text("展开这一轮的工作过程"), open, () => run.Set(talk, head.Id, !open)) : head.Running || talk.Holds(head.Id) ? Line() : null);
     }
 
     /// <summary>What the turn is at, a light passing over it; after a while without a word from the agent, that too.</summary>
@@ -233,6 +233,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             var under = !open ? diffs.Count > 0 || !recorded.Runs && recorded.Tail is null ? null : Follows(Tail, () => Tail() is { } tail ? ToolOutput.Tail(tail, () => Turn(true)) : null)
                 : Parts.Column(8, diffs.Count > 0 ? ToolOutput.Changes(diffs, View.Workdir, $"all {call.Event.Seq}", opened)
                     : Follows(Output, () => ToolOutput.Whole(live["input"].Str.Length > 0 ? typed : data["full"]["input"].String ?? typed, Output(), recorded, effects)),
+                    // What it would have changed does not say why it did not.
+                    failed && diffs.Count > 0 && (Output().Length > 0 || recorded.Cut.Count > 0) ? ToolOutput.Whole("", Output(), recorded, effects) : null,
                     tool.Files.Count == 0 ? null : Named(tool.Files));
             if (under is null) return;
             under.Margin = new(Inset, 0, 0, 6);
@@ -384,7 +386,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             foreach (var file in all ? edits.Files : edits.Files.Take(Files))
             {
                 var path = Inside(file.Path);
-                var line = Fold($"file {edits.Id} {file.Path}", () => Told(FileLine.Of(path, file.Added, file.Removed), Format.Path(file.Path)), FileLine.Said(path, file.Added, file.Removed), () => Parts.Column(6, [.. file.Edits.Select(e => Code.Lines(e))]));
+                var line = Fold($"file {edits.Id} {file.Path}", () => Told(FileLine.Of(path, file.Added, file.Removed), Format.Path(file.Path)), FileLine.Said(path, file.Added, file.Removed), () => Parts.Column(6, [.. file.Edits.SelectMany(e => new UIElement?[] { Code.Lines(e), ToolOutput.LeftOut(e.Rest) })]));
                 list.Children.Add(new Border { Child = line, Padding = new(0, 4, 0, 4), BorderBrush = Theme.Line, BorderThickness = new(0, 1, 0, 0) });
             }
             if (!all && edits.Files.Count > Files)

@@ -48,7 +48,7 @@ MAIN = (
     Feature("谁能用接口", ("access",), ("access",)),
 )
 OFTEN = (
-    Feature("看会话、说话", ("sessions", "chat-turns"), (), ("writing", "chat-edits", "chat-turns", "session-bar")),
+    Feature("看会话、说话", ("sessions", "chat-turns"), (), ("writing", "chat-edits", "chat-turns", "chat-reading", "session-bar")),
     Feature("回答审批和提问，收件箱", ("decisions",), (), ("answering", "requests", "inbox")),
     Feature("在副本里做", ("chat-copies", "worktrees"), ("chat-copies", "worktrees"), ("chat-copy",)),
     Feature("直接改文件夹", ("in-folder",), ("in-folder",), ("in-folder",)),
@@ -115,7 +115,7 @@ AREAS = (
     Area("更新", r"^frontend/.*(updat|whatsnew|releasenotes|/releases\.cs|versions\.cs|installedapps|codesigning|velopack)", ("updates",), ("updates",)),
     Area("命令行", r"^backend/src/cli/|assets/(cli|home)/", ("cli",)),
     Area("语言", r"lang\.rs$|localization|\.lproj/", ("language",), ("preferences",)),
-    Area("管家：飞书", r"feishu", ("feishu",)),
+    Area("管家：飞书", r"feishu", ("feishu",), ("steward-feishu",)),
     Area("管家：聊天渠道", r"steward.*(wechat|telegram|channel)|channelsection", ("wechat", "telegram"), ("steward-wechat", "steward-telegram")),
     Area("管家：本机的日历、提醒事项和备忘录", r"JanusApple/|steward.*apple", ("apple-apps",)),
     Area("管家：信息源和账号", r"steward.*(connect|source|accountdetails)|servicemarks|sourcemark|state/connectsheet", ("connectors",), ("steward-sources", "steward-accounts")),

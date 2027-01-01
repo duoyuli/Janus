@@ -5,7 +5,7 @@ namespace Janus.Tests;
 public sealed class DiagramsTests
 {
     /// <summary>A page that does what it is told: how wide the picture is, or a way to go wrong.</summary>
-    private sealed class Told : IDiagramPage
+    private sealed class Told(Task held) : IDiagramPage
     {
         public int Drew { get; private set; }
         public bool Gone { get; private set; }
@@ -15,6 +15,11 @@ public sealed class DiagramsTests
         {
             Drew++;
             await Task.Yield();
+            if (source == "held")
+            {
+                await held;
+                return null;
+            }
             if (source == "never") await Task.Delay(Timeout.Infinite);
             if (source == "ends") Gone = true;
             if (source is "ends" or "wrong") throw new InvalidOperationException(source);
@@ -25,6 +30,8 @@ public sealed class DiagramsTests
     }
 
     private readonly List<Told> opened = [];
+    /// <summary>Until then the page is at the diagram "held".</summary>
+    private readonly TaskCompletionSource goes = new();
 
     private static Task<DiagramPicture?> Draw(Diagrams diagrams, string source, bool dark) => diagrams.Draw(source, dark, TestContext.Current.CancellationToken);
 
@@ -32,7 +39,7 @@ public sealed class DiagramsTests
         new(html =>
         {
             Assert.Equal("page", html);
-            opened.Add(new());
+            opened.Add(new(goes.Task));
             return Task.FromResult<IDiagramPage?>(opened[^1]);
         })
         { Patience = TimeSpan.FromMilliseconds(300), Idle = idle ?? TimeSpan.FromMinutes(1), Reads = reads ?? (() => Task.FromResult<string?>("page")) };
@@ -47,10 +54,10 @@ public sealed class DiagramsTests
         Assert.Equal([0, 1], light.Png.Concat(dark!.Png));
         Assert.Same(light, diagrams.Drawn("20", false));
         Assert.Same(light, await Draw(diagrams, "20", false));
-        foreach (var bad in new[] { "nothing", "wrong", "nothing", "wrong" }) Assert.Null(await Draw(diagrams, bad, false));
-        Assert.Equal(4, opened.Single().Drew);
+        foreach (var bad in new[] { "nothing", "nothing", "nothing" }) Assert.Null(await Draw(diagrams, bad, false));
+        Assert.Equal(3, opened.Single().Drew);
         foreach (var none in new[] { "", " \n", new string('1', Diagrams.Longest + 1) }) Assert.Null(await Draw(diagrams, none, false));
-        Assert.Equal(4, opened.Single().Drew);
+        Assert.Equal(3, opened.Single().Drew);
     }
 
     [Fact]
@@ -59,7 +66,19 @@ public sealed class DiagramsTests
         var diagrams = Made();
         foreach (var (source, width) in new (string, double?)[] { ("20", 20), ("never", null), ("30", 30), ("ends", null), ("40", 40), ("never", null) })
             Assert.Equal(width, (await Draw(diagrams, source, false))?.Width);
-        Assert.Equal([true, true, false], opened.Select(p => p.Closed));
+        Assert.Equal([true, true, true], opened.Select(p => p.Closed));
+    }
+
+    /// <summary>The computer slept or the web view ended: that says nothing of the diagram. It is tried again when it is next looked at, and then no more.</summary>
+    [Theory]
+    [InlineData("never")]
+    [InlineData("ends")]
+    [InlineData("wrong")]
+    public async Task What_went_wrong_once_is_tried_once_more(string source)
+    {
+        var diagrams = Made();
+        for (var i = 0; i < 4; i++) Assert.Null(await Draw(diagrams, source, false));
+        Assert.Equal(2, opened.Sum(p => p.Drew));
     }
 
     [Fact]
@@ -94,11 +113,13 @@ public sealed class DiagramsTests
     {
         var diagrams = Made();
         var gone = new CancellationTokenSource();
+        var first = Draw(diagrams, "held", false);
         var all = Enumerable.Range(1, 20).Select(n => diagrams.Draw($"{n}", false, n % 2 == 0 ? gone.Token : default)).ToList();
         await gone.CancelAsync();
-        await Task.WhenAll(all);
+        goes.SetResult();
+        await Task.WhenAll([first, .. all]);
         Assert.Equal(19, (await all[18])?.Width);
-        Assert.True(opened.Single().Drew < 20);
+        Assert.Equal(11, opened.Single().Drew);
         Assert.Null(diagrams.Drawn("20", false));
     }
 }

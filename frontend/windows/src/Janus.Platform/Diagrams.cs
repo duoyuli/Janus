@@ -27,6 +27,9 @@ public sealed class Diagrams(Func<string, Task<IDiagramPage?>> open)
     private readonly SemaphoreSlim turn = new(1);
     /// <summary>What was drawn, the oldest first; null for what cannot be: it is not tried again.</summary>
     private readonly List<(string Key, DiagramPicture? Picture)> kept = [];
+    /// <summary>What went wrong once without a word that it cannot be drawn, as with the computer asleep meanwhile or the web view ended: tried once more, the next time it is looked
+    /// at.</summary>
+    private readonly HashSet<string> failed = [];
     private IDiagramPage? page;
     private CancellationTokenSource? resting;
 
@@ -50,16 +53,25 @@ public sealed class Diagrams(Func<string, Task<IDiagramPage?>> open)
         try
         {
             if (Known(key) is (true, var meanwhile)) return meanwhile;
+            // Its turn may come in the moment it is let go of.
+            if (stop.IsCancellationRequested) return null;
             resting?.Cancel();
             if (page is { Gone: true }) Close();
             // Without the page, as while the service starts, it is asked for again the next time.
             if (page is null && (await Tried(() => Reads?.Invoke() ?? Task.FromResult<string?>(null)) is not { Length: > 0 } html || (page = await Opened(html)) is null)) return null;
-            var drawing = Tried(() => page!.Draw(source, dark));
+            var said = false;
+            var drawing = Tried(async () =>
+            {
+                var drawn = await page!.Draw(source, dark);
+                said = true;
+                return drawn;
+            });
             var inTime = await Task.WhenAny(drawing, Task.Delay(Patience, CancellationToken.None)) == drawing;
             var picture = inTime ? await drawing : null;
             // Too slow, or its process is gone: the next one starts anew.
+            var well = inTime && said && !page!.Gone;
             if (!inTime || page!.Gone) Close();
-            Keep(key, picture);
+            if (well || picture is not null || !failed.Add(key)) Keep(key, picture);
             return picture;
         }
         finally

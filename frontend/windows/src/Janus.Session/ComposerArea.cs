@@ -32,6 +32,10 @@ public sealed partial class ComposerArea : View
     private readonly KeyedPanel settings = new() { Orientation = Orientation.Horizontal, Spacing = 6 }, buttons = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     /// <summary>Who hears what is written, or how the session stands: what the settings and the buttons leave room for.</summary>
     private readonly TextBlock said = Parts.Text("", Face.Note, Theme.Faint);
+    /// <summary>With less room than this nothing is said of how the session stands: a word and a dot tell nothing, and the turn's own line says it. Who hears what is written is said
+    /// nowhere else, and its tip has all of it.</summary>
+    private const double Told = 64;
+    private bool addressed;
     private readonly Func<string?>? note;
     /// <summary>The settings, which move sideways where even so there is no room for them, and what is said after them. The buttons stay in view.</summary>
     private readonly ScrollView across;
@@ -141,8 +145,9 @@ public sealed partial class ComposerArea : View
                 DrawSettings();
             }
             settings.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
-            if (settings.DesiredSize.Width <= foot.ActualWidth) return;
+            if (settings.DesiredSize.Width <= foot.ActualWidth) break;
         }
+        said.Visibility = addressed || foot.ActualWidth - settings.DesiredSize.Width - foot.ColumnSpacing >= Told ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void DrawSettings()
@@ -150,7 +155,9 @@ public sealed partial class ComposerArea : View
         var mode = Session.Mode;
         var ready = run.Live && Session.ControlsState == SessionView.Settings.Ready;
         var waits = mode.Tone is Tone.Red or Tone.Amber;
-        var words = mode.Enabled && !waits && note?.Invoke() is { } hears ? hears : mode.State;
+        var hears = mode.Enabled && !waits ? note?.Invoke() : null;
+        addressed = hears is not null;
+        var words = hears ?? mode.State;
         // The field says it already once the session is over.
         said.Text = words == mode.Placeholder ? "" : words;
         said.Foreground = waits ? Theme.You : Theme.Faint;
@@ -216,7 +223,7 @@ public sealed partial class ComposerArea : View
     }
 
     /// <summary>What is offered takes the keys while it is open; then Esc takes the last message back.</summary>
-    private bool Took(VirtualKey key) => talk.Suggestions.Rows.Count > 0 ? SuggestionsView.Took(talk.Suggestions, key) : key == VirtualKey.Escape && run.TakeBack(talk);
+    private bool Took(VirtualKey key) => talk.Suggestions.Rows.Count > 0 ? SuggestionsView.Took(talk.Suggestions, key, () => { if (sendKey() == SendKey.Enter) _ = run.Send(talk); }) : key == VirtualKey.Escape && run.TakeBack(talk);
 
     private async void Do(Mode.Act act)
     {

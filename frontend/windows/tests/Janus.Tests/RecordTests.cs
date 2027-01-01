@@ -448,6 +448,66 @@ public sealed class RecordTests
         Assert.Empty(list.Rows);
     }
 
+    /// <summary>Enter on a list of a letter ago: where there is nothing to take now, or nobody says, it does what it does without a list. Tab does nothing.</summary>
+    [Fact]
+    public void Enter_is_not_lost_where_nothing_is_offered_any_more()
+    {
+        var (taken, sent) = (0, 0);
+        SuggestionList Waiting()
+        {
+            var list = new SuggestionList(_ => taken++);
+            list.Stand(new("看@m", 3));
+            list.For("看@m");
+            list.Take(Files("看@m", "", "a.md"));
+            list.Stand(new("看@ma", 4));
+            list.For("看@ma");
+            return list;
+        }
+        var list = Waiting();
+        list.Accept(() => sent++);
+        list.Take(Files("看@ma", ""));
+        Assert.Equal((0, 1), (taken, sent));
+        list = Waiting();
+        list.Accept(() => sent++);
+        list.Unsaid("看@m");
+        Assert.Equal((1, 1), (sent, list.Rows.Count));
+        list.Unsaid("看@ma");
+        Assert.Equal((2, 0), (sent, list.Rows.Count));
+
+        list = Waiting();
+        list.Accept();
+        list.Take(Files("看@ma", ""));
+        // Closed or written on, the key was for what stood there.
+        list = Waiting();
+        list.Accept(() => sent++);
+        list.Close();
+        list.Take(Files("看@ma", ""));
+        list = Waiting();
+        list.Accept(() => sent++);
+        list.Stand(new("看@mai", 5));
+        list.For("看@mai");
+        list.Take(Files("看@mai", "", "mail.rs"));
+        Assert.Equal((0, 2), (taken, sent));
+    }
+
+    [Fact]
+    public void A_list_the_service_no_longer_answers_for_is_let_go() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        var (chat, sent) = (model.Lead, 0);
+        service.Says(Path + "/suggest", Commands);
+        chat.Draft = "/";
+        await OneThread.Until(() => chat.Suggestions.Rows.Count == 2, "the commands");
+        service.Says(Path + "/suggest", "{}", HttpStatusCode.InternalServerError);
+        chat.Draft = "/r";
+        chat.Suggestions.Accept(() => sent++);
+        await OneThread.Until(() => chat.Suggestions.Rows.Count == 0, "the list to go");
+        Assert.Equal(("/r", 1), (chat.Draft, sent));
+        model.Close();
+    });
+
     [Fact]
     public void A_file_taken_in_the_middle_leaves_what_follows_and_the_caret_after_it() => OneThread.Run(async () =>
     {
@@ -509,6 +569,12 @@ public sealed class RecordTests
         chat.Draft = "";
 
         service.Says(Path + "/actions", """{"message":"不行"}""", HttpStatusCode.BadRequest);
+        // Its picture cannot be had: it would be lost, so the message stays where it is.
+        Assert.True(model.TakeBack(chat));
+        await OneThread.Until(() => model.Root.Toast is not null, "why not");
+        Assert.Equal(("这条消息的图片读不出来，它还在原处", 0), (model.Root.Toast, service.Count($"POST {Path}/actions")));
+
+        service.Says(Path + "/image", "GIF89a");
         Assert.True(model.TakeBack(chat));
         await OneThread.Until(() => model.Root.Problems.Count == 1, "the refusal");
         Assert.True(chat.Empty);
@@ -520,8 +586,7 @@ public sealed class RecordTests
         Assert.Equal("写错了\n先写了", chat.Draft);
         var sent = service.Sent.Last(s => s.Path == Path + "/actions").Body;
         Assert.Equal(("retract", "m1", "lead"), (sent["type"].Str, sent["id"].Str, sent["member"].Str));
-        // Its picture is gone from the service: the words come back without it.
-        Assert.Empty(chat.Images);
+        Assert.Equal(["1.png"], chat.Images.Select(i => i.Name));
         model.Close();
     });
 
@@ -544,6 +609,16 @@ public sealed class RecordTests
         Assert.Equal(["images/a.png"], first.Images);
         Assert.Empty(chat.OnTheirWay[1].Acts);
 
+        // What of it would be lost in the composer keeps it in the queue, where it can be asked for again.
+        await model.Do(chat, first, WaitingAct.Edit);
+        Assert.Equal("这条消息的图片读不出来，它还在原处", model.Root.Toast);
+        service.Says(Path + "/image", "GIF89a");
+        chat.Images = [.. Enumerable.Repeat(Attachment.Of("GIF89a"u8.ToArray(), "x.gif")!, Attachment.Most)];
+        await model.Do(chat, first, WaitingAct.Edit);
+        Assert.Equal("输入框里最多放 10 张图片，先去掉几张", model.Root.Toast);
+        Assert.Equal((0, 2, false, Attachment.Most), (service.Count($"POST {Path}/actions"), chat.OnTheirWay.Count, chat.Changing(first), chat.Images.Count));
+        chat.Images = [];
+
         service.Says(Path + "/actions", """{"message":"这条消息已经送出去了，改不了"}""", HttpStatusCode.Conflict);
         await model.Do(chat, first, WaitingAct.Edit);
         Assert.Equal((1, 2, true), (model.Root.Problems.Count, chat.OnTheirWay.Count, chat.Empty));
@@ -555,7 +630,7 @@ public sealed class RecordTests
         await Task.WhenAll(model.Do(chat, first, WaitingAct.Edit), model.Do(chat, first, WaitingAct.Edit));
         var sent = service.Sent.Where(s => s.Path == Path + "/actions").Skip(before).Select(s => s.Body).ToList();
         Assert.Equal(("unsend", "m1", "lead"), (Assert.Single(sent)["type"].Str, sent[0]["id"].Str, sent[0]["member"].Str));
-        Assert.Equal(("第一条\n先写了", 1), (chat.Draft, chat.Called));
+        Assert.Equal(("第一条\n先写了", 1, 1), (chat.Draft, chat.Called, chat.Images.Count));
         Assert.Equal(["第二条"], chat.OnTheirWay.Select(p => p.Text));
 
         await model.Do(chat, chat.OnTheirWay[0], WaitingAct.SendNow);
@@ -1012,6 +1087,30 @@ public sealed class RecordTests
         Assert.Equal("open Activity Text Edits", Kinds(chat));
         chat.Set(-9, false);
         Assert.Equal("folded Text Edits", Kinds(chat));
+    }
+
+    /// <summary>A turn that only says something has a line while it runs, and the newest reply is whole until there is a newer one: both stay while the person reads further up.</summary>
+    [Fact]
+    public void Neither_the_line_of_a_turn_nor_the_reply_being_read_goes_while_the_person_reads_further_up()
+    {
+        static RecordView At(int seq, bool running, bool newer) => new(Json.Parse($$$$"""
+            {"seq":{{{{seq}}}},"live":true,"run":{"kind":"chat","status":"running"},
+             "events":[{"seq":2,"type":"member.message","data":{"text":"很长的回复"}},{"seq":5,"type":"member.message","data":{"text":"下一条"}}],
+             "sessions":{"member:lead":{"rows":[
+               {"kind":"text","id":2,"events":[2],"reply":true,"turn":1,"open":{{{{(newer ? "false" : "null")}}}},"summary":"很长"},
+               {"kind":"head","id":-9,"turn":2,"member":"lead","running":{{{{(running ? "true" : "false")}}}},"summary":"用了 3 秒"}{{{{(newer ? "," : "")}}}}
+               {{{{(newer ? """{"kind":"text","id":5,"events":[5],"reply":true,"turn":2}""" : "")}}}}]}}}
+            """));
+        static string Said(Conversation chat) => string.Join('|', chat.Rows.OfType<Row.Text>().Select(t => t.Words));
+        var chat = new Conversation(SessionTarget.Lead);
+        chat.Take(At(4, running: true, newer: false));
+        Assert.True(chat.Hold());
+        // Already held: nothing else to read.
+        Assert.False(chat.Hold());
+        chat.Take(At(5, running: false, newer: true));
+        Assert.Equal(("很长的回复|下一条", true), (Said(chat), chat.Holds(-9)));
+        chat.Release();
+        Assert.Equal(("很长|下一条", false), (Said(chat), chat.Holds(-9)));
     }
 
     [Fact]

@@ -851,7 +851,7 @@ def chat_edits(ctx, c):
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 
-@scenario("chat-turns", beside=True)
+@scenario("chat-turns")
 def chat_turns(ctx, c):
     """对话里进行中的一轮展开，做完收成一行：改动带行号，命令和输出分开，只留最后 16 行，能看全部，失败写退出码；思考的小标题写在「正在工作」那一行；上翻时不收"""
     ctx.serve()
@@ -883,7 +883,7 @@ def chat_turns(ctx, c):
     open(go, "w").close()
     st = app.until(lambda s: not head(s)["running"] and head(s)["open"] is False and replies(s), "做完收成一行", show=lead)
     kinds = [r["kind"] for r in lead(st)["rows"]]
-    c(sorted(kinds[kinds.index("head") + 1:]) == ["edits", "reply"], f"回答和改动卡片留在外面（{kinds}）")
+    c(sorted(k for k in kinds[kinds.index("head") + 1:] if k != "item") == ["edits", "reply"], f"回答和改动卡片留在外面（{kinds}）")
     app.do("shot turn-over", "click 展开这一轮的工作过程")
     st = app.until(lambda s: any("退出码 101" in t for t in s["texts"]), "点开，失败的命令写着退出码", "shot turn-failed")
     c(any(t.endswith("test ledger::total ... FAILED") for t in st["texts"]), "输出的最后一行还在")
@@ -904,4 +904,49 @@ def chat_turns(ctx, c):
     back = next(b for b in ("有新消息", "回到最新") if b in st["clickable"])
     app.do(f"click {back}")
     st = app.until(lambda s: head(s)["open"] is False and s["run"]["conversation"]["below"] < 2, "回到最新一行才收起来", show=lambda s: (head(s), s["run"]["conversation"]))
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("chat-reading")
+def chat_reading(ctx, c):
+    """往上翻着读时页面不跳：只有回复的一轮做完、下一轮说完，看着的地方和正在读的长回复都不动，回到最新才收；失败的编辑写出原因；审批的长改动写出还有几行没显示"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    chat = ctx.open_chat(ctx.employee)
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", f"open solo:{chat.id}")
+    page = lambda s: s["run"]["conversation"]  # noqa: E731
+    running = lambda s: any(r["kind"] == "head" and r["running"] for r in lead(s)["rows"])  # noqa: E731
+    chat.act("message", text="[stream] 长回复", member="lead")
+    app.until(lambda s: running(s) and page(s)["top"] > 120, "回复写得比窗口长", show=page)
+    app.do("wheel 3")
+    time.sleep(0.5)
+    before = page(app.do())
+    st = app.until(lambda s: not running(s) and replies(s), "翻上去的时候做完", show=lead)
+    time.sleep(1)
+    after = page(app.do("shot reading-over"))
+    c(not before["following"] and abs(after["top"] - before["top"]) < 2, f"只有回复的一轮做完，看着的地方不动（{before['top']:.0f} 到 {after['top']:.0f}）")
+    chat.act("message", text="下一件", member="lead")
+    st = app.until(lambda s: len(replies(s)) == 2 and not running(s), "下一轮也说完", show=replies)
+    time.sleep(1)
+    after = page(app.do("shot reading-next"))
+    c("第 40 行" in replies(st)[0] and abs(after["top"] - before["top"]) < 2, f"正在读的长回复还是全文，看着的地方不动（{before['top']:.0f} 到 {after['top']:.0f}）")
+    app.do(f"click {next(b for b in ('有新消息', '回到最新') if b in st['clickable'])}")
+    app.until(lambda s: "第 40 行" not in replies(s)[0] and page(s)["below"] < 2, "回到最新，上一条长回复才只留开头", show=replies)
+
+    chat.act("message", text="[edit-fails] 改合计", member="lead")
+    app.until(lambda s: len(replies(s)) == 3 and not running(s), "改文件失败", show=lead)
+    app.do("click 展开这一轮的工作过程")
+    st = app.until(lambda s: any("String to replace not found in file." in t for t in s["texts"]), "失败的编辑写着原因", show=lambda s: s["texts"][-20:])
+    app.do("shot edit-fails")
+    c(any("fn total() -> u32 { 0 }" in t for t in st["texts"]), "要改的内容也在")
+    c(not [r for r in lead(st)["rows"] if r["kind"] == "edits"] and not any(t.startswith("改了 ") for t in st["texts"]), "没改成的文件不算改动")
+
+    chat.act("message", text="[ask-diff:700] 写个长文件", member="lead")
+    st = app.until(lambda s: any("行没有显示" in t for t in s["texts"]), "审批的长改动写着还有几行没显示", show=lambda s: s["texts"][-20:])
+    app.do("shot ask-diff", "appearance dark", "shot ask-diff-dark", "appearance light")
+    c(next(t for t in st["texts"] if "行没有显示" in t).startswith("下面的改动还有 100 行"), "服务端只给 600 行，改动上面写着还差 100 行")
+    c(all(drawn(app.picture(x)) for x in ("reading-over", "reading-next", "edit-fails", "ask-diff", "ask-diff-dark")), "往上翻着、失败的编辑、长改动的审批（reading-*.png、edit-fails.png、ask-diff*.png）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")

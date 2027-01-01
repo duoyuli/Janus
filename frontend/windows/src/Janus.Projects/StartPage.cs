@@ -29,7 +29,7 @@ public sealed partial class StartPage : View
         team = new(store, start) { Margin = new(0, 14, 0, 6) };
         go = Parts.Primary(L.Text("开始"), Go);
         composer = new(Parts.Row(8, 0, settings, go), 76, store.Services.Effects, t => start.Text = t, images => start.Images = images, Go, () => store.Services.SendKey,
-            key => SuggestionsView.Took(start.Suggestions, key), stood: start.Suggestions.Stand);
+            key => SuggestionsView.Took(start.Suggestions, key, () => { if (store.Services.SendKey == SendKey.Enter) Go(); }), stood: start.Suggestions.Stand);
         // What is offered lies over what follows: the page stays where it is, and so does the line being written.
         var column = Parts.Column(0, sentence, composer, new Grid { Children = { under, new SuggestionsView(start.Suggestions) { VerticalAlignment = VerticalAlignment.Top } } });
         column.Padding = new(20, 72, 20, 30);

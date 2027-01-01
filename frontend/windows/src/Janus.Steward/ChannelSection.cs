@@ -108,7 +108,7 @@ internal sealed partial class ChannelSection : View
     }
 
     /// <summary>The way to connect it they chose, the plain one until they do.</summary>
-    private ChannelWay? Way(StewardChannel w) => w.Ways.FirstOrDefault(o => o.Id == way) ?? w.Ways.FirstOrDefault();
+    private ChannelWay? Way(StewardChannel w) => w.Ways.FirstOrDefault(o => o.Id == way) ?? (w.Ways is [var plain, ..] ? plain : null);
 
     /// <summary>Connect again after it did not, the way they chose: with something to fill in first, that is shown.</summary>
     private async Task Again(StewardChannel w)

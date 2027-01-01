@@ -97,6 +97,7 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
         catch (ApiException)
         {
             // Nothing is offered; the words go all the same.
+            if (from == Project?.Id) Suggestions.Unsaid(text);
         }
     }
 

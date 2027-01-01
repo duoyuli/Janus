@@ -11,7 +11,7 @@ public sealed class StewardChannelTests
 {
     private const string At = "/api/steward", Phone = At + "/channels/wechat";
 
-    private static string View(string channel) => $$"""{"name":"小管","talkable":true,"setup":{"step":null},"channels":{"bar":{"text":"微信 · 连接失效","lapsed":true},"rows":[{{channel}}]}}""";
+    private static string View(string channel) => $$$"""{"name":"小管","talkable":true,"setup":{"step":null},"channels":{"bar":{"text":"微信 · 连接失效","lapsed":true},"rows":[{{{channel}}}]}}""";
 
     private static StewardChannel Of(string channel) => new StewardView(Json.Parse(View(channel))).Channels.Rows.Single();
 
