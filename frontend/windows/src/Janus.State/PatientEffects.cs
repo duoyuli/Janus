@@ -79,5 +79,7 @@ public sealed class PatientEffects(ISystemEffects inner, Action<string> say) : I
         }
     }
 
+    public Diagrams? Diagrams { get; init; }
+
     public Task<bool> Ask(Question question) => inner.Ask(question);
 }

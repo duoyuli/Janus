@@ -128,6 +128,12 @@ impl Family {
         self.0.stop(grace);
     }
 
+    /// Whether anything of it still runs. Ask once its first process was waited for: until then that one
+    /// counts, even when it has exited.
+    pub fn is_running(&self) -> bool {
+        self.0.is_running()
+    }
+
     /// Leave what still runs of it to go on by itself, as after a command in a terminal.
     pub fn let_go(self) {
         self.0.let_go();
@@ -187,8 +193,10 @@ mod tests {
         // On a busy machine the grace can be over before this looks; only within it does
         // "still there" say TERM did not end it. Windows does not ask.
         let alive = is_running(other);
+        assert_eq!(family.is_running(), alive || is_running(other), "what it started is still of it");
         assert!(alive || cfg!(windows) || asked.elapsed() >= grace, "TERM alone should not end it");
         assert!(gone(other), "what ignored TERM is ended");
+        assert!(!family.is_running(), "nothing is left of it");
     }
 
     /// Ending one family leaves another alone, and one let go runs on.

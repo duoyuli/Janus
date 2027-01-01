@@ -16,6 +16,7 @@ mod opencode;
 mod pi;
 mod plan_review;
 mod profile;
+pub mod refusal;
 pub mod subagents;
 
 use anyhow::{Result, anyhow};

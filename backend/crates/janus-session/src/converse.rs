@@ -8,6 +8,7 @@ use crate::mcp::random_token;
 use crate::messages::{Batch, HandingBack};
 use crate::open::*;
 use crate::quota::Brought;
+use crate::reopen::{Reopened, StillThere, reopen};
 use crate::requests::*;
 use crate::*;
 use anyhow::{Result, anyhow, bail};
@@ -20,6 +21,7 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::log::ev;
+use janus_model::record::replaced::Lost;
 use janus_model::session::AboutYou;
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::{Delivery, PromptChannel};
@@ -144,6 +146,8 @@ pub struct Conversation {
     pub ctl: Control,
     pub session: Value,
     pub loaded: bool,
+    /// Why it is a new one where there was an earlier session to go back into.
+    pub lost: Option<Lost>,
     pub resources: Vec<janus_library::Delivery>,
 }
 
@@ -409,9 +413,10 @@ impl Sessions {
     }
 
     /// Open a run's main session: a conversation's, or the lead's goal session (new, or continued
-    /// after a restart). `old` is the session to load and the system layer it already has: it is
-    /// loaded with exactly that layer. When it cannot be loaded, a new session starts with
-    /// `fresh`, which carries what the agent needs to know. Codex reads its layer from the
+    /// after a restart). `old` is the session to go back into and the system layer it already has: it is
+    /// opened with exactly that layer. Once it is there no more (`Lost`), a new session starts with
+    /// `fresh`, which carries what the agent needs to know; any other failure leaves it for the next
+    /// try (`StillThere`), so a sign-in that ran out costs nobody their conversation. Codex reads its layer from the
     /// environment its runtime starts with, so that new session needs a new runtime process.
     /// The agent's output goes to `log` in the run's log directory.
     pub async fn open_conversation<H: Conversant + ?Sized>(
@@ -424,18 +429,24 @@ impl Sessions {
         log: &str,
     ) -> Result<Conversation> {
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
-        let mut started = None;
+        let (mut started, mut lost) = (None, None);
         if let Some((sid, kept)) = old {
-            let (conn, mut rx, ctl) = self.start_conversation_agent(h, lead, kept, log).await?;
-            if conn.capabilities["loadSession"] == true {
-                let http = lead.kind.profile().takes_http_mcp(&conn.capabilities);
-                let opening = self.conversation_opening(h, lead, http, channel, kept);
-                let params = opening.load_params(sid, &h.hub().workdir);
-                if let Ok(Ok(session)) =
-                    tokio::time::timeout(STARTUP_TIMEOUT, load_session(&conn, &mut rx, params, sid)).await
-                {
+            let (conn, mut rx, ctl) =
+                self.start_conversation_agent(h, lead, kept, log).await.map_err(StillThere::because)?;
+            let http = lead.kind.profile().takes_http_mcp(&conn.capabilities);
+            let opening = self.conversation_opening(h, lead, http, channel, kept);
+            let back = reopen(&conn, &mut rx, &opening, &h.hub().workdir, self.earlier(lead, sid));
+            let back = tokio::time::timeout(self.cfg.startup_timeout, back).await;
+            match back.unwrap_or_else(|_| Err(self.opens_too_long())) {
+                Ok(Reopened::Back(session)) => {
                     let resources = opening.resources;
-                    return Ok(Conversation { conn, rx, ctl, session, loaded: true, resources });
+                    return Ok(Conversation { conn, rx, ctl, session, loaded: true, lost: None, resources });
+                }
+                Ok(Reopened::Lost(why)) => lost = Some(why),
+                Err(err) => {
+                    self.close_session(h, &owner, Some(&conn), "负责人的会话已结束，撤回这个请求").await;
+                    self.keep_unread(h, ctl);
+                    return Err(StillThere::because(err));
                 }
             }
             if lead.kind.profile().system_at_launch() && kept != fresh {
@@ -451,17 +462,23 @@ impl Sessions {
         };
         let http = lead.kind.profile().takes_http_mcp(&conn.capabilities);
         let opening = self.conversation_opening(h, lead, http, channel, fresh);
-        let session = tokio::time::timeout(STARTUP_TIMEOUT, new_session(&conn, &mut rx, &h.hub().workdir, &opening))
-            .await
-            .map_err(|_| anyhow!("负责人打开会话超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))
-            .and_then(|r| r);
+        let session =
+            tokio::time::timeout(self.cfg.startup_timeout, new_session(&conn, &mut rx, &h.hub().workdir, &opening))
+                .await
+                .unwrap_or_else(|_| Err(self.opens_too_long()));
         match session {
-            Ok(session) => Ok(Conversation { conn, rx, ctl, session, loaded: false, resources: opening.resources }),
+            Ok(session) => {
+                Ok(Conversation { conn, rx, ctl, session, loaded: false, lost, resources: opening.resources })
+            }
             Err(err) => {
                 self.close_session(h, &owner, Some(&conn), "负责人的会话已结束，撤回这个请求").await;
                 Err(err)
             }
         }
+    }
+
+    fn opens_too_long(&self) -> anyhow::Error {
+        anyhow!("负责人打开会话超过 {} 分钟没有完成", self.cfg.startup_timeout.as_secs() / 60)
     }
 
     /// Start the runtime of a conversation's main session, with `system` as its system layer where
@@ -698,8 +715,8 @@ impl Sessions {
     }
 
     /// The holder's main session as a conversation, until it closes: the lead's after its goal
-    /// was delivered, a chat, a Loop's session, a consolidation. The session is restored with
-    /// `session/load` when the agent still has it, with the system layer it already has, so it is
+    /// was delivered, a chat, a Loop's session, a consolidation. The agent goes back into its session
+    /// (`reopen`) as long as it has it, with the system layer it already has, so it is
     /// told nothing again; otherwise a new session starts with what the holder tells it
     /// (`Conversant::system`, its history among it). The messages left while no session was open
     /// are its first turn; without any, it waits for one. When it ends or cannot open, the holder
@@ -730,7 +747,7 @@ impl Sessions {
                 h.conversation_log(),
             )
             .await;
-        let Conversation { conn, mut rx, mut ctl, session, loaded, resources } = match opened {
+        let Conversation { conn, mut rx, mut ctl, session, loaded, lost, resources } = match opened {
             Ok(opened) => opened,
             Err(err) => {
                 h.leave(false);
@@ -749,6 +766,12 @@ impl Sessions {
             h.session_opened();
             let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: lead.kind.profile().goal.as_ref() };
             self.record_moved(&**h, &ctx, &lead, brought, loaded);
+            // `record_moved` says it of one that changed Agents.
+            if let Some(sid) = old_session.as_deref().filter(|_| !loaded && brought == Brought::Stayed) {
+                // Not even tried: its agent takes none to another folder.
+                let why = lost.unwrap_or(Lost::Moved);
+                self.record_replaced(&**h, &ctx, &lead, &events, (sid, why, !history.is_empty()));
+            }
             // A loaded session may not return its options. Keep the controls already in the
             // event log instead of replacing them with an empty list.
             if has_controls(&controls) {

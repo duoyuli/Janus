@@ -24,7 +24,7 @@ def replies(state):
 
 @scenario("first-path")
 def first_path(ctx, c):
-    """第一条路：新建项目，在里面写下第一句话，打开对话，看到流式回复、表格和代码块；往上翻时不跟着跑，指针停在代码块上也能翻；深色"""
+    """第一条路：新建项目，在里面写下第一句话，打开对话，看到流式回复、表格、代码块和画成图的 Mermaid；往上翻时不跟着跑，指针停在代码块上也能翻；深色"""
     ctx.serve()
     ctx.hire()
     app = ctx.open()
@@ -118,6 +118,15 @@ def first_path(ctx, c):
     app.do("appearance light", "shot conversation")
     c(drawn(app.picture("conversation")), f"对话（conversation.png，{want}）")
     fits(app, c, "对话")
+
+    say("画图\n\n```mermaid\ngraph TD\n  A[没写完 -->\n```\n\n```mermaid\ngraph LR\n  A[收到消息] --> B{要改代码？}\n  B -->|要| C[开副本]\n```")
+    st = app.until(lambda s: s["run"]["lastReply"] == ["para", "diagram", "diagram"] and "Mermaid 图" in s["clickable"], "Mermaid 画成图", show=lambda s: (s["run"]["lastReply"], s["clickable"]))
+    c("显示源码" in st["clickable"] and any("A[没写完 -->" in t for t in st["texts"]), "画得出的显示成图，语法不对的显示源码")
+    app.do("shot diagram", "appearance dark", "shot diagram-dark", "appearance light")
+    c(drawn(app.picture("diagram")) and drawn(app.picture("diagram-dark")), "图和源码（diagram.png，深色 diagram-dark.png）")
+    st = app.until(lambda s: "显示图" in s["clickable"] and "Mermaid 图" not in s["clickable"], "切到源码", "click 显示源码")
+    c(any("B{要改代码？}" in t for t in st["texts"]), "切到源码后写着 Mermaid 的原文")
+    app.until(lambda s: "Mermaid 图" in s["clickable"], "切回图", "click 显示图")
 
     # Long enough that not every row is made, with code all the way up.
     for i in range(30):

@@ -3,6 +3,7 @@
 //! each kind.
 
 use super::Driver;
+use super::refusal::{NotReopened, Refusal};
 use crate::AuthMethod;
 use crate::catalog::Kind;
 use crate::runtimes::RuntimeDef;
@@ -122,6 +123,11 @@ pub struct Profile {
     /// The runtime runs `/goal` only in a workspace it trusts, recorded in its own config, so
     /// Janus records the trust in the agent's isolated config first.
     pub trusts_workspaces: bool,
+    /// What an error it answers `session/resume` or `session/load` with means.
+    pub refuses: fn(&Refusal) -> NotReopened,
+    /// It goes back into a session whose record is gone as if nothing was missing, so its word that it did is
+    /// not enough (`agent_records::missing`).
+    pub reopens_gone: bool,
     /// `session/load` takes a session on in another folder than the one it ran in. Off for one
     /// that refuses, stays in the old folder (Pi) or was not tried.
     pub loads_elsewhere: bool,

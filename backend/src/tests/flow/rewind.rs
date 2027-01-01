@@ -193,6 +193,11 @@ async fn a_closed_session_forgets_when_it_opens_again() {
         assert!(rewinds(&events(&h.app, &id)).is_empty(), "nothing opened for it");
         say(&h, &id, "记住丙").await;
         assert_eq!(remembers(&h), ["记住甲", "记住丙"], "{kind}");
+        // Going back in with `session/resume` repeats no prompts: it is loaded for where they are.
+        let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+        let asked: Vec<&str> = calls.lines().filter(|l| l.starts_with("asked session/")).collect();
+        let once_more: &[&str] = if kind == "grok" { &[] } else { &["asked session/load"] };
+        assert_eq!(asked, [&["asked session/resume"], once_more].concat(), "{kind}");
 
         std::fs::write(h.dir.join("fake/rewind"), r#"{"exit": true}"#).unwrap();
         assert_eq!(take_back(&h, &id, "记住丙").await["done"], false, "its agent is gone");

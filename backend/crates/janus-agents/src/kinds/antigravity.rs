@@ -1,6 +1,7 @@
 //! Antigravity, Google's agent, through its CLI `agy`, which serves ACP itself (`agy acp`). Janus
 //! downloads `agy` from Google's release server rather than npm.
 
+use super::refusal::{self, NotReopened, Refusal};
 use super::{
     Account, AccountLogin, ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Place,
     Profile, Rewind, Said,
@@ -134,14 +135,17 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: None,
     own_server: None,
     trusts_workspaces: false,
-    // Not tried, as `loads_new_skills` and `loads_new_servers`: off until someone does.
-    loads_elsewhere: false,
+    refuses,
+    reopens_gone: false,
+    // Tried: its commands run in the new folder. Its model hears of a new server; of a changed skill it hears
+    // the new text beside the old one.
+    loads_elsewhere: true,
     rewind: Some(Rewind::Fork),
     // agy 1.6.3: a session a new process loads answers with its model, effort and mode, each back at
     // its default, and its next turn runs on what it is switched to.
     loads_with_options: true,
     loads_new_skills: false,
-    loads_new_servers: false,
+    loads_new_servers: true,
     http_mcp: HttpMcp::Declared,
     computer_use: None,
     plan_pool: None,
@@ -151,6 +155,16 @@ pub(super) static PROFILE: Profile = Profile {
     session_dirs: &[CLI_DIR],
     session_folders: None,
 };
+
+/// `session/resume` says the same of one it cannot read and of one that is not there; `session/load` tells.
+fn refuses(r: &Refusal) -> NotReopened {
+    match r.code {
+        refusal::INTERNAL if r.method == "session/resume" && r.message.starts_with("Failed to read session") => {
+            NotReopened::AskLoad
+        }
+        _ => refusal::as_acp(r),
+    }
+}
 
 /// Its plan is a call of its `update_steps` tool, each with the whole list: `title` and `status`,
 /// where `done` is ACP's `completed`; `skipped` and `failed`, which ACP has no word for, stay.

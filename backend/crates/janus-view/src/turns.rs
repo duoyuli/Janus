@@ -21,6 +21,7 @@ use janus_model::calls::{Counted, Purpose, counted};
 use janus_model::dispatch::HandedWhy;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
+use janus_model::record::status::RecordFailure;
 use janus_model::record::{Actor, RecordKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::message::MsgView;
@@ -214,7 +215,7 @@ pub(super) fn shown<'a>(evs: &[&'a Event], st: &RunState, conflicts: &[&Event]) 
 }
 
 /// The failures an event right beside them says: a Loop's wake that failed on the same error, an Agent out of
-/// quota.
+/// quota, a session not gone back into for the same reason as just before: looking at a chat tries again.
 fn told_beside(evs: &[&Event]) -> HashSet<i64> {
     evs.windows(2)
         .filter_map(|w| match (w[0].kind(), w[1].kind()) {
@@ -222,6 +223,10 @@ fn told_beside(evs: &[&Event]) -> HashSet<i64> {
                 (data(w[0])["error"] == data(w[1])["error"]).then_some(w[1].seq)
             }
             (EventKind::RunFailed, EventKind::QuotaRanOut) => Some(w[0].seq),
+            (EventKind::RunFailed, EventKind::RunFailed) => {
+                let again = RecordFailure::of(data(w[1])) == RecordFailure::NotReopened && data(w[0]) == data(w[1]);
+                again.then_some(w[1].seq)
+            }
             _ => None,
         })
         .collect()

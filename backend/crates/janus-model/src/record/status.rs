@@ -126,6 +126,9 @@ wire_enum! {
         /// A conversation's session ended (a chat, a Loop's session): the next message reopens it. A team's
         /// lead's after its delivery reads the same, the run staying delivered (`LeadNext::Person`).
         SessionEnded = "session_ended",
+        /// A conversation's session could not be gone back into, for now: it is still there, and the next
+        /// message tries again.
+        NotReopened = "not_reopened",
     }
 }
 
@@ -153,6 +156,12 @@ impl RecordFailure {
             (RecordFailure::SessionEnded, Lang::En) => {
                 format!("The conversation's session ended: {error}. Sending another message opens it again")
             }
+            (RecordFailure::NotReopened, Lang::Zh) => {
+                format!("这次没能回到原来的会话：{error}。会话还在，再发一条消息会再试")
+            }
+            (RecordFailure::NotReopened, Lang::En) => format!(
+                "Could not go back into the session this time: {error}. It is still there; sending another message tries again"
+            ),
         }
     }
 }

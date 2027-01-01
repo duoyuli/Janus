@@ -1,5 +1,6 @@
 //! Claude Code, started through its official ACP runtime (`claude-agent-acp`).
 
+use super::refusal;
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, HttpMcp, InstructionChannel, Kept,
     NativeWait, Place, Profile, RecordLayout, RecordLine, Records, Rewind, SessionFolders,
@@ -144,6 +145,8 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: None,
     own_server: None,
     trusts_workspaces: true,
+    refuses: refusal::as_acp,
+    reopens_gone: false,
     loads_elsewhere: true,
     rewind: Some(Rewind::Cursor),
     loads_with_options: true,

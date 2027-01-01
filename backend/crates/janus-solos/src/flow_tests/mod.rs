@@ -35,4 +35,5 @@ mod memory_history;
 mod plan_mode;
 mod project_chats;
 mod quota;
+mod reopening;
 mod signals;

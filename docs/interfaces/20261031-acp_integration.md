@@ -2,7 +2,7 @@
 
 Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 stdio 用 ACP v1 和它说话。协议的收发由官方 Rust SDK 做，进程和握手在 [`AcpConn`](../../backend/crates/janus-session/src/acp/client.rs)。运行组件怎样安装见[运行组件](../architecture/20261031-runtimes.md)，权限模式的规则见[权限模式](../domains/20261031-agents_and_employees.md#permission_modes)，为什么这样选见[决策：支持哪些 Agent，程序从哪来](../decisions/20261223-agent_runtimes.md)。
 
-**单个 Agent 的事以 ACP 和 Agent 自己的会话为准**，用起来要和直接用它基本一样：ACP 做得到的就用 ACP，不拿 Janus 记的事件另拼一份。SQLite 里的事件供审计、多 Agent 协同和重开页面用，不追着 Agent 的每次更新写。
+**单个 Agent 的事，以 ACP 和 Agent 自己的会话为准**，用起来要和直接用它基本一样。恢复会话、历史、命令这些，协议或 Agent 已经能做的就用它的，Janus 不另拼一份。SQLite 里的事件供审计和多 Agent 协同用，看板、交接、管家、导出和重开页面都读它，不追着 Agent 的每次更新写。只有 Agent 自己的会话没了，才拿事件里的最近对话告诉新会话。
 
 <a id="kinds_differ"></a>
 ## 各种 Agent 的差异
@@ -11,14 +11,14 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 
 - 差异只写在每种 Agent 自己的 [`Profile`](../../backend/crates/janus-agents/src/kinds/profile.rs) 和 [`Driver`](../../backend/crates/janus-agents/src/kinds/mod.rs) 里，会话层不按类型分支。实测到的怪癖写成字段旁的注释，带上试过的版本。
 - 能力没试过就按没有处理。`loads_elsewhere`、`loads_new_skills` 这类字段，用真实的运行组件试过才打开：有的 Agent 不报错，却在旧文件夹里继续干活。
-- 协议本身能声明的（能不能加载会话、连 HTTP MCP、插话、收图片、报额度），读 `initialize` 的回答，不写死。
+- 协议本身能声明的（能不能恢复或加载会话、连 HTTP MCP、插话、收图片、报额度），读 `initialize` 的回答，不写死。
 
 <a id="opening"></a>
 ## 会话的开场
 
 一个会话一个进程，进程只属于这个会话。环境变量只来自 Janus 拼好的 [`AgentSpec`](../../backend/crates/janus-session/src/acp/client.rs)，不继承 Janus 自己的；进程自成一组，结束会话时整组关掉，不留下它启动的命令。
 
-开场（[`Opening`](../../backend/crates/janus-session/src/open.rs)）是 MCP 服务器、Skill 和系统层，`session/new` 和 `session/load` 给的一样，恢复的会话才不会丢东西。
+开场（[`Opening`](../../backend/crates/janus-session/src/open.rs)）是 MCP 服务器、Skill 和系统层，`session/new`、`session/resume` 和 `session/load` 给的一样，恢复的会话才不会丢东西。
 
 - Codex 的系统层在启动进程时的配置里。Pi 的整个开场，OpenCode 的 Skill 和系统层，也要在启动时给（[`Opening::at_launch`](../../backend/crates/janus-session/src/open.rs)）。
 - 会话的令牌不放在 Agent 运行的命令读得到的地方：它的命令继承进程的环境变量。所以 Pi 的启动器读完就删掉变量，OpenCode 的变量里不写 MCP 地址。
@@ -30,17 +30,28 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 整个会话都有效的话放在系统层，依次是 Janus 的说明（协作机制、共享资料、项目记忆）、「关于你」、之前的对话、用户的长期要求（Agent 的自定义提示词和数字员工的指令）。工具和 Skill 的用法不写在这里，由工具说明和 Agent 自己的机制给出。
 
 - **恢复的会话拿回它原来那一份，一个字不改**（[`recorded_system`](../../backend/crates/janus-session/src/converse.rs)）。内容一变，Agent 就会当成新指令再收一遍。所以改了数字员工的指令，旧对话和进行中的任务仍用原来的，之后新建的才用新的（值班除外，见[快照](../architecture/20261031-data_model.md#snapshots)）；周围变了而它必须知道的事，另用一条提示告诉它（`Conversant::changed_since`）。
-- 系统层在启动时就定下的 Agent（`Profile::system_at_launch`），加载失败要新开会话时得换一个进程（[`Sessions::open_conversation`](../../backend/crates/janus-session/src/converse.rs)）。
-- 会话的文件夹变了，Agent 又不能在别处加载，就新开会话，带上最近的对话。
+- 系统层在启动时就定下的 Agent（`Profile::system_at_launch`），原来的会话没了、要新开时得换一个进程（[`Sessions::open_conversation`](../../backend/crates/janus-session/src/converse.rs)）。
+
+<a id="reopening"></a>
+## 恢复会话
+
+恢复由 Agent 自己做（[`reopen`](../../backend/crates/janus-session/src/reopen.rs)）：声明了 `session/resume` 的用它，不重放历史；没有的用 `session/load`。
+
+- **以 Agent 的答复为界，不等固定的时间。** 答复之前来的都是历史，不记成新内容，只留下最后一份命令列表和用量；之后来的都算新的。答复之前提出的请求当场拒绝，不然两边会互相等；之后提出的照常交给用户。
+- **只有两种情况新开会话**：Agent 说没有这个会话，或者文件夹变了而它不能在别处加载。新会话带上最近的对话，并写一条说明告诉用户换了和为什么（[`Replaced`](../../backend/crates/janus-model/src/record/replaced.rs)）。一句话都没说过的会话没有可丢的，不说明。
+- **其他失败都保留原来的会话**：登录失效、额度用完、进程起不来、超时都不说明会话没了。原因告诉用户，再发一条消息会再试。
+- 各种 Agent 说「没有这个会话」的方式不同，由它的 `Profile::refuses` 读错误码和结构化的字段来认（[`Refusal`](../../backend/crates/janus-agents/src/kinds/refusal.rs)）。认不出的按会话还在处理：多试一次没有损失，误判会丢掉整段上下文。
+- Codex 和 Pi 的会话记录被删之后，恢复照样报成功，却什么都不记得（`Profile::reopens_gone`）。所以记录文件不在时改用 `session/load`，重放里也没有任何对话，才算没了。
+- 上一个进程没退干净时，会话还被占着，隔一会儿再试，最多等十几秒。关会话时等整组进程都退出，平时就碰不到。
 
 <a id="settings"></a>
 ## 模型、模式和权限
 
 - 会话打开后，按数字员工的选择设模型、强度和各控制项（[`configure_session`](../../backend/crates/janus-session/src/open.rs)）。Agent 不提供选定的模型时报错，不悄悄换一个；强度没有就用当前的。
-- **计划模式只在对话里用**，和 Agent 的其他模式列在一起，叫法用它自己的（[`plan_mode.rs`](../../backend/crates/janus-agents/src/plan_mode.rs)）。团队和值班不列，会话以它打开时先换掉：计划要等人同意才往下做，团队和值班里没有人在等；Codex 在里面还会停掉 `/goal` 的续推。
-- 计划模式在哪里，各家不同：Claude Code、OpenCode 和 Antigravity 是模式里的一项，Codex 是单独的控制。会话里没有列出来的（Grok，和不请求批准的 Antigravity），Janus 给一个开关，用 `session/set_mode` 切换。Pi 没有。
-- Agent 交出的计划是一条审批，全文和每个选项的意思由 [`Profile`](../../backend/crates/janus-agents/src/kinds/profile.rs) 认出来（[`plan_review.rs`](../../backend/crates/janus-agents/src/kinds/plan_review.rs)）。带意见退回时，能随回复带回去的随回复带，不能的等这一轮停下后作为下一条消息发。OpenCode 和 Antigravity 不发审批，计划写在回复里，用户照它们原来的用法接着说。
-- 同意之前不改文件由 Agent 自己保证，Janus 不校验。OpenCode 的计划模式只拦编辑工具，不拦 Shell。
+- **计划模式只在对话里用**（[`plan_mode.rs`](../../backend/crates/janus-agents/src/plan_mode.rs)）。团队和值班里没有人等着同意计划，所以不列，会话以它打开时先换掉；Codex 还会停掉 `/goal` 的续推。
+- 它是模式里的一项，Codex 则是单独的控制。会话里没有列出来的（Grok，和不请求批准的 Antigravity），Janus 给一个开关，用 `session/set_mode` 切换。Pi 没有。
+- Agent 交出的计划是一条审批，由 [`plan_review.rs`](../../backend/crates/janus-agents/src/kinds/plan_review.rs) 认出全文和选项的意思。退回的意见随回复带回去，带不了的等这一轮停下后作为下一条消息发。OpenCode 和 Antigravity 不发审批，计划写在回复里。
+- 同意之前不改文件由 Agent 保证，Janus 不校验。OpenCode 只拦编辑工具，不拦 Shell。
 - 有的权限模式只在打开会话时生效（`Profile::opening_modes`），这样打开的会话中途不能切换模式。
 - Janus 自己的工具在每种 Agent 里都要不经询问就能调用，不然选了会询问的模式，协作者连结果都交不上来。做法各不相同：请求里认得出工具的由 Janus 直接允许（[`janus_own`](../../backend/crates/janus-session/src/calls.rs)），认不出的写进 Agent 自己的规则（OpenCode 的 `launch_opening`）。
 - 其他批准和表单原样交给用户，选项一个不少，回复的是 Agent 自己的选项。用户拒绝而 Agent 没给拒绝的选项时，回复「已取消」，绝不退成某个允许的选项（[`Sessions::user_request`](../../backend/crates/janus-session/src/requests.rs)）。

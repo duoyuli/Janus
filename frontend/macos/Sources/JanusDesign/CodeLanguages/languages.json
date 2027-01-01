@@ -1,0 +1,1377 @@
+[
+  {
+    "names": "c h cpp c++ cc cxx hpp objective-c objectivec objc arduino",
+    "files": "c h cc cpp cxx hpp hh m mm ino",
+    "words": {
+      "keyword": "alignas alignof asm auto break case catch char class co_await co_return co_yield concept const consteval constexpr constinit continue decltype default delete do double else enum explicit export extern final float for friend goto if inline int long mutable namespace new noexcept operator override private protected public register requires return short signed sizeof static static_assert static_cast struct switch template this throw try typedef typeid typename union unsigned using virtual void volatile while bool",
+      "constant": "true false nullptr NULL nil YES NO"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["^\\s*#\\s*\\w+", "keyword"],
+          ["(?<=#include\\s{0,4})<[^>]*>?", "string"],
+          ["@\\w+", "keyword"],
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "java",
+    "files": "java",
+    "words": {
+      "keyword": "abstract assert boolean break byte case catch char class continue default do double else enum extends final finally float for if implements import instanceof int interface long native new non-sealed package permits private protected public record return sealed short static strictfp super switch synchronized this throw throws transient try var void volatile while yield",
+      "constant": "true false null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["\"\"\"", "string", "+text"],
+          ["@\\w+", "constant"],
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\"\"\"", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "kotlin kt kts",
+    "files": "kt kts",
+    "words": {
+      "keyword": "abstract actual annotation as break by catch class companion const constructor continue crossinline data do else enum expect external final finally for fun get if import in infix init inline inner interface internal is lateinit noinline object open operator out override package private protected public reified return sealed set super suspend tailrec this throw try typealias val var vararg when where while",
+      "constant": "true false null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["\"\"\"", "string", "+text"],
+          ["@\\w+", "constant"],
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\"\"\"", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "scala",
+    "files": "scala sbt sc",
+    "words": {
+      "keyword": "abstract case catch class def do else enum export extends extension final finally for given if implicit import inline lazy match new object opaque open override package private protected return sealed super then this throw trait try type using val var while with yield",
+      "constant": "true false null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["\"\"\"", "string", "+text"],
+          ["@\\w+", "constant"],
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\"\"\"", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "groovy gradle",
+    "files": "groovy gradle Jenkinsfile",
+    "words": {
+      "keyword": "abstract as assert break case catch class continue def default do else enum extends final finally for if implements import in instanceof interface new package private protected public return static super switch this throw throws trait try var void while",
+      "constant": "true false null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["\"\"\"", "string", "+text"],
+          ["'''", "string", "+texts"],
+          ["@\\w+", "constant"],
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\"\"\"", "string", "-"]
+        ]
+      },
+      "texts": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["'''", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "csharp c# cs dotnet",
+    "files": "cs csx",
+    "words": {
+      "keyword": "abstract as async await base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern file finally fixed float for foreach from get global goto group if implicit in init int interface internal into is join let lock long managed nameof namespace new nint not nuint object on operator or and orderby out override params partial private protected public readonly record ref required return sbyte scoped sealed select set short sizeof stackalloc static string struct switch this throw try typeof uint ulong unchecked unsafe ushort using var virtual void volatile when where while with yield",
+      "constant": "true false null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["\\$*\"\"\"", "string", "+text"],
+          ["\\$?@\\$?\"(?:[^\"]|\"\")*\"?", "string"],
+          ["\\$\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["^\\s*#\\s*\\w+", "keyword"],
+          ["^\\s*\\[[A-Z][\\w.]*", "constant"],
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\"\"\"", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "swift",
+    "files": "swift",
+    "words": {
+      "keyword": "actor any as associatedtype async await borrowing break case catch class consume consuming continue convenience default defer deinit didSet do else enum extension fallthrough fileprivate final for func get guard if import in indirect infix init inout internal is isolated lazy let macro mutating nonisolated nonmutating open operator optional override package postfix precedencegroup prefix private protocol public repeat required rethrows return self Self sending set some static struct subscript super switch throw throws try typealias unowned var weak where while willSet",
+      "constant": "true false nil"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["\"\"\"", "string", "+text"],
+          ["#\"(?:[^\"]|\"(?!#))*(?:\"#)?", "string"],
+          ["@\\w+", "constant"],
+          ["#\\w+", "keyword"],
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\"\"\"", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "go golang",
+    "files": "go",
+    "words": {
+      "keyword": "break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var any bool byte complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr",
+      "constant": "true false nil iota"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["`", "string", "+raw"],
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "raw": {
+        "rest": "string",
+        "rules": [
+          ["`", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "dart",
+    "files": "dart",
+    "words": {
+      "keyword": "abstract as assert async await base break case catch class const continue covariant default deferred do double dynamic else enum export extends extension external factory final finally for get hide if implements import in int interface is late library mixin new num on operator part required rethrow return sealed set show static super switch sync this throw try typedef var void when while with yield bool",
+      "constant": "true false null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["\"\"\"", "string", "+text"],
+          ["'''", "string", "+texts"],
+          ["@\\w+", "constant"],
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\"\"\"", "string", "-"]
+        ]
+      },
+      "texts": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["'''", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "rust rs",
+    "files": "rs",
+    "words": {
+      "keyword": "as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait type union unsafe use where while yield bool char f32 f64 i8 i16 i32 i64 i128 isize str u8 u16 u32 u64 u128 usize",
+      "constant": "true false None Some Ok Err"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["b?r##\"", "string", "+raws"],
+          ["b?r#\"", "string", "+raw"],
+          ["b?r\"[^\"]*\"?", "string"],
+          ["[bc]?\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["b?'(?:[^'\\\\]|\\\\.[^']{0,9})'", "string"],
+          ["'[a-z_]\\w*", "keyword"],
+          ["#!?\\[[^\\]]*\\]?", "constant"],
+          ["[a-z_]\\w*!(?=[\\s(\\[{])", "name"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["/\\*", "comment", "+comment"],
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "raw": {
+        "rest": "string",
+        "rules": [
+          ["\"#", "string", "-"]
+        ]
+      },
+      "raws": {
+        "rest": "string",
+        "rules": [
+          ["\"##", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "zig",
+    "files": "zig zon",
+    "words": {
+      "keyword": "addrspace align allowzero and anyframe anytype asm async await break callconv catch comptime const continue defer else enum errdefer error export extern fn for if inline noalias noinline nosuspend opaque or orelse packed pub resume return linksection struct suspend switch test threadlocal try union unreachable usingnamespace var volatile while bool void usize u8 u16 u32 u64 i8 i16 i32 i64 f32 f64 type",
+      "constant": "true false null undefined"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["\\\\\\\\.*", "string"],
+          ["@\\w+", "name"],
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "protobuf proto proto3",
+    "files": "proto",
+    "words": {
+      "keyword": "enum extend extensions import map message oneof option optional package public repeated required reserved returns rpc service stream syntax to weak double float int32 int64 uint32 uint64 sint32 sint64 fixed32 fixed64 sfixed32 sfixed64 bool string bytes",
+      "constant": "true false null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "javascript js jsx mjs cjs typescript ts tsx mts cts node",
+    "files": "js jsx mjs cjs ts tsx mts cts",
+    "words": {
+      "keyword": "abstract accessor as asserts async await break case catch class const constructor continue debugger declare default delete do else enum export extends finally for from function get global if implements import in infer instanceof interface is keyof let module namespace new of out override package private protected public readonly return satisfies set static super switch this throw try type typeof unique using var void while with yield any bigint boolean never number object string symbol unknown",
+      "constant": "true false null undefined NaN Infinity"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["^#!.*", "comment"],
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["`", "string", "+template"],
+          ["(?<=[=(,:;!&|?{}\\[\\s]|^|=>)/(?![*/\\s])(?:[^/\\\\\\[]|\\\\.|\\[(?:[^\\]\\\\]|\\\\.)*\\])+/[a-z]*", "string"],
+          ["@[A-Za-z_]\\w*", "constant"],
+          ["</?[A-Za-z][\\w.:-]*(?=[\\s/>])", "name"],
+          ["[A-Za-z_$][\\w$]*(?=(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[A-Za-z_$][\\w$]*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "template": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\\$\\{", "keyword", "+inside"],
+          ["`", "string", "-"]
+        ]
+      },
+      "inside": {
+        "rest": "",
+        "rules": [
+          ["\\}", "keyword", "-"],
+          ["\\{", "", "+braces"],
+          ["@start"]
+        ]
+      },
+      "braces": {
+        "rest": "",
+        "rules": [
+          ["\\}", "", "-"],
+          ["\\{", "", "+braces"],
+          ["@start"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "python py python3 pyi pycon ipython gyp starlark",
+    "files": "py pyi pyw bzl BUILD SConstruct",
+    "words": {
+      "keyword": "and as assert async await break case class continue def del elif else except finally for from global if import in is lambda match nonlocal not or pass raise return try while with yield",
+      "constant": "True False None Ellipsis NotImplemented"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["#.*", "comment"],
+          ["^(?:>>>|\\.\\.\\.)(?=\\s|$)", "comment"],
+          ["[rRbBuUfFtT]{0,2}\"\"\"", "string", "+text"],
+          ["[rRbBuUfFtT]{0,2}'''", "string", "+texts"],
+          ["[rRbBuUfFtT]{0,2}\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["[rRbBuUfFtT]{0,2}'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["@[\\w.]+", "name"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\"\"\"", "string", "-"]
+        ]
+      },
+      "texts": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["'''", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "ruby rb",
+    "files": "rb rake gemspec Gemfile Rakefile Podfile Brewfile",
+    "words": {
+      "keyword": "alias and begin break case class def defined? do else elsif end ensure for if in module next not or redo rescue retry return self super then undef unless until when while yield attr_accessor attr_reader attr_writer include extend private protected public require require_relative raise",
+      "constant": "true false nil __FILE__"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["^=begin\\b.*", "comment", "+doc"],
+          ["#.*", "comment"],
+          ["<<[~-]?[\"\\'`]?[A-Z]\\w*[\"\\'`]?", "string", "~heredoc"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["`[^`]*`?", "string"],
+          ["(?<![:\\w]):[A-Za-z_]\\w*[?!]?", "constant"],
+          ["[A-Za-z_]\\w*:(?=\\s|$)", "constant"],
+          ["@{1,2}\\w+|\\$\\w+", "constant"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["(?<=def\\s{1,4})[\\w.]+[?!=]?", "name"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*[?!]?", "word"]
+        ]
+      },
+      "doc": {
+        "rest": "comment",
+        "rules": [
+          ["^=end\\b.*", "comment", "-"]
+        ]
+      },
+      "heredoc": {
+        "rest": "string",
+        "rules": []
+      }
+    }
+  },
+  {
+    "names": "php",
+    "files": "php phtml",
+    "words": {
+      "keyword": "abstract and array as break callable case catch class clone const continue declare default do echo else elseif empty enddeclare endfor endforeach endif endswitch endwhile enum extends final finally fn for foreach function global goto if implements include include_once instanceof insteadof interface isset list match mixed namespace new or parent print private protected public readonly require require_once return self static string int float bool switch throw trait try unset use var void while xor yield",
+      "constant": "true false null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["<\\?(?:php|=)?|\\?>", "keyword"],
+          ["#\\[", "constant"],
+          ["#.*|//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["<<<\\s*[\"\\']?[A-Za-z_]\\w*[\"\\']?", "string", "~heredoc"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\$\\w+", "constant"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "heredoc": {
+        "rest": "string",
+        "rules": []
+      }
+    }
+  },
+  {
+    "names": "bash sh shell zsh ksh fish console shell-session shellsession terminal",
+    "files": "sh bash zsh fish command envrc .bashrc .bash_profile .zshrc .zshenv .zprofile .profile .envrc justfile Justfile PKGBUILD",
+    "words": {
+      "keyword": "case do done elif else esac export fi for function if in local readonly return select set source then time unset until while declare typeset alias trap shift exit break continue eval exec sudo",
+      "constant": "true false"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["(?<![^\\s;(])#.*", "comment"],
+          ["\\\\.", ""],
+          ["(?<!<)<<-?\\s*[\"\\'\\\\]?[A-Za-z_]\\w*[\"\\']?", "string", "~heredoc"],
+          ["\"", "string", "+quoted"],
+          ["'", "string", "+single"],
+          ["\\$\\{[^}]*\\}?|\\$(?:\\w+|[@#?*!$-])", "constant"],
+          ["^\\s*[$%❯](?=\\s)", "comment"],
+          ["(?<=(?:^|[|;&(]|[$%❯])\\s{0,20})[A-Za-z_.~/][\\w./~+-]*(?![\\w=])", "word:name"],
+          ["(?<=\\s)--?[A-Za-z][\\w-]*", "constant"],
+          ["[A-Za-z_][\\w-]*", "word"],
+          ["(?<![\\w.-])\\d+(?![\\w.-])", "constant"]
+        ]
+      },
+      "quoted": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\\$\\{[^}]*\\}?|\\$(?:\\w+|[@#?*!$-])", "constant"],
+          ["\"", "string", "-"]
+        ]
+      },
+      "single": {
+        "rest": "string",
+        "rules": [
+          ["'", "string", "-"]
+        ]
+      },
+      "heredoc": {
+        "rest": "string",
+        "rules": []
+      }
+    }
+  },
+  {
+    "names": "powershell ps1 pwsh ps",
+    "files": "ps1 psm1 psd1",
+    "fold": true,
+    "words": {
+      "keyword": "begin break catch class continue data do dynamicparam else elseif end enum exit filter finally for foreach from function if in param process return switch throw trap try until using while",
+      "constant": "$true $false $null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["<#", "comment", "+comment"],
+          ["#.*", "comment"],
+          ["@\"$", "string", "+text"],
+          ["@'$", "string", "+texts"],
+          ["\"(?:[^\"`]|`.)*\"?", "string"],
+          ["'[^']*'?", "string"],
+          ["\\$(?:\\w+:)?\\w+|\\$\\{[^}]*\\}", "constant"],
+          ["(?<=\\s)-[A-Za-z]\\w*", "constant"],
+          ["[A-Za-z]+-[A-Za-z]\\w*", "name"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["#>", "comment", "-"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["^\"@", "string", "-"]
+        ]
+      },
+      "texts": {
+        "rest": "string",
+        "rules": [
+          ["^'@", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "batch bat cmd dosbatch",
+    "files": "bat cmd",
+    "fold": true,
+    "words": {
+      "keyword": "call cd cls copy del do echo else endlocal errorlevel exist exit for goto if in mkdir move not pause popd pushd rem ren rmdir set setlocal shift start title type"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["^\\s*(?:rem\\b|::).*", "comment"],
+          ["\"[^\"]*\"?", "string"],
+          ["%[^%\\s]+%|%~?\\w+|![\\w]+!", "constant"],
+          ["^\\s*:\\w+", "name"],
+          ["[A-Za-z_]\\w*", "word"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "json jsonc json5 jsonl ndjson",
+    "files": "json jsonc json5 jsonl ndjson webmanifest .prettierrc .babelrc .eslintrc",
+    "words": {
+      "constant": "true false null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["\"(?:[^\"\\\\]|\\\\.)*\"(?=\\s*:)", "name"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'(?=\\s*:)", "name"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["-?\\d[\\d.]*(?:[eE][+-]?\\d+)?", "constant"],
+          ["[A-Za-z_$][\\w$]*(?=\\s*:)", "name"],
+          ["[A-Za-z_]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "yaml yml",
+    "files": "yaml yml .clang-format CITATION.cff",
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["(?<!\\S)#.*", "comment"],
+          ["^(?:---|\\.\\.\\.)(?=\\s|$)", "comment"],
+          ["(?<=^[\\s-]{0,200})(?:\"[^\"]*\"|\\'[^\\']*\\'|[^\\s\"\\'#&*!|>%@`{}\\[\\],-][^:#{}\\[\\],]*?)(?=\\s*:(?:\\s|$))", "name"],
+          ["(?<=[{,]\\s{0,8})[\\w.-]+(?=:\\s)", "name"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["(?<![\\w])'(?:[^']|'')*'?", "string"],
+          ["(?<![\\w.:/-])(?:true|false|null|yes|no|on|off|~)(?![\\w.:/-])", "constant"],
+          ["(?<![\\w.:/-])-?\\d[\\d._]*(?![\\w.:/-])", "constant"],
+          ["(?<!\\S)[&*][\\w-]+", "constant"],
+          ["(?<!\\S)!\\S+", "keyword"],
+          ["[^\\s#{}\\[\\],\"\\':]+", ""]
+        ]
+      }
+    }
+  },
+  {
+    "names": "toml ini conf cfg properties dotenv env editorconfig gitconfig",
+    "files": "toml ini conf cfg properties env .env .editorconfig .gitconfig .npmrc Cargo.lock uv.lock poetry.lock",
+    "words": {
+      "constant": "true false inf nan"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["^\\s*\\[+[^\\]]*\\]+", "keyword"],
+          ["(?<!\\S)[#;].*", "comment"],
+          ["(?<=^\\s{0,40}(?:export )?)[^\\s=#;\\[]+(?=\\s*=)", "name"],
+          ["(?<=[{,]\\s{0,8})[\\w.\"-]+(?=\\s*=)", "name"],
+          ["\"\"\"", "string", "+text"],
+          ["'''", "string", "+texts"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'[^']*'?", "string"],
+          ["(?<![\\w.-])[+-]?\\d[\\w.:+-]*", "constant"],
+          ["[A-Za-z_]\\w*", "word"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\"\"\"", "string", "-"]
+        ]
+      },
+      "texts": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["'''", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "hcl terraform tf nomad",
+    "files": "tf tfvars hcl",
+    "words": {
+      "keyword": "data for for_each if in locals module output provider resource terraform variable dynamic moved import check",
+      "constant": "true false null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["#.*|//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["<<-?\\s*[A-Za-z_]\\w*", "string", "~heredoc"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["(?<=^\\s{0,80})[\\w-]+(?=\\s*=)", "name"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Za-z_][\\w-]*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "heredoc": {
+        "rest": "string",
+        "rules": []
+      }
+    }
+  },
+  {
+    "names": "html xml svg xhtml vue svelte astro plist xaml markup rss atom",
+    "files": "html htm xhtml xml svg vue svelte astro plist xaml csproj props targets slnx resx storyboard xib entitlements",
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["<!--", "comment", "+comment"],
+          ["<!\\[CDATA\\[", "comment", "+cdata"],
+          ["<[!?][^>]*>?", "comment"],
+          ["<script\\b", "name", "+script-tag"],
+          ["<style\\b", "name", "+style-tag"],
+          ["</?[A-Za-z][\\w:.-]*", "name", "+tag"],
+          ["&#?\\w+;", "constant"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["-->", "comment", "-"]
+        ]
+      },
+      "cdata": {
+        "rest": "string",
+        "rules": [
+          ["\\]\\]>", "comment", "-"]
+        ]
+      },
+      "tag": {
+        "rest": "",
+        "rules": [
+          ["/?>", "name", "-"],
+          ["[^\\s\"\\'<>/=]+(?=\\s*=)", "constant"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"]
+        ]
+      },
+      "script-tag": {
+        "rest": "",
+        "rules": [
+          ["/>", "name", "-"],
+          [">", "name", "=script"],
+          ["[^\\s\"\\'<>/=]+(?=\\s*=)", "constant"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"]
+        ]
+      },
+      "style-tag": {
+        "rest": "",
+        "rules": [
+          ["/>", "name", "-"],
+          [">", "name", "=style"],
+          ["[^\\s\"\\'<>/=]+(?=\\s*=)", "constant"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"]
+        ]
+      },
+      "script": {
+        "rest": "",
+        "rules": [
+          ["(?=</script)", "", "-"],
+          ["@javascript.start"]
+        ]
+      },
+      "style": {
+        "rest": "",
+        "rules": [
+          ["(?=</style)", "", "-"],
+          ["@css.start"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "css scss sass less postcss",
+    "files": "css scss sass less pcss",
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["@[\\w-]+", "keyword"],
+          ["--[\\w-]+|\\$[\\w-]+", "constant"],
+          ["\\{", "", "+block"],
+          ["\\([^)]*\\)?", ""],
+          ["::?[\\w-]+", "keyword"],
+          ["[.#%&]?[A-Za-z_][\\w-]*", "keyword"]
+        ]
+      },
+      "block": {
+        "rest": "",
+        "rules": [
+          ["//.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["@[\\w-]+", "keyword"],
+          ["--[\\w-]+|\\$[\\w-]+", "constant"],
+          ["\\}", "", "-"],
+          ["\\{", "", "+block"],
+          ["(?<=(?:^|[;{])\\s{0,80})[\\w-]+(?=\\s*:(?![^;{]*\\{))", "name"],
+          ["(?<=(?:^|[;{}])\\s{0,80})[&.#>*:A-Za-z][^;{}]*(?=\\{)", "keyword"],
+          ["#[\\da-fA-F]{3,8}\\b", "constant"],
+          ["(?<![\\w-])[+-]?(?:\\d*\\.)?\\d+(?:%|[a-zA-Z]+\\b)?", "constant"],
+          ["!important\\b", "keyword"],
+          ["[A-Za-z_][\\w-]*(?=\\()", "name"],
+          ["[A-Za-z_][\\w-]*", ""]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "sql postgresql postgres psql plpgsql mysql sqlite tsql",
+    "files": "sql ddl",
+    "fold": true,
+    "words": {
+      "keyword": "add all alter analyze and any as asc attach begin between by cascade case check collate column commit conflict constraint create cross cube database default deferrable delete desc distinct do drop each else end escape except exclude exists explain fetch filter first following for foreign from full function generated grant group grouping having if ignore ilike immediate in index inner insert instead intersect into is isnull join key last lateral left like limit materialized merge natural not nothing notnull nulls of offset on or order outer over partition pragma preceding primary procedure range recursive references reindex rename replace restrict returning revoke right rollback row rows savepoint schema select set strict table temp temporary then ties to transaction trigger truncate unbounded union unique update using vacuum values view virtual when where window with without bigint binary blob boolean bytea char date datetime decimal double float int integer interval json jsonb numeric real serial smallint text time timestamp timestamptz uuid varchar",
+      "constant": "true false null current_date current_time current_timestamp"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["--.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["'(?:[^']|'')*'?", "string"],
+          ["\"[^\"]*\"?|`[^`]*`?", "name"],
+          ["\\$\\d+|[:@]\\w+|\\?", "constant"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=\\()", "word:name"],
+          ["[A-Za-z_]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "graphql gql",
+    "files": "graphql gql",
+    "words": {
+      "keyword": "directive enum extend fragment implements input interface mutation on query repeatable scalar schema subscription type union",
+      "constant": "true false null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["#.*", "comment"],
+          ["\"\"\"", "string", "+text"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["@\\w+|\\$\\w+", "constant"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[a-z_]\\w*(?=\\s*(?:\\([^)]*\\))?\\s*:)", "name"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\"\"\"", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "diff patch udiff",
+    "files": "diff patch",
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["^(?:diff |index |new file|deleted file|old mode|new mode|similarity|rename |copy |Binary |--- |\\+\\+\\+ |\\\\ ).*", "comment"],
+          ["^@@.*", "keyword"],
+          ["^[+>].*", "added"],
+          ["^[-<].*", "removed"],
+          [".+", ""]
+        ]
+      }
+    }
+  },
+  {
+    "names": "markdown md mdx",
+    "files": "md mdx markdown",
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["^\\s*(?:```|~~~).*", "comment", "+fence"],
+          ["^#{1,6}\\s.*", "keyword"],
+          ["<!--.*?(?:-->|$)", "comment"],
+          ["^\\s*>.*", "comment"],
+          ["^\\s*(?:[-*+]|\\d+[.)])\\s(?:\\[[ xX]\\])?", "constant"],
+          ["`[^`]+`", "string"],
+          ["\\*\\*[^*]+\\*\\*", "constant"],
+          ["!?\\[[^\\]]*\\]\\([^)]*\\)|https?://\\S+", "name"],
+          ["[^\\W_]+", ""]
+        ]
+      },
+      "fence": {
+        "rest": "string",
+        "rules": [
+          ["^\\s*(?:```|~~~)\\s*$", "comment", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "dockerfile docker containerfile",
+    "files": "Dockerfile Containerfile dockerfile",
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["^\\s*#.*", "comment"],
+          ["^\\s*(?i:from|run|cmd|label|expose|env|add|copy|entrypoint|volume|user|workdir|arg|onbuild|stopsignal|healthcheck|shell|maintainer)\\b", "keyword"],
+          ["\\b(?:AS|as)\\b", "keyword"],
+          ["(?<=\\s)--[\\w-]+", "constant"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'[^']*'?", "string"],
+          ["\\$\\{[^}]*\\}?|\\$(?:\\w+|[@#?*!$-])", "constant"],
+          ["[\\w./-]+", ""]
+        ]
+      }
+    }
+  },
+  {
+    "names": "makefile make mk",
+    "files": "mk Makefile makefile GNUmakefile",
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["#.*", "comment"],
+          ["^-?(?:include|define|endef|ifeq|ifneq|ifdef|ifndef|else|endif|export|override|unexport|vpath)\\b", "keyword"],
+          ["^[\\w.-]+(?=\\s*(?:[:+?!]|::)?=)", "name"],
+          ["^[^\\s:=#][^:=#]*(?=:)", "name"],
+          ["\\$\\([^()]*(?:\\([^()]*\\)[^()]*)*\\)?|\\$\\{[^}]*\\}?|\\$\\$?[\\w@<^*?%]", "constant"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'[^']*'?", "string"],
+          ["[\\w./-]+", ""]
+        ]
+      }
+    }
+  },
+  {
+    "names": "lua luau",
+    "files": "lua luau",
+    "words": {
+      "keyword": "and break do else elseif end for function goto if in local not or repeat return then until while",
+      "constant": "true false nil"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["--\\[\\[", "comment", "+comment"],
+          ["--.*", "comment"],
+          ["\\[\\[", "string", "+long"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\]\\]", "comment", "-"]
+        ]
+      },
+      "long": {
+        "rest": "string",
+        "rules": [
+          ["\\]\\]", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "r rscript",
+    "files": "r R Rprofile",
+    "words": {
+      "keyword": "break else for function if in library next repeat require return while",
+      "constant": "TRUE FALSE NULL NA NaN Inf"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["#.*", "comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["<-|->|%\\w*%|\\|>", "keyword"],
+          ["[A-Za-z.][\\w.]*(?=\\()", "word:name"],
+          ["[A-Za-z.][\\w.]*", "word"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "julia jl",
+    "files": "jl",
+    "words": {
+      "keyword": "abstract baremodule begin break catch const continue do else elseif end export finally for function global if import in isa let local macro module mutable primitive quote return struct try type using where while",
+      "constant": "true false nothing missing"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["#=", "comment", "+comment"],
+          ["#.*", "comment"],
+          ["\"\"\"", "string", "+text"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.[^']{0,9})'", "string"],
+          ["@\\w+", "name"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["=#", "comment", "-"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\"\"\"", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "perl pl",
+    "files": "pl pm",
+    "words": {
+      "keyword": "and cmp die do else elsif eq foreach for ge gt if last le lt my ne next no not or our package print redo require return say sub undef unless until use while xor"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["^=\\w+.*", "comment", "+pod"],
+          ["(?<![$\\w])#.*", "comment"],
+          ["<<~?[\"\\']?[A-Z]\\w*[\"\\']?", "string", "~heredoc"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["[$@%]\\{?\\^?\\w+\\}?|\\$[&!@/\\\\,;.]", "constant"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Za-z_]\\w*", "word"]
+        ]
+      },
+      "pod": {
+        "rest": "comment",
+        "rules": [
+          ["^=cut\\b.*", "comment", "-"]
+        ]
+      },
+      "heredoc": {
+        "rest": "string",
+        "rules": []
+      }
+    }
+  },
+  {
+    "names": "elixir ex exs",
+    "files": "ex exs",
+    "words": {
+      "keyword": "after alias and case catch cond def defdelegate defexception defimpl defmacro defmodule defp defprotocol defstruct do else end fn for if import in not or quote raise receive require rescue try unless unquote use when with",
+      "constant": "true false nil"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["#.*", "comment"],
+          ["\"\"\"", "string", "+text"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.)*'?", "string"],
+          ["~[a-zA-Z]\"[^\"]*\"|~[a-zA-Z]/[^/]*/\\w*", "string"],
+          ["(?<![:\\w]):\\w+[?!]?", "constant"],
+          ["\\w+:(?=\\s)", "constant"],
+          ["@\\w+", "constant"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_]\\w*(?=(?:::)?(?:<[^<>()]*>)?\\()", "word:name"],
+          ["[A-Z][A-Z\\d_]+\\b", "word:constant"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[^\\W\\d]\\w*", "word"]
+        ]
+      },
+      "text": {
+        "rest": "string",
+        "rules": [
+          ["\\\\.", "string"],
+          ["\"\"\"", "string", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "haskell hs",
+    "files": "hs",
+    "words": {
+      "keyword": "case class data default deriving do else foreign forall if import in infix infixl infixr instance let module newtype of qualified then type where",
+      "constant": "True False Nothing Just Left Right"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["\\{-", "comment", "+comment"],
+          ["--(?![!#$%&*+./<=>?@\\\\^|~]).*", "comment"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["'(?:[^'\\\\]|\\\\.[^']{0,9})'", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["^[a-z_][\\w']*(?=\\s*::)", "name"],
+          ["[A-Z]\\w*", "word:name"],
+          ["[a-z_][\\w']*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\{-", "comment", "+comment"],
+          ["-\\}", "comment", "-"]
+        ]
+      }
+    }
+  },
+  {
+    "names": "nix",
+    "files": "nix",
+    "words": {
+      "keyword": "assert else if in inherit let or rec then with import",
+      "constant": "true false null"
+    },
+    "states": {
+      "start": {
+        "rest": "",
+        "rules": [
+          ["#.*", "comment"],
+          ["/\\*", "comment", "+comment"],
+          ["''", "string", "+long"],
+          ["\"(?:[^\"\\\\]|\\\\.)*\"?", "string"],
+          ["\\b(?:0[xXbBoO][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)\\w*", "constant"],
+          ["[A-Za-z_][\\w.'-]*(?=\\s*=[^=])", "name"],
+          ["[A-Za-z_][\\w'-]*", "word"]
+        ]
+      },
+      "comment": {
+        "rest": "comment",
+        "rules": [
+          ["\\*/", "comment", "-"]
+        ]
+      },
+      "long": {
+        "rest": "string",
+        "rules": [
+          ["''[$'\\\\]", "string"],
+          ["''", "string", "-"]
+        ]
+      }
+    }
+  }
+]

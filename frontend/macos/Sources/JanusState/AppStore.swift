@@ -333,7 +333,10 @@ package final class AppStore {
             byAgent = s["byAgent"]
         } catch { if !readOrder.superseded("setup", n) { fail(error, context: L.text("读取设置失败"), reading: "setup") } }
         // The pictures are shared by every store: the demonstration's would take the person's away.
-        if !touring { await services.avatars.sync(employees, api: api) }
+        if !touring {
+            services.diagrams.reads { [api] in try? await api.text("/api/diagram-page") }
+            await services.avatars.sync(employees, api: api)
+        }
         // How each employee's subtasks went in recent runs; the list works without it.
         employeeStats = (try? await api.get("/api/employees/stats")) ?? .null
     }
