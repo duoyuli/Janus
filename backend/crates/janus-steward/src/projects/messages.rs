@@ -517,6 +517,12 @@ impl Steward {
                         q if text.is_empty() || text == q => vec![clip(q, 1500)],
                         q => vec![clip(q, 1500), tr!(l, "（{text}）", "({text})")],
                     },
+                    // Told as it came back from who had it first, it is read where it was asked.
+                    TeamMessageKind::Approval => {
+                        let asked = self.k.db.events_of_kinds(&row.id, &[EventKind::ApprovalRequested])?;
+                        let asked = asked.into_iter().filter_map(|e| e.data).rfind(|d| d["key"] == o.decision.as_str());
+                        vec![super::approval::words(o, &asked.unwrap_or_default(), l)]
+                    }
                     _ => vec![text],
                 };
                 lines.extend(lettered(&choices(o, l)));
