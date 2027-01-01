@@ -4,6 +4,22 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2027.01.01
+
+**Mac 和 Windows**
+
+- 改进：能当负责人的只有 Codex 和 Claude Code。Grok 不再当负责人，仍然可以做协作者、对话和值班。
+- 更新后，绑着 Grok 的数字员工不再带「可以担任负责人」，别的都不变。由 Grok 带队的预设还在，人也没换：用到时会写明它不能当负责人、可以换成谁，你点「设为负责人」才换。
+- 更新时还没做完、由 Grok 带队的任务会停下来，写明原因，改过的文件和记录都留着；要接着做，用 Codex 或 Claude Code 当负责人重新发起。已经交付的任务照常能看。
+- 数据版本升到 176。升级前照常自动备份。
+
+**Mac and Windows**
+
+- Improved: only Codex and Claude Code can lead. Grok no longer leads; it still works as a collaborator, in chats and on Loops.
+- After the update, digital employees on Grok are no longer marked Can Be Lead, and nothing else about them changes. Presets led by Grok stay, with the same people: when you use one, it says who can't lead and who can instead, and nobody takes over until you click Make Lead.
+- A task led by Grok that was still under way stops and says why, with its changed files and history kept. To carry on, start it again with Codex or Claude Code as the lead. Delivered tasks can be viewed as before.
+- The data version is now 176. A backup is made before the upgrade, as always.
+
 ## 2026.12.31.5
 
 **Mac 和 Windows**
@@ -218,23 +234,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: digital employees in the "Chats" group (the friend, the recruiter and the liaison) are for one-on-one chats and no longer appear when you add people. The same goes for your own employees in that group; move them to another group to add them. Existing teams are not affected, except that these people have to be taken out before a team preset is saved again.
 - The data version is now 165. A backup is made before the upgrade, as always.
 
-## 2026.12.29.2
-
-**Mac 和 Windows**
-
-- 改进：提议新的数字员工只找招聘顾问，把活派出去只找接口人，各找各的人，不用再设置。数字员工的编辑页去掉了「可以在对话里提议数字员工」和「可以派活」两个开关。以前给别人打开过的，更新后不再有这项能力；给招聘顾问或接口人关掉过的，更新后会重新有。
-- 改进：和接口人的对话不能再拉人进来，要别人做的事由它派出去。开始页选了接口人时，也不再有「拉人一起做」和「临时拉一支队伍」。以前要等它派出去的活都结束才能拉人。
-- 数据版本升到 164。升级前照常自动备份。
-
-**Mac and Windows**
-
-- Improved: only the recruiter proposes new digital employees, and only the liaison hands work out, so it is clear whom to ask and there is nothing to set up. The editor of a digital employee no longer has the switches "Can propose digital employees in a chat" and "Can hand out work". Anyone else you had turned them on for can no longer do it after the update, and the recruiter and the liaison can again if you had turned them off.
-- Improved: you can no longer bring people into a chat with the liaison, who hands out whatever others should do. With the liaison picked on the start page, "Bring People In" and "Put a Team Together" are gone too. Before, you could bring people in once everything the liaison had handed out was over.
-- The data version is now 164. A backup is made before the upgrade, as always.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.29.1 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.29.2 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。Git 仓库里没有没提交的内容时直接改你的文件夹，否则用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；开始前和交付时都写明在哪里改。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么，负责人和协作者也能看到彼此的子任务做到哪了；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -251,7 +253,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：有 Mac 和 Windows 11 两个版本，中英文界面，应用内更新和测试版渠道，新手引导、演示和「开始使用」清单，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份，数据文件夹里有一份说明，写明每个文件夹放什么、怎样备份和恢复；用完的东西自动清掉。
 
-What 2026.12.29.1 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.29.2 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository with nothing uncommitted the work happens right in your folder, otherwise in a copy that is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you are told where before the start and on delivery. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what, and the lead and the collaborators can see how each other's subtasks are going. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.

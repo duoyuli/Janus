@@ -102,7 +102,7 @@ Janus 团队里的协作者由负责人在看板上派活。原生子 Agent 由�
 | [Pi](../backend/crates/janus-agents/src/kinds/pi/mod.rs) | 继续走 load 和启动器，核对目录、Skill 和 MCP。模拟模型报错但一轮正常结束，确认[启动器](../backend/crates/janus-assets/pi/janus-pi-report.mjs)仍能把错误带回 |
 | [OpenCode](../backend/crates/janus-agents/src/kinds/opencode.rs) | 换目录和资源后核对启动时提供的系统层、Skill 和会话中的 MCP，再单独验证子会话扩展如何标明父子关系 |
 | [Antigravity](../backend/crates/janus-agents/src/kinds/antigravity.rs) | 核对恢复后的实际目录和资源，撤掉原权限选项，验证沿用的模式和提示 |
-| [Grok](../backend/crates/janus-agents/src/kinds/grok.rs) | 恢复后核对目录、资源、目标和负责人等待状态。选择会询问的权限模式，分别验证看板工具能用、应审批的操作确实会询问 |
+| [Grok](../backend/crates/janus-agents/src/kinds/grok.rs) | 恢复后核对目录和资源。选择会询问的权限模式，分别验证看板工具能用、应审批的操作确实会询问 |
 
 <a id="rollout"></a>
 ## 五、建议分三批做
