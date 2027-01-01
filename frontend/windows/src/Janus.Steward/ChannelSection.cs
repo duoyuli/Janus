@@ -104,7 +104,7 @@ internal sealed partial class ChannelSection : View
         if (!w.Linked && !open) yield break;
         var notes = w.Linked ? w.Notes : w.Intro;
         yield return new("notes", notes, () => Quiet(notes));
-        if (open && (w.Ways.FirstOrDefault(o => o.Id == way) ?? w.Ways.FirstOrDefault()) is { } now) yield return new("connect", (now, w.Ways), () => Connecting(w, now));
+        if (open && (w.Ways.FirstOrDefault(o => o.Id == way) ?? (w.Ways is [var plain, ..] ? plain : null)) is { } now) yield return new("connect", (now, w.Ways), () => Connecting(w, now));
     }
 
     /// <summary>Connect again after it did not: with something to fill in first, that is shown.</summary>
