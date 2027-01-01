@@ -1408,7 +1408,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let first =
         output.split('\n').find(|x| !x.trim().starts_with("```") && !x.trim().is_empty()).unwrap_or("").to_string();
     // A file changed in several places is one file.
-    let changed = list(&d["diffs"]).iter().map(|x| text(&x["path"])).collect::<std::collections::HashSet<_>>();
+    let changed = super::turns::changes(e).iter().map(|x| text(&x["path"])).collect::<std::collections::HashSet<_>>();
     let n = changed.len();
     let files = if n > 1 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
     let badge = state.badge(d["exit"].as_i64(), l);
