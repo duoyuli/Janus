@@ -1092,6 +1092,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Grok 不能再担任负责人：绑着 Grok 的数字员工关掉「可以担任负责人」（lead），其余不变，历史里多一版，来源记为迁移；预设和任务里由它带队的队伍不动，用到时写明要换成谁",
         steps: &[Step::Custom(steps::employees::nobody_leads_on_grok)],
     },
+    Migration {
+        version: 183,
+        name: "对话可以用 Agent 自己的计划模式：检查过的 Agent 记下它的计划模式叫什么、排在第几个（options.plan），Claude Code、Codex、OpenCode 和 Antigravity 补上，别的和没列出模式的记为没有",
+        steps: &[Step::Custom(steps::agents::agents_say_what_their_plan_mode_is)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

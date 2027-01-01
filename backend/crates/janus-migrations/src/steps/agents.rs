@@ -619,6 +619,32 @@ pub fn every_agents_env_keeps_its_keys_out(tx: &rusqlite::Transaction, home: Opt
     })
 }
 
+/// Data version 183: a checked Agent's session options say what its own plan mode is and where it stood among its
+/// modes (`plan`), for a chat to offer, as a check records it from now on. Checks before took it out and left no
+/// trace, so it is as each of these agents lists it; of another kind, or without the control it is in, none (`null`).
+pub fn agents_say_what_their_plan_mode_is(tx: &rusqlite::Transaction) -> Result<usize> {
+    super::super::edit_configs(tx, "agent", |_, a| {
+        let plan = |control: &str, at: usize, desc: &str| json!({ "control": control, "at": at, "option": { "value": "plan", "name": "Plan", "desc": desc } });
+        let plan = match a.get("kind").and_then(Value::as_str) {
+            Some("claude") => plan("mode", 2, "Create a plan before making changes"),
+            Some("codex") => plan("collaboration_mode", 1, "Plan before making changes"),
+            Some("opencode") => {
+                plan("mode", 1, "Read-only agent for exploring the codebase and planning work before implementation.")
+            }
+            Some("antigravity") => plan("mode", 3, "Plan carefully before executing a task."),
+            _ => Value::Null,
+        };
+        let Some(options) = a.get_mut("options").and_then(Value::as_object_mut) else { return false };
+        if options.contains_key("plan") {
+            return false;
+        }
+        let listed = |c: &Value| c["id"] == plan["control"] && c["options"].is_array();
+        let has = options.get("controls").and_then(Value::as_array).is_some_and(|c| c.iter().any(listed));
+        options.insert("plan".into(), if has { plan } else { Value::Null });
+        true
+    })
+}
+
 /// Version 154: the version of a runtime the person switched to by hand is kept in the database, one
 /// `pinned_runtime` a runtime; it was the file `pinned` in the runtime's folder in `cache/`, lost
 /// with the cache. A file naming a version that is not the current one held no more, and is left out.

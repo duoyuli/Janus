@@ -540,3 +540,38 @@ fn pins_leave_the_cache() {
         .collect();
     assert_eq!(pins, [r#"{"id":"claude","version":"9.9.9"}"#]);
 }
+
+/// Version 183: a checked Agent says what its own plan mode is, so a chat offers it before the next check; one of a
+/// kind without one, one that does not list the control and one not checked have none, and a second run changes nothing.
+#[test]
+fn a_checked_agent_says_what_its_plan_mode_is() {
+    let path = temp_path("plan-mode");
+    drop(open_db(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    rewind(&conn, 176);
+    let select = |id: &str| json!({ "id": id, "type": "select", "via": "config", "current": "default", "options": [{ "value": "default" }] });
+    for (id, kind, options) in [
+        ("cc", "claude", json!({ "controls": [select("mode")] })),
+        ("cx", "codex", json!({ "controls": [select("mode"), select("collaboration_mode")] })),
+        ("old", "codex", json!({ "controls": [select("mode")] })),
+        ("gk", "grok", json!({ "controls": [select("mode")] })),
+        ("new", "claude", Value::Null),
+    ] {
+        let data = json!({ "id": id, "kind": kind, "name": id, "options": options });
+        let sql = "INSERT INTO configs (kind, id, data, updated_at) VALUES ('agent', ?1, ?2, 0)";
+        conn.execute(sql, params![id, data.to_string()]).unwrap();
+    }
+    let step = MIGRATIONS.iter().find(|m| m.version == 183).unwrap().steps.first().unwrap();
+    let mut run = || {
+        let tx = conn.transaction().unwrap();
+        let n = apply(&tx, step, &given(None)).unwrap();
+        tx.commit().unwrap();
+        n
+    };
+    assert_eq!((run(), run()), (4, 0));
+    let plan = |id: &str| config(&conn, "agent", id)["options"]["plan"].clone();
+    assert_eq!((&plan("cc")["control"], &plan("cc")["option"]["value"]), (&json!("mode"), &json!("plan")));
+    assert_eq!(plan("cx")["control"], "collaboration_mode");
+    assert_eq!((plan("old"), plan("gk")), (Value::Null, Value::Null));
+    assert_eq!(config(&conn, "agent", "new")["options"], Value::Null);
+}
