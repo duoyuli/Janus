@@ -13,6 +13,7 @@
 
 pub(crate) mod messages;
 
+mod approval;
 mod chats;
 mod drafts;
 #[cfg(test)]

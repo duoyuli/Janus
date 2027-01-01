@@ -335,7 +335,7 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     let d = h.app.k.db.drafts().unwrap().pop().unwrap();
     h.app.steward.decline_steward_draft(&d.id).unwrap();
     assert!(h.app.steward.decline_steward_draft(&d.id).is_err(), "declined once");
-    assert!(h.app.steward.send_steward_draft(&d.id, typed(json!({}))).is_err());
+    assert!(h.app.steward.send_steward_draft(&d.id, typed(json!({})), janus_steward::store::Via::App).is_err());
     assert_eq!(dispatched_chat(&h.app).id, run, "no chat for it");
     assert_eq!(say(&h.app, "派2").await, "草稿 2 已经不派了。");
     assert_eq!(dispatched_chat(&h.app).id, run, "still none");
@@ -377,7 +377,7 @@ async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
     say(&h.app, &dispatch("整理发布说明")).await;
     assert!(start()["now"].as_str().unwrap().contains("没有等用户确认的草稿"), "{}", start()["now"]);
     let d = h.app.k.db.drafts().unwrap().pop().unwrap();
-    h.app.steward.send_steward_draft(&d.id, typed(json!({}))).unwrap();
+    h.app.steward.send_steward_draft(&d.id, typed(json!({})), janus_steward::store::Via::App).unwrap();
     let note = h.app.k.db.messages(0).unwrap().pop().unwrap();
     assert_eq!(note.kind, MessageKind::Reply);
     assert_eq!(note.text, "草稿 1 已在应用里派出：交给 ws 项目的主控。");
