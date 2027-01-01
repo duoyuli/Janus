@@ -167,7 +167,7 @@ fn before_message_numbers(conn: &Connection) {
     .unwrap();
 }
 
-/// The steward's chat channels as they were before version 187: WeChat only, in tables of its own. One
+/// The steward's chat channels as they were before version 178: WeChat only, in tables of its own. One
 /// undone already is left as it is.
 pub fn before_channels(conn: &Connection) {
     let there = "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'steward_channels'";
@@ -219,7 +219,7 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
-    if version < 187 {
+    if version < 178 {
         before_channels(conn);
     }
     if version < 175 {

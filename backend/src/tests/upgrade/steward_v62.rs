@@ -174,7 +174,7 @@ fn steward_names_follow_the_screens() {
         ]
     );
     let s = janus_migrations::testkit::config(&conn, "steward", "app");
-    assert_eq!((s.get("briefWeixin"), &s["briefPush"]), (None, &json!(true)), "briefPush since version 187");
+    assert_eq!((s.get("briefWeixin"), &s["briefPush"]), (None, &json!(true)), "briefPush since version 178");
     assert_eq!(janus_migrations::testkit::config(&conn, "steward_source", "s1")["janus"], json!(["chats", "runs"]));
     let old: i64 = conn
         .query_row(

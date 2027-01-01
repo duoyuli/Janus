@@ -4,7 +4,7 @@ use anyhow::Result;
 use rusqlite::{OptionalExtension, Transaction};
 use serde_json::json;
 
-/// Version 187: what was kept of WeChat is kept of a channel, which each row names: the connection
+/// Version 178: what was kept of WeChat is kept of a channel, which each row names: the connection
 /// (`steward_channels`, with the names of the bot and of the person, empty for the one there), the
 /// messages seen (`steward_channel_seen`) and the outbox (`steward_outbox`, with the channel's id of a
 /// message whose buttons still do something, `sent_as`). The trouble that WeChat lapsed is one of
