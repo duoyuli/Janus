@@ -245,6 +245,7 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::MessageRouted
         | EventKind::MessageDelivered
         | EventKind::SessionMoved
+        | EventKind::SessionReplaced
         | EventKind::LoopHandedOver
         | EventKind::LoopRetuned => "route",
         EventKind::MemberMessage => "quote",
@@ -890,6 +891,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
             let unresolved = super::outcome::gaps(d, l);
             (!unresolved.is_empty()).then(|| Detail { kind: "note", text: unresolved.join("\n"), tone: Tone::Gray })
         }
+        EventKind::ApprovalRequested if !d["plan"].is_null() => plain("note", text(&d["plan"]["text"]), Tone::Gray),
         EventKind::ApprovalRequested => {
             plain("code", format!("$ {}", janus_base::text::show_hidden(&text(&d["command"]))), Tone::Gray)
         }

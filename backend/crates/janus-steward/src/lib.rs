@@ -45,6 +45,7 @@ use std::sync::{Arc, Mutex};
 pub mod agent;
 pub mod api;
 mod briefs;
+pub mod channels;
 mod config;
 pub mod connectors;
 mod corrections;
@@ -73,10 +74,9 @@ mod tidy;
 pub use tidy::RunTidyPlan;
 mod undo;
 mod view;
-pub mod wechat;
 pub mod wiki;
 use crate::store::StewardDb;
-use crate::store::wechat::WechatDb;
+use crate::store::channels::{ChannelKind, ChannelsDb};
 pub use agent::work::MessageAsk;
 use janus_kernel::records::RecordsDb;
 pub use wiki::{AnswerAsk, PageRestore, PageSave, RemoteAsk};
@@ -279,8 +279,11 @@ pub struct Settings {
     /// Whether it writes the daily brief, and at what local time: one turned off keeps its time.
     pub brief_on: bool,
     pub brief_at: DayMinute,
-    /// Whether each brief also goes to the person's WeChat, within WeChat's 24 hours.
-    pub brief_wechat: bool,
+    /// Whether each brief is also sent to the person, in the channel `push_to` names.
+    pub brief_push: bool,
+    /// The chat channel the person has sent what they did not ask for; none until they pick one: then, and
+    /// while it is not connected, another that is (`Steward::push_to`).
+    pub push_to: Option<ChannelKind>,
     /// Every how many minutes it looks at what came in and keeps the wiki up to date (one of
     /// `Settings::ORGANIZE_CHOICES`); the nightly revisit is apart from it.
     pub organize_minutes: u32,
@@ -326,7 +329,8 @@ impl Default for Settings {
             consented_at: None,
             brief_on: true,
             brief_at: DayMinute(8 * 60 + 30),
-            brief_wechat: false,
+            brief_push: false,
+            push_to: None,
             organize_minutes: 30,
             revisit_at: DayMinute(3 * 60),
             key_version: String::new(),
@@ -644,8 +648,8 @@ pub struct StewardState {
     /// and writes nothing, even when its wake was stopped too late to stop the tool; and one
     /// change never writes back what another (a withdrawn consent, an app no longer read) replaced.
     pub(crate) acting: Mutex<()>,
-    /// The WeChat connection's binding and receiving (`wechat`).
-    pub(crate) wechat: wechat::WechatState,
+    /// The chat channels' binding and receiving (`channels`).
+    pub(crate) channels: channels::ChannelsState,
     /// Held while the wiki's files and history are written, by the steward, the person's
     /// routes, or the minute's commit of what they wrote elsewhere: one change at a time.
     pub(crate) wiki: Mutex<()>,
@@ -785,7 +789,8 @@ pub struct SettingsAsk {
     pub brief_on: Option<bool>,
     /// `HH:MM`.
     pub brief_at: Option<String>,
-    pub brief_wechat: Option<bool>,
+    pub brief_push: Option<bool>,
+    pub push_to: Option<ChannelKind>,
     pub organize_minutes: Option<u32>,
     /// `HH:00`.
     pub revisit_at: Option<String>,
@@ -930,11 +935,17 @@ impl Steward {
         if let Some(on) = ask.brief_on {
             s.brief_on = on;
         }
-        if let Some(on) = ask.brief_wechat {
-            if on && !before.brief_wechat && self.k.db.wechat_link()?.is_none() {
-                bail!("先在「微信」页签连上微信，再让简报发到微信");
+        if let Some(on) = ask.brief_push {
+            if on && !before.brief_push && self.k.db.channel_links()?.is_empty() {
+                bail!("先在「聊天渠道」里连上一个，再让简报发过去");
             }
-            s.brief_wechat = on;
+            s.brief_push = on;
+        }
+        if let Some(kind) = ask.push_to {
+            if self.k.db.channel_link(kind)?.is_none() {
+                bail!(janus_base::zh!("还没有连上{}，不能把主动提醒发到那里", kind.name(janus_base::lang::Lang::Zh)));
+            }
+            s.push_to = Some(kind);
         }
         if let Some(on) = ask.about_you {
             // From the next session on: the ones open keep what they started with.
@@ -959,11 +970,14 @@ impl Steward {
         if s.model_asked() != before.model_asked() {
             self.renew_steward_agent();
         }
-        if before.brief_wechat && !s.brief_wechat {
+        if before.brief_push && !s.brief_push {
             // What waited to go is not sent.
-            self.k.db.forget_unsent_wechat_briefs()?;
+            self.k.db.forget_unsent_briefs()?;
         }
         drop(acting);
+        if before.push_to != s.push_to {
+            self.push_there()?;
+        }
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
@@ -995,7 +1009,7 @@ impl Steward {
     }
 
     /// The person accepts (`agree: true`) or withdraws their consent to sending what the sources
-    /// hold to the model. Withdrawing stops collecting and waking, disconnects WeChat and ends the
+    /// hold to the model. Withdrawing stops collecting and waking, disconnects the channels and ends the
     /// conversation's agent. What was collected stays until they remove it.
     pub fn steward_consent(&self, ask: ConsentAsk) -> Result<Value> {
         let forgotten = {
@@ -1011,7 +1025,7 @@ impl Steward {
         if !ask.agree {
             // Each stops, whatever the ones before it came to.
             self.stop_back();
-            let stopped = self.wechat_stop();
+            let stopped = self.channels_stop();
             self.end_steward_conversation();
             forgotten.and(stopped)?;
         } else {
@@ -1040,7 +1054,7 @@ impl Steward {
 
     /// Whether the steward is at something that Janus reopening would cut off, so an app update
     /// waits for it: an answer, a wake or the brief, a collection, a plan being run or undone, the
-    /// wiki being written or synced. Being on, listening to WeChat or having jobs in line is not.
+    /// wiki being written or synced. Being on, listening to a channel or having jobs in line is not.
     pub fn at_work(&self) -> bool {
         let st = &self.state;
         st.talking.answering()
@@ -1060,21 +1074,21 @@ impl Steward {
     }
 
     /// Remove everything the steward keeps: settings, key, sources, items, agent sessions, the wiki
-    /// (its files and history), follow-ups, routines, plans to tidy folders, messages and log, and the WeChat
-    /// connection (disconnected first). What a plan moved stays where it is. Its sidecar stays
+    /// (its files and history), follow-ups, routines, plans to tidy folders, messages and log, and the chat
+    /// channels' connections (disconnected first). What a plan moved stays where it is. Its sidecar stays
     /// installed (it is cache). Not touched: `logs/steward.log`, and the backups made before an
     /// upgrade (`janus-migrations`), whole copies of the database that still hold all of it until
     /// newer ones push them out.
     pub fn forget_steward(&self) -> Result<Value> {
         {
             // All of it under `acting`, the consent withdrawn first: from then on no tool writes
-            // and no WeChat binding is kept (both check it), so nothing comes back once removed.
+            // and no channel's binding is kept (both check it), so nothing comes back once removed.
             let _acting = self.state.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.consented_at = None;
             self.k.db.put_app_setting(&s, now_ms())?;
             self.stop_back();
-            let stopped = self.wechat_stop();
+            let stopped = self.channels_stop();
             let forgotten = self.k.db.forget_steward();
             // Ended also when one of them failed: the consent is withdrawn already.
             self.end_steward_conversation();

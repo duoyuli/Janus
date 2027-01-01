@@ -71,6 +71,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::SessionCompaction,
     // The member's session as it changed Agents: the same one, or a new one.
     EventKind::SessionMoved,
+    // Its agent could not go back into its session: a new one, and why.
+    EventKind::SessionReplaced,
     EventKind::ResultSubmitted,
     EventKind::AttemptFailed,
     EventKind::LeadEdited,
@@ -544,7 +546,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 quiet,
                 plan_left: plan.iter().any(|s| !s.over),
                 plan,
-                controls: aside::controls(&evs, l),
+                controls: aside::controls(&evs, f.chat && st.run.kind == RecordKind::Solo(SoloKind::Chat), l),
                 controls_state,
                 commands: aside::commands(&evs),
                 usage: aside::usage(&evs, context, l),

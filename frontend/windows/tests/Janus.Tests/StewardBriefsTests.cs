@@ -15,7 +15,7 @@ public sealed class StewardBriefsTests
         {"name":"小管","talkable":true,"working":null,"sources":[{"id":"f","kind":"folder","name":"笔记","enabled":true}],
          "briefRows":[{"kind":"daily","n":null,"name":"每日简报","when":"每天 07:45","line":"每天 07:45","on":true,"fresh":true,"failed":false,"canWrite":true,"note":null}],
          "setup":{"step":null,"briefOn":true,"briefAt":"07:45",
-           "briefTo":[{"field":"briefWechat","label":"微信","on":false,"enabled":true,"note":"经过微信"}]},
+           "briefTo":[{"field":"briefPush","label":"微信","on":false,"enabled":true,"note":"经过微信"}]},
          "noBrief":"还没有简报","briefs":[{"id":"b2","day":"今天","weekday":"周一"},{"id":"b1","day":"昨天","weekday":"周日"}],
          "brief":{"id":"b2","title":"今天的简报","meta":"周一 07:45 · 收进 1 条新内容，已发到微信","metaDetail":"收进了 笔记 1 条","text":"今日简报","result":"这份简报记了 1 条跟进","after":["跟进：记了 1 条"],
            "send":[{"id":"f1","text":"发报表","state":"open","sendable":true}],
@@ -53,7 +53,7 @@ public sealed class StewardBriefsTests
         Assert.Equal((StewardMessageKind.Upgrade, "会话整个存下来"), (view.Messages[3].Kind, view.Messages[3].Text));
         // One deleted since is only told of.
         Assert.Equal(["b2", null], view.Activity[0].Rows.Select(r => r.Brief));
-        Assert.Equal(("07:45", new BriefTo("briefWechat", "微信", "经过微信", false, true)), (view.Setup.Brief.At, view.Setup.Brief.To.Single()));
+        Assert.Equal(("07:45", new BriefTo("briefPush", "微信", "经过微信", false, true)), (view.Setup.Brief.At, view.Setup.Brief.To.Single()));
         Assert.Null(new StewardView(Json.Parse("""{"brief":null,"noBrief":"还没有简报"}""")).Brief);
     }
 
@@ -112,13 +112,13 @@ public sealed class StewardBriefsTests
     {
         var (service, store, _) = await Opened();
         service.Says(At + "/settings", "{}");
-        Assert.True(await store.BriefAt(9, 5, new Dictionary<string, bool> { ["briefWechat"] = true }));
-        Assert.Equal(Json.Parse("""{"briefAt":"09:05","briefWechat":true}"""), service.Sent[^1].Body);
+        Assert.True(await store.BriefAt(9, 5, new Dictionary<string, bool> { ["briefPush"] = true }));
+        Assert.Equal(Json.Parse("""{"briefAt":"09:05","briefPush":true}"""), service.Sent[^1].Body);
         // Its time stays while it is off.
         Assert.True(await store.TurnBrief(store.View!.BriefRows[0], false));
         Assert.Equal(Json.Parse("""{"briefOn":false}"""), service.Sent[^1].Body);
         service.Says(At + "/settings", """{"message":"先连上微信"}""", HttpStatusCode.BadRequest);
-        Assert.False(await store.BriefAt(9, 5, new Dictionary<string, bool> { ["briefWechat"] = true }));
+        Assert.False(await store.BriefAt(9, 5, new Dictionary<string, bool> { ["briefPush"] = true }));
     });
 
     [Fact]

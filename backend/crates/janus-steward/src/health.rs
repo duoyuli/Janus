@@ -1,16 +1,16 @@
 //! How Janus itself is, as the steward knows it: the Agents (signed in, checked, their quota), the
-//! runtimes, the sources, the wiki's sync, WeChat and its own background work. It is what the
+//! runtimes, the sources, the wiki's sync, the chat channels and its own background work. It is what the
 //! settings and the steward's page already say of each, picked out here, never worked out anew.
 //!
 //! The overview lists it all (`janus_lines`), and what the person has to deal with is told in the
-//! conversation, and to WeChat while it is connected, by Janus without the model (`tell_troubles`,
+//! conversation, and to the channel that gets such, by Janus without the model (`tell_troubles`,
 //! in the minute's tick): each once, and again only when it was right in between. The steward sees and
 //! tells; it changes nothing of these.
 
 use crate::connectors::{Fault, connector_problem};
 use crate::sources::{Collected, Outcome};
+use crate::store::channels::{ChannelKind, ChannelsDb, Lapse};
 use crate::store::troubles::{TroubleKey, TroubleKind, TroublesDb};
-use crate::store::wechat::{Lapse, WechatDb};
 use crate::store::{Message, MessageKind, StewardDb, Via};
 use crate::wiki::remote::SyncStanding;
 use crate::{Source, Steward};
@@ -79,7 +79,7 @@ fn patience(p: &Problem) -> i64 {
 }
 
 /// `p` on one line, with nothing a credential could be in: a tool's own words may hold one, and
-/// they go to the model and to WeChat from here.
+/// they go to the model and to a chat channel from here.
 fn line(p: &Problem) -> String {
     one_line(&without_credentials(&p.line()), LINE_MAX)
 }
@@ -326,12 +326,17 @@ impl Steward {
             }
             SyncStanding::Asks(p) => found.found(key(TroubleKind::WikiAsks, "", ""), &p),
         }
-        match self.k.db.wechat_link()?.and_then(|link| link.lapse).map(|x| x.how) {
-            None => {}
-            Some(Lapse::Paused) => {
-                found.unsettled.insert((TroubleKind::Wechat, String::new()));
+        for link in self.k.db.channel_links()? {
+            let id = link.channel.as_str();
+            match link.lapse.map(|x| x.how) {
+                None => {}
+                Some(Lapse::Paused) => {
+                    found.unsettled.insert((TroubleKind::Channel, id.into()));
+                }
+                Some(Lapse::Stopped) => {
+                    found.found(key(TroubleKind::Channel, id, ""), &channel_stopped(link.channel, l))
+                }
             }
-            Some(Lapse::Stopped) => found.found(key(TroubleKind::Wechat, "", ""), &wechat_stopped(l)),
         }
         match self.background_problem(l) {
             Some(p) => found.found(key(TroubleKind::Background, "", ""), &p),
@@ -363,7 +368,7 @@ impl Steward {
     }
 
     /// Tell the person of what went wrong with Janus itself since, once each: a line of Janus's in the
-    /// conversation, without the model, and to WeChat while it is connected. What is right again is
+    /// conversation, without the model, and to the channel that gets such. What is right again is
     /// forgotten, to be told of anew.
     // @project-doc docs/domains/20261202-steward.md#health
     pub(super) fn tell_troubles(&self) -> Result<()> {
@@ -406,7 +411,7 @@ impl Steward {
         if due.is_empty() {
             return Ok(());
         }
-        let wechat = self.wechat_takes()?;
+        let to = self.push_news_to()?;
         let m = Message {
             id: new_id("j"),
             kind: MessageKind::Trouble,
@@ -419,9 +424,9 @@ impl Steward {
             pages: vec![],
         };
         let of: Vec<TroubleKey> = due.iter().map(|t| t.key.clone()).collect();
-        if self.k.db.tell_troubles(&m, &of, wechat)? {
-            if wechat.is_some() {
-                self.queue_wechat_waiting()?;
+        if self.k.db.tell_troubles(&m, &of, to)? {
+            if let Some(to) = to {
+                self.queue_waiting(to)?;
             }
             self.steward_changed();
         }
@@ -448,7 +453,7 @@ impl Steward {
     }
 
     /// Whether something message `id` told of is still wrong: told late, what is right again is not
-    /// sent to WeChat.
+    /// sent to a chat app.
     pub(crate) fn trouble_current(&self, id: &str) -> Result<bool> {
         let found = self.check_up(self.k.language())?;
         Ok(self.k.db.troubles()?.iter().filter(|k| k.message.as_deref() == Some(id)).any(|k| {
@@ -509,36 +514,43 @@ impl Steward {
             SyncStanding::Failed(p) | SyncStanding::Asks(p) => line(&p),
         };
         out.push(tr!(l, "- Wiki 同步 · {sync}", "- Wiki sync · {sync}"));
-        let wechat = match self.k.db.wechat_link()? {
-            None => tr!(l, "没有连接", "not connected"),
-            Some(link) => match link.lapse.map(|x| x.how) {
-                None => tr!(l, "已连接", "connected"),
-                Some(Lapse::Paused) => tr!(
-                    l,
-                    "连接失效，一小时后自动再试；也可以在「管家 › 微信」重新扫码",
-                    "lapsed; it tries again in an hour, or the person scans again in Steward › WeChat"
-                ),
-                Some(Lapse::Stopped) => line(&wechat_stopped(l)),
-            },
-        };
-        out.push(tr!(l, "- 微信 · {wechat}", "- WeChat · {wechat}"));
+        for &kind in ChannelKind::ALL {
+            let stands = match self.k.db.channel_link(kind)? {
+                None => tr!(l, "没有连接", "not connected"),
+                Some(link) => match link.lapse.map(|x| x.how) {
+                    None => match self.channel_problem(kind, l) {
+                        None => tr!(l, "已连接", "connected"),
+                        Some(p) => line(&p),
+                    },
+                    Some(Lapse::Paused) => tr!(
+                        l,
+                        "连接失效，一小时后自动再试；也可以在「设置 › 管家 › 聊天渠道」重新连接",
+                        "lapsed; it tries again in an hour, or the person connects again in Settings › Steward › Chat channels"
+                    ),
+                    Some(Lapse::Stopped) => line(&channel_stopped(kind, l)),
+                },
+            };
+            out.push(format!("- {} · {stands}", kind.name(l)));
+        }
         out.extend(self.background_problem(l).map(|p| format!("- {}", line(&p))));
         Ok(out)
     }
 }
 
-/// WeChat took the connection for lapsed twice.
-fn wechat_stopped(l: Lang) -> Problem {
+/// The connection of channel `kind` lapsed for good.
+fn channel_stopped(kind: ChannelKind, l: Lang) -> Problem {
+    let name = kind.name(l);
     Problem::user(
         tr!(
             l,
-            "微信的连接失效了，微信里发给管家的消息收不到",
-            "The WeChat connection lapsed: the steward no longer gets what you write there"
+            "{name}的连接失效了，{name}里发给管家的消息收不到",
+            "The {name} connection lapsed: the steward no longer gets what you write there"
         ),
         here!(
             l,
-            "在这台 Mac 上打开「管家 › 微信」，重新扫码连接。",
-            "On this Mac, open Steward › WeChat and scan the code again."
+            "在这台 Mac 上打开「设置 › 管家 › 聊天渠道」，{}。",
+            "On this Mac, open Settings › Steward › Chat channels and {}.",
+            kind.words(l).reconnect
         ),
     )
 }

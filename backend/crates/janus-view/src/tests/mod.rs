@@ -16,6 +16,7 @@ mod inbox;
 mod lines;
 mod older;
 mod page;
+mod plan_mode;
 mod resources;
 mod rest;
 mod review;

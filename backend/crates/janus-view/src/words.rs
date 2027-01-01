@@ -422,6 +422,10 @@ impl Words {
             let context = match st.run.kind {
                 _ if !failed => Some(self.lang.pick("上一轮没有成功", "The Last Turn Failed")),
                 RecordKind::Goal => None,
+                RecordKind::Solo(_) if st.run.still_there => Some(
+                    self.lang
+                        .pick("没能回到原来的会话，它还在", "Could not go back into the session; it is still there"),
+                ),
                 RecordKind::Solo(SoloKind::Loop) if self.loop_stopped.is_none() => {
                     Some(self.lang.pick("会话已结束，下次开工时再接上", "Session ended; it picks up at the next wake"))
                 }
@@ -679,6 +683,11 @@ impl Words {
                 o.title = self.your_call(st, &janus_base::text::clip(&o.question, 160));
                 o.actions = self.answers(o, "", true);
             }
+            PendingKind::Approval if o.approval.as_ref().is_some_and(|a| a.plan.is_some()) => {
+                let who = super::subagents::titled(&who, &o.data["subagent"], l);
+                o.title = tr!(l, "{who}写好了计划，等你定", "{who} has a plan for you to review");
+                o.actions = self.approval_actions(o, &subtask);
+            }
             PendingKind::Approval => {
                 let who = super::subagents::titled(&who, &o.data["subagent"], l);
                 o.title = tr!(l, "{who}等你拍板", "{who} needs your call");
@@ -911,6 +920,7 @@ impl Words {
                 deny: false,
                 body,
                 kind: None,
+                plan: None,
             }
         };
         let suggested = q.choices.iter().find(|c| c.agent == q.suggested);
@@ -957,6 +967,7 @@ impl Words {
                     deny: Some(i) == deny,
                     body,
                     kind: p.kind,
+                    plan: p.plan,
                 }
             })
             .collect()
@@ -979,6 +990,7 @@ impl Words {
                     deny: false,
                     body,
                     kind: None,
+                    plan: None,
                 }
             })
             .collect()

@@ -56,7 +56,7 @@ Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明（�
 - **选过的模式后来 Agent 不提供了**：Antigravity 改用它当前的模式，不会变成不询问；其他 Agent 改用 Janus 的默认模式，**可能就不再询问**，也不会提示用户（[`member_session`](../../backend/crates/janus-agents/src/session_options.rs)）。
 - 有的模式只在打开会话时生效（`Profile::opening_modes`）：Grok 的全部，和 Antigravity 的不请求批准。这样打开的会话中途不能切换，改了数字员工从下一个会话起生效。
 - Codex 的模式还要在启动时写进它的配置（`Profile::mode_settings`）：`/goal` 自己续推的各轮不看会话的模式，漏了就会在 Full access 下照样弹审批。
-- **不用 Plan 模式**：它只出方案不执行，Codex 在里面还会停掉 `/goal` 的续推，任务会一直停着。所有选项里都去掉它，会话以它打开时先关掉。
+- **计划模式不存进数字员工**，编辑页也不列：它只在[对话](20261120-chats.md#chat_plan)里用，团队和值班没有人等着同意计划，[原因](../interfaces/20261031-acp_integration.md#settings)。以前存下的在会话打开时换成默认模式。
 
 <a id="employees"></a>
 ## 数字员工

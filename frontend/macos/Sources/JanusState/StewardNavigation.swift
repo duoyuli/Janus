@@ -4,7 +4,7 @@ import JanusWire
 
 /// What the panel beside the steward's conversation shows, in the order of its tabs: what the day
 /// asks of the person, the follow-ups, what the steward writes for them, the wiki, where it reads and what it did. The
-/// steward as a whole (its name, model, WeChat, what it may use, privacy) is set in Settings › 管家
+/// steward as a whole (its name, model, chat channels, what it may use, privacy) is set in Settings › 管家
 /// (`StewardSettingsView`).
 package enum StewardTab: String, CaseIterable, Identifiable {
     case today, followUps, briefs, wiki, sources, activity

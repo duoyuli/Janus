@@ -46,12 +46,10 @@ package struct StewardView: View {
             Text(verbatim: steward.stewardName).font(.strong).padding(.leading, 2)
         } trail: {
             if let a = steward.view, StewardSetupStage.of(a)?.holdsPages != true {
-                let wechat = a["wechat"]
-                Button { store.openSettings(.wechat) } label: {
-                    Text(WechatState.of(wechat).linked ? L.text("微信 · \(wechat["title"].str)") : L.text("连接微信"))
-                }
+                let bar = a["channels"]["bar"]
+                Button(bar["text"].str) { store.openSettings(.channels) }
                 .buttonStyle(.option)
-                .foregroundStyle(WechatState.of(wechat) == .lapsed ? Color.you : .dim)
+                .foregroundStyle(bar["lapsed"].bool == true ? Color.you : .dim)
                 IconButton(symbol: "sidebar.right", label: store.stewardTab == nil ? L.text("打开今天、跟进、简报和 Wiki") : L.text("关上右边一栏"),
                            color: store.stewardTab == nil ? .dim : .ink) {
                     store.stewardTab = store.stewardTab == nil ? .today : nil

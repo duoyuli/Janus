@@ -525,6 +525,8 @@ extension Snapshots {
                             guard case .activity(_, let es, _, _, _) = row else { return [] }
                             return es.compactMap { call(s.lines[$0.seq], of: $0, run: r) }
                         }),
+                        // What was asked of the person, where it was asked.
+                        "asked": JSON.array(info.evs.compactMap { if case .asked(let a)? = s.lines[$0.seq] { drawn(.asked(a)) } else { nil } }),
                         "preview": ["text": JSON(live?.text ?? ""), "tools": JSON(live?.tools.count ?? 0)],
                         // The context meter beside the session's controls, as drawn.
                         "meter": info.usage.map { JSON($0.meter) } ?? .null,

@@ -417,18 +417,19 @@ impl Runs {
             let resume = self.session_resume(run, id, n, start.reopen.as_ref(), start.def.continues.as_deref());
             let brought = self.bring_resumed(run, &member, resume.as_ref())?;
             let held = matches!(&resume, Some(SessionResume::BrokeOff(Reload { held: true, .. })));
-            let opened = tokio::time::timeout(STARTUP_TIMEOUT, async {
+            let startup_timeout = self.sessions.cfg.startup_timeout;
+            let opened = tokio::time::timeout(startup_timeout, async {
                 if !member.kind.profile().takes_http_mcp(&conn.capabilities) {
                     bail!("{member_id} 的 Agent 不支持 HTTP MCP，没法用看板工具交结果");
                 }
                 let opening = opening();
-                let opened = self.attempt_session(run, id, &conn, &mut rx, &opening, (resume, brought)).await?;
+                let opened = self.attempt_session(run, (id, &member), &conn, &mut rx, &opening, (resume, brought)).await?;
                 let mut applied = configure_session(&conn, &opened.session, &member).await?;
                 applied["resources"] = json!(opening.resources);
                 Ok::<_, anyhow::Error>((opened, applied))
             })
             .await
-            .map_err(|_| anyhow!("打开 ACP 会话超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))??;
+            .map_err(|_| anyhow!("打开 ACP 会话超过 {} 分钟没有完成", startup_timeout.as_secs() / 60))??;
             let (Opened { session, resumed, handed_over, followup_from, continuation, brought }, applied) = opened;
             let sid = session["sessionId"].as_str().unwrap_or_default().to_string();
             // Taken over before a restart or the failure, and back in that session: nothing goes in

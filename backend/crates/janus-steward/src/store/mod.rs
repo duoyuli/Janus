@@ -3,17 +3,18 @@
 //! everything it did. Its wiki is files (`crate::wiki`); what goes with it is in `wiki`.
 
 pub mod activity;
+pub mod channels;
 pub mod notifications;
 pub mod projects;
 pub mod routines;
 pub mod tidy;
 pub mod troubles;
-pub mod wechat;
 pub mod wiki;
 
 use crate::store::activity::{
     Activity, ActivityData, ActivityKind, CheckedLog, NothingNewLog, Timed, TriedLog, activity_of,
 };
+use crate::store::channels::{ChannelKind, Delivery, OutboxKind, put_outbox_in};
 use anyhow::Result;
 use janus_base::wire_enum;
 use janus_kernel::when::Try;
@@ -216,16 +217,41 @@ wire_enum! {
     }
 }
 
-wire_enum! {
-    /// Where a message of the conversation was said: the person's message, and the reply that
-    /// answers it, which goes back the same way.
-    #[derive(Default)]
-    pub enum Via {
-        /// The app's conversation on this Mac (and every brief).
-        #[default]
-        App = "app",
-        /// The person's WeChat, through the ClawBot they connected (`steward::wechat`).
-        Wechat = "wechat",
+/// Where a message of the conversation was said: the person's message, and the reply that
+/// answers it, which goes back the same way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Via {
+    /// The app's conversation on this Mac (and every brief).
+    #[default]
+    App,
+    /// A chat channel, through the bot the person connected there (`crate::channels`).
+    Channel(ChannelKind),
+}
+
+impl Via {
+    /// As it is stored and sent: `app`, or the channel's own word.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Via::App => "app",
+            Via::Channel(kind) => kind.as_str(),
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Via> {
+        if s == Via::App.as_str() { Some(Via::App) } else { ChannelKind::parse(s).map(Via::Channel) }
+    }
+
+    pub fn channel(self) -> Option<ChannelKind> {
+        match self {
+            Via::App => None,
+            Via::Channel(kind) => Some(kind),
+        }
+    }
+}
+
+impl Serialize for Via {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
     }
 }
 
@@ -456,7 +482,7 @@ pub trait StewardDb {
 
     /// Keep reply `m` to message `said`, unless the conversation was cleared since (`said` is
     /// gone): whether it was kept. It answers the messages `with` too (put in while the agent
-    /// answered, and answered together). A reply to a WeChat message is noted as its answer, from
+    /// answered, and answered together). A reply to a channel's message is noted as its answer, from
     /// then on to go back (`Sending`), unless what became of the message was settled meanwhile.
     fn add_reply(&self, said: &str, with: &[String], m: &Message) -> Result<bool>;
 
@@ -495,17 +521,17 @@ pub trait StewardDb {
     fn brief_before(&self, at: i64) -> Result<Option<Message>>;
 
     /// Delete the briefs written from `at` on, with their activity rows and what was to take them to
-    /// WeChat: a day has one brief, and the one written again takes the place of the earlier.
+    /// a channel: a day has one brief, and the one written again takes the place of the earlier.
     fn drop_briefs_since(&self, at: i64) -> Result<()>;
 
     /// Delete one brief; whether there was one.
     fn drop_brief(&self, id: &str) -> Result<bool>;
 
     /// Delete the conversation, not the briefs: the person's messages, the replies (with what
-    /// became of the WeChat ones), the runs' notes, the follow-ups said due and the routines' drafts (each
-    /// stays in its routine's history). Which WeChat
+    /// became of the channels' ones), the runs' notes, the follow-ups said due and the routines' drafts (each
+    /// stays in its routine's history). Which of a channel's
     /// messages were seen stays (a replay stays out); so do the runs' notes' rows, without their
-    /// messages and, like the follow-ups said due, no longer to go to WeChat, so a run's event is not noted again and their numbers go on. The
+    /// messages and, like the follow-ups said due, no longer to go to a channel, so a run's event is not noted again and their numbers go on. The
     /// conversation begins now, without its summary: the briefs from before are no longer part
     /// of it.
     fn clear_conversation(&self) -> Result<()>;
@@ -541,8 +567,8 @@ pub trait StewardDb {
     fn activity_between(&self, from: i64, to: i64) -> Result<Vec<Activity>>;
 
     /// Write `m`, telling the person that whole sessions are kept, into the conversation (and the
-    /// WeChat outbox as `wechat`), and note that they were told, as one: whether they were yet to be.
-    fn tell_upgrade(&self, what: Untold, m: &Message, wechat: Option<wechat::WechatDelivery>) -> Result<bool>;
+    /// outbox, to go to `to`), and note that they were told, as one: whether they were yet to be.
+    fn tell_upgrade(&self, what: Untold, m: &Message, to: Option<ChannelKind>) -> Result<bool>;
 
     /// Remove everything the steward keeps in the database's own tables.
     fn forget_steward(&self) -> Result<()>;
@@ -900,14 +926,14 @@ impl StewardDb for Db {
         )?;
         for said in std::iter::once(said).chain(with.iter().map(String::as_str)) {
             tx.execute(
-                "UPDATE steward_wechat_outbox SET reply = ?1, outcome = CASE WHEN outcome = ?4 THEN ?5 ELSE outcome END
+                "UPDATE steward_outbox SET reply = ?1, outcome = CASE WHEN outcome = ?4 THEN ?5 ELSE outcome END
                  WHERE message = ?2 AND kind = ?3",
                 params![
                     m.id,
                     said,
-                    crate::store::wechat::OutboxKind::Answer.as_str(),
-                    crate::store::wechat::WechatDelivery::Pending.as_str(),
-                    crate::store::wechat::WechatDelivery::Sending.as_str()
+                    OutboxKind::Answer.as_str(),
+                    Delivery::Pending.as_str(),
+                    Delivery::Sending.as_str()
                 ],
             )?;
         }
@@ -1041,7 +1067,7 @@ impl StewardDb for Db {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute(
-            "DELETE FROM steward_wechat_outbox WHERE message IN
+            "DELETE FROM steward_outbox WHERE message IN
                  (SELECT id FROM steward_messages WHERE kind = ?2 AND at >= ?1)",
             params![at, MessageKind::Brief.as_str()],
         )?;
@@ -1062,7 +1088,7 @@ impl StewardDb for Db {
             "DELETE FROM steward_messages WHERE id = ?1 AND kind = ?2",
             params![id, MessageKind::Brief.as_str()],
         )?;
-        self.conn().execute("DELETE FROM steward_wechat_outbox WHERE message = ?1", params![id])?;
+        self.conn().execute("DELETE FROM steward_outbox WHERE message = ?1", params![id])?;
         Ok(n > 0)
     }
 
@@ -1077,21 +1103,11 @@ impl StewardDb for Db {
             params![janus_base::util::now_ms()],
         )?;
         tx.execute("DELETE FROM steward_messages WHERE kind <> ?1", params![MessageKind::Brief.as_str()])?;
+        tx.execute("DELETE FROM steward_outbox WHERE kind = ?1", params![OutboxKind::Answer.as_str()])?;
+        // The briefs stay, and go.
         tx.execute(
-            "DELETE FROM steward_wechat_outbox WHERE kind = ?1",
-            params![crate::store::wechat::OutboxKind::Answer.as_str()],
-        )?;
-        tx.execute(
-            "UPDATE steward_wechat_outbox SET outcome = ?1 WHERE kind IN (?2, ?3, ?4, ?5, ?6) AND outcome = ?7",
-            params![
-                crate::store::wechat::WechatDelivery::Expired.as_str(),
-                crate::store::wechat::OutboxKind::Team.as_str(),
-                crate::store::wechat::OutboxKind::Due.as_str(),
-                crate::store::wechat::OutboxKind::Trouble.as_str(),
-                crate::store::wechat::OutboxKind::Upgrade.as_str(),
-                crate::store::wechat::OutboxKind::Routine.as_str(),
-                crate::store::wechat::WechatDelivery::Pending.as_str()
-            ],
+            "UPDATE steward_outbox SET outcome = ?1 WHERE kind <> ?2 AND outcome = ?3",
+            params![Delivery::Expired.as_str(), OutboxKind::Brief.as_str(), Delivery::Pending.as_str()],
         )?;
         tx.commit()?;
         Ok(())
@@ -1195,7 +1211,7 @@ impl StewardDb for Db {
         )
     }
 
-    fn tell_upgrade(&self, what: Untold, m: &Message, wechat: Option<wechat::WechatDelivery>) -> Result<bool> {
+    fn tell_upgrade(&self, what: Untold, m: &Message, to: Option<ChannelKind>) -> Result<bool> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         let told = tx.execute(
@@ -1207,8 +1223,8 @@ impl StewardDb for Db {
             return Ok(false);
         }
         add_message_in(&tx, m)?;
-        if let Some(w) = wechat {
-            wechat::put_outbox_in(&tx, &m.id, wechat::OutboxKind::Upgrade, w, m.at)?;
+        if let Some(to) = to {
+            put_outbox_in(&tx, &m.id, to, OutboxKind::Upgrade, Delivery::Pending, m.at)?;
         }
         tx.commit()?;
         Ok(true)
@@ -1225,7 +1241,7 @@ impl StewardDb for Db {
             "DELETE FROM steward_items;
              DELETE FROM steward_follow_ups; DELETE FROM steward_citations; DELETE FROM steward_suggestions; DELETE FROM steward_wiki_marks; DELETE FROM steward_messages; DELETE FROM steward_activity;
              DELETE FROM steward_notification_cursors;
-             DELETE FROM steward_wechat; DELETE FROM steward_wechat_seen; DELETE FROM steward_wechat_outbox;
+             DELETE FROM steward_channels; DELETE FROM steward_channel_seen; DELETE FROM steward_outbox;
              DELETE FROM steward_dispatches; DELETE FROM steward_team_messages; DELETE FROM steward_skips;
              DELETE FROM steward_tidy_plans; DELETE FROM steward_troubles; DELETE FROM steward_conversation;
              DELETE FROM steward_routine_runs; DELETE FROM steward_routines;",

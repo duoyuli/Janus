@@ -4,7 +4,7 @@ waiting long on the queue is told as a fact, in the conversation and the inbox."
 
 from lib import wait
 from scenarios import scenario
-from scenarios.steward import ask, call, call_unnamed, same_view, shot
+from scenarios.steward import ask, call, call_unnamed, channel, same_view, shot
 from stand_in_steward import stand_in_sidecar
 
 
@@ -28,11 +28,11 @@ def run(ctx, c):
     ws = t.project["id"]
     said = lambda answer: next(m["text"] for m in server()["messages"] if m["id"] == answer["id"])
 
-    # Settings › 管家 › 微信 says, before connecting, that these runs' words go there too.
-    st = same_view(ctx, "应用的微信说明和服务端一致", lambda a: a["wechat"]["intro"])
-    intro = st["steward"]["wechat"]["intro"]
+    # Settings › 管家 › 聊天渠道 says, before connecting, that these runs' words go there too.
+    st = same_view(ctx, "应用的微信说明和服务端一致", lambda a: channel(a, "wechat")["intro"])
+    intro = channel(st["steward"], "wechat")["intro"]
     c(any("不是它派出的任务" in x and "微信的服务器" in x for x in intro), f"连接微信之前写明其他任务的内容也会发到微信（{intro[1]}）")
-    shot(ctx, c, "steward-hub-wechat", "应用：设置 › 管家的微信一节画出来了（steward-hub-wechat.png）", "open settings:wechat")
+    shot(ctx, c, "steward-hub-wechat", "应用：设置 › 管家的微信一栏画出来了（steward-hub-wechat.png）", "open settings:channels", "steward-channel wechat open")
     if app:
         app.do("close-sheet")
 

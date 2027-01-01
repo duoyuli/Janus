@@ -1097,6 +1097,16 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "token 改用 Agent 自己上报的：会话用量（session.usage）只记比上一条多用了多少，同一轮的第二条起写明（sameTurn）；以前从 Claude Code 和 Codex 的会话记录里读出的累计数（source: records）逐条换算成多用的，这些会话的回复里重复报的那份去掉，总数、轮数和算在哪个子任务上都不变",
         steps: &[Step::Custom(steps::usage::readings_say_what_was_used)],
     },
+    Migration {
+        version: 178,
+        name: "管家能连多个聊天渠道，微信是其中一个：连接、收过的消息和要发出去的消息都记下是哪个渠道（steward_channels、steward_channel_seen、steward_outbox，代替 steward_wechat 开头的三张表），已有的都是微信，没发完的接着发；简报发到微信的开关（briefWechat）改名 briefPush，发到主动提醒选的那个渠道（pushTo），没选过时是最先连上的；「微信连接失效」这类问题记为渠道的问题（channel）",
+        steps: &[Step::Custom(steps::steward_channels::wechat_is_one_of_the_channels)],
+    },
+    Migration {
+        version: 179,
+        name: "对话可以用 Agent 自己的计划模式：检查过的 Agent 记下它的计划模式叫什么、排在第几个（options.plan），Claude Code、Codex、OpenCode 和 Antigravity 补上，别的和没列出模式的记为没有",
+        steps: &[Step::Custom(steps::agents::agents_say_what_their_plan_mode_is)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

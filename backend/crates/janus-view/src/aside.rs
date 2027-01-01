@@ -8,7 +8,8 @@ use super::lines::SentBy;
 use super::turns::Row;
 use super::waiting::{Place, WaitingButton, buttons};
 use super::{RunState, Words, data, list, text, truthy};
-use janus_agents::session_options::AT_OPENING;
+use janus_agents::plan_mode::{PLAN_SWITCH, offer_plan_mode};
+use janus_agents::session_options::{AT_OPENING, is_plan_value};
 use janus_agents::usage::Tokens;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
@@ -69,10 +70,10 @@ pub struct Control {
 }
 
 /// The session's controls as they stand: the last full list, then each switch since. A control
-/// with one choice is not offered.
-pub(super) fn controls(evs: &[&Event], l: Lang) -> Vec<Control> {
+/// with one choice is not offered, and the agent's plan mode only where `plans`: in a chat.
+pub(super) fn controls(evs: &[&Event], plans: bool, l: Lang) -> Vec<Control> {
     let Some(i) = evs.iter().rposition(|e| e.kind() == EventKind::SessionControls) else { return vec![] };
-    let mut out = offered(data(evs[i]), l);
+    let mut out = if plans { offered(&with_plan_mode(data(evs[i])), l) } else { offered(data(evs[i]), l) };
     // Kept as it opened: nothing to switch.
     out.retain(|c| c.via != AT_OPENING);
     for e in &evs[i + 1..] {
@@ -82,10 +83,19 @@ pub(super) fn controls(evs: &[&Event], l: Lang) -> Vec<Control> {
         }
         let (id, via) = (text(&s["id"]), text(&s["via"]));
         if let Some(c) = out.iter_mut().find(|c| c.id == id || (c.via == "mode" && via == "mode")) {
-            c.current = text(&s["value"]);
+            // A switch of the plan mode alone: any other mode is off.
+            let off = c.id == PLAN_SWITCH && !is_plan_value(&s["value"]);
+            c.current = if off { c.options[0].value.clone() } else { text(&s["value"]) };
         }
     }
     labelled(out, l)
+}
+
+/// Session options `d` with the agent's plan mode where the agent has it.
+fn with_plan_mode(d: &Value) -> Value {
+    let mut options = d.clone();
+    offer_plan_mode(&mut options);
+    options
 }
 
 /// The controls an Agent's session options (`session_options`) offer at their current values,
@@ -97,12 +107,12 @@ pub fn session_controls(options: &Value, l: Lang) -> Vec<Control> {
 /// The names of control `id` (switched `via`) and of its choice `value` among session options
 /// `d` (`session.controls`), when they offer it.
 pub(super) fn control_names(d: &Value, id: &str, via: &str, value: &str, l: Lang) -> Option<(String, String)> {
-    let c = offered(d, l).into_iter().find(|c| c.id == id || (via == "mode" && c.via == "mode"))?;
+    let c = offered(&with_plan_mode(d), l).into_iter().find(|c| c.id == id || (via == "mode" && c.via == "mode"))?;
     let choice = c.options.iter().find(|o| o.value == value).map_or_else(|| value.to_string(), |o| o.name.clone());
     Some((c.name, choice))
 }
 
-/// The model, the effort and the permission mode in session options `d`, each with more than one
+/// The model, the effort, the permission mode and the plan mode in session options `d`, each with more than one
 /// choice, at their current values. The agent's other options (Claude Code's Ultracode, Codex's
 /// Fast) are its own settings, not a session's: they are not offered beside a conversation.
 fn offered(d: &Value, l: Lang) -> Vec<Control> {
@@ -138,8 +148,16 @@ fn offered(d: &Value, l: Lang) -> Vec<Control> {
         .iter()
         .filter(|c| c["permission"] != false && (c["type"] == "select" || list(&c["options"]).len() > 1))
     {
-        let name = if c["category"] == "mode" { l.pick("模式", "Mode").into() } else { text(&c["name"]) };
+        let name = match c["category"].as_str() {
+            Some("mode") => l.pick("模式", "Mode").into(),
+            Some("plan") => l.pick("计划模式", "Plan Mode").into(),
+            _ => text(&c["name"]),
+        };
         add(text(&c["id"]), name, c["via"].as_str().unwrap_or("config"), c);
+    }
+    // Janus's own switch is in the reader's words.
+    for o in out.iter_mut().filter(|c| c.id == PLAN_SWITCH).flat_map(|c| &mut c.options) {
+        o.name = if is_plan_value(&Value::from(&*o.value)) { l.pick("开", "On") } else { l.pick("关", "Off") }.into();
     }
     out
 }
@@ -149,6 +167,10 @@ fn labelled(mut out: Vec<Control>, l: Lang) -> Vec<Control> {
     for c in &mut out {
         c.value = c.options.iter().find(|o| o.value == c.current).map_or(c.current.clone(), |o| o.name.clone());
         c.label = tr!(l, "{}：{}", "{}: {}", c.name, c.value);
+        // On or off alone does not say of what.
+        if c.id == PLAN_SWITCH {
+            c.value.clone_from(&c.label);
+        }
     }
     out
 }
@@ -336,8 +358,15 @@ fn attempt_note(d: &Value, subtask: Option<&str>, l: Lang) -> String {
                     l.pick("新开会话（原会话上下文超过 75%）", "New session (previous one was over 75% of its context)")
                 }
                 "unsupported" => {
-                    l.pick("新开会话（Agent 不支持加载会话）", "New session (the agent cannot load sessions)")
+                    l.pick("新开会话（Agent 不支持回到会话）", "New session (the agent cannot go back into sessions)")
                 }
+                "gone" => {
+                    l.pick("新开会话（Agent 找不到原会话了）", "New session (the agent no longer has the previous one)")
+                }
+                "moved" => l.pick(
+                    "新开会话（换了文件夹，原会话带不过去）",
+                    "New session (the folder changed, and the previous one cannot be taken along)",
+                ),
                 "no_session" => {
                     l.pick("新开会话（这个子任务之前没有会话）", "New session (this subtask had no session before)")
                 }
@@ -491,7 +520,8 @@ pub(super) fn requests(evs: &[&Event], st: &RunState, rows: &[Row]) -> Vec<Waiti
         .filter(|e| matches!(e.kind(), EventKind::ApprovalRequested | EventKind::InputRequested))
         .filter(|e| st.waiting().any(|r| r.key == text(&data(e)["key"])))
         .map(|e| {
-            let call = text(&data(e)["toolCallId"]);
+            // The request itself shows a plan; the call it came by does not.
+            let call = if data(e)["plan"].is_null() { text(&data(e)["toolCallId"]) } else { String::new() };
             // The newest frame of that call before the request: its running line, or its record.
             let made = (!call.is_empty())
                 .then(|| {

@@ -41,6 +41,12 @@ struct Clocks {
     woke: Option<Instant>,
 }
 
+/// Whether the computer slept between two looks at the clocks (`Clocks::seen`).
+pub fn slept(was: (i64, Instant), now: (i64, Instant)) -> bool {
+    let ran = now.1.saturating_duration_since(was.1).as_millis() as i64;
+    now.0 - was.0 - ran > SLEPT_MS
+}
+
 impl Default for Opening {
     fn default() -> Opening {
         let now = now_ms();
@@ -51,9 +57,7 @@ impl Default for Opening {
 impl Clocks {
     /// The clocks read `wall` and `awake`: whether the Mac slept since they were last seen.
     fn look(&mut self, wall: i64, awake: Instant) -> bool {
-        let (was_wall, was_awake) = std::mem::replace(&mut self.seen, (wall, awake));
-        let ran = awake.saturating_duration_since(was_awake).as_millis() as i64;
-        let slept = wall - was_wall - ran > SLEPT_MS;
+        let slept = slept(std::mem::replace(&mut self.seen, (wall, awake)), (wall, awake));
         if slept {
             self.woke = Some(awake);
         }

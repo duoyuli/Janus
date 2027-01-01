@@ -9,8 +9,8 @@ use janus_steward::store::MessageKind;
 use janus_steward::store::StewardDb;
 use janus_steward::store::Via;
 use janus_steward::store::activity::ActivityKind;
+use janus_steward::store::channels::{ChannelKind, ChannelsDb};
 use janus_steward::store::projects::TeamMessageKind;
-use janus_steward::store::wechat::WechatDb;
 
 fn notes(app: &App) -> usize {
     app.k.db.messages(0).unwrap().iter().filter(|m| m.kind == MessageKind::Team).count()
@@ -223,7 +223,7 @@ async fn what_other_runs_ask_goes_to_wechat_while_connected() {
         assert!(m.text.contains(q), "{}", m.text);
         sent.push((m.via, h.app.k.db.outbox(&m.id).unwrap().is_some()));
     }
-    assert_eq!(sent, [(Via::App, false), (Via::Wechat, true)]);
+    assert_eq!(sent, [(Via::App, false), (Via::Channel(ChannelKind::Wechat), true)]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

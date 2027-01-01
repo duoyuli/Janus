@@ -60,7 +60,7 @@ wire_enum! {
 /// A message for a session, from the person or the lead. It is recorded the moment it is sent
 /// (`user.message`, delivery "pending"); the session then says how it went in (`message.routed`)
 /// and, for one that waited, when it got there (`message.delivered` with its id).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Msg {
     pub id: String,
     pub text: String,

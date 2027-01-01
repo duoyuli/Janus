@@ -84,7 +84,7 @@ async fn many_due_at_once_are_one_message() {
     assert!(lines[1].starts_with("- 第0件（截止 ") && lines[5].starts_with("- 第4件（截止 "), "{lines:?}");
     assert_eq!(lines[6], "还有 2 条，在 Janus 的「跟进」里看。");
     let sent: i64 = {
-        let count = "SELECT count(*) FROM steward_wechat_outbox WHERE kind = 'due'";
+        let count = "SELECT count(*) FROM steward_outbox WHERE kind = 'due'";
         app.k.db.conn().query_row(count, [], |r| r.get(0)).unwrap()
     };
     assert_eq!(sent, 4, "a message each, no more to WeChat");

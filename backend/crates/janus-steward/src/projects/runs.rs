@@ -4,7 +4,7 @@
 //! and `stop`. What each holds is `status`'s.
 
 use super::*;
-use crate::store::projects::StewardProjectsDb;
+use crate::store::projects::{StewardProjectsDb, TeamMessage};
 use janus_base::here;
 use janus_base::zh;
 use janus_kernel::records::RecordsDb;
@@ -253,6 +253,11 @@ impl Steward {
         }
     }
 
+    /// Whether what team message `t` asks may be answered from the conversation: else only on the Mac.
+    pub(crate) fn may_answer(&self, t: &TeamMessage) -> bool {
+        self.acting_on(&t.run).is_ok()
+    }
+
     /// Who run or chat `h` is, by name, as the activity rows keep it.
     pub(super) fn held_to(&self, h: &Held) -> PassedTo {
         let l = self.k.language();
@@ -369,19 +374,16 @@ impl Steward {
     async fn answer(self: &Arc<Self>, wake: &Wake, n: i64, text: &str, l: Lang) -> Result<String> {
         use crate::store::projects::TeamMessageKind;
         let said = answering(wake)?;
-        let (note, at, wechat_at) = self.k.db.team_message_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
+        let (note, at) = self.k.db.team_message_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
         let asked: &[EventKind] = match note.kind {
             TeamMessageKind::Question => &[EventKind::QuestionEscalated, EventKind::QuestionReturned],
             TeamMessageKind::Approval => &[EventKind::ApprovalRequested, EventKind::QuestionReturned],
             TeamMessageKind::Input => &[EventKind::InputRequested],
             _ => bail!("#{n} 不是在等用户回复的提问、审批或输入"),
         };
-        // Seen where they said it: in WeChat, once it went there before their message.
-        let seen = match (said.via, note.wechat) {
-            (Via::Wechat, Some(WechatDelivery::Sent | WechatDelivery::Partial)) => {
-                wechat_at.is_some_and(|w| w <= said.at)
-            }
-            (Via::Wechat, Some(_)) => false,
+        // Seen where they said it: in a channel, once it went to one before their message.
+        let seen = match (said.via, note.sent) {
+            (Via::Channel(_), Some(s)) => matches!(s.outcome, Delivery::Sent | Delivery::Partial) && s.at <= said.at,
             _ => at <= said.at,
         };
         if !seen {

@@ -53,7 +53,7 @@ fn session_state_comes_from_the_latest_events() {
         aside::plan(&evs).iter().map(|s| (s.status.as_str(), s.over)).collect::<Vec<_>>(),
         [("completed", true), ("skipped", true), ("failed", true), ("in_progress", false)]
     );
-    let c = aside::controls(&evs, Lang::Zh);
+    let c = aside::controls(&evs, false, Lang::Zh);
     assert_eq!(
         c.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
         ["model", "mode"],
@@ -65,7 +65,7 @@ fn session_state_comes_from_the_latest_events() {
         ("A", "模型：A"),
         "the current choice by name, and the label"
     );
-    assert_eq!(aside::controls(&evs, Lang::En)[1].label, "Mode: full");
+    assert_eq!(aside::controls(&evs, false, Lang::En)[1].label, "Mode: full");
     assert_eq!(aside::commands(&evs)[0].name, "compact");
     let u = aside::usage(&evs, None, Lang::Zh).unwrap();
     assert_eq!((u.percent, u.tokens), (Some(25), Some(1500)));

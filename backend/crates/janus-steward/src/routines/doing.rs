@@ -11,7 +11,6 @@ use crate::agent::work::{Task, Wake};
 use crate::sources::Pace;
 use crate::store::activity::{Activity, ActivityData, RoutineDraftedLog};
 use crate::store::routines::{RoutineEnd, RoutineOutcome, RoutineRun, RoutineRuns};
-use crate::store::wechat::{WechatDb, WechatDelivery};
 use crate::store::{Item, Message, MessageKind, StewardDb, Via};
 use janus_base::problem::Problem;
 use janus_base::util::new_id;
@@ -282,13 +281,16 @@ impl Steward {
         let (outcome, words) = if stopped { (RoutineOutcome::Stopped, String::new()) } else { (outcome, words) };
         let end = RoutineEnd { at: now_ms(), outcome, words, until: batch.until.filter(|_| outcome.done()) };
         let draft = (outcome == RoutineOutcome::Drafted).then(|| self.routine_message(&r, &run, &end));
-        let connected = self.k.db.wechat_link()?.is_some();
-        let wechat = (r.via == Via::Wechat && connected).then_some(WechatDelivery::Pending);
+        // Asked for in the app, it is in the app; asked for in a channel, it goes where what is not
+        // asked for right then goes.
+        let to = if r.via == Via::App { None } else { self.push_to()? };
         let drafted = RoutineDraftedLog { routine: n, name: r.terms.name.clone() };
         let activity = Activity::new(ActivityData::RoutineDrafted(drafted), None, end.at);
-        self.k.db.end_routine_run(&run.id, &end, draft.as_ref().map(|m| (m, wechat, &activity)))?;
-        if draft.is_some() && wechat.is_some() {
-            self.queue_wechat_waiting()?;
+        self.k.db.end_routine_run(&run.id, &end, draft.as_ref().map(|m| (m, to, &activity)))?;
+        if draft.is_some()
+            && let Some(to) = to
+        {
+            self.queue_waiting(to)?;
         }
         self.steward_changed();
         Ok(())

@@ -24,9 +24,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-/// Spawning the runtime and opening the session; separate from the turn clock so a hung start fails fast.
-pub const STARTUP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-
 /// What a session opens with besides its working directory: the member's resources the way its
 /// agent takes them, Janus's own servers (the board), the program that operates this computer
 /// (`computer_use`), and the system layer. A reloaded session
@@ -102,12 +99,12 @@ impl Sessions {
             }
             janus_base::util::open_log(log)
         };
-        let (conn, rx) = tokio::time::timeout(STARTUP_TIMEOUT, AcpConn::spawn(spec, &h.hub().workdir, open))
+        let (conn, rx) = tokio::time::timeout(self.cfg.startup_timeout, AcpConn::spawn(spec, &h.hub().workdir, open))
             .await
             .map_err(|_| {
-            let late = format!("启动超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60);
-            anyhow!(janus_base::text::joined_zh(&[who, &late]))
-        })??;
+                let late = format!("启动超过 {} 分钟没有完成", self.cfg.startup_timeout.as_secs() / 60);
+                anyhow!(janus_base::text::joined_zh(&[who, &late]))
+            })??;
         conn.hold(seat);
         let key = &owner.session;
         let (tx, steer_rx) = mpsc::unbounded_channel();
@@ -186,67 +183,6 @@ pub fn takes_images(conn: &AcpConn) -> bool {
     conn.capabilities["promptCapabilities"]["image"] == true
 }
 
-/// Swallow the history a `session/load` replays. Updates may trail the response, so wait until
-/// the agent has been quiet for a moment; anything it asks meanwhile is declined. The last command
-/// list among them is not history but what the session offers now: it is put back for whoever
-/// reads the session next to record (`Sessions::record_commands`).
-async fn drain_replay(conn: &AcpConn, rx: &mut mpsc::UnboundedReceiver<Incoming>) {
-    let quiet = Duration::from_millis(500);
-    let until = tokio::time::Instant::now() + Duration::from_secs(10);
-    let mut commands = None;
-    while tokio::time::Instant::now() < until {
-        match tokio::time::timeout(quiet, rx.recv()).await {
-            Ok(Some(n @ Incoming::Notification { .. })) => {
-                if let Incoming::Notification { params, .. } = &n
-                    && params["update"]["sessionUpdate"] == "available_commands_update"
-                {
-                    commands = Some(n);
-                }
-            }
-            Ok(Some(Incoming::Request { id, .. })) => {
-                let _ = conn.respond_error(id, "session is still loading").await;
-            }
-            Ok(Some(Incoming::Closed)) | Ok(None) | Err(_) => break,
-        }
-    }
-    if let Some(commands) = commands {
-        conn.put_back(commands);
-    }
-}
-
-/// How long Codex may take to let go of a session whose process just stopped.
-const WRITER_GONE: Duration = Duration::from_secs(15);
-
-/// Codex refuses to load a thread another process of its still writes (`thread_active_writer`).
-fn held_by_a_writer(err: &anyhow::Error) -> bool {
-    format!("{err:#}").contains("thread_active_writer")
-}
-
-/// Go back into session `sid` (`session/load` with `params`): its replayed history swallowed, and
-/// the reply naming the session, which `session/load` does not.
-pub async fn load_session(
-    conn: &AcpConn,
-    rx: &mut mpsc::UnboundedReceiver<Incoming>,
-    params: Value,
-    sid: &str,
-) -> Result<Value> {
-    let give_up = tokio::time::Instant::now() + WRITER_GONE;
-    let r = loop {
-        match conn.request("session/load", params.clone()).await {
-            // The agent process that had the session is still letting go of it.
-            Err(err) if held_by_a_writer(&err) && tokio::time::Instant::now() < give_up => {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-            }
-            r => break r?,
-        }
-    };
-    drain_replay(conn, rx).await;
-    conn.read_quota();
-    let mut session = if r.is_object() { r } else { json!({}) };
-    session["sessionId"] = json!(sid);
-    Ok(session)
-}
-
 pub async fn new_session(
     conn: &AcpConn,
     rx: &mut mpsc::UnboundedReceiver<Incoming>,
@@ -313,14 +249,13 @@ pub(crate) fn session_values(m: &Member) -> Value {
 
 /// Apply the employee's model, effort and session controls (permission mode and whatever else its
 /// agent declares). Returns what was applied, so the attempt records the exact settings it ran with.
-// @project-doc docs/interfaces/20261031-acp_integration.md#settings
 pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> Result<Value> {
     let sid = session["sessionId"].as_str().unwrap_or_default();
     // What the agent lists, and the same with the mode the session keeps as it opened.
     let options = |session: &Value| {
         let listed = janus_agents::session_options::session_options(session);
         let mut opts = listed.clone();
-        janus_agents::session_options::add_opening_mode(&mut opts, m.kind, &m.session);
+        janus_agents::plan_mode::for_opening(&mut opts, m.kind, &m.session);
         (listed, opts)
     };
     let (mut listed, mut opts) = options(session);
@@ -362,7 +297,7 @@ pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> R
         let id = c["id"].as_str().unwrap_or_default();
         let current = c["current"].clone();
         let mut want = wants.get(id).cloned().unwrap_or(Value::Null);
-        // A session that starts in a plan mode (the agent's own default) moves to the first other option.
+        // A session that starts in a plan mode nobody chose (the agent's own default) moves to the first other option.
         if want.is_null() && janus_agents::session_options::is_plan_value(&current) {
             want = c["options"][0]["value"].clone();
         }
@@ -385,13 +320,14 @@ pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> R
         let over = |o: &Value| o["id"] == c["id"] && o["via"] == janus_agents::session_options::AT_OPENING;
         c["category"] == "mode" && opts["controls"].as_array().is_some_and(|a| a.iter().any(over))
     };
-    if let Some(c) = listed["controls"].as_array().and_then(|a| a.iter().find(covered))
+    if !janus_agents::plan_mode::plans(&wants)
+        && let Some(c) = listed["controls"].as_array().and_then(|a| a.iter().find(covered))
         && janus_agents::session_options::is_plan_value(&c["current"])
         && let Err(err) = set_control_value(conn, sid, c, &c["options"][0]["value"]).await
     {
         bail!("关闭 {} 的 {} 失败：{err}", m.agent_name, str_of_value(&c["name"], "mode"));
     }
-    // Plan toggles are switched off; a plan mode never runs (Codex will not pursue /goal in one).
+    // Plan toggles are switched off (Codex will not pursue /goal in a plan mode).
     for t in opts["planToggles"].as_array().cloned().unwrap_or_default() {
         if let Some(off) = janus_agents::session_options::plan_off_value(&t) {
             let id = t["id"].as_str().unwrap_or_default();

@@ -10,11 +10,13 @@ use janus_base::wire_enum;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
+use janus_model::record::replaced::Lost;
 use janus_session::Member;
 use janus_session::acp::client::AcpConn;
 use janus_session::acp::client::Incoming;
 use janus_session::open::*;
 use janus_session::quota::Brought;
+use janus_session::reopen::{Reopened, reopen};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -29,10 +31,12 @@ wire_enum! {
     pub enum Fallback {
         /// The session's context is over `CONTINUE_CONTEXT_LIMIT`.
         ContextOverLimit = "context_over_75pct",
-        /// The agent does not declare `loadSession`.
+        /// The agent declares neither `session/resume` nor `session/load`.
         Unsupported = "unsupported",
-        /// `session/load` returned an error.
-        LoadFailed = "load_failed",
+        /// The agent no longer has the session.
+        Gone = "gone",
+        /// The folder changed, and the agent takes no session along.
+        Moved = "moved",
         /// The subtask to continue never opened a session (for example cancelled before it started).
         NoSession = "no_session",
         /// Its member changed to an Agent the session does not go on on, or left the team and came
@@ -63,13 +67,26 @@ impl Continuation {
     }
 }
 
+impl From<Lost> for Fallback {
+    fn from(why: Lost) -> Fallback {
+        match why {
+            Lost::Gone => Fallback::Gone,
+            Lost::Moved => Fallback::Moved,
+            Lost::Unsupported => Fallback::Unsupported,
+        }
+    }
+}
+
 impl Fallback {
     /// The reason in the lead's words, on the board.
     pub fn reason(self, lang: Lang) -> &'static str {
         match self {
             Fallback::ContextOverLimit => lang.pick("上下文已经超过 75%", "its context is over 75%"),
-            Fallback::Unsupported => lang.pick("这个 Agent 不支持加载会话", "this agent cannot load sessions"),
-            Fallback::LoadFailed => lang.pick("加载失败", "loading failed"),
+            Fallback::Unsupported => lang.pick("这个 Agent 不支持回到会话", "this agent cannot go back into sessions"),
+            Fallback::Gone => lang.pick("Agent 找不到它了", "its agent no longer has it"),
+            Fallback::Moved => {
+                lang.pick("换了文件夹，会话带不过去", "the folder changed, and it cannot be taken along")
+            }
             Fallback::OtherAgent => lang.pick(
                 "成员换过 Agent 或离开过队伍，原来的会话接不上",
                 "its member changed agents or left the team since, so the session cannot go on",
@@ -79,7 +96,7 @@ impl Fallback {
     }
 }
 
-/// Why an attempt tries `session/load` instead of opening a fresh ACP session.
+/// Why an attempt goes back into a session instead of opening a fresh one.
 pub enum SessionResume {
     /// Going back into the session a restart or a failure broke off.
     BrokeOff(Reload),
@@ -129,12 +146,15 @@ impl Runs {
             None => SessionResume::Missing { from: from.to_string() },
         };
         if reopen.is_some_and(Reopen::continues_own_session) {
-            Some(follow(id))
-        } else if n == 1 {
-            continues.map(follow)
-        } else {
-            None
+            return Some(follow(id));
         }
+        // Tried again by itself after one that never got a session open, it still has the one it continues
+        // to go back into; sent back by the lead, or done by someone else since, it starts afresh.
+        let unopened = || {
+            let (me, from) = (self.assignee(run, id), continues.map(|from| self.assignee(run, from)));
+            reopen.is_none() && from == Some(me.clone()) && self.last_subtask_session(&run.hub.id, id, &me).is_none()
+        };
+        continues.filter(|_| n == 1 || unopened()).map(follow)
     }
 
     /// Where the session `resume` goes back into is for `member`, who may have changed Agents since:
@@ -149,12 +169,13 @@ impl Runs {
     }
 
     /// The session attempt `id` works in: back in the one a restart or a failure broke off, or in
-    /// the one a follow-up continues, when the agent can load it and it has room left; else a new
-    /// one, with the reason a continuation fell back on record.
+    /// the one a follow-up continues, when the agent still has it and it has room left; else a new
+    /// one, with the reason on record. An agent that only fails to go back into it fails the attempt:
+    /// the next try asks for the same session again.
     pub async fn attempt_session(
         &self,
         run: &Run,
-        id: &str,
+        (id, member): (&str, &Member),
         conn: &AcpConn,
         rx: &mut mpsc::UnboundedReceiver<Incoming>,
         opening: &Opening,
@@ -177,44 +198,39 @@ impl Runs {
                 continuation = Some(Continuation::new_session(id, Some(&old), Fallback::ContextOverLimit));
                 new_session(conn, rx, workdir, opening).await?
             }
-            Some(SessionResume::BrokeOff(Reload { session: old, broke, .. }))
-                if conn.capabilities["loadSession"] == true =>
-            {
-                // The reload replays history as updates; it is already in the event log.
-                match load_session(conn, rx, opening.load_params(&old, workdir), &old).await {
-                    Ok(r) => {
+            Some(SessionResume::BrokeOff(Reload { session: old, broke, .. })) => {
+                match reopen(conn, rx, opening, workdir, self.sessions.earlier(member, &old)).await? {
+                    Reopened::Back(session) => {
                         resumed = Some(broke);
-                        r
+                        session
                     }
-                    Err(_) => new_session(conn, rx, workdir, opening).await?,
+                    Reopened::Lost(why) => {
+                        continuation = Some(Continuation::new_session(id, Some(&old), why.into()));
+                        new_session(conn, rx, workdir, opening).await?
+                    }
                 }
             }
             Some(SessionResume::Followup { from, session: old }) => {
-                let unloaded = if brought == Brought::Left {
-                    Some(Fallback::OtherAgent)
+                let back = if brought == Brought::Left {
+                    Err(Fallback::OtherAgent)
                 } else if self.session_too_full(run, &old).is_some() {
-                    Some(Fallback::ContextOverLimit)
-                } else if conn.capabilities["loadSession"] != true {
-                    Some(Fallback::Unsupported)
+                    Err(Fallback::ContextOverLimit)
                 } else {
-                    None
+                    match reopen(conn, rx, opening, workdir, self.sessions.earlier(member, &old)).await? {
+                        Reopened::Back(session) => Ok(session),
+                        Reopened::Lost(why) => Err(why.into()),
+                    }
                 };
-                match unloaded {
-                    Some(why) => {
+                match back {
+                    Ok(session) => {
+                        followup_from = Some(from.clone());
+                        continuation = Some(Continuation::loaded(&from, &old));
+                        session
+                    }
+                    Err(why) => {
                         continuation = Some(Continuation::new_session(&from, Some(&old), why));
                         new_session(conn, rx, workdir, opening).await?
                     }
-                    None => match load_session(conn, rx, opening.load_params(&old, workdir), &old).await {
-                        Ok(r) => {
-                            followup_from = Some(from.clone());
-                            continuation = Some(Continuation::loaded(&from, &old));
-                            r
-                        }
-                        Err(_) => {
-                            continuation = Some(Continuation::new_session(&from, Some(&old), Fallback::LoadFailed));
-                            new_session(conn, rx, workdir, opening).await?
-                        }
-                    },
                 }
             }
             Some(SessionResume::Missing { from }) => {

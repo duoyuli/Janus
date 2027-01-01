@@ -180,7 +180,9 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                     | PendingKind::LoopFailed
             ) || (f.kind == PendingKind::Question && f.subtasks.is_empty())
                 || f.lead_stop == Some(LeadStop::Idle);
-            e.actions = f.actions.clone();
+            // A plan is read whole in its conversation, and answered there.
+            let plan = f.approval.as_ref().is_some_and(|a| a.plan.is_some());
+            e.actions = if plan { vec![] } else { f.actions.clone() };
             e.decision = f.decision.clone();
             out.push(e);
         }

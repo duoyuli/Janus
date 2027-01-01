@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Steward;
 
-/// <summary>Settings › 管家: what is set about the steward as a whole: its name, its model and how hard it thinks, WeChat, how the wiki is kept, and privacy. Every line and choice is the server's view;
+/// <summary>Settings › 管家: what is set about the steward as a whole: its name, its model and how hard it thinks, the chat channels, how the wiki is kept, and privacy. Every line and choice is the server's view;
 /// each part saves on its own.</summary>
 public sealed partial class StewardSettings : View
 {
@@ -22,7 +22,7 @@ public sealed partial class StewardSettings : View
         this.store = store;
         Content = Parts.Page(L.Text("管家"), body);
         Watch(store, Draw, nameof(StewardStore.Read));
-        Watch(store, Seek, nameof(StewardStore.WechatSought), nameof(StewardStore.Read));
+        Watch(store, Seek, nameof(StewardStore.ChannelsSought), nameof(StewardStore.Read));
         Loaded += (_, _) => Seek();
         Watch(store.Root, Section, nameof(AppStore.SettingsSection));
         _ = store.Load();
@@ -51,7 +51,7 @@ public sealed partial class StewardSettings : View
             new("model", null, () => Parts.Block(L.Text("模型"), form, note: L.Text("它读到的内容会发给这个接口。它不用你的 Claude 或 Codex 账号。"))),
             new("thinking", (setup.Thinkings, setup.Thinking, setup.ThinkingNote, refused), () => Parts.Setting(L.Text("思考级别"), setup.ThinkingNote,
                 setup.Thinkings.Count == 0 ? null : Choice(L.Text("思考级别"), setup.Thinkings.Select(t => new Option(t.Id, t.Label)), setup.Thinking, v => ("thinking", v)))),
-            new("wechat", null, () => Parts.Block(L.Text("微信"), new WechatSection(store))),
+            new("channels", null, () => Parts.Block(L.Text("聊天渠道"), new ChannelsSection(store))),
             new("wiki", null, () => Parts.Block("Wiki", new Border())),
             .. view.Keeping is var (organize, revisit) ? [
                 new("organize", (setup.OrganizeChoices, setup.OrganizeMinutes, view.Wiki.Line, organize, refused), () => Parts.Setting(L.Text("多久归纳一次"), string.Join('\n', new[] { view.Wiki.Line, organize }.Where(s => s.Length > 0)), Choice(L.Text("多久归纳一次"),
@@ -69,11 +69,11 @@ public sealed partial class StewardSettings : View
         Section();
     }
 
-    /// <summary>The person came for WeChat: it goes to the top of what is seen.</summary>
+    /// <summary>The person came for the chat channels: it goes to the top of what is seen.</summary>
     private void Seek()
     {
-        if (!store.WechatSought || !IsLoaded || body.Of("wechat") is not FrameworkElement section) return;
-        store.WechatSought = false;
+        if (!store.ChannelsSought || !IsLoaded || body.Of("channels") is not FrameworkElement section) return;
+        store.ChannelsSought = false;
         section.UpdateLayout();
         section.StartBringIntoView(new() { VerticalAlignmentRatio = 0, AnimationDesired = false });
     }

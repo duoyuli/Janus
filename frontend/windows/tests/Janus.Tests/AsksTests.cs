@@ -266,4 +266,34 @@ public sealed class AsksTests
         Assert.Equal("C:/账本/a/b.md", diff.In("C:/账"));
         Assert.Equal("C:/账本/a/b.md", diff.In(""));
     }
+
+    private static readonly AskCard Plan = new(Json.Parse("""
+        {"kind":"plan","key":"p","seq":6,"answerable":true,"text":"1. 加一行","actions":[
+          {"label":"同意","prominent":true,"body":{"type":"approve","option":"yes"}},
+          {"label":"不做","deny":true,"body":{"type":"approve","option":"no"}}],
+         "reply":{"body":{"type":"approve","option":"no","allow":false,"note":""},"text":"note","needs":[{"at":["note"],"title":"要改什么"}]}}
+        """));
+
+    [Fact]
+    public void A_plan_is_sent_back_only_with_what_to_change() => Run(async () =>
+    {
+        var (record, asks) = Opened();
+        asks.Note(Plan, " \n");
+        await asks.Answer(Plan);
+        Assert.Empty(record.Sent);
+        Assert.Equal(["要改什么"], asks.Missing(Plan));
+        asks.Note(Plan, "先写测试 ");
+        await asks.Answer(Plan);
+        Assert.Equal(Json.Parse("""{"type":"approve","option":"no","allow":false,"note":"先写测试"}"""), record.Sent.Single());
+    });
+
+    [Fact]
+    public void A_plan_is_approved_with_a_click_and_never_from_the_keyboard() => Run(async () =>
+    {
+        var (record, asks) = Opened();
+        Assert.Equal(AskCard.Kinds.Plan, Plan.Kind);
+        Assert.False(asks.AnswerDocked(Plan, deny: false) || asks.AnswerDocked(Plan, deny: true));
+        await asks.Choose(Plan, Plan.Actions[0]);
+        Assert.Equal(Json.Parse("""{"type":"approve","option":"yes"}"""), record.Sent.Single());
+    });
 }

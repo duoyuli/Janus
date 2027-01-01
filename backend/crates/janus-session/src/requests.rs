@@ -8,6 +8,7 @@ use crate::turn::*;
 use crate::watch::Held;
 use crate::*;
 use anyhow::Result;
+use janus_agents::kinds::PlanReview;
 use janus_base::text::clip;
 use janus_base::util::now_ms;
 use janus_model::record::Actor;
@@ -29,6 +30,8 @@ pub(crate) struct Requested<'h> {
     allow: String,
     reject: Option<String>,
     decision: Awaited,
+    /// The plan it hands over, when it does.
+    plan: Option<PlanReview>,
     /// The watchdog leaves the session alone meanwhile.
     _held: Held<'h>,
     /// The subagent that asks, which waits meanwhile.
@@ -36,6 +39,12 @@ pub(crate) struct Requested<'h> {
 }
 
 impl Requested<'_> {
+    /// The reply when nobody answers it any more.
+    fn withdrawn(&self) -> Value {
+        let reply = self.plan.as_ref().and_then(|p| p.reply);
+        reply.map_or_else(|| cancelled_reply(&self.method), |reply| reply(None, ""))
+    }
+
     /// `decision` in the request's own terms.
     fn reply(&self, decision: Decision) -> Value {
         match (decision, self.method == ELICITATION) {
@@ -67,13 +76,13 @@ pub(crate) struct Requests<'h> {
     pub refused: bool,
 }
 
-impl Requests<'_> {
+impl<'h> Requests<'h> {
     pub fn is_empty(&self) -> bool {
         self.out.is_empty()
     }
 
-    /// The next of them to be answered, whichever it is, with its reply; never, while none is out.
-    pub async fn answered(&mut self) -> Result<(RequestId, Value)> {
+    /// The next of them to be answered, whichever it is, with the answer (`Sessions::reply_to`); never, while none is out.
+    pub async fn answered(&mut self) -> Result<(Requested<'h>, Decision)> {
         let (at, decision) = std::future::poll_fn(|cx| {
             let ready = self.out.iter_mut().enumerate().find_map(|(at, r)| match Pin::new(&mut r.decision).poll(cx) {
                 Poll::Ready(decision) => Some((at, decision)),
@@ -85,8 +94,7 @@ impl Requests<'_> {
         let r = self.out.remove(at);
         let decision = decision?;
         self.refused |= matches!(decision, Decision::Approval { allow: false, .. });
-        let reply = r.reply(decision);
-        Ok((r.id, reply))
+        Ok((r, decision))
     }
 }
 
@@ -95,6 +103,24 @@ fn selected(id: &str) -> Value {
 }
 
 impl Sessions {
+    /// The reply to request `r` for `decision`, and the id it goes to.
+    pub(crate) fn reply_to<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        ctl: Option<&mut Control>,
+        ctx: &Ctx<'_>,
+        r: Requested<'_>,
+        decision: Decision,
+    ) -> (RequestId, Value) {
+        let reply = match (&r.plan, decision) {
+            (Some(plan), Decision::Approval { allow, option, said }) => {
+                self.plan_answered(h, ctl, ctx, plan, (allow, option.as_deref()), said)
+            }
+            (_, decision) => r.reply(decision),
+        };
+        (r.id, reply)
+    }
+
     /// Put an agent's request to whoever decides it, to be answered in the request's own terms:
     /// a permission request with the option they pick (every option the agent offered, not just
     /// allow/deny), an elicitation with the form they fill in or the link they finish. What an
@@ -110,7 +136,8 @@ impl Sessions {
         ctx: &Ctx<'_>,
         out: &mut Requests<'h>,
     ) -> Result<()> {
-        let AgentRequest { id, method, params } = request;
+        let AgentRequest { id, method, params: sent, plan } = request;
+        let params = plan.as_ref().map_or(&sent, |p| &p.params);
         let subtask = ctx.subtask.unwrap_or_default();
         let n = ctx.attempt.unwrap_or(0);
         let elicit = method == ELICITATION;
@@ -171,23 +198,27 @@ impl Sessions {
             if let Some(first) = &first {
                 data["firstAsked"] = json!(first);
             }
+            if let Some(plan) = &plan {
+                crate::plan_mode::put_plan(&mut data, plan);
+            }
             ev(EventKind::ApprovalRequested, Actor::of(ctx.member), format!("请求批准：{}", clip(&title, 50)))
                 .data(data)
         };
         if !subtask.is_empty() {
             e = e.subtask(subtask).attempt(n);
         }
-        let (who, asks) = self.subagent_asks(h, conn, sid, &params).unzip();
+        let (who, asks) = self.subagent_asks(h, conn, sid, &sent).unzip();
         if let Some(who) = who {
             e = e.also(json!({ "subagent": who }));
         }
-        let decision = self.wait_for(h, &key, ctx.owner(), Ask::Request)?;
+        let ask = if plan.is_some() { Ask::Plan(options.clone().into()) } else { Ask::Request };
+        let decision = self.wait_for(h, &key, ctx.owner(), ask)?;
         self.emit(h, e);
         if let Some(first) = &first {
             h.approval_put(&key, first);
         }
         let _held = h.hub().held(&ctx.session(), n);
-        out.out.push(Requested { id, key, method, options, allow, reject, decision, _held, _asks: asks });
+        out.out.push(Requested { id, key, method, options, allow, reject, decision, plan, _held, _asks: asks });
         Ok(())
     }
 
@@ -219,7 +250,8 @@ impl Sessions {
                 let gone = self.withdraw_all(h, out, ctx, "这一轮被打断，撤回这个请求");
                 self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
                 for r in gone {
-                    conn.respond(r.id, cancelled_reply(&r.method)).await?;
+                    let reply = r.withdrawn();
+                    conn.respond(r.id, reply).await?;
                 }
             }
             Steer::Message(m) | Steer::Redirect(m) => {
@@ -255,7 +287,8 @@ impl Sessions {
             _ => "这一轮已结束，没有人再等这个回答，撤回这个请求",
         };
         for r in self.withdraw_all(h, out, ctx, text) {
-            let _ = conn.respond(r.id, cancelled_reply(&r.method)).await;
+            let reply = r.withdrawn();
+            let _ = conn.respond(r.id, reply).await;
         }
     }
 
@@ -296,6 +329,8 @@ pub(crate) struct AgentRequest {
     pub id: RequestId,
     pub method: String,
     pub params: Value,
+    /// The plan it hands over, when it does: read as ACP's permission request then (`PlanReview::params`).
+    pub plan: Option<PlanReview>,
 }
 
 const ELICITATION: &str = "elicitation/create";

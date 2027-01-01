@@ -35,7 +35,7 @@ def project_chats(ctx, c):
     c(code == 400, f"只能选一个聊天对象（{code}）")
 
     drafted = draft(controls={"mode": "read-only"})["controls"]
-    c([x["label"] for x in drafted] == ["模式：Read-Only"], f"开始前选的会话选项按会话的写法标出（{[x['label'] for x in drafted]}）")
+    c([x["label"] for x in drafted] == ["模式：Read-Only", "Collaboration mode：Default"], f"开始前选的会话选项按会话的写法标出（{[x['label'] for x in drafted]}）")
 
     text = "把 README 改短"
     if ctx.app:
@@ -48,7 +48,7 @@ def project_chats(ctx, c):
                            f'start-who {json.dumps({"agent": agent})}', "shot start-project")
         c(st["start"]["controls"][0].startswith("模式：") and st["start"]["hindrance"] and drawn(ctx.app.picture("start-project")),
           f"应用：输入框下是 Agent 的会话选项，还没写要做什么时开始不了（{st['start']['controls']}，{st['start']['hindrance']}，start-project.png）")
-        ctx.app.until(lambda s: s["start"]["controls"] == ["模式：Read-Only"], "选了模式后输入框下跟着变", "start-control mode read-only", "shot start-controls")
+        ctx.app.until(lambda s: s["start"]["controls"] == ["模式：Read-Only", "Collaboration mode：Default"], "选了模式后输入框下跟着变", "start-control mode read-only", "shot start-controls")
         st = ctx.app.do(f"start-text {text}", "start-go")
         c(st["start"]["text"] == "" and st["screen"].startswith("solo:"), f"应用：开始后输入框清空，进入对话（{st['screen']}）")
     else:

@@ -19,6 +19,7 @@ pub mod runs;
 pub mod settings;
 pub mod steward;
 pub mod steward_briefs;
+pub mod steward_channels;
 pub mod steward_words;
 pub mod teams;
 pub mod usage;

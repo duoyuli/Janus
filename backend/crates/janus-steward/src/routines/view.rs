@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::store::StewardDb;
+use crate::store::channels::ChannelsDb;
 use crate::store::routines::{RoutineOutcome, RoutineRun, RoutineRuns};
-use crate::store::wechat::WechatDb;
 use janus_base::here;
 use janus_base::problem::Problem;
 use janus_base::text::Clock;
@@ -291,8 +291,8 @@ impl Steward {
         if self.k.db.has_message(&run.id)? {
             facts.push(tr!(l, "也放进了对话", "also in the conversation"));
         }
-        if let Some((d, _)) = self.k.db.outbox(&run.id)? {
-            facts.push(crate::view::brief_delivery(d, l));
+        if let Some(sent) = self.k.db.outbox(&run.id)? {
+            facts.push(crate::view::brief_delivery(sent, l));
         }
         let when = format!("{} {}", c.weekday(end.at, l), c.time(end.at));
         let day = c.day_within(end.at, l);

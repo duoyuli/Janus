@@ -5,6 +5,7 @@
 //! code, picture address or key ever goes into an error: errors drop the URL (`without_url`),
 //! and nothing here logs a request.
 
+use crate::channels::{Incoming, Media};
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use serde_json::{Value, json};
@@ -74,70 +75,35 @@ fn encoded(s: &str) -> String {
         .collect()
 }
 
-/// A message iLink delivered.
-#[derive(Clone, Debug)]
-pub struct Incoming {
-    /// What names it among the messages seen: its `message_id` written out exactly (a 64-bit
-    /// number), else who sent it at which millisecond; none when it has neither.
-    pub key: Option<String>,
-    pub from: String,
-    /// `message_type`: 1 for a person's message, 2 for a bot's.
-    pub kind: i64,
-    /// When it was sent (`create_time_ms`), else when it came.
-    pub at: i64,
-    /// What a reply to it carries (`context_token`).
-    pub context: String,
-    /// Its words: a text's, or a voice message's transcript; none for a picture, file or video.
-    pub text: Option<String>,
-    /// The pictures in it, to fetch when it is answered.
-    pub pictures: Vec<Media>,
-}
-
-/// Where a picture of a message is and the key it is encrypted with. Never written down, logged
-/// or shown: `Debug` names nothing of it.
-#[derive(Clone)]
-pub struct Media {
-    url: String,
-    key: Option<[u8; 16]>,
-}
-
-impl std::fmt::Debug for Media {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Media(..)")
-    }
-}
-
-impl Media {
-    /// The picture of an `image_item`, as openclaw-weixin finds it: the full address, else the
-    /// CDN's with the encrypted query; the key from `aeskey` (hex), else `media.aes_key` (base64
-    /// of the 16 bytes, or of their hex). None without an address; no key means not encrypted.
-    fn of(item: &Value) -> Option<Media> {
-        let media = &item["media"];
-        let url = match (media["full_url"].as_str(), media["encrypt_query_param"].as_str()) {
-            (Some(u), _) if !u.is_empty() => u.to_string(),
-            (_, Some(q)) if !q.is_empty() => format!("{CDN}/download?encrypted_query_param={}", encoded(q)),
-            _ => return None,
-        };
-        let hex = |s: &str| -> Option<[u8; 16]> {
-            if s.len() != 32 {
-                return None;
-            }
-            let mut out = [0u8; 16];
-            for (i, b) in out.iter_mut().enumerate() {
-                *b = u8::from_str_radix(s.get(2 * i..2 * i + 2)?, 16).ok()?;
-            }
-            Some(out)
-        };
-        let key = item["aeskey"].as_str().filter(|k| !k.is_empty()).and_then(hex).or_else(|| {
-            let raw = base64::engine::general_purpose::STANDARD.decode(media["aes_key"].as_str()?).ok()?;
-            match raw.len() {
-                16 => raw.try_into().ok(),
-                32 => hex(std::str::from_utf8(&raw).ok()?),
-                _ => None,
-            }
-        });
-        Some(Media { url, key })
-    }
+/// The picture of an `image_item`, as openclaw-weixin finds it: the full address, else the
+/// CDN's with the encrypted query; the key from `aeskey` (hex), else `media.aes_key` (base64
+/// of the 16 bytes, or of their hex). None without an address; no key means not encrypted.
+fn media_of(item: &Value) -> Option<Media> {
+    let media = &item["media"];
+    let url = match (media["full_url"].as_str(), media["encrypt_query_param"].as_str()) {
+        (Some(u), _) if !u.is_empty() => u.to_string(),
+        (_, Some(q)) if !q.is_empty() => format!("{CDN}/download?encrypted_query_param={}", encoded(q)),
+        _ => return None,
+    };
+    let hex = |s: &str| -> Option<[u8; 16]> {
+        if s.len() != 32 {
+            return None;
+        }
+        let mut out = [0u8; 16];
+        for (i, b) in out.iter_mut().enumerate() {
+            *b = u8::from_str_radix(s.get(2 * i..2 * i + 2)?, 16).ok()?;
+        }
+        Some(out)
+    };
+    let key = item["aeskey"].as_str().filter(|k| !k.is_empty()).and_then(hex).or_else(|| {
+        let raw = base64::engine::general_purpose::STANDARD.decode(media["aes_key"].as_str()?).ok()?;
+        match raw.len() {
+            16 => raw.try_into().ok(),
+            32 => hex(std::str::from_utf8(&raw).ok()?),
+            _ => None,
+        }
+    });
+    Some(Media { at: url, key })
 }
 
 /// Undo AES-128-ECB with PKCS7 padding, as the CDN keeps pictures; an error when the length or
@@ -160,36 +126,36 @@ pub fn decrypt(data: &[u8], key: &[u8; 16]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-impl Incoming {
-    pub(super) fn of(v: &Value) -> Incoming {
-        let from = v["from_user_id"].as_str().unwrap_or_default().to_string();
-        let sent = v["create_time_ms"].as_i64();
-        let key = match &v["message_id"] {
-            Value::Number(n) => Some(n.to_string()),
-            Value::String(s) if !s.is_empty() => Some(s.clone()),
-            _ => sent.map(|at| format!("{from}@{at}")),
-        };
-        let items = v["item_list"].as_array().cloned().unwrap_or_default();
-        let text = items.iter().find_map(|it| match it["type"].as_i64() {
-            Some(1) => it["text_item"]["text"].as_str().map(str::to_string),
-            Some(3) => it["voice_item"]["text"].as_str().filter(|t| !t.trim().is_empty()).map(str::to_string),
-            _ => None,
-        });
-        let pictures = items
-            .iter()
-            .filter(|it| it["type"].as_i64() == Some(2))
-            .filter_map(|it| Media::of(&it["image_item"]))
-            .take(janus_model::attachments::MAX_IMAGES)
-            .collect();
-        Incoming {
-            key,
-            from,
-            kind: v["message_type"].as_i64().unwrap_or(0),
-            at: sent.unwrap_or_else(janus_base::util::now_ms),
-            context: v["context_token"].as_str().unwrap_or_default().to_string(),
-            text,
-            pictures,
-        }
+/// A message iLink delivered. Its key is its `message_id` written out exactly (a 64-bit number),
+/// else who sent it at which millisecond; its words are a text's, or a voice message's transcript.
+pub(in crate::channels) fn incoming(v: &Value) -> Incoming {
+    let from = v["from_user_id"].as_str().unwrap_or_default().to_string();
+    let sent = v["create_time_ms"].as_i64();
+    let key = match &v["message_id"] {
+        Value::Number(n) => Some(n.to_string()),
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        _ => sent.map(|at| format!("{from}@{at}")),
+    };
+    let items = v["item_list"].as_array().cloned().unwrap_or_default();
+    let text = items.iter().find_map(|it| match it["type"].as_i64() {
+        Some(1) => it["text_item"]["text"].as_str().map(str::to_string),
+        Some(3) => it["voice_item"]["text"].as_str().filter(|t| !t.trim().is_empty()).map(str::to_string),
+        _ => None,
+    });
+    let pictures = items
+        .iter()
+        .filter(|it| it["type"].as_i64() == Some(2))
+        .filter_map(|it| media_of(&it["image_item"]))
+        .take(janus_model::attachments::MAX_IMAGES)
+        .collect();
+    Incoming {
+        key,
+        // `message_type`: 1 for a person's message, 2 for a bot's.
+        from: (v["message_type"].as_i64() == Some(1)).then_some(from),
+        at: sent.unwrap_or_else(janus_base::util::now_ms),
+        context: v["context_token"].as_str().unwrap_or_default().to_string(),
+        text,
+        pictures,
     }
 }
 
@@ -214,7 +180,7 @@ pub struct Updates {
 }
 
 /// The HTTP client every call goes through, and where binding starts (`address_ok`).
-// @project-doc docs/domains/20261206-steward_wechat.md#wechat_protocol
+// @project-doc docs/domains/20261206-steward_channels.md#wechat
 #[derive(Clone)]
 pub struct Ilink {
     http: reqwest::Client,
@@ -233,14 +199,14 @@ impl Ilink {
     /// Fetch a picture of a message and decrypt it: only from Tencent's addresses
     /// (`picture_ok`), no redirect followed, at most the largest picture taken and a block of
     /// padding. Errors say which step failed, never where from.
-    pub async fn picture(&self, m: &Media) -> Result<Vec<u8>> {
-        if !picture_ok(&m.url, &self.start) {
+    pub async fn fetch_picture(&self, m: &Media) -> Result<Vec<u8>> {
+        if !picture_ok(&m.at, &self.start) {
             bail!("地址不是微信的");
         }
         let max = janus_model::attachments::MAX_IMAGE_BYTES + 16;
         let fetch = async {
             let mut res =
-                self.http.get(&m.url).send().await.ok().filter(|r| r.status().is_success()).context("下载失败")?;
+                self.http.get(&m.at).send().await.ok().filter(|r| r.status().is_success()).context("下载失败")?;
             let mut data = vec![];
             while let Some(chunk) = res.chunk().await.ok().context("下载失败")? {
                 data.extend_from_slice(&chunk);
@@ -371,7 +337,7 @@ impl Ilink {
         }
         Ok(Some(Updates {
             error: error_of(&v),
-            messages: v["msgs"].as_array().map(|m| m.iter().map(Incoming::of).collect()).unwrap_or_default(),
+            messages: v["msgs"].as_array().map(|m| m.iter().map(incoming).collect()).unwrap_or_default(),
             cursor: v["get_updates_buf"].as_str().unwrap_or_default().to_string(),
             next_wait: v["longpolling_timeout_ms"].as_u64().filter(|ms| *ms > 0).map(Duration::from_millis),
         }))
@@ -405,14 +371,14 @@ impl Ilink {
     }
 
     /// The ticket that lets `user` see "typing", if iLink gives one.
-    pub async fn typing_ticket(&self, base: &str, token: &str, user: &str, context: &str) -> Option<String> {
+    pub async fn ticket(&self, base: &str, token: &str, user: &str, context: &str) -> Option<String> {
         let body = json!({ "ilink_user_id": user, "context_token": context });
         let v = self.post(base, "ilink/bot/getconfig", Some(token), body, LIGHT_TIMEOUT).await.ok()??;
         (v["ret"].as_i64().unwrap_or(0) == 0).then(|| v["typing_ticket"].as_str().map(str::to_string)).flatten()
     }
 
     /// Show `user` that the bot is typing (`on`), or stop showing it. Failures do not matter.
-    pub async fn typing(&self, base: &str, token: &str, user: &str, ticket: &str, on: bool) {
+    pub async fn show_typing(&self, base: &str, token: &str, user: &str, ticket: &str, on: bool) {
         let body = json!({ "ilink_user_id": user, "typing_ticket": ticket, "status": if on { 1 } else { 2 } });
         let _ = self.post(base, "ilink/bot/sendtyping", Some(token), body, LIGHT_TIMEOUT).await;
     }
@@ -475,7 +441,7 @@ mod tests {
 
     #[test]
     fn a_message_id_is_kept_exactly_and_a_voice_message_reads_as_its_transcript() {
-        let m = Incoming::of(
+        let m = incoming(
             &serde_json::from_str(
                 r#"{"message_id": 18446744073709551615, "from_user_id": "u", "message_type": 1, "create_time_ms": 5,
                 "context_token": "c", "item_list": [{"type": 3, "voice_item": {"text": "到家了"}}]}"#,
@@ -484,12 +450,12 @@ mod tests {
         );
         assert_eq!(m.key.as_deref(), Some("18446744073709551615"));
         assert_eq!(m.text.as_deref(), Some("到家了"));
-        let pic = Incoming::of(&json!({ "message_id": 1, "item_list": [{ "type": 2 }] }));
+        let pic = incoming(&json!({ "message_id": 1, "item_list": [{ "type": 2 }] }));
         assert_eq!(pic.text, None);
         // Without an id: who sent it when, or nothing at all to go by.
-        let m = Incoming::of(&json!({ "from_user_id": "u", "create_time_ms": 5 }));
+        let m = incoming(&json!({ "from_user_id": "u", "create_time_ms": 5 }));
         assert_eq!(m.key.as_deref(), Some("u@5"));
-        assert_eq!(Incoming::of(&json!({ "from_user_id": "u" })).key, None);
+        assert_eq!(incoming(&json!({ "from_user_id": "u" })).key, None);
     }
 
     #[test]
@@ -497,21 +463,21 @@ mod tests {
         let key = *b"0123456789abcdef";
         let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
         let hex = janus_base::util::hex(&key);
-        let of = |item: Value| Media::of(&item);
+        let of = |item: Value| media_of(&item);
         // `aeskey` (hex) first; else `media.aes_key`, base64 of the bytes or of their hex.
         let m = of(
             json!({ "aeskey": hex, "media": { "full_url": "https://a.qq.com/x?p=1", "aes_key": b64(b"fedcba9876543210") } }),
         );
-        assert_eq!(m.as_ref().map(|m| (m.url.as_str(), m.key)), Some(("https://a.qq.com/x?p=1", Some(key))));
+        assert_eq!(m.as_ref().map(|m| (m.at.as_str(), m.key)), Some(("https://a.qq.com/x?p=1", Some(key))));
         assert_eq!(of(json!({ "media": { "full_url": "u", "aes_key": b64(&key) } })).unwrap().key, Some(key));
         assert_eq!(of(json!({ "media": { "full_url": "u", "aes_key": b64(hex.as_bytes()) } })).unwrap().key, Some(key));
         assert_eq!(of(json!({ "media": { "full_url": "u", "aes_key": b64(b"short") } })).unwrap().key, None);
         // No full address: the CDN's, with the encrypted query as it is named there.
         let m = of(json!({ "media": { "encrypt_query_param": "a b/c" } })).unwrap();
-        assert_eq!(m.url, "https://novac2c.cdn.weixin.qq.com/c2c/download?encrypted_query_param=a%20b%2fc");
+        assert_eq!(m.at, "https://novac2c.cdn.weixin.qq.com/c2c/download?encrypted_query_param=a%20b%2fc");
         assert!(of(json!({ "media": {} })).is_none(), "nothing to fetch");
         assert_eq!(format!("{m:?}"), "Media(..)", "where it is never shows");
-        let m = Incoming::of(
+        let m = incoming(
             &json!({ "item_list": [{ "type": 2, "image_item": { "media": { "full_url": "u" } } }, { "type": 2, "image_item": {} }] }),
         );
         assert_eq!((m.text, m.pictures.len()), (None, 1));
