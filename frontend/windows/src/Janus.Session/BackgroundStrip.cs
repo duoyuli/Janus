@@ -66,6 +66,9 @@ public sealed partial class BackgroundStrip : View
         foreach (var (id, held) in outputs)
         {
             var output = talk.Preview?.Background[id].Str ?? "";
+            // Anything else the session writes comes here too: what is selected in one that wrote nothing stays.
+            if (held.Content is not null && Equals(held.Tag, output)) continue;
+            held.Tag = output;
             held.Content = output.Length == 0 ? Parts.Text(L.Text("还没有输出"), Face.Fine, Theme.Faint) : Tail(output, outputs.Count > 1 ? Few : Some);
         }
     }
