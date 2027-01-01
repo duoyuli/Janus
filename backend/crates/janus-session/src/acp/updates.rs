@@ -68,9 +68,11 @@ pub(crate) fn merge_call(call: &mut Value, u: &Value) {
     let delta = patch.as_object_mut().and_then(|m| m.remove("terminal_output_delta"));
     merge_patch(&mut call["_meta"], &patch);
     if let Some(piece) = delta.as_ref().and_then(|d| d["data"].as_str()) {
-        let out = &mut call["_meta"]["terminal_output"];
-        let so_far = out["data"].as_str().unwrap_or_default();
-        out["data"] = json!(format!("{so_far}{piece}"));
+        // Added in place: a command may write megabytes, a line at a time.
+        match &mut call["_meta"]["terminal_output"]["data"] {
+            Value::String(so_far) => so_far.push_str(piece),
+            out => *out = json!(piece),
+        }
     }
 }
 
