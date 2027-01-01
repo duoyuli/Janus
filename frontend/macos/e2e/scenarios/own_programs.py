@@ -14,7 +14,7 @@ from scenarios import scenario
 
 @scenario("own_programs", needs="setup", budget=45)
 def own_programs(ctx, c):
-    """OpenCode、Antigravity 和 Grok：类型和登录方式；三种都写明并且确实不能担任负责人：存数字员工、存团队预设、开任务都被拒绝并写明原因；Codex 派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Codex 派出的 Grok 协作者带着规则、资源包和 yoloMode 启动，用看板交回结果，用量每轮计一次；和 Grok 的对话照常回复；存着由 Grok 带队的预设，应用不换人，写明它不能当、可以换成谁；Antigravity 的数字员工没选权限时不请求批准，选了 Auto 的照常请求；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户；Grok 的权限可以选，只在打开会话时生效；Codex 重试失败的模型请求时写明正在重试和原因，接上后不再写"""
+    """OpenCode、Antigravity 和 Grok：类型和登录方式；三种都写明并且确实不能担任负责人：存数字员工、存团队预设、开任务都被拒绝并写明原因；Codex 派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Codex 派出的 Grok 协作者带着规则、资源包和 yoloMode 启动，用看板交回结果，用量每轮计一次；和 Grok 的对话照常回复；存着由 Grok 带队的预设，应用不换人，写明它不能当、可以换成谁；Antigravity 的数字员工没选权限时不请求批准，选了 Auto 的照常请求；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户；Grok 的权限可以选，只在打开会话时生效；Codex 重试失败的模型请求时写明正在重试和原因，接上后不再写；Agent 压缩上下文时活动行写明正在压缩，会话里一条分隔线写着进行中、完成和前后大小，失败的写明原因，中途停下的写没有压缩完"""
     meta = ctx.api("GET", "/api/meta")
     kinds = {k["id"]: k for k in meta["kinds"]}
     oc, ag = kinds["opencode"], kinds["antigravity"]
@@ -109,6 +109,7 @@ def own_programs(ctx, c):
     grok_permission(ctx, c, g)
     antigravity(ctx, c)
     codex_retries(ctx, c)
+    compactions(ctx, c)
 
     if not ctx.app:
         return
@@ -301,3 +302,35 @@ def codex_retries(ctx, c):
     ctx.ui(c, chat.id, quiet(lambda q: "正在重试" not in q), "接上以后不再写正在重试")
     t.fake.touch("play-end")
     wait(lambda: ctx.replied(chat.id, "[play:codex-retry]"), "Codex 的回复", 60)
+
+
+def compactions(ctx, c):
+    """An agent making room in its context: the running turn says so, and one line across the conversation says how
+    it went. One that failed says why; one stopped midway, that it was."""
+    t = ctx.team("own-compact", members=("m1",), member_kind="claude")
+    chat = ctx.open_chat(t.member("m1"))
+    chat.act("message", member="lead", text="[play:claude-compact] 开始")
+    wait(lambda: chat.has("session.compaction"), "开始压缩", 60)
+
+    def talk(r):
+        return r["conversations"]["member:lead"]
+
+    def across(*lines):
+        return lambda r, s: [x["across"] for x in talk(r)["rows"] if x.get("type") == "session.compaction"] == list(lines)
+    ctx.ui(c, chat.id, lambda r, s: across("正在压缩上下文")(r, s) and (talk(r)["quiet"] or "").startswith("正在压缩上下文 · "),
+           "压缩上下文时，活动行写正在压缩和用了多久，会话里有一条分隔线", pages=("talk",))
+    t.fake.touch("play-go")
+    done = "已压缩上下文 · 13.2K → 3.4K tokens"
+    ctx.ui(c, chat.id, lambda r, s: across(done)(r, s) and "正在压缩" not in (talk(r)["quiet"] or ""),
+           "压缩完还是那一条分隔线，写着前后各占多少，活动行不再写正在压缩", pages=("talk",))
+    t.fake.touch("play-end")
+    wait(lambda: ctx.replied(chat.id, "[play:claude-compact]"), "压缩之后的回复", 60)
+    chat.act("message", member="lead", text="[play:opencode-compact-failed] 再来")
+    wait(lambda: ctx.replied(chat.id, "[play:opencode-compact-failed]"), "压缩失败之后的回复", 60)
+    failed = "上下文没有压缩成功\nModel request failed: overloaded"
+    ctx.ui(c, chat.id, across(done, failed), "压缩失败的写明原因", pages=("talk",))
+    chat.act("message", member="lead", text="[play:claude-compact] 接着")
+    wait(lambda: chat.has("session.compaction")[-1]["data"]["state"] == "in_progress", "又开始压缩", 60)
+    chat.act("interrupt", member="lead")
+    wait(lambda: chat.has("session.compaction")[-1]["data"]["state"] == "cancelled", "停下时压缩也结束", 60)
+    ctx.ui(c, chat.id, across(done, failed, "上下文没有压缩完"), "中途停下的写没有压缩完", pages=("talk",))

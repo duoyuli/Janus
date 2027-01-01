@@ -50,8 +50,8 @@ async fn usage_ledger_covers_a_run_and_survives_a_restart() {
     assert_eq!(t1.completeness, Completeness::Complete);
     assert_eq!(
         (t1.context.used, t1.context.peak, t1.context.size, t1.context.reports),
-        (Some(61000), Some(61000), Some(200000), 3),
-        "snapshots are never added to the tokens"
+        (Some(61000), Some(61000), Some(200000), 1),
+        "a turn's snapshots are one reading, never added to the tokens"
     );
     assert_eq!((t1.cost.lines.len(), t1.cost.lines[0].currency.as_str(), t1.cost.lines[0].amount), (1, "USD", 0.25));
     // A session that only reports context has no token usage: 「未上报」, not 0.
