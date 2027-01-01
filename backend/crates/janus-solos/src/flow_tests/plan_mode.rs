@@ -310,3 +310,60 @@ async fn a_waiting_plan_leaves_the_background_commands_to_the_person() {
         wait_until(&h.solos, &id, "the other over", |e| count(e, "background.ended") == 2).await;
     }
 }
+
+/// What the person says as they approve a plan joins the turn that carries it out: it does not wait for its end.
+#[tokio::test]
+async fn words_with_an_approved_plan_join_the_turn() {
+    let h = with_planner("plan-words", "planner", "claude");
+    for file in ["steer", "plan-hold"] {
+        std::fs::write(h.dir.join("fake").join(file), "").unwrap();
+    }
+    let id = open(&h, "planner", plan_pick("claude")).await;
+    for n in 1..=3 {
+        say(&h, &id, &format!("写一句问候 [change:{n}.txt]"));
+        answer(&h, &id, &plan(&h, &id, n).await, "approve_auto", &format!("第 {n} 次：也更新测试"));
+        let joined = || h.calls().lines().any(|l| l == format!("steer 第 {n} 次：也更新测试"));
+        assert!(settle(&h.solos, Duration::from_secs(10), joined).await, "{n}: {}", h.calls());
+        std::fs::remove_file(h.dir.join("fake/plan-hold")).unwrap();
+        wait_until(&h.solos, &id, "the change", |e| said(e, &format!("改好了 {n}.txt")) && idle(e)).await;
+        std::fs::write(h.dir.join("fake/plan-hold"), "").unwrap();
+        let to = json!({ "type": "control", "member": "lead", "id": "mode", "value": "plan", "via": "config" });
+        act(&h, &id, to);
+        wait_until(&h.solos, &id, "it plans again", |e| count(e, "session.control") == 2 * n).await;
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Two say at the same moment what to change in a plan: one of them answers it, and what the other said reaches the
+/// agent with the next message instead of staying on its way for good.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_said_to_a_plan_just_answered_is_not_lost() {
+    let h = with_planner("plan-two", "planner", "claude");
+    let id = open(&h, "planner", plan_pick("claude")).await;
+    say(&h, &id, "写一句问候 [change:hello.txt]");
+    for n in 1..=4 {
+        let asked = plan(&h, &id, n).await;
+        let o = asked["options"].as_array().unwrap().iter().find(|o| o["plan"] == "revise").unwrap();
+        let word = |note: String| {
+            action_of(json!({ "type": "approve", "key": asked["key"], "member": "lead", "allow": false,
+                "option": o["optionId"], "label": o["name"], "note": note }))
+        };
+        let (solo, at_once) = (h.solos.solo(&id).unwrap(), std::sync::Barrier::new(2));
+        std::thread::scope(|s| {
+            for who in ["甲", "乙"] {
+                let (solo, at_once, word, h) = (&solo, &at_once, word(format!("{who}说第 {n} 版")), &h);
+                s.spawn(move || {
+                    at_once.wait();
+                    let _ = h.solos.solo_action(solo, &word);
+                });
+            }
+        });
+    }
+    plan(&h, &id, 5).await;
+    let evs = events(&h.solos, &id);
+    let went: Vec<Value> = data_of(&evs, "message.routed").into_iter().map(|d| d["id"].clone()).collect();
+    for m in data_of(&evs, "user.message") {
+        assert!(went.contains(&m["id"]), "nobody has it: {m}");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

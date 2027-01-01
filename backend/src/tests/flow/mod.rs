@@ -68,6 +68,7 @@ mod mentions;
 mod messages;
 mod native_wait;
 mod pi;
+mod plan_mode;
 mod project_chats;
 mod project_deletion;
 mod project_hub_upgrade;
