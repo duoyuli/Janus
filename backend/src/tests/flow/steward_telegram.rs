@@ -81,6 +81,11 @@ async fn an_approval_is_given_with_a_press_once_and_by_the_person_alone() {
     t.press(ME, id, &format!("other:{rest}"));
     t.press(ME, id, &format!("{link}:a:999:0"));
     t.press(ME, id, &format!("{}:9", allow.rsplit_once(':').unwrap().0));
+    // The same message passed on to a group: pressed there, by the person too.
+    t.update(json!({ "callback_query": {
+        "id": "q-group", "data": allow, "from": { "id": ME, "is_bot": false, "first_name": "小明" },
+        "message": { "message_id": id, "chat": { "id": -100, "type": "group" } },
+    } }));
     assert!(told(&h, &t, 1).await.contains("已经处理过"));
     assert!(told(&h, &t, 2).await.contains("已经失效"));
     told(&h, &t, 4).await;

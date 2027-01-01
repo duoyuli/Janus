@@ -1045,6 +1045,9 @@ async fn a_button_does_what_it_says_once_and_only_for_the_person() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(state("d3"), DispatchState::Draft, "none of them does anything");
     assert!(s.lock().unwrap().edited.is_empty());
+    // A button of the person's that is dead says so in words, as nothing changes under it.
+    assert_eq!(sent(&s), 3);
+    assert!(words(&s, 1).1.contains("已经失效") && words(&s, 2).1.contains("已经失效"));
 
     hand(&s, "p6", &press("p6", ME, "om_sent_1", &drop));
     until("changed", || s.lock().unwrap().edited.len() == 1).await;
@@ -1059,7 +1062,19 @@ async fn a_button_does_what_it_says_once_and_only_for_the_person() {
     }
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(app.k.db.dispatch("d3").unwrap().unwrap().decided_at, was);
-    assert_eq!((sent(&s), s.lock().unwrap().edited.len()), (1, 1));
+    assert_eq!((sent(&s), s.lock().unwrap().edited.len()), (3, 1));
+}
+
+/// A button is there to press as soon as its message is, though others are being put right, which waits out limits.
+#[tokio::test]
+async fn a_button_works_while_others_are_put_right() {
+    let (url, s) = stand_in().await;
+    let app = ready("buttons-busy", &url);
+    connected(&app, &s).await;
+    let others = app.state.channels.of(ChannelKind::Feishu).shown.lock().await;
+    drafted(&app, &s, 3).await;
+    until("offered", || !app.k.db.offered(ChannelKind::Feishu).unwrap().is_empty()).await;
+    drop(others);
 }
 
 /// Dealt with on the computer, the card says so; one that can no longer be changed is left.
