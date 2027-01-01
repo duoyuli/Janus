@@ -213,6 +213,7 @@ public sealed partial class CodeBox : UserControl
         IsTabStop = false;
         var code = Parts.Text(text, Face.MonoText);
         (code.IsTextSelectionEnabled, code.TextTrimming, code.LineHeight) = (true, TextTrimming.None, 20);
+        CodeColors.Paint(code, CodeText.Block(text, language));
         var side = new Sideways(code).View;
         side.Padding = new(12, 10, 12, 12);
         var copy = Parts.Symbol(Icon.Copy, L.Text("复制代码"), () => effects.Copy(text), Theme.Faint, 12);
