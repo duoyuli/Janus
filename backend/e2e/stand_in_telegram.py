@@ -73,11 +73,12 @@ class Telegram:
     def update(self, **what):
         self.updates.append({"update_id": self.number(), **what})
 
-    def says(self, text, user=ME):
-        """`user` writes `text` to the bot, in their own chat with it."""
+    def says(self, text, user=ME, forwarded=False):
+        """`user` writes `text` to the bot, in their own chat with it, or passes on what somebody else wrote."""
         who = {"id": user, "is_bot": False, "first_name": "小明" if user == ME else "别人", "username": "ming" if user == ME else "stranger"}
         with self.lock:
-            self.update(message={"message_id": self.number(), "from": who, "chat": {"id": user, "type": "private"}, "date": int(time.time()), "text": text})
+            self.update(message={"message_id": self.number(), "from": who, "chat": {"id": user, "type": "private"}, "date": int(time.time()), "text": text,
+                                 **({"forward_origin": {"type": "hidden_user", "sender_user_name": "别人", "date": 0}} if forwarded else {})})
 
     def press(self, message, data, user=ME):
         """`user` presses the button that gives back `data` under `message`."""

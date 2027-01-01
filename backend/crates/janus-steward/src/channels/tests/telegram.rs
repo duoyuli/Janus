@@ -189,6 +189,21 @@ async fn a_bot_that_cannot_be_used_is_said_so() {
 }
 
 /// A new binding took the place of how the last one ended.
+/// A wait for Start that fails once or twice ends nothing: the code shown still binds.
+#[tokio::test]
+async fn a_dropped_request_does_not_end_a_binding() {
+    let t = Telegram::start().await;
+    let app = ready("bind-blip", &t, "");
+    connect(&app, TOKEN);
+    step_is(&app, "scan").await;
+    let asked = t.script().asked("getUpdates").len();
+    let bad = || (502, json!("<html>not here</html>"));
+    t.script().answers.insert("getUpdates", vec![bad(), bad()].into());
+    until("asked again", || t.script().asked("getUpdates").len() > asked + 2).await;
+    assert_eq!(page(&app)["binding"]["step"], "scan", "{}", page(&app));
+    t.connect(&app).await;
+}
+
 async fn step_or_end(app: &Steward) {
     tokio::time::sleep(Duration::from_millis(50)).await;
     until("under way or ended", || page(app)["binding"].is_object() || page(app)["problem"].is_object()).await;
@@ -282,6 +297,35 @@ async fn pictures_come_with_their_words_and_an_album_is_one_message() {
     let said = || t.script().texts().iter().filter(|m| m.contains("暂时只能看文字和图片")).count();
     until("said so twice", || said() == 2).await;
     assert_eq!(words(&app).len(), before);
+}
+
+/// Telegram drops what a later number is asked for after: the first of an album is not let go before the
+/// album is kept, or Janus stopping meanwhile would lose it.
+#[tokio::test]
+async fn an_album_is_not_let_go_before_it_is_kept() {
+    let t = Telegram::start().await;
+    let app = ready("album", &t, "");
+    t.connect(&app).await;
+    t.script().picture = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-a-photo".to_vec();
+    let calls = t.script().calls.len();
+    let kept = || app.k.db.channel_link(ChannelKind::Telegram).unwrap().unwrap().cursor;
+    let from = kept().parse::<i64>().unwrap_or(0);
+    t.message(ME, ME, json!({ "photo": [{ "file_id": "a" }], "media_group_id": "g", "caption": "一组" }));
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    t.message(ME, ME, json!({ "photo": [{ "file_id": "b" }], "media_group_id": "g" }));
+    until("answered", || became(&app, "一组") == Some(Delivery::Sent)).await;
+    let album = app.k.db.messages(0).unwrap().into_iter().find(|m| m.text == "一组").unwrap();
+    assert_eq!(album.images.len(), 2);
+    let end = kept().parse::<i64>().unwrap();
+    let offsets: Vec<i64> = t.script().calls[calls..]
+        .iter()
+        .filter(|(m, _)| m == "getUpdates")
+        .map(|(_, b)| b["offset"].as_i64().unwrap_or(0))
+        .collect();
+    assert!(
+        offsets.iter().all(|o| *o <= from || *o == end),
+        "asked from within the album: {offsets:?}, kept {from} then {end}"
+    );
 }
 
 /// Formatting is shown; refused, the words go all the same. A long answer goes in parts, whole.

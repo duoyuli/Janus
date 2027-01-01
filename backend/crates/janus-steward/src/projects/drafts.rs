@@ -135,8 +135,9 @@ pub(super) fn dispatch_reply(code: i64, l: Lang) -> String {
 
 impl Steward {
     /// Hand off what the person's message asks, as the model wrote it (`ask`): a draft for their
-    /// go, or at once in a project whose work goes without it. Which of the two is read here from
-    /// the person's settings, never from what the model says.
+    /// go, or at once in a project whose work goes without it, unless they only passed on somebody
+    /// else's words. Which of the two is read here from the person's settings, never from what the
+    /// model says.
     // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
     pub(super) fn dispatch(self: &Arc<Self>, wake: &Wake, ask: &DispatchArgs, l: Lang) -> Result<String> {
         let _one = self.state.dispatching.lock().unwrap();
@@ -186,7 +187,7 @@ impl Steward {
             decided_at: None,
             chat_sends: 0,
         };
-        let failed = if s.auto_dispatches(&d.to.project) {
+        let failed = if s.auto_dispatches(&d.to.project) && !forwarded(said) {
             // Kept from the first as going, under the id its run or chat will have: stopped half
             // way, it is settled as a claimed draft is, and never started twice.
             let run = new_id("r");

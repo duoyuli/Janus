@@ -373,7 +373,7 @@ impl Steward {
     // @project-doc docs/domains/20261206-steward_projects.md#moving_on
     async fn answer(self: &Arc<Self>, wake: &Wake, n: i64, text: &str, l: Lang) -> Result<String> {
         use crate::store::projects::TeamMessageKind;
-        let said = answering(wake)?;
+        let said = in_their_words(wake)?;
         let (note, at) = self.k.db.team_message_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
         let asked: &[EventKind] = match note.kind {
             TeamMessageKind::Question => &[EventKind::QuestionEscalated, EventKind::QuestionReturned],
@@ -383,7 +383,9 @@ impl Steward {
         };
         // Seen where they said it: in a channel, once it went to one before their message.
         let seen = match (said.via, note.sent) {
-            (Via::Channel(_), Some(s)) => matches!(s.outcome, Delivery::Sent | Delivery::Partial) && s.at <= said.at,
+            (Via::Channel(_), Some(s)) => {
+                matches!(s.outcome, Delivery::Sent | Delivery::Partial | Delivery::Merged) && s.at <= said.at
+            }
             _ => at <= said.at,
         };
         if !seen {
@@ -573,7 +575,7 @@ impl Steward {
     /// Stop run `ask.id`, what it does since its delivery, or the turn of a chat, as the person asked this turn,
     /// with why; and say whether it can go on, and what it handed out that does not stop with it.
     pub(super) async fn stop(self: &Arc<Self>, wake: &Wake, ask: &StopArgs, l: Lang) -> Result<String> {
-        answering(wake)?;
+        in_their_words(wake)?;
         let held = self.acting_on(&ask.id)?;
         let run = held.row.id.clone();
         let team = held.row.kind == RecordKind::Goal;

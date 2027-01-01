@@ -14,6 +14,8 @@ use crate::store::channels::{ChannelsDb, Offered, OutboxKind};
 use crate::store::projects::{StewardProjectsDb, TeamMessage, TeamMessageKind};
 use crate::store::{StewardDb, Via};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::problem::Problem;
 use janus_base::text::one_line;
 use janus_base::tr;
 use janus_base::util::now_ms;
@@ -22,6 +24,7 @@ use janus_kernel::records::RecordsDb;
 use janus_model::pending::{PendingFact, QuickAction};
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
+use janus_model::record::ops::Why;
 use janus_ports::AskNumber;
 use janus_session::action::{ActionReply, ActionRequest, RecordAction, Refused};
 use std::collections::HashMap;
@@ -309,39 +312,50 @@ impl Steward {
     /// Row `message` of the outbox went with the buttons of `face`, as the message `sent_as` there.
     pub(super) async fn offer(&self, conn: &Conn, message: &str, sent_as: &str, face: &Face) {
         let kind = conn.kind();
-        self.state.channels.of(kind).shown.lock().await.insert(message.to_string(), face.settled.len());
+        // First: it may be pressed at once, while `shown` is held for as long as others are put right.
         if let Err(e) = self.k.db.set_sent_as(message, kind, Some(sent_as)) {
             kind.log(format!("没记下带按钮的消息：{e:#}"));
         }
+        self.state.channels.of(kind).shown.lock().await.insert(message.to_string(), face.settled.len());
         // Settled as it went, maybe.
         self.tend(conn).await;
     }
 
     /// The person pressed button `p` on connection `conn`: do what it says, and tell them what came of it.
     pub(super) async fn press(self: &Arc<Self>, conn: &Conn, p: &Press) {
-        let done = self.do_press(conn, p).await;
-        let said = match &done {
-            Ok(said) => said.clone(),
-            Err(e) => format!("{e:#}"),
+        let (kind, l) = (conn.kind(), self.k.language());
+        // Disconnected, or connected anew, as it came: nothing is done for an earlier connection.
+        let does = Does::of(&p.data, &conn.creds.link.id).filter(|_| self.channel_live(kind, conn.era));
+        let (said, in_words) = match does {
+            // Nothing changes under it, so it says so, in words where it cannot by the button.
+            None => {
+                let dead = tr!(
+                    l,
+                    "这个按钮已经失效，没有做任何事。在这里回复，或者到电脑上的 Janus 里处理。",
+                    "This button no longer does anything, and nothing was done. Reply here, or see to it in Janus on your computer."
+                );
+                (dead, p.ack.is_empty())
+            }
+            Some(does) => match self.do_press(conn, p, does).await {
+                Ok(said) => (said, false),
+                Err(e) => {
+                    kind.log(format!("按钮没起作用：{e:#}"));
+                    (why_not(&e, l), true)
+                }
+            },
         };
         conn.channel.pressed(&conn.creds, &p.ack, &one_line(&said, ACK_MAX)).await;
-        if let Err(e) = &done {
-            conn.kind().log(format!("按钮没起作用：{e:#}"));
+        if in_words {
             self.send_plain(conn, &said, &ReplyTo { context: String::new(), at: now_ms() }).await;
         }
         self.tend(conn).await;
     }
 
-    async fn do_press(self: &Arc<Self>, conn: &Conn, p: &Press) -> Result<String> {
+    async fn do_press(self: &Arc<Self>, conn: &Conn, p: &Press, does: Does) -> Result<String> {
         let (kind, l) = (conn.kind(), self.k.language());
         let over = || tr!(l, "这件事已经处理过了", "This has been dealt with");
-        // Disconnected, or connected anew, as it came: nothing is done for an earlier connection.
-        let does = Does::of(&p.data, &conn.creds.link.id).filter(|_| self.channel_live(kind, conn.era));
-        let Some(does) = does else {
-            return Ok(tr!(l, "这个按钮已经失效", "This button no longer does anything"));
-        };
         if !self.steward_ready(&self.steward_settings()?) {
-            bail!("管家的同意已经撤回");
+            bail!(tr!(l, "管家的同意已经撤回", "The steward's consent was withdrawn"));
         }
         let Some(o) = self.k.db.offered(kind)?.into_iter().find(|o| o.sent_as == p.message) else {
             return Ok(over());
@@ -349,12 +363,18 @@ impl Steward {
         match does {
             Does::Answer { n, i } => {
                 let told = self.k.db.team_messages_of(&[&o.message])?;
-                let t = told.iter().find(|t| t.n == n).context("这条消息里没有这件事")?;
+                let t = told.iter().find(|t| t.n == n).with_context(|| not_here(l))?;
                 let Some(asked) = self.asked_now(t)? else { return Ok(over()) };
                 if !self.may_answer(t) {
-                    bail!("这个项目已经不在了，只能在电脑上的 Janus 里处理");
+                    bail!(tr!(
+                        l,
+                        "这个项目已经不在了，只能在电脑上的 Janus 里处理",
+                        "This project is gone: see to it in Janus on your computer"
+                    ));
                 }
-                let (_, a) = choices(&asked).find(|(at, _)| *at == i).context("这一项现在不能选")?;
+                let (_, a) = choices(&asked)
+                    .find(|(at, _)| *at == i)
+                    .with_context(|| tr!(l, "这一项现在不能选", "This cannot be chosen now"))?;
                 let action: RecordAction = serde_json::from_value(a.body.clone())?;
                 let ask = ActionRequest { command_id: None, expected_sequence: None, action };
                 Ok(match self.ports.records.request_action(&t.run, &ask).await {
@@ -366,7 +386,7 @@ impl Steward {
             }
             Does::Draft { id, go } => {
                 let drafts = self.drafts_for(&self.k.db.answered_with(&o.message)?)?;
-                let d = drafts.iter().find(|d| d.id == id).context("这条消息里没有这个草稿")?;
+                let d = drafts.iter().find(|d| d.id == id).with_context(|| not_here(l))?;
                 if !self.draft_open(d, now_ms()) {
                     return self.draft_gone(d, l);
                 }
@@ -379,6 +399,19 @@ impl Steward {
             }
         }
     }
+}
+
+fn not_here(l: Lang) -> String {
+    tr!(l, "这条消息里没有这件事", "This message asks nothing of the kind")
+}
+
+/// Why a press did nothing, in the person's language, and what to do.
+fn why_not(e: &anyhow::Error, l: Lang) -> String {
+    if let Some(why) = e.chain().find_map(|e| e.downcast_ref::<Why>()) {
+        return [why.text(l), why.fix(l).to_string()].join(" ").trim().to_string();
+    }
+    let p = Problem::of_error(e, l);
+    [p.title, p.fix].join(" ").trim().to_string()
 }
 
 /// Once something buttons may ask about was settled.
@@ -402,6 +435,14 @@ async fn touched(events: &mut Receiver<Event>, changes: &mut Receiver<Change>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn why_a_press_did_nothing_is_said_in_the_persons_language() {
+        let refused = anyhow::Error::from(Why::from(janus_model::record::ops::Common::Stopped));
+        let (zh, en) = (why_not(&refused, Lang::Zh), why_not(&refused, Lang::En));
+        assert!(!en.is_empty() && en.is_ascii() && !zh.is_ascii(), "{zh} {en}");
+        assert_eq!(why_not(&anyhow::anyhow!("目标不能为空"), Lang::Zh), "目标不能为空");
+    }
 
     #[test]
     fn a_button_says_what_it_does_for_its_connection_alone() {
