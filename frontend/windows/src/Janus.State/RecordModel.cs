@@ -48,6 +48,7 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
             if (what != nameof(SidePanel.Open)) return;
             ShowBeside(Panel.Open?.Session);
             ShowWork(Panel.Open as PanelTab.Work);
+            ShowSubagent(Panel.Open as PanelTab.Subagent);
             if (Counts && Loaded) News();
         };
     }
@@ -174,7 +175,7 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
             var again = false;
             try
             {
-                var record = await root.Api.Get($"{Path}?events=0", stop: stop);
+                var record = await root.Api.Get($"{Reads}?events=0", stop: stop);
                 var others = members;
                 members = record["run"]["snapshot"]["members"];
                 given = Wire.Who.Of(record["run"]["snapshot"]["who"]);
@@ -184,6 +185,7 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
                 previews.Clear();
                 foreach (var talk in talks.Values) talk.Forget();
                 await LoadView(stop);
+                ReadSubagentOn();
                 // The view may have had them before it was known who they are, and be the same still.
                 if (!members.Equals(others)) Tell(nameof(View));
                 Lives(record["live"].Truthy);
@@ -214,6 +216,8 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
     /// <summary>Follow the record's stream until it ends; whether something was missed, so it has to be read again at once.</summary>
     private async Task<bool> Hear(CancellationToken stop)
     {
+        // A subagent's page has none: the record it works in says when it did more (`ReadSubagentOn`).
+        if (child is not null) await Task.Delay(Timeout.Infinite, stop);
         await foreach (var item in root.Api.Record(Path, last, stop))
         {
             if (item.Lagged) return true;
@@ -226,6 +230,7 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
                     previews[key] = (seq, preview);
                     talks.Values.FirstOrDefault(t => t.Target.Key == key)?.Take(seq, preview);
                 }
+                ReadSubagentOn();
             }
             else if (item.Name.Length == 0)
             {
@@ -261,6 +266,7 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
         if (waiting) _ = Reread();
         else News();
         Work?.Refresh();
+        Subagent?.Refresh();
     }
 
     /// <summary>The person has it before them. A chat's session opens then if it was closed, so its settings are there before anything is sent.</summary>
@@ -313,7 +319,7 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
     private async Task Load(Conversation talk, CancellationToken stop)
     {
         var (opened, at) = (string.Join(',', talk.Opened), Replay);
-        var view = new RecordView(await root.Api.Get($"{Path}/view?session={Api.Q(talk.Target.Key)}&events=1{(root.WholeProcess ? "&detail=1" : "")}{(opened.Length > 0 ? $"&open={opened}" : "")}{(at is null ? "" : $"&until={at}")}", stop: stop));
+        var view = new RecordView(await root.Api.Get($"{Reads}/view?session={Api.Q(talk.Target.Key)}&events=1{(root.WholeProcess ? "&detail=1" : "")}{(opened.Length > 0 ? $"&open={opened}" : "")}{(at is null ? "" : $"&until={at}")}", stop: stop));
         // The person went to another moment meanwhile, which is read next.
         if (at != Replay) return;
         if (talk != Lead)
@@ -485,5 +491,6 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
     {
         closed.Cancel();
         Work?.Close();
+        Subagent?.Close();
     }
 }
