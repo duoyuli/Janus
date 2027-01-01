@@ -200,6 +200,14 @@ pub struct Control {
     /// A new goal that stopped the running turn: the next prompt, on its own and before the
     /// messages queued (a command joined to other words is not one).
     pub goal: Option<Msg>,
+    /// The person took back what the running turn works on: nothing more goes into it, and once it returns
+    /// the agent is to forget it (`Sessions::forget_taken_back`).
+    pub taken_back: bool,
+    /// What the person's next message begins with, as the agent still has the one they took back: one sent
+    /// before that was on record does not say it yet (`Control::owed_in`).
+    pub(crate) owed: Option<String>,
+    /// What a message sent meanwhile says of one the agent forgot since.
+    pub(crate) unsaid: Option<crate::rewind::Unsaid>,
     pub owner: Owner,
 }
 
@@ -214,6 +222,9 @@ impl Control {
             word: vec![],
             resume: None,
             goal: None,
+            taken_back: false,
+            owed: None,
+            unsaid: None,
             owner,
         }
     }
@@ -221,6 +232,18 @@ impl Control {
     /// Something waits for the turn to end: a queued message, or the words handing the session back.
     pub fn has_queued(&self) -> bool {
         !self.queued.is_empty() || self.resume.is_some()
+    }
+
+    /// `m` with what the person's next message has to say first (`owed`).
+    pub(crate) fn owed_in(&mut self, mut m: Msg) -> Msg {
+        if m.from == Sender::User
+            && !janus_base::text::is_command(&m.text)
+            && let Some(owed) = self.owed.take()
+            && !m.text.starts_with(&owed)
+        {
+            m.text.insert_str(0, &owed);
+        }
+        m
     }
 
     /// `m` waits for the turn to end: the person's own message in a turn they hold is their word

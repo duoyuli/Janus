@@ -386,6 +386,19 @@ impl Sessions {
         if !self.unqueue(h, c, ctx, id) {
             let taken = Taken { id, read: true, stopped: false };
             self.retracted(h, ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), taken);
+            c.owed = self.owed_after(h, id);
+        }
+    }
+
+    /// What the person took back of a main session that ended before it came to it: on record, as it would be.
+    pub(crate) fn retract_left<H: Holder + ?Sized>(&self, h: &H, c: &mut Control) {
+        let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: None };
+        while let Ok(cmd) = c.rx.try_recv() {
+            match cmd {
+                Steer::Message(m) | Steer::Goal(m) => c.queued.push(m),
+                Steer::Retract(id) => self.retract_between_turns(h, c, &ctx, &id),
+                _ => {}
+            }
         }
     }
 
@@ -923,7 +936,7 @@ pub(crate) fn as_read(
 
 /// What goes before the person's next message to an agent that read the one they took back
 /// (`taken`): to go by the new one instead.
-fn after_retract(taken: &str, lang: janus_base::lang::Lang) -> String {
+pub(crate) fn after_retract(taken: &str, lang: janus_base::lang::Lang) -> String {
     let taken = clip(&visible_text(taken), 300);
     janus_base::tr!(
         lang,

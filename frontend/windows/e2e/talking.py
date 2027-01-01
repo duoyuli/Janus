@@ -9,7 +9,7 @@ import time
 import uuid
 
 from app import drawn, speak_while_it_works
-from lib import FIXED_RUNTIMES, ROOT, git_repo, wait
+from lib import FIXED_RUNTIMES, ROOT, git_repo, read_file, wait
 from scenarios import fits, leave, library_items, names, scenario, stand_in_runtime
 
 
@@ -261,6 +261,34 @@ def writing(ctx, c):
     st = app.do("key escape")
     c(lead(st)["janus"] is None, "按 Esc 关上")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("taking-back")
+def taking_back(ctx, c):
+    """撤回后 Agent 真的忘掉：同一个会话里去掉那一条，之前的还在，下一条消息原样发出；它改过的文件不还原，消息下面写明"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    ctx.fake.touch("rewind")
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "记住：甲"})["id"]
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", f"open solo:{talk}")
+    app.until(lambda s: replies(s) == ["回复：记住：甲"], "对话打开了")
+    app.do("draft member:lead [change 乙.txt] 记住：乙", "press return")
+    app.until(lambda s: len(replies(s)) == 2 and lead(s)["retract"], "Agent 改了一个文件，这条可以撤回", show=lead)
+    changed = os.path.join(ctx.api("GET", f"{ctx.at(talk)}")["run"]["workdir"], "乙.txt")
+    before = read_file(changed)
+    app.do("draft member:lead ", "press escape")
+    stays = "已撤回，Agent 改过的文件没有还原"
+    app.until(lambda s: lead(s)["bubbles"][-1]["via"] == stays, f"那条消息下面写着「{stays}」", show=lead)
+    app.do("shot forgot")
+    c(drawn(app.picture("forgot")), "撤回以后（forgot.png）")
+    c(read_file(changed) == before, "Agent 写的文件原样留着")
+    app.do("draft member:lead 还记得什么", "press return")
+    app.until(lambda s: replies(s)[-1] == "回复：还记得什么", "新消息有了回复", show=replies)
+    last = [line for line in ctx.fake.calls().splitlines() if "remembers " in line][-1]
+    c("甲" in last and "乙" not in last, f"Agent 记得甲，不记得乙（{last}）")
 
 
 @scenario("session-resources")

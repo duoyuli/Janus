@@ -16,12 +16,12 @@ fn offered(h: &Harness, run: &str, key: &str) -> Value {
 }
 
 /// The id of the person's message that says `text`.
-fn sent(evs: &[Event], text: &str) -> String {
+pub(super) fn sent(evs: &[Event], text: &str) -> String {
     let m = evs.iter().find(|e| e.kind == "user.message" && e.data.as_ref().is_some_and(|d| d["text"] == text));
     m.and_then(|e| e.data.as_ref()?["id"].as_str().map(str::to_owned)).expect("the message is on record")
 }
 
-fn retraction(evs: &[Event], id: &str) -> Option<Value> {
+pub(super) fn retraction(evs: &[Event], id: &str) -> Option<Value> {
     evs.iter()
         .find(|e| e.kind == "message.retracted" && e.data.as_ref().is_some_and(|d| d["id"] == id))
         .and_then(|e| e.data.clone())
@@ -35,14 +35,14 @@ fn delivered(evs: &[Event], id: &str) -> bool {
 }
 
 /// The prompts the chat's agent was sent, as recorded (`session.prompt`, `data.prompt`).
-fn prompts(evs: &[Event]) -> Vec<String> {
+pub(super) fn prompts(evs: &[Event]) -> Vec<String> {
     evs.iter()
         .filter(|e| e.kind == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "followup"))
         .filter_map(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
         .collect()
 }
 
-async fn retract(h: &Harness, run: &str, to: Value, id: &str) -> Result<ActionReply, Refused> {
+pub(super) async fn retract(h: &Harness, run: &str, to: Value, id: &str) -> Result<ActionReply, Refused> {
     let mut body = to;
     body["type"] = json!("retract");
     body["id"] = json!(id);
