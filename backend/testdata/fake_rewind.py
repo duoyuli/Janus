@@ -44,9 +44,9 @@ def declare(here, res):
     if not on(here) or here.GROK:
         return
     if here.ANTIGRAVITY:
-        res["agentCapabilities"]["sessionCapabilities"] = {"fork": {}, "close": {}}
+        res["agentCapabilities"].setdefault("sessionCapabilities", {}).update(fork={}, close={})
     else:
-        res["agentCapabilities"]["sessionCapabilities"] = {"close": {}}
+        res["agentCapabilities"].setdefault("sessionCapabilities", {})["close"] = {}
         res.setdefault("_meta", {})["jetbrains"] = {"air": {"version": 1, "capabilities": ["sessionRewind"]}}
 
 

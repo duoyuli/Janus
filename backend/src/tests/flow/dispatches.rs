@@ -241,6 +241,9 @@ async fn a_restart_in_a_turn_after_the_delivery_tells_the_chat() {
     let page: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(page["page"]["dispatched"]["items"][0]["state"]["text"], "中断了");
 
+    // It was told after the first restart, so nothing opens it again after the second but the person.
+    h.app.holding.request_action(&hub, &req(json!({ "type": "open" }))).await.unwrap();
+    eventually("the chat is open again", || h.app.holding.live(&hub)).await;
     call(&h, &hub, "send", json!({ "to": run, "text": "接着做" })).await;
     wait_until(&h.app, &hub, "what came of it", |_| heard(&h, &hub, &run).len() == 3).await;
     assert_eq!(heard(&h, &hub, &run)[2]["handed"]["why"], "done");

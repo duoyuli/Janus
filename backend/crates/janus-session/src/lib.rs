@@ -44,6 +44,7 @@ pub mod open;
 pub mod quota;
 mod recover;
 pub mod registry;
+pub mod reopen;
 pub mod requests;
 mod rewind;
 pub mod router;

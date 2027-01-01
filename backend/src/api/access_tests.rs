@@ -61,6 +61,7 @@ const PRIVATE: &[(Method, &str)] = &[
     (Method::GET, "/api/runs/r1/artifacts/a0000000000000000/link"),
     (Method::GET, "/api/runs/r1/artifacts/a0000000000000000/devices"),
     (Method::PUT, "/api/other-devices"),
+    (Method::GET, "/api/diagram-page"),
     (Method::GET, "/api/stream"),
 ];
 

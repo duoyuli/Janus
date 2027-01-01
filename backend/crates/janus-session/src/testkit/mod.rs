@@ -20,6 +20,7 @@ pub fn config() -> SessionsConfig {
         wait_notice_after: crate::watch::WAIT_NOTICE_AFTER,
         goal_settle: janus_model::session::goal_settle::SETTLE,
         steer_timeout: crate::STEER_TIMEOUT,
+        startup_timeout: crate::config::STARTUP_TIMEOUT,
         idle_after: IDLE_AFTER,
         max_agent_sessions: janus_base::config::DEFAULT_MAX_AGENT_SESSIONS,
         max_open_chats: janus_base::config::DEFAULT_MAX_OPEN_CHATS,

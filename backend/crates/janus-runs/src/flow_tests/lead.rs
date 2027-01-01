@@ -642,3 +642,51 @@ async fn a_new_session_pursues_the_goal_set_last() {
     runs2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A lead whose agent does not go back into its session right now keeps it: the run pauses on what went
+/// wrong, no new session opens, and continuing goes back into the one there was. One whose agent has it no
+/// more goes on in a new session, and the person reads why.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_gives_up_its_session_only_when_it_is_gone() {
+    let members = [("lead", false), ("m1", true)];
+    let h = harness_with("lead-keeps-session", &members, json!({ "T1": ["ok"] }), |c| {
+        c.runs.retry_after = Duration::from_millis(100)
+    });
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let sessions = || -> Vec<String> {
+        let evs = events(&h.runs, &run);
+        let lead = evs.iter().filter(|e| e.actor == "lead" && e.subtask.is_none());
+        lead.filter_map(|e| e.data.as_ref()?["session"].as_str().map(str::to_owned)).collect()
+    };
+    let first = sessions().pop().unwrap();
+    let kill = async || {
+        let live = h.runs.run(&run).unwrap();
+        let conn = live.hub.st.lock().unwrap().sessions.get(&SessionKey::Lead).map(|s| s.conn.clone());
+        conn.unwrap().kill().await;
+    };
+    let fail_load = h.dir.join("fake/fail-load");
+    std::fs::write(&fail_load, json!({ "code": -32000, "message": "Authentication required" }).to_string()).unwrap();
+    kill().await;
+    wait_until(&h.runs, &run, "the run paused", |e| has(e, "run.paused")).await;
+    let evs = events(&h.runs, &run);
+    assert!(data_of(&evs, "lead.failed").iter().any(|d| d["error"].to_string().contains("Authentication")));
+    assert!(sessions().iter().all(|s| *s == first) && !has(&evs, "session.replaced"), "{:?}", sessions());
+
+    std::fs::remove_file(&fail_load).unwrap();
+    act(&h, &run, json!({ "type": "resume" }));
+    let back = format!("lead resumed {first}");
+    assert!(settle(&h.runs, Duration::from_secs(30), || h.calls().contains(&back)).await, "{}", h.calls());
+
+    std::fs::write(&fail_load, "").unwrap();
+    kill().await;
+    wait_until(&h.runs, &run, "paused again", |e| count(e, "run.paused") == 2).await;
+    act(&h, &run, json!({ "type": "resume" }));
+    wait_until(&h.runs, &run, "a new session", |e| has(e, "session.replaced")).await;
+    let why = data_of(&events(&h.runs, &run), "session.replaced").pop().unwrap();
+    assert_eq!((&why["why"], &why["earlier"]), (&json!("gone"), &json!(first)));
+    assert!(sessions().last().is_some_and(|s| *s != first), "{:?}", sessions());
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

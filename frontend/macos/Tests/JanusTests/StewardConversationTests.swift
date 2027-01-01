@@ -24,6 +24,8 @@ import Testing
         let host = NSHostingView(rootView: AnyView(EmptyView()))
 
         init() {
+            // Another test may make the app's fonts known between two pages, which would then differ in height.
+            Typeface.register()
             window.isReleasedWhenClosed = false
             window.contentView = host
         }

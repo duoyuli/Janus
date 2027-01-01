@@ -586,7 +586,7 @@ fn command_lists(h: &Harness, run: &str) -> Vec<Vec<String>> {
 
 /// The commands a chat's session offers are kept whenever they come, as Claude Code's runtime
 /// sends them: right after the session opens (the chat still waits for the person), between
-/// turns, and after a load, whose replayed history is still swallowed. The composer marks a closed
+/// turns, and around going back into it, whose replayed history is still swallowed. The composer marks a closed
 /// session's list as the last one, and a conversation whose session has offered none borrows the
 /// newest list its Agent offered.
 #[tokio::test(flavor = "multi_thread")]
@@ -612,8 +612,10 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
     assert!(matches!(h.app.holding.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the reply after reopening", |e| replied(e, "还在吗")).await;
     assert!(settle(&h.app, Duration::from_secs(10), || found(&h, "after-load")).await, "{:?}", command_lists(&h, &id));
-    assert!(!found(&h, "before-load"), "the replayed list is history");
-    assert!(!events(&h.app, &id).iter().any(|e| e.text.contains("回放的旧回复")), "so is the replayed reply");
+    // Codex and OpenCode send theirs only before they answer: that one holds until another comes.
+    let newest = command_lists(&h, &id).pop().unwrap();
+    assert!(!newest.contains(&"before-load".into()), "the last one that came holds: {newest:?}");
+    assert!(!events(&h.app, &id).iter().any(|e| e.text.contains("回放的旧回复")), "the replayed reply is history");
 
     // A second chat whose session offers nothing: its composer borrows the Agent's newest list.
     std::fs::remove_file(h.dir.join("fake/commands")).unwrap();

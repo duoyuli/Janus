@@ -16,6 +16,7 @@ package final class AppServices {
     package let launchAtLogin: LaunchAtLogin
     package let sendKey: SendKeySetting
     package let avatars = AvatarImages()
+    package let diagrams = DiagramPainter()
     /// The document and diff review windows.
     package let windows = SideWindows()
     /// The driver's probes, put in every window's environment (`appEnvironment`).
@@ -36,7 +37,7 @@ package final class AppServices {
 
 extension View {
     /// What every window's views read from the app's services: the send key, the employees'
-    /// pictures, the driver's probes, and copying, opening links and files and showing them in
+    /// pictures, what draws diagrams, the driver's probes, and copying, opening links and files and showing them in
     /// Finder through the app's effects (`\.copy`, `\.openURL`, `\.openWithApp`, `\.reveal`).
     /// Each window's root sets it: a window of its own (a document, a diff) does not inherit the
     /// main window's environment.
@@ -54,6 +55,7 @@ private struct AppEnvironment: ViewModifier {
         content
             .environment(\.sendKey, sendKey)
             .environment(\.avatarImage, { [avatars = services.avatars] in avatars.image($0) })
+            .environment(\.diagrams, services.diagrams)
             .environment(\.probes, services.probes)
             .environment(\.copy, { [effects = services.effects] in effects.copy($0) })
             .environment(\.reveal, { [effects = services.effects] in effects.reveal($0) })

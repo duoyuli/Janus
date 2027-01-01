@@ -199,6 +199,9 @@
 "复制、在 Finder 中显示或用其他应用打开" = "Copy, show in Finder, or open in another app";
 "复制交付摘要" = "Copy Delivery Summary";
 "复制代码" = "Copy Code";
+"显示源码" = "Show Source";
+"显示图" = "Show Diagram";
+"Mermaid 图" = "Mermaid diagram";
 "复制内容" = "Copy Contents";
 "共用本机 Google 登录" = "This Mac's Google Sign-in";
 "复制自 %@" = "Copied from %@";
