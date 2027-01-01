@@ -219,7 +219,7 @@ public sealed partial class ComposerArea : View
     }
 
     /// <summary>What is offered takes the keys while it is open; then Esc takes the last message back.</summary>
-    private bool Took(VirtualKey key) => talk.Suggestions.Rows.Count > 0 ? SuggestionsView.Took(talk.Suggestions, key) : key == VirtualKey.Escape && run.TakeBack(talk);
+    private bool Took(VirtualKey key) => talk.Suggestions.Rows.Count > 0 ? SuggestionsView.Took(talk.Suggestions, key, () => { if (sendKey() == SendKey.Enter) _ = run.Send(talk); }) : key == VirtualKey.Escape && run.TakeBack(talk);
 
     private async void Do(Mode.Act act)
     {

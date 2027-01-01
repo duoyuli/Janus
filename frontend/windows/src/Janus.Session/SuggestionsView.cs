@@ -28,15 +28,17 @@ public sealed partial class SuggestionsView : View
         Watch(offered, Draw);
     }
 
-    /// <summary>What is offered takes <paramref name="key"/> from the composer while it is open: whether it did.</summary>
-    public static bool Took(SuggestionList offered, VirtualKey key)
+    /// <summary>What is offered takes <paramref name="key"/> from the composer while it is open: whether it did. <paramref name="enter"/>: what Enter does where there turns out to be
+    /// nothing to take.</summary>
+    public static bool Took(SuggestionList offered, VirtualKey key, Action enter)
     {
         if (offered.Rows.Count == 0 || Composer.Held(VirtualKey.Shift) || Composer.Held(VirtualKey.Control)) return false;
         switch (key)
         {
             case VirtualKey.Up: offered.Move(-1); return true;
             case VirtualKey.Down: offered.Move(1); return true;
-            case VirtualKey.Tab or VirtualKey.Enter: offered.Accept(); return true;
+            case VirtualKey.Tab: offered.Accept(); return true;
+            case VirtualKey.Enter: offered.Accept(enter); return true;
             case VirtualKey.Escape: offered.Close(); return true;
             default: return false;
         }

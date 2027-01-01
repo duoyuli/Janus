@@ -13,8 +13,8 @@ public sealed class SuggestionList(Action<Suggestions.Row> pick) : Observable
     private string draft = "";
     private Caret? caret;
     private Suggestions? offered;
-    /// <summary>The person took the first one there will be: Tab or Enter while <see cref="Waiting"/>.</summary>
-    private bool taking;
+    /// <summary>The person took the first one there will be, while <see cref="Waiting"/>: what the key does where there turns out to be none.</summary>
+    private Action? taking;
 
     /// <summary>What the server said of the draft as it is now.</summary>
     public Suggestions? Now => offered?.Draft == draft ? offered : null;
@@ -44,14 +44,15 @@ public sealed class SuggestionList(Action<Suggestions.Row> pick) : Observable
     internal void For(string now)
     {
         if (now == draft) return;
-        (draft, closedAt) = (now, null);
+        // Written on: a key that waits was for what stood there.
+        (draft, closedAt, taking) = (now, null, null);
         if (now.Length == 0) offered = null;
         Moved();
     }
 
     private void Moved()
     {
-        taking &= Waiting;
+        if (!Waiting) taking = null;
         Tell();
     }
 
@@ -60,17 +61,28 @@ public sealed class SuggestionList(Action<Suggestions.Row> pick) : Observable
         if (said.Draft != draft || said == offered) return;
         if (!said.Rows.Equals(offered?.Rows)) Index = 0;
         offered = said;
-        var first = taking && Rows is [var row, ..] ? row : null;
-        taking = false;
+        var (none, first) = (taking, Rows is [var row, ..] ? row : null);
+        taking = null;
         Tell();
+        if (none is null) return;
         if (first is not null) pick(first);
+        else none();
+    }
+
+    /// <summary>The server did not say what there is for <paramref name="asked"/>: what was offered before is for another draft.</summary>
+    internal void Unsaid(string asked)
+    {
+        if (asked != draft) return;
+        var none = taking;
+        Clear();
+        none?.Invoke();
     }
 
     /// <summary>Nothing is offered any more.</summary>
     internal void Clear()
     {
         if (offered is null) return;
-        (offered, taking) = (null, false);
+        (offered, taking) = (null, null);
         Tell();
     }
 
@@ -81,10 +93,11 @@ public sealed class SuggestionList(Action<Suggestions.Row> pick) : Observable
         Tell();
     }
 
-    /// <summary>Take the one the keys are on. What was offered a letter ago is not taken from: the first of what comes is.</summary>
-    public void Accept()
+    /// <summary>Take the one the keys are on. What was offered a letter ago is not taken from: the first of what comes is, and where nothing comes the key does what it does without a
+    /// list (<paramref name="none"/>).</summary>
+    public void Accept(Action? none = null)
     {
-        if (Waiting) taking = true;
+        if (Waiting) taking = none ?? (() => { });
         else if (Rows is { Count: > 0 } rows) pick(rows[Index]);
     }
 
@@ -92,7 +105,7 @@ public sealed class SuggestionList(Action<Suggestions.Row> pick) : Observable
 
     public void Close()
     {
-        (closedAt, taking) = (draft, false);
+        (closedAt, taking) = (draft, null);
         Tell();
     }
 }

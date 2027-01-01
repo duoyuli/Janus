@@ -448,6 +448,66 @@ public sealed class RecordTests
         Assert.Empty(list.Rows);
     }
 
+    /// <summary>Enter on a list of a letter ago: where there is nothing to take now, or nobody says, it does what it does without a list. Tab does nothing.</summary>
+    [Fact]
+    public void Enter_is_not_lost_where_nothing_is_offered_any_more()
+    {
+        var (taken, sent) = (0, 0);
+        SuggestionList Waiting()
+        {
+            var list = new SuggestionList(_ => taken++);
+            list.Stand(new("看@m", 3));
+            list.For("看@m");
+            list.Take(Files("看@m", "", "a.md"));
+            list.Stand(new("看@ma", 4));
+            list.For("看@ma");
+            return list;
+        }
+        var list = Waiting();
+        list.Accept(() => sent++);
+        list.Take(Files("看@ma", ""));
+        Assert.Equal((0, 1), (taken, sent));
+        list = Waiting();
+        list.Accept(() => sent++);
+        list.Unsaid("看@m");
+        Assert.Equal((1, 1), (sent, list.Rows.Count));
+        list.Unsaid("看@ma");
+        Assert.Equal((2, 0), (sent, list.Rows.Count));
+
+        list = Waiting();
+        list.Accept();
+        list.Take(Files("看@ma", ""));
+        // Closed or written on, the key was for what stood there.
+        list = Waiting();
+        list.Accept(() => sent++);
+        list.Close();
+        list.Take(Files("看@ma", ""));
+        list = Waiting();
+        list.Accept(() => sent++);
+        list.Stand(new("看@mai", 5));
+        list.For("看@mai");
+        list.Take(Files("看@mai", "", "mail.rs"));
+        Assert.Equal((0, 2), (taken, sent));
+    }
+
+    [Fact]
+    public void A_list_the_service_no_longer_answers_for_is_let_go() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        var (chat, sent) = (model.Lead, 0);
+        service.Says(Path + "/suggest", Commands);
+        chat.Draft = "/";
+        await OneThread.Until(() => chat.Suggestions.Rows.Count == 2, "the commands");
+        service.Says(Path + "/suggest", "{}", HttpStatusCode.InternalServerError);
+        chat.Draft = "/r";
+        chat.Suggestions.Accept(() => sent++);
+        await OneThread.Until(() => chat.Suggestions.Rows.Count == 0, "the list to go");
+        Assert.Equal(("/r", 1), (chat.Draft, sent));
+        model.Close();
+    });
+
     [Fact]
     public void A_file_taken_in_the_middle_leaves_what_follows_and_the_caret_after_it() => OneThread.Run(async () =>
     {

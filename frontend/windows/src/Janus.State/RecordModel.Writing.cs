@@ -18,6 +18,7 @@ public sealed partial class RecordModel
         if (on.Draft != draft || closed.IsCancellationRequested) return;
         var (before, after) = on.Suggestions.Cut;
         if (await Offered(on, before, after) is { } offered) on.Suggestions.Take(offered);
+        else if (!closed.IsCancellationRequested) on.Suggestions.Unsaid(draft);
     }
 
     /// <summary>What is offered with the caret between <paramref name="before"/> and <paramref name="after"/>. Null when the service does not say.</summary>
