@@ -106,10 +106,7 @@ extension RealWindow {
         }
 
         /// How far under the view's top a row that is built is.
-        func under(_ id: Int) -> Int? {
-            let shown = probes.conversation, row = shown["rows"].array.first { $0["id"].int == id }
-            return row?["top"].int.map { $0 - (shown["offset"].int ?? 0) }
-        }
+        func under(_ id: Int) -> Int? { probes.conversation["rows"].array.first { $0["id"].int == id }?["top"].int }
 
         /// Waits by giving the main actor up: a nested run loop inside a main-actor test does not run
         /// the main queue, where SwiftUI's updates and the view's own follow-up scrolls are queued.
@@ -315,6 +312,29 @@ extension RealWindow {
         defer { page.window.close() }
         for _ in 0..<4 { await page.settle() }
         #expect((0..<40).contains(page.under(row) ?? -1) && !page.follows, "\(page.under(row) ?? -1) under the top, \(page.height) tall")
+    }
+
+    /// Taken to a row, back to the newest, where that row is let go again, and taken to it once more: it stands at the
+    /// top as the first time, also when it was further down the last time, older rows having come above it.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"), arguments: [false, true])
+    @MainActor func aConversationGoesToTheSameRowAgain(older: Bool) async throws {
+        let page = SessionPage(300), target = SessionTarget.member("lead"), row = 151
+        defer { page.window.close() }
+        try await page.opened()
+        for n in 1...4 {
+            page.run.jump = RecordModel.Jump(target: target, row: row, n: n)
+            await page.settle()
+            #expect((0..<40).contains(page.under(row) ?? -1) && !page.follows, "time \(n): \(page.under(row) ?? -1) under the top, \(page.top) of \(page.height)")
+            if older {
+                let was = page.height
+                page.run.sessionFrom[target] = SessionWindow.earlier(page.rowIds, from: page.run.sessionFrom[target])
+                await page.settle()
+                #expect(page.height > was + 1000 && (0..<40).contains(page.under(row) ?? -1), "time \(n), older rows above: \(page.under(row) ?? -1)")
+            }
+            try page.click(350, page.backAt)
+            await page.settle()
+            #expect(page.below < 1 && page.follows && page.run.sessionFrom[target] == nil && page.under(row) == nil, "back at the newest, without the row: \(page.below)")
+        }
     }
 
     /// What the running turn is at stands at the end of the page once the turn's own line went out of view, and

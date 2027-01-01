@@ -119,7 +119,7 @@ private struct StewardThread: View {
                 }
                 ForEach(drafts, id: \.["id"].str) { d in
                     DraftCard(store: store, steward: steward, draft: d, sought: steward.stewardPanels.draftSought == d["id"].str)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { thread.marks[d["id"].str] = $0 }
+                        .marked(d["id"].str, in: thread, Self.space)
                 }
                 ForEach(steward.stewardPanels.declined, id: \.id) { DeclinedDraft(steward: steward, id: $0.id, title: $0.title) }
                 ForEach(proposals, id: \.["n"].int) { RoutineProposal(steward: steward, proposal: $0) }

@@ -18,8 +18,8 @@ package final class ThreadScroll {
     /// change in the middle of a layout.
     package private(set) var near = true
 
-    /// Where what can be gone to is among what is built.
-    @ObservationIgnored package var marks: [String: CGRect] = [:] {
+    /// Where what can be gone to is among what is built (`marked`).
+    @ObservationIgnored fileprivate var marks: [String: CGRect] = [:] {
         didSet { if case .mark(let name, _)? = heading, marks[name] != oldValue[name] { head() } }
     }
 
@@ -181,6 +181,15 @@ package final class ThreadScroll {
                 older()
             }
         }
+    }
+}
+
+extension View {
+    /// What `thread` can go to under `name` while `on`: where it is in `space`, which all that is built is laid out in.
+    /// Once it is let go of, so is where it was: built again, it may be elsewhere.
+    package func marked(_ name: String, in thread: ThreadScroll, _ space: String, on: Bool = true) -> some View {
+        onGeometryChange(for: CGRect?.self) { on ? $0.frame(in: .named(space)) : nil } action: { thread.marks[name] = $0 }
+            .onDisappear { thread.marks[name] = nil }
     }
 }
 

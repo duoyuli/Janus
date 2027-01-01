@@ -57,7 +57,7 @@ package struct SessionScroll: View {
                 // when the batch is built, they come from the button.
                 if start > 0 && (step >= SessionWindow.steps.count || run.sessionFrom[target] != nil) { earlier(start) }
                 ForEach(all[start...]) { l in
-                    line(l).onGeometryChange(for: CGRect?.self) { l.id == jump?.row ? $0.frame(in: .named(Self.space)) : nil } action: { thread.marks[String(l.id)] = $0 }
+                    line(l).marked(String(l.id), in: thread, Self.space, on: l.id == jump?.row)
                 }
             }
             .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
