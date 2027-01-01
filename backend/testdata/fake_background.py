@@ -4,10 +4,13 @@
 
 "[bg:<name>]" in a chat's message starts a real command that prints "<name> <n>" ten times a second until
 FAKE_DIR/bg-<name> exists (it then ends with the exit code that file holds, 0 for an empty one) or it is stopped, and the turn
-goes on. "[bg:<name>:<lines>]" first prints that many lines at once. Once it is done every kind but Codex says so in a turn
-of its own ("<name> 跑完了"). While FAKE_DIR/own-hold exists that turn stays at work; with FAKE_DIR/own-asks it asks for an approval first.
+goes on. "[bg:<name>:<lines>]" first prints that many lines at once; the one named "bar" colors each and draws it over
+another, as a progress bar does. Once it is done every kind but Codex says so in a turn
+of its own ("<name> 跑完了"). While FAKE_DIR/own-hold exists that turn stays at work; with FAKE_DIR/own-asks it asks for an approval first,
+with FAKE_DIR/own-call it is in a call that never comes back.
 "[bg-kid:<name>]" has a subagent start it (as AIR tells of them), which is then at work until the client cancels.
-With FAKE_DIR/bg-asks an approval is asked for while the command runs, in no turn at all.
+With FAKE_DIR/bg-asks an approval is asked for while the command runs, in no turn at all. With FAKE_DIR/goal-asks
+(then removed) a subagent asks for one as the agent starts on a prompt, which does not wait for the answer.
 An agent that was not told Janus follows them, or was told to keep from it, logs "background off" and starts none.
 """
 
@@ -23,13 +26,14 @@ import time
 LOOP = """
 import os, sys, time
 name, go, lines = sys.argv[1], sys.argv[2], int(sys.argv[3])
+line = "\\x1b[32m0%\\r{} {}\\x1b[0m" if name == "bar" else "{} {}"
 n = 0
 for _ in range(lines):
     n += 1
-    print(name, n)
+    print(line.format(name, n))
 while True:
     n += 1
-    print(name, n, flush=True)
+    print(line.format(name, n), flush=True)
     time.sleep(0.1)
     if os.path.exists(go):
         sys.exit(int(open(go).read().strip() or 0))
@@ -126,7 +130,7 @@ def follow(agent, sid, k, name, out, p):
             at = 1 if k != "codex" else 0
         if k == "codex":
             # Its call is still out, and its output comes in pieces.
-            with open(out) as f:
+            with open(out, newline="") as f:
                 f.seek(at)
                 piece = f.read()
                 at = f.tell()
@@ -135,7 +139,7 @@ def follow(agent, sid, k, name, out, p):
                                     "_meta": {"terminal_output_delta": {"data": piece}}})
         if k == "grok":
             # As Grok does: the call that is done goes on telling its whole output.
-            update(agent, sid, {"sessionUpdate": "tool_call_update", "toolCallId": call, "content": text(open(out).read())})
+            update(agent, sid, {"sessionUpdate": "tool_call_update", "toolCallId": call, "content": text(open(out, newline="").read())})
     stopped = p.pid in KILLED
     state = "stopped" if stopped else "failed" if p.returncode else "completed"
     TASKS.pop(task, None)
@@ -143,11 +147,11 @@ def follow(agent, sid, k, name, out, p):
         update(agent, sid, {"sessionUpdate": "async_task_state_update", "asyncTaskId": task, "state": state})
     if k == "codex":
         update(agent, sid, {"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "failed" if p.returncode else "completed",
-                            "_meta": {"terminal_output": {"data": f"{name} 0\n{open(out).read()}"}, "terminal_exit": {"exit_code": p.returncode}}})
+                            "_meta": {"terminal_output": {"data": f"{name} 0\n" + open(out, newline="").read()}, "terminal_exit": {"exit_code": p.returncode}}})
         return
     if k == "grok":
         agent.send({"jsonrpc": "2.0", "method": "_x.ai/task_completed", "params": {"sessionId": sid, "update": {"task_snapshot": {
-            "task_id": task, "output": open(out).read(), "exit_code": None if stopped else p.returncode, "explicitly_killed": stopped}}}})
+            "task_id": task, "output": open(out, newline="").read(), "exit_code": None if stopped else p.returncode, "explicitly_killed": stopped}}}})
     if k != "claude" or not stopped:
         own_turn(agent, sid, k, name)
 
@@ -175,6 +179,9 @@ def own_turn(agent, sid, k, name):
         say(f"{name} 跑完了，")
         if os.path.exists(os.path.join(agent.DIR, "own-asks")):
             agent.log(f"own turn was told {ask(agent, sid)}")
+        if os.path.exists(os.path.join(agent.DIR, "own-call")):
+            update(agent, sid, {"sessionUpdate": "tool_call", "toolCallId": "own-call", "title": "pytest", "kind": "execute",
+                                "status": "in_progress", "rawInput": {"command": "pytest"}}, **meta)
         while os.path.exists(os.path.join(agent.DIR, "own-hold")) and not CANCEL.is_set():
             time.sleep(0.05)
         if CANCEL.is_set():
@@ -200,6 +207,11 @@ def takes(agent, msg):
     """Whether client message `msg` is about a background command or the agent's own turn. A prompt waits here for that
     turn to end, then goes its way."""
     method, mid = msg.get("method"), msg.get("id")
+    asks = os.path.join(agent.DIR, "goal-asks")
+    if method == "session/prompt" and os.path.exists(asks):
+        os.remove(asks)
+        sid = msg["params"]["sessionId"]
+        threading.Thread(target=lambda: agent.log(f"goal was told {ask(agent, sid)}"), daemon=True).start()
     if method == "session/cancel" and KIDS:
         for kid in KIDS:
             update(agent, msg["params"]["sessionId"], {"sessionUpdate": "subagent_state_update", "subagentSessionId": kid, "state": "cancelled"})
