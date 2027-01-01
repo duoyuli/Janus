@@ -30,6 +30,7 @@ package struct ConsolidationView: View {
                 SessionCard(run: run, st: st, title: me.name, info: st.session(.member("lead")), target: .member("lead"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .pane()
+                    .subagentBeside(run)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         outcome(st)

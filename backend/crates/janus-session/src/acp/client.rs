@@ -213,13 +213,22 @@ impl AcpConn {
                                         // A cursor for each prompt: where its session can be taken back to.
                                         "cursors": {}
                                     },
+                                    // An agent it hands work to has a session of its own (`subagents`).
+                                    "subagents": {},
                                     // AIR clients get the goal extension and the AIR tool-call report. A
                                     // command's output comes in `_meta.terminal_output_delta` pieces: an AIR
                                     // client that does not take them gets no output from Codex at all.
                                     "_meta": {
-                                        "jetbrains": { "air": { "version": 1, "capabilities": ["sessionRewind"] } },
-                                        "terminal_output_delta": true
-                                    }
+                                        "jetbrains": { "air": {
+                                            "version": 1,
+                                            "capabilities": [
+                                                "sessionRewind",
+                                                "nativeSubagentSessions",
+                                            ],
+                                        } },
+                                        "opencode/child-session-updates": true,
+                                        "terminal_output_delta": true,
+                                    },
                                 },
                                 "clientInfo": { "name": "janus", "version": janus_base::config::version() }
                             }),

@@ -145,6 +145,7 @@ AREAS = (
     Area("数字员工和团队预设", r"employee|people(settings|menus|page)|directory|facepicker|avatar|preset|faces/|historyview|tidybox", ("employees", "employees-fixed"), ("employees", "presets")),
     Area("项目主控派活", r"dispatch|hub\.rs|project[-_]?hub", ("hub-chats", "hub-work", "project-hub-entry"), ("dispatch", "project-hub-entry")),
     Area("选人和拉人", r"crew|peoplepicker|whopicker|peoplelist|peoplesearch|pickfield|seats|startteam|worksentence", ("bring-in", "temporary-team"), ("bring-in", "start-team")),
+    Area("Agent 自己派的子 Agent", r"subagent", ("subagents",), ("subagents",)),
     Area("用 @ 引用文件", r"mentions|suggest|draftcaret|/caret\.", ("at-files",), ("at-files", "writing")),
     Area("挑错", r"critique|critic\.rs", ("critique",), ("team-task",)),
     Area("收件箱", r"inbox", ("decisions",), ("inbox",)),

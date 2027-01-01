@@ -34,6 +34,8 @@ pub(super) const KINDS: &[EventKind] = &[
     EventKind::ToolCall,
     EventKind::ToolStarted,
     EventKind::ToolCompleted,
+    EventKind::SubagentSpawned,
+    EventKind::SubagentEnded,
     EventKind::ResultSubmitted,
     EventKind::IssueRaised,
     EventKind::RunDelivered,
@@ -41,6 +43,9 @@ pub(super) const KINDS: &[EventKind] = &[
     EventKind::LeadFailed,
     EventKind::RunFailed,
 ];
+
+/// What the entries of work handed to an agent of the agent's own are called, as a call's tool is.
+const SUBAGENT: &str = "subagent";
 
 /// What asks the person something.
 const ASKED: &[EventKind] =
@@ -163,6 +168,19 @@ impl Of {
                 vec![Entry::called(e.ts, &text("tool"), &text("callId"), &d["args"])]
             }
             EventKind::ToolCompleted => vec![came_back(e.ts, d, text("output"))],
+            // Work it handed to an agent of its own, as a call: what it asked for and what came back.
+            EventKind::SubagentSpawned => {
+                let (name, prompt) = (text("name"), text("prompt"));
+                let mut call = entry(EntryKind::Call, if prompt.is_empty() { name.clone() } else { prompt });
+                call.line = Some(name);
+                vec![call.of(SUBAGENT, &text("id"))]
+            }
+            EventKind::SubagentEnded => {
+                let kind = if text("state") == "completed" { EntryKind::Output } else { EntryKind::Failure };
+                // One that ended without a word says at least that it did.
+                let said = Some(text("said")).filter(|s| !s.is_empty()).unwrap_or_else(|| e.text.clone());
+                vec![entry(kind, said).of(SUBAGENT, &text("id"))]
+            }
             EventKind::ResultSubmitted => vec![entry(EntryKind::Message, text("summary"))],
             EventKind::IssueRaised => vec![entry(EntryKind::Message, text("what"))],
             EventKind::RunDelivered => {
