@@ -1,7 +1,10 @@
 """Taking back the person's newest message."""
 
+import json
+import os
+
 from app import drawn
-from lib import wait
+from lib import read_file, wait
 from scenarios import scenario
 from scenarios.journeys import PNG
 
@@ -78,3 +81,51 @@ def retract(ctx, c):
         c(True, "应用：侧栏的对话标题换成改好的消息")
     h.act("interrupt", member="lead")
     ctx.api("DELETE", ctx.at(chat))
+
+
+@scenario("retract-forgets")
+def retract_forgets(ctx, c):
+    """撤回后 Agent 真的忘掉：会自己撤回的 Agent 在同一个会话里去掉那一条，之前的还在，下一条消息原样发出；它改过的文件不还原，消息下面写明"""
+    t = ctx.team("retract-forgets", members=("m1",), fake_files=("rewind",))
+    h = ctx.open_chat(t.member("m1"))
+    chat, stays = h.id, "已撤回，Agent 改过的文件没有还原"
+
+    def say(text):
+        n = len(ctx.replied(chat, text))
+        if ctx.app:
+            ctx.app.do(f"open {ctx.owner(chat)}:{chat}", f"draft member:lead {text}", "press command-return")
+        else:
+            h.act("message", member="lead", text=text)
+        wait(lambda: len(ctx.replied(chat, text)) > n, f"回复「{text}」", 60)
+
+    def remembers():
+        """The prompts its model got last."""
+        return json.loads([line for line in t.fake.calls().splitlines() if "remembers " in line][-1].split("remembers ", 1)[1].split(" ", 1)[1])
+
+    say("记住：甲")
+    say("[change 乙.txt] 记住：乙")
+    c(remembers()[-2:] == ["记住：甲", "[change 乙.txt] 记住：乙"], f"撤回之前两条都在 Agent 的会话里（{remembers()}）")
+    folder = ctx.api("GET", ctx.at(chat))["run"]["workdir"]
+    changed = os.path.join(folder, "乙.txt")
+    c.must(os.path.isfile(changed), f"Agent 写了 {changed}")
+    before = read_file(changed)
+
+    offer = lambda: ctx.api("GET", f"{ctx.at(chat)}/view?session=member:lead")["sessions"]["member:lead"]["retract"]  # noqa: E731
+    asked = wait(offer, "可以撤回刚才那条", 20)
+    if ctx.app:
+        ctx.ui(c, chat, lambda r, s: r["conversations"]["member:lead"]["retract"] == asked["id"], "输入框知道可以撤回哪一条", on=("draft member:lead ",))
+        ctx.app.do(f"open {ctx.owner(chat)}:{chat}", "draft member:lead ", "press escape")
+    else:
+        h.act("retract", member="lead", id=asked["id"])
+    told = wait(lambda: h.has("session.rewind"), "Agent 忘掉了没有记录在案", 60)[0]["data"]
+    c(told["done"] is True and told["id"] == asked["id"], f"Agent 在自己的会话里忘掉了它（{told}）")
+    if ctx.app:
+        ctx.ui(c, chat, lambda r, s: [b["via"] for b in r["conversations"]["member:lead"]["bubbles"]][-1] == stays, f"那条消息下面写着「{stays}」")
+        ctx.app.do(f"open {ctx.owner(chat)}:{chat}", "draft member:lead ", f"shot {chat}-forgot")
+        c(drawn(ctx.app.picture(f"{chat}-forgot")), f"应用：撤回后的会话画出来了（{chat}-forgot.png）")
+    c(read_file(changed) == before, "Agent 写的文件原样留着")
+
+    say("还记得什么")
+    c(remembers()[-2:] == ["记住：甲", "还记得什么"], f"Agent 记得甲，不记得乙；新消息原样发出，没有另加说明（{remembers()}）")
+    sessions = {e["data"]["session"] for e in h.has("session.prompt")}
+    c(len(sessions) == 1, f"一直是同一个会话（{sessions}）")
