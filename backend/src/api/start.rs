@@ -102,7 +102,8 @@ pub(crate) struct Drafted {
     pub quota: Vec<QuotaHint>,
     /// The Agents used in place of theirs, to start it with (`Start::swap`).
     pub swap: BTreeMap<String, String>,
-    /// What else is at work there. The person may go ahead anyway.
+    /// What else is at work there, and what the plan mode picked does not keep back. The person may go ahead
+    /// anyway.
     pub warnings: Vec<String>,
     /// What keeps it from starting.
     pub problems: Vec<Problem>,
@@ -238,6 +239,11 @@ impl App {
         }
         if let Some(p) = &project {
             self.look_at(p, team, fixed, &mut out, l).await?;
+        }
+        if let Some(one) = out.who.as_ref().and_then(Who::one)
+            && let Ok(Some(note)) = self.solos.plan_note(&one, &d.controls, &out.swap, l)
+        {
+            out.warnings.push(note.into());
         }
         Ok(out)
     }

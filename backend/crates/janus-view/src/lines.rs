@@ -10,6 +10,8 @@ use super::sessions::broke_off_after_delivery;
 use super::state::Published;
 use super::words::{Given, Words, approver, known_failure};
 use super::{RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
+use janus_agents::kinds::AgentKind;
+use janus_agents::plan_mode;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::pill::{Pill, Tone};
@@ -680,6 +682,11 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                 tr!(l, "你把模式切换为 {value}", "You switched the mode to {value}")
             } else {
                 tr!(l, "你把{id}切换为 {value}", "You set {id} to {value}")
+            };
+            let kind = AgentKind::parse(&c.words.kind(&e.actor)).filter(|_| !failed);
+            let said = match kind.and_then(|k| plan_mode::note(k, &d["value"], l)) {
+                Some(more) => tr!(l, "{said}。{more}", "{said}. {more}"),
+                None => said,
             };
             note(format!("{} {said}", if failed { "⚠" } else { "↺" }), failed.then_some(Tone::Amber))
         }

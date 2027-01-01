@@ -84,6 +84,13 @@ pub(super) static PROFILE: Profile = Profile {
     opening_modes: &[],
     plan_unlisted: false,
     plan_review: None,
+    // 2.7.0, and the same without Janus: a small model wrote the file with its shell.
+    plan_note: Some(|l| {
+        l.pick(
+            "OpenCode 的计划模式只拦编辑文件的工具，不拦 Shell 命令，它仍可能用命令改文件。",
+            "OpenCode's plan mode holds back its edit tools but not shell commands, so it may still change files with one.",
+        )
+    }),
     // It has a `/goal`, but calls MCP tools from a script of its own, so Janus cannot tell a lead's
     // board calls. Not worked around with a plugin run inside OpenCode, by turning its scripts off, or
     // by loosening the loop detection for every lead.

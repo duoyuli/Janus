@@ -10,6 +10,7 @@ use crate::runtimes::RuntimeDef;
 use crate::session_records::SessionReader;
 use crate::usage::Tokens;
 use anyhow::{Result, bail};
+use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::zh;
 use janus_model::session::compaction::CompactionState;
@@ -83,6 +84,9 @@ pub struct Profile {
     pub plan_unlisted: bool,
     /// The plan a request of it hands over from its plan mode; none for a kind that asks nothing of its plan.
     pub plan_review: Option<PlanRead>,
+    /// What the person should know before they rely on its plan mode, for one that does not keep every change
+    /// back. Said where they pick it (`plan_mode::note`).
+    pub plan_note: Option<fn(Lang) -> &'static str>,
     /// Its `/goal`, which a lead drives a goal with; a kind without one, or whose lead Janus could
     /// not follow, collaborates, chats and watches, and never leads.
     pub goal: Option<Goal>,
