@@ -23,6 +23,7 @@ mod subagents;
 mod timeline;
 mod turns;
 mod unfold;
+mod waiting;
 
 use super::*;
 use janus_base::lang::Lang;

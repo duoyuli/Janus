@@ -23,6 +23,7 @@ fn sessions(st: &RunState, live: bool, replaying: bool) -> BTreeMap<String, Sess
             reports: false,
             member: &|id| id.to_string(),
             words: &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC),
+            clock: &janus_base::text::Clock { now: 0, zone: jiff::tz::TimeZone::UTC },
             stopped: None,
             only: None,
         },

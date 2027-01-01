@@ -65,7 +65,23 @@ public sealed partial class RecordModel
 
     private async Task Return(Conversation on, Retract message)
     {
-        if (!await Act(on.Target.Action("retract").With("id", message.Id))) return;
+        if (await Act(on.Target.Action("retract").With("id", message.Id))) await PutBack(on, message);
+    }
+
+    /// <summary>Do <paramref name="act"/> to a message that waits. One to be changed is in the composer once the service gave it back. Turned down, because it went in meanwhile, it
+    /// stays as the service shows it, which said why.</summary>
+    public async Task Do(Conversation on, Pending message, WaitingAct act)
+    {
+        if (!on.Change(message)) return;
+        var did = await Act(on.Target.Action(act == WaitingAct.SendNow ? "sendNow" : "unsend").With("id", message.Id));
+        on.Settled(message, free: !did, left: did && act != WaitingAct.SendNow);
+        if (!did || act != WaitingAct.Edit) return;
+        await PutBack(on, new(message.Id, message.Text, message.Images));
+        on.Write();
+    }
+
+    private async Task PutBack(Conversation on, Retract message)
+    {
         var images = new List<Attachment>();
         foreach (var image in message.Images)
         {

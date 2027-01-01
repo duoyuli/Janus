@@ -23,8 +23,10 @@ public abstract record Row(int Id, Gap Gap)
     /// <paramref name="Calls"/>: they are on their way.</summary>
     public sealed record Activity(int Id, Gap Gap, Many<Piece> Calls, string Summary, bool? Open) : Row(Id, Gap);
     /// <summary>The agent's words; <paramref name="Reply"/> when they ended the turn. <paramref name="Whole"/>: whether a long one shows in full; null when
-    /// it always does.</summary>
-    public sealed record Text(int Id, Gap Gap, string Words, bool Reply, bool? Whole) : Row(Id, Gap);
+    /// it always does. <paramref name="Spoken"/>: for a reply of a turn that is over.</summary>
+    public sealed record Text(int Id, Gap Gap, string Words, bool Reply, bool? Whole, Told? Spoken = null) : Row(Id, Gap);
+    /// <summary>When a reply was said, in the server's words, and all of it, also where only its opening shows.</summary>
+    public sealed record Told(string At, string Words);
     public sealed record Edits(int Id, Gap Gap, Many<EditedFile> Files) : Row(Id, Gap);
     /// <summary>News of the team in the lead's conversation. <paramref name="Whole"/> as for <see cref="Text"/>.</summary>
     public sealed record Post(int Id, Gap Gap, Wire.Post News, bool? Whole) : Row(Id, Gap);
@@ -47,9 +49,9 @@ public abstract record Row(int Id, Gap Gap)
     private static bool Brief(Row row) => row is Post { News.Kind: Wire.Post.Kinds.Start } or Post { News.Act: not null } or Post { News.Submitted: not null, Whole: false } or Post { News.Found: not null, Whole: false }
         or Item { Piece.Line: Line.Act };
 
-    /// <summary>The rows <paramref name="served"/> of <paramref name="view"/>, with what the person opened and folded by hand (<paramref name="hand"/>, by row). One of a kind
-    /// this app does not know is left out.</summary>
-    public static IReadOnlyList<Row> All(Json served, RecordView view, IReadOnlyDictionary<int, bool> hand)
+    /// <summary>The rows <paramref name="served"/> of <paramref name="view"/>, with what the person opened and folded by hand (<paramref name="hand"/>, by row) and when each reply was
+    /// said (<paramref name="saidAt"/>, by row). One of a kind this app does not know is left out.</summary>
+    public static IReadOnlyList<Row> All(Json served, RecordView view, IReadOnlyDictionary<int, bool> hand, Json? saidAt = null)
     {
         bool? Open(Json r) => r["open"].Bool is { } start ? hand.TryGetValue(r["id"].Int ?? 0, out var set) ? set : start : null;
         Many<Piece> Pieces(Json seqs) => [.. seqs.Array.Select(s => s.Int is { } seq ? view.Piece(seq) : null).OfType<Piece>()];
@@ -73,7 +75,7 @@ public abstract record Row(int Id, Gap Gap)
                 "head" => new Head(id, gap, r["member"].Str, r["running"].Truthy, r["start"].Double ?? 0, r["stats"].Str, r["summary"].Str,
                     r["step"].Int is { } step ? view.Piece(step) : null, Open(r), r["heading"].String),
                 "activity" when r["events"].Array.Count > 0 => new Activity(id, gap, Pieces(r["events"]), r["summary"].Str, Open(r)),
-                "text" when Pieces(r["events"]) is { Count: > 0 } said => Said(id, gap, said, r, Open(r)),
+                "text" when Pieces(r["events"]) is { Count: > 0 } said => Said(id, gap, said, r, Open(r), saidAt?[$"{id}"].String),
                 "edits" => new Edits(id, gap, [.. r["files"].Array.Select(f => EditedFile.Of(f, view.Json["diffs"]))]),
                 "post" => new Post(id, gap, new(r["post"]), Open(r)),
                 _ => null,
@@ -83,10 +85,11 @@ public abstract record Row(int Id, Gap Gap)
         return rows;
     }
 
-    private static Text Said(int id, Gap gap, Many<Piece> said, Json r, bool? whole)
+    private static Text Said(int id, Gap gap, Many<Piece> said, Json r, bool? whole, string? at)
     {
         // Pieces keep their own whitespace, for a code block may be cut anywhere: joined as they came.
-        var words = whole == false && r["summary"].String is { } brief ? brief : string.Concat(said.Select(p => p.Event.Data["text"].Str)).Trim();
-        return new(id, gap, words, r["reply"].Truthy, whole);
+        string All() => string.Concat(said.Select(p => p.Event.Data["text"].Str)).Trim();
+        var words = whole == false && r["summary"].String is { } brief ? brief : All();
+        return new(id, gap, words, r["reply"].Truthy, whole, at is null ? null : new(at, whole == false ? All() : words));
     }
 }

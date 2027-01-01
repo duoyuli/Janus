@@ -73,6 +73,8 @@ extension Served {
         package var requests: [(key: String, row: Int?)]
         /// The person's newest message here that Esc in an empty composer takes back.
         package var retract: Served.Session.Retract?
+        /// When each finished turn's reply was said, by its row.
+        package let saidAt: [Int: String]
         /// In a chat: every file its turns changed, each once, the one changed last first.
         package let edited: [Served.Session.EditedFile]
 
@@ -97,9 +99,10 @@ extension Served {
             git = j["git"].string
             notes = Dictionary(j["notes"].object.compactMap { k, v in Int(k).map { ($0, Served.Session.Note(note: v["note"].str, git: v["git"].string)) } }, uniquingKeysWith: { a, _ in a })
             pending = j["pending"].array.map { Served.Session.Pending(id: $0["id"].str, text: $0["text"].str, delivery: MessageDelivery($0["delivery"].str) ?? .pending, label: $0["label"].str,
-                                                           tone: $0.tone()) }
+                                                           tone: $0.tone(), images: $0["images"].strings, acts: $0["acts"].array.compactMap(Served.Session.WaitingButton.init)) }
             requests = j["requests"].array.map { (key: $0["key"].str, row: $0["row"].int) }
             retract = Served.Session.Retract(j["retract"])
+            saidAt = Dictionary(j["saidAt"].object.compactMap { k, v in Int(k).map { ($0, v.str) } }, uniquingKeysWith: { a, _ in a })
             edited = j["edited"].array.map(Served.Session.EditedFile.init)
             mode = Served.Session.Mode(j["mode"])
         }
@@ -381,6 +384,27 @@ extension Served.Session {
         package let delivery: MessageDelivery
         package let label: String
         package let tone: Tone
+        /// Stored paths of its images.
+        package let images: [String]
+        /// What the person can still do to it, as the server words it.
+        package let acts: [WaitingButton]
+    }
+
+    /// What the person does to a message that waits (`WaitingAct` in `backend/crates/janus-view/src/waiting.rs`).
+    package enum WaitingAct: String, CaseIterable {
+        case sendNow, edit, delete
+    }
+
+    package struct WaitingButton: Equatable {
+        package let act: WaitingAct
+        package let label: String
+        package let help: String
+
+        init?(_ j: JSON) {
+            guard let act = WaitingAct(rawValue: j["act"].str) else { return nil }
+            self.act = act
+            label = j["label"].str; help = j["help"].str
+        }
     }
 
     /// The person's message Esc takes back into the composer: its words as written and the

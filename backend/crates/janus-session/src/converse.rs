@@ -554,6 +554,12 @@ impl Sessions {
                         return Ok(Some(m.text + &notes));
                     }
                     Some(Steer::Control(c)) => self.apply_control(h, conn, sid, c, ctx).await,
+                    Some(Steer::Waiting(w)) => {
+                        if let Some(m) = self.take_waiting(h, ctl, ctx, w) {
+                            self.route_message(h, "lead", "", 0, &m.id, Delivery::Prompt);
+                            return Ok(Some(m.text));
+                        }
+                    }
                     Some(Steer::Retract(id)) => {
                         self.retract_between_turns(h, ctl, ctx, &id);
                         let mut session = PromptSession { conn, rx: &mut *rx, sid };

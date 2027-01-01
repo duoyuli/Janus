@@ -500,7 +500,9 @@ extension Snapshots {
                         // Where that panel and the composer are on the screen.
                         "panelLayout": r.janusPanel[target] == nil ? .null : probes.panelLayout(target.label),
                         // The messages that wait above the composer to be read.
-                        "pending": JSON.array(info.pending.map { ["text": JSON($0.text), "label": JSON($0.label)] }),
+                        "pending": JSON.array(info.pending.map { ["text": JSON($0.text), "label": JSON($0.label), "images": JSON($0.images.count), "acts": JSON($0.acts.map(\.label))] }),
+                        // When each finished reply was said, by its row, in the conversation's order.
+                        "replies": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).compactMap { row in info.saidAt[row.id].map { ["row": JSON(row.id), "said": JSON($0)] } }),
                         // The message Esc takes back, and the label under each message bubble shown.
                         "retract": info.retract.map { JSON($0.id) } ?? .null,
                         "bubbles": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
