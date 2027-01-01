@@ -16,13 +16,14 @@ public sealed partial class RecordModel
         if (draft.Length == 0) return;
         await Task.Delay(Pause);
         if (on.Draft != draft || closed.IsCancellationRequested) return;
-        if (await Offered(on, draft) is { } offered) on.Suggestions.Take(offered);
+        var (before, after) = on.Suggestions.Cut;
+        if (await Offered(on, before, after) is { } offered) on.Suggestions.Take(offered);
     }
 
-    /// <summary>What is offered for <paramref name="draft"/>. Null when the service does not say.</summary>
-    private async Task<Suggestions?> Offered(Conversation on, string draft)
+    /// <summary>What is offered with the caret between <paramref name="before"/> and <paramref name="after"/>. Null when the service does not say.</summary>
+    private async Task<Suggestions?> Offered(Conversation on, string before, string after = "")
     {
-        try { return Suggestions.Of(await root.Api.Get($"{Path}/suggest?key={Api.Q(on.Target.Key)}&draft={Api.Q(draft)}", stop: closed.Token), draft); }
+        try { return Suggestions.Of(await root.Api.Get($"{Path}/suggest?key={Api.Q(on.Target.Key)}&draft={Api.Q(before)}&after={Api.Q(after)}", stop: closed.Token), before, after); }
         catch (Exception e) when (e is ApiException or OperationCanceledException) { return null; }
     }
 
@@ -51,13 +52,6 @@ public sealed partial class RecordModel
         var message = to.Target.Action("message").With("text", words);
         if (images.Count > 0) message = message.With("images", Json.List(images.Select(i => i.Json)));
         if (!await Act(message) && to.Empty) (to.Draft, to.Images) = (words, images);
-    }
-
-    /// <summary>Pick <paramref name="row"/> of what is offered.</summary>
-    public static void Take(Conversation on, Suggestions.Row row)
-    {
-        if (row.Janus is { } command) (on.Draft, on.Asked) = ("", command);
-        else on.Draft = row.Completion;
     }
 
     /// <summary>Take the newest message back: once the service has it, its words and pictures are in the composer again, before what was written meanwhile. False when there is none

@@ -78,6 +78,34 @@ public sealed class StartTests
         Assert.Equal(Json.Parse("""{"who":{"agent":"pi"},"project":"ledger","controls":{"model":"big"},"text":"理一理账"}"""), sent);
     });
 
+    [Fact]
+    public void Files_are_offered_only_in_a_project() => OneThread.Run(async () =>
+    {
+        var (service, root) = await Service();
+        service.Says("/api/start/suggest", """{"rows":[{"label":"@src/main.rs","detail":"","completion":"看一下@src/main.rs 的开头","caret":16}]}""");
+        var start = new StartStore(root, new(root)) { Writing = TimeSpan.FromMilliseconds(1) };
+        start.Enter(new("ledger"));
+        start.Suggestions.Stand(new("看一下@mai的开头", 7));
+        start.Text = "看一下@mai的开头";
+        await OneThread.Until(() => start.Suggestions.Rows.Count == 1, "the file");
+        Assert.Equal(Json.Parse("""{"project":"ledger","draft":"看一下@mai","after":"的开头"}"""), service.Sent.Last(s => s.Path == "/api/start/suggest").Body);
+        start.Suggestions.Accept();
+        Assert.Equal(("看一下@src/main.rs 的开头", 16), (start.Text, start.Suggestions.At(start.Text)));
+
+        // Another project is asked for its own; without one nothing is.
+        start.Text = "看@";
+        await OneThread.Until(() => start.Suggestions.Now is not null, "the files again");
+        start.Enter(new("site"));
+        Assert.Empty(start.Suggestions.Rows);
+        await OneThread.Until(() => service.Sent.Any(s => s.Body["project"].Str == "site" && s.Path == "/api/start/suggest"), "the other project's");
+        start.Enter(StartPlace.InNone);
+        var before = service.Count("POST /api/start/suggest");
+        start.Text = "看@m";
+        await Task.Delay(50);
+        Assert.Empty(start.Suggestions.Rows);
+        Assert.Equal(before, service.Count("POST /api/start/suggest"));
+    });
+
     /// <summary>The service as it answers while Codex is out of quota and Claude could take over: it suggests that until it is told otherwise.</summary>
     private static async Task<(FakeService, StartStore)> OutOfQuota()
     {

@@ -50,7 +50,18 @@ public sealed class Conversation(SessionTarget target) : Observable
     public bool Empty => string.IsNullOrWhiteSpace(Draft) && Images.Count == 0;
 
     /// <summary>What the composer offers for the draft.</summary>
-    public SuggestionList Suggestions { get; } = new();
+    public SuggestionList Suggestions => field ??= new(Pick);
+
+    /// <summary><paramref name="row"/> of what is offered was taken.</summary>
+    private void Pick(Suggestions.Row row)
+    {
+        if (row.Janus is { } command) (Draft, Asked) = ("", command);
+        else
+        {
+            Suggestions.Stand(new(row.Completion, row.Caret));
+            Draft = row.Completion;
+        }
+    }
 
     /// <summary>What of the session Janus shows over the composer, as the person asked with a command of its own.</summary>
     public JanusCommand? Asked { get; set => Set(ref field, value); }

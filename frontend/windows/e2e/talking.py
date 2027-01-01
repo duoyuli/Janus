@@ -188,7 +188,7 @@ def writing(ctx, c):
 
     with open(os.path.join(folder, "账目说明.md"), "w", encoding="utf-8") as f:
         f.write("账目")
-    app.do("draft member:lead ", "type 看看 @账目")
+    app.do("draft member:lead ", "type 看看@账目")
     app.until(lambda s: [r["label"] for r in lead(s).get("suggestions", [])] == ["@账目说明.md"], "@ 找到工作目录里的文件", show=lead)
     st = app.do("key enter")
     c("账目说明.md" in lead(st)["draft"] and len(replies(st)) == 1, f"按 Enter 是选中文件，不是发送（{lead(st)['draft']}）")

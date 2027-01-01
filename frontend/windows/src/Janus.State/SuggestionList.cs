@@ -3,34 +3,74 @@ using Janus.Wire;
 
 namespace Janus.State;
 
-/// <summary>What is offered over a composer for its draft, and the one the keys are on. The arrows go through it, Tab and Enter take one, Esc closes it until the draft
+/// <summary>What is offered beside a composer for its draft, and the one the keys are on. The arrows go through it, Tab and Enter take one, Esc closes it until the draft
 /// changes.</summary>
-public sealed class SuggestionList : Observable
+/// <param name="pick">Puts the one taken into the draft.</param>
+public sealed class SuggestionList(Action<Suggestions.Row> pick) : Observable
 {
     /// <summary>The draft it was closed on.</summary>
     private string? closedAt;
     private string draft = "";
+    private Caret? caret;
+    private Suggestions? offered;
+    /// <summary>The person took the first one there will be: Tab or Enter while <see cref="Waiting"/>.</summary>
+    private bool taking;
 
-    /// <summary>For the draft as it is now; an answer for an earlier one is not shown.</summary>
-    public Suggestions? Now { get; private set; }
+    /// <summary>What the server said of the draft as it is now.</summary>
+    public Suggestions? Now => offered?.Draft == draft ? offered : null;
 
-    /// <summary>What is open to pick from; none when it is closed.</summary>
-    public IReadOnlyList<Suggestions.Row> Rows => Now is { } now && closedAt != draft ? now.Rows : [];
+    /// <summary>What is open to pick from; none when it is closed. What was offered a letter ago stays in view until the server has said what there is now.</summary>
+    public IReadOnlyList<Suggestions.Row> Rows => closedAt != draft && offered is { } said && (said.Fits(Cut) || said.Leads(Cut)) ? said.Rows : [];
+    public string? Note => offered?.Note;
     public int Index { get; private set; }
 
-    /// <summary>The person wrote <paramref name="now"/>.</summary>
+    private bool Waiting => Rows.Count > 0 && offered?.Fits(Cut) == false;
+
+    /// <summary>The draft before the caret and after it.</summary>
+    internal (string Before, string After) Cut => Caret.Cut(draft, caret);
+
+    /// <summary>Where the caret goes in <paramref name="text"/>; null where nothing says.</summary>
+    public int? At(string text) => caret?.Text == text ? caret.At : null;
+
+    /// <summary>The caret is at <paramref name="now"/>. Told before the draft it is in.</summary>
+    public void Stand(Caret now)
+    {
+        if (now == caret) return;
+        caret = now;
+        Moved();
+    }
+
+    /// <summary>The draft is <paramref name="now"/>.</summary>
     internal void For(string now)
     {
         if (now == draft) return;
-        (draft, Now, closedAt) = (now, null, null);
+        (draft, closedAt) = (now, null);
+        if (now.Length == 0) offered = null;
+        Moved();
+    }
+
+    private void Moved()
+    {
+        taking &= Waiting;
         Tell();
     }
 
-    internal void Take(Suggestions offered)
+    internal void Take(Suggestions said)
     {
-        if (offered.Draft != draft || offered == Now) return;
-        if (offered.Rows != Now?.Rows) Index = 0;
-        Now = offered;
+        if (said.Draft != draft || said == offered) return;
+        if (!said.Rows.Equals(offered?.Rows)) Index = 0;
+        offered = said;
+        var first = taking && Rows is [var row, ..] ? row : null;
+        taking = false;
+        Tell();
+        if (first is not null) pick(first);
+    }
+
+    /// <summary>Nothing is offered any more.</summary>
+    internal void Clear()
+    {
+        if (offered is null) return;
+        (offered, taking) = (null, false);
         Tell();
     }
 
@@ -41,9 +81,18 @@ public sealed class SuggestionList : Observable
         Tell();
     }
 
+    /// <summary>Take the one the keys are on. What was offered a letter ago is not taken from: the first of what comes is.</summary>
+    public void Accept()
+    {
+        if (Waiting) taking = true;
+        else if (Rows is { Count: > 0 } rows) pick(rows[Index]);
+    }
+
+    public void Pick(Suggestions.Row row) => pick(row);
+
     public void Close()
     {
-        closedAt = draft;
+        (closedAt, taking) = (draft, false);
         Tell();
     }
 }

@@ -175,7 +175,9 @@ public sealed partial class Snapshots
     private static Json Start(StartStore start) => Json.Of(
         ("project", start.Project?.Id), ("who", start.Who?.Json ?? Json.Null), ("text", start.Text), ("images", Strings(start.Images.Select(i => i.Name))), ("controls", Strings((start.Draft?.Controls ?? []).Select(c => c.Label))),
         ("place", start.Draft?.Place?.Line), ("carry", start.Carry), ("uncommitted", start.Draft?.Uncommitted?.Line), ("warnings", Strings(start.Draft?.Warnings ?? [])),
-        ("problems", Strings((start.Draft?.Problems ?? []).Select(p => p.Text))), ("hindrance", start.Hindrance));
+        ("problems", Strings((start.Draft?.Problems ?? []).Select(p => p.Text))), ("hindrance", start.Hindrance), ("suggestions", Offered(start.Suggestions)));
+
+    private static Json Offered(SuggestionList list) => Json.List(list.Rows.Select(r => Json.Of(("label", r.Label), ("detail", r.Detail), ("group", r.Group), ("from", r.From))));
 
     private Json Run(RecordModel? run)
     {
@@ -216,7 +218,7 @@ public sealed partial class Snapshots
             ("rows", Json.List(talk.Rows.Select(Row))), ("working", talk.Session.Working), ("quiet", talk.Session.Quiet?.Text), ("draft", talk.Draft), ("images", Strings(talk.Images.Select(i => i.Name))), ("preview", talk.Preview?.Text),
             ("requests", Json.List(talk.Waiting.Select(w => Json.Of(("key", w.Card.Key), ("kind", w.Card.Json["kind"]), ("title", w.Card.Title), ("open", run.Asks.Open(w.Card)), ("of", w.Card.Of?.Id))))),
             ("placeholder", talk.Session.Mode.Placeholder), ("enabled", talk.Session.Mode.Enabled), ("buttons", Strings(talk.Session.Mode.Buttons.Select(b => b.Label))),
-            ("suggestions", Json.List(talk.Suggestions.Rows.Select(r => Json.Of(("label", r.Label), ("group", r.Group), ("from", r.From))))), ("ghost", offered?.Ghost), ("suggestNote", offered?.Note), ("blocked", offered?.Blocked),
+            ("suggestions", Offered(talk.Suggestions)), ("ghost", offered?.Ghost), ("suggestNote", offered?.Note), ("blocked", offered?.Blocked),
             ("janus", resources), ("resources", resources is null ? Json.Null : talk.Resources.Value?[resources] ?? Json.Null), ("retract", talk.Session.Retract?.Id),
             ("onTheirWay", Strings(talk.Session.Pending.Select(p => p.Text))),
             ("bubbles", Json.List(talk.Rows.OfType<Row.Item>().Select(i => i.Piece.Line).OfType<Line.Bubbles>().SelectMany(b => b.Items).Select(b => Json.Of(("text", b.Text), ("via", b.Via), ("by", b.By?.Line), ("images", b.Images.Count))))),

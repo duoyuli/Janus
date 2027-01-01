@@ -360,7 +360,7 @@ public sealed class RecordTests
     }
 
     private const string Commands = """
-        {"rows":[{"label":"/review","detail":"看改动","group":"Agent","from":"Agent","completion":"/review "},{"label":"/janus:mcp","detail":"","janus":"mcp","completion":""}],"note":"会变","later":1}
+        {"rows":[{"label":"/review","detail":"看改动","group":"Agent","from":"Agent","completion":"/review ","caret":8},{"label":"/janus:mcp","detail":"","janus":"mcp","completion":""}],"note":"会变","later":1}
         """;
 
     [Fact]
@@ -382,13 +382,74 @@ public sealed class RecordTests
         list.Close();
         Assert.Empty(list.Rows);
         chat.Draft = "/r";
-        Assert.Empty(list.Rows);
-        await OneThread.Until(() => list.Rows.Count == 2, "the commands for more");
+        Assert.Equal(2, list.Rows.Count);
+        await OneThread.Until(() => list.Now is not null, "the commands for more");
 
         service.Says(Path + "/suggest", """{"rows":[],"ghost":"<文件>"}""");
-        RecordModel.Take(chat, list.Rows[0]);
+        list.Accept();
         Assert.Equal("/review ", chat.Draft);
         await OneThread.Until(() => list.Now?.Ghost == "<文件>", "what it still takes");
+        model.Close();
+    });
+
+    private static Suggestions Files(string before, string after, params string[] names) =>
+        new(before, after, [.. names.Select(n => new Suggestions.Row("@" + n, "", null, null, null, $"看@{n} {after}", n.Length + 3))], null, null, null, null);
+
+    [Fact]
+    public void A_list_of_a_letter_ago_stays_in_view_and_is_not_taken_from()
+    {
+        var taken = new List<string>();
+        var list = new SuggestionList(r => taken.Add(r.Label));
+        void Write(string text, int at)
+        {
+            list.Stand(new(text, at));
+            list.For(text);
+        }
+        Write("看@m，谢谢", 3);
+        list.Take(Files("看@m", "，谢谢", "a.md", "main.rs"));
+        list.Move(1);
+        Write("看@ma，谢谢", 4);
+        Assert.Equal(2, list.Rows.Count);
+        list.Accept();
+        Assert.Empty(taken);
+        // What was asked for a letter ago comes late.
+        list.Take(Files("看@m", "，谢谢", "b.md"));
+        Assert.Empty(taken);
+        list.Take(Files("看@ma", "，谢谢", "main.rs", "mail.rs"));
+        Assert.Equal(["@main.rs"], taken);
+        list.Move(1);
+        list.Accept();
+        Assert.Equal(["@main.rs", "@mail.rs"], taken);
+
+        // Elsewhere in the same words it is for nothing, and neither is it once the word is over.
+        list.Stand(new("看@ma，谢谢", 0));
+        Assert.Empty(list.Rows);
+        list.Stand(new("看@ma，谢谢", 4));
+        Assert.Equal(2, list.Rows.Count);
+        Write("看@ma ，谢谢", 5);
+        Assert.Empty(list.Rows);
+        Write("", 0);
+        Assert.Empty(list.Rows);
+    }
+
+    [Fact]
+    public void A_file_taken_in_the_middle_leaves_what_follows_and_the_caret_after_it() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        var (chat, asked) = (model.Lead, "");
+        service.Answers[Path + "/suggest"] = r =>
+        {
+            asked = Uri.UnescapeDataString(r.RequestUri!.Query);
+            return (HttpStatusCode.OK, """{"rows":[{"label":"@a.md","detail":"","completion":"看@a.md ，谢谢","caret":7}]}""");
+        };
+        chat.Suggestions.Stand(new("看@a，谢谢", 3));
+        chat.Draft = "看@a，谢谢";
+        await OneThread.Until(() => chat.Suggestions.Rows.Count == 1, "the file");
+        Assert.Contains("draft=看@a&after=，谢谢", asked, StringComparison.Ordinal);
+        chat.Suggestions.Accept();
+        Assert.Equal(("看@a.md ，谢谢", 7), (chat.Draft, chat.Suggestions.At(chat.Draft)));
         model.Close();
     });
 

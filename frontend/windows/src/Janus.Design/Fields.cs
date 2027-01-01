@@ -14,20 +14,29 @@ internal sealed class Written
 {
     private readonly TextBox input;
     private readonly Typing typing = new();
+    private readonly Action<Caret>? stood;
 
     /// <param name="typed">The person wrote: the draft now.</param>
-    public Written(TextBox input, Action<string> typed)
+    /// <param name="stood">Where the caret is now, told before the draft it is in.</param>
+    public Written(TextBox input, Action<string> typed, Action<Caret>? stood = null)
     {
-        this.input = input;
+        (this.input, this.stood) = (input, stood);
         input.TextCompositionStarted += (_, _) => typing.Began();
         input.TextCompositionEnded += (_, _) =>
         {
             var before = typing.Draft;
             var now = typing.Ended(Shown);
             if (now != Shown) Put(now);
+            Stand();
             if (now != before) typed(now);
         };
-        input.TextChanged += (_, _) => { if (typing.Typed(Shown)) typed(typing.Draft); };
+        input.TextChanged += (_, _) =>
+        {
+            if (!typing.Typed(Shown)) return;
+            Stand();
+            typed(typing.Draft);
+        };
+        if (stood is not null) input.SelectionChanged += (_, _) => Stand();
         // The words are measured at the width they had before: with another one the box is as tall as they were there, until all in it is measured once more, now that it has the new one.
         if (input.TextWrapping != TextWrapping.NoWrap)
             input.SizeChanged += (_, e) => { if (e.NewSize.Width != e.PreviousSize.Width) input.DispatcherQueue.TryEnqueue(() => Anew(input)); };
@@ -41,9 +50,16 @@ internal sealed class Written
 
     private string Shown => input.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
-    public void Show(string text)
+    /// <summary>Not while the field shows something the draft is not yet.</summary>
+    private void Stand()
     {
-        if (typing.Write(text)) Put(text);
+        if (stood is not null && !typing.Composing && Shown == typing.Draft) stood(new(typing.Draft, input.SelectionStart));
+    }
+
+    /// <param name="at">Where the caret goes; null after all of it.</param>
+    public void Show(string text, int? at = null)
+    {
+        if (typing.Write(text)) Put(text, at);
     }
 
     /// <summary>Enter does <paramref name="send"/>, with the keys <paramref name="key"/> says; the others are a new line. A key goes to <paramref name="first"/> before, unless an input
@@ -69,10 +85,10 @@ internal sealed class Written
 
     public static bool Held(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
-    private void Put(string text)
+    private void Put(string text, int? at = null)
     {
         input.Text = text;
-        input.SelectionStart = input.Text.Length;
+        input.SelectionStart = at ?? input.Text.Length;
     }
 }
 
