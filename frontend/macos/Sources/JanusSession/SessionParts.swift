@@ -67,8 +67,8 @@ package struct PlanSteps: View {
     var index = 0
     /// What is shown was offered a letter ago, and what there is for the draft now is on its way.
     var waiting = false
-    /// The person took the first one there will be (↩ or Tab while `waiting`).
-    @ObservationIgnored var taking = false
+    /// The person took the first one there will be (↩ or Tab while `waiting`), and the draft they did it on.
+    @ObservationIgnored private var taking: (key: ComposerNav, draft: String, enter: () -> Void)?
     /// The draft the person closed the list on: it stays closed until the draft changes.
     var closedAt: String?
 
@@ -76,15 +76,16 @@ package struct PlanSteps: View {
 
     func open(for draft: String) -> Bool { !rows.isEmpty && closedAt != draft }
 
-    /// A key from the composer; true when the list took it. Taking a row writes it into the draft.
-    package func handle(_ nav: ComposerNav, draft: Binding<String>, caret: Binding<DraftCaret?>) -> Bool {
+    /// A key from the composer; true when the list took it. Taking a row writes it into the draft; `enter` is what ↩ does
+    /// where there turns out to be nothing to take.
+    package func handle(_ nav: ComposerNav, draft: Binding<String>, caret: Binding<DraftCaret?>, enter: @escaping () -> Void = {}) -> Bool {
         guard open(for: draft.wrappedValue) else { return false }
         switch nav {
         case .up: index = (index + rows.count - 1) % rows.count
         case .down: index = (index + 1) % rows.count
-        case .accept where waiting: taking = true
-        case .accept: take(rows[min(index, rows.count - 1)], draft: draft, caret: caret)
-        case .dismiss: closedAt = draft.wrappedValue
+        case .accept where waiting, .enter where waiting: taking = (nav, draft.wrappedValue, enter)
+        case .accept, .enter: take(rows[min(index, rows.count - 1)], draft: draft, caret: caret)
+        case .dismiss: (closedAt, taking) = (draft.wrappedValue, nil)
         }
         return true
     }
@@ -110,9 +111,11 @@ package struct PlanSteps: View {
         if rows != self.rows { index = 0 }
         self.rows = rows
         self.waiting = waiting
-        guard taking, !waiting else { return }
-        taking = false
-        if let first = rows.first, open(for: draft.wrappedValue) { take(first, draft: draft, caret: caret) }
+        guard let taken = taking, !waiting else { return }
+        taking = nil
+        // Written on meanwhile: the key was for what stood there.
+        guard taken.draft == draft.wrappedValue else { return }
+        if let first = rows.first { take(first, draft: draft, caret: caret) } else if taken.key == .enter { taken.enter() }
     }
 }
 

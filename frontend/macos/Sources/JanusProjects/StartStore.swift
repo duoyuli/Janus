@@ -166,10 +166,10 @@ package final class StartStore: StartsWork {
         let (before, after) = DraftCaret.cut(text, at: caret)
         suggesting = Task {
             try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled,
-                  let j = try? await root.api.post("/api/start/suggest", ["project": JSON(project), "draft": JSON(before), "after": JSON(after)]),
-                  !Task.isCancelled else { return }
-            take(offered: j, before: before, after: after)
+            guard !Task.isCancelled else { return }
+            let j = try? await root.api.post("/api/start/suggest", ["project": JSON(project), "draft": JSON(before), "after": JSON(after)])
+            guard !Task.isCancelled else { return }
+            if let j { take(offered: j, before: before, after: after) } else { suggestions = nil }
         }
     }
 

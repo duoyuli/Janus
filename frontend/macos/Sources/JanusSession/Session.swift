@@ -184,7 +184,7 @@ struct ComposerArea: View {
             let room = over - 60
             Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled,
                      minHeight: place.narrow ? 22 : 40, focus: refocus + (to == .member("lead") ? run.leadFocus : 0),
-                     caret: caret, onNavigate: { picker.handle($0, draft: draft, caret: caret) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil },
+                     caret: caret, onNavigate: { picker.handle($0, draft: draft, caret: caret, enter: { if sendKey == .returnKey { send(.message) } }) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil },
                      large: !place.narrow, onSubmit: { send(.message) }) { footer(live) }
                 .popover(isPresented: Binding(get: { run.janusPanel[to] != nil && room > 0 }, set: { if !$0 { run.janusPanel[to] = nil } }),
                          width: run.janusPanel[to] == .mcp ? Popover.wide : Popover.table, arrowEdge: .top) {
