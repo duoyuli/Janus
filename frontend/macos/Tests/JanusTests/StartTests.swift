@@ -82,8 +82,6 @@ struct StartTests {
 
     /// A temporary chat is with one person: a team picked before does not come along.
     @Test func aLooseChatIsWithOnePerson() {
-        // The last chat is remembered between launches, and so between runs of these tests.
-        UserDefaults.janus.removeObject(forKey: "janus.lastChat")
         let stores = self.stores()
         let start = stores.start
         start.enter(.loose)

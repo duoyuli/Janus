@@ -4,6 +4,56 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.29
+
+**Mac 和 Windows**
+
+- 新功能：事情多的时候，只和一位「接口人」聊。它先问清楚要做什么，再派给你接入的 Agent（Claude Code、Codex 等），大活才派给团队，做完核对、合并，把结果带回同一个对话。更新后，数字员工里会多出这位接口人，给它选一个 Agent 就能用；别的数字员工打开「可以派活」也能这样做。
+- 新功能：派出去的活列在接口人的对话里：谁在做、做到哪、哪件等你，点开就在旁边看，随时能停。你在那件活里直接说了话，就由你接手，接口人不再管它，除非你让它再派一次。
+- 新功能：派出去的活有问题，先问接口人，它定不了的再问你；它没回答的，会回到你的收件箱。审批只由你处理，就在接口人的对话里点。
+- 新功能：管家也能把事情交给接口人，在微信里回答它的问题。
+- 新功能：团队任务会自己选在哪里改文件。项目是 Git 仓库、没有未提交的内容、也没有别的活在直接改时，直接改你的文件夹，交付时把文件夹里没提交的一起提交到当前分支，包括你这期间顺手改的；否则照旧在副本里改，不碰你手上的内容。提交只在本地，不推送。值班派出的任务和从对话接着做的任务始终用副本。
+- 新功能：和一个人的对话也按这个规则选地方。文件夹里有没提交的内容，或者别的活正在直接改时，对话在副本里改，你没提交的内容会一起带进去。以前对话总是直接改你的文件夹。更新前已有的对话不变。
+- 新功能：对话在副本里做完，你说「合并」才合进你的分支；直接改文件夹的，你说提交才提交。合并和解决冲突都由 Agent 用 Git 完成。
+- 新功能：副本里还有多少文件没进你的分支，看得到。输入框上方写着个数，点「看改动」逐个审阅，你原来没提交的单独列一组；侧栏的对话旁边也有这个数字。你在终端里合并后，回到 Janus 会自动更新。
+- 新功能：值班派给一个人的活有改动没合并时，收件箱会提醒你。
+- 改进：不是 Git 仓库的文件夹不再运行任何 Git 命令，也不建副本。
+- 改进：开始前和交付时都写明在哪里改、为什么；结果没进分支时，写明原因和怎么处理。
+- 改进：删除对话时，副本里还没合并的改动先存成补丁。
+- 改进：更新内容按新功能、改进、修复分组，只有一个平台有的变化标出 macOS 或 Windows。应用里和 GitHub 上是同一份，应用里只显示你选的语言。
+- 改进：下载的文件名写明用途。第一次安装用 `Janus-Installer` 开头的，`Janus-Update` 开头的由应用自动更新时使用，不用手动下载。
+- 修复：对话里的一轮失败后，原因和怎么处理会一直留着，直到下一轮成功。以前离开再回来，或者重启 Janus 之后就看不到了。
+- 修复：Pi 的模型接口报错时，写明原因，例如登录失效或额度用完。以前只写「没有回复」。
+- 修复：你正在回答的问题已经在别处答掉时，写了一半的字移到输入框，不再丢掉，也不会误填进下一个问题。
+- 修复：回复里的文件链接，文件名带空格的也点得开。
+- 修复：用网址连接的 MCP 服务器中途断开时，写明这次调用可能已经执行，不再显示一段英文报错；旧版协议的服务器断开时马上结束，不再等到超时。
+- 升级了服务和管家用到的几个依赖。
+- 数据版本升到 163。升级前照常自动备份。
+
+**Mac and Windows**
+
+- New: when there is a lot to do, talk to just one person, the liaison. They work out what you need, hand the work to the agents you have connected (Claude Code, Codex and others), or to a team when it is a big job, check and merge what comes back, and bring the results to the same chat. After the update the liaison is among your digital employees; choose an agent for them to start. Any other digital employee can do the same once you turn on "Can hand out work".
+- New: the liaison's chat lists the work it handed out: who does it, how far it is and what waits for you. Open any of it beside the chat, and stop it at any time. When you speak in a piece of work yourself, it is yours from then on, and the liaison leaves it alone unless you have them hand it out again.
+- New: questions from work handed out go to the liaison first, and to you when they cannot decide; what they leave unanswered comes back to your inbox. Approvals are always yours, and you give them right in the liaison's chat.
+- New: the Steward can hand work to the liaison too, and you can answer the liaison's questions in WeChat.
+- New: a team's task chooses where to change files. When the project is a Git repository with nothing uncommitted and nothing else is changing it directly, the task works in your folder and, on delivery, commits everything uncommitted there to the current branch, including what you changed meanwhile; otherwise it works in a copy as before and leaves what you have at hand alone. Commits stay local and are not pushed. Tasks a Loop dispatches and tasks that go on from a chat always use a copy.
+- New: a chat with one person follows the same rule. When the folder has uncommitted changes, or something else is changing it directly, the chat works in a copy, and your uncommitted changes come along. Chats used to change your folder directly every time. Chats from before the update stay as they are.
+- New: what a chat did in a copy goes to your branch when you say "merge"; one that works in your folder commits when you say so. The agent merges and resolves conflicts with Git.
+- New: you can see how many files in a copy are not on your branch yet. The number is over the composer, where "Changes" lets you review each file, with what you had not committed in a group of its own; the chat's row in the sidebar has the number too. After you merge in a terminal, it updates when you come back to Janus.
+- New: the inbox tells you when work a Loop gave to one person has changes that are not merged.
+- Improved: in a folder that is not a Git repository, Janus no longer runs any Git command or makes a copy.
+- Improved: before a start and on delivery, Janus says where files are changed and why; when a result is not on your branch, it says why and what to do.
+- Improved: when you delete a chat, changes in its copy that are not merged are saved as a patch first.
+- Improved: what's new is grouped into new, improved and fixed, and a change on one platform only is marked macOS or Windows. The app and GitHub show the same notes, and the app shows only the language you chose.
+- Improved: the names of the downloads say what they are for. Files starting with `Janus-Installer` are for a first install; those starting with `Janus-Update` are used by the app to update itself, so you do not need to download them.
+- Fixed: after a turn in a chat fails, why it failed and what to do stay there until a turn succeeds. They used to disappear when you left the chat and came back, or restarted Janus.
+- Fixed: when Pi's model cannot be reached, Janus says why, such as an expired sign-in or no quota left, instead of only "no reply".
+- Fixed: when a question you are answering is answered elsewhere, what you had written moves to the message box. It is no longer lost, or typed into the next question.
+- Fixed: links to files in replies open when the file name has spaces.
+- Fixed: when an MCP server reached by URL drops the connection halfway, Janus says the call may have run instead of showing a raw error; with a server on the older protocol, the call ends at once instead of waiting until it times out.
+- Several dependencies of the service and the steward are upgraded.
+- The data version is now 163. A backup is made before the upgrade, as always.
+
 ## 2026.12.28.1
 
 **Mac 和 Windows**

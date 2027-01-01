@@ -397,7 +397,7 @@ def _lead(st):
 
 def _settled(cv):
     """The newest row is wholly in view at the bottom of the conversation: no further from it than
-    the app's own idea of being at the end (`ChatFollow.slack`, 32 points)."""
+    the app's own idea of being at the end (`ThreadScroll.slack`, 32 points)."""
     rows = cv.get("rows") or []
     return bool(rows) and 0 < rows[-1]["bottom"] <= cv["height"] and cv["height"] - rows[-1]["bottom"] <= 32
 

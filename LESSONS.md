@@ -10,7 +10,6 @@
 发现了但没有在当次处理的问题。处理后从本节删除。
 
 - **Agent 连 Janus 的一端还只会旧版 MCP，和 2027-03-30 的规范一起做。** [这一端](backend/crates/janus-library/src/mcp/rpc.rs)只有 `initialize`，只会新版（`2026-07-28`）的 Agent 连不上；那一版 1 月中旬软冻结，到时看草案。Janus 连服务器的一端新旧都会（[`era.rs`](backend/crates/janus-library/src/mcp/era.rs)），还差两处：远程服务器的 OAuth 注册信息没有按签发方分开存；对方换了版本却只回 5xx 时，不会重新判断它用哪一版。
-- **Mac 上往上滑管家的对话，正好在补更早的消息时，偶尔退回一步。** 测试里是 200 点，不丢内容，再滑就继续；10 次里有 2 次，都是和别的测试同时跑的时候。补完后用 `position.scrollTo(y:)` 放位置（[`StewardConversation.swift`](frontend/macos/Sources/JanusSteward/StewardConversation.swift)），手势接着滑，系统又回到那个位置。直接在滚动视图上按新增的高度移动会少很多，但刚打开就滑时仍然会丢一步。
 
 <a id="checklist"></a>
 ## 规则与教训的对应

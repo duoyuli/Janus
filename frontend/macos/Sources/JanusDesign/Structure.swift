@@ -46,7 +46,8 @@ package struct EmptyNote: View {
 /// short and easing out, so the result is there before the eye waits for it; none with Reduce
 /// Motion. Pages swap without motion: going somewhere is instant.
 package enum Motion {
-    package static func quick(_ reduce: Bool) -> Animation? { reduce ? nil : .easeOut(duration: 0.18) }
+    package static let seconds = 0.18
+    package static func quick(_ reduce: Bool) -> Animation? { reduce ? nil : .easeOut(duration: seconds) }
     /// For places without the SwiftUI environment at hand (styles, actions).
     package static var quick: Animation? { quick(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }
 }

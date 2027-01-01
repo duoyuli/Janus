@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.31.4
+
+**Mac**
+
+- 修复：往上滑管家的对话时，偶尔往回跳一步。
+- 修复：刚打开一段长对话或刚点「显示更早的」就往上滑时，偶尔会跳到别处。
+
+**Mac**
+
+- Fixed: the steward's conversation sometimes jumped back a step as you scrolled up.
+- Fixed: a long conversation sometimes jumped elsewhere when you scrolled up right after opening it or showing earlier messages.
+
 ## 2026.12.31.3
 
 **Mac 和 Windows**
@@ -232,63 +244,14 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 - Improved: the "+" beside a project offers the liaison, a chat or team task, and a Loop, as on the Mac. It used to open a new chat right away.
 
-## 2026.12.29
-
-**Mac 和 Windows**
-
-- 新功能：事情多的时候，只和一位「接口人」聊。它先问清楚要做什么，再派给你接入的 Agent（Claude Code、Codex 等），大活才派给团队，做完核对、合并，把结果带回同一个对话。更新后，数字员工里会多出这位接口人，给它选一个 Agent 就能用；别的数字员工打开「可以派活」也能这样做。
-- 新功能：派出去的活列在接口人的对话里：谁在做、做到哪、哪件等你，点开就在旁边看，随时能停。你在那件活里直接说了话，就由你接手，接口人不再管它，除非你让它再派一次。
-- 新功能：派出去的活有问题，先问接口人，它定不了的再问你；它没回答的，会回到你的收件箱。审批只由你处理，就在接口人的对话里点。
-- 新功能：管家也能把事情交给接口人，在微信里回答它的问题。
-- 新功能：团队任务会自己选在哪里改文件。项目是 Git 仓库、没有未提交的内容、也没有别的活在直接改时，直接改你的文件夹，交付时把文件夹里没提交的一起提交到当前分支，包括你这期间顺手改的；否则照旧在副本里改，不碰你手上的内容。提交只在本地，不推送。值班派出的任务和从对话接着做的任务始终用副本。
-- 新功能：和一个人的对话也按这个规则选地方。文件夹里有没提交的内容，或者别的活正在直接改时，对话在副本里改，你没提交的内容会一起带进去。以前对话总是直接改你的文件夹。更新前已有的对话不变。
-- 新功能：对话在副本里做完，你说「合并」才合进你的分支；直接改文件夹的，你说提交才提交。合并和解决冲突都由 Agent 用 Git 完成。
-- 新功能：副本里还有多少文件没进你的分支，看得到。输入框上方写着个数，点「看改动」逐个审阅，你原来没提交的单独列一组；侧栏的对话旁边也有这个数字。你在终端里合并后，回到 Janus 会自动更新。
-- 新功能：值班派给一个人的活有改动没合并时，收件箱会提醒你。
-- 改进：不是 Git 仓库的文件夹不再运行任何 Git 命令，也不建副本。
-- 改进：开始前和交付时都写明在哪里改、为什么；结果没进分支时，写明原因和怎么处理。
-- 改进：删除对话时，副本里还没合并的改动先存成补丁。
-- 改进：更新内容按新功能、改进、修复分组，只有一个平台有的变化标出 macOS 或 Windows。应用里和 GitHub 上是同一份，应用里只显示你选的语言。
-- 改进：下载的文件名写明用途。第一次安装用 `Janus-Installer` 开头的，`Janus-Update` 开头的由应用自动更新时使用，不用手动下载。
-- 修复：对话里的一轮失败后，原因和怎么处理会一直留着，直到下一轮成功。以前离开再回来，或者重启 Janus 之后就看不到了。
-- 修复：Pi 的模型接口报错时，写明原因，例如登录失效或额度用完。以前只写「没有回复」。
-- 修复：你正在回答的问题已经在别处答掉时，写了一半的字移到输入框，不再丢掉，也不会误填进下一个问题。
-- 修复：回复里的文件链接，文件名带空格的也点得开。
-- 修复：用网址连接的 MCP 服务器中途断开时，写明这次调用可能已经执行，不再显示一段英文报错；旧版协议的服务器断开时马上结束，不再等到超时。
-- 升级了服务和管家用到的几个依赖。
-- 数据版本升到 163。升级前照常自动备份。
-
-**Mac and Windows**
-
-- New: when there is a lot to do, talk to just one person, the liaison. They work out what you need, hand the work to the agents you have connected (Claude Code, Codex and others), or to a team when it is a big job, check and merge what comes back, and bring the results to the same chat. After the update the liaison is among your digital employees; choose an agent for them to start. Any other digital employee can do the same once you turn on "Can hand out work".
-- New: the liaison's chat lists the work it handed out: who does it, how far it is and what waits for you. Open any of it beside the chat, and stop it at any time. When you speak in a piece of work yourself, it is yours from then on, and the liaison leaves it alone unless you have them hand it out again.
-- New: questions from work handed out go to the liaison first, and to you when they cannot decide; what they leave unanswered comes back to your inbox. Approvals are always yours, and you give them right in the liaison's chat.
-- New: the Steward can hand work to the liaison too, and you can answer the liaison's questions in WeChat.
-- New: a team's task chooses where to change files. When the project is a Git repository with nothing uncommitted and nothing else is changing it directly, the task works in your folder and, on delivery, commits everything uncommitted there to the current branch, including what you changed meanwhile; otherwise it works in a copy as before and leaves what you have at hand alone. Commits stay local and are not pushed. Tasks a Loop dispatches and tasks that go on from a chat always use a copy.
-- New: a chat with one person follows the same rule. When the folder has uncommitted changes, or something else is changing it directly, the chat works in a copy, and your uncommitted changes come along. Chats used to change your folder directly every time. Chats from before the update stay as they are.
-- New: what a chat did in a copy goes to your branch when you say "merge"; one that works in your folder commits when you say so. The agent merges and resolves conflicts with Git.
-- New: you can see how many files in a copy are not on your branch yet. The number is over the composer, where "Changes" lets you review each file, with what you had not committed in a group of its own; the chat's row in the sidebar has the number too. After you merge in a terminal, it updates when you come back to Janus.
-- New: the inbox tells you when work a Loop gave to one person has changes that are not merged.
-- Improved: in a folder that is not a Git repository, Janus no longer runs any Git command or makes a copy.
-- Improved: before a start and on delivery, Janus says where files are changed and why; when a result is not on your branch, it says why and what to do.
-- Improved: when you delete a chat, changes in its copy that are not merged are saved as a patch first.
-- Improved: what's new is grouped into new, improved and fixed, and a change on one platform only is marked macOS or Windows. The app and GitHub show the same notes, and the app shows only the language you chose.
-- Improved: the names of the downloads say what they are for. Files starting with `Janus-Installer` are for a first install; those starting with `Janus-Update` are used by the app to update itself, so you do not need to download them.
-- Fixed: after a turn in a chat fails, why it failed and what to do stay there until a turn succeeds. They used to disappear when you left the chat and came back, or restarted Janus.
-- Fixed: when Pi's model cannot be reached, Janus says why, such as an expired sign-in or no quota left, instead of only "no reply".
-- Fixed: when a question you are answering is answered elsewhere, what you had written moves to the message box. It is no longer lost, or typed into the next question.
-- Fixed: links to files in replies open when the file name has spaces.
-- Fixed: when an MCP server reached by URL drops the connection halfway, Janus says the call may have run instead of showing a raw error; with a server on the older protocol, the call ends at once instead of waiting until it times out.
-- Several dependencies of the service and the steward are upgraded.
-- The data version is now 163. A backup is made before the upgrade, as always.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.28.1 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.29 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
-- **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。在 Git 仓库里用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么，负责人和协作者也能看到彼此的子任务做到哪了；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
-- **对话**：和一个数字员工或 Agent 直接聊，可以在项目里，也可以开一个临时对话；随时换模型、权限和思考级别，发出去的消息能撤回再改，聊到一半能拉人进来变成团队任务。对话和任务都能自己起名字。
+- **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。Git 仓库里没有没提交的内容时直接改你的文件夹，否则用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；开始前和交付时都写明在哪里改。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么，负责人和协作者也能看到彼此的子任务做到哪了；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
+- **对话**：和一个数字员工或 Agent 直接聊，可以在项目里，也可以开一个临时对话；随时换模型、权限和思考级别，发出去的消息能撤回再改，聊到一半能拉人进来变成团队任务。在哪里改文件和团队任务同一个规则，你说合并才合进你的分支，还有多少文件没合并看得到。对话和任务都能自己起名字。
+- **项目主控**：事情多的时候只和它聊。它问清楚要做什么，派给你接入的 Agent，大活派给团队，做完核对、合并，把结果带回同一个对话；派出去的活列在对话里，随时能看、能停、能接手，有问题先问它，它定不了的再问你。
 - **值班**：按时间表，或值班的 Agent 自己约的时间，醒来看一遍项目，发现要改的交给一个人或一支团队，拿不准的问你。
 - **收件箱**：审批、提问、交付和被耽搁的任务都汇总到一处，可以就地回答、推迟或忽略。
 - **数字员工**：默认带一支产品研发团队，名字有中英文两种，也能自己建；指令、头像和历史版本都能改，用 Markdown 文件导入导出。招聘顾问按你的要求提议新人，调整已有的人，也能建议合并或归档。
@@ -300,11 +263,12 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：有 Mac 和 Windows 11 两个版本，中英文界面，应用内更新和测试版渠道，新手引导、演示和「开始使用」清单，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份，数据文件夹里有一份说明，写明每个文件夹放什么、怎样备份和恢复；用完的东西自动清掉。
 
-What 2026.12.28.1 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.29 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
-- **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository the work happens in a copy and is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what, and the lead and the collaborators can see how each other's subtasks are going. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
-- **Chats**: talk directly to one digital employee or agent, in a project or in a temporary chat; change its model, permissions and thinking level at any time, take back a sent message to edit it, and bring people in midway to make it a team task. Chats and tasks can be renamed.
+- **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository with nothing uncommitted the work happens right in your folder, otherwise in a copy that is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you are told where before the start and on delivery. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what, and the lead and the collaborators can see how each other's subtasks are going. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
+- **Chats**: talk directly to one digital employee or agent, in a project or in a temporary chat; change its model, permissions and thinking level at any time, take back a sent message to edit it, and bring people in midway to make it a team task. Where files are changed follows the same rule as for tasks; what was done in a copy goes to your branch when you say so, and you can see how many files are not there yet. Chats and tasks can be renamed.
+- **The project hub**: when there is a lot to do, talk to it alone. It works out what you need, hands the work to the agents you have connected, or to a team when it is big, checks and merges what comes back, and brings the results to the same chat. The work it handed out is listed there, to look at, stop or take over at any time; questions go to it first, and to you when it cannot decide.
 - **Loops**: an agent wakes on a schedule, or when it chose to, takes a look at the project, hands what needs changing to a person or a team, and asks you when unsure.
 - **Inbox**: approvals, questions, deliveries and tasks held up, all in one place, to answer there, snooze or ignore.
 - **Digital employees**: a product team comes with Janus, named in both Chinese and English, and you can add your own; instructions, avatars and past versions can be edited, and employees go in and out as Markdown files. The recruiter proposes new people to your brief, adjusts the ones you have, and suggests whom to merge or archive.

@@ -1,4 +1,5 @@
 import AppKit
+import JanusBase
 @testable import JanusDriver
 import JanusPlatform
 @testable import JanusShell
@@ -13,9 +14,13 @@ extension AppServices {
 
 extension AppStores {
     /// The stores of a server at `api` (by default one that is not there), assembled as the app
-    /// assembles them.
-    @MainActor static func forTests(_ api: API = API(base: URL(string: "http://127.0.0.1:9")!), permissions: MacPermissions? = nil) -> AppStores {
+    /// assembles them. What the app remembers on this Mac is forgotten first, as it outlives the test that
+    /// set it and the run of the tests; `relaunched` keeps it, as opening the app again does.
+    @MainActor static func forTests(_ api: API = API(base: URL(string: "http://127.0.0.1:9")!), permissions: MacPermissions? = nil, relaunched: Bool = false) -> AppStores {
         _ = iconForTests
+        if !relaunched {
+            for key in UserDefaults.janus.dictionaryRepresentation().keys where key.hasPrefix("janus.") { UserDefaults.janus.removeObject(forKey: key) }
+        }
         return AppStores.assemble(.forTests())(api, permissions)
     }
 

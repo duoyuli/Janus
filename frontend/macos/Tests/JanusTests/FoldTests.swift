@@ -9,10 +9,11 @@ import SwiftUI
 import Testing
 
 extension RealWindow {
-    /// How large the part is, in points, in which `a` and `b` differ; none where they are the same.
-    private static func differ(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) throws -> CGSize {
+    /// How large the part is, in points, in which `a` and `b` differ, the bar at the bottom (`Turning`) left out; none where
+    /// they are the same.
+    fileprivate static func differ(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) throws -> CGSize {
         let (p, q) = (try #require(a.bitmapData), try #require(b.bitmapData)), row = a.bytesPerRow, bytes = a.bitsPerPixel / 8
-        let rows = (0..<a.pixelsHigh).filter { memcmp(p + $0 * row, q + $0 * row, row) != 0 }
+        let rows = (0..<a.pixelsHigh - Int(Turning.bar) * a.pixelsWide / Int(a.size.width)).filter { memcmp(p + $0 * row, q + $0 * row, row) != 0 }
         guard let top = rows.first, let bottom = rows.last else { return .zero }
         // From either side in to the first that differs.
         let ends = rows.map { y in
@@ -26,25 +27,69 @@ extension RealWindow {
         return CGSize(width: CGFloat(ends.map(\.1).max()! - ends.map(\.0).min()! + 1) / scale, height: CGFloat(bottom - top + 1) / scale)
     }
 
-    /// Pictures of `shown` right after `act`, as long as anything of the app moves: each is as it was or as it comes to be, but for the
-    /// arrow that turns. A row that fades where the next one already slides in is neither.
-    @MainActor private static func turnsAtOnce(_ shown: Clicked, _ what: String, _ act: () throws -> Void) async throws {
-        await shown.settle()
-        let before = try shown.picture()
-        try act()
-        var during: [NSBitmapImageRep] = []
-        let until = ContinuousClock.now + .milliseconds(260)
-        while ContinuousClock.now < until {
-            during.append(try shown.picture())
-            try await Task.sleep(for: .milliseconds(8))
+    /// A view with a bar under it that runs across for as long as anything of the app moves: how far it got tells
+    /// from a picture when that was taken, however slow the machine is.
+    @MainActor fileprivate final class Turning {
+        nonisolated static let bar: CGFloat = 4
+
+        @Observable fileprivate final class Bar { var across = false }
+
+        private struct Page<V: View>: View {
+            let view: V, bar: Bar, height: CGFloat
+            var body: some View {
+                VStack(spacing: 0) {
+                    view.frame(height: height - Turning.bar, alignment: .top)
+                    Color.black.scaleEffect(x: bar.across ? 1 : 0, anchor: .leading).animation(Motion.quick(false), value: bar.across).frame(height: Turning.bar)
+                }
+            }
         }
-        await shown.settle()
-        let after = try shown.picture()
-        #expect(try differ(before, after).height > 40, "\(what): it folds")
-        #expect(during.count > 5)
-        for (i, picture) in during.enumerated() {
-            let (was, comes) = (try differ(picture, before), try differ(picture, after))
-            #expect([was, comes].contains { $0.width <= 20 && $0.height <= 20 }, "\(what), picture \(i) of \(during.count): \(was) from what it was, \(comes) from what it comes to")
+
+        let shown: Clicked
+        private let bar = Bar()
+
+        init(_ view: some View, width: CGFloat, height: CGFloat = 400) {
+            shown = Clicked(Page(view: view, bar: bar, height: height), width: width, height: height)
+        }
+
+        /// Whether the bar in `picture` is on its way.
+        private func underway(_ picture: NSBitmapImageRep) throws -> Bool {
+            let y = picture.pixelsHigh - 2, ends = [2, picture.pixelsWide - 3]
+            let dark = try ends.map { x in try #require(picture.colorAt(x: x, y: y)).alphaComponent > 0.5 }
+            return dark[0] != dark[1]
+        }
+
+        /// What it looks like as `act` changes it, from right after until nothing moves any more. Each picture is as it
+        /// was or as it comes to be, but for the arrow that turns: a row that fades where the next one already slides in
+        /// is neither. True when one of them was taken on the way.
+        private func turnsAtOnce(_ what: String, _ act: () async throws -> Void) async throws -> Bool {
+            await shown.settle()
+            let before = try shown.picture()
+            try await act()
+            bar.across.toggle()
+            var during: [NSBitmapImageRep] = []
+            let since = ContinuousClock.now
+            repeat {
+                during.append(try shown.picture())
+                try await Task.sleep(for: .milliseconds(8))
+            } while try underway(during.last!) || ContinuousClock.now - since < .milliseconds(260)
+            await shown.settle()
+            let after = try shown.picture()
+            #expect(try RealWindow.differ(before, after).height > 40, "\(what): it folds")
+            for (i, picture) in during.enumerated() {
+                let (was, comes) = (try RealWindow.differ(picture, before), try RealWindow.differ(picture, after))
+                #expect([was, comes].contains { $0.width <= 20 && $0.height <= 20 }, "\(what), picture \(i) of \(during.count): \(was) from what it was, \(comes) from what it comes to")
+            }
+            return try during.contains(where: underway)
+        }
+
+        /// `act` and what takes it back, each seen on the way: one that a busy machine took no such picture of is done again.
+        func turnsAtOnce(_ what: String, _ act: () async throws -> Void, back: () async throws -> Void) async throws {
+            var seen = (false, false)
+            for _ in 0..<20 where !(seen.0 && seen.1) {
+                let (there, again) = (try await turnsAtOnce(what, act), try await turnsAtOnce(what + ", back", back))
+                seen = (seen.0 || there, seen.1 || again)
+            }
+            #expect(seen.0 && seen.1, "\(what): no picture was taken on the way in 20 times: \(seen)")
         }
     }
 
@@ -62,21 +107,18 @@ extension RealWindow {
         }
         let stores = AppStores.forTests(API(replay: WorkServer(work))), model = stores.sidebar
         stores.root.sidebar = SidebarView(side([0, 1, 2]))
-        for id in model.folded { model.fold(id) }
-        for id in model.unfolded { model.unfold(id) }
-        (model.grouping, model.leftoversOpen) = (.project, false)
-        let shown = Clicked(HStack(spacing: 0) { Sidebar(stores: stores); Color.clear }, width: 400, height: 900)
-        defer { shown.window.close() }
-        try await Self.turnsAtOnce(shown, "work opened") { model.unfold("hub") }
-        try await Self.turnsAtOnce(shown, "work folded") { model.unfold("hub") }
-        try await Self.turnsAtOnce(shown, "a project folded") { model.fold("p") }
-        try await Self.turnsAtOnce(shown, "a project opened") { model.fold("p") }
-        try await Self.turnsAtOnce(shown, "leftovers opened") { model.leftoversOpen = true }
-        try await Self.turnsAtOnce(shown, "leftovers folded") { model.leftoversOpen = false }
+        let turning = Turning(HStack(spacing: 0) { Sidebar(stores: stores); Color.clear }, width: 400, height: 900)
+        defer { turning.shown.window.close() }
+        try await turning.turnsAtOnce("work opened") { model.unfold("hub") } back: { model.unfold("hub") }
+        try await turning.turnsAtOnce("a project folded") { model.fold("p") } back: { model.fold("p") }
+        try await turning.turnsAtOnce("leftovers opened") { model.leftoversOpen = true } back: { model.leftoversOpen = false }
         model.unfold("hub")
         await model.showAll(.under("hub"))
-        try await Self.turnsAtOnce(shown, "all the work folded") { model.unfold("hub") }
-        try await Self.turnsAtOnce(shown, "another order") { stores.root.sidebar = SidebarView(side([2, 0, 1])) }
+        try await turning.turnsAtOnce("all the work folded") { model.unfold("hub") } back: {
+            model.unfold("hub")
+            await model.showAll(.under("hub"))
+        }
+        try await turning.turnsAtOnce("another order") { stores.root.sidebar = SidebarView(side([2, 0, 1])) } back: { stores.root.sidebar = SidebarView(side([0, 1, 2])) }
     }
 
     /// The same of what folds elsewhere: a group of a form, and a line of a conversation.
@@ -84,10 +126,9 @@ extension RealWindow {
         let words = { (n: Int) in ForEach(0..<n, id: \.self) { Text(verbatim: "第 \($0) 行写着一些字") } }
         let group = DisclosureGroup { words(4) } label: { Text(verbatim: "高级设置") }.disclosureGroupStyle(.row)
         for (what, folds) in [("a group", AnyView(group)), ("a line", AnyView(Fold("过程") { words(4) }))] {
-            let shown = Clicked(VStack(alignment: .leading, spacing: 6) { folds; words(3) }, width: 400)
-            defer { shown.window.close() }
-            try await Self.turnsAtOnce(shown, what + " opened") { try shown.click(24, 9) }
-            try await Self.turnsAtOnce(shown, what + " folded") { try shown.click(24, 9) }
+            let turning = Turning(VStack(alignment: .leading, spacing: 6) { folds; words(3) }, width: 400)
+            defer { turning.shown.window.close() }
+            try await turning.turnsAtOnce(what + " opened") { try turning.shown.click(24, 9) } back: { try turning.shown.click(24, 9) }
         }
     }
 }
