@@ -18,8 +18,8 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
-    TerminateJobObject,
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicAccountingInformation,
+    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
 };
 use windows_sys::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_SUSPENDED, OpenProcess, OpenThread, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -118,6 +118,22 @@ impl Family {
     pub fn stop(&self, _grace: Duration) {
         // SAFETY: the handle is open. A job with nothing left in it is no error.
         unsafe { TerminateJobObject(self.0.as_raw_handle(), 1) };
+    }
+
+    /// Whether the job has a process left. One that cannot be asked counts as over: nobody waits for it then.
+    pub fn is_running(&self) -> bool {
+        let mut of = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        // SAFETY: the handle is open, and `of` is of the type and size named; the length is not asked for.
+        let asked = done(unsafe {
+            QueryInformationJobObject(
+                self.0.as_raw_handle(),
+                JobObjectBasicAccountingInformation,
+                (&raw mut of).cast(),
+                size_of_val(&of) as u32,
+                std::ptr::null_mut(),
+            )
+        });
+        asked.is_ok() && of.ActiveProcesses > 0
     }
 
     /// What still runs goes on without Janus.

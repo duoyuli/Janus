@@ -421,7 +421,8 @@ impl AcpConn {
         drop(self.computer_use.lock().unwrap().take());
         let mut child = self.child.lock().await;
         // The agent does not outlive its runtime (AT-02), even when the runtime goes first.
-        if child.id().is_some() {
+        let stopping = child.id().is_some();
+        if stopping {
             self.family.stop();
         }
         let last = std::time::Duration::from_secs(3);
@@ -431,6 +432,12 @@ impl AcpConn {
             let _ = tokio::time::timeout(last, child.wait()).await;
         }
         drop(child);
+        // The agent its runtime started may hold the session a little longer: closed means it can be gone
+        // back into.
+        let until = tokio::time::Instant::now() + janus_base::process::STOP_GRACE + last;
+        while stopping && self.family.is_running() && tokio::time::Instant::now() < until {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
         self.seat.lock().unwrap().take();
     }
 }
