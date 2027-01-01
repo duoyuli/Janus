@@ -101,9 +101,9 @@ internal static class Buttons
         }
     }
 
-    /// <summary>Scrolls the control named <paramref name="label"/>, or else the words, to the foot of what shows it, for a picture of what is around it.</summary>
+    /// <summary>Scrolls the control named <paramref name="label"/> to the foot of what shows it, for a picture of what is around it.</summary>
     public static void Bring(MainWindow window, string label) =>
-        (Everything(window).OfType<Control>().FirstOrDefault(c => AutomationProperties.GetName(c) == label) ?? (UIElement?)Everything(window).OfType<TextBlock>().FirstOrDefault(t => t.Text == label) ?? throw new InvalidOperationException($"no 「{label}」 on screen"))
+        (Everything(window).OfType<Control>().FirstOrDefault(c => AutomationProperties.GetName(c) == label) ?? throw new InvalidOperationException($"no 「{label}」 on screen"))
             .StartBringIntoView(new() { AnimationDesired = false, VerticalAlignmentRatio = 1 });
 
     /// <summary>The words and the buttons that reach over an edge of what they are in and cannot be scrolled to: the person sees them cut off, or not at all.</summary>
