@@ -1116,7 +1116,7 @@ def feishu_connected(ctx, c, f):
     c(by_hand["button"] not in st["clickable"], "没填时不能连")
     _, app_id, app_secret = [i["label"] for i in by_hand["inputs"]]
     c(by_hand["button"] not in app.do(f"fill {app_id} cli_e2e")["clickable"], "只填了 App ID 也不能连")
-    app.do(f"bring {app_secret}")
+    app.do(f"bring {scan['name']}")
     both("steward-feishu-by-hand", "手填的几步和输入框")
     app.do(f"fill {app_secret} {APP_SECRET}", f"click {by_hand['button']}")
     st = app.until(lambda s: phone(s)["binding"] and phone(s)["binding"]["say"] and phone(s)["binding"]["say"]["text"] in s["texts"], "写着要发给机器人的数字", timeout=60)
