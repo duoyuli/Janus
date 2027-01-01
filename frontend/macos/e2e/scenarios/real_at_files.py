@@ -24,7 +24,7 @@ def real_at_files(ctx, c):
         def api(method, path, body=None):
             return ctx.api(method, path, body, timeout=60)
         try:
-            ids = add_agents(ctx, ctx.home, api, c, KINDS, ctx.path("real-at-files", "codex"))
+            ids = add_agents(ctx, ctx.home, api, c, ("claude", "codex", "pi"), ctx.path("real-at-files", "codex"))
             with concurrent.futures.ThreadPoolExecutor(len(KINDS)) as pool:
                 for one in [pool.submit(ask, ctx, api, c, kind, ids[kind]) for kind in KINDS]:
                     one.result()

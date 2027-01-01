@@ -36,6 +36,7 @@ package struct WorkPanel<Pane: View>: View {
                 switch work.panel {
                 case .changes: ChangesPane(run: work, st: st)
                 case .files: FilesPane(run: work, st: st)
+                case .subagent: SubagentPane(host: work)
                 case nil where !queued:
                     SessionCard(run: work, st: st, title: name, info: st.session(.member("lead")), target: .member("lead"), note: st.page.note ?? "", place: .work)
                 default: pane(work.panel)
@@ -50,7 +51,7 @@ package struct WorkPanel<Pane: View>: View {
     private func tabs(_ st: Served.Record) -> [PanelTab] {
         let page = st.page
         let wrote = !(page.reports.isEmpty && page.delivered.isEmpty && page.written.isEmpty && page.files.isEmpty)
-        return [PanelTab(nil, name), work.focus.map { PanelTab($0, work.name(of: $0)) }, PanelTab(.changes, L.text("改动")),
+        return [PanelTab(nil, name), work.focus.map { PanelTab($0, work.name(of: $0)) }].compactMap { $0 } + work.subagentTabs + [PanelTab(.changes, L.text("改动")),
                 plan.map { PanelTab(.plan, $0) }, wrote || work.panel == .files ? PanelTab(.files, L.text("产出")) : nil,
                 work.panel == .audit ? PanelTab(.audit, L.text("审计")) : nil].compactMap { $0 }
     }

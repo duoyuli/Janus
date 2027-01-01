@@ -34,6 +34,8 @@ pub(crate) struct Requested<'h> {
     plan: Option<PlanReview>,
     /// The watchdog leaves the session alone meanwhile.
     _held: Held<'h>,
+    /// The subagent that asks, which waits meanwhile.
+    _asks: Option<crate::subagents::Asks>,
 }
 
 impl Requested<'_> {
@@ -129,13 +131,13 @@ impl Sessions {
     pub(crate) async fn user_request<'h, H: Holder + ?Sized>(
         &self,
         h: &'h H,
-        conn: &AcpConn,
+        (conn, sid): (&AcpConn, &str),
         request: AgentRequest,
         ctx: &Ctx<'_>,
         out: &mut Requests<'h>,
     ) -> Result<()> {
-        let AgentRequest { id, method, params, plan } = request;
-        let params = plan.as_ref().map_or(&params, |p| &p.params);
+        let AgentRequest { id, method, params: sent, plan } = request;
+        let params = plan.as_ref().map_or(&sent, |p| &p.params);
         let subtask = ctx.subtask.unwrap_or_default();
         let n = ctx.attempt.unwrap_or(0);
         let elicit = method == ELICITATION;
@@ -205,13 +207,17 @@ impl Sessions {
         if !subtask.is_empty() {
             e = e.subtask(subtask).attempt(n);
         }
+        let (who, asks) = self.subagent_asks(h, conn, sid, &sent).unzip();
+        if let Some(who) = who {
+            e = e.also(json!({ "subagent": who }));
+        }
         let decision = self.wait_for(h, &key, ctx.owner(), if plan.is_some() { Ask::Plan } else { Ask::Request })?;
         self.emit(h, e);
         if let Some(first) = &first {
             h.approval_put(&key, first);
         }
         let _held = h.hub().held(&ctx.session(), n);
-        out.out.push(Requested { id, key, method, options, allow, reject, decision, plan, _held });
+        out.out.push(Requested { id, key, method, options, allow, reject, decision, plan, _held, _asks: asks });
         Ok(())
     }
 

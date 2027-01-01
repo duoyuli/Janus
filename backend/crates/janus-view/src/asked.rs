@@ -155,6 +155,13 @@ impl AskedFold {
         Some(if f.note_is_a_message() { Asked { note: String::new(), ..asked } } else { asked })
     }
 
+    /// Whom the newest request of subagent `id` waits for, while one does.
+    pub(super) fn of_subagent(&self, id: &str, st: &RunState, w: &Words) -> Option<Pill> {
+        let f = self.all.iter().rfind(|f| f.end.is_none() && f.d["subagent"]["id"] == id)?;
+        let with = f.with(st);
+        (!matches!(with, With::Nobody)).then(|| f.state(&with, w.lang))
+    }
+
     /// Request `key`, the newest of that key.
     pub(super) fn of_key(&self, key: &str, st: &RunState, w: &Words) -> Option<Asked> {
         self.all.iter().rfind(|f| f.key == key).map(|f| f.asked(st, w))
@@ -213,6 +220,7 @@ impl Fact {
         let approval = (self.kind == AskedKind::Approval).then(|| Approval::of(&self.d));
         let with = self.with(st);
         let by = w.name(&self.by);
+        let by = super::subagents::asks(&by, &self.d["subagent"], l).unwrap_or(by);
         let lead = l.pick("负责人", "the lead");
         // Whom it is put to: the person once whoever had it first gave it back.
         let whom = match &self.first {

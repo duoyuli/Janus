@@ -3,10 +3,12 @@
 
 use crate::Sessions;
 use crate::acp::client::{AcpConn, Incoming};
+use crate::subagents::Heard;
 use crate::watch::CallsOut;
 use crate::*;
 use crate::{open::*, requests::*, steering::Steered};
 use anyhow::{Result, bail};
+use janus_agents::kinds::subagents::News;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::text::clip;
@@ -23,6 +25,7 @@ use janus_model::session::status::*;
 use janus_model::tools::CallEnd;
 use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How long a request Janus answers in the session loop may hold it up: a steered message (after
@@ -256,7 +259,7 @@ impl Sessions {
     fn arrived<H: Holder + ?Sized>(
         &self,
         h: &H,
-        conn: &AcpConn,
+        conn: &Arc<AcpConn>,
         method: &str,
         params: &Value,
         ctx: &Ctx<'_>,
@@ -268,6 +271,23 @@ impl Sessions {
             self.flush_said(h, conn, s, ctx);
             return self.compacting(h, said, &mut s.turn.compactions, ctx);
         }
+        let whole;
+        let params = match s.turn.subagents.hear(conn.kind, s.sid, method, params) {
+            Heard::Own => params,
+            Heard::Nothing => return,
+            Heard::Failed(call) => {
+                whole = call;
+                &whole
+            }
+            Heard::Of(news) => {
+                // What it said before it handed out the work is a piece of its own, as before any call.
+                if matches!(news, News::Began(_)) {
+                    self.flush_said(h, conn, s, ctx);
+                }
+                s.turn.subagents.out = self.subagent_news(h, ctx, conn, s.sid, news);
+                return;
+            }
+        };
         if method != "session/update" {
             return;
         }
@@ -523,7 +543,7 @@ impl Sessions {
                     // What it said before asking is ahead of the request.
                     self.flush_said(h, conn, s, ctx);
                     let request = AgentRequest { id, method, params, plan };
-                    self.user_request(h, conn, request, ctx, &mut s.requests).await?;
+                    self.user_request(h, (conn, s.sid), request, ctx, &mut s.requests).await?;
                 } else {
                     conn.respond_error(id, "janus does not implement this client method").await?;
                 }

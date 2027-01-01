@@ -124,6 +124,7 @@ impl Sessions {
         let held = c.held_by_person();
         if !held {
             conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
+            self.stop_subagents(h, conn).await;
             c.interrupted = true;
         }
         let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
@@ -169,6 +170,7 @@ impl Sessions {
         }
         let e = interrupted(by, finish, unread);
         self.emit(h, e.subtask(subtask).attempt(n).to(Actor::of(member)));
+        self.stop_subagents(h, conn).await;
         Ok(())
     }
 

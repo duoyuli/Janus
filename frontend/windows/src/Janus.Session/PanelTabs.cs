@@ -52,7 +52,8 @@ public sealed partial class PanelTabs : View
         IEnumerable<(PanelTab Tab, string Title)> all = always;
         if (panel.Focus is { } focus) all = all.Prepend((focus, name(focus)));
         if (panel.Home is { } home) all = all.Prepend((home, name(home)));
-        if (all.All(t => t.Tab != open)) all = all.Append((open, name(open)));
+        if (open is PanelTab.Subagent did) all = all.Concat(did.Way.Select(s => ((PanelTab)s, name(s))));
+        else if (all.All(t => t.Tab != open)) all = all.Append((open, name(open)));
         tabs.Show(all.Select(t => new Keyed($"{t.Tab}", (t, t.Tab == open), () => new Tab(t.Title, t.Tab == open, () => panel.Show(t.Tab)))));
         tools.Show([
             new("full", frame.Full, () => PanelBeside.FullButton(frame.Full, on => frame.Full = on)),

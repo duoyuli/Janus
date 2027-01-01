@@ -20,6 +20,7 @@ mod resources;
 mod rest;
 mod review;
 mod sessions;
+mod subagents;
 mod timeline;
 mod turns;
 

@@ -82,6 +82,9 @@ pub struct Words {
     pub sender_deleted: bool,
     /// A chat another one dispatched, which hears what comes of it until the person writes here.
     pub reports: bool,
+    /// The subagents of it at work now (`Subagents::at_work`); `None` at a past position, where one that had not
+    /// ended was at work.
+    pub subagents: Option<HashMap<String, janus_session::subagents::Now>>,
     /// Its open sessions as they are now, which its log does not say (`Records::now`).
     pub now: Vec<Now>,
     /// The time zone the reader's times are written in (`Kernel::time_zone`).
@@ -182,6 +185,7 @@ impl Words {
             works: None,
             sender_deleted: false,
             reports: false,
+            subagents: None,
             zone,
         }
     }
@@ -680,13 +684,18 @@ impl Words {
                 o.actions = self.approval_actions(o, &subtask);
             }
             PendingKind::Approval => {
-                o.title = tr!(l, "「{}」等你拍板", "{} needs your call", who);
+                let who = super::subagents::titled(&who, &o.data["subagent"], l);
+                o.title = tr!(l, "{who}等你拍板", "{who} needs your call");
                 o.actions = self.approval_actions(o, &subtask);
             }
             PendingKind::Input if o.mode == Some(InputMode::Url) => {
-                o.title = tr!(l, "「{}」需要你打开一个链接", "{} needs you to open a link", who);
+                let who = super::subagents::titled(&who, &o.data["subagent"], l);
+                o.title = tr!(l, "{who}需要你打开一个链接", "{who} needs you to open a link");
             }
-            PendingKind::Input => o.title = tr!(l, "「{}」需要你填一张表", "{} needs you to fill in a form", who),
+            PendingKind::Input => {
+                let who = super::subagents::titled(&who, &o.data["subagent"], l);
+                o.title = tr!(l, "{who}需要你填一张表", "{who} needs you to fill in a form");
+            }
             PendingKind::Session if let Some(stop) = o.lead_stop => {
                 (o.label, o.title, o.text) = self.lead_stopped(stop, st);
             }

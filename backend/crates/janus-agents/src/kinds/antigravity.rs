@@ -123,6 +123,7 @@ pub(super) static PROFILE: Profile = Profile {
     // Its `/goal` reports no progress over ACP.
     goal: None,
     plan_call: Some(plan_call),
+    subagents: Some(&super::subagents::ANTIGRAVITY),
     retrying: None,
     compaction: None,
     turn_failed: None,
