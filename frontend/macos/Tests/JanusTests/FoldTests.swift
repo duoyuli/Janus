@@ -107,9 +107,6 @@ extension RealWindow {
         }
         let stores = AppStores.forTests(API(replay: WorkServer(work))), model = stores.sidebar
         stores.root.sidebar = SidebarView(side([0, 1, 2]))
-        for id in model.folded { model.fold(id) }
-        for id in model.unfolded { model.unfold(id) }
-        (model.grouping, model.leftoversOpen) = (.project, false)
         let turning = Turning(HStack(spacing: 0) { Sidebar(stores: stores); Color.clear }, width: 400, height: 900)
         defer { turning.shown.window.close() }
         try await turning.turnsAtOnce("work opened") { model.unfold("hub") } back: { model.unfold("hub") }

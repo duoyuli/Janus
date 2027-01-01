@@ -14,8 +14,6 @@ struct ProjectOrderTests {
     static func side(_ ids: String, _ api: API) -> AppStores {
         let s = AppStores.forTests(api)
         s.root.sidebar = view(ids)
-        s.sidebar.grouping = .project
-        for id in s.sidebar.folded { s.sidebar.fold(id) }
         return s
     }
 

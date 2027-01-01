@@ -25,14 +25,11 @@ import Testing
 /// Kinds of wiki pages fold for good on this Mac, the journal from the start. The page open beside the list
 /// is always in it: alone under a folded kind, after the first few when it is among the rest.
 @MainActor @Test func theWikiListFoldsAndKeepsThePageOpen() {
-    let key = "janus.wikiFolded", kept = UserDefaults.janus.object(forKey: key)
-    defer { UserDefaults.janus.set(kept, forKey: key) }
-    UserDefaults.janus.removeObject(forKey: key)
     let steward = AppStores.forTests().steward
     #expect(steward.wikiFolded == ["journal"])
     steward.foldWiki("journal")
     steward.foldWiki("person")
-    #expect(AppStores.forTests().steward.wikiFolded == ["person"], "kept for the next launch")
+    #expect(AppStores.forTests(relaunched: true).steward.wikiFolded == ["person"], "kept for the next launch")
 
     let page = { (name: String) -> JSON in ["name": JSON("人/" + name), "title": JSON(name)] }
     let group: JSON = ["kind": "person", "top": [page("甲"), page("乙")], "rest": [page("丙"), page("丁")]]

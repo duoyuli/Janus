@@ -182,12 +182,10 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
 /// The sidebar is as wide as the person made it, within its bounds and never past what the page
 /// beside it needs; a wider window gives it back the width it had.
 @Test @MainActor func theSidebarIsAsWideAsItWasMade() {
-    let key = "janus.sidebarWidth", kept = UserDefaults.janus.object(forKey: key)
-    defer { UserDefaults.janus.set(kept, forKey: key) }
     let side = AppStores.forTests().sidebar
     side.window = 1320
     side.resize(to: 420)
-    #expect(side.shownWidth == 420 && AppStores.forTests().sidebar.width == 420, "kept for the next launch")
+    #expect(side.shownWidth == 420 && AppStores.forTests(relaunched: true).sidebar.width == 420, "kept for the next launch")
     side.window = 980
     #expect(side.shownWidth == 340 && side.width == 420, "a narrow window leaves it less, and does not forget")
     side.resize(to: 100)
@@ -199,10 +197,7 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
 
 /// Dragging the sidebar's edge resizes it with the pointer; a double click puts its usual width back.
 @Test @MainActor func theSidebarFollowsItsEdge() throws {
-    let key = "janus.sidebarWidth", kept = UserDefaults.janus.object(forKey: key)
-    defer { UserDefaults.janus.set(kept, forKey: key) }
     let stores = AppStores.forTests()
-    stores.sidebar.width = SidebarModel.usualWidth
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1320, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView = NSHostingView(rootView: HStack(spacing: 0) { Sidebar(stores: stores); Color.clear })
