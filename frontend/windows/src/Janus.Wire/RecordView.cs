@@ -85,7 +85,22 @@ public sealed record Control(string Id, string Name, string Via, string Current,
 
 /// <summary>A message on its way to the session, in the server's words.</summary>
 /// <param name="Moving">It is being handed over now, rather than waiting for its turn.</param>
-public sealed record Pending(string Id, string Text, string Label, Tone Tone, bool Moving);
+/// <param name="Images">Where the service keeps its pictures.</param>
+/// <param name="Acts">What the person can still do to it.</param>
+public sealed record Pending(string Id, string Text, string Label, Tone Tone, bool Moving, Many<string> Images, Many<WaitingButton> Acts)
+{
+    public static Pending Of(Json j) => new(j["id"].Str, j["text"].Str, j["label"].Str, j["tone"].Named(Tone.Gray), j["delivery"].Str == "pending", [.. j["images"].Strings],
+        [.. j["acts"].Array.Select(WaitingButton.Of).OfType<WaitingButton>()]);
+}
+
+/// <summary>What the person does to a message that waits (`WaitingAct`, `backend/crates/janus-view/src/waiting.rs`).</summary>
+public enum WaitingAct { SendNow, Edit, Delete }
+
+public sealed record WaitingButton(WaitingAct Act, string Label, string Help)
+{
+    /// <summary>Null for one this app does not know.</summary>
+    public static WaitingButton? Of(Json j) => Enum.TryParse<WaitingAct>(j["act"].Str, ignoreCase: true, out var act) ? new(act, j["label"].Str, j["help"].Str) : null;
+}
 
 /// <summary>A request of the session that waits on the person: its card's key, and the row of the conversation it is about.</summary>
 public sealed record Waits(string Key, int? Row);
@@ -126,7 +141,9 @@ public sealed class SessionView(Json j) : Served(j)
     public string? Git { get; } = j["git"].String;
     public Many<Control> Controls { get; } = [.. j["controls"].Array.Select(Control.Of)];
     public Settings ControlsState { get; } = j["controlsState"].Named(Settings.Hidden);
-    public Many<Pending> Pending { get; } = [.. j["pending"].Array.Select(p => new Pending(p["id"].Str, p["text"].Str, p["label"].Str, p["tone"].Named(Tone.Gray), p["delivery"].Str == "pending"))];
+    public Many<Pending> Pending { get; } = [.. j["pending"].Array.Select(Wire.Pending.Of)];
+    /// <summary>When the reply of each finished turn was said, by its row.</summary>
+    public Json SaidAt { get; } = j["saidAt"];
     /// <summary>What the agent set out to do, step by step, and whether anything of it is left.</summary>
     public Many<PlanStep> Plan { get; } = [.. j["plan"].Array.Select(s => PlanStep.Of(s))];
     public bool PlanLeft { get; } = j["planLeft"].Truthy;

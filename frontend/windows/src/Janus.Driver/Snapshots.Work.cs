@@ -220,7 +220,7 @@ public sealed partial class Snapshots
             ("placeholder", talk.Session.Mode.Placeholder), ("enabled", talk.Session.Mode.Enabled), ("buttons", Strings(talk.Session.Mode.Buttons.Select(b => b.Label))),
             ("suggestions", Offered(talk.Suggestions)), ("ghost", offered?.Ghost), ("suggestNote", offered?.Note), ("blocked", offered?.Blocked),
             ("janus", resources), ("resources", resources is null ? Json.Null : talk.Resources.Value?[resources] ?? Json.Null), ("retract", talk.Session.Retract?.Id),
-            ("onTheirWay", Strings(talk.Session.Pending.Select(p => p.Text))),
+            ("onTheirWay", Strings(talk.OnTheirWay.Select(p => p.Text))), ("pending", Json.List(talk.OnTheirWay.Select(p => Json.Of(("text", p.Text), ("label", p.Label), ("images", p.Images.Count), ("acts", Strings(p.Acts.Select(a => a.Label))))))),
             ("bubbles", Json.List(talk.Rows.OfType<Row.Item>().Select(i => i.Piece.Line).OfType<Line.Bubbles>().SelectMany(b => b.Items).Select(b => Json.Of(("text", b.Text), ("via", b.Via), ("by", b.By?.Line), ("images", b.Images.Count))))),
             ("controls", Strings(talk.Session.Controls.Select(c => c.Label))));
     }
@@ -242,7 +242,7 @@ public sealed partial class Snapshots
         })),
         Row.Head h => Json.Of(("kind", "head"), ("id", h.Id), ("member", h.Member), ("open", Opened(h.Open)), ("running", h.Running), ("stats", h.Stats), ("summary", h.Summary)),
         Row.Activity a => Json.Of(("kind", "activity"), ("id", a.Id), ("calls", a.Calls.Count), ("open", Opened(a.Open))),
-        Row.Text t => Json.Of(("kind", t.Reply ? "reply" : "text"), ("id", t.Id), ("text", t.Words)),
+        Row.Text t => Json.Of(("kind", t.Reply ? "reply" : "text"), ("id", t.Id), ("text", t.Words), ("said", t.Spoken?.At)),
         Row.Edits e => Json.Of(("kind", "edits"), ("files", Json.List(e.Files.Select(f => Json.Of(("path", f.Path), ("added", f.Added), ("removed", f.Removed)))))),
         Row.Post p => Json.Of(("kind", "post"), ("id", p.Id), ("title", p.News.Title), ("subtask", p.News.Subtask), ("progress", p.News.Progress), ("drawn", Drawn(p.News.Act, p.News.Asked, p.News.Submitted, p.News.Found, p.News.Brought))),
         _ => Json.Null,
