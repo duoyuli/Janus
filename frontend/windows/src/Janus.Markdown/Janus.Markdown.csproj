@@ -3,6 +3,10 @@
     <PackageReference Include="Markdig" />
   </ItemGroup>
   <ItemGroup>
+    <!-- How code is read, one copy for both apps. -->
+    <EmbeddedResource Include="../../../macos/Sources/JanusDesign/CodeLanguages/languages.json" LogicalName="languages.json" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Janus.Base/Janus.Base.csproj" />
   </ItemGroup>
 </Project>

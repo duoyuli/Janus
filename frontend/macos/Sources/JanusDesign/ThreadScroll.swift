@@ -32,6 +32,8 @@ package final class ThreadScroll {
     @ObservationIgnored package private(set) var atEnd = true
     /// The first of what is built is another one, and that is not laid out yet.
     @ObservationIgnored private var adding = false
+    /// How much taller what is above the view is about to be (`grows`).
+    @ObservationIgnored private var growing: CGFloat = 0
     /// A look at whether more or fewer are to be built is due.
     @ObservationIgnored private var looking = false
     /// Where the view is being taken, until it is there or the person scrolls.
@@ -76,15 +78,24 @@ package final class ThreadScroll {
     /// Others are put in above what was built, or taken out there: the next change of the height is theirs.
     fileprivate func firstChanged() { adding = true }
 
+    /// `part`, a piece of what is built, is about to be `height` tall: a picture takes the place of its words. Where it is
+    /// above what is seen, what is read stays where it is.
+    package func grows(_ part: NSView, to height: CGFloat) {
+        guard !atEnd, let scroll, let document = scroll.documentView, part.isDescendant(of: document) else { return }
+        // A part that is seen grows downwards, as it is looked at.
+        guard part.convert(part.bounds, to: document).maxY <= scroll.contentView.bounds.minY - start else { return }
+        growing += height - part.bounds.height
+    }
+
     /// What is built, or the view, has another size.
     @objc private func resized() {
         guard let scroll, let document = scroll.documentView else { return }
         let more = document.frame.height - height
         height = document.frame.height
-        let above = adding ? more : 0
-        if more != 0 { adding = false }
+        let above = adding ? more : growing
+        if more != 0 { (adding, growing) = (false, 0) }
         if heading == nil {
-            put(atEnd ? end : scroll.contentView.bounds.minY + above)
+            put(atEnd ? end : scroll.contentView.bounds.minY + (more == 0 ? 0 : above))
         } else if more != 0 {
             head()
         }
@@ -181,6 +192,18 @@ package final class ThreadScroll {
                 older()
             }
         }
+    }
+}
+
+private struct ThreadScrollKey: EnvironmentKey {
+    static let defaultValue: ThreadScroll? = nil
+}
+
+extension EnvironmentValues {
+    /// The conversation a view is in, for one that grows by itself (`ThreadScroll.grows`).
+    package var threadScroll: ThreadScroll? {
+        get { self[ThreadScrollKey.self] }
+        set { self[ThreadScrollKey.self] = newValue }
     }
 }
 

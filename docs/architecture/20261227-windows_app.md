@@ -12,7 +12,7 @@
 | 层 | 项目 | 放什么 |
 | --- | --- | --- |
 | 0 | `Janus.Base` | 各处都用的值：JSON、文字、`Problem`、应用自己的设置 |
-| 1 | `Janus.Wire`、`Janus.Platform`、`Janus.Markdown` | 接口和服务端发来的东西；服务进程和系统；把 Markdown 读成块 |
+| 1 | `Janus.Wire`、`Janus.Platform`、`Janus.Markdown` | 接口和服务端发来的东西；服务进程和系统；把 Markdown 读成块，认出代码里的关键字、字符串 |
 | 2 | `Janus.State`、`Janus.Design` | 全部 store，按功能分文件；颜色、字体和组件 |
 | 3 到 5 | `Janus.People`，`Janus.Review`，`Janus.Session` | 几个页面都用的：头像、选人和组队；答复请求、看改动、交付和文档的部件；会话 |
 | 6 起 | 其余功能页面，`Janus.Shell`，`Janus.Driver`，`Janus` | 页面；窗口和组装；端到端测试的驱动；组合根 |

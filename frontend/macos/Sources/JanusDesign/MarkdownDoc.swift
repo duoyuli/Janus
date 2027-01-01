@@ -10,6 +10,8 @@ package enum MDDoc {
         case para(String)
         case list(ordered: Bool, start: Int, items: [Item])
         case code(lang: String, text: String)
+        /// A Mermaid code block with its end: while it is being written it is code.
+        case diagram(String)
         case quote([Node])
         case table(header: [String], align: [Align], rows: [[String]])
         case rule
@@ -86,8 +88,9 @@ package enum MDDoc {
                 var code: [String] = []
                 i += 1
                 while i < lines.count, !closes(lines[i], fence.marker) { code.append(dedent(lines[i], fence.indent)); i += 1 }
+                let (text, ended) = (code.joined(separator: "\n"), i < lines.count)
                 i += 1
-                out.append(.code(lang: fence.lang, text: code.joined(separator: "\n")))
+                out.append(ended && fence.lang.lowercased() == "mermaid" ? .diagram(text) : .code(lang: fence.lang, text: text))
             } else if let h = heading(t) {
                 out.append(h); i += 1
             } else if isRule(t) {
