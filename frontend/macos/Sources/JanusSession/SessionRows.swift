@@ -59,8 +59,12 @@ package struct TurnHead: View {
     /// The step a running turn's line names, as its call's line (or newest frame) words it, and whose approval it
     /// waits for, empty for none.
     static func at(_ run: RecordModel, _ st: Served.Record, _ turn: Served.Session.Head) -> (words: String, waits: String) {
-        guard let seq = turn.step, let e = st.event(seq), case .tool(let t)? = st.lines[seq] else { return ("", "") }
-        return (ToolRow.words(run, t, e), t.asks)
+        guard let seq = turn.step, let e = st.event(seq) else { return ("", "") }
+        switch st.lines[seq] {
+        case .tool(let t)?: return (ToolRow.words(run, t, e), t.asks)
+        case .subagent(let s)?: return (SubagentRow.words(run, s), s.state == .asking ? s.badge?.text ?? "" : "")
+        default: return ("", "")
+        }
     }
 
     /// Both in one.

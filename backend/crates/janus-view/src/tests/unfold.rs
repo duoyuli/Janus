@@ -153,3 +153,45 @@ fn only_a_chats_summary_unfolds() {
         assert_eq!(drawn(kind, true), (Some(true), Some(true)), "{kind}, in detail");
     }
 }
+
+/// Those a chat's agent handed work to fold with the turn that did, where they stood in it; one that failed, or
+/// waits for an approval, is seen without opening it. A compaction is where it was, folded or not.
+#[test]
+fn what_needs_a_look_stays_when_its_turn_folds() {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "workdir": "/w", "git": false })));
+    log.add(
+        ev("user.message").actor("user").to("lead").data(json!({ "id": "m1", "text": "查", "delivery": "prompt" })),
+    );
+    for id in ["done", "failed", "asks"] {
+        let d = json!({ "id": id, "parent": null, "name": id, "opens": true, "untold": false });
+        log.add(ev("subagent.spawned").actor("lead").data(d));
+    }
+    log.add(ev("session.compaction").actor("lead").data(json!({ "state": "completed" })));
+    for (id, state) in [("done", "completed"), ("failed", "failed")] {
+        log.add(ev("subagent.ended").actor("lead").data(json!({ "id": id, "state": state, "ms": 9000, "said": "" })));
+    }
+    let asked = json!({ "key": "k", "title": "push", "kind": "execute", "options": [], "subagent": { "id": "asks", "name": "asks" } });
+    log.add(ev("approval.requested").actor("lead").data(asked));
+    let shown = |log: &Log, busy: bool| {
+        let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC);
+        let v = fold(&log.events).view(busy, false, &words, Layout::default());
+        let rows = &v.sessions[&crate::sessions::member_key("lead")].rows;
+        let name = |seq: &i64| match v.lines.get(seq) {
+            Some(crate::lines::Line::Subagent(s)) => Some(s.name.clone()),
+            _ if log.events.iter().any(|e| e.seq == *seq && e.kind() == EventKind::SessionCompaction) => {
+                Some("room".into())
+            }
+            _ => None,
+        };
+        let folded = turns::folded_turns(rows, &|_| None);
+        let names = rows.iter().filter(|r| turns::shows(r, &folded));
+        let names: Vec<String> =
+            names.filter_map(|r| if let Row::Item { seq, .. } = r { name(seq) } else { None }).collect();
+        (head(rows).1, names)
+    };
+    assert_eq!(shown(&log, true), (Some(true), ["done", "failed", "asks", "room"].map(String::from).to_vec()));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "查完了。" })));
+    log.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input", "note": "turn_over" })));
+    assert_eq!(shown(&log, true), (Some(false), ["failed", "asks", "room"].map(String::from).to_vec()));
+}

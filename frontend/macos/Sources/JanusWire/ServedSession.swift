@@ -541,6 +541,8 @@ package struct LivePreview: Equatable {
     /// What it says it is thinking about, when it gave that a heading.
     package var heading: String?
     package var tools: [String: Tool] = [:]
+    /// The agents it handed work to by itself that are at work, by id.
+    package var subagents: [String: Subagent] = [:]
 
     package init(_ j: JSON) {
         text = j["text"].str
@@ -550,6 +552,7 @@ package struct LivePreview: Equatable {
             Tool(title: $0["title"].str, tool: $0["tool"].str, input: $0["input"].str, output: $0["output"].str, tail: OutputTail($0["tail"]), status: $0["status"].str,
                  verb: $0["verb"].str, what: $0["what"].str, mono: $0["mono"].bool ?? false)
         }
+        subagents = j["subagents"].object.mapValues { Subagent(doing: $0["doing"].str, moved: $0["moved"].int ?? 0) }
     }
 }
 
@@ -558,7 +561,7 @@ package struct LivePreview: Equatable {
 package enum ServedLine {
     /// What a served line is (`Line` in `backend/crates/janus-view/src/lines.rs`, its `kind`).
     enum Kind: String, CaseIterable {
-        case divider, attempt, note, prompt, bubbles, tool, thought, proposal, artifact, dispatched, handedBack, act, asked, submitted, found, merged
+        case divider, attempt, note, prompt, bubbles, tool, thought, proposal, artifact, dispatched, handedBack, act, asked, submitted, found, merged, subagent
     }
 
     /// `by`: handed over by the conversation that handed the work out, not said by the person.
@@ -619,6 +622,8 @@ package enum ServedLine {
     case submitted(Shown.Submitted)
     case found(Shown.Found)
     case merged(Shown.Brought)
+    /// Work handed to an agent of the agent's own.
+    case subagent(ServedSubagent)
 
     init?(_ j: JSON) {
         let tone = Tone(rawValue: j["tone"].str)
@@ -646,6 +651,7 @@ package enum ServedLine {
         case .submitted: self = .submitted(Shown.Submitted(j))
         case .found: self = .found(Shown.Found(j))
         case .merged: self = .merged(Shown.Brought(j))
+        case .subagent: self = .subagent(ServedSubagent(j))
         case nil: return nil
         }
     }

@@ -146,6 +146,11 @@ wire_enum! {
         SessionCommands = "session.commands",
         SessionUsage = "session.usage",
         ToolCompleted = "tool.completed",
+        /// The agent handed work to one of its own (`janus_session::subagents`): what it is called, and how all
+        /// it does is read back from the agent. Nobody of the team.
+        SubagentSpawned = "subagent.spawned",
+        /// How that one ended, and what it said at the end (`data.id`, the newest `subagent.spawned` of it).
+        SubagentEnded = "subagent.ended",
         UserMessage = "user.message",
         MessageRouted = "message.routed",
         MessageDelivered = "message.delivered",
@@ -277,7 +282,7 @@ impl EventKind {
             AuditCategory::Critiques
         } else if family == "output" || self == ContextHandoff {
             AuditCategory::Outputs
-        } else if family == "tool" || self == MemberStatus {
+        } else if matches!(family, "tool" | "subagent") || self == MemberStatus {
             AuditCategory::Progress
         } else {
             AuditCategory::Subtasks
@@ -294,6 +299,7 @@ impl EventKind {
                 | EventKind::MemberThought
                 | EventKind::MemberPlan
                 | EventKind::ToolCall
+                | EventKind::SubagentSpawned
                 | EventKind::ResultSubmitted
                 | EventKind::OrchestrationAccepted
                 | EventKind::SubtaskSucceeded
@@ -354,6 +360,8 @@ mod tests {
             ("member.status", "progress"),
             ("tool.call", "progress"),
             ("tool.completed", "progress"),
+            ("subagent.spawned", "progress"),
+            ("subagent.ended", "progress"),
             ("output.created", "outputs"),
             ("context.handoff", "outputs"),
             ("critique.opened", "critiques"),

@@ -14,9 +14,11 @@ package enum SessionPlace {
     case panel
     /// In the panel too, but the whole of a piece of work handed out: what stopped it is said there as on its own page.
     case work
+    /// In the panel, to read only: nothing is said there, and there is no composer.
+    case reading
 
     /// Narrower and closer set.
-    var narrow: Bool { self == .panel || self == .work }
+    var narrow: Bool { self == .panel || self == .work || self == .reading }
     /// Says over its composer what its record's own page would.
     var whole: Bool { self == .page || self == .work }
 }
@@ -62,7 +64,7 @@ package struct SessionCard: View {
                 .id(target)
             // Its own view: what the person types is read there, so a key press redraws the
             // composer and not the conversation above it.
-            ComposerArea(run: run, st: st, info: info, target: target, note: note, place: place) { sent += 1 }
+            if place != .reading { ComposerArea(run: run, st: st, info: info, target: target, note: note, place: place) { sent += 1 } }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)

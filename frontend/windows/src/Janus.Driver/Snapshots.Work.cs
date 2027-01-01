@@ -50,7 +50,7 @@ public sealed partial class Snapshots
         return true;
     }
 
-    /// <summary>What shows beside the conversation: `page subtask:T1`, `member:lead`, `changes`, `plan`, `files`, `audit`, `work:&lt;id&gt;` (what the chat handed out); `replay:3` shows the page as it was at event 3; `full` gives it the page or puts it back; anything
+    /// <summary>What shows beside the conversation: `page subtask:T1`, `member:lead`, `changes`, `plan`, `files`, `audit`, `work:&lt;id&gt;` (what the chat handed out), `subagent:&lt;id&gt;` (one of its agent's own, by a line it has); `replay:3` shows the page as it was at event 3; `full` gives it the page or puts it back; anything
     /// else closes it.</summary>
     private static void Page(RecordModel run, string arg)
     {
@@ -64,6 +64,7 @@ public sealed partial class Snapshots
             "files" => new PanelTab.Files(),
             "audit" => new PanelTab.Audit(),
             "work" when run.View.Dispatched.Item(id) is { } work => new PanelTab.Work(id, work.Owner),
+            "subagent" when Subagents(run).FirstOrDefault(s => s.Id == id) is { } one => new PanelTab.Subagent(id, one.Name, null),
             _ => null,
         };
         if (what == "replay") run.GoTo(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture));
@@ -72,12 +73,19 @@ public sealed partial class Snapshots
         else run.Panel.Show(tab);
     }
 
+    /// <summary>The lines of subagents in the conversation with the lead.</summary>
+    private static IEnumerable<Line.Subagent> Subagents(RecordModel run) => run.Lead.Rows.OfType<Row.Item>().Select(i => i.Piece.Line).OfType<Line.Subagent>();
+
+    private static Json Told(RecordModel run) => Json.List(Subagents(run).Select(s => Json.Of(("id", s.Id), ("name", s.Name), ("state", s.State.ToString().ToLowerInvariant()), ("words", SubagentLine.Words(run.Lead, s)),
+        ("badge", s.Badge?.Text), ("took", s.Took), ("said", s.Said), ("opens", s.Opens))));
+
     /// <summary>The panel's part as `page` names it.</summary>
     private static string? Name(PanelTab? tab) => tab switch
     {
         PanelTab.Subtask(var id) => $"subtask:{id}",
         PanelTab.Member(var id) => $"member:{id}",
         PanelTab.Work(var id, _) => $"work:{id}",
+        PanelTab.Subagent(var id, _, _) => $"subagent:{id}",
         PanelTab other => other.GetType().Name.ToLowerInvariant(),
         null => null,
     };
@@ -197,6 +205,8 @@ public sealed partial class Snapshots
             ("replay", run.Replay), ("audit", run.Audit is var log && !log.Loaded ? Json.Null : Json.Of(("events", log.Events.Count), ("rows", Json.List(log.Rows.Select(e => (Json)e.Seq))), ("category", log.Category), ("subtask", log.Subtask), ("actor", log.Actor),
                 ("open", log.Selected), ("ok", log.Rules.Ok), ("line", log.Rules.Text))),
             ("conversations", Json.Of([.. run.Shown.Select(t => (t.Target.Key, Talk(run, t)))])), ("note", view.Note), ("dispatched", Handed(run)),
+            ("subagents", Told(run)), ("subagent", run.Subagent is not { } did ? Json.Null : Json.Of(("loaded", did.Loaded), ("said", did.View.LastSaid), ("subagents", Told(did)),
+                ("tabs", Strings((run.Panel.Open as PanelTab.Subagent)?.Way.Select(s => s.Name) ?? [])), ("rows", Json.List(did.Lead.Rows.Select(Row))))),
             ("lastReply", Strings(Reader.Read(view.LastSaid).Select(Named))),
             ("conversation", Reading(talks.FirstOrDefault())), ("beside", Reading(talks.Skip(1).LastOrDefault())));
 

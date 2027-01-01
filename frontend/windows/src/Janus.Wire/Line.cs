@@ -53,6 +53,24 @@ public abstract record Line
     /// <param name="Brief">What it says folded.</param>
     /// <param name="Asks">What it asks, when that is what came of it: shown in place of <paramref name="Brief"/>.</param>
     public sealed record HandedBack(string Id, Many<Person> People, string Who, string Title, string Brief, string Text, Shown.Asked? Asks) : Line;
+    /// <summary>An agent that the agent handed work to by itself (`SubagentLine`, `backend/crates/janus-view/src/subagents.rs`).</summary>
+    /// <param name="Label">「子 Agent」.</param>
+    /// <param name="Name">What it is called or works on.</param>
+    /// <param name="Doing">What it does now, as of the view; its newest is in the live preview.</param>
+    /// <param name="Start">When it began (ms), for its clock while it is at work.</param>
+    /// <param name="Took">How long it took, once it ended.</param>
+    /// <param name="Badge">Where it stands in a word, unless it is at work or went well.</param>
+    /// <param name="Said">The first line of its answer.</param>
+    /// <param name="Opens">All it did can be read.</param>
+    public sealed record Subagent(string Id, string Label, string Name, Subagent.States State, string Doing, double Start, string Took, Pill? Badge, string Said, bool Opens) : Line
+    {
+        public enum States { Untold, Running, Asking, Done, Failed, Stopped, Lost }
+
+        public bool AtWork => State is States.Running or States.Asking;
+
+        internal static Subagent Read(Json j) => new(j["id"].Str, j["label"].Str, j["name"].Str, j["state"].Named(States.Untold), j["doing"].Str, j["start"].Double ?? 0, j["took"].Str,
+            j["badge"].IsNull ? null : Pill.Of(j["badge"]), j["said"].Str, j["opens"].Truthy);
+    }
     public sealed record Tool(Json Said) : Line
     {
         public enum States { Done, Waiting, Running, Failed, Cancelled }
@@ -112,6 +130,7 @@ public abstract record Line
             "merged" => new Merged(Shown.Brought.Of(j)!),
             "thought" => new Thought(j["label"].Str),
             "tool" => new Tool(j),
+            "subagent" => Subagent.Read(j),
             "proposal" => Proposal.Read(j),
             "artifact" => new Artifact(new(j)),
             "dispatched" => new Dispatched(j["id"].Str),
