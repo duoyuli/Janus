@@ -1,5 +1,6 @@
 //! Claude Code, started through its official ACP runtime (`claude-agent-acp`).
 
+use super::background::{self, Background};
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, HttpMcp, InstructionChannel, Kept,
     NativeWait, Place, Profile, RecordLayout, RecordLine, Records, SessionFolders,
@@ -87,7 +88,8 @@ pub(super) static PROFILE: Profile = Profile {
     fixed_env: &[
         // Janus reads a returned turn as the agent's answer. A command or subagent Claude Code
         // sends to the background would end the turn before the work is done. Monitor still works
-        // with this set: a lead waits for its board with it (`NativeWait::Monitor`).
+        // with this set: a lead waits for its board with it (`NativeWait::Monitor`). A chat, which has no
+        // work to be done with, goes without it (`background`).
         ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
         // Its own memory would be kept per working directory, and every run and chat has its
         // own: what a run learns goes to the project memory instead.
@@ -138,6 +140,7 @@ pub(super) static PROFILE: Profile = Profile {
     turn_failed: None,
     turn_usage: None,
     account_notice: None,
+    background: Some(Background { off: Some("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"), ..background::AIR }),
     instructions: InstructionChannel::System,
     launch_opening: None,
     own_server: None,

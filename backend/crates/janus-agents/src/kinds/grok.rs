@@ -7,6 +7,7 @@
 //! session opens in the one its `_meta` names (`opening_modes`), its unrestricted one unless the
 //! employee has another.
 
+use super::background;
 use super::{
     Account, AccountLogin, ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Place,
     Profile, SessionFolders,
@@ -137,6 +138,7 @@ pub(super) static PROFILE: Profile = Profile {
     turn_failed: None,
     turn_usage: Some(turn_usage),
     account_notice: None,
+    background: Some(background::GROK),
     instructions: InstructionChannel::System,
     launch_opening: None,
     own_server: None,
@@ -183,7 +185,7 @@ const TICKS_PER_USD: f64 = 1e10;
 /// `modelUsage`. The counts beside it in `_meta` are only the last call's; its `turn_completed`
 /// notification repeats these. Grok's input includes what was read from and written to the cache, which
 /// Janus counts apart. A cost that Grok says is not all of it is none.
-fn turn_usage(res: &Value) -> Option<Value> {
+pub(super) fn turn_usage(res: &Value) -> Option<Value> {
     let meta = &res["_meta"];
     let usage = Some(&meta["usage"]).filter(|u| u.is_object())?;
     let mut data = tokens(usage).write();

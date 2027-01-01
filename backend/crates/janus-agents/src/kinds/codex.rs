@@ -1,5 +1,6 @@
 //! Codex, started through its official ACP runtime (`codex-acp`).
 
+use super::background;
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, HttpMcp, InstructionChannel, Kept,
     NativeWait, Place, Profile, RecordLayout, RecordLine, Records, Retrying,
@@ -105,6 +106,7 @@ pub(super) static PROFILE: Profile = Profile {
     turn_failed: None,
     turn_usage: None,
     account_notice: None,
+    background: Some(background::AIR),
     instructions: InstructionChannel::Developer,
     launch_opening: None,
     own_server: None,

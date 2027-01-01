@@ -124,6 +124,8 @@ pub(super) static PROFILE: Profile = Profile {
     turn_failed: None,
     turn_usage: None,
     account_notice: Some(account_notice),
+    // Its turn stays open until the command is done.
+    background: None,
     instructions: InstructionChannel::System,
     launch_opening: None,
     own_server: None,

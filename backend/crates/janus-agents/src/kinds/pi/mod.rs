@@ -109,6 +109,7 @@ pub(super) static PROFILE: Profile = Profile {
     turn_failed: Some(report::turn_failed),
     turn_usage: None,
     account_notice: None,
+    background: None,
     instructions: InstructionChannel::System,
     launch_opening: Some(launch_opening),
     own_server: None,
