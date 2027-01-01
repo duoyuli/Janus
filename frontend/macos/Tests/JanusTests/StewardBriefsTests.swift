@@ -84,8 +84,8 @@ import Testing
     @Test func turningItOffSaysNothingOfItsTime() async {
         let steward = steward()
         await steward.setStewardBrief(on: false)
-        await steward.setStewardBrief(at: "07:45", to: ["briefWechat": true])
-        #expect(server.wrote == [["briefOn": false], ["briefAt": "07:45", "briefWechat": true]])
+        await steward.setStewardBrief(at: "07:45", to: ["briefPush": true])
+        #expect(server.wrote == [["briefOn": false], ["briefAt": "07:45", "briefPush": true]])
     }
 }
 

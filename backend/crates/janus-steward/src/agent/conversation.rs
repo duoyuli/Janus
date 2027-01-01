@@ -1,5 +1,5 @@
 //! The conversation's agent: one sidecar process that stays, its context going on from one
-//! message to the next. Every message the person writes, in the app or on WeChat, and Janus's
+//! message to the next. Every message the person writes, in the app or in a chat channel, and Janus's
 //! daily ask for the brief wait in one line and are given to it in turn: when it is at nothing,
 //! as a new run (`prompt`); while it answers, put into that run (`steer`). Each answer it
 //! finishes is kept as the answer to the newest message it had taken in; the messages before it
@@ -284,7 +284,7 @@ impl RunTalk<'_> {
 
     /// The run failed with something done since its last answer (it `began` then): a reply says so, for what
     /// it did to show under it. Not for one that was stopped, whose conversation is gone. It answers no
-    /// message: those are told what went wrong, and WeChat gets that alone.
+    /// message: those are told what went wrong, and a channel gets that alone.
     fn keep_done(&mut self, began: i64) -> Result<()> {
         let app = self.app;
         let Some(by) = self.wake.by.clone() else { return Ok(()) };
@@ -319,7 +319,7 @@ impl RunTalk<'_> {
 
 impl Steward {
     /// Answer the person's message `said`, once kept: the one way any message is answered, from
-    /// the app or WeChat. Decided once its turn comes: none when the conversation was cleared
+    /// the app or a channel. Decided once its turn comes: none when the conversation was cleared
     /// meanwhile or the caller no longer wants it (`still`).
     pub(crate) async fn steward_answer(
         self: &Arc<Self>,

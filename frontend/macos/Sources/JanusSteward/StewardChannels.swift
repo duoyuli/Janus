@@ -4,19 +4,37 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-/// Settings › 管家 › 微信: connect the person's WeChat ClawBot to the steward. Where it stands
-/// (not connected, scanning, a number to type, connected, lapsed), every line and every button's
-/// words come from the server's `wechat` view; the app draws the QR code from what the server
-/// gives and sends what the person types.
-struct StewardWechat: View {
+/// Settings › 管家 › 聊天渠道: the chat apps the person can talk to the steward in, each connected on
+/// its own (the server's `channels` view).
+struct StewardChannels: View {
     let store: AppStore
     let steward: StewardStore
-    /// The view's `wechat`.
+    /// The view's `channels`.
+    let channels: JSON
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(channels["rows"].array, id: \.["id"].str) { StewardChannel(store: store, steward: steward, w: $0) }
+        }
+    }
+}
+
+/// One chat app: connect a bot of the person's to the steward. Where it stands (not connected,
+/// scanning, a number to type, connected, lapsed), every line and every button's words come from the
+/// server; the app draws the QR code from what the server gives and sends what the person types.
+private struct StewardChannel: View {
+    let store: AppStore
+    let steward: StewardStore
+    /// Its row of the view's `channels`.
     let w: JSON
     @Local private var code = ""
 
+    private var channel: String { w["id"].str }
+    /// The person chose to connect it: what to know before is shown, with the button that says they read it.
+    private var open: Bool { steward.stewardPanels.channelOpen == channel }
+
     var body: some View {
-        let state = WechatState.of(w)
+        let state = ChannelState.of(w)
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 20) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -26,8 +44,8 @@ struct StewardWechat: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 8) {
                     switch state {
-                    case .off: connect
-                    case .binding: Button(w["cancel"].str) { Task { await steward.cancelWechat() } }.buttonStyle(.line)
+                    case .off: if open { close } else { Button(w["open"].str) { steward.stewardPanels.channelOpen = channel }.buttonStyle(.line) }
+                    case .binding: Button(w["cancel"].str) { Task { await steward.cancelChannel(channel) } }.buttonStyle(.line)
                     case .connected: disconnect
                     case .lapsed: connect; disconnect
                     }
@@ -35,10 +53,14 @@ struct StewardWechat: View {
                 .controlSize(.small)
             }
             if state != .binding, let p = Problem(w["problem"]) {
-                ProblemNote(problem: p, store: store) { await steward.connectWechat() }
+                ProblemNote(problem: p, store: store) { await steward.connectChannel(channel) }
             }
             switch state {
-            case .off: lines(w["intro"].strings)
+            case .off:
+                if open {
+                    lines(w["intro"].strings)
+                    connect
+                }
             case .binding: binding(w["binding"])
             case .connected, .lapsed:
                 if let note = w["note"].string { lines([note]) }
@@ -47,17 +69,22 @@ struct StewardWechat: View {
             }
         }
         .rowGround()
+        .onChange(of: state) { if open { steward.stewardPanels.channelOpen = nil } }
+    }
+
+    private var close: some View {
+        Button(w["cancel"].str) { steward.stewardPanels.channelOpen = nil }.buttonStyle(.line)
     }
 
     private var connect: some View {
-        AsyncButton(w["button"].str) { await steward.connectWechat() }.buttonStyle(.primary)
+        AsyncButton(w["button"].str) { await steward.connectChannel(channel) }.buttonStyle(.primary)
     }
 
     private var disconnect: some View {
         Button(w["disconnect"].str) {
             let c = w["confirm"]
             guard confirm(c["title"].str, c["text"].str, ok: c["ok"].str) else { return }
-            Task { await steward.disconnectWechat() }
+            Task { await steward.disconnectChannel(channel) }
         }
         .buttonStyle(.line)
     }
@@ -72,7 +99,7 @@ struct StewardWechat: View {
 
     /// Binding: the code to scan and what comes next, or the field for the phone's number.
     @ViewBuilder private func binding(_ b: JSON) -> some View {
-        if WechatStep(rawValue: b["step"].str) == .code {
+        if ChannelStep(rawValue: b["step"].str) == .code {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     TextField(b["codePlaceholder"].str, text: $code).font(.heading.monospacedDigit()).field().frame(width: 140).onSubmit(submit)
@@ -105,6 +132,6 @@ struct StewardWechat: View {
         let c = code.trimmingCharacters(in: .whitespaces)
         guard !c.isEmpty else { return }
         code = ""
-        Task { await steward.wechatPin(c) }
+        Task { await steward.channelPin(channel, c) }
     }
 }

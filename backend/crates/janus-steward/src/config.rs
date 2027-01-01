@@ -12,7 +12,7 @@ pub struct StewardConfig {
     /// context ahead of need (`steward::agent::work::FOLD_AFTER`).
     pub fold_after: Duration,
     /// Where binding the steward to WeChat starts: Tencent's iLink, a stand-in in tests
-    /// (`steward::wechat`).
+    /// (`channels::wechat`).
     pub wechat_url: String,
     /// Where the connector presets are reached; empty for their makers' own servers, a
     /// stand-in in tests (`steward::connectors`).

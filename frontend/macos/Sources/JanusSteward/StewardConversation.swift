@@ -364,7 +364,7 @@ private struct StewardMessage: View {
     }
 }
 
-/// How a message went back to WeChat, in the server's words.
+/// How a message went back to the chat app it was asked in, in the server's words.
 private struct DeliveryLine: View {
     let delivery: JSON
 

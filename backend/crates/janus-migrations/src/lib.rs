@@ -1092,6 +1092,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Grok 不能再担任负责人：绑着 Grok 的数字员工关掉「可以担任负责人」（lead），其余不变，历史里多一版，来源记为迁移；预设和任务里由它带队的队伍不动，用到时写明要换成谁",
         steps: &[Step::Custom(steps::employees::nobody_leads_on_grok)],
     },
+    Migration {
+        version: 187,
+        name: "管家能连多个聊天渠道，微信是其中一个：连接、收过的消息和要发出去的消息都记下是哪个渠道（steward_channels、steward_channel_seen、steward_outbox，代替 steward_wechat 开头的三张表），已有的都是微信，没发完的接着发；简报发到微信的开关（briefWechat）改名 briefPush，发到主动提醒选的那个渠道（pushTo），没选过时是最先连上的；「微信连接失效」这类问题记为渠道的问题（channel）",
+        steps: &[Step::Custom(steps::steward_channels::wechat_is_one_of_the_channels)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

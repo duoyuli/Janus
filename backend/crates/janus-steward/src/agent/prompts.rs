@@ -114,9 +114,9 @@ pub fn follow_ups(l: Lang) -> String {
 pub fn brief(l: Lang, materials: &str) -> String {
     tr!(
         l,
-        "（这条是 Janus 按时发来的，不是用户说的话。）写今天的简报。你这一次的回答就是简报：Janus 把它存进简报页，用户选了时也发到他的微信，所以只写简报本身，开头不写标题和日期，界面上已经有了。\n\n\
+        "（这条是 Janus 按时发来的，不是用户说的话。）写今天的简报。你这一次的回答就是简报：Janus 把它存进简报页，用户选了时也发到他的聊天软件，所以只写简报本身，开头不写标题和日期，界面上已经有了。\n\n\
          用 Markdown，三五个要点：今天要做的、别人在等他的、还没想清楚的。下面是 Janus 整理的材料，新收进的条目已经由归纳记成跟进和 Wiki；要细节时自己查 Wiki 和条目。Janus 会在简报下面列出 Wiki 的变化、要他看一眼的建议和可以交给项目的跟进，你不用复述。没什么新东西就直说。\n\n{materials}",
-        "(Janus sends this at the set time; it is not the person speaking.) Write today's brief. Your answer this time is the brief: Janus keeps it on the briefs page and, when the person chose so, sends it to their WeChat, so write only the brief, with no title or date at its top: the page has them.\n\n\
+        "(Janus sends this at the set time; it is not the person speaking.) Write today's brief. Your answer this time is the brief: Janus keeps it on the briefs page and, when the person chose so, sends it to their chat app, so write only the brief, with no title or date at its top: the page has them.\n\n\
          In Markdown, three to five points: what to do today, who is waiting on them, what is still unsettled. Below is what Janus gathered; the items that came in were already made into follow-ups and the wiki by the looks; look into the wiki and the items for details. Janus lists under the brief what changed in the wiki, the suggestions waiting for the person and the follow-ups they can pass to a project; do not repeat them. If there is little new, say so.\n\n{materials}"
     )
 }
@@ -320,18 +320,24 @@ pub fn routine_notice(l: Lang, text: &str) -> String {
     )
 }
 
-/// The prompt of an answer to the person's message `text`, said `via` the app or WeChat: from
-/// WeChat, it is asked to answer in plain text, which WeChat shows as it is.
+/// The prompt of an answer to the person's message `text`, said `via` the app or a chat channel: from
+/// one that shows no Markdown, it is asked to answer in plain text.
 pub fn reply(l: Lang, text: &str, via: crate::store::Via, images: usize) -> String {
     let text = with_pictures(l, text, images);
-    match via {
-        crate::store::Via::App => text,
-        crate::store::Via::Wechat => tr!(
+    let Some(channel) = via.channel() else { return text };
+    let name = channel.name(l);
+    if channel.traits().markdown {
+        return tr!(
             l,
-            "（这条消息是用户在微信里发来的，你的回答会发回微信：用纯文字回答，不用 Markdown 的表格、标题和代码块。）\n\n{text}",
-            "(The person sent this from WeChat and your answer goes back there: answer in plain text, without Markdown tables, headings or code blocks.)\n\n{text}"
-        ),
+            "（这条消息是用户在{name}里发来的，你的回答会发回{name}：那里屏幕小，写短些，不用表格和标题。）\n\n{text}",
+            "(The person sent this from {name} and your answer goes back there: the screen is small, so keep it short, without tables or headings.)\n\n{text}"
+        );
     }
+    tr!(
+        l,
+        "（这条消息是用户在{name}里发来的，你的回答会发回{name}：用纯文字回答，不用 Markdown 的表格、标题和代码块。）\n\n{text}",
+        "(The person sent this from {name} and your answer goes back there: answer in plain text, without Markdown tables, headings or code blocks.)\n\n{text}"
+    )
 }
 
 /// How the sidecar folds the older part of a long context into a summary (`start.compaction`):

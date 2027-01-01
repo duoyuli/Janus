@@ -37,8 +37,8 @@ use crate::store::activity::{
     ActivityData, AnsweredLog, DispatchedFrom, DispatchedLog, DraftedLog, LoopWokenLog, PassedTo, RelayedLog,
     RetriedLog, StoppedLog,
 };
+use crate::store::channels::Delivery;
 use crate::store::projects::{Asked, Dispatch, DispatchState, DispatchTarget, DispatchTo, Said};
-use crate::store::wechat::WechatDelivery;
 use crate::store::{Message, MessageKind, Via};
 use anyhow::{Context, Result, anyhow, bail};
 use drafts::{goal_text, passed_of, quoted, via_name};

@@ -5,8 +5,8 @@
 //! up as the app's setup sheet leaves it. Always compiled, used only by tests
 //! (`testkit_is_used_only_by_tests`).
 
+use crate::store::channels::{ChannelKind, ChannelLink, ChannelsDb};
 use crate::store::projects::{TEAM_MESSAGE, TeamMessage, team_message_of};
-use crate::store::wechat::{WechatDb, WechatLink};
 use crate::wiki::about_you::WikiAboutYou;
 use crate::{Settings, Source, Steward, StewardConfig, StewardPorts};
 use anyhow::{Result, bail};
@@ -169,19 +169,20 @@ pub fn set_up(steward: &Steward, more: Value) {
 
 /// `steward` connected to WeChat, as a scan would leave it, with nothing listening at its address.
 pub fn link_wechat(steward: &Steward) {
-    let link = WechatLink {
+    let link = ChannelLink {
+        channel: ChannelKind::Wechat,
         id: "link".into(),
         bot_id: "bot".into(),
         user_id: "me".into(),
         base_url: "http://127.0.0.1:9".into(),
-        protocol: crate::wechat::ilink::PROTOCOL.into(),
+        protocol: crate::channels::wechat::ilink::PROTOCOL.into(),
         consented_at: 1,
         connected_at: 1,
         cursor: String::new(),
         last_in: None,
         lapse: None,
     };
-    steward.k.db.put_wechat_link(&link).unwrap();
+    steward.k.db.put_channel_link(&link).unwrap();
 }
 
 /// What only tests read of the steward's records.

@@ -67,7 +67,7 @@ class List(unittest.TestCase):
             self.assertTrue(any(re.search(risk.paths, f) for f in product), risk.name)
 
     def test_the_narrow_part_comes_before_the_wide_one(self):
-        for name, path in (("管家：微信", "backend/crates/janus-steward/src/wechat/mod.rs"), ("管家：微信", "frontend/windows/src/Janus.Steward/WechatSection.cs"),
+        for name, path in (("管家：聊天渠道", "backend/crates/janus-steward/src/channels/mod.rs"), ("管家：聊天渠道", "frontend/windows/src/Janus.Steward/ChannelSection.cs"),
                            ("管家", "backend/crates/janus-steward/src/lib.rs"), ("会话", "backend/crates/janus-session/src/acp/updates.rs"), ("更新", "frontend/windows/src/Janus.Platform/Updater.cs"),
                            ("存储的数据和迁移", "backend/crates/janus-migrations/src/steps/steward.rs"), ("进程、路径和系统", "backend/crates/janus-base/src/files.rs")):
             with self.subTest(path):

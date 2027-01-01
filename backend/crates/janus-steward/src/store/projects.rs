@@ -3,7 +3,7 @@
 //! team at work in a project or to a chat it starts, and what those runs and chats then asked, answered or delivered, as
 //! messages of its conversation (`steward_team_messages`).
 
-use super::wechat::WechatDelivery;
+use super::channels::{ChannelKind, Delivery, OutboxKind, Sent, put_outbox_in};
 use crate::store::{Message, Via, add_message_in, wire_or_none};
 use anyhow::Result;
 use janus_base::wire_enum;
@@ -173,8 +173,8 @@ pub struct TeamMessage {
     pub n: i64,
     /// The request a question answers (its `data.key`).
     pub key: Option<String>,
-    /// What became of it in WeChat; none when it was not to go there.
-    pub wechat: Option<WechatDelivery>,
+    /// The channel it goes to, and what became of it there; none when it was not to go to one.
+    pub sent: Option<Sent>,
 }
 
 impl TeamMessageKind {
@@ -212,10 +212,14 @@ fn dispatch_of(r: &rusqlite::Row) -> rusqlite::Result<Dispatch> {
 }
 
 pub(crate) const TEAM_MESSAGE: &str =
-    "SELECT t.message, t.run_id, t.seq, t.kind, t.n, t.key, o.outcome FROM steward_team_messages t
-    LEFT JOIN steward_wechat_outbox o ON o.message = t.message";
+    "SELECT t.message, t.run_id, t.seq, t.kind, t.n, t.key, o.channel, o.outcome, o.at
+    FROM steward_team_messages t LEFT JOIN steward_outbox o ON o.message = t.message";
 
 pub(crate) fn team_message_of(r: &rusqlite::Row) -> rusqlite::Result<TeamMessage> {
+    let sent = match wire_or_none(r, 6, ChannelKind::parse)? {
+        Some(channel) => Some(Sent { channel, outcome: wire(r, 7, Delivery::parse)?, at: r.get(8)? }),
+        None => None,
+    };
     Ok(TeamMessage {
         message: r.get(0)?,
         run: r.get(1)?,
@@ -223,7 +227,7 @@ pub(crate) fn team_message_of(r: &rusqlite::Row) -> rusqlite::Result<TeamMessage
         kind: wire(r, 3, TeamMessageKind::parse)?,
         n: r.get(4)?,
         key: r.get(5)?,
-        wechat: wire_or_none(r, 6, WechatDelivery::parse)?,
+        sent,
     })
 }
 
@@ -313,9 +317,8 @@ pub trait StewardProjectsDb {
     /// decision) of run `run`.
     fn team_message_about(&self, run: &str, key: &str) -> Result<Option<i64>>;
 
-    /// The team message numbered `n` still in the conversation, with when its message was written and
-    /// when what became of it in WeChat was last noted.
-    fn team_message_numbered(&self, n: i64) -> Result<Option<(TeamMessage, i64, Option<i64>)>>;
+    /// The team message numbered `n` still in the conversation, with when its message was written.
+    fn team_message_numbered(&self, n: i64) -> Result<Option<(TeamMessage, i64)>>;
 }
 
 impl StewardProjectsDb for Db {
@@ -488,8 +491,8 @@ impl StewardProjectsDb for Db {
         }
         if n > 0 {
             add_message_in(&tx, m)?;
-            if let Some(w) = ts.iter().find_map(|t| t.wechat) {
-                super::wechat::put_outbox_in(&tx, &m.id, crate::store::wechat::OutboxKind::Team, w, m.at)?;
+            if let Some(s) = ts.iter().find_map(|t| t.sent) {
+                put_outbox_in(&tx, &m.id, s.channel, OutboxKind::Team, s.outcome, s.at)?;
             }
         }
         tx.commit()?;
@@ -558,15 +561,15 @@ impl StewardProjectsDb for Db {
             .optional()?)
     }
 
-    fn team_message_numbered(&self, n: i64) -> Result<Option<(TeamMessage, i64, Option<i64>)>> {
+    fn team_message_numbered(&self, n: i64) -> Result<Option<(TeamMessage, i64)>> {
         let conn = self.conn();
         Ok(conn
             .query_row(
-                "SELECT t.message, t.run_id, t.seq, t.kind, t.n, t.key, o.outcome, m.at, o.at
+                "SELECT t.message, t.run_id, t.seq, t.kind, t.n, t.key, o.channel, o.outcome, o.at, m.at
                  FROM steward_team_messages t JOIN steward_messages m ON m.id = t.message
-                 LEFT JOIN steward_wechat_outbox o ON o.message = t.message WHERE t.n = ?1",
+                 LEFT JOIN steward_outbox o ON o.message = t.message WHERE t.n = ?1",
                 params![n],
-                |r| Ok((team_message_of(r)?, r.get(7)?, r.get(8)?)),
+                |r| Ok((team_message_of(r)?, r.get(9)?)),
             )
             .optional()?)
     }

@@ -14,8 +14,8 @@ use janus_model::run::origin::Origin;
 use janus_model::who::One;
 use janus_session::first_asked::Stands;
 use janus_session::messages::HandedBy;
+use janus_steward::store::channels::{ChannelKind, ChannelsDb};
 use janus_steward::store::projects::{StewardProjectsDb, TeamMessageKind};
-use janus_steward::store::wechat::WechatDb;
 use janus_steward::store::{StewardDb, Via};
 use janus_steward::testkit::TestStewardDb;
 
@@ -462,7 +462,7 @@ async fn the_steward_hands_work_to_who_dispatches_and_hears_what_it_needs() {
     let work = work(&h, &desk).await;
     let asked = wait_note(&h.app, TeamMessageKind::Approval).await;
     assert!(asked.text.starts_with("「笔记」项目的主控 · 等你审批 #"), "{}", asked.text);
-    assert!(asked.via == Via::Wechat && h.app.k.db.outbox(&asked.id).unwrap().is_some());
+    assert!(asked.via == Via::Channel(ChannelKind::Wechat) && h.app.k.db.outbox(&asked.id).unwrap().is_some());
     let n = h.app.k.db.team_message(&asked.id).unwrap().unwrap().n;
     let refused = say(&h.app, &format!("快点\ncall send {}", json!({ "to": work, "text": "快点" }))).await;
     assert!(refused.contains(&format!("把话说给派它的对话（to 写 {desk}）")), "{refused}");

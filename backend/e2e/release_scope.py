@@ -114,7 +114,7 @@ AREAS = (
     Area("更新", r"^frontend/.*(updat|whatsnew|releasenotes|/releases\.cs|versions\.cs|installedapps|codesigning|velopack)", ("updates",), ("updates",)),
     Area("命令行", r"^backend/src/cli/|assets/(cli|home)/", ("cli",)),
     Area("语言", r"lang\.rs$|localization|\.lproj/", ("language",), ("preferences",)),
-    Area("管家：微信", r"steward.*wechat|wechatsection", ("wechat",), ("steward-wechat",)),
+    Area("管家：聊天渠道", r"steward.*(wechat|channel)|channelsection", ("wechat",), ("steward-wechat",)),
     Area("管家：本机的日历、提醒事项和备忘录", r"JanusApple/|steward.*apple", ("apple-apps",)),
     Area("管家：信息源和账号", r"steward.*(connect|source|accountdetails)|servicemarks|sourcemark|state/connectsheet", ("connectors",), ("steward-sources", "steward-accounts")),
     Area("管家：Wiki 和「关于你」", r"steward.*wiki|wikistore|wire/wiki|about_you", ("steward-wiki-sync", "about-you"), ("wiki", "wiki-sync")),

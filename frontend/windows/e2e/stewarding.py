@@ -901,7 +901,7 @@ def steward_health(ctx, c):
 
 @scenario("steward-wechat", menus=True)
 def steward_wechat(ctx, c):
-    """管家接微信：管家页的「连接微信」带到「设置 › 管家」的那一节，先写明经过微信的服务器才连；画出二维码，手机要数字时在这里输入，输错一次重输，数字不进驱动的状态；连上后手机上发来的话进对话、标着「微信」，回答写「已发回微信」；写好的简报也发过去；失效时顶栏和设置都写着；断开前先问，断开后凭据删掉"""
+    """管家接微信：管家页的「连接聊天渠道」带到「设置 › 管家」的那一节，先写明经过微信的服务器才连；画出二维码，手机要数字时在这里输入，输错一次重输，数字不进驱动的状态；连上后手机上发来的话进对话、标着「微信」，回答写「已发回微信」；写好的简报也发过去；失效时顶栏和设置都写着；断开前先问，断开后凭据删掉"""
     ilink = ILink()
     try:
         connected(ctx, c, ilink)
@@ -914,10 +914,12 @@ def connected(ctx, c, ilink):
     set_up(ctx)
     app = ctx.open()
     app.ready()
-    phone = lambda s: s["steward"]["wechat"]
-    app.until(lambda s: "连接微信" in s["clickable"], "管家页的顶栏能连微信", "open steward")
-    app.do("appearance light", "click 连接微信")
-    st = app.until(lambda s: s["settingsTab"] == "steward" and "我知道了，连接微信" in s["clickable"], "带到「设置 › 管家」的微信一节")
+    phone = lambda s: next(r for r in s["steward"]["channels"]["rows"] if r["id"] == "wechat")
+    app.until(lambda s: "连接聊天渠道" in s["clickable"], "管家页的顶栏能连聊天渠道", "open steward")
+    app.do("appearance light", "click 连接聊天渠道")
+    app.until(lambda s: s["settingsTab"] == "steward" and "连接" in s["clickable"], "带到「设置 › 管家」的聊天渠道一节")
+    app.do("click 连接")
+    st = app.until(lambda s: "我知道了，连接微信" in s["clickable"], "点了「连接」，写着连接之前要知道的")
     c(set(phone(st)["intro"]) <= set(st["texts"]) and any("微信的服务器" in line for line in phone(st)["intro"]), "连接之前写明会经过微信的服务器")
     app.do("shot steward-wechat-off", "click 我知道了，连接微信")
     st = app.until(lambda s: phone(s)["binding"] and phone(s)["binding"]["qr"] and "取消" in s["clickable"], "取到二维码")
@@ -970,7 +972,7 @@ def connected(ctx, c, ilink):
     st = app.do("shot steward-wechat-lapsed", "answer no", "click 断开")
     c(st["asked"]["title"] == phone(st)["confirm"]["title"] and phone(st)["state"] == "lapsed", "断开之前先问，不同意就不断")
     app.do("answer yes", "click 断开", "answer no")
-    st = app.until(lambda s: phone(s)["state"] == "off" and "我知道了，连接微信" in s["clickable"], "断开了")
+    st = app.until(lambda s: phone(s)["state"] == "off" and "连接" in s["clickable"], "断开了")
     c(not os.path.exists(os.path.join(ctx.home, "data", "secrets", "steward", "wechat.json")) and wait(lambda: "notifystop" in ilink.notices, "告诉微信停下", 30), "凭据删掉了，也告诉了微信")
     leaks = [name for name, text in everything_written(ctx) if b"bt-e2e-secret" in text or b"246810" in text or b"135790" in text]
     c(not leaks, f"凭据和数字没有出现在日志和驱动写的状态里（{leaks}）")

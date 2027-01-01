@@ -75,7 +75,7 @@ pub(super) fn draft_meant(
 /// Where the person said it, in words.
 pub(super) fn via_name(via: Via, l: Lang) -> String {
     match via {
-        Via::Wechat => tr!(l, "微信", "WeChat"),
+        Via::Channel(kind) => kind.name(l).into(),
         Via::App => tr!(l, "Janus 应用", "the Janus app"),
     }
 }
@@ -297,9 +297,11 @@ impl Steward {
     pub(super) fn dispatch_line(&self, d: &Dispatch, l: Lang) -> Result<String> {
         let to = self.passed(d, l);
         let place = to.place(l);
-        let back = match d.asked.via() {
-            Via::Wechat => tr!(l, "对话和微信", "the conversation and WeChat"),
-            Via::App => tr!(l, "对话", "the conversation"),
+        // Asked for in a channel, it goes where what is not asked for right then goes.
+        let push = if d.asked.via() == Via::App { None } else { self.push_to()? };
+        let back = match push {
+            Some(kind) => tr!(l, "对话和{}", "the conversation and {}", kind.name(l)),
+            None => tr!(l, "对话", "the conversation"),
         };
         Ok(match (d.state, &d.run, d.code) {
             (DispatchState::Sending | DispatchState::Dispatched, Some(run), _) => {

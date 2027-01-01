@@ -280,8 +280,8 @@ pub async fn main(build: Build) -> Result<()> {
     app.steward.watch_team_messages();
     // The inbox's marks of entries that are gone: forgotten as runs move on, never while reading.
     app.holding.watch_inbox_marks();
-    // The steward's WeChat: receive again if it is connected.
-    janus_base::config::logged(app.steward.wechat_resume(), "WeChat not resumed");
+    // The steward's chat channels: receive again in those connected.
+    janus_base::config::logged(app.steward.channels_resume(), "the chat channels not resumed");
     // Model prices: check every hour, download models.dev's list again once a day.
     periodic(
         &app,

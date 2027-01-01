@@ -103,7 +103,7 @@ class Choosing(unittest.TestCase):
         return c.choose(self.base, self.repo)[1]
 
     def test_each_part_by_the_few_that_stand_for_it(self):
-        chosen = self.choose("backend/crates/janus-steward/src/wechat/mod.rs")
+        chosen = self.choose("backend/crates/janus-steward/src/channels/mod.rs")
         self.assertEqual((chosen.mac, chosen.windows, chosen.commands), ({"wechat"}, set(), []))
         # The Windows app's own files ask for its own scenarios.
         chosen = self.choose("frontend/windows/src/Janus.Solos/MemoryPage.cs")

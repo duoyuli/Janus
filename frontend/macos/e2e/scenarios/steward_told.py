@@ -15,7 +15,7 @@ import urllib.request
 from lib import home_db, wait
 from scenarios import scenario
 from scenarios.connectors import FAKE, ConnectSheet
-from scenarios.steward import ask, call, same_view, shot
+from scenarios.steward import ask, call, channel, same_view, shot
 from scenarios.steward_wiki_sync import git
 from stand_in_ilink import ILink, message
 from stand_in_steward import stand_in_sidecar
@@ -42,10 +42,10 @@ def steward_told(ctx, c):
 
 def bind(ctx, ilink):
     """WeChat connected, as its page does it."""
-    ctx.api("POST", "/api/steward/wechat/connect")
+    ctx.api("POST", "/api/steward/channels/wechat/connect")
     ilink.then(statuses=[{"status": "scaned"}, {"status": "confirmed", "bot_token": "bt-e2e-told", "ilink_bot_id": "bot-e2e",
                                                   "baseurl": ilink.url, "ilink_user_id": "me@im.wechat"}])
-    wait(lambda: ctx.api("GET", "/api/steward?lang=zh")["wechat"]["state"] == "connected", "微信连上了", 30)
+    wait(lambda: channel(ctx.api("GET", "/api/steward?lang=zh"), "wechat")["state"] == "connected", "微信连上了", 30)
 
 
 def github(ctx, base):

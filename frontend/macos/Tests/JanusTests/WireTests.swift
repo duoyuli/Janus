@@ -69,16 +69,16 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(ConnectorPreset.allCases.map(\.rawValue)) == (try backendEnum("Preset")))
     #expect(Set(RuntimeJob.State.allCases.map(\.rawValue)) == (try backendEnum("JobState")))
     #expect(Set(RuntimeJob.Action.allCases.map(\.rawValue)) == (try backendEnum("JobAction")))
-    // The WeChat view's states are written where the view is built.
-    let wechat = try String(contentsOf: backend.appendingPathComponent("crates/janus-steward/src/wechat/mod.rs").standardizedFileURL, encoding: .utf8)
-    let states = Set(wechat.matches(of: try Regex(#"view\["state"\] = json!\("(\w+)"\)"#)).compactMap { $0.output[1].substring.map(String.init) })
-    #expect(Set(WechatState.allCases.map(\.rawValue)) == states)
-    #expect(WechatState.of(["state": "lapsed"]).linked && WechatState.of(["state": "新的"]) == .off)
+    // A chat channel's states are written where the view is built.
+    let channels = try String(contentsOf: backend.appendingPathComponent("crates/janus-steward/src/channels/view.rs").standardizedFileURL, encoding: .utf8)
+    let states = Set(channels.matches(of: try Regex(#"stands\(&mut view, "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
+    #expect(Set(ChannelState.allCases.map(\.rawValue)) == states)
+    #expect(ChannelState.of(["state": "lapsed"]).linked && ChannelState.of(["state": "新的"]) == .off)
     #expect(Set(RoutineAct.allCases.map(\.rawValue)) == (try backendEnum("RoutineAct")))
     let routines = "crates/janus-steward/src/store/routines.rs"
     #expect(Set(RoutineTrigger.allCases.map(\.rawValue)) == (try backendVariants(routines, "Trigger")))
     #expect(Set(BriefKind.allCases.map(\.rawValue)) == (try backendEnum("BriefKind")))
-    #expect(Set(WechatStep.allCases.map(\.rawValue)) == (try backendEnum("Step", in: "crates/janus-steward/src/wechat/mod.rs")))
+    #expect(Set(ChannelStep.allCases.map(\.rawValue)) == (try backendEnum("Step", in: "crates/janus-steward/src/channels/bind.rs")))
 }
 
 /// The kinds the app tells apart by name: an agent's phase, sign-in method and check steps, a

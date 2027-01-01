@@ -48,8 +48,8 @@ package enum SettingsSection: String, Hashable {
     case feedback
     /// 权限 › 本机环境: what of the home folder agents may use.
     case hostEnv
-    /// 管家 › 微信.
-    case wechat
+    /// 管家 › 聊天渠道.
+    case channels
     /// 管家 › 隐私: 「关于你」, who the person is, and the consent.
     case privacy
     /// 管家 › Wiki: how often it organizes, and the Git repository the wiki syncs to.
@@ -59,7 +59,7 @@ package enum SettingsSection: String, Hashable {
         switch self {
         case .updates, .feedback: .about
         case .hostEnv: .permissions
-        case .wechat, .privacy, .stewardWiki: .steward
+        case .channels, .privacy, .stewardWiki: .steward
         }
     }
 }

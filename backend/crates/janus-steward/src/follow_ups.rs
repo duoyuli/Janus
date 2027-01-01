@@ -16,7 +16,6 @@ use crate::store::activity::{
 };
 use crate::store::projects::StewardProjectsDb;
 use crate::store::projects::{Asked, Dispatch, DispatchState, DispatchTarget, DispatchTo};
-use crate::store::wechat::WechatDb;
 use crate::store::wiki::WikiDb;
 use crate::store::wiki::{FollowUp, FollowUpState, NotedBy, Sent, Standing};
 use anyhow::{Context, Result, bail};
@@ -373,12 +372,12 @@ impl Steward {
 
     /// Tell the person of each open follow-up whose due time came (no longer ago than
     /// `DUE_LATE_MS`, and after it was noted), once for that due time: a line of Janus's in the
-    /// conversation, without the model, and to WeChat while it is connected. Many that came while
+    /// conversation, without the model, and to the channel that gets such, if any. Many that came while
     /// Janus was off are told in one message.
     pub(super) fn remind_due_follow_ups(&self) -> Result<()> {
         let now = now_ms();
         let (c, l) = (self.k.clock(), self.k.language());
-        let wechat = self.k.db.wechat_link()?.is_some().then_some(crate::store::wechat::WechatDelivery::Pending);
+        let to = self.push_to()?;
         let mut told = false;
         let came: Vec<(FollowUp, i64)> = self
             .k
@@ -421,11 +420,11 @@ impl Steward {
                 pages: vec![],
             };
             let due: Vec<(&str, i64)> = told_together.iter().map(|(f, due)| (f.id.as_str(), *due)).collect();
-            told |= self.k.db.add_due_note(&m, &due, wechat)?;
+            told |= self.k.db.add_due_note(&m, &due, to)?;
         }
         if told {
-            if wechat.is_some() {
-                self.queue_wechat_waiting()?;
+            if let Some(to) = to {
+                self.queue_waiting(to)?;
             }
             self.steward_changed();
         }

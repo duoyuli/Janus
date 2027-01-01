@@ -2,6 +2,7 @@
 
 use super::*;
 use janus_steward::store::StewardDb;
+use janus_steward::store::channels::ChannelKind;
 use janus_steward::store::projects::StewardProjectsDb;
 use janus_steward::store::wiki::WikiDb;
 
@@ -116,7 +117,9 @@ fn steward_names_follow_the_screens() {
     .unwrap();
     let mut s = serde_json::to_value(janus_steward::Settings::default()).unwrap();
     let o = s.as_object_mut().unwrap();
-    o.remove("briefWechat");
+    for since in ["briefPush", "pushTo"] {
+        o.remove(since);
+    }
     o.insert("briefWeixin".into(), json!(true));
     let source = json!({ "id": "s1", "kind": "sessions", "name": "", "enabled": true, "path": "", "records": [],
                          "janus": ["chats", "teams"], "apps": [], "tidy": "off", "createdAt": 0 });
@@ -131,9 +134,12 @@ fn steward_names_follow_the_screens() {
     drop(conn);
 
     let (db, _) = janus_migrations::testkit::open_db(&path).unwrap();
-    assert_eq!(db.messages(0).unwrap()[0].via, janus_steward::store::Via::Wechat);
+    assert_eq!(db.messages(0).unwrap()[0].via, janus_steward::store::Via::Channel(ChannelKind::Wechat));
     let d = db.dispatch("d1").unwrap().unwrap();
-    assert_eq!((d.asked.via(), d.run.as_deref()), (janus_steward::store::Via::Wechat, Some("r1")));
+    assert_eq!(
+        (d.asked.via(), d.run.as_deref()),
+        (janus_steward::store::Via::Channel(ChannelKind::Wechat), Some("r1"))
+    );
     assert_eq!(db.follow_up("f1").unwrap().unwrap().sent.map(|t| t.run).as_deref(), Some("r1"));
     let kinds: Vec<(String, janus_steward::store::activity::ActivityKind)> = db
         .activity(10)
@@ -168,7 +174,7 @@ fn steward_names_follow_the_screens() {
         ]
     );
     let s = janus_migrations::testkit::config(&conn, "steward", "app");
-    assert_eq!((s.get("briefWeixin"), &s["briefWechat"]), (None, &json!(true)));
+    assert_eq!((s.get("briefWeixin"), &s["briefPush"]), (None, &json!(true)), "briefPush since version 187");
     assert_eq!(janus_migrations::testkit::config(&conn, "steward_source", "s1")["janus"], json!(["chats", "runs"]));
     let old: i64 = conn
         .query_row(
@@ -179,6 +185,7 @@ fn steward_names_follow_the_screens() {
         )
         .unwrap();
     assert_eq!(old, 0, "no table or index keeps an old name");
+    janus_migrations::testkit::before_channels(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::names_follow_the_screens);
     assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "run again, nothing to change");
