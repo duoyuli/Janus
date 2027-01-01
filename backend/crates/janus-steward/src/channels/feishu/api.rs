@@ -320,6 +320,12 @@ impl Api {
         Ok(value)
     }
 
+    /// Ask for a new token whatever there is: whether the app's id and secret still do.
+    pub(super) async fn new_token(&self, app: &App) -> Result<(), Trouble> {
+        let now = self.token.lock().await.as_ref().map(|t| t.value.clone());
+        self.token(app, now.as_deref()).await.map(drop)
+    }
+
     /// Call `path` as the app, with a new token once if the one there was is not good any more.
     pub(super) async fn call(
         &self,

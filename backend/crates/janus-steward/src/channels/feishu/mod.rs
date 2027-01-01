@@ -151,6 +151,8 @@ fn log(what: impl std::fmt::Display) {
 pub(in crate::channels) struct Feishu {
     api: Api,
     line: Arc<tokio::sync::Mutex<Option<Line>>>,
+    /// Something could not be sent as the app may do nothing: whoever listens asks whether it still may.
+    doubted: Arc<tokio::sync::Notify>,
 }
 
 /// What one connection of the steward's (`link`) listens over.
@@ -220,9 +222,23 @@ fn app(c: &Creds) -> App {
 }
 
 impl Feishu {
+    fn unsent(&self, t: Trouble) -> Unsent {
+        match t {
+            Trouble::Refused(_) => Unsent::Refused(t.to_string()),
+            Trouble::Limited(wait) => Unsent::Wait(wait),
+            Trouble::Away(_) => Unsent::Failed(t.to_string()),
+            // Receiving finds out which, says so on the page, and pauses or stops the connection; off, it
+            // may be on again.
+            Trouble::Stale(_) | Trouble::Off(_) => {
+                self.doubted.notify_one();
+                Unsent::Failed(t.to_string())
+            }
+        }
+    }
+
     /// `stand_in`: where the platforms are in tests; empty for their own.
     pub(in crate::channels) fn new(stand_in: &str) -> Result<Feishu> {
-        Ok(Feishu { api: Api::new(stand_in)?, line: Default::default() })
+        Ok(Feishu { api: Api::new(stand_in)?, line: Default::default(), doubted: Default::default() })
     }
 
     /// Listen to `app` over `line`, what came being kept up to `cursor`, until something comes or `wait` is
@@ -264,14 +280,21 @@ impl Feishu {
                         next_wait: None,
                     }),
                     Err(Trouble::Limited(wait)) => Polled::Wait(wait),
-                    Err(t @ (Trouble::Stale(_) | Trouble::Off(_))) => {
-                        log(format!("长连接没有连上：{t}"));
-                        if let Trouble::Off(_) = t { Polled::Told(Arc::new(off)) } else { Polled::Stale }
-                    }
-                    Err(t) => Polled::Failed(t.to_string()),
+                    Err(t) => may_not(t),
                 };
             };
-            match s.next(until).await {
+            let heard = tokio::select! {
+                heard = s.next(until) => heard,
+                // The connection open stays open for a while after the app was turned off or got another secret.
+                () = self.doubted.notified() => {
+                    if let Err(t @ (Trouble::Stale(_) | Trouble::Off(_))) = self.endpoint(app).await {
+                        line.socket = None;
+                        return may_not(t);
+                    }
+                    continue;
+                }
+            };
+            match heard {
                 Heard::Nothing => return Polled::Nothing,
                 Heard::Gone { why, slept } => {
                     line.pace = s.pace;
@@ -359,13 +382,14 @@ impl Feishu {
 /// The codes for a message whose content the platform cannot show or finds too long.
 const NOT_SHOWN: [i64; 3] = [230001, 230025, 230099];
 
-fn unsent(t: Trouble) -> Unsent {
+/// Why nothing comes over the long connection.
+fn may_not(t: Trouble) -> Polled {
     match t {
-        Trouble::Stale(_) => Unsent::Stale,
-        Trouble::Refused(_) => Unsent::Refused(t.to_string()),
-        Trouble::Limited(wait) => Unsent::Wait(wait),
-        // Off, it may be on again: receiving says so on the page meanwhile.
-        Trouble::Off(_) | Trouble::Away(_) => Unsent::Failed(t.to_string()),
+        Trouble::Stale(_) | Trouble::Off(_) => {
+            log(format!("长连接没有连上：{t}"));
+            if let Trouble::Off(_) = t { Polled::Told(Arc::new(off)) } else { Polled::Stale }
+        }
+        t => Polled::Failed(t.to_string()),
     }
 }
 
@@ -399,7 +423,7 @@ impl Channel for Feishu {
         id: &'a str,
         part: &'a Part,
     ) -> Later<'a, Result<Option<String>, Unsent>> {
-        Box::pin(async move { self.post(&app(c), &c.link.user_id, id, part).await.map_err(unsent) })
+        Box::pin(async move { self.post(&app(c), &c.link.user_id, id, part).await.map_err(|t| self.unsent(t)) })
     }
 
     /// Only cards are changed, so what comes in place of one is a card too, with buttons or without.
@@ -410,7 +434,8 @@ impl Channel for Feishu {
             };
             let path = format!("/open-apis/im/v1/messages/{id}");
             let body = json!({ "content": message::card(part) });
-            self.api.call(&app(c), Method::PATCH, &path, Some(&body), "更新卡片").await.map(drop).map_err(unsent)
+            let changed = self.api.call(&app(c), Method::PATCH, &path, Some(&body), "更新卡片").await;
+            changed.map(drop).map_err(|t| self.unsent(t))
         })
     }
 

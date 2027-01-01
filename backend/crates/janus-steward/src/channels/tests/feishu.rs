@@ -777,6 +777,32 @@ async fn an_app_turned_off_says_so_and_comes_back_when_it_does() {
     until("answered", || sent(&s) == 1).await;
 }
 
+/// Turned off while the connection stays open, it is found out by what could not be sent: said on the page, and
+/// sent once the app is on again.
+#[tokio::test]
+async fn an_app_turned_off_is_found_out_by_sending() {
+    let (url, s) = stand_in().await;
+    let app = ready("off-open", &url);
+    connected(&app, &s).await;
+    {
+        let mut s = s.lock().unwrap();
+        // Another secret: refused when a token is asked for, and under a code of its own at the connection.
+        (s.token_error, s.endpoint_error) = (Some(10014), Some(1000040343));
+        s.tokens += 5;
+    }
+    hand(&s, "e1", &event("om_1", ME, "在吗"));
+    until("said", || feishu(&app)["problem"].is_object()).await;
+    let problem = feishu(&app)["problem"].to_string();
+    assert!(problem.contains("App Secret") && !problem.contains(SECRET), "{problem}");
+    assert_eq!(sent(&s), 0);
+    {
+        let mut s = s.lock().unwrap();
+        (s.token_error, s.endpoint_error) = (None, None);
+    }
+    until("sent after all", || sent(&s) == 1).await;
+    until("well again", || feishu(&app)["problem"].is_null()).await;
+}
+
 /// An app that is gone is not asked for all the time: once more after an hour, and then no more.
 #[tokio::test]
 async fn an_app_that_is_gone_pauses_and_then_stops() {
