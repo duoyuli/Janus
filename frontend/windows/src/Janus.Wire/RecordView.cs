@@ -132,6 +132,8 @@ public sealed class SessionView(Json j) : Served(j)
     public bool PlanLeft { get; } = j["planLeft"].Truthy;
     /// <summary>How full its context is; null while the agent does not say.</summary>
     public ContextUse? Context { get; } = j["usage"] is { IsNull: false } u ? new(u["percent"].Int, u["meter"].Str, u["labels"].Str, u["help"].Str, u["tone"].Named(Tone.Gray)) : null;
+    /// <summary>What its agent runs in the background, over the composer while it does.</summary>
+    public Background? Background { get; } = Background.Of(j["background"]);
     /// <summary>What Esc in the empty composer takes back.</summary>
     public Retract? Retract { get; } = Retract.Of(j["retract"]);
     /// <summary>Oldest first.</summary>
@@ -248,7 +250,8 @@ public sealed class RecordView(Json j) : Served(j)
 }
 
 /// <summary>What a session writes and runs right now, before it is on record (`live` frames of the record's stream).</summary>
-public sealed record LivePreview(string Text, string Thought, Json Tools)
+/// <param name="Background">The last lines of what runs in the background, by its id.</param>
+public sealed record LivePreview(string Text, string Thought, Json Tools, Json Background)
 {
-    public static LivePreview? Of(Json j) => j.IsNull ? null : new(j["text"].Str, j["thought"].Str, j["tools"]);
+    public static LivePreview? Of(Json j) => j.IsNull ? null : new(j["text"].Str, j["thought"].Str, j["tools"], j["background"]);
 }

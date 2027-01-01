@@ -13,7 +13,6 @@ An agent that was not told Janus follows them, or was told to keep from it, logs
 import json
 import os
 import re
-import signal
 import subprocess
 import sys
 import tempfile
@@ -37,6 +36,7 @@ while True:
 
 ON = False
 TASKS = {}
+KILLED = set()
 # One turn of its own at a time; a prompt meanwhile waits for it.
 OWN = threading.Lock()
 CANCEL = threading.Event()
@@ -129,7 +129,7 @@ def follow(agent, sid, k, name, out, p):
         if k == "grok":
             # As Grok does: the call that is done goes on telling its whole output.
             update(agent, sid, {"sessionUpdate": "tool_call_update", "toolCallId": call, "content": text(open(out).read())})
-    stopped = p.returncode < 0
+    stopped = p.pid in KILLED
     state = "stopped" if stopped else "failed" if p.returncode else "completed"
     TASKS.pop(task, None)
     if k in ("claude", "codex"):
@@ -197,7 +197,7 @@ def takes(agent, msg):
         p = TASKS.get(task)
         agent.log(f"bg stop {task}")
         if p:
-            os.killpg(p.pid, signal.SIGKILL)
+            kill(p)
         answer = {"stopped": bool(p)} if method.startswith("_session") else {"result": {"outcome": "killed" if p else "not_found"}}
         agent.send({"jsonrpc": "2.0", "id": mid, "result": answer})
         return True
@@ -216,10 +216,12 @@ def takes(agent, msg):
     return False
 
 
+def kill(p):
+    KILLED.add(p.pid)
+    p.kill()
+
+
 def end_all():
     """What the agents do as they stop: what they left running ends with them."""
     for p in list(TASKS.values()):
-        try:
-            os.killpg(p.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        kill(p)

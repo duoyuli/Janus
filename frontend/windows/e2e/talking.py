@@ -504,6 +504,35 @@ def session_plan(ctx, c):
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 
+@scenario("background", beside=True)
+def background(ctx, c):
+    """对话里的后台命令：输入框上方一行说有几个在运行，点开看得到输出；单独停一个，另一个照常；跑完后那一行消失，结果留在会话里"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    said = "[bg:web] [bg:jobs] 都开起来"
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": said})["id"]
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", f"open solo:{talk}")
+    both, one = "2 个命令在后台运行", "1 个命令在后台运行"
+    shows = lambda s: lead(s)["background"]  # noqa: E731
+    app.until(lambda s: replies(s) and both in s["clickable"] and all(x["output"] for x in shows(s)["commands"]), "这一轮结束后，输入框上方写着 2 个命令在后台运行", show=lead)
+    st = app.do(f"click {both}", "shot background-open")
+    c({"停止「run web」", "停止「run jobs」"} <= set(st["clickable"]), "点开后每个命令有自己的停止")
+    app.do("appearance dark", "shot background-dark", "appearance light")
+    c(drawn(app.picture("background-open")) and drawn(app.picture("background-dark")), "展开的后台命令，浅色和深色（background-open.png、background-dark.png）")
+    app.do("click 停止「run web」")
+    app.until(lambda s: shows(s) and [x["command"] for x in shows(s)["commands"]] == ["run jobs"] and one in s["clickable"], "只停了 web，jobs 照常运行", show=lead)
+    how = lambda: {e["data"]["command"]: e["data"]["how"] for e in ctx.api("GET", ctx.at(talk))["events"] if e["type"] == "background.ended"}  # noqa: E731
+    c(how() == {"run web": "stopped"}, f"记录里写着它被停止（{how()}）")
+    ctx.fake.touch("bg-jobs", "0")
+    app.until(lambda s: shows(s) is None and one not in s["clickable"], "跑完后那一行消失", show=lead)
+    c(how().get("run jobs") == "completed", f"结果留在会话里（{how()}）")
+    st = app.do("shot background-done")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
 @scenario("hiring")
 def hiring(ctx, c):
     """缺人时找招聘顾问：开始页写的事带进对话；提议在对话里是一张卡片，查看后创建，新的人加进刚才要开始的队伍；不要的一批点「不用了」"""

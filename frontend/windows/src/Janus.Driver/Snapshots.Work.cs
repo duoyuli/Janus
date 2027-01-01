@@ -220,6 +220,8 @@ public sealed partial class Snapshots
             ("placeholder", talk.Session.Mode.Placeholder), ("enabled", talk.Session.Mode.Enabled), ("buttons", Strings(talk.Session.Mode.Buttons.Select(b => b.Label))),
             ("suggestions", Offered(talk.Suggestions)), ("ghost", offered?.Ghost), ("suggestNote", offered?.Note), ("blocked", offered?.Blocked),
             ("janus", resources), ("resources", resources is null ? Json.Null : talk.Resources.Value?[resources] ?? Json.Null), ("retract", talk.Session.Retract?.Id),
+            ("background", talk.Session.Background is { } running ? Json.Of(("title", running.Title), ("commands", Json.List(running.Commands.Select(r =>
+                Json.Of(("id", r.Id), ("command", r.Text), ("canStop", r.CanStop), ("output", talk.Preview?.Background[r.Id].Str ?? "")))))) : Json.Null),
             ("onTheirWay", Strings(talk.Session.Pending.Select(p => p.Text))),
             ("bubbles", Json.List(talk.Rows.OfType<Row.Item>().Select(i => i.Piece.Line).OfType<Line.Bubbles>().SelectMany(b => b.Items).Select(b => Json.Of(("text", b.Text), ("via", b.Via), ("by", b.By?.Line), ("images", b.Images.Count))))),
             ("controls", Strings(talk.Session.Controls.Select(c => c.Label))));

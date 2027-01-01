@@ -501,6 +501,12 @@ extension Snapshots {
                         "panelLayout": r.janusPanel[target] == nil ? .null : probes.panelLayout(target.label),
                         // The messages that wait above the composer to be read.
                         "pending": JSON.array(info.pending.map { ["text": JSON($0.text), "label": JSON($0.label)] }),
+                        // What runs in the background, over the composer, with the last lines each wrote.
+                        "background": info.background.map { b in
+                            ["title": JSON(b.title), "commands": JSON.array(b.commands.map {
+                                ["id": JSON($0.id), "command": JSON($0.command), "canStop": JSON($0.canStop), "output": JSON(live?.background[$0.id] ?? "")]
+                            })]
+                        } ?? .null,
                         // The message Esc takes back, and the label under each message bubble shown.
                         "retract": info.retract.map { JSON($0.id) } ?? .null,
                         "bubbles": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in

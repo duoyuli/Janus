@@ -157,6 +157,7 @@ struct ComposerArea: View {
                 .padding(.horizontal, inner)
             }
             PlanStrip(steps: info.plan, left: info.planLeft).padding(.horizontal, inner)
+            if let b = info.background { BackgroundStrip(run: run, target: target, running: b).padding(.horizontal, inner) }
             PendingTray(pending: info.pending).padding(.horizontal, inner)
             if place.whole, let left = st.page.copy?.left {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

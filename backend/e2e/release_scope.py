@@ -161,6 +161,7 @@ AREAS = (
     Area("Agent 和设置", r"janus-(agents|setup)/|src/api/setup|agent(s|edit|setup)|settings|setup(line)?\.|generalpage|aboutpage|preferencesstore|feedback", ("setup", "setup-settings", "setup-editors"),
          ("agent-editor", "settings", "preferences")),
     Area("对话", r"janus-solos/|model/src/(solo|chat)|JanusSolos/|Janus\.Solos/|start(page|view|store|draft)", ("chats", "project-chats"), ("first-path",)),
+    Area("后台命令", r"background", ("background",), ("background",)),
     Area("会话", r"janus-(session|view)/|model/src/(session|record)/|(JanusSession|Janus\.(Session|Review|Markdown|Wire))/|composer|markdown|timeline|attachment|record(model|store|page)|conversation|sidepanel|sidewindows",
          ("sessions", "chats", "retract", "retract-forgets"), ("writing", "taking-back", "session-bar", "chat-edits")),
     Area("窗口和系统", rf"{SWIFT}(Platform|Shell)?/|{CS}(Platform|Shell)/|^frontend/windows/src/Janus/|tray|notifier|windowcommand", ("app-server", "launch-at-login", "navigation"), ("service", "window", "tray")),

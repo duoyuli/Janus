@@ -68,6 +68,8 @@ extension Served {
         /// What its composer shows and offers.
         package var mode: Served.Session.Mode
         package var pending: [Served.Session.Pending]
+        /// What its agent runs in the background, over the composer while it does.
+        package var background: Served.Session.Background?
         /// Its approvals and forms waiting on the person, oldest first: each one's key, and the row of
         /// the conversation it is about (the call an approval asks about), when there is one.
         package var requests: [(key: String, row: Int?)]
@@ -98,6 +100,7 @@ extension Served {
             notes = Dictionary(j["notes"].object.compactMap { k, v in Int(k).map { ($0, Served.Session.Note(note: v["note"].str, git: v["git"].string)) } }, uniquingKeysWith: { a, _ in a })
             pending = j["pending"].array.map { Served.Session.Pending(id: $0["id"].str, text: $0["text"].str, delivery: MessageDelivery($0["delivery"].str) ?? .pending, label: $0["label"].str,
                                                            tone: $0.tone()) }
+            background = Served.Session.Background(j["background"])
             requests = j["requests"].array.map { (key: $0["key"].str, row: $0["row"].int) }
             retract = Served.Session.Retract(j["retract"])
             edited = j["edited"].array.map(Served.Session.EditedFile.init)
@@ -503,6 +506,8 @@ package struct LivePreview: Equatable {
     package var text = ""
     package var thought = ""
     package var tools: [String: Tool] = [:]
+    /// The last lines of what runs in the background, by its id.
+    package var background: [String: String] = [:]
 
     package init(_ j: JSON) {
         text = j["text"].str
@@ -511,6 +516,7 @@ package struct LivePreview: Equatable {
             Tool(title: $0["title"].str, tool: $0["tool"].str, input: $0["input"].str, output: $0["output"].str, status: $0["status"].str,
                  verb: $0["verb"].str, what: $0["what"].str, mono: $0["mono"].bool ?? false)
         }
+        background = j["background"].object.mapValues(\.str)
     }
 }
 
