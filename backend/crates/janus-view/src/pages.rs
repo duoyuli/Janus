@@ -241,7 +241,13 @@ impl Pages {
     /// (`suggest::suggestions`): the commands its session offered, or, before it offered any, the
     /// newest its Agent offered in any run; and the working directory's files. `None` for a run or a
     /// conversation that is not there.
-    pub fn suggest(&self, id: &str, key: &str, draft: &str, lang: Lang) -> Result<Option<suggest::Suggestions>> {
+    pub fn suggest(
+        &self,
+        id: &str,
+        key: &str,
+        draft: &suggest::Draft,
+        lang: Lang,
+    ) -> Result<Option<suggest::Suggestions>> {
         let Some(row) = self.k.db.record(id)? else { return Ok(None) };
         let live = self.records.live(id);
         // The run's fold only for the agent's commands: a working directory listed after `@` does not
@@ -257,7 +263,7 @@ impl Pages {
             }
         }
         let cwd = Path::new(&row.workdir);
-        Ok(Some(suggest::suggestions(&menu, draft, lang, |q| self.sessions.files.search(cwd, q, 20))))
+        Ok(Some(suggest::suggestions(&menu, draft, lang, |q| self.sessions.files.search(cwd, q, suggest::FILES))))
     }
 
     /// What reaches conversation `key` of run `id` from the resource library, for `/janus:mcp` and

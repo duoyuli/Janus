@@ -40,7 +40,7 @@ Records outcomes write the session's transcript as Claude Code does, into
 80 output, 100 cache reads, 480 in all) and a subagent's response in `<sid>/subagents/` (80 in all). "records" then
 hands in and returns a prompt response claiming 1500 tokens, which must not count again; "records-crash" exits
 mid-turn without answering, as an agent that dies.
-session/set_mode is logged ("mode <id>"), and the resource links of each prompt ("links <name>…").
+session/set_mode is logged ("mode <id>"), and the resource links of each prompt ("links <name>…", then each one's address, "link <uri>").
 With a `goal-sticky` file the lead reports its /goal active and never clears it; Janus's ask whether
 it is done is answered "GOAL_DONE" with the lead-go text (the marker alone with a `goal-check-bare` file), and `_session/goal` clear is logged ("goal clear").
 A `goal-answers.json` file answers those asks in turn instead (the last one again and again): a string is the reply;
@@ -496,7 +496,7 @@ def seat(sid):
 
 
 def log(line):
-    with open(os.path.join(DIR, "calls.log"), "a") as f:
+    with open(os.path.join(DIR, "calls.log"), "a", encoding="utf-8") as f:
         f.write(line + "\n")
 
 
@@ -1914,6 +1914,8 @@ for line in STDIN:
             links = [b for b in msg["params"]["prompt"] if b.get("type") == "resource_link"]
             if links:
                 log("links " + " ".join(b["name"] for b in links))
+                for b in links:
+                    log(f'link {b["uri"]}')
             try:
                 res = prompt(msg)
             finally:

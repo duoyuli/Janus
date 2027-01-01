@@ -119,12 +119,14 @@ pub fn spellings(folder: &str) -> Vec<String> {
     std::iter::once(own).chain(others).collect()
 }
 
-/// `path` as a `file:` address.
+/// `path` as a `file:` address. Only what would end the path there or be read as an escape is escaped:
+/// agents show the address to their model as it is, which then reads the file by it.
 pub fn file_url(path: &Path) -> String {
     let text = path.written();
     // A drive is no host: `file:///C:/…`.
     let top = if text.starts_with('/') || MAIN_SEPARATOR == '/' { "" } else { "/" };
-    format!("file://{top}{}", text.replace(MAIN_SEPARATOR, "/"))
+    let text = text.replace(MAIN_SEPARATOR, "/").replace('%', "%25").replace('#', "%23").replace('?', "%3F");
+    format!("file://{top}{text}")
 }
 
 #[cfg(test)]
@@ -184,6 +186,7 @@ mod tests {
         assert!(whole("/w/a.rs").starts_with(&spellings(&whole("/w"))[0]));
         let url = file_url(Path::new(&whole("/w/a b.rs")));
         assert!(url.starts_with("file:///") && url.ends_with("/w/a b.rs") && !url.contains('\\'), "{url}");
+        assert!(file_url(Path::new(&whole("/w/预算 100%#1.md"))).ends_with("/w/预算 100%25%231.md"));
         assert_eq!((without_end("a/b/"), without_end("/")), ("a/b", "/"));
     }
 

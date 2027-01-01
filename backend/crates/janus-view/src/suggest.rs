@@ -5,74 +5,76 @@
 
 use super::aside::Command;
 use janus_base::lang::Lang;
+use janus_base::search::{self, Hit};
 use janus_base::tr;
+use janus_session::acp::mentions::{self, Found, Typing};
 use serde::Serialize;
 
-/// The word being typed at the end of a draft, when it asks for a suggestion.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What is written so far, before and after the caret.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Draft<'a> {
+    pub before: &'a str,
+    pub after: &'a str,
+}
+
+impl Draft<'_> {
+    fn whole(&self) -> String {
+        format!("{}{}", self.before, self.after)
+    }
+}
+
+/// The word being typed in a draft, when it asks for a suggestion.
+#[derive(Debug, PartialEq, Eq)]
 pub enum Asking {
     /// `/re` at the start, no space yet.
     Command(String),
-    /// `@sr` as the last word.
-    File(String),
+    /// `@sr` at the caret.
+    File(Typing),
 }
 
-pub fn asking(draft: &str) -> Option<Asking> {
-    if let Some(name) = draft.strip_prefix('/')
-        && !draft.chars().any(char::is_whitespace)
+pub fn asking(draft: &Draft) -> Option<Asking> {
+    let whole = draft.whole();
+    if let Some(name) = whole.strip_prefix('/')
+        && !whole.chars().any(char::is_whitespace)
     {
         return Some(Asking::Command(name.to_string()));
     }
-    let last = draft.split(char::is_whitespace).next_back().unwrap_or("");
-    last.strip_prefix('@').map(|f| Asking::File(f.to_string()))
+    mentions::typing(draft.before, draft.after).map(Asking::File)
 }
 
-/// The draft with the word being typed replaced by the pick, and a space to go on typing.
-pub fn complete(draft: &str, pick: &Asking) -> String {
-    match pick {
-        Asking::Command(name) => format!("/{name} "),
-        Asking::File(path) => {
-            let cut = draft.char_indices().rev().find(|(_, c)| c.is_whitespace()).map_or(0, |(i, c)| i + c.len_utf8());
-            format!("{}@{path} ", &draft[..cut])
-        }
+/// `draft` with the file being typed replaced by `path`, and where the caret goes: after a space, to go on
+/// writing. A folder is left open, without the space, to go on into it; picked again as it stands, it is meant
+/// itself.
+fn with_file(draft: &Draft, typed: &Typing, path: &str) -> (String, usize) {
+    let (start, rest) = (&draft.before[..typed.at], &draft.after[typed.over..]);
+    if path.ends_with('/') && typed.file != path {
+        let start = format!("{start}{}", mentions::open(path));
+        return (format!("{start}{rest}"), utf16(&start));
     }
+    let start = format!("{start}{} ", mentions::written(path));
+    let rest = rest.strip_prefix(' ').unwrap_or(rest);
+    (format!("{start}{rest}"), utf16(&start))
 }
 
-/// How well a command matches what follows `/`: lower is better.
-type Score = (u8, usize, usize);
+/// How long `text` is as the apps count it.
+fn utf16(text: &str) -> usize {
+    text.encode_utf16().count()
+}
 
-/// How `c` matches the lowercase `q`, in Lody's tiers: the name itself, a prefix of it, a prefix
-/// of one of its words (after `-` `_` `/` `:` `.`), anywhere in it, its letters in order, and last
-/// only the description. Within a tier the earlier and the shorter match wins.
+/// How well a command matches what follows `/`: lower is better. By its name, and last only by its
+/// description (`None` of a name); the shorter one of two that match alike.
+type Score = (bool, Option<Hit>, usize);
+
+/// How `c` matches the lowercase `q`.
 fn score(c: &Command, q: &str) -> Option<Score> {
     let n = c.name.to_lowercase();
     let len = n.chars().count();
-    if n == q {
-        return Some((0, 0, len));
+    match search::hit(&n, q) {
+        // Which letters are between is no matter for names this short.
+        Some(Hit::Letters(_)) => Some((false, Some(Hit::Letters(0)), len)),
+        Some(hit) => Some((false, Some(hit), len)),
+        None => c.description.to_lowercase().contains(q).then_some((true, None, len)),
     }
-    if n.starts_with(q) {
-        return Some((1, 0, len));
-    }
-    let words: Vec<&str> = n.split(|ch: char| "-_/:. ".contains(ch)).filter(|w| !w.is_empty()).collect();
-    if let Some(w) = words.iter().position(|w| w.starts_with(q)) {
-        return Some((2, w, len));
-    }
-    if let Some(at) = n.find(q) {
-        return Some((3, n[..at].chars().count(), len));
-    }
-    let mut rest = q.chars().peekable();
-    for ch in n.chars() {
-        if rest.peek() == Some(&ch) {
-            rest.next();
-        }
-    }
-    if rest.peek().is_none() {
-        return Some((4, 0, len));
-    }
-    if c.description.to_lowercase().contains(q) {
-        return Some((5, 0, len));
-    }
-    None
 }
 
 /// The entries whose command (`command`) matches what follows `/`, best first (`score`), each
@@ -198,6 +200,9 @@ impl JanusCommand {
 /// The most rows one group lists.
 const PER_GROUP: usize = 30;
 
+/// The most files listed at a time: the rest are a letter away.
+pub const FILES: usize = 8;
+
 /// One suggestion.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Suggestion {
@@ -217,6 +222,8 @@ pub struct Suggestion {
     pub janus: Option<JanusCommand>,
     /// The draft once this row is picked.
     pub completion: String,
+    /// Where the caret is in it then, in UTF-16 units.
+    pub caret: usize,
 }
 
 /// What the composer offers for a draft.
@@ -233,40 +240,61 @@ pub struct Suggestions {
     pub janus: Option<JanusCommand>,
 }
 
+/// What a file of the project that is not in the copy worked in says beside its name.
+fn outside(l: Lang) -> &'static str {
+    l.pick("副本里没有，引用你文件夹里的", "Not in the copy; links to the one in your folder")
+}
+
+/// The files matching the one typed in `draft`, as `files` finds them.
+fn file_rows(draft: &Draft, typed: &Typing, l: Lang, files: impl FnOnce(&str) -> Vec<Found>) -> Vec<Suggestion> {
+    let row = |f: Found| {
+        let (completion, caret) = with_file(draft, typed, &f.path);
+        Suggestion {
+            label: format!("@{}", f.path),
+            detail: if f.outside { outside(l).to_string() } else { String::new() },
+            group: None,
+            source: None,
+            from: None,
+            janus: None,
+            completion,
+            caret,
+        }
+    };
+    files(&typed.file).into_iter().take(FILES).map(row).collect()
+}
+
+/// What is offered where nothing is open yet: the files of the project it is for. Which commands there
+/// will be is the session's to say.
+pub fn of_files(draft: &Draft, l: Lang, files: impl FnOnce(&str) -> Vec<Found>) -> Suggestions {
+    let typed = mentions::typing(draft.before, draft.after);
+    let rows = typed.map(|t| file_rows(draft, &t, l, files)).unwrap_or_default();
+    Suggestions { rows, ..Suggestions::default() }
+}
+
 /// The suggestions for `draft` given the commands of `menu`; `files` finds the working-directory files
-/// whose path contains what follows `@`, best first.
-pub fn suggestions(menu: &Menu, draft: &str, l: Lang, files: impl FnOnce(&str) -> Vec<String>) -> Suggestions {
+/// that match what follows `@`, best first.
+pub fn suggestions(menu: &Menu, draft: &Draft, l: Lang, files: impl FnOnce(&str) -> Vec<Found>) -> Suggestions {
     let commands = &menu.commands;
-    let ghost = argument_hint(draft, commands);
+    let asking = asking(draft);
+    let whole = draft.whole();
+    let ghost = argument_hint(&whole, commands);
     let mut note = None;
-    let rows = match asking(draft) {
+    let rows = match asking {
         Some(Asking::Command(q)) => {
-            let rows = command_rows(commands, draft, &q, l);
+            let rows = command_rows(commands, &q, l);
             if rows.iter().any(|r| r.source != Some(Source::Janus)) {
                 note = menu.note(l);
             }
             rows
         }
-        Some(Asking::File(q)) => files(&q)
-            .into_iter()
-            .take(8)
-            .map(|f| Suggestion {
-                label: format!("@{f}"),
-                detail: String::new(),
-                group: None,
-                source: None,
-                from: None,
-                janus: None,
-                completion: complete(draft, &Asking::File(f)),
-            })
-            .collect(),
+        Some(Asking::File(typed)) => file_rows(draft, &typed, l, files),
         None => vec![],
     };
     if rows.is_empty() {
         note = None;
     }
-    let janus = JanusCommand::typed(draft);
-    let blocked = if janus.is_some() { None } else { blocked(commands, draft, l) };
+    let janus = JanusCommand::typed(&whole);
+    let blocked = if janus.is_some() { None } else { blocked(commands, &whole, l) };
     Suggestions { rows, ghost, note, blocked, janus }
 }
 
@@ -276,7 +304,7 @@ type Entry<'a> = (&'a Command, Option<JanusCommand>);
 /// The commands matching `q`, one group per source: the group holding the best match first
 /// (nothing typed keeps `Source` order), each group best first and at most `PER_GROUP` long, with
 /// headings once more than one group shows.
-fn command_rows(commands: &[Command], draft: &str, q: &str, l: Lang) -> Vec<Suggestion> {
+fn command_rows(commands: &[Command], q: &str, l: Lang) -> Vec<Suggestion> {
     let janus: Vec<(Command, JanusCommand)> = JanusCommand::ALL.iter().map(|&c| (c.command(l), c)).collect();
     // Janus's own beside the Agent's: an Agent's `/mcp` and `/janus:mcp` both list.
     let of = |s: Source| -> Vec<Entry<'_>> {
@@ -295,6 +323,7 @@ fn command_rows(commands: &[Command], draft: &str, q: &str, l: Lang) -> Vec<Sugg
         .into_iter()
         .flat_map(|(source, g)| {
             g.into_iter().take(PER_GROUP).enumerate().map(move |(i, ((c, janus), _))| {
+                let completion = format!("/{} ", c.name);
                 let mut detail = vec![c.description.clone()];
                 if !c.hint.is_empty() {
                     detail.push(tr!(l, "参数：{}", "Parameters: {}", c.hint));
@@ -307,7 +336,8 @@ fn command_rows(commands: &[Command], draft: &str, q: &str, l: Lang) -> Vec<Sugg
                     source: Some(source),
                     from: Some(source.from().to_string()),
                     janus,
-                    completion: complete(draft, &Asking::Command(c.name.clone())),
+                    caret: utf16(&completion),
+                    completion,
                 }
             })
         })
