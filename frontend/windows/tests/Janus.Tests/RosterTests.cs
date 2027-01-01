@@ -181,13 +181,36 @@ public sealed class RosterTests
     }, "{}");
 
     [Fact]
+    public void A_lead_who_can_lead_no_more_stays_until_the_person_picks_another() => With(store =>
+    {
+        // As a preset has it that was saved when Pi still could.
+        Crew kept = new(Pi, [new(Pi), new(Claude, 2), new(Han)], "duo");
+        var draft = new CrewDraft(store, store.Settled(kept));
+        Assert.Equal(kept, draft.Crew);
+        Assert.Equal("Pi 不能当负责人，可以把 Claude Code 设为负责人", draft.LeadNote);
+        draft.Toggle(Claude);
+        Assert.Equal((Pi, "Pi 不能当负责人，要加一位能当的，比如林舟"), (draft.Crew.Lead, draft.LeadNote));
+        draft.Toggle(Lin);
+        Assert.Equal(Pi, draft.Crew.Lead);
+        draft.Lead(Lin);
+        Assert.Equal((Lin, null), (draft.Crew.Lead, draft.LeadNote));
+        // Alone, one leads nobody: whoever joins can.
+        var alone = new CrewDraft(store, store.Settled(new(Pi, [new(Pi)])));
+        Assert.Equal((null, null), (alone.Crew.Lead, alone.LeadNote));
+        alone.Toggle(Claude);
+        Assert.Equal(Claude, alone.Crew.Lead);
+        // Under way, the lead is not changed here: the server says what goes.
+        Assert.Null(new CrewDraft(store, kept, leadStays: true).LeadNote);
+    });
+
+    [Fact]
     public void A_team_keeps_its_lead_and_finds_another_when_they_go() => With(store =>
     {
         var draft = new CrewDraft(store, Crew.Empty);
         draft.Toggle(Han);
         Assert.Null(draft.Crew.Lead);
         draft.Toggle(Pi);
-        Assert.True(draft.WantsLead);
+        Assert.Equal("队伍里要有一位能当负责人的", draft.LeadNote);
         draft.Toggle(Claude);
         Assert.Equal(Claude, draft.Crew.Lead);
         draft.Toggle(Lin);

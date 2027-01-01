@@ -43,16 +43,37 @@ struct SetupTests {
         #expect(s.sharedContextLength("12345", of: nil) == (true, false))
     }
 
-    /// A team with no lead is led by the first the server lists of those in it, and one who can lead
-    /// already goes on.
+    /// A team with no lead is led by the first the server lists of those in it, and whoever leads
+    /// already goes on. One who can lead no more stays, and it says who could instead.
     @Test func whoLeadsATeamIsTheServersOrder() {
         let s = self.stores().root
         s.leads = [.employee("pm"), .agent("a"), .agent("b")]
         let crew = Crew(lead: nil, seats: [Seat(who: .agent("b")), Seat(who: .agent("a")), Seat(who: .employee("dev"))])
         #expect(s.settled(crew).lead == .agent("a"))
         #expect(s.toggled(.employee("pm"), in: s.settled(crew)).lead == .agent("a"))
-        #expect(s.settled(Crew(lead: .employee("dev"), seats: crew.seats + [Seat(who: .employee("pm"))])).lead == .employee("pm"))
         #expect(s.settled(Crew(lead: nil, seats: [Seat(who: .employee("dev"))])).lead == nil)
+        #expect(s.leadProblem(s.settled(crew)) == nil)
+    }
+
+    /// The team of a preset kept when its lead still could: nobody takes over unasked.
+    @Test func aLeadWhoCanLeadNoMoreStaysUntilThePersonPicksAnother() {
+        let s = self.stores().root
+        s.agents = [["id": "gk", "name": "Grok", "kind": "grok"], ["id": "cx", "name": "Codex", "kind": "codex"], ["id": "pi", "name": "Pi", "kind": "pi"]]
+        s.leads = [.agent("cx")]
+        let gk = One.agent("gk"), cx = One.agent("cx"), pi = One.agent("pi")
+        let kept = Crew(lead: gk, seats: [Seat(who: gk), Seat(who: cx, clones: 2)], preset: "duo")
+        #expect(s.settled(kept) == kept)
+        #expect(s.leadProblem(kept) == L.text("\("Grok") 不能当负责人，可以把 \("Codex") 设为负责人"))
+        let more = s.toggled(pi, in: kept)
+        #expect(more.lead == gk && more.has(pi), "someone joining changes nothing of who leads")
+        #expect(s.leadProblem(s.toggled(cx, in: more)) == L.text("\("Grok") 不能当负责人，要加一位能当的，比如 \("Codex")"))
+        s.leads = []
+        #expect(s.leadProblem(kept) == L.text("\("Grok") 不能当负责人，要加一位能当的"))
+        s.leads = [cx]
+        #expect(s.toggled(gk, in: more).lead == cx, "they are out of it")
+        // Alone, one leads nobody: whoever joins can.
+        let alone = s.settled(Crew(lead: gk, seats: [Seat(who: gk)]))
+        #expect(alone.lead == nil && s.toggled(cx, in: alone).lead == cx)
     }
 
     /// The editors' lines about an Agent's check are the server's: a link that starts a check, or

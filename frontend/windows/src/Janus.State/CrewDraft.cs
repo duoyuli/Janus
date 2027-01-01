@@ -48,8 +48,11 @@ public class CrewDraft(AppStore root, Crew crew, bool emptiable = false, bool le
     private int Most => (root.Setup ?? Setup.Empty).MostClones;
     private bool Removable(One one) => (emptiable || Crew.Seats.Count > 1) && !(leadStays && one == Crew.Lead);
 
-    /// <summary>Several, and none of them can lead.</summary>
-    public bool WantsLead => Crew.Lead is null && Crew.Seats.Count > 1;
+    /// <summary>What is wrong with who leads it; null when nothing is, or when that cannot be changed here.</summary>
+    public string? LeadProblem => leadStays ? null : root.LeadProblem(Crew);
+
+    /// <summary><see cref="LeadProblem"/> as the team itself says it; null where the page has it from the server.</summary>
+    public virtual string? LeadNote => Crew.Sessions > 1 ? LeadProblem : null;
 
     /// <summary>Everyone, the lead first.</summary>
     public IEnumerable<Row> Rows

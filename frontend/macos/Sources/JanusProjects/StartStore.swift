@@ -163,7 +163,7 @@ package final class StartStore: StartsWork {
     /// Why it can't start as it stands, nil when it can: what is left to pick or write here, and
     /// what the server says of the rest.
     package var hindrance: String? {
-        if let team, team.lead == nil { return L.text("队伍里要有一位能当负责人的") }
+        if let team, team.lead == nil { return root.leadProblem(team) }
         if let problem = draft?.problems.first { return problem.text }
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty { return L.text("先写下想做的事") }
         return nil

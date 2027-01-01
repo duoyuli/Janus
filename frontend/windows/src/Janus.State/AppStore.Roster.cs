@@ -53,12 +53,23 @@ public sealed partial class AppStore
     public Crew Toggled(One one, Crew crew) =>
         Settled(crew with { Seats = crew.Has(one) ? [.. crew.Seats.Where(s => s.Who != one)] : [.. crew.Seats, new Seat(one)] });
 
-    /// <summary><paramref name="crew"/> with a lead who is in it and can lead (null when no one can), working alone. Whoever leads is kept while they can; otherwise the first of those the server says
-    /// can takes it over.</summary>
+    /// <summary><paramref name="crew"/> with a lead who is in it, working alone; null when there was none and no one can. Whoever leads is kept while they are in it, also when they can lead no more:
+    /// who takes their place is the person's to say (<see cref="LeadProblem"/>). Once they are out of it, the first of those the server says can takes it over. One person leads nobody: who leads is open
+    /// again when others join.</summary>
     public Crew Settled(Crew crew)
     {
-        var lead = crew.Lead is { } had && crew.Has(had) && CanLead(had) ? had : Known.Leads.FirstOrDefault(crew.Has);
+        var lead = crew.Lead is { } had && crew.Has(had) && (crew.Seats.Count > 1 || CanLead(had)) ? had : Known.Leads.FirstOrDefault(crew.Has);
         return crew with { Lead = lead, Seats = [.. crew.Seats.Select(s => s.Who == lead ? s with { Clones = 1 } : s)] };
+    }
+
+    /// <summary>Why no work can go to <paramref name="crew"/> under its lead, and who could lead instead; null when it can.</summary>
+    public string? LeadProblem(Crew crew)
+    {
+        if (crew.Lead is not { } lead) return L.Text("队伍里要有一位能当负责人的");
+        if (CanLead(lead)) return null;
+        var name = Person(lead).Name;
+        if (Known.Leads.FirstOrDefault(crew.Has) is { } other) return L.Text($"{name} 不能当负责人，可以把 {Person(other).Name} 设为负责人");
+        return Known.Leads is [var any, ..] ? L.Text($"{name} 不能当负责人，要加一位能当的，比如 {Person(any).Name}") : L.Text($"{name} 不能当负责人，要加一位能当的");
     }
 
     /// <summary>What work goes to with <paramref name="crew"/>: the preset itself when it is one unchanged, the one person when it is one, else the team.</summary>

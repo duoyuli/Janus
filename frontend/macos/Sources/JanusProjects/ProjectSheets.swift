@@ -258,7 +258,7 @@ package struct PresetSheet: View {
 
     package var body: some View {
         let missing = draft.name.trimmingCharacters(in: .whitespaces).isEmpty ? L.text("先起个名字")
-            : draft.crew.sessions < 2 ? L.text("至少要有两个人") : draft.crew.lead == nil ? L.text("队伍里要有一位能当负责人的") : nil
+            : draft.crew.sessions < 2 ? L.text("至少要有两个人") : store.leadProblem(draft.crew)
         SheetLayout(title: original.id.isEmpty ? L.text("新建预设") : L.text("修改预设")) {
             VStack(alignment: .leading, spacing: 18) {
                 FormField(L.text("名字")) { TextField(L.text("比如：发布小队"), text: $draft.name).field().accessibilityLabel(L.text("名字")) }
