@@ -1,6 +1,6 @@
 # 管家的聊天渠道
 
-用户把自己的机器人连到管家之后，在手机的聊天应用里说的话就是管家对话里的一条消息，由同一个 Agent 回答，再发回那个应用。现在能连的是微信和飞书（Lark）。代码在 [`janus-steward/src/channels`](../../backend/crates/janus-steward/src/channels)，为什么这样做见[决策：管家的聊天渠道](../decisions/20270101-steward_channels.md)，边界见[安全边界：管家](../operations/20261206-security_steward.md#steward_channels)。
+用户把自己的机器人连到管家之后，在手机的聊天应用里说的话就是管家对话里的一条消息，由同一个 Agent 回答，再发回那个应用。现在能连的是[微信](#wechat)、[Telegram](#telegram) 和[飞书（Lark）](#feishu)。代码在 [`janus-steward/src/channels`](../../backend/crates/janus-steward/src/channels)，为什么这样做见[决策：管家的聊天渠道](../decisions/20270101-steward_channels.md)，边界见[安全边界：管家](../operations/20261206-security_steward.md#steward_channels)。
 
 各渠道共用的部分只写一份：绑定、只听本人、收发不重不漏、发件箱、分段、重试和断线。一个渠道只写自己的协议（[`Channel`](../../backend/crates/janus-steward/src/channels/mod.rs)）、能做什么（[`Traits`](../../backend/crates/janus-steward/src/channels/mod.rs)）和界面上的话（[`Words`](../../backend/crates/janus-steward/src/channels/mod.rs)），放在自己的目录里。共用的部分按 `Traits` 里的声明做，不看是哪个渠道。加一个渠道：加一个 `ChannelKind`，写它的目录，在 `ChannelKind::traits` 和 `ChannelKind::open` 各加一行。
 
@@ -44,6 +44,21 @@
 - 图片下载后按文件头检查，才存下、才发给模型。语音读的是微信给的转写。
 - **Bot 的令牌只在凭据文件里**，图片的地址和密钥、手机上的确认数字只在内存里。它们都不进日志、错误和接口的返回值。
 - 微信只收用户最后一句话之后 24 小时内的回复，每条都要带用户某条消息的上下文令牌。
+
+<a id="telegram"></a>
+## Telegram
+
+用户在 @BotFather 那里建一个自己的机器人，把令牌粘贴到 Janus。用的是 Telegram 的 Bot API，要注意的地方参考了 OpenClaw，写在 [`api.rs`](../../backend/crates/janus-steward/src/channels/telegram/api.rs)。
+
+- **绑定要过三关**：令牌有效，有人在私聊里带着一次性代码点了「开始」，用户在电脑上确认那是自己的账号。代码几分钟换一次，用过或过期的不算数。
+- **令牌在每个请求的网址里**，所以错误和日志里都不写网址，写出去之前再擦一遍令牌。
+- **不动用户设在 Telegram 的东西。** 机器人设了 webhook、或别的程序也在收它的消息时，只说明白，不替用户删。那个程序停了，Janus 自己接着收。
+- 只连 `api.telegram.org`，走系统代理；连不上后重新读一次代理设置。
+- 回答里的 Markdown 转成 Telegram 的 HTML（[`format.rs`](../../backend/crates/janus-steward/src/channels/telegram/format.rs)），Telegram 不收时原样发纯文本。
+- 别人写的、用户转发来的话，前面标上「转发」，不当成用户自己说的。
+- Telegram 没有防重复的发送编号：发出去了、回应却没收到时，同一段会再发一次。
+
+自动测试都对着替身跑，没有连过真实的 Telegram。要在开发版里连真实的机器人：不设 `JANUS_TELEGRAM_URL`，用一个临时的 `JANUS_HOME` 启动，设置好管家，再到「设置 › 管家 › 聊天渠道」按界面上的步骤连。用专门建的机器人，试完在 @BotFather 那里删掉。
 
 <a id="feishu"></a>
 ## 飞书和 Lark

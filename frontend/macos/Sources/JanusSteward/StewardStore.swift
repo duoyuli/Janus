@@ -813,6 +813,8 @@ package final class StewardPanels {
     package var scheduleOpen = false
     /// The chat app the person is about to connect: what to know before shows under it.
     package var channelOpen: String?
+    /// The way to connect it they chose (`ways`), by chat app; the first until they choose.
+    package var channelWay: [String: String] = [:]
 
     func write() { writes += 1 }
 

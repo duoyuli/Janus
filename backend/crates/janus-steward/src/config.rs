@@ -14,6 +14,8 @@ pub struct StewardConfig {
     /// Where binding the steward to WeChat starts: Tencent's iLink, a stand-in in tests
     /// (`channels::wechat`).
     pub wechat_url: String,
+    /// Where Telegram's Bot API is: its own address, a stand-in in tests (`channels::telegram`).
+    pub telegram_url: String,
     /// Where Feishu and Lark are; empty for their own servers, a stand-in on this machine in tests
     /// (`channels::feishu`).
     pub feishu_url: String,

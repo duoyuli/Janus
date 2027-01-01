@@ -41,8 +41,7 @@ private struct StewardChannel: View {
     /// Its row of the view's `channels`.
     let w: JSON
     @Local private var code = ""
-    /// The way to connect it they chose (`ways`), and what they filled in for it, by each line's key.
-    @Local private var way: String?
+    /// What they filled in for the way to connect it they chose (`ways`), by each line's key.
     @Local private var given: [String: String] = [:]
     @Environment(\.openURL) private var openURL
     @Environment(\.copy) private var copy
@@ -91,7 +90,7 @@ private struct StewardChannel: View {
         .onChange(of: state) {
             if open { steward.stewardPanels.channelOpen = nil }
             // Kept while it did not connect: tried again, it need not be filled in again.
-            if state == .connected { (way, given) = (nil, [:]) }
+            if state == .connected { (steward.stewardPanels.channelWay[channel], given) = (nil, [:]) }
         }
     }
 
@@ -123,12 +122,14 @@ private struct StewardChannel: View {
     /// the other ways there are.
     @ViewBuilder private var connecting: some View {
         let ways = w["ways"].array
-        if let now = ways.first(where: { $0["id"].str == way }) ?? ways.first {
+        if let now = ways.first(where: { $0["id"].str == steward.stewardPanels.channelWay[channel] }) ?? ways.first {
             let inputs = now["inputs"].array
             if !now["guide"].strings.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(now["guide"].strings, id: \.self) { Text($0).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
                 }
+                // Some steps name what is pasted elsewhere (a command, a permission).
+                .textSelection(.enabled)
                 .frame(maxWidth: 620, alignment: .leading)
             }
             ForEach(inputs, id: \.["key"].str) { i in
@@ -142,7 +143,7 @@ private struct StewardChannel: View {
                 .buttonStyle(.primary)
                 .disabled(inputs.contains { $0["choices"].array.isEmpty && typed($0["key"].str).isEmpty })
                 ForEach(ways.filter { $0["id"].str != now["id"].str }, id: \.["id"].str) { other in
-                    Button(other["name"].str) { way = other["id"].str }.buttonStyle(.line)
+                    Button(other["name"].str) { steward.stewardPanels.channelWay[channel] = other["id"].str }.buttonStyle(.line)
                 }
             }
         }

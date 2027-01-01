@@ -1383,6 +1383,36 @@ fn only_the_drivers_name_a_kind_of_agent() {
     );
 }
 
+/// What a chat channel does differently is in its own folder and its `Traits`; the rest asks those, whichever
+/// channel it is. Only where they are listed (`channels/mod.rs`) and kept (`store/channels.rs`) is one named.
+#[test]
+fn only_a_channel_itself_names_it() {
+    const KINDS: &str = "backend/crates/janus-steward/src/channels/mod.rs";
+    const STORE: &str = "backend/crates/janus-steward/src/store/channels.rs";
+    let mut found = Vec::new();
+    for path in service_sources() {
+        let r = rel(&path);
+        let own = r.strip_prefix("backend/crates/janus-steward/src/channels/").is_some_and(|f| f.contains('/'));
+        if own || r == KINDS || r == STORE {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            let code = line.split("//").next().unwrap_or_default();
+            // A channel (`Wechat`), not a constant (`ALL`) or a function (`parse`).
+            let named = code.split("ChannelKind::").skip(1).any(|name| {
+                let mut name = name.chars();
+                name.next().is_some_and(|c| c.is_ascii_uppercase())
+                    && name.next().is_some_and(|c| c.is_ascii_lowercase())
+            });
+            if named {
+                found.push(format!("{r}:{}: {}", i + 1, line.trim()));
+            }
+        }
+    }
+    assert!(found.is_empty(), "ask the channel's traits (kind.traits()) instead of naming it:\n{}", found.join("\n"));
+}
+
 /// Which kinds there are, which can lead and which cannot, is said from their profiles
 /// (`kinds::names`, `AgentKind::leads`), not written out in what the service says: a new kind, or
 /// one that learns to lead, is then named everywhere at once. Migrations are history and keep

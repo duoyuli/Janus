@@ -29,7 +29,7 @@ use std::time::Duration;
 
 /// What the stand-in answers and what it was asked.
 #[derive(Default)]
-struct Script {
+pub(super) struct Script {
     /// The next answers to a status poll; `wait` when none.
     statuses: VecDeque<Value>,
     /// Each status poll's query.
@@ -40,11 +40,11 @@ struct Script {
     code_headers: Option<HeaderMap>,
     poll_headers: Option<HeaderMap>,
     /// The next answers to a poll for messages; nothing new when none.
-    updates: VecDeque<Value>,
+    pub(super) updates: VecDeque<Value>,
     /// The cursor each poll for messages sent.
     cursors: Vec<String>,
     /// Each message sent, and the headers it came with.
-    sent: Vec<Value>,
+    pub(super) sent: Vec<Value>,
     sent_headers: Option<HeaderMap>,
     /// How many sends to fail with HTTP 500 first.
     send_fails: u32,
@@ -61,14 +61,14 @@ struct Script {
     fetched: Vec<String>,
 }
 
-type Shared = Arc<Mutex<Script>>;
+pub(super) type Shared = Arc<Mutex<Script>>;
 
 async fn body(b: axum::body::Bytes) -> Value {
     serde_json::from_slice(&b).unwrap_or(Value::Null)
 }
 
 /// A stand-in iLink on the loopback: its address and its script.
-async fn stand_in() -> (String, Shared) {
+pub(super) async fn stand_in() -> (String, Shared) {
     let s: Shared = Default::default();
     let router = axum::Router::new()
         .route(
@@ -195,13 +195,13 @@ fn confirmed(url: &str, user: &str) -> Value {
 }
 
 /// Bind the stand-in's ClawBot for `me`, straight through.
-async fn connected(app: &Arc<Steward>, url: &str, s: &Shared) {
+pub(super) async fn connected(app: &Arc<Steward>, url: &str, s: &Shared) {
     s.lock().unwrap().statuses.extend([json!({ "status": "scaned" }), confirmed(url, "me")]);
     app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     until("connected", || wechat(app)["state"] == "connected").await;
 }
 
-fn said(id: u64, from: &str, text: &str, context: &str) -> Value {
+pub(super) fn said(id: u64, from: &str, text: &str, context: &str) -> Value {
     json!({ "message_id": id, "from_user_id": from, "to_user_id": "bot-1", "message_type": 1, "message_state": 2,
             "create_time_ms": janus_base::util::now_ms(), "context_token": context,
             "item_list": [{ "type": 1, "text_item": { "text": text } }] })
@@ -1247,7 +1247,7 @@ fn texts_sent(s: &Shared) -> Vec<(String, String)> {
 }
 
 /// Make the person's latest message, as the brief knows it, `hours` old.
-fn context_aged(app: &Steward, hours: i64) {
+pub(super) fn context_aged(app: &Steward, hours: i64) {
     let file = app.k.cfg.layout.steward_channel("wechat");
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     v["contextAt"] = json!(janus_base::util::now_ms() - hours * 3600 * 1000);

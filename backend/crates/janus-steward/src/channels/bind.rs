@@ -202,7 +202,7 @@ impl Desk {
         self.given.get(key).map_or("", String::as_str)
     }
 
-    /// The person's language, for what a channel writes to them itself.
+    /// The language the person reads, for what is said to them on the way.
     pub(crate) fn language(&self) -> Lang {
         self.app.k.language()
     }
