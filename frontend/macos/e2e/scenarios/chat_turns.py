@@ -133,5 +133,6 @@ def _run(ctx, c):
     c(head(st)["open"] is True and not after["following"] and same and not moved, f"应用：往上翻着时做完，这一轮不收，看着的地方不动（{head(st)['open']}，动了的 {moved}）")
     st = app.until(lambda s: head(s)["id"] == row and head(s)["open"] is False and settled(s["run"]["conversation"]), "回到最新一行才收起来", "scroll-end",
                    show=lambda s: (head(s), s["run"]["conversation"]["following"]))
-    c(not lead(st)["calls"], "应用：回到最新一行，这一轮收成一行")
-    c(not st["unknown"], f"没有不认识的命令（{st['unknown']}）")
+    kinds = [r["kind"] for r in lead(st)["rows"]]
+    c("activity" not in kinds[len(kinds) - kinds[::-1].index("head"):], "应用：回到最新一行，这一轮收成一行")
+    c(not st.get("unknown"), f"没有不认识的命令（{st.get('unknown')}）")
