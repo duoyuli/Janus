@@ -62,6 +62,8 @@ struct Child {
     /// How many of its requests wait for an answer.
     asks: usize,
     transcript: Transcript,
+    /// Its own calls that hand work on or wait for it: the line of the one it handed it to says that.
+    handing: InTurn,
     /// Counts what it did: a page that shows it reads it again once this moved.
     moved: u64,
     /// When the app was told last, and whether it is about to be.
@@ -120,33 +122,54 @@ pub enum Heard {
     Failed(Value),
 }
 
+/// What an update of a session is as far as its calls go (`InTurn::hear_call`).
+enum Call {
+    /// A call of the session's, or none.
+    Own,
+    /// A call a subagent's line stands for.
+    StoodFor,
+    /// One that was to hand work on and failed, whole.
+    Failed(Value),
+}
+
 impl InTurn {
     /// Whose message `method` with `params` of session `root` is.
     pub fn hear(&mut self, kind: AgentKind, root: &str, method: &str, params: &Value) -> Heard {
         let Some(how) = kind.profile().subagents else { return Heard::Own };
         let news = (how.read)(root, method, params);
-        let u = &params["update"];
-        let call = matches!(u["sessionUpdate"].as_str(), Some("tool_call" | "tool_call_update"));
-        if method != "session/update" || !call || matches!(news, Some(News::Did { .. })) {
+        if method != "session/update" || matches!(news, Some(News::Did { .. })) {
             return news.map_or(Heard::Own, Heard::Of);
+        }
+        match self.hear_call(kind, &params["update"]) {
+            Call::Own => news.map_or(Heard::Own, Heard::Of),
+            Call::StoodFor => news.map_or(Heard::Nothing, Heard::Of),
+            Call::Failed(whole) => Heard::Failed(json!({ "sessionId": root, "update": whole })),
+        }
+    }
+
+    /// Whether update `u` is of a call that only hands work to a subagent or waits for one.
+    fn hear_call(&mut self, kind: AgentKind, u: &Value) -> Call {
+        let Some(how) = kind.profile().subagents else { return Call::Own };
+        if !matches!(u["sessionUpdate"].as_str(), Some("tool_call" | "tool_call_update")) {
+            return Call::Own;
         }
         let id = u["toolCallId"].as_str().unwrap_or_default();
         if !self.calls.contains_key(id) {
             if !(how.stands_for)(u) {
-                return news.map_or(Heard::Own, Heard::Of);
+                return Call::Own;
             }
             self.calls.insert(id.to_string(), json!({}));
         }
-        let Some(so_far) = self.calls.get_mut(id) else { return Heard::Own };
+        let Some(so_far) = self.calls.get_mut(id) else { return Call::Own };
         crate::acp::updates::merge_call(so_far, u);
         match crate::calls::ended(so_far) {
             Some(janus_model::tools::CallEnd::Failed) => {
                 let mut whole = self.calls.remove(id).unwrap_or_default();
                 whole["sessionUpdate"] = json!("tool_call");
                 whole["toolCallId"] = json!(id);
-                Heard::Failed(json!({ "sessionId": root, "update": whole }))
+                Call::Failed(whole)
             }
-            _ => news.map_or(Heard::Nothing, Heard::Of),
+            _ => Call::StoodFor,
         }
     }
 }
@@ -306,7 +329,11 @@ impl Sessions {
                     {
                         let mut guard = child.lock().unwrap();
                         let c = &mut *guard;
-                        c.transcript.take(&update, now, &c.cwd, &c.own_server);
+                        match c.handing.hear_call(conn.kind, &update) {
+                            Call::Own => c.transcript.take(&update, now, &c.cwd, &c.own_server),
+                            Call::Failed(whole) => c.transcript.take(&whole, now, &c.cwd, &c.own_server),
+                            Call::StoodFor => {}
+                        }
                         c.frame["seq"] = json!(h.hub().log.last_seq());
                     }
                     tell(&child, &self.k.live, record);
@@ -429,6 +456,7 @@ impl Sessions {
             ended: None,
             asks: 0,
             transcript: Transcript::new(&b.prompt, now),
+            handing: InTurn::default(),
             moved: 0,
             told: 0,
             telling: false,
@@ -508,5 +536,30 @@ impl Sessions {
             tell(c, &self.k.live, &record);
         }
         Some((json!({ "id": id, "name": name.unwrap_or_default() }), Asks { child, live: self.k.live.clone(), record }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A call that only hands work on or waits for it shows nowhere, the session's and a subagent's own alike, until it
+    /// fails: then it is there whole.
+    #[test]
+    fn a_call_that_hands_work_on_is_the_line_of_who_got_it() {
+        let call = |id: &str, name: &str, status: &str| json!({ "sessionUpdate": "tool_call", "toolCallId": id, "name": name, "title": name, "status": status });
+        let back =
+            |id: &str, status: &str| json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "status": status });
+        let mut t = InTurn::default();
+        let mut hear = |u: &Value| t.hear_call(AgentKind::Opencode, u);
+        assert!(matches!(hear(&call("a", "shell", "in_progress")), Call::Own));
+        assert!(matches!(hear(&call("b", "subagent", "in_progress")), Call::StoodFor));
+        assert!(matches!(hear(&back("b", "completed")), Call::StoodFor));
+        assert!(matches!(hear(&call("c", "subagent", "in_progress")), Call::StoodFor));
+        let Call::Failed(whole) = hear(&back("c", "failed")) else { panic!("it is not told") };
+        assert_eq!((&whole["sessionUpdate"], &whole["title"]), (&json!("tool_call"), &json!("subagent")));
+        let wait = json!({ "sessionUpdate": "tool_call", "toolCallId": "w", "title": "wait", "rawInput": { "receiverThreadIds": [] } });
+        assert!(matches!(InTurn::default().hear_call(AgentKind::Codex, &wait), Call::StoodFor));
+        assert!(matches!(InTurn::default().hear_call(AgentKind::Pi, &wait), Call::Own));
     }
 }

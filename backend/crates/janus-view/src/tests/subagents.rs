@@ -66,6 +66,16 @@ fn each_says_how_it_stands() {
     let b = lines_of(&view)[1];
     assert_eq!((b.took.as_str(), b.said.as_str(), b.preview.as_str()), ("24 秒", "共 3 处： a.rs b.rs c.rs", ""));
     assert_eq!(lines_of(&view)[0].preview, "subtask:T1");
+    // What one that was stopped last said is no result.
+    assert_eq!(lines_of(&view)[3].said, "");
+    // Parameters as they come in are no words: the call's title is.
+    let coming = Doing::Call {
+        tool: "read".into(),
+        title: "customers.py".into(),
+        input: "{\"path\": \"cus".into(),
+        over: false,
+    };
+    assert_eq!(lines_of(&view_with(&log, Some(&[("a", coming)]), true))[0].doing, "正在读 customers.py");
     // It is no member of the team, and no subtask.
     assert!(!view.state.members.contains_key("a") && view.state.subtasks.len() == 2);
 }

@@ -160,7 +160,8 @@ pub(super) fn doing(d: &Doing, workdir: &str, l: Lang) -> String {
         Doing::Thinking => l.pick("正在想", "Thinking").into(),
         Doing::Writing => l.pick("正在写回复", "Writing its answer").into(),
         Doing::Call { tool, title, input, over } => {
-            let shown = if input.is_empty() { title } else { input };
+            // Parameters as they come in, before the one that says it, are no words.
+            let shown = if input.is_empty() || input.starts_with('{') { title } else { input };
             let stage = if *over { Stage::Over } else { Stage::Running };
             let (verb, what, _) = label(tool, shown, title, stage, workdir, l);
             let said = [verb, what].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
@@ -209,7 +210,7 @@ pub(super) fn line(e: &Event, st: &RunState, asked: &super::asked::AskedFold, w:
         start: e.ts,
         took: end.and_then(|d| d["ms"].as_i64()).map(|ms| duration(ms, l)).unwrap_or_default(),
         badge,
-        said: end.map(|d| in_a_line(&text(&d["said"]))).unwrap_or_default(),
+        said: end.filter(|_| state != SubagentState::Stopped).map(|d| in_a_line(&text(&d["said"]))).unwrap_or_default(),
         opens: truthy(&d["opens"]),
         id,
     }

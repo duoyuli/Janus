@@ -69,6 +69,7 @@ impl Sessions {
             ended: Some(Ended::Completed),
             asks: 0,
             transcript,
+            handing: InTurn::default(),
             moved: 0,
             told: 0,
             telling: false,
