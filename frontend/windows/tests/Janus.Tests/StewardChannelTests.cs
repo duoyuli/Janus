@@ -77,6 +77,20 @@ public sealed class StewardChannelTests
     });
 
     [Fact]
+    public void The_way_picked_is_the_one_connected_by() => Run(async () =>
+    {
+        var (service, store) = await Opened("""{"id":"feishu","state":"off","ways":[{"id":"scan","inputs":[]},{"id":"app","inputs":[{"key":"app"},{"key":"secret","secret":true}]}]}""");
+        var channel = store.View!.Channels.Rows.Single();
+        const string Bot = At + "/channels/feishu";
+        service.Says(Bot + "/connect", "{}");
+        await store.ConnectChannel(channel, channel.Ways[1], new Dictionary<string, string> { ["app"] = "cli_1", ["secret"] = "s" });
+        Assert.Contains(service.Sent, s => s.Path == Bot + "/connect" && s.Body == Json.Parse("""{"way":"app","given":{"app":"cli_1","secret":"s"}}"""));
+        // What is left to do is done elsewhere, and then a number is sent: nothing to scan.
+        var number = Of("""{"state":"binding","binding":{"step":"scan","qr":null,"link":{"label":"打开","url":"https://open.feishu.cn/app"},"say":{"label":"数字","text":"012345"}}}""");
+        Assert.Equal((null, ("数字", "012345")), (number.Binding!.Scan, number.Binding.Say));
+    });
+
+    [Fact]
     public void Each_step_is_asked_of_the_server_and_the_view_read_again() => Run(async () =>
     {
         var (service, store) = await Opened("""{"id":"wechat","state":"off"}""");

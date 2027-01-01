@@ -79,6 +79,7 @@ pub fn config(dir: &Path) -> StewardConfig {
         fold_after: crate::agent::work::FOLD_AFTER,
         wechat_url: "http://127.0.0.1:9".into(),
         telegram_url: "http://127.0.0.1:9".into(),
+        feishu_url: "http://127.0.0.1:9".into(),
         connectors_url: String::new(),
         mail_url: String::new(),
         apple_helper: String::new(),
