@@ -174,7 +174,7 @@ async fn words_to_an_approval_do_not_agree_to_a_proposal() {
             kind: TeamMessageKind::Approval,
             n,
             key: Some("k".into()),
-            wechat: None,
+            sent: None,
         };
         assert!(app.k.db.add_team_messages(&m, &[of]).unwrap());
     };

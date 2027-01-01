@@ -4,7 +4,7 @@
 use super::{Went, db, files, janus_session};
 use crate::agent::work::{Job, Task, Wake};
 use crate::sources::Pace;
-use crate::store::wechat::{Lapse, Lapsed, OutboxKind, WechatDb};
+use crate::store::channels::{ChannelKind, ChannelsDb, Lapse, Lapsed, OutboxKind};
 use crate::store::wiki::WikiDb;
 use crate::store::{Item, MessageKind, Place, StewardDb};
 use crate::testkit::{link_wechat, typed};
@@ -848,18 +848,18 @@ fn what_an_upgrade_changed_goes_to_wechat_while_connected() {
     agreed_before(&app);
     read(&app);
     let (id, text) = told(&app).pop().unwrap();
-    let (kind, m) = app.k.db.outbox_to_go(&id).unwrap().expect("waits to go to WeChat");
+    let (kind, m) = app.k.db.outbox_to_go(&id, ChannelKind::Wechat).unwrap().expect("waits to go to WeChat");
     assert_eq!((kind, m.text), (OutboxKind::Upgrade, text));
 
     let (app, _, _) = reading("told-lapsed");
     link_wechat(&app);
-    let mut link = app.k.db.wechat_link().unwrap().unwrap();
+    let mut link = app.k.db.channel_link(ChannelKind::Wechat).unwrap().unwrap();
     link.lapse = Some(Lapsed { how: Lapse::Stopped, at: 1 });
-    app.k.db.put_wechat_link(&link).unwrap();
+    app.k.db.put_channel_link(&link).unwrap();
     agreed_before(&app);
     read(&app);
     let (id, _) = told(&app).pop().unwrap();
-    assert!(app.k.db.outbox_to_go(&id).unwrap().is_none());
+    assert!(app.k.db.outbox_to_go(&id, ChannelKind::Wechat).unwrap().is_none());
 }
 
 /// Agreeing starts the read by itself: a source added before is not left to its next turn.

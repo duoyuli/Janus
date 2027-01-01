@@ -2,8 +2,8 @@
 //! person is told of each once, and again only when it was right in between.
 
 use super::Message;
+use super::channels::{ChannelKind, Delivery, OutboxKind, put_outbox_in};
 use super::projects::TeamMessageKind;
-use super::wechat::{OutboxKind, WechatDelivery};
 use anyhow::Result;
 use janus_base::wire_enum;
 use janus_store::{Db, wire};
@@ -26,8 +26,8 @@ wire_enum! {
         WikiSync = "wiki_sync",
         /// The wiki's sync waits for the person's word.
         WikiAsks = "wiki_asks",
-        /// WeChat's connection lapsed for good.
-        Wechat = "wechat",
+        /// The connection of a chat channel lapsed for good.
+        Channel = "channel",
         /// The steward's own background work fails.
         Background = "background",
     }
@@ -37,7 +37,7 @@ wire_enum! {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TroubleKey {
     pub kind: TroubleKind,
-    /// Whose it is: an Agent's or a source's id; empty where there is only one.
+    /// Whose it is: an Agent's, a source's or a channel's id; empty where there is only one.
     pub subject: String,
     /// Which window of a quota; empty for the others.
     pub part: String,
@@ -64,9 +64,9 @@ pub trait TroublesDb {
     /// at `at`, each with when its quota's window ends.
     fn note_troubles(&self, right: &[TroubleKey], new: &[(TroubleKey, Option<i64>)], at: i64) -> Result<()>;
 
-    /// Write `m`, telling the person of the troubles `of`, into the conversation (and the WeChat outbox
-    /// as `wechat`), once: whether it was written. One of them told of or over meanwhile, nothing is.
-    fn tell_troubles(&self, m: &Message, of: &[TroubleKey], wechat: Option<WechatDelivery>) -> Result<bool>;
+    /// Write `m`, telling the person of the troubles `of`, into the conversation (and the outbox,
+    /// to go to `to`), once: whether it was written. One of them told of or over meanwhile, nothing is.
+    fn tell_troubles(&self, m: &Message, of: &[TroubleKey], to: Option<ChannelKind>) -> Result<bool>;
 
     /// The person heard of trouble `key` otherwise, at `at`.
     fn trouble_known(&self, key: &TroubleKey, at: i64) -> Result<()>;
@@ -116,7 +116,7 @@ impl TroublesDb for Db {
         Ok(())
     }
 
-    fn tell_troubles(&self, m: &Message, of: &[TroubleKey], wechat: Option<WechatDelivery>) -> Result<bool> {
+    fn tell_troubles(&self, m: &Message, of: &[TroubleKey], to: Option<ChannelKind>) -> Result<bool> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         for k in of {
@@ -130,8 +130,8 @@ impl TroublesDb for Db {
             }
         }
         super::add_message_in(&tx, m)?;
-        if let Some(w) = wechat {
-            super::wechat::put_outbox_in(&tx, &m.id, OutboxKind::Trouble, w, m.at)?;
+        if let Some(to) = to {
+            put_outbox_in(&tx, &m.id, to, OutboxKind::Trouble, Delivery::Pending, m.at)?;
         }
         tx.commit()?;
         Ok(true)

@@ -326,10 +326,11 @@ impl Layout {
         self.secrets().join("steward").join("key.json")
     }
 
-    /// The bot token of the WeChat ClawBot the person connected the steward to (`0600`), written
-    /// when the binding is confirmed, removed when they disconnect or forget the steward.
-    pub fn steward_wechat(&self) -> PathBuf {
-        self.secrets().join("steward").join("wechat.json")
+    /// The token of the bot the person connected the steward to in the chat channel `channel`
+    /// (`0600`), written when the binding is confirmed, removed when they disconnect or forget the
+    /// steward.
+    pub fn steward_channel(&self, channel: &str) -> PathBuf {
+        self.secrets().join("steward").join(format!("{channel}.json"))
     }
 
     /// The sign-ins of the steward's connectors (`0600`), one file a source by its id: a token or

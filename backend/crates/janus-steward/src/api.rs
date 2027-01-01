@@ -1,6 +1,7 @@
 //! The steward's routes.
 
 use crate::Steward;
+use crate::store::channels::ChannelKind;
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
 use axum::routing::{delete, get, post, put};
@@ -63,10 +64,11 @@ pub fn routes() -> Router<Arc<Steward>> {
         .route("/api/steward/routines/{n}", put(save_routine))
         .route("/api/steward/routines/{n}/drafts", get(routine_drafts))
         .route("/api/steward/routines/{n}/{act}", post(act_on_routine))
-        .route("/api/steward/wechat", delete(wechat_disconnect))
-        .route("/api/steward/wechat/connect", post(wechat_connect))
-        .route("/api/steward/wechat/pin", post(wechat_pin))
-        .route("/api/steward/wechat/cancel", post(wechat_cancel))
+        .route("/api/steward/channels/{channel}", delete(channel_disconnect))
+        .route("/api/steward/channels/{channel}/connect", post(channel_connect))
+        .route("/api/steward/channels/{channel}/pin", post(channel_pin))
+        .route("/api/steward/channels/{channel}/confirm", post(channel_confirm))
+        .route("/api/steward/channels/{channel}/cancel", post(channel_cancel))
         // Where the person's browser comes back from signing a connector in: no token (the
         // browser has none), and only to this Mac (`janus_access::guard`). The
         // `state` it carries is what lets it in, once.
@@ -226,7 +228,7 @@ async fn send_dispatch(
     UrlPath(id): UrlPath<String>,
     Body(ask): Body<crate::DraftSend>,
 ) -> ApiResult {
-    reply(app.send_steward_draft(&id, ask)?)
+    reply(app.send_steward_draft(&id, ask, crate::store::Via::App)?)
 }
 
 async fn decline_dispatch(State(app): State<Arc<Steward>>, UrlPath(id): UrlPath<String>) -> ApiResult {
@@ -324,26 +326,43 @@ async fn act_on_routine(State(app): State<Arc<Steward>>, UrlPath((n, act)): UrlP
     }
 }
 
-async fn wechat_connect(State(app): State<Arc<Steward>>) -> ApiResult {
-    reply(app.wechat_connect()?)
+/// The chat channel a path names.
+fn channel_of(name: &str) -> Result<ChannelKind, ApiError> {
+    ChannelKind::parse(name).ok_or_else(|| ApiError::not_found(format!("没有这个聊天渠道：{name}")))
 }
 
-/// The number the person's phone shows while binding WeChat.
+async fn channel_connect(
+    State(app): State<Arc<Steward>>,
+    UrlPath(channel): UrlPath<String>,
+    Body(ask): Body<crate::channels::ConnectAsk>,
+) -> ApiResult {
+    reply(app.channel_connect(channel_of(&channel)?, ask)?)
+}
+
+async fn channel_confirm(State(app): State<Arc<Steward>>, UrlPath(channel): UrlPath<String>) -> ApiResult {
+    reply(app.channel_confirm(channel_of(&channel)?)?)
+}
+
+/// The number the person's phone shows while binding a channel.
 #[derive(Deserialize)]
 pub(super) struct Pin {
     code: String,
 }
 
-async fn wechat_pin(State(app): State<Arc<Steward>>, Body(body): Body<Pin>) -> ApiResult {
-    reply(app.wechat_pin(&body.code)?)
+async fn channel_pin(
+    State(app): State<Arc<Steward>>,
+    UrlPath(channel): UrlPath<String>,
+    Body(body): Body<Pin>,
+) -> ApiResult {
+    reply(app.channel_pin(channel_of(&channel)?, &body.code)?)
 }
 
-async fn wechat_cancel(State(app): State<Arc<Steward>>) -> ApiResult {
-    reply(app.wechat_cancel()?)
+async fn channel_cancel(State(app): State<Arc<Steward>>, UrlPath(channel): UrlPath<String>) -> ApiResult {
+    reply(app.channel_cancel(channel_of(&channel)?)?)
 }
 
-async fn wechat_disconnect(State(app): State<Arc<Steward>>) -> ApiResult {
-    reply(app.wechat_disconnect()?)
+async fn channel_disconnect(State(app): State<Arc<Steward>>, UrlPath(channel): UrlPath<String>) -> ApiResult {
+    reply(app.channel_disconnect(channel_of(&channel)?)?)
 }
 
 async fn collect_kind(

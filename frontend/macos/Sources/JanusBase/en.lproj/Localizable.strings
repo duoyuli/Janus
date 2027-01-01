@@ -1169,7 +1169,6 @@
 "这些都是我" = "These are all me";
 "这周我答应过谁什么？" = "What did I promise anyone this week?";
 "连接" = "Connection";
-"连接微信" = "Connect WeChat";
 "通知中心里有 %lld 条" = "%lld in Notification Center";
 "问它知道的事，或说一件要做的事" = "Ask what it knows, or say what needs doing";
 "马上从每个信息源收一遍新内容。账号和「也收」的 MCP 服务器会调用模型，要等一会儿。" = "Brings in what is new from every source now. Accounts, and MCP servers that are collected from, call the model and take a moment.";
@@ -1231,7 +1230,6 @@
 "那天之后" = "After It";
 "之后还没有别的动静。" = "Nothing else has happened since.";
 "关于%@：" = "About %@: ";
-"微信 · %@" = "WeChat · %@";
 "它正在做事，做完才能清空" = "It is at work; clear the conversation once it is done";
 "聊完一件事、要换个话题时用：之后问它时不再带上前面的对话，它记下的都留着" = "For when you are done with one thing and on to another: it no longer goes by what was said before, and keeps what it noted";
 "要跟进的" = "To follow up";
@@ -1259,7 +1257,7 @@
 "清空" = "Clear";
 "搜索时区，比如 Shanghai、+08" = "Search time zones, like Shanghai or +08";
 "没有找到这个时区" = "No such time zone";
-"微信" = "WeChat";
+"聊天渠道" = "Chat apps";
 "没开始连接" = "Could not start connecting";
 "没提交上" = "Not submitted";
 "没取消" = "Not cancelled";

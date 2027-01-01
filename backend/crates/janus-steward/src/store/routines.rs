@@ -2,7 +2,7 @@
 //! each a proposal until they agree, and every time one was done (`steward_routine_runs`). When one
 //! was done last, what is due and how far it read are all read from its runs.
 
-use super::wechat::{OutboxKind, WechatDelivery};
+use super::channels::{ChannelKind, Delivery, OutboxKind, put_outbox_in};
 use super::{Item, Message, Via, activity::Activity, item_of, json, wire_or_none};
 use anyhow::{Context, Result, bail};
 use janus_base::wire_enum;
@@ -211,12 +211,12 @@ pub trait RoutineDb {
     fn begin_routine_run(&self, run: &RoutineRun) -> Result<()>;
 
     /// Run `id` ended as `end`, with what it leaves, all or nothing: the message its draft is, to
-    /// go to WeChat too when `wechat` says so, and the row of the activity.
+    /// go to a channel too when one is named, and the row of the activity.
     fn end_routine_run(
         &self,
         id: &str,
         end: &RoutineEnd,
-        draft: Option<(&Message, Option<WechatDelivery>, &Activity)>,
+        draft: Option<(&Message, Option<ChannelKind>, &Activity)>,
     ) -> Result<()>;
 
     /// What the runs of `n` since `since` say of when it is due; the last run whenever it was.
@@ -401,7 +401,7 @@ impl RoutineDb for Db {
         &self,
         id: &str,
         end: &RoutineEnd,
-        draft: Option<(&Message, Option<WechatDelivery>, &Activity)>,
+        draft: Option<(&Message, Option<ChannelKind>, &Activity)>,
     ) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -413,11 +413,11 @@ impl RoutineDb for Db {
         if ended == 0 {
             return Ok(());
         }
-        if let Some((m, wechat, activity)) = draft {
+        if let Some((m, to, activity)) = draft {
             super::add_message_in(&tx, m)?;
             super::add_activity_in(&tx, activity)?;
-            if let Some(w) = wechat {
-                super::wechat::put_outbox_in(&tx, &m.id, OutboxKind::Routine, w, m.at)?;
+            if let Some(to) = to {
+                put_outbox_in(&tx, &m.id, to, OutboxKind::Routine, Delivery::Pending, m.at)?;
             }
         }
         tx.commit()?;

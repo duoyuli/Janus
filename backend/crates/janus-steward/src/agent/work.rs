@@ -548,7 +548,7 @@ impl Steward {
         Ok(json!({ "id": answer.reply.id }))
     }
 
-    /// What the person said `via` the app or WeChat, as a message of the conversation to keep,
+    /// What the person said `via` the app or a channel, as a message of the conversation to keep,
     /// its pictures (`images` of them) kept after; none when it has neither words nor pictures.
     pub(crate) fn steward_said(text: &str, via: Via, images: usize) -> Option<Message> {
         let text = text.trim();
