@@ -92,6 +92,11 @@ fn full_input(raw: &Value) -> String {
 /// (`_meta.terminal_output`), else its raw output. Codex wraps a command's output in a JSON
 /// envelope and an MCP call's in `{result, error}`; the text a person would read comes out.
 pub(crate) fn output_text(call: &Value) -> String {
+    let text = text_of(call);
+    if call["kind"] == "execute" { janus_base::terminal::shown(&text) } else { text }
+}
+
+fn text_of(call: &Value) -> String {
     let mut parts: Vec<String> = call["content"]
         .as_array()
         .into_iter()

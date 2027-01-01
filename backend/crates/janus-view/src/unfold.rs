@@ -9,20 +9,25 @@ use janus_model::record::log::Event;
 use std::collections::HashMap;
 
 /// Where each call of a conversation began, by its agent and id: its record comes once it is over, after
-/// what else happened meanwhile.
+/// what else happened meanwhile. An id may be used again in a later turn.
 #[derive(Default)]
-pub(super) struct Begun(HashMap<String, i64>);
+pub(super) struct Begun(HashMap<String, Vec<i64>>);
 
 impl Begun {
     pub(super) fn of(evs: &[&Event]) -> Begun {
         let started = evs.iter().filter(|e| e.kind() == EventKind::ToolStarted);
-        Begun(started.filter_map(|e| Some((key(e)?, e.seq))).collect())
+        let mut begun = Begun::default();
+        for (k, seq) in started.filter_map(|e| Some((key(e)?, e.seq))) {
+            begun.0.entry(k).or_default().push(seq);
+        }
+        begun
     }
 
     /// The seq `e` keeps from its start to its end: a call's first, any other event's own.
     pub(super) fn seq(&self, e: &Event) -> i64 {
         let ended = matches!(e.kind(), EventKind::ToolCall | EventKind::ToolCompleted);
-        ended.then(|| key(e)).flatten().and_then(|k| self.0.get(&k).copied()).unwrap_or(e.seq)
+        let starts = ended.then(|| key(e)).flatten().and_then(|k| self.0.get(&k));
+        starts.and_then(|all| all.iter().rfind(|&&at| at < e.seq).copied()).unwrap_or(e.seq)
     }
 
     /// `evs` with each call where it began, so that a row does not move when its call comes back.

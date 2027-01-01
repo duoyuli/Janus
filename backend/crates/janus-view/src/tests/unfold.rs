@@ -98,6 +98,15 @@ fn a_call_that_comes_back_keeps_its_place() {
     assert_eq!(ids(&log), before);
     end(&mut log, "a");
     assert_eq!(ids(&log), before);
+
+    // An agent that counts its calls from one again in each turn: the earlier call stays in its own.
+    add(&mut log, "member.message", json!({ "text": "跑完了。" }));
+    add(&mut log, "member.status", json!({ "status": "waiting_for_input" }));
+    log.add(ev("user.message").actor("user").to("m1").data(json!({ "text": "再跑", "delivery": "prompt" })));
+    start(&mut log, "a");
+    end(&mut log, "a");
+    let after = ids(&log);
+    assert!(after.len() == 3 && after.starts_with(&before) && !before.contains(&after[2]), "{after:?}");
 }
 
 /// The running line says what the agent last called its thinking; one that gives its thoughts no heading has

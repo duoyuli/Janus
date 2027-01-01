@@ -26,14 +26,14 @@ pub fn tail(output: &str, more: bool, l: Lang) -> Option<Tail> {
         return None;
     }
     let mut last: Vec<&str> = output.rsplit('\n').take(LINES + 1).collect();
-    let earlier = last.len() > LINES || more;
+    let earlier = last.len() > LINES;
     last.truncate(LINES);
     last.reverse();
     let long = last.iter().any(|x| x.chars().nth(LINE_CHARS).is_some());
     let cut = if earlier {
         tr!(l, "只显示最后 {LINES} 行", "Only the last {LINES} lines")
-    } else if long {
-        l.pick("太长的行只显示开头", "Long lines show only their start").into()
+    } else if long || more {
+        l.pick("太长，只显示一部分", "Too long to show in full").into()
     } else {
         String::new()
     };
@@ -53,7 +53,7 @@ mod tests {
         assert_eq!(t.cut, "只显示最后 16 行");
         let whole = tail("ok\r\n3 passed\n\n", false, Lang::Zh).unwrap();
         assert_eq!((whole.text.as_str(), whole.cut.as_str()), ("ok\n3 passed", ""));
-        assert_eq!(tail("ok", true, Lang::En).unwrap().cut, "Only the last 16 lines");
+        assert_eq!(tail("ok", true, Lang::En).unwrap().cut, "Too long to show in full", "one line, and not its start");
         assert_eq!(tail(" \n\n", false, Lang::Zh), None);
         let wide = tail(&"x".repeat(16_000), false, Lang::Zh).unwrap();
         assert!(wide.text.chars().count() <= LINE_CHARS + 1 && !wide.cut.is_empty(), "one endless line is cut too");
