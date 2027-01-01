@@ -62,6 +62,9 @@ pub struct Settings {
     /// Where binding the steward to WeChat starts: `JANUS_WECHAT_URL`, default Tencent's iLink
     /// (`https://ilinkai.weixin.qq.com`). Only the tests set it, to a stand-in on the loopback.
     pub wechat_url: String,
+    /// Where Feishu and Lark are instead of their own servers: `JANUS_FEISHU_URL`. Empty, the default,
+    /// for their own. Only the tests set it, to a stand-in on the loopback.
+    pub feishu_url: String,
     /// Where the steward's connector presets are reached instead of their makers' servers:
     /// `JANUS_CONNECTORS_URL`, each preset under it (`<it>/github`). Empty, the default, for the
     /// makers' own. Only the tests set it, to a stand-in on the loopback.
@@ -185,6 +188,7 @@ pub fn read() -> Settings {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(std::env::var(crate::sys::HOME_VAR).unwrap_or_default())),
         wechat_url: pick("JANUS_WECHAT_URL", "wechat_url", "https://ilinkai.weixin.qq.com"),
+        feishu_url: pick("JANUS_FEISHU_URL", "feishu_url", ""),
         connectors_url: pick("JANUS_CONNECTORS_URL", "connectors_url", ""),
         mail_url: pick("JANUS_MAIL_URL", "mail_url", ""),
         computer_use_url: pick("JANUS_COMPUTER_USE_URL", "computer_use_url", ""),

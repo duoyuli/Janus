@@ -14,6 +14,9 @@ pub struct StewardConfig {
     /// Where binding the steward to WeChat starts: Tencent's iLink, a stand-in in tests
     /// (`channels::wechat`).
     pub wechat_url: String,
+    /// Where Feishu and Lark are; empty for their own servers, a stand-in on this machine in tests
+    /// (`channels::feishu`).
+    pub feishu_url: String,
     /// Where the connector presets are reached; empty for their makers' own servers, a
     /// stand-in in tests (`steward::connectors`).
     pub connectors_url: String,

@@ -19,6 +19,7 @@
 
 mod bind;
 mod buttons;
+mod feishu;
 mod receive;
 mod send;
 #[cfg(test)]
@@ -190,6 +191,7 @@ impl ChannelKind {
     pub(crate) fn traits(self) -> &'static Traits {
         match self {
             ChannelKind::Wechat => &wechat::TRAITS,
+            ChannelKind::Feishu => &feishu::TRAITS,
         }
     }
 
@@ -197,6 +199,7 @@ impl ChannelKind {
     fn open(self, cfg: &StewardConfig) -> Result<Arc<dyn Channel>> {
         Ok(match self {
             ChannelKind::Wechat => Arc::new(wechat::ilink::Ilink::new(&cfg.wechat_url)?),
+            ChannelKind::Feishu => Arc::new(feishu::Feishu::new(&cfg.feishu_url)?),
         })
     }
 

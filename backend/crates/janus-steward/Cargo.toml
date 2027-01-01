@@ -36,6 +36,13 @@ tokio-util.workspace = true
 # Decrypting a picture sent to the steward in WeChat (AES-128-ECB, `wechat::ilink`): RustCrypto's
 # block cipher alone, the mode written out there.
 aes = "0.9.4"
+# Feishu's long connection (`channels::feishu::socket`): WebSocket frames over the connection reqwest
+# upgraded, so TLS and the system's proxy are the ones every other request has. Without the features
+# that connect by themselves or bring another TLS; `handshake` for the key and its check alone.
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+# What an app made by scanning may do goes to Feishu's page gzipped (`channels::feishu::register`).
+flate2.workspace = true
 # OAuth for the steward's connectors (discovery, dynamic registration, PKCE, refresh): the official
 # Rust MCP SDK's auth alone, on the native-tls reqwest Janus already uses.
 rmcp = { version = "3.16.0", default-features = false, features = ["client", "auth", "reqwest-native-tls"] }

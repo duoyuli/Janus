@@ -183,7 +183,7 @@ The hub reads the code, then gives the paging to Claude Code and the search to C
 - **The hub checks the work for you.** "Done" isn't taken at its word. The hub looks at the changes, runs the checks, and sends back whatever is wrong, saying what is wrong with it. What holds up is merged into your branch, and you hear the outcome in the same chat. A team's work still goes through its own critique first.
 - **You're asked only what the hub can't settle.** When a decision is yours, the hub asks and says what it would do: "Should the exchange rate be the one on the invoice date or the payment date? I'd go with the invoice date." A team's questions, and commands an agent needs approval for, also go to the hub first. What the hub leaves undecided comes to you, to settle right in this chat.
 - **You can step in at any time.** Open any piece of work next to the chat and watch, or stop it if you've changed your mind. Say something in it and it's yours: the hub leaves it alone unless you hand it back.
-- **You can be away from your desk.** Mention something in a project to the Steward, and it goes to the hub there. When the hub can't settle something and needs your answer or approval, that comes to the WeChat account connected to the Steward, and a short reply is all it takes.
+- **You can be away from your desk.** Mention something in a project to the Steward, and it goes to the hub there. When the hub can't settle something and needs your answer or approval, that comes to the chat app connected to the Steward (WeChat, or Feishu / Lark), and a short reply is all it takes.
 
 ## The Steward
 
@@ -218,7 +218,7 @@ The invoice export could just as well have started as small talk. You say "the c
   </picture>
 </p>
 
-- **You can run things away from your desk.** Mention it on WeChat and the Steward writes a draft; reply "dispatch 1" and the work starts. Questions and results come to your phone too.
+- **You can run things away from your desk.** Mention it on WeChat or Feishu and the Steward writes a draft; reply "dispatch 1" and the work starts. Questions and results come to your phone too.
 - **It watches over every project.** Ask "how are things?" and it tells you where everything stands. It can also pass on a message, stop a task or retry one. When you name an agent or a team, the work goes straight to them; when you don't, the [Project Hub](#the-project-hub) sorts out who does it.
 - **Ask once, and it keeps writing.** Say "every Friday, draft my weekly report" or "when an issue mentions signing in, draft a reply", and once you agree, that holds from then on. It only writes drafts and never sends them. You find them listed with your daily brief.
 - **It can do things itself.** It follows Skills and runs terminal commands, with every step on record.
@@ -283,7 +283,7 @@ Janus is a tool for one person on one machine. Its service answers only the app 
 - **Codex can operate your apps.** It can see windows, click and type, on a Mac once you allow it in macOS, and what is on the screen is sent to the model. In the default Full access mode, it doesn't ask before each action.
 - **Artifact pages run scripts.** They run in the browser's sandbox and can't reach Janus's credentials, but they can use the network.
 - **Anyone with its link can view an Artifact (Mac version only).** Devices on your local network or Tailscale can open the link without signing in; they can only look, not comment. On a local network the traffic is unencrypted, so others on it may be able to see the page. Turn this off in Settings › General.
-- **The Steward sends data out.** What it reads goes to the model API you set up, and is stored unencrypted on this computer, any keys in agent sessions included. When you ask about a project, a task or a chat, and when it writes your daily brief, what it reads in your tasks and chats is sent too, agents' answers and tool records included, with any keys in it unmasked, whether or not you added Agent sessions as a source. Your preferences and the goals it dispatches go to the models of the agents doing the work. Once WeChat is connected, what the two of you say passes through WeChat's servers.
+- **The Steward sends data out.** What it reads goes to the model API you set up, and is stored unencrypted on this computer, any keys in agent sessions included. When you ask about a project, a task or a chat, and when it writes your daily brief, what it reads in your tasks and chats is sent too, agents' answers and tool records included, with any keys in it unmasked, whether or not you added Agent sessions as a source. Your preferences and the goals it dispatches go to the models of the agents doing the work. Once WeChat or Feishu (Lark) is connected, what the two of you say there passes through its servers; with a company's Feishu account, the company's administrators may be able to read it too.
 - **The Steward's commands run directly.** It runs terminal commands and calls MCP tools as you, without asking first, and they can't be undone.
 
 The full lists are in [security boundaries](docs/operations/20261031-security.md) and [the Steward's security boundaries](docs/operations/20261206-security_steward.md) (both in Chinese).

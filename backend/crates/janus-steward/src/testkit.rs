@@ -68,14 +68,15 @@ pub fn db(layout: &Layout) -> janus_store::Db {
     janus_store::testkit::db(layout, check)
 }
 
-/// The steward's settings in a test over `dir`: its own clock, WeChat at an address nothing listens
-/// on (a test that binds WeChat starts a stand-in and sets its address), the connectors' makers
+/// The steward's settings in a test over `dir`: its own clock, WeChat and Feishu at an address nothing
+/// listens on (a test that binds one starts a stand-in and sets its address), the connectors' makers
 /// and the Mac's helper nowhere, and a Trash of its own.
 pub fn config(dir: &Path) -> StewardConfig {
     StewardConfig {
         tick: crate::agent::work::TICK,
         fold_after: crate::agent::work::FOLD_AFTER,
         wechat_url: "http://127.0.0.1:9".into(),
+        feishu_url: "http://127.0.0.1:9".into(),
         connectors_url: String::new(),
         mail_url: String::new(),
         apple_helper: String::new(),
