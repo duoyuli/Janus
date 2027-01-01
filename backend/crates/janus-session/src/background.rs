@@ -127,14 +127,14 @@ fn end_of(file: &str, read: u64) -> Option<(String, u64)> {
 }
 
 /// What an update from the agent is to its background work.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Heard {
     /// Nothing of it, or not that alone: the update goes on as any other.
     Pass,
     /// It was of it alone.
     Taken,
-    /// The agent's own turn is over, done or not (`false`).
-    TurnOver(bool),
+    /// The agent's own turn is over, `done` or broken off; `answer` as in `News::TurnOver`.
+    TurnOver { done: bool, answer: Value },
 }
 
 impl Sessions {
@@ -162,7 +162,7 @@ impl Sessions {
             }
             Some(News::Ended { id, how, .. }) if own(&id) => {
                 self.own_turn_over(h);
-                Heard::TurnOver(how != HowEnded::Failed)
+                Heard::TurnOver { done: how != HowEnded::Failed, answer: Value::Null }
             }
             Some(News::Ended { id, how, output, exit }) => {
                 if let Some(t) = h.hub().st.lock().unwrap().background.task(&id).filter(|t| t.call_out) {
@@ -181,15 +181,12 @@ impl Sessions {
                 b.own_turn = Some(id);
                 Heard::Pass
             }
-            Some(News::TurnOver { id, usage }) => {
-                if let Some(usage) = usage {
-                    self.show(h, (EventKind::SessionUsage, String::new(), usage), ctx);
-                }
+            Some(News::TurnOver { id, answer }) => {
                 if !own(&id) {
                     return Heard::Taken;
                 }
                 self.own_turn_over(h);
-                Heard::TurnOver(true)
+                Heard::TurnOver { done: true, answer }
             }
             None if method == "session/update" => self.of_background_call(h, ctx, &params["update"], turn),
             None => Heard::Pass,

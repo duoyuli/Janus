@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::testkit::{chat, new_loop};
+use janus_agents::usage::Tokens;
 use janus_base::process::is_running;
 use janus_model::chat::NewChat;
 use janus_model::record::status::CutOff;
@@ -80,8 +81,17 @@ async fn a_command_outlives_its_turn_and_the_agent_goes_on_by_itself() {
             let over = evs.iter().find(|e| e.kind() == EventKind::BackgroundEnded).unwrap().seq;
             assert!(over < own, "{kind}: its end stands before the turn about it");
             assert!(evs.iter().any(|e| e.seq > own && says(std::slice::from_ref(e), "build 跑完了")), "{kind}");
-            let usage = evs.iter().filter(|e| e.seq > own && e.kind() == EventKind::SessionUsage).count();
-            assert_eq!(usage, usize::from(kind == "grok"), "{kind}: what it says its turn used");
+            // Told call by call and, by Grok, as a sum once more: on record once. OpenCode tells only what a prompt used.
+            let after: Vec<Event> = evs.iter().filter(|e| e.seq > own).cloned().collect();
+            let used = data_of(&after, "session.usage");
+            let tokens = used.iter().flat_map(Tokens::rows).filter_map(|(_, t)| t.total).collect::<Vec<_>>();
+            let costs = used.iter().filter(|d| d["turnCost"]["amount"].is_number()).count();
+            let said: (&[i64], usize) = match kind {
+                "claude" => (&[420], 0),
+                "grok" => (&[28_698], 1),
+                _ => (&[], 0),
+            };
+            assert_eq!((tokens.as_slice(), costs), said, "{kind}: what its own turn used: {used:?}");
         }
         let evs = events(&h.solos, &id);
         let ended = &data_of(&evs, "background.ended")[0];

@@ -174,6 +174,14 @@ def own_turn(agent, sid, k, name):
             agent.log("own turn cancelled")
         else:
             say("我看过结果了。")
+        # Its model call, told as it ends; Grok's turn says the sum once more, with what it cost.
+        if k == "claude":
+            agent.model_call(sid, "fake-model", 400, 20)
+        if k == "grok":
+            used = agent.GROK_COUNTS
+            agent.send({"jsonrpc": "2.0", "method": "_x.ai/session_notification", "params": {"sessionId": sid, "update": {
+                "sessionUpdate": "response_completed", "usage": {"input_tokens": used["inputTokens"] - used["cachedReadTokens"],
+                    "output_tokens": used["outputTokens"], "cache_read_input_tokens": used["cachedReadTokens"]}}}})
         if k == "claude":
             update(agent, sid, {"sessionUpdate": "async_task_state_update", "asyncTaskId": turn, "state": "failed" if CANCEL.is_set() else "completed"})
         if k == "grok":

@@ -240,7 +240,7 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::RunDelivered => "delivered",
         EventKind::SubtaskBlocked => "blocked",
         EventKind::SubtaskSkippedByDecision | EventKind::SessionPrompt => "forward",
-        EventKind::SessionParked | EventKind::SessionRetrying => "waiting",
+        EventKind::SessionParked | EventKind::SessionRetrying | EventKind::SessionCompaction => "waiting",
         EventKind::ToolCall | EventKind::ToolStarted | EventKind::BackgroundStarted | EventKind::BackgroundEnded => {
             "tool"
         }

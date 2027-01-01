@@ -56,9 +56,10 @@ pub enum News {
     TurnBegan {
         id: String,
     },
+    /// Turn `id` is over; `answer` has what the agent says it used, as the answer to a prompt would.
     TurnOver {
         id: String,
-        usage: Option<Value>,
+        answer: Value,
     },
 }
 
@@ -196,8 +197,7 @@ fn grok(method: &str, params: &Value) -> Option<News> {
         }
         "_x.ai/session_notification" if u["sessionUpdate"] == "turn_completed" => {
             let id = string(&u["prompt_id"]).filter(|id| id.starts_with(GROK_TURN))?;
-            let usage = super::grok::turn_usage(&json!({ "_meta": { "usage": u["usage"] } }));
-            Some(News::TurnOver { id, usage })
+            Some(News::TurnOver { id, answer: json!({ "_meta": { "usage": u["usage"] } }) })
         }
         _ => None,
     }
@@ -286,8 +286,9 @@ mod tests {
             let update = json!({ "sessionUpdate": "turn_completed", "prompt_id": prompt, "usage": usage });
             says("_x.ai/session_notification", json!({ "update": update }))
         };
-        let Some(News::TurnOver { usage: Some(usage), .. }) = done("task-completed-t1") else { panic!() };
-        assert_eq!((&usage["inputTokens"], &usage["outputTokens"]), (&json!(60), &json!(5)));
+        let Some(News::TurnOver { answer, .. }) = done("task-completed-t1") else { panic!() };
+        let used = crate::kinds::AgentKind::Grok.profile().turn_usage.unwrap()(&answer).unwrap().models.remove(0).1;
+        assert_eq!((used.input, used.output), (Some(60), Some(5)), "read as the answer to a prompt");
         assert_eq!(done("5d3aea66"), None, "the prompt's own answer says it");
         assert!((GROK.stop.as_ref().unwrap().stopped)(&json!({ "result": { "outcome": "killed" } })));
         assert!(!(GROK.stop.as_ref().unwrap().stopped)(&json!({ "result": { "outcome": "not_found" } })));

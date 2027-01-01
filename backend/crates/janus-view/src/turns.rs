@@ -195,10 +195,12 @@ pub(super) fn shown<'a>(evs: &[&'a Event], st: &RunState, conflicts: &[&Event]) 
         .collect();
     let repeated = repeated_modes(evs);
     let told = told_beside(evs);
+    let outdated = outdated_compactions(evs);
     evs.iter()
         .copied()
         .filter(|e| match e.kind() {
             EventKind::RunFailed => !told.contains(&e.seq),
+            EventKind::SessionCompaction => !outdated.contains(&e.seq),
             EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => !tool_hidden(e, &done),
             EventKind::SessionControl => !repeated.contains(&e.seq),
             _ => visible(e, st, conflicts),
@@ -217,6 +219,15 @@ fn told_beside(evs: &[&Event]) -> HashSet<i64> {
             (EventKind::RunFailed, EventKind::QuotaRanOut) => Some(w[0].seq),
             _ => None,
         })
+        .collect()
+}
+
+/// What was said of each compaction before its newest word on it (`Compaction`).
+fn outdated_compactions(evs: &[&Event]) -> HashSet<i64> {
+    let mut newest: HashMap<i64, i64> = HashMap::new();
+    evs.iter()
+        .filter(|e| e.kind() == EventKind::SessionCompaction)
+        .filter_map(|e| newest.insert(data(e)["of"].as_i64().unwrap_or(e.seq), e.seq))
         .collect()
 }
 

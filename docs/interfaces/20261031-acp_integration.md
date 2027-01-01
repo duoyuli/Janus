@@ -84,6 +84,7 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 - 这之前的逐字输出是实时帧，不入库，没有它一切照常。事件和帧各走一路，先后不定，用事件序号判断哪个新（[`Previews`](../../backend/crates/janus-view/src/preview.rs)）。
 - 只有最新一次才有用的状态（上下文用了多少、正在哪个调用里）留在内存里，由视图叠加显示，变化时经实时帧提醒应用重读视图（[`now.rs`](../../backend/crates/janus-session/src/now.rs)）。上下文用量在一轮结束时写一条 `session.usage`，很长的一轮隔几分钟补一条，重启后看到的就是它，账本和负责人也读它。
 - 一轮的用量按 Agent 报的原样记录，没报的留空，不估算；怎样合计见[用量](20261213-usage.md)。
+- Agent 压缩上下文时，状态行写「正在压缩上下文」，会话里一条分隔线写着结果；自动压缩和用户用命令压缩的一样显示（[`compaction.rs`](../../backend/crates/janus-session/src/compaction.rs)）。前后大小只在 Agent 给了时写。不报压缩的 Agent（Pi 只有一段回复，Antigravity 什么都不说）不从正文里猜。
 - Agent 自己重试模型请求时显示「正在重试」，不算有动静。Agent 把登录问题当普通回复说出来的，按出错处理（[`Profile::answered`](../../backend/crates/janus-agents/src/kinds/profile.rs)）；`pi-acp` 把模型报错的一轮当正常结束，原因由 Janus 的启动器从 Pi 的输出里取出来带上（[`janus-pi-report.mjs`](../../backend/crates/janus-assets/pi/janus-pi-report.mjs)），不读它的会话记录。
 
 <a id="new_kind"></a>
