@@ -135,6 +135,9 @@ impl Sessions {
             }
             SessionAction::Retract { id, to } => self.retract(h, id, to),
             SessionAction::Interrupt { to, by } => self.send_steer(h, to.send_to(), Steer::Interrupt(by.clone())),
+            SessionAction::StopBackground { id, to } => {
+                self.send_steer(h, to.send_to(), Steer::StopBackground(id.clone()))
+            }
             SessionAction::TakeOver(to) => self.send_steer(h, to.send_to(), Steer::TakeOver),
             SessionAction::HandBack(to) => self.send_steer(h, to.send_to(), Steer::HandBack),
             SessionAction::Finish(to) => self.send_steer(h, to.send_to(), Steer::Finish),

@@ -236,6 +236,7 @@ impl Sessions {
                 }
             }
             Steer::Control(control) => self.apply_control(h, conn, sid, control, ctx).await,
+            Steer::StopBackground(id) => self.stop_background(h, conn, sid, &id, ctx).await,
             Steer::HandBack => {
                 if c.held_by_person() {
                     self.hand_back(h, c, ctx, false);

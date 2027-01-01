@@ -6,6 +6,7 @@ use janus_kernel::testkit::TestRecords;
 mod acts;
 mod aside;
 mod audit;
+mod background;
 mod board;
 mod card;
 mod chat_copies;

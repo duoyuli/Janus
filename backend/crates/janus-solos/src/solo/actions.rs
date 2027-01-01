@@ -223,6 +223,7 @@ impl Solos {
         self.recover_moves();
         janus_base::config::logged(self.recover_copies(), "recovering the chats' copies");
         for id in self.k.db.unfinished_solos()? {
+            janus_base::config::logged(self.sessions.background_lost(&id), &format!("the background of {id}"));
             let recovered = self
                 .sessions
                 .record(

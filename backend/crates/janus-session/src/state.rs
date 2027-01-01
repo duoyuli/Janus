@@ -28,6 +28,8 @@ pub struct HubState<X> {
     pub mcp_token: String,
     /// The main session: the lead's, a chat's, a Loop's or a consolidation's.
     pub main: MainSession,
+    /// What the main session's agent has in the background.
+    pub background: crate::background::Background,
     /// It was stopped before it read what waits for it among the notes (`Sessions::stop_unread`): they
     /// start no turn, and go in with the next message to it.
     pub stopped_unread: bool,
@@ -43,6 +45,7 @@ impl<X> HubState<X> {
             quota: vec![],
             mcp_token: String::new(),
             main: MainSession::default(),
+            background: Default::default(),
             stopped_unread: false,
             holder,
         }

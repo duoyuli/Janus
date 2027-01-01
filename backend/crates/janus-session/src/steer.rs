@@ -27,6 +27,8 @@ pub enum Steer {
     /// Close the session's agent if it is idle and nothing in its run needs it (`park`); ignored
     /// in a turn, for the reason given. The next message or wake opens it again.
     Park(Parked),
+    /// Stop one of the commands its agent runs in the background, by the id it is on record with.
+    StopBackground(String),
     /// Switch one of the session's controls.
     Control(SessionControl),
     /// The person's new goal for the lead (`/goal …`): it stops the running turn and is the next

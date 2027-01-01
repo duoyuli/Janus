@@ -353,6 +353,9 @@ impl Sessions {
                 }
                 Some(Steer::Control(c)) => self.apply_control(h, session.conn, session.sid, c, ctx).await,
                 Some(Steer::Retract(id)) => self.retract_between_turns(h, ctl, ctx, &id),
+                Some(Steer::StopBackground(id)) => {
+                    self.stop_background(h, session.conn, session.sid, &id, ctx).await;
+                }
                 // The person holds this session: it is not idle.
                 Some(Steer::TakeOver | Steer::Interrupt(_) | Steer::Park(_)) => {}
             }

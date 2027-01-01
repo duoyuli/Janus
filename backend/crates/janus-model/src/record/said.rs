@@ -158,6 +158,15 @@ pub fn said(e: &Event, l: Lang) -> String {
             (Some(why), Some(n)) => why.text(l, n),
             _ => e.text.clone(),
         },
+        EventKind::TurnBegan => l.pick("Agent 自己接着往下做", "The Agent goes on by itself").into(),
+        EventKind::BackgroundStarted => {
+            let command = clip(&text(&d["command"]), 80);
+            tr!(l, "在后台运行：{command}", "Runs in the background: {command}")
+        }
+        EventKind::BackgroundEnded => {
+            let command = clip(&text(&d["input"]), 80);
+            tr!(l, "后台命令结束：{command}", "Background command over: {command}")
+        }
         EventKind::SessionRetrying if d["over"] == true => {
             l.pick("不再重试，接着做", "Got through, no longer trying again").into()
         }

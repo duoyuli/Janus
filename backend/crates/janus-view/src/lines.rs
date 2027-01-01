@@ -349,7 +349,7 @@ impl CallState {
             (EventKind::ToolStarted, _) => CallState::Waiting,
             (_, Some(CallEnd::Failed)) => CallState::Failed,
             (_, Some(CallEnd::Cancelled)) => CallState::Cancelled,
-            (_, Some(CallEnd::Completed) | None) => CallState::Done,
+            (_, Some(CallEnd::Completed | CallEnd::Background) | None) => CallState::Done,
         }
     }
 
@@ -493,7 +493,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::RunFailed | K::LeadFailed => "✕",
         K::RunInterrupted => "■",
         K::MemberStatus => "·",
-        K::ToolCall | K::ToolStarted => "⌘",
+        K::ToolCall | K::ToolStarted | K::BackgroundStarted | K::BackgroundEnded => "⌘",
         K::ToolCompleted => "✓",
         K::SessionPrompt => "→",
         K::ResultAmended => "✎",
@@ -803,6 +803,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             acts::line(e, st, w, c.own.contains(&e.seq)).or_else(|| Some(Line::Tool(tool(c, e, d))))
         }
         EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => Some(Line::Tool(tool(c, e, d))),
+        EventKind::BackgroundEnded => Some(Line::Tool(super::background::ended(tool(c, e, d), d, l))),
         // A library skill the agent read, among its calls.
         EventKind::SkillUsed => {
             let name = text(&d["skill"]);
@@ -1422,6 +1423,10 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         (l.pick(used.0, used.1).to_string(), at.join(" · "), false)
     } else {
         label(&name, &c.st.run.relative(&input), &e.text, stage, workdir, l)
+    };
+    let verb = match d["status"].as_str().and_then(janus_model::tools::CallEnd::parse) {
+        Some(janus_model::tools::CallEnd::Background) => l.pick("转到后台运行", "Sent to the background").to_string(),
+        _ => verb,
     };
     ToolLine {
         board: false,

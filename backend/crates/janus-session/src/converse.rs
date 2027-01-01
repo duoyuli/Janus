@@ -124,6 +124,12 @@ pub trait Conversant: Holder + Send + Sync + 'static {
     /// The main session may close now to free its seat.
     fn parkable(&self) -> bool;
 
+    /// Its agent may leave commands running in the background when a turn ends (a chat of the person's): it then begins turns
+    /// by itself, and nothing but the person waits on those it has.
+    fn keeps_background(&self) -> bool {
+        false
+    }
+
     /// Record that the main session closes for `why`; the caller closes it.
     fn park(&self, why: Parked);
 }
@@ -134,6 +140,20 @@ pub enum Next {
     GoOn,
     /// The conversation ends with this turn (a consolidation is one turn).
     Stop,
+}
+
+/// What a conversation goes on with.
+pub enum Goes {
+    /// The next prompt.
+    Prompt(String),
+    /// A turn the agent began by itself, with the first it sent of it where that came between turns.
+    Agent(Option<Incoming>),
+}
+
+/// What opens a turn of the main session (`Goes`), a prompt with the channel it goes in on.
+pub(crate) enum TurnOpens<'a> {
+    Prompt(PromptChannel, &'a str),
+    Agent(Option<Incoming>),
 }
 
 /// A conversation's main session once it is open: loaded (the old session, with the system layer
@@ -344,8 +364,7 @@ fn with_codex_config(
 }
 
 impl Sessions {
-    /// One turn of a run's main session: `prompt` recorded as sent on `channel`, streamed until
-    /// the turn ends, and what the run changed meanwhile recorded. Returns the reply and whether
+    /// One turn of a run's main session, which `opens` it: streamed until the turn ends, and what the run changed meanwhile recorded. Returns the reply and whether
     /// the turn belonged to a goal (a `/goal` command, or a message while one was active).
     pub(crate) async fn main_turn<H: Conversant + ?Sized>(
         &self,
@@ -353,9 +372,12 @@ impl Sessions {
         session: &mut PromptSession<'_>,
         ctl: &mut Control,
         ctx: &Ctx<'_>,
-        channel: PromptChannel,
-        prompt: &str,
+        opens: TurnOpens<'_>,
     ) -> Result<(String, bool)> {
+        let prompt = match &opens {
+            TurnOpens::Prompt(_, prompt) => prompt,
+            TurnOpens::Agent(_) => "",
+        };
         let goal_turn = {
             let mut st = h.hub().st.lock().unwrap();
             st.main.set_in_turn(true);
@@ -363,8 +385,16 @@ impl Sessions {
         };
         // A goal's lead is watched for stalls through each turn.
         h.turn_starting();
-        self.record_session_prompt(h, ctx, session.sid, channel, prompt);
-        let text = self.stream_prompt(h, session, prompt, ctx, Some(ctl)).await?;
+        let text = match opens {
+            TurnOpens::Prompt(channel, prompt) => {
+                self.record_session_prompt(h, ctx, session.sid, channel, prompt);
+                self.stream_prompt(h, session, prompt, ctx, Some(ctl)).await?
+            }
+            TurnOpens::Agent(first) => {
+                self.own_turn_begins(h, ctx);
+                self.stream_own_turn(h, session, first, ctx, ctl).await?
+            }
+        };
         h.turn_streamed();
         Ok((text, goal_turn))
     }
@@ -382,6 +412,7 @@ impl Sessions {
             h.cut_off();
         }
         self.close_session(h, owner, Some(conn), "负责人的会话已结束，撤回这个请求").await;
+        self.background_closed(h, &Ctx { member: "lead", subtask: None, attempt: None, goal: None });
         h.off_turn();
         h.main_ended();
     }
@@ -472,6 +503,9 @@ impl Sessions {
         log: &str,
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
         let mut spec = member_spec(self.spec_for(&lead.agent)?, lead, system, h.leads_board());
+        if h.keeps_background() {
+            crate::background::allow(&mut spec);
+        }
         if lead.kind.profile().trusts_workspaces {
             // Claude Code only runs /goal in a workspace it trusts, in a chat too.
             self.library.trust_claude_workspace(&lead.agent, &h.hub().workdir)?;
@@ -528,10 +562,14 @@ impl Sessions {
         sid: &str,
         ctl: &mut Control,
         ctx: &Ctx<'_>,
-    ) -> Result<Option<String>> {
+    ) -> Result<Option<Goes>> {
         h.hub().st.lock().unwrap().main.used_now();
         // A chat that has just opened or answered is the one used last: one beyond the limit closes.
         h.waiting();
+        // It began one as the last turn ended.
+        if self.in_own_turn(h) {
+            return Ok(Some(Goes::Agent(None)));
+        }
         let mut idle = Box::pin(tokio::time::sleep(self.cfg.idle_after));
         loop {
             tokio::select! {
@@ -539,7 +577,7 @@ impl Sessions {
                     None => return Err(Cancelled.into()),
                     Some(Steer::Goal(m)) => {
                         self.route_message(h, "lead", "", 0, &m.id, Delivery::Prompt);
-                        return Ok(Some(m.text));
+                        return Ok(Some(Goes::Prompt(m.text)));
                     }
                     Some(Steer::Message(m)) => {
                         self.route_message(h, "lead", "", 0, &m.id, Delivery::Prompt);
@@ -548,9 +586,10 @@ impl Sessions {
                             true => String::new(),
                             false => self.take_notes(h, "lead", |n| n.goes_with(None)),
                         };
-                        return Ok(Some(m.text + &notes));
+                        return Ok(Some(Goes::Prompt(m.text + &notes)));
                     }
                     Some(Steer::Control(c)) => self.apply_control(h, conn, sid, c, ctx).await,
+                    Some(Steer::StopBackground(id)) => self.stop_background(h, conn, sid, &id, ctx).await,
                     Some(Steer::Retract(id)) => self.retract_between_turns(h, ctl, ctx, &id),
                     Some(Steer::Finish) => return Ok(None),
                     Some(Steer::Park(why)) if h.parkable() => {
@@ -565,12 +604,12 @@ impl Sessions {
                         self.take_over(h, ctl, ctx, false);
                         let session = PromptSession { conn, rx: &mut *rx, sid };
                         let next = self.wait_for_person(h, &session, ctl, ctx, HandingBack::Words(&resume)).await?;
-                        if next.is_some() {
-                            return Ok(next);
+                        if let Some(next) = next {
+                            return Ok(Some(Goes::Prompt(next)));
                         }
                         ctl.next_turn(h);
                         if let Some(next) = self.left_queued(h, ctl, ctx) {
-                            return Ok(Some(next));
+                            return Ok(Some(Goes::Prompt(next)));
                         }
                         h.let_go_between_turns();
                         h.off_turn();
@@ -584,8 +623,10 @@ impl Sessions {
                     }
                     idle.as_mut().reset(tokio::time::Instant::now() + self.cfg.idle_after);
                 }
+                () = crate::turn::until(self.background_due(h)) => self.look_at_background(h, ctx),
                 msg = rx.recv() => match msg {
                     None | Some(Incoming::Closed) => return Err(anyhow!("Agent 进程已退出")),
+                    Some(msg) if self.between_turns(h, conn, &msg, ctx) => return Ok(Some(Goes::Agent(Some(msg)))),
                     Some(Incoming::Request { id, method, .. }) => {
                         if is_user_request(&method) {
                             conn.respond(id, cancelled_reply(&method)).await?;
@@ -767,7 +808,11 @@ impl Sessions {
             if prompt.is_empty() {
                 h.waits_first();
                 match self.wait_for_message(&**h, &conn, &mut rx, &sid, &mut ctl, &ctx).await? {
-                    Some(text) => prompt.push(Msg { id: "chat-open".into(), text, from: Sender::User }),
+                    Some(Goes::Prompt(text)) => prompt.push(Msg { id: "chat-open".into(), text, from: Sender::User }),
+                    Some(own) => {
+                        let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
+                        return self.converse(&**h, &mut session, &mut ctl, &ctx, own, None).await.map(drop);
+                    }
                     None => return Ok(()),
                 }
             } else {
@@ -783,7 +828,7 @@ impl Sessions {
             }
             let next = prompt.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n");
             let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
-            self.converse(&**h, &mut session, &mut ctl, &ctx, next, None).await.map(drop)
+            self.converse(&**h, &mut session, &mut ctl, &ctx, Goes::Prompt(next), None).await.map(drop)
         }
         .await;
         self.end_main_session(&**h, &owner, &conn).await;
@@ -803,51 +848,59 @@ impl Sessions {
         session: &mut PromptSession<'_>,
         ctl: &mut Control,
         ctx: &Ctx<'_>,
-        mut prompt: String,
+        mut next: Goes,
         mut opening: Option<PromptChannel>,
     ) -> Result<String> {
         loop {
-            let channel = opening.take().unwrap_or_else(|| PromptChannel::of_lead_prompt(&prompt));
-            let (text, goal_turn) = self.main_turn(h, session, ctl, ctx, channel, &prompt).await?;
-            if h.turn_ended(&prompt, &text)? == Next::Stop {
+            let (prompt, opens) = match &mut next {
+                Goes::Prompt(prompt) => {
+                    let channel = opening.take().unwrap_or_else(|| PromptChannel::of_lead_prompt(prompt));
+                    (prompt.as_str(), TurnOpens::Prompt(channel, prompt))
+                }
+                Goes::Agent(first) => ("", TurnOpens::Agent(first.take())),
+            };
+            let (text, goal_turn) = self.main_turn(h, session, ctl, ctx, opens).await?;
+            if h.turn_ended(prompt, &text)? == Next::Stop {
                 return Ok(text);
             }
             // A new goal stopped the turn: it is the next prompt, the goal from now on.
             if !ctl.held_by_person()
                 && let Some(g) = ctl.goal.take()
             {
-                prompt = self.take_goal(h, ctx, g);
+                next = Goes::Prompt(self.take_goal(h, ctx, g));
                 continue;
             }
             if !ctl.held_by_person() && ctl.has_queued() {
                 // A slash command goes as typed, and the words handing the session back say it;
                 // the person's words go as the holder puts them.
-                prompt = match self.take_queued(h, ctl, ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"))
-                {
-                    Batch::Messages(next) => h.queued_messages(next),
-                    batch => batch.into_text(),
-                };
+                next = Goes::Prompt(
+                    match self.take_queued(h, ctl, ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"))
+                    {
+                        Batch::Messages(words) => h.queued_messages(words),
+                        batch => batch.into_text(),
+                    },
+                );
                 continue;
             }
             // Interrupted: the person holds the session, and decides whether it goes on or the
             // turn's work stands as it is. A holder without takeover is never held.
             if ctl.held_by_person()
                 && let Some(resume) = h.resume_words()
-                && let Some(next) = self.wait_for_person(h, session, ctl, ctx, HandingBack::Words(&resume)).await?
+                && let Some(words) = self.wait_for_person(h, session, ctl, ctx, HandingBack::Words(&resume)).await?
             {
-                prompt = next;
+                next = Goes::Prompt(words);
                 continue;
             }
             h.settled(&text, goal_turn);
             ctl.next_turn(h);
-            if let Some(next) = self.left_queued(h, ctl, ctx) {
-                prompt = next;
+            if let Some(words) = self.left_queued(h, ctl, ctx) {
+                next = Goes::Prompt(words);
                 continue;
             }
             h.off_turn();
             let PromptSession { conn, rx, sid } = session;
             match self.wait_for_message(h, conn, rx, sid, ctl, ctx).await? {
-                Some(next) => prompt = next,
+                Some(goes) => next = goes,
                 None => return Ok(text),
             }
         }

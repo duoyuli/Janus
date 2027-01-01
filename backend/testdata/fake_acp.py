@@ -141,6 +141,8 @@ what Janus's launcher would hand Pi (`as_pi`); a new session's response names a 
 API in JANUS_PI_PROVIDER is logged with its key left out ("pi provider <api> <baseUrl> <model> key"). "[pi-fail:<name>]"
 in a chat's message fails the turn as Pi's model did (`PI_ERRORS`), "[pi-retry]" asks it once more and then answers; while FAKE_DIR/pi-fails exists, every turn fails as the one it names.
 
+"[bg:<name>]" in a chat's message leaves a command running in the background (fake_background.py).
+
 Started to sign in to an account it is fake_login.py.
 """
 
@@ -161,6 +163,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 if "login" in sys.argv:
     import fake_login
     fake_login.run()
+import fake_background  # noqa: E402
 import fake_work  # noqa: E402
 
 # @project-doc docs/operations/20261031-testing.md#fake_agent
@@ -569,6 +572,7 @@ def on_term(signum, _frame):
     """Stop as asked, once FAKE_DIR/exit-hold is gone (an agent slow to stop)."""
     while os.path.exists(os.path.join(DIR, "exit-hold")):
         time.sleep(0.02)
+    fake_background.end_all()
     signal.signal(signum, signal.SIG_DFL)
     os.kill(os.getpid(), signum)
 
@@ -1031,6 +1035,7 @@ def prompt(msg):
                 {"content": "再算一遍", "status": "pending", "priority": "low"}]}}})
             snapshot(sid, 52000, 200000)
         here = sys.modules[__name__]
+        fake_background.start(here, sid, text)
         if "[work]" in text and fake_work.work(here, sid):
             return {"stopReason": "cancelled"}
         if "[calls]" in text and fake_work.run_calls(here, sid):
@@ -1795,6 +1800,8 @@ def log_collaboration(params):
 for line in STDIN:
     msg = json.loads(line)
     method, mid = msg.get("method"), msg.get("id")
+    if fake_background.takes(sys.modules[__name__], msg):
+        continue
     if mid is None:
         continue
     try:
@@ -1819,6 +1826,7 @@ for line in STDIN:
             res = {"protocolVersion": 1, "agentInfo": {"name": "fake"}, "agentCapabilities": caps}
             if os.path.exists(os.path.join(DIR, "steer")):
                 res["_meta"] = {"steering": {"supported": True}}
+            fake_background.declare(sys.modules[__name__], msg["params"], res)
         elif method == "session/new":
             msg["params"] = as_kind(msg["params"])
             if lead_session(msg["params"]):

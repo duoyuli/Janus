@@ -11,6 +11,7 @@ use agent_client_protocol::{
     is_connection_terminated, is_incoming_transport_closed,
 };
 use anyhow::{Context, Result, anyhow, bail};
+use janus_agents::kinds::background::Background;
 use janus_agents::quota::account::QuotaReporter;
 use janus_base::process::{Family, StartAsync};
 use janus_base::zh;
@@ -51,6 +52,8 @@ pub struct AgentSpec {
     pub pins: Vec<Arc<janus_agents::runtimes::VersionPin>>,
     /// Takes what it reports of its account's quota; none for a kind whose runtime does not.
     pub quota: Option<Arc<QuotaReporter>>,
+    /// The session may leave commands running in the background (`background::allow`).
+    pub background: bool,
 }
 
 pub enum Incoming {
@@ -99,6 +102,8 @@ pub struct AcpConn {
     pub steering: bool,
     /// The kind of agent it is, for what its driver says of its sessions.
     pub kind: janus_agents::kinds::AgentKind,
+    /// How it tells of what it runs in the background, for a session that may and an agent that does.
+    pub(crate) background: Option<&'static Background>,
     /// Takes what it reports of its account's quota, when it declared that it does.
     quota: Option<Arc<QuotaReporter>>,
     /// Keeps what this session was started from (`AgentSpec::pins`).
@@ -148,6 +153,7 @@ impl AcpConn {
         let notification_tx = tx.clone();
         let handler_pending = pending.clone();
         let quota = spec.quota.clone();
+        let air = air(spec);
         let task = tokio::spawn(async move {
             let result = Client
                 .v1()
@@ -200,7 +206,7 @@ impl AcpConn {
                                     // AIR clients get the goal extension and the AIR tool-call report. A
                                     // command's output comes in `_meta.terminal_output_delta` pieces: an AIR
                                     // client that does not take them gets no output from Codex at all.
-                                    "_meta": { "jetbrains": { "air": {} }, "terminal_output_delta": true }
+                                    "_meta": { "jetbrains": { "air": air }, "terminal_output_delta": true }
                                 },
                                 "clientInfo": { "name": "janus", "version": janus_base::config::version() }
                             }),
@@ -258,6 +264,7 @@ impl AcpConn {
             capabilities: init["agentCapabilities"].clone(),
             steering: init["_meta"]["steering"]["supported"] == true,
             kind: spec.kind,
+            background: spec.kind.profile().background.as_ref().filter(|b| spec.background && (b.tells)(&init)),
             _pins: spec.pins.clone(),
             seat: StdMutex::new(None),
             computer_use: StdMutex::new(None),
@@ -443,6 +450,15 @@ impl Drop for AcpConn {
             task.abort();
         }
     }
+}
+
+/// What Janus takes of the AIR extension, beside what every AIR client gets.
+fn air(spec: &AgentSpec) -> Value {
+    let mut takes = vec![];
+    if spec.background {
+        takes.push("asyncTasks");
+    }
+    if takes.is_empty() { json!({}) } else { json!({ "version": 1, "capabilities": takes }) }
 }
 
 /// How a request ended (`AcpConn::exchange`).

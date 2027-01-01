@@ -251,6 +251,12 @@ pub enum SessionAction {
         #[serde(skip)]
         by: Option<Stopper>,
     },
+    /// Stop one of the commands the session's agent runs in the background, by its id.
+    StopBackground {
+        id: String,
+        #[serde(flatten)]
+        to: SessionTarget,
+    },
     TakeOver(SessionTarget),
     HandBack(SessionTarget),
     Finish(SessionTarget),
@@ -347,6 +353,7 @@ impl SessionAction {
             SessionAction::Control { .. } => "control",
             SessionAction::Retract { .. } => "retract",
             SessionAction::Interrupt { .. } => "interrupt",
+            SessionAction::StopBackground { .. } => "stopBackground",
             SessionAction::TakeOver(_) => "takeOver",
             SessionAction::HandBack(_) => "handBack",
             SessionAction::Finish(_) => "finish",
@@ -360,6 +367,7 @@ impl SessionAction {
             SessionAction::Control { to, .. }
             | SessionAction::Retract { to, .. }
             | SessionAction::Interrupt { to, .. }
+            | SessionAction::StopBackground { to, .. }
             | SessionAction::TakeOver(to)
             | SessionAction::HandBack(to)
             | SessionAction::Finish(to) => &to.subtask,

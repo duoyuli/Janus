@@ -156,6 +156,13 @@ wire_enum! {
         TurnStopped = "turn.stopped",
         /// A notice the agent put in front of the person (ACP `notice`).
         SessionNotice = "session.notice",
+        /// The agent began a turn by itself, one of its background commands being done: nobody's words
+        /// opened it.
+        TurnBegan = "turn.began",
+        /// A command of a chat's agent goes on in the background, and is over (`HowEnded`); what it
+        /// writes meanwhile only goes out live.
+        BackgroundStarted = "background.started",
+        BackgroundEnded = "background.ended",
         /// The agent tries a failed model request again by itself (`data.step`, `data.reason`), or no
         /// longer does (`data.over`).
         SessionRetrying = "session.retrying",
@@ -266,13 +273,13 @@ impl EventKind {
             )
         {
             AuditCategory::Messages
-        } else if matches!(self, MemberMessage | TurnStopped | ChatChanges) {
+        } else if matches!(self, MemberMessage | TurnBegan | TurnStopped | ChatChanges) {
             AuditCategory::Progress
         } else if matches!(family, "critique" | "issue") {
             AuditCategory::Critiques
         } else if family == "output" || self == ContextHandoff {
             AuditCategory::Outputs
-        } else if family == "tool" || self == MemberStatus {
+        } else if matches!(family, "tool" | "background") || self == MemberStatus {
             AuditCategory::Progress
         } else {
             AuditCategory::Subtasks
@@ -347,6 +354,9 @@ mod tests {
             ("member.status", "progress"),
             ("tool.call", "progress"),
             ("tool.completed", "progress"),
+            ("turn.began", "progress"),
+            ("background.started", "progress"),
+            ("background.ended", "progress"),
             ("output.created", "outputs"),
             ("context.handoff", "outputs"),
             ("critique.opened", "critiques"),

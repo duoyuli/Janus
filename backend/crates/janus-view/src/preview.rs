@@ -52,6 +52,9 @@ pub struct Preview {
     pub text: String,
     pub thought: String,
     pub tools: BTreeMap<String, Tool>,
+    /// The last lines of what runs in the background, by the id it runs under. They outlive a turn.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub background: BTreeMap<String, String>,
     /// The run's newest event when the text was previewed.
     #[serde(skip)]
     seq: i64,
@@ -59,7 +62,7 @@ pub struct Preview {
 
 impl Preview {
     fn is_empty(&self) -> bool {
-        self.text.is_empty() && self.thought.is_empty() && self.tools.is_empty()
+        self.text.is_empty() && self.thought.is_empty() && self.tools.is_empty() && self.background.is_empty()
     }
 }
 
@@ -111,6 +114,12 @@ impl Previews {
                 let removed = self.sessions.get_mut(&k).is_some_and(|s| s.tools.remove(&id).is_some());
                 if removed { self.touched(&k) } else { vec![] }
             }
+            EventKind::BackgroundEnded => {
+                let id = text(&d["id"]);
+                let removed = self.sessions.get_mut(&k).is_some_and(|s| s.background.remove(&id).is_some());
+                self.done.insert((k.clone(), id));
+                if removed { self.touched(&k) } else { vec![] }
+            }
             _ => vec![],
         }
     }
@@ -153,9 +162,18 @@ impl Previews {
                 };
                 self.sessions.entry(k.clone()).or_default().tools.insert(id, tool);
             }
-            "end" => {
-                if self.sessions.remove(&k).is_none() {
+            "background" => {
+                let id = text(&f["id"]);
+                if self.done.contains(&(k.clone(), id.clone())) {
                     return vec![];
+                }
+                self.sessions.entry(k.clone()).or_default().background.insert(id, text(&f["output"]));
+            }
+            "end" => {
+                let Some(was) = self.sessions.remove(&k) else { return vec![] };
+                if !was.background.is_empty() {
+                    let left = Preview { background: was.background, ..Preview::default() };
+                    self.sessions.insert(k.clone(), left);
                 }
             }
             _ => return vec![],

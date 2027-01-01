@@ -91,6 +91,12 @@ pub struct SoloRecord {
 }
 
 impl Solo {
+    /// Whether its agent is at work, which closing it would cut off: in a turn, or with something in the background.
+    pub(crate) fn at_work(&self) -> bool {
+        let st = self.hub.st.lock().unwrap();
+        st.main.in_turn() || st.background.any()
+    }
+
     pub fn new(r: SoloRecord) -> Solo {
         Solo {
             solos: r.solos,

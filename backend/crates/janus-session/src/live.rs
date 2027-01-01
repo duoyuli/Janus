@@ -102,7 +102,11 @@ fn said_tail(unshown: &str) -> String {
 
 /// A running tool's output so far (`calls::output_text`), as its last lines.
 pub fn tool_tail(entry: &Value) -> String {
-    let text = crate::calls::output_text(entry);
+    last_lines(&crate::calls::output_text(entry))
+}
+
+/// The last lines of a command's output, as a preview shows it.
+pub(crate) fn last_lines(text: &str) -> String {
     let lines: Vec<&str> = text.trim_end().lines().collect();
     let start = lines.len().saturating_sub(TAIL_LINES);
     janus_base::text::tail(&lines[start..].join("\n"), TAIL_CHARS)
