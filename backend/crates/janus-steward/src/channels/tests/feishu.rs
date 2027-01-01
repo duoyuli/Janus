@@ -803,6 +803,32 @@ async fn an_app_turned_off_is_found_out_by_sending() {
     until("well again", || feishu(&app)["problem"].is_null()).await;
 }
 
+/// What waited while the connection lapsed goes once connected again, before the person writes; and connecting again
+/// offers the way by hand too, which may be the only one a company allows.
+#[tokio::test]
+async fn what_waited_out_a_lapse_goes_once_connected_again() {
+    let (url, s) = stand_in().await;
+    let app = ready("lapse-waits", &url);
+    connected(&app, &s).await;
+    app.save_steward_settings(typed(json!({ "briefPush": true }))).unwrap();
+    {
+        let mut s = s.lock().unwrap();
+        s.endpoint_error = Some(20002);
+        s.push.as_ref().unwrap().send(Message::Close(None)).unwrap();
+    }
+    until("lapsed", || feishu(&app)["state"] == "lapsed").await;
+    let brief = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
+    let outcome = || app.k.db.outbox(&brief).unwrap().map(|s| s.outcome);
+    until("waits", || outcome() == Some(Delivery::Pending)).await;
+    let shown = feishu(&app);
+    assert!(shown["button"].is_null() && shown["open"] == "重新连接", "the ways are shown first: {shown}");
+    assert_eq!(shown["ways"].as_array().unwrap().len(), 2);
+    s.lock().unwrap().endpoint_error = None;
+    s.lock().unwrap().registers.push_back(made(json!({ "open_id": ME })));
+    app.channel_connect(ChannelKind::Feishu, ConnectAsk::default()).unwrap();
+    until("sent", || outcome() == Some(Delivery::Sent)).await;
+}
+
 /// An app that is gone is not asked for all the time: once more after an hour, and then no more.
 #[tokio::test]
 async fn an_app_that_is_gone_pauses_and_then_stops() {

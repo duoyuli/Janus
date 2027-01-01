@@ -149,8 +149,8 @@ impl Steward {
                 Lapse::Paused => words.paused,
                 Lapse::Stopped => words.stopped,
             });
-            // With nothing to fill in, connecting again begins at once.
-            let plain = words.ways.first().is_none_or(|w| w.inputs.is_empty());
+            // With nothing to fill in, whichever way, connecting again begins at once.
+            let plain = words.ways.iter().all(|w| w.inputs.is_empty());
             view[if plain { "button" } else { "open" }] = json!(tr!(l, "重新连接", "Connect again"));
             view["ways"] = ways(words.ways);
             return Ok(view);

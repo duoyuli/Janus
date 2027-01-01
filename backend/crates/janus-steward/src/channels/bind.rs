@@ -389,7 +389,12 @@ impl Steward {
         *bind = Bind::Idle;
         kind.log(format!("管家连上了（协议 {}）", b.protocol));
         // Still under the binding's lock, so nothing comes between keeping it and receiving.
-        self.start_receiving(Creds { link, token: b.token })
+        self.start_receiving(Creds { link, token: b.token })?;
+        drop(bind);
+        // What waited for a connection that lapsed goes now: here, or where the person picked. Connected it is,
+        // whatever comes of that.
+        janus_base::config::logged(self.push_there(), "what waited not sent");
+        Ok(())
     }
 }
 
