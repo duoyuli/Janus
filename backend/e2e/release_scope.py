@@ -132,6 +132,7 @@ AREAS = (
     Area("Agent 的环境和权限", r"host_?env|env_?(text|drafts)|sandbox|environment\.rs|local_config|permissions(page|view|settings)|macpermissions", ("host-env",), ("permissions",), ("host-env",)),
     Area("额度和用量", r"quota|usage", ("quota", "usage"), ("quota", "preferences")),
     Area("谁能用接口", r"janus-access/|other_?devices", ("access",), (), ("access",)),
+    Area("回复里的代码和图", r"diagram|code_?(colors|language|marks|text)", ("reply-code",), ("first-path",)),
     Area("Artifact", r"artifact", ("artifacts",), ("pages",), also=(PAGES,)),
     Area("资源库", r"mcp|skill|code-mode/|janus-library/src/(view/|deliver|sources)|session/src/(router/|calls)|library(view|store|page|row)|/library\.swift|\.library|sessionresources|resources(view)?\.|recommended",
          ("skills", "mcp-eras"), ("library", "session-resources")),

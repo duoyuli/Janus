@@ -68,6 +68,7 @@ package struct SessionScroll: View {
         // A margin of the scroll view, not padding around the rows, so that the end has the margin
         // below it in view.
         .contentMargins(.all, inset, for: .scrollContent)
+        .environment(\.threadScroll, thread)
         .probedSessionScroll(following: thread.near)
         .onScrollPhaseChange { _, phase in
             let now = phase == .tracking || phase == .interacting || phase == .decelerating
