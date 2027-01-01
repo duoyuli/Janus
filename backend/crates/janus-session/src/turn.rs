@@ -536,6 +536,27 @@ impl Sessions {
         }
     }
 
+    /// Update `u` may write at another piece than the one not shown yet: that one goes on record first, so the
+    /// record has thoughts and messages as they came. A message right after another stands apart from it, as
+    /// in the agent's own interface.
+    fn piece<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        u: &Value,
+        out: &mut String,
+        flushed: &mut usize,
+        turn: &mut crate::acp::updates::Turn,
+        ctx: &Ctx<'_>,
+    ) {
+        let Some(piece) = crate::acp::updates::Piece::of(u) else { return };
+        let Some(before) = turn.piece.replace(piece.clone()).filter(|before| *before != piece) else { return };
+        self.flush_thought(h, &mut turn.thought, ctx);
+        self.flush_message(h, out, flushed, ctx);
+        if !before.thought && !piece.thought && !out.ends_with("\n\n") {
+            out.push_str("\n\n");
+        }
+    }
+
     /// Agent text since the last tool call becomes one `member.message` event, so the session reads like a chat.
     /// Text streams in pieces; each piece keeps its own whitespace, so pieces joined back
     /// together (the app's bubble, the lead's summary) are the text the agent wrote, code blocks
@@ -613,6 +634,7 @@ impl Sessions {
                 );
             }
             "agent_message_chunk" => {
+                self.piece(h, u, out, flushed, turn, ctx);
                 if let Some(t) = u["content"]["text"].as_str() {
                     out.push_str(t);
                 }
@@ -626,6 +648,7 @@ impl Sessions {
                 if first {
                     self.flush_thought(h, &mut turn.thought, ctx);
                     self.flush_message(h, out, flushed, ctx);
+                    turn.piece = None;
                 }
                 let id = u["toolCallId"].as_str().unwrap_or("").to_string();
                 turn.started.entry(id.clone()).or_insert_with(now_ms);
@@ -679,7 +702,13 @@ impl Sessions {
             "available_commands_update" => self.record_commands(h, u, ctx),
             "usage_update" => self.context_said(h, u, turn, ctx),
             _ => {
+                self.piece(h, u, out, flushed, turn, ctx);
                 if let Some(mut shown) = crate::acp::updates::event_for(u, turn) {
+                    // A line of the conversation: what was said before it is ahead of it.
+                    if matches!(shown.0, EventKind::SessionNotice | EventKind::SessionControl) {
+                        self.flush_thought(h, &mut turn.thought, ctx);
+                        self.flush_message(h, out, flushed, ctx);
+                    }
                     if shown.0 == EventKind::SessionControls {
                         add_members_mode(h, ctx, &mut shown.2);
                     }

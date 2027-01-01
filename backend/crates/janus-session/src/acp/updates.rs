@@ -26,6 +26,8 @@ pub struct Turn {
     pub started: HashMap<String, i64>,
     pub(crate) last_status: i64,
     pub thought: Thought,
+    /// What is being written since it was last shown (`Sessions::piece`).
+    pub(crate) piece: Option<Piece>,
     /// How full its context is, as far as it is not on record yet.
     pub(crate) context: crate::now::Unrecorded,
     pub skills_read: std::collections::HashSet<String>,
@@ -47,6 +49,27 @@ impl Turn {
             false if self.tools.is_empty() => CallsOut::Nothing,
             false => CallsOut::Work,
         }
+    }
+}
+
+/// One message of the agent's, or one stretch of its thinking: what its chunks are told apart by. Chunks with
+/// no `messageId` belong together until something else comes.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Piece {
+    pub thought: bool,
+    id: Option<String>,
+}
+
+impl Piece {
+    /// The piece update `u` writes at, when it is text.
+    pub fn of(u: &Value) -> Option<Piece> {
+        let thought = match u["sessionUpdate"].as_str()? {
+            "agent_thought_chunk" => true,
+            "agent_message_chunk" => false,
+            _ => return None,
+        };
+        u["content"]["text"].as_str().filter(|t| !t.is_empty())?;
+        Some(Piece { thought, id: u["messageId"].as_str().map(str::to_owned) })
     }
 }
 
