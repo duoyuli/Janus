@@ -155,6 +155,7 @@ pub async fn main(build: Build) -> Result<()> {
             wait_notice_after: janus_session::watch::WAIT_NOTICE_AFTER,
             goal_settle: janus_model::session::goal_settle::SETTLE,
             steer_timeout: janus_session::STEER_TIMEOUT,
+            startup_timeout: janus_session::config::STARTUP_TIMEOUT,
             idle_after: janus_session::config::IDLE_AFTER,
             max_agent_sessions: settings.max_agent_sessions,
             max_open_chats: settings.max_open_chats,

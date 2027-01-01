@@ -422,6 +422,10 @@ impl Words {
             let context = match st.run.kind {
                 _ if !failed => Some(self.lang.pick("上一轮没有成功", "The Last Turn Failed")),
                 RecordKind::Goal => None,
+                RecordKind::Solo(_) if st.run.still_there => Some(
+                    self.lang
+                        .pick("没能回到原来的会话，它还在", "Could not go back into the session; it is still there"),
+                ),
                 RecordKind::Solo(SoloKind::Loop) if self.loop_stopped.is_none() => {
                     Some(self.lang.pick("会话已结束，下次开工时再接上", "Session ended; it picks up at the next wake"))
                 }

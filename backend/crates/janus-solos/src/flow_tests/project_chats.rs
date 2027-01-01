@@ -122,7 +122,7 @@ async fn a_temporary_chat_goes_on_in_the_project_it_is_put_in() {
 async fn a_chat_whose_agent_stays_in_its_folder_starts_anew_in_the_project() {
     let h = harness("chat-into-new", &[("lead", false), ("m1", true)], json!({}));
     let mut c = h.solos.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
-    c["kind"] = json!("antigravity");
+    c["kind"] = json!("grok");
     h.solos.k.db.put_config(ConfigKind::Agent, "fake", &c, now_ms()).unwrap();
     let id = chat(&h.solos, "m1", "你好").await;
     first_turn_over(&h, &id).await;
@@ -136,8 +136,11 @@ async fn a_chat_whose_agent_stays_in_its_folder_starts_anew_in_the_project() {
         e.iter().rfind(said).and_then(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
     };
     wait_until(&h.solos, &id, "a new session", |e| history(e).is_some()).await;
-    assert!(history(&events(&h.solos, &id)).unwrap().contains("你好"));
+    let evs = events(&h.solos, &id);
+    assert!(history(&evs).unwrap().contains("你好"));
     assert!(!h.calls().contains("loaded in"), "its old session was not loaded: {}", h.calls());
+    let why = data_of(&evs, "session.replaced");
+    assert!(why.len() == 1 && why[0]["why"] == "moved", "the person is told why: {why:?}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
