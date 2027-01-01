@@ -21,6 +21,7 @@ pub mod steward;
 pub mod steward_briefs;
 pub mod steward_words;
 pub mod teams;
+pub mod usage;
 pub mod verifications;
 
 use anyhow::Result;

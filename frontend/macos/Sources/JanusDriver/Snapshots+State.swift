@@ -653,7 +653,10 @@ extension Snapshots {
     func row(_ r: Served.Session.Row, run: RecordModel, st: Served.Record) -> JSON {
         switch r {
         case .section(let e, let injected, _): return ["kind": "section", "type": JSON(e.type.rawValue), "injected": JSON.array(injected.map { JSON($0.data["channel"].string ?? $0.type.rawValue) })]
-        case .item(let e, _): return ["kind": "item", "type": JSON(e.type.rawValue), "seq": JSON(e.seq)]
+        case .item(let e, _):
+            // What a line across the conversation says, with the smaller one below it.
+            let across: JSON = if case .divider(let text, let sub, _, _)? = st.lines[e.seq] { JSON([text, sub].compactMap { $0 }.joined(separator: "\n")) } else { .null }
+            return ["kind": "item", "type": JSON(e.type.rawValue), "seq": JSON(e.seq), "across": across]
         case .head(let id, let t, let open, _):
             return ["kind": "head", "id": JSON(id), "member": JSON(t.member), "open": open.map { JSON.bool($0) } ?? .null, "running": JSON(t.running), "stats": JSON(t.stats),
                     "summary": JSON(t.summary), "step": JSON(TurnHead.step(run, st, t)), "heading": JSON(t.heading)]

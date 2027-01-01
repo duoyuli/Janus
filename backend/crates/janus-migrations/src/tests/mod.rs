@@ -19,6 +19,7 @@ mod issues;
 mod runs;
 mod settings;
 mod steward;
+mod usage;
 mod verifications;
 
 #[test]

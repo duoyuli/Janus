@@ -26,6 +26,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::status::{AfterRestart, RecordStatus, RunOrigin};
 use janus_model::record::{RecordKind, SoloKind};
+use janus_model::session::compaction::{Compaction, CompactionState};
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::message::{MsgView, UpstreamChange, Work};
 use janus_model::shown::{Act, Asked, Body, Brought, Span, fill};
@@ -513,7 +514,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::MemberMessage => "❝",
         K::UserMessage => "✎",
         K::MessageDelivered => "↪",
-        K::SessionParked | K::SessionRetrying => "◌",
+        K::SessionParked | K::SessionRetrying | K::SessionCompaction => "◌",
         K::SessionTakenOver => "✋",
         K::SessionHandedBack => "↻",
         K::SessionInterrupted => "‖",
@@ -536,6 +537,8 @@ pub(super) struct Ctx<'a> {
     pub own: &'a HashSet<i64>,
     /// Now, in the reader's zone, for 「今天 …」.
     pub clock: Clock,
+    /// The record's sessions are open: what one of them is at goes on.
+    pub live: bool,
     /// Only these events get a line (the session the client shows); all without.
     pub only: Option<&'a HashSet<i64>>,
 }
@@ -562,6 +565,14 @@ pub(super) fn lines(c: &Ctx<'_>) -> BTreeMap<i64, Line> {
 
 fn note(text: String, tone: Option<Tone>) -> Option<Line> {
     Some(Line::Note { text, tone })
+}
+
+/// Where the agent made room in its context: a line across the conversation, with why it did not below. One
+/// its session no longer works on, and that never said how it ended (Janus was stopped in it), was cut short.
+fn compaction_line(c: &Ctx<'_>, e: &Event, said: Compaction) -> Line {
+    let over = said.state == CompactionState::InProgress && !(c.live && c.st.is_compacting(e));
+    let said = if over { Compaction::new(CompactionState::Cancelled) } else { said };
+    Line::Divider { text: said.text(c.words.lang), sub: said.why(c.words.lang), git: None, images: vec![] }
 }
 
 /// Event `e` in one line; `woke` is when the Loop's last wake before it started.
@@ -696,6 +707,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             };
             note(format!("{icon} {said}"), tone)
         }
+        EventKind::SessionCompaction => Compaction::deserialize(d).ok().map(|said| compaction_line(c, e, said)),
         // The agent ended its turn short of done: what happened, and what the person can do.
         EventKind::TurnStopped => {
             let said = match d["reason"].as_str().and_then(StopReason::parse) {
