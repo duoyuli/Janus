@@ -66,7 +66,7 @@ public sealed partial class RecordModel
 
     private async Task Return(Conversation on, Retract message)
     {
-        if (await Act(on.Target.Action("retract").With("id", message.Id))) await PutBack(on, message);
+        if (await Pictures(on, message.Images) is { } images && await Act(on.Target.Action("retract").With("id", message.Id))) PutBack(on, message.Text, images);
     }
 
     /// <summary>Do <paramref name="act"/> to a message that waits. One to be changed is in the composer once the service gave it back. Turned down, because it went in meanwhile, it
@@ -74,23 +74,47 @@ public sealed partial class RecordModel
     public async Task Do(Conversation on, Pending message, WaitingAct act)
     {
         if (!on.Change(message)) return;
+        // Before it leaves the queue: what cannot be had back stays there.
+        var images = act == WaitingAct.Edit ? await Pictures(on, message.Images) : [];
+        if (images is null)
+        {
+            on.Settled(message, free: true, left: false);
+            return;
+        }
         var did = await Act(on.Target.Action(act == WaitingAct.SendNow ? "sendNow" : "unsend").With("id", message.Id));
         on.Settled(message, free: !did, left: did && act != WaitingAct.SendNow);
         if (!did || act != WaitingAct.Edit) return;
-        await PutBack(on, new(message.Id, message.Text, message.Images));
+        PutBack(on, message.Text, images);
         on.Write();
     }
 
-    private async Task PutBack(Conversation on, Retract message)
+    /// <summary>The pictures of a message on its way back into the composer of <paramref name="on"/>, read before it is taken back; null, and the person told why, where one of them
+    /// would be lost.</summary>
+    private async Task<List<Attachment>?> Pictures(Conversation on, Many<string> stored)
     {
+        if (stored.Count > 0 && stored.Count + on.Images.Count > Attachment.Most)
+        {
+            root.Show(L.Text($"输入框里最多放 {Attachment.Most} 张图片，先去掉几张"));
+            return null;
+        }
         var images = new List<Attachment>();
-        foreach (var image in message.Images)
+        foreach (var image in stored)
         {
             // The service keeps it under a name of its own, which would tell the person nothing: by its place.
-            if (await Stored(image) is { } bytes && Attachment.Of(bytes, $"{images.Count + 1}{System.IO.Path.GetExtension(image)}") is { } picture) images.Add(picture);
+            if (await Stored(image) is not { } bytes || Attachment.Of(bytes, $"{images.Count + 1}{System.IO.Path.GetExtension(image)}") is not { } picture)
+            {
+                root.Show(L.Text("这条消息的图片读不出来，它还在原处"));
+                return null;
+            }
+            images.Add(picture);
         }
-        on.Draft = on.Draft.Length == 0 ? message.Text : $"{message.Text}\n{on.Draft}";
-        on.Images = [.. images.Concat(on.Images).Take(Attachment.Most)];
+        return images;
+    }
+
+    private static void PutBack(Conversation on, string text, List<Attachment> images)
+    {
+        on.Draft = on.Draft.Length == 0 ? text : $"{text}\n{on.Draft}";
+        on.Images = [.. images, .. on.Images];
     }
 
     /// <summary>Read what reached the session of <paramref name="on"/> from the resource library.</summary>

@@ -569,6 +569,12 @@ public sealed class RecordTests
         chat.Draft = "";
 
         service.Says(Path + "/actions", """{"message":"不行"}""", HttpStatusCode.BadRequest);
+        // Its picture cannot be had: it would be lost, so the message stays where it is.
+        Assert.True(model.TakeBack(chat));
+        await OneThread.Until(() => model.Root.Toast is not null, "why not");
+        Assert.Equal(("这条消息的图片读不出来，它还在原处", 0), (model.Root.Toast, service.Count($"POST {Path}/actions")));
+
+        service.Says(Path + "/image", "GIF89a");
         Assert.True(model.TakeBack(chat));
         await OneThread.Until(() => model.Root.Problems.Count == 1, "the refusal");
         Assert.True(chat.Empty);
@@ -580,8 +586,7 @@ public sealed class RecordTests
         Assert.Equal("写错了\n先写了", chat.Draft);
         var sent = service.Sent.Last(s => s.Path == Path + "/actions").Body;
         Assert.Equal(("retract", "m1", "lead"), (sent["type"].Str, sent["id"].Str, sent["member"].Str));
-        // Its picture is gone from the service: the words come back without it.
-        Assert.Empty(chat.Images);
+        Assert.Equal(["1.png"], chat.Images.Select(i => i.Name));
         model.Close();
     });
 
@@ -604,6 +609,16 @@ public sealed class RecordTests
         Assert.Equal(["images/a.png"], first.Images);
         Assert.Empty(chat.OnTheirWay[1].Acts);
 
+        // What of it would be lost in the composer keeps it in the queue, where it can be asked for again.
+        await model.Do(chat, first, WaitingAct.Edit);
+        Assert.Equal("这条消息的图片读不出来，它还在原处", model.Root.Toast);
+        service.Says(Path + "/image", "GIF89a");
+        chat.Images = [.. Enumerable.Repeat(Attachment.Of("GIF89a"u8.ToArray(), "x.gif")!, Attachment.Most)];
+        await model.Do(chat, first, WaitingAct.Edit);
+        Assert.Equal("输入框里最多放 10 张图片，先去掉几张", model.Root.Toast);
+        Assert.Equal((0, 2, false, Attachment.Most), (service.Count($"POST {Path}/actions"), chat.OnTheirWay.Count, chat.Changing(first), chat.Images.Count));
+        chat.Images = [];
+
         service.Says(Path + "/actions", """{"message":"这条消息已经送出去了，改不了"}""", HttpStatusCode.Conflict);
         await model.Do(chat, first, WaitingAct.Edit);
         Assert.Equal((1, 2, true), (model.Root.Problems.Count, chat.OnTheirWay.Count, chat.Empty));
@@ -615,7 +630,7 @@ public sealed class RecordTests
         await Task.WhenAll(model.Do(chat, first, WaitingAct.Edit), model.Do(chat, first, WaitingAct.Edit));
         var sent = service.Sent.Where(s => s.Path == Path + "/actions").Skip(before).Select(s => s.Body).ToList();
         Assert.Equal(("unsend", "m1", "lead"), (Assert.Single(sent)["type"].Str, sent[0]["id"].Str, sent[0]["member"].Str));
-        Assert.Equal(("第一条\n先写了", 1), (chat.Draft, chat.Called));
+        Assert.Equal(("第一条\n先写了", 1, 1), (chat.Draft, chat.Called, chat.Images.Count));
         Assert.Equal(["第二条"], chat.OnTheirWay.Select(p => p.Text));
 
         await model.Do(chat, chat.OnTheirWay[0], WaitingAct.SendNow);
