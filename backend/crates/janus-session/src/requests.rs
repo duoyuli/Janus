@@ -95,6 +95,10 @@ impl Sessions {
         if !subtask.is_empty() {
             e = e.subtask(subtask).attempt(n);
         }
+        let asks = self.subagent_asks(h, conn, sid, params);
+        if let Some((who, _)) = &asks {
+            e = e.also(json!({ "subagent": who }));
+        }
         let wait = self.wait_for(h, &key, ctx.owner(), Ask::Request)?;
         self.emit(h, e);
         if let Some(first) = &first {

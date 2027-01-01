@@ -105,6 +105,7 @@ pub(super) static PROFILE: Profile = Profile {
     opening_modes: &[],
     goal: None,
     plan_call: None,
+    subagents: None,
     retrying: Some(report::retrying),
     turn_failed: Some(report::turn_failed),
     turn_usage: None,

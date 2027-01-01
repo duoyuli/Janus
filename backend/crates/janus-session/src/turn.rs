@@ -3,10 +3,12 @@
 
 use crate::Sessions;
 use crate::acp::client::{AcpConn, Incoming};
+use crate::subagents::Heard;
 use crate::watch::CallsOut;
 use crate::*;
 use crate::{open::*, requests::*, steering::Steered};
 use anyhow::{Result, bail};
+use janus_agents::kinds::subagents::News;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::text::clip;
@@ -22,6 +24,7 @@ use janus_model::session::status::*;
 use janus_model::tools::CallEnd;
 use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How long a request Janus answers in the session loop may hold it up: a steered message (after
@@ -35,6 +38,7 @@ pub(crate) const MESSAGE_QUIET: Duration = Duration::from_secs(1);
 /// What a turn has streamed so far, and where following an active goal stands.
 struct Streaming<'t> {
     turn: &'t mut crate::acp::updates::Turn,
+    sid: &'t str,
     /// What the agent has said in the turn, and how much of it is already shown.
     out: String,
     flushed: usize,
@@ -146,6 +150,7 @@ impl Sessions {
         let mut prompt = send(text);
         let mut s = Streaming {
             turn,
+            sid,
             out: String::new(),
             flushed: 0,
             following: false,
@@ -236,12 +241,29 @@ impl Sessions {
     fn arrived<H: Holder + ?Sized>(
         &self,
         h: &H,
-        conn: &AcpConn,
+        conn: &Arc<AcpConn>,
         method: &str,
         params: &Value,
         ctx: &Ctx<'_>,
         s: &mut Streaming<'_>,
     ) {
+        let whole;
+        let params = match s.turn.subagents.hear(conn.kind, s.sid, method, params) {
+            Heard::Own => params,
+            Heard::Nothing => return,
+            Heard::Failed(call) => {
+                whole = call;
+                &whole
+            }
+            Heard::Of(news) => {
+                // What it said before it handed out the work is a piece of its own, as before any call.
+                if matches!(news, News::Began(_)) {
+                    self.flush_said(h, conn, s, ctx);
+                }
+                s.turn.subagents.out = self.subagent_news(h, ctx, conn, s.sid, news);
+                return;
+            }
+        };
         if method != "session/update" {
             return;
         }

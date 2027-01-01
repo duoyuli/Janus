@@ -197,10 +197,21 @@ impl AcpConn {
                                     // Notices (a server unavailable, a fallback) are shown as a
                                     // line in the session, never passed back to the agent.
                                     "session": { "notices": {} },
+                                    // An agent it hands work to has a session of its own (`subagents`).
+                                    "subagents": {},
                                     // AIR clients get the goal extension and the AIR tool-call report. A
                                     // command's output comes in `_meta.terminal_output_delta` pieces: an AIR
                                     // client that does not take them gets no output from Codex at all.
-                                    "_meta": { "jetbrains": { "air": {} }, "terminal_output_delta": true }
+                                    "_meta": {
+                                        "jetbrains": { "air": {
+                                            "version": 1,
+                                            "capabilities": [
+                                                "nativeSubagentSessions",
+                                            ],
+                                        } },
+                                        "opencode/child-session-updates": true,
+                                        "terminal_output_delta": true,
+                                    },
                                 },
                                 "clientInfo": { "name": "janus", "version": janus_base::config::version() }
                             }),
@@ -271,6 +282,11 @@ impl AcpConn {
     /// requests still out.
     pub(crate) async fn closed(&self) {
         while self.open.clone().changed().await.is_ok() {}
+    }
+
+    /// Whether the agent is gone.
+    pub(crate) fn gone(&self) -> bool {
+        self.open.has_changed().is_err()
     }
 
     /// Hand `message` to the server it operates this computer through, which `start` starts when it is the first.
