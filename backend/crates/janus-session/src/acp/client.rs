@@ -199,7 +199,9 @@ impl AcpConn {
                                         // line in the session, never passed back to the agent.
                                         "notices": {},
                                         // What each model call used, as it ends (`tokens`).
-                                        "tokenUsage": {}
+                                        "tokenUsage": {},
+                                        // It makes room in its context, and how that went (`compaction`).
+                                        "compaction": {}
                                     },
                                     // AIR clients get the goal extension and the AIR tool-call report. A
                                     // command's output comes in `_meta.terminal_output_delta` pieces: an AIR

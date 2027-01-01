@@ -13,6 +13,7 @@ use crate::record::status::{AfterRestart, RecordFailure};
 use crate::record::{Actor, LogOwner};
 use crate::run::event_data::LeadNext;
 use crate::run::issues::IssueKind;
+use crate::session::compaction::Compaction;
 use crate::session::first_asked::Returned;
 use crate::session::goal_settle::GoalState;
 use crate::session::status::{Parked, StatusNote};
@@ -158,6 +159,7 @@ pub fn said(e: &Event, l: Lang) -> String {
             (Some(why), Some(n)) => why.text(l, n),
             _ => e.text.clone(),
         },
+        EventKind::SessionCompaction => Compaction::deserialize(d).map_or_else(|_| e.text.clone(), |c| c.text(l)),
         EventKind::SessionRetrying if d["over"] == true => {
             l.pick("不再重试，接着做", "Got through, no longer trying again").into()
         }

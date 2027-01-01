@@ -100,6 +100,7 @@ pub(super) static PROFILE: Profile = Profile {
     }),
     plan_call: None,
     retrying: Some(retrying),
+    compaction: None,
     turn_failed: None,
     tokens_said: None,
     turn_usage: None,

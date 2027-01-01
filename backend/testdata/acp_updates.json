@@ -78,5 +78,17 @@
     {"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "status": "in_progress", "kind": "other", "title": "execute", "locations": [], "rawInput": {"code": "return await tools.{janus}.ask({question:\"保留旧入口吗？\"})"}},
     {"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "status": "in_progress", "kind": "other", "title": "execute", "locations": [], "rawInput": {"code": "return await tools.{janus}.ask({question:\"保留旧入口吗？\"})"}},
     {"sessionUpdate": "tool_call_update", "toolCallId": "call_1", "status": "completed", "locations": [], "content": [{"type": "content", "content": {"type": "text", "text": "#1 送给了项目主控"}}], "rawOutput": {"metadata": {"toolCalls": [{"tool": "{janus}.ask", "status": "completed", "input": {"question": "保留旧入口吗？"}}], "truncated": false}}}
+  ],
+  "claude-compact": [
+    {"sessionUpdate": "agent_message_chunk", "messageId": "m1", "content": {"type": "text", "text": "先看完前面的。"}},
+    {"sessionUpdate": "compaction_update", "compactionId": "c1", "status": "in_progress"},
+    {"hold": "play-go"},
+    {"sessionUpdate": "compaction_update", "compactionId": "c1", "status": "completed", "summary": "前面说了什么。"},
+    {"sessionUpdate": "compaction_update", "compactionId": "c1", "status": "completed", "_meta": {"jetbrains": {"air": {"contextCompaction": {"trigger": "auto", "preTokens": 13219, "postTokens": 3405, "durationMs": 9120}}}}},
+    {"hold": "play-end"}
+  ],
+  "opencode-compact-failed": [
+    {"sessionUpdate": "compaction_update", "compactionId": "msg_1", "status": "in_progress"},
+    {"sessionUpdate": "compaction_update", "compactionId": "msg_1", "status": "failed", "error": {"message": "Model request failed:\noverloaded"}}
   ]
 }

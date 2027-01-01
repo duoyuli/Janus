@@ -34,6 +34,7 @@ pub struct Turn {
     plan: String,
     /// The failed model request the agent is trying again, until it gets on with its work.
     pub(crate) retrying: Option<janus_agents::kinds::Retrying>,
+    pub(crate) compactions: crate::compaction::Compactions,
 }
 
 impl Turn {

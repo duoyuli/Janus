@@ -11,6 +11,7 @@ use crate::usage::Tokens;
 use anyhow::{Result, bail};
 use janus_base::paths::Written;
 use janus_base::zh;
+use janus_model::session::compaction::CompactionState;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -85,6 +86,9 @@ pub struct Profile {
     /// What an update says of a model request the agent is trying again by itself, for one that reports
     /// it.
     pub retrying: Option<fn(&Value) -> Option<Retrying>>,
+    /// What a notification (its method and params) says of the agent making room in its context, for one that
+    /// says it apart from ACP's `compaction_update`.
+    pub compaction: Option<fn(&str, &Value) -> Option<CompactionSaid>>,
     /// Why the turn failed, from an update before its end, for one that ends a turn its model never
     /// answered as if it had.
     pub turn_failed: Option<fn(&Value) -> Option<String>>,
@@ -234,6 +238,18 @@ pub struct Retrying {
     pub step: String,
     /// Why the request failed; the step again when the agent does not say.
     pub reason: String,
+}
+
+/// What an agent says of a compaction of its context.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompactionSaid {
+    /// Which one; none for an agent that names none of them.
+    pub id: Option<String>,
+    pub state: CompactionState,
+    /// The tokens in the context before it and after.
+    pub before: Option<i64>,
+    pub after: Option<i64>,
+    pub error: Option<String>,
 }
 
 /// How an agent is pointed at its isolated config directory.

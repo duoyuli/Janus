@@ -65,6 +65,42 @@ async fn codex_says_when_it_tries_a_request_again() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// An agent making room in its context is on record as it goes, how big the context was with it, and is no
+/// call of a tool. The turn stopped meanwhile, or a model that fails, says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_compaction_is_on_record_as_it_goes() {
+    let (h, id) = chat_on("signals-compact", "claude", "[play:claude-compact] 开始").await;
+    let told = |e: &[Event]| data_of(e, "session.compaction");
+    wait_until(&h.solos, &id, "the compaction", |e| told(e).len() == 1).await;
+    let evs = events(&h.solos, &id);
+    let at = evs.iter().position(|e| e.kind == "session.compaction").unwrap();
+    assert_eq!(told(&evs), [json!({ "state": "in_progress" })]);
+    assert!(evs[..at].iter().any(|e| e.kind == "member.message" && e.text.contains("先看完")), "what it said before");
+    let first = evs[at].seq;
+    go(&h);
+    wait_until(&h.solos, &id, "the size of the context", |e| told(e).len() == 3).await;
+    let done = json!({ "state": "completed", "of": first, "before": 13219, "after": 3405 });
+    assert_eq!(told(&events(&h.solos, &id))[2], done);
+    std::fs::write(h.dir.join("fake/play-end"), "").unwrap();
+    let replies = |n: usize| {
+        move |e: &[Event]| e.iter().filter(|e| e.kind == "member.message" && e.text.contains("回复")).count() == n
+    };
+    wait_until(&h.solos, &id, "the reply", replies(1)).await;
+    assert_eq!(told(&events(&h.solos, &id)).len(), 3, "nothing more as the turn ends");
+
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "[play:opencode-compact-failed] 再来" }));
+    wait_until(&h.solos, &id, "the second reply", replies(2)).await;
+    let failed = told(&events(&h.solos, &id)).pop().unwrap();
+    assert_eq!((&failed["state"], &failed["error"]), (&json!("failed"), &json!("Model request failed:\noverloaded")));
+
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "[play:claude-compact] 接着" }));
+    wait_until(&h.solos, &id, "the third compaction", |e| told(e).len() == 6).await;
+    act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
+    wait_until(&h.solos, &id, "its end", |e| told(e).len() == 7).await;
+    assert_eq!(told(&events(&h.solos, &id))[6]["state"], "cancelled");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Antigravity's notice that the account has to be verified ends the turn as an error, not as a reply:
 /// nothing of it is on record as said, and the chat says what to do. The same words inside a reply are
 /// one.

@@ -19,6 +19,7 @@ mod ask;
 mod ask_user;
 pub mod calls;
 mod checks;
+pub mod compaction;
 mod computer_use;
 pub mod config;
 pub mod converse;

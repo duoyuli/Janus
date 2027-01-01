@@ -117,6 +117,7 @@ impl Sessions {
         let started = now_ms();
         let out = self.stream_turn(h, session, text, ctx, ctl, &mut turn).await;
         self.retry_over(h, &mut turn, ctx);
+        self.end_compactions(h, &mut turn.compactions, ctx);
         self.end_calls(h, &mut turn, ctx);
         if let Ok(text) = &out {
             self.turn_answered(h, ctx, started, text);
@@ -239,6 +240,11 @@ impl Sessions {
         s: &mut Streaming<'_>,
     ) {
         self.tokens_said(h, conn.kind, s.sid, (method, params), ctx);
+        if let Some(said) = crate::compaction::said(conn.kind, s.sid, (method, params)) {
+            // What it said before stands above it.
+            self.flush_said(h, conn, s, ctx);
+            return self.compacting(h, said, &mut s.turn.compactions, ctx);
+        }
         if method != "session/update" {
             return;
         }
@@ -686,7 +692,7 @@ impl Sessions {
     }
 
     /// `said`, an error of the member's agent, without the key a provider may repeat in it.
-    fn redacted<H: Holder + ?Sized>(&self, h: &H, said: &str, ctx: &Ctx<'_>) -> String {
+    pub(crate) fn redacted<H: Holder + ?Sized>(&self, h: &H, said: &str, ctx: &Ctx<'_>) -> String {
         match h.hub().member(ctx.member) {
             Some(m) => self.agents.redact(&m.agent, said),
             None => said.to_string(),

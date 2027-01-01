@@ -8,8 +8,8 @@
 //! employee has another.
 
 use super::{
-    Account, AccountLogin, ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Place,
-    Profile, Said, SessionFolders, TurnUsage,
+    Account, AccountLogin, ApiCheck, CompactionSaid, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept,
+    OpeningMode, Place, Profile, Said, SessionFolders, TurnUsage,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::runtimes::{Packed, RuntimeDef, Source};
@@ -17,6 +17,7 @@ use crate::usage::Tokens;
 use crate::{Agent, AuthMethod};
 use anyhow::Result;
 use janus_base::paths::Written;
+use janus_model::session::compaction::CompactionState;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -134,6 +135,7 @@ pub(super) static PROFILE: Profile = Profile {
     goal: None,
     plan_call: None,
     retrying: None,
+    compaction: Some(compaction),
     turn_failed: None,
     tokens_said: Some(tokens_said),
     turn_usage: Some(turn_usage),
@@ -222,6 +224,25 @@ fn tokens_said(method: &str, params: &Value) -> Option<Said> {
             total: Some(input + output + read.unwrap_or(0) + written.unwrap_or(0)),
         },
     ))
+}
+
+/// Grok's `auto_compact_*`, which it also sends for a `/compact`: only that it is done then.
+fn compaction(method: &str, params: &Value) -> Option<CompactionSaid> {
+    let u = (method == "_x.ai/session_notification").then_some(&params["update"])?;
+    let state = match u["sessionUpdate"].as_str()? {
+        "auto_compact_started" => CompactionState::InProgress,
+        "auto_compact_completed" => CompactionState::Completed,
+        "auto_compact_failed" => CompactionState::Failed,
+        "auto_compact_cancelled" => CompactionState::Cancelled,
+        _ => return None,
+    };
+    Some(CompactionSaid {
+        id: None,
+        state,
+        before: u["tokens_before"].as_i64(),
+        after: u["tokens_after"].as_i64(),
+        error: u["error"].as_str().map(str::to_owned),
+    })
 }
 
 fn tokens(c: &Value) -> Tokens {

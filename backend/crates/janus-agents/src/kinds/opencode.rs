@@ -86,6 +86,7 @@ pub(super) static PROFILE: Profile = Profile {
     goal: None,
     plan_call: None,
     retrying: None,
+    compaction: None,
     turn_failed: None,
     tokens_said: None,
     turn_usage: None,
