@@ -2,14 +2,9 @@
 //! and collaborator subtotals, each subtask, member, attempt and session. Only the server computes it: the app reads
 //! it from `/api/runs/{id}/usage` and only words it (`frontend/macos/Sources/JanusWire/UsageLedger.swift`).
 //!
-//! - **Tokens** come from the agent's own records of the session when Janus found them
-//!   (`source: "records"`, read by `agent_records` while a turn runs and when it ends, however it
-//!   ends): running totals by model, of which each reading's increment counts where that reading
-//!   was taken, as cost readings do. A session with records counts nothing else for tokens.
-//! - Otherwise tokens come from `session/prompt` responses. Each one is the work of that prompt
-//!   (ACP's `usage`; the Claude Code and Codex runtimes start it again at every prompt), so the
-//!   turns of a session are added up. When the response carries `_meta.quota.model_usage`, its rows
-//!   also count subagents and compaction, and they replace `usage` for that turn.
+//! - **Tokens** are what was used since the event before, by model where the agent names one
+//!   (`janus-session`'s `tokens`): added up, each counts for the subtask, attempt and time it is on
+//!   record at. A turn can have several such events; all but the first say `sameTurn`.
 //! - **Context** snapshots (`usage_update`'s `used` / `size`) are the window right now, not
 //!   consumption: only the latest value, the peak and the ratio are kept, never added to tokens.
 //! - **Cost** is a running total per session (`usage_update`'s `cost`): the latest reading counts.
@@ -45,9 +40,6 @@ pub const MANY_COLLABORATORS: usize = 5;
 pub const IDLE_WITHOUT_SUCCESS: i64 = 30 * 60 * 1000;
 /// The run used this many tokens and no session reported a cost.
 pub const COST_BLIND_TOKENS: i64 = 100_000;
-
-/// `session.usage`'s `source` for a reading of the agent's own records (`agent_records`).
-pub const RECORDS_SOURCE: &str = "records";
 
 /// Agent ids to display names, given by the caller (the ledger only knows actors).
 pub type Names = HashMap<String, String>;
@@ -115,6 +107,27 @@ impl Tokens {
         t
     }
 
+    /// One block of counts in a `session/prompt` response. `_meta.quota` spells cache reads
+    /// `cachedInputTokens`, cache writes `cachedWriteTokens` (Claude Code) or `cacheWriteInputTokens`
+    /// (Codex), and reasoning `reasoningOutputTokens`.
+    pub fn of_prompt(c: &Value) -> Tokens {
+        let pick = |names: &[&str]| names.iter().find_map(|n| c[*n].as_i64());
+        let mut t = Tokens {
+            input: pick(&["inputTokens"]),
+            output: pick(&["outputTokens"]),
+            total: pick(&["totalTokens"]),
+            cached_read: pick(&["cachedReadTokens", "cachedInputTokens"]),
+            cached_write: pick(&["cachedWriteTokens", "cacheWriteInputTokens"]),
+            thought: pick(&["thoughtTokens", "reasoningOutputTokens"]),
+        };
+        // OpenCode leaves its thinking out of its output, and the total has both.
+        if let (Some(total), Some(output), Some(thought)) = (t.total, t.output, t.thought) {
+            let parts = [t.input, t.cached_read, t.cached_write].into_iter().flatten().sum::<i64>() + output;
+            t.output = Some(output + if total == parts + thought { thought } else { 0 });
+        }
+        t
+    }
+
     /// The block as `session.usage` writes it, the inverse of `read`; a count not reported is `null`.
     pub fn write(&self) -> Value {
         serde_json::json!({
@@ -127,10 +140,10 @@ impl Tokens {
         })
     }
 
-    /// The tokens of one turn by model: the quota rows when the agent sent them (they name their
-    /// model), else `usage` on the session's current model (`None` as model). Empty when the event
-    /// carries no token count (a context snapshot).
-    pub(crate) fn of_turn(data: &Value) -> Vec<(Option<String>, Tokens)> {
+    /// The tokens a `session.usage` event says were used, by model: its `models`, or its one count;
+    /// `None` as model where the agent named none, which is the session's current one. Empty when the
+    /// event carries no token count (a context snapshot).
+    pub fn rows(data: &Value) -> Vec<(Option<String>, Tokens)> {
         let rows: Vec<(Option<String>, Tokens)> = data["models"]
             .as_array()
             .into_iter()
@@ -153,17 +166,16 @@ impl Tokens {
         (prompt > 0).then(|| read as f64 / prompt as f64)
     }
 
-    /// The increment of this running total over `previous`, which becomes this reading; each
-    /// count as `rise` takes it. A count this reading lacks stays unreported.
-    fn rise(&self, previous: &mut Tokens) -> Tokens {
-        let up = |p: &mut Option<i64>, r: Option<i64>| r.map(|r| rise(p.get_or_insert(0), r));
+    /// What of these counts `other` does not have; a count not reported here stays unreported.
+    pub fn less(&self, other: &Tokens) -> Tokens {
+        let minus = |a: Option<i64>, b: Option<i64>| a.map(|a| (a - b.unwrap_or(0)).max(0));
         Tokens {
-            total: up(&mut previous.total, self.total),
-            input: up(&mut previous.input, self.input),
-            output: up(&mut previous.output, self.output),
-            cached_read: up(&mut previous.cached_read, self.cached_read),
-            cached_write: up(&mut previous.cached_write, self.cached_write),
-            thought: up(&mut previous.thought, self.thought),
+            total: minus(self.total, other.total),
+            input: minus(self.input, other.input),
+            output: minus(self.output, other.output),
+            cached_read: minus(self.cached_read, other.cached_read),
+            cached_write: minus(self.cached_write, other.cached_write),
+            thought: minus(self.thought, other.thought),
         }
     }
 
@@ -272,35 +284,28 @@ enum CostSession {
     Attempt(Option<String>, Option<i64>),
 }
 
-/// The increment of a running total over its `previous` reading, which becomes this one. A reading
-/// below the previous one means the total started again (`/clear`, a rewritten record), so what
+/// The increment of a running cost over its `previous` reading, which becomes this one. A reading
+/// below the previous one means it started again (`/clear`), so what
 /// was reached before stays and all of this reading is new; a zero after a positive reading is an
 /// abnormal result and is ignored.
-fn rise<T: Copy + Default + PartialOrd + std::ops::Sub<Output = T>>(previous: &mut T, reading: T) -> T {
-    let zero = T::default();
-    if reading <= zero && *previous > zero {
-        return zero;
+fn rise(previous: &mut f64, reading: f64) -> f64 {
+    if reading <= 0.0 && *previous > 0.0 {
+        return 0.0;
     }
     let delta = if reading < *previous { reading } else { reading - *previous };
     *previous = reading;
     delta
 }
 
-/// Convert cumulative native-session readings (reported cost, and tokens from the agent's records)
-/// into increments before assigning them to subtasks: an increment counts for the subtask, attempt and
-/// time of the reading that shows it. The running scheduler and usage over past periods consume the same
-/// ordered events.
+/// Convert cumulative native-session cost readings into increments before assigning them to subtasks: an
+/// increment counts for the subtask, attempt and time of the reading that shows it. The running
+/// scheduler and usage over past periods consume the same ordered events.
 #[derive(Clone, Default)]
 pub(crate) struct SessionReadings {
     current: HashMap<(String, Option<String>, Option<i64>), String>,
     previous: HashMap<(String, CostSession, String), f64>,
-    /// Native sessions (actor, session id) with records readings: their prompt responses' tokens
-    /// are in the records already.
-    recorded: HashSet<(String, String)>,
-    /// Each recorded session's last reading by model (actor, session id, model as recorded).
-    tokens: HashMap<(String, String, String), Tokens>,
-    /// The models that used tokens in each recorded session's turn so far.
-    turn_models: HashMap<(String, String), HashSet<String>>,
+    /// The models that used tokens in the turn each actor's session (subtask, attempt) is in.
+    turn_models: HashMap<(String, Option<String>, Option<i64>), HashSet<String>>,
 }
 
 impl SessionReadings {
@@ -348,39 +353,28 @@ impl SessionReadings {
         }
     }
 
-    /// Whether the session of `e`, a prompt response, has its tokens in the agent's records.
-    fn recorded(&self, e: &Event, actor: &str) -> bool {
-        self.sid(e, actor).is_some_and(|sid| self.recorded.contains(&(actor.to_owned(), sid.to_owned())))
-    }
-
-    /// A records reading's increments by model, each a row of a usage breakdown (`model` names a row the records
-    /// left without one), and whether the reading ends a turn.
-    fn records(&mut self, e: &Event, actor: &str, data: &Value, model: &str) -> (Vec<Spend>, bool) {
-        let Some(sid) = data["session"].as_str() else { return (vec![], false) };
-        let native = (actor.to_owned(), sid.to_owned());
-        let seen = self.turn_models.entry(native).or_default();
-        let opened = seen.is_empty();
-        let mut spend: Vec<Spend> = vec![];
-        for (named, reading) in Tokens::of_turn(data) {
-            let recorded = named.clone().unwrap_or_default();
-            let previous = self.tokens.entry((actor.to_owned(), sid.to_owned(), recorded)).or_default();
-            let tokens = reading.rise(previous);
-            if tokens.total.unwrap_or(0) == 0 {
-                continue;
-            }
-            let model = named.unwrap_or_else(|| model.to_owned());
-            let first = opened && spend.is_empty();
-            spend.push(Spend { ts: e.ts, model_first: seen.insert(model.clone()), model, tokens, first });
+    /// The tokens `e` says were used, each row one of a usage breakdown; `model` is that of a row the agent
+    /// named none for.
+    fn spend(&mut self, e: &Event, actor: &str, data: &Value, model: &str) -> Vec<Spend> {
+        let rows = Tokens::rows(data);
+        if rows.is_empty() {
+            return vec![];
         }
-        let ended = data["turnEnded"] == true;
-        if ended {
+        let seen = self.turn_models.entry((actor.to_owned(), e.subtask.clone(), e.attempt)).or_default();
+        // Every event is of one turn's; where the ledger begins in the middle of one, it begins there.
+        if data["sameTurn"] != true {
             seen.clear();
         }
-        (spend, ended)
+        let opens = seen.is_empty();
+        let row = |(i, (named, tokens)): (usize, (Option<String>, Tokens))| {
+            let model = named.unwrap_or_else(|| model.to_owned());
+            Spend { ts: e.ts, model_first: seen.insert(model.clone()), model, tokens, first: opens && i == 0 }
+        };
+        rows.into_iter().enumerate().map(row).collect()
     }
 }
 
-/// What one turn spent on one model. A turn the agent reported by model has a row per model.
+/// What a turn spent on one model, at one time in it.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Spend {
@@ -601,8 +595,7 @@ impl Scope {
         let mut s = Scope::new(id);
         for session in sessions {
             s.sessions += 1;
-            // A turn still running already shows its tokens when the agent's records do.
-            if session.turns > 0 || session.tokens.total.is_some() {
+            if session.turns > 0 {
                 s.reported_sessions += 1;
             } else {
                 s.missing_sessions += 1;
@@ -746,54 +739,37 @@ pub fn ledger(events: &[Event]) -> Ledger {
     Running::of(events).scan.finish()
 }
 
-/// The native session (actor, session id) whose own records `e` reads, if it is such a reading.
-fn recorded_session(e: &Event) -> Option<(String, String)> {
-    if e.kind() != EventKind::SessionUsage {
-        return None;
-    }
-    let d = e.data.as_ref().filter(|d| d["source"] == RECORDS_SOURCE)?;
-    Some((session_actor(e).to_owned(), d["session"].as_str()?.to_owned()))
-}
-
 /// A run's ledger kept up to date as its events come (one per run in the view cache), so a read
-/// of the usage does not go over the whole log again. A session with records counts them alone,
-/// its prompt responses before them too: the first record of a session the pass did not know
-/// leaves it `stale`, to be made again from the whole log (`of`), once per such session.
+/// of the usage does not go over the whole log again.
 #[derive(Clone, Default)]
 pub struct Running {
     scan: Scan,
     /// The newest event counted.
     seq: i64,
-    stale: bool,
 }
 
 impl Running {
     /// The ledger of `events`, from the start.
     pub fn of(events: &[Event]) -> Running {
         let mut scan = Scan::default();
-        scan.costs.recorded = events.iter().filter_map(recorded_session).collect();
         for e in events {
             scan.event(e);
         }
-        Running { scan, seq: events.last().map_or(0, |e| e.seq), stale: false }
+        Running { scan, seq: events.last().map_or(0, |e| e.seq) }
     }
 
     /// Counts `e` when it is newer than what was counted.
     pub fn apply(&mut self, e: &Event) {
-        if self.stale || e.seq <= self.seq {
-            return;
-        }
-        if recorded_session(e).is_some_and(|s| !self.scan.costs.recorded.contains(&s)) {
-            self.stale = true;
+        if e.seq <= self.seq {
             return;
         }
         self.scan.event(e);
         self.seq = e.seq;
     }
 
-    /// The ledger so far; `None` when it must be made again from the whole log.
-    pub fn ledger(&self) -> Option<Ledger> {
-        (!self.stale).then(|| self.scan.clone().finish())
+    /// The ledger so far.
+    pub fn ledger(&self) -> Ledger {
+        self.scan.clone().finish()
     }
 }
 
@@ -1021,40 +997,19 @@ impl Scan {
         }
     }
 
-    /// One `session.usage`: a turn's tokens, a records reading, a context snapshot, a cost
-    /// reading, or several.
+    /// One `session.usage`: tokens used, a context snapshot, a cost reading, or several.
     fn usage(&mut self, e: &Event, data: &Value, cost: Option<(String, f64)>) {
         let actor = session_actor(e).to_string();
         let model = self.current_model.get(&actor).cloned().unwrap_or_default();
-        let (spend, turn) = if data["source"] == RECORDS_SOURCE {
-            self.costs.records(e, &actor, data, &model)
-        } else if self.costs.recorded(e, &actor) {
-            (vec![], false)
-        } else {
-            let spend: Vec<Spend> = Tokens::of_turn(data)
-                .into_iter()
-                .enumerate()
-                .map(|(i, (named, tokens))| Spend {
-                    ts: e.ts,
-                    model: named.unwrap_or_else(|| model.clone()),
-                    tokens,
-                    first: i == 0,
-                    model_first: true,
-                })
-                .collect();
-            let turn = !spend.is_empty();
-            (spend, turn)
-        };
+        let spend = self.costs.spend(e, &actor, data, &model);
         let (used, size) = (data["used"].as_i64(), data["size"].as_i64());
-        if spend.is_empty() && !turn && used.is_none() && size.is_none() && cost.is_none() {
+        if spend.is_empty() && used.is_none() && size.is_none() && cost.is_none() {
             return;
         }
         let key = self.touch(e, &actor);
         let s = self.sessions.get_mut(&key).expect("touched above");
-        if turn {
-            s.turns += 1;
-        }
         for x in spend {
+            s.turns += usize::from(x.first);
             s.tokens.add(&x.tokens);
             s.spend.push(x);
         }

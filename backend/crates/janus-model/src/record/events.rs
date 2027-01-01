@@ -164,6 +164,8 @@ wire_enum! {
         /// The agent tries a failed model request again by itself (`data.step`, `data.reason`), or no
         /// longer does (`data.over`).
         SessionRetrying = "session.retrying",
+        /// The agent makes room in its context: how far it is (`Compaction`).
+        SessionCompaction = "session.compaction",
         /// The person took over the session (`takeOver`): the agent waits for them after each turn.
         SessionTakenOver = "session.taken_over",
         /// The person handed the session back (`handBack`): the agent goes on by itself.
@@ -329,6 +331,7 @@ mod tests {
             ("session.moved", "messages"),
             ("session.rewind", "messages"),
             ("session.notice", "messages"),
+            ("session.compaction", "messages"),
             ("turn.stopped", "progress"),
             ("run.merged", "decisions"),
             ("run.merge_asked", "decisions"),

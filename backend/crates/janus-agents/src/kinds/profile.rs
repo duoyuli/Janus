@@ -4,13 +4,14 @@
 
 use super::Driver;
 use crate::AuthMethod;
-use crate::agent_records::UsageRecords;
 use crate::catalog::Kind;
 use crate::runtimes::RuntimeDef;
 use crate::session_records::SessionReader;
+use crate::usage::Tokens;
 use anyhow::{Result, bail};
 use janus_base::paths::Written;
 use janus_base::zh;
+use janus_model::session::compaction::CompactionState;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -87,12 +88,18 @@ pub struct Profile {
     /// What an update says of a model request the agent is trying again by itself, for one that reports
     /// it.
     pub retrying: Option<fn(&Value) -> Option<Retrying>>,
+    /// What a notification (its method and params) says of the agent making room in its context, for one that
+    /// says it apart from ACP's `compaction_update`.
+    pub compaction: Option<fn(&str, &Value) -> Option<CompactionSaid>>,
     /// Why the turn failed, from an update before its end, for one that ends a turn its model never
     /// answered as if it had.
     pub turn_failed: Option<fn(&Value) -> Option<String>>,
+    /// What a notification (its method and params) says of the tokens used, for one that says it apart from
+    /// ACP's `token_usage`.
+    pub tokens_said: Option<fn(&str, &Value) -> Option<Said>>,
     /// What a `session/prompt` response says of its turn's usage, for one that says it apart from ACP's
-    /// `usage`: the data of a `session.usage` event.
-    pub turn_usage: Option<fn(&Value) -> Option<Value>>,
+    /// `usage`.
+    pub turn_usage: Option<fn(&Value) -> Option<TurnUsage>>,
     /// Whether all an agent said in a turn is its notice that the account has to be verified first, for
     /// one that ends such a turn as if it had answered.
     pub account_notice: Option<fn(&str) -> bool>,
@@ -146,7 +153,7 @@ pub struct Profile {
     pub bundle_is_plugin: bool,
 
     // ---- Its records
-    /// The records of its sessions the steward and the usage ledger read; `None` for one that
+    /// The records of its sessions the steward reads; `None` for one that
     /// keeps them otherwise (a database).
     pub records: Option<Records>,
     /// The folders in its config directory where it keeps something of each session: what is
@@ -224,6 +231,24 @@ pub struct OpeningMode {
     pub args: &'static [&'static str],
 }
 
+/// What an agent says was used, while it works.
+pub enum Said {
+    /// One model call, by model where the agent names it.
+    Call(Option<String>, Tokens),
+    /// The turn so far.
+    Turn(Tokens),
+    /// The session so far, by model, subagents included.
+    Session(Vec<(String, Tokens)>),
+}
+
+/// What an agent says a turn used, as it ends.
+pub struct TurnUsage {
+    /// By model; one without a name where the agent gives none.
+    pub models: Vec<(String, Tokens)>,
+    /// `{ amount, currency }` of this turn alone.
+    pub cost: Option<Value>,
+}
+
 /// A model request that failed and that the agent is trying again by itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Retrying {
@@ -231,6 +256,18 @@ pub struct Retrying {
     pub step: String,
     /// Why the request failed; the step again when the agent does not say.
     pub reason: String,
+}
+
+/// What an agent says of a compaction of its context.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompactionSaid {
+    /// Which one; none for an agent that names none of them.
+    pub id: Option<String>,
+    pub state: CompactionState,
+    /// The tokens in the context before it and after.
+    pub before: Option<i64>,
+    pub after: Option<i64>,
+    pub error: Option<String>,
 }
 
 /// How an agent is pointed at its isolated config directory.
@@ -375,9 +412,6 @@ pub struct Records {
     /// Reads all a session's records say, for the sessions the steward keeps; `true` for going on from
     /// the middle of them.
     pub reader: fn(bool) -> Box<dyn SessionReader>,
-    /// How its records add up to the tokens a session used; `None` when Janus takes the usage its
-    /// runtime reports instead.
-    pub usage: Option<fn() -> Box<dyn UsageRecords>>,
     /// Whether a session goes on under another agent of the kind once its record is in that one's
     /// config directory (`agent_records::carry`); tried with real accounts.
     pub carries: bool,

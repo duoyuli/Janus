@@ -39,7 +39,6 @@ pub(crate) const MESSAGE_QUIET: Duration = Duration::from_secs(1);
 /// What a turn has streamed so far, and where following an active goal stands.
 struct Streaming<'t> {
     turn: &'t mut crate::acp::updates::Turn,
-    sid: &'t str,
     /// What the agent has said in the turn, and how much of it is already shown.
     out: String,
     flushed: usize,
@@ -59,6 +58,7 @@ struct Streaming<'t> {
     /// Why the turn failed, for an agent that says so before it ends the turn as any other
     /// (`Profile::turn_failed`).
     failed: Option<String>,
+    sid: &'t str,
     /// What its agent asked and waits for.
     requests: Requests<'t>,
 }
@@ -123,6 +123,7 @@ impl Sessions {
         let started = now_ms();
         let out = self.stream_turn(h, session, text, ctx, ctl, &mut turn).await;
         self.retry_over(h, &mut turn, ctx);
+        self.end_compactions(h, &mut turn.compactions, ctx);
         self.end_calls(h, &mut turn, ctx);
         self.record_context(h, &mut turn, ctx);
         if let Ok(text) = &out {
@@ -154,7 +155,6 @@ impl Sessions {
         let mut prompt = send(text);
         let mut s = Streaming {
             turn,
-            sid,
             out: String::new(),
             flushed: 0,
             following: false,
@@ -164,12 +164,12 @@ impl Sessions {
             said_from: 0,
             work_open: false,
             failed: None,
+            sid,
             requests: Requests::default(),
         };
         // However the turn ends, the app drops what it previewed of it.
         let _live_end = LiveEnd { sessions: self, h, ctx };
-        // The agent's own records of the session: read while the turn runs and as it ends.
-        let mut records = self.records_turn(h, ctx, sid);
+        let _tokens_end = self.tokens_turn(h, ctx, conn.kind, sid);
         let out: Result<String> = async {
         loop {
             let held = ctl.as_deref().is_some_and(Control::held_by_person) || !s.requests.is_empty();
@@ -182,15 +182,10 @@ impl Sessions {
             let unshown = (s.out.len() > s.flushed && !notice) || !s.turn.thought.is_empty();
             let quiet = until(unshown.then(|| tokio::time::Instant::now() + MESSAGE_QUIET));
             let live_tick = until(crate::live::live_due(s.turn));
-            let records_tick = until(records.due());
             let next = tokio::select! {
                 _ = live_tick => {
                     let said = if notice { "" } else { &s.out[s.flushed..] };
                     self.live_frame(h, ctx, said, s.turn);
-                    Next::Wait
-                }
-                _ = records_tick => {
-                    records.poll();
                     Next::Wait
                 }
                 // Looked at anew: its board may have gone to work since the wait began, which nothing here tells.
@@ -269,6 +264,12 @@ impl Sessions {
         ctx: &Ctx<'_>,
         s: &mut Streaming<'_>,
     ) {
+        self.tokens_said(h, conn.kind, s.sid, (method, params), ctx);
+        if let Some(said) = crate::compaction::said(conn.kind, s.sid, (method, params)) {
+            // What it said before stands above it.
+            self.flush_said(h, conn, s, ctx);
+            return self.compacting(h, said, &mut s.turn.compactions, ctx);
+        }
         let whole;
         let params = match s.turn.subagents.hear(conn.kind, s.sid, method, params) {
             Heard::Own => params,
@@ -340,9 +341,7 @@ impl Sessions {
             }
         }
         self.flush_said(h, conn, s, ctx);
-        if let Some(u) = crate::acp::updates::prompt_usage(conn.kind, &res) {
-            self.show(h, u, ctx);
-        }
+        self.prompt_tokens(h, conn.kind, sid, &res, ctx);
         if let Some(why) = crate::acp::updates::stopped_short(&res) {
             self.show(h, why, ctx);
         }
@@ -762,7 +761,7 @@ impl Sessions {
     }
 
     /// `said`, an error of the member's agent, without the key a provider may repeat in it.
-    fn redacted<H: Holder + ?Sized>(&self, h: &H, said: &str, ctx: &Ctx<'_>) -> String {
+    pub(crate) fn redacted<H: Holder + ?Sized>(&self, h: &H, said: &str, ctx: &Ctx<'_>) -> String {
         match h.hub().member(ctx.member) {
             Some(m) => self.agents.redact(&m.agent, said),
             None => said.to_string(),

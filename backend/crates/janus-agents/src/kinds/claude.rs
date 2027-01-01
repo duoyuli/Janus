@@ -4,19 +4,16 @@ use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, HttpMcp, InstructionChannel, Kept,
     NativeWait, Place, Profile, RecordLayout, RecordLine, Records, Rewind, SessionFolders,
 };
-use crate::agent_records::{UsageRecords, counts, find};
 use crate::catalog::{Auth, Field, FieldKey, FieldType, Kind};
 use crate::local_config::rewrite;
 use crate::runtimes::{RuntimeDef, Source};
-use crate::usage::Tokens;
 use crate::{Agent, AuthMethod};
 use anyhow::{Context, Result};
 use janus_base::paths::Written;
 use janus_base::process::Start;
 use janus_base::util::expand_home;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 struct Claude;
 
@@ -136,7 +133,9 @@ pub(super) static PROFILE: Profile = Profile {
     plan_call: None,
     subagents: Some(&super::subagents::AIR_CLAUDE),
     retrying: None,
+    compaction: None,
     turn_failed: None,
+    tokens_said: None,
     turn_usage: None,
     account_notice: None,
     instructions: InstructionChannel::System,
@@ -157,7 +156,6 @@ pub(super) static PROFILE: Profile = Profile {
         layout: RecordLayout { dir: "projects", depth: 1, by_year: false, prefix: "" },
         line: record_line,
         reader: |_| Box::new(super::claude_sessions::Reader::default()),
-        usage: Some(|| Box::new(Usage::default())),
         carries: true,
     }),
     session_dirs: &["projects", "session-env"],
@@ -332,74 +330,6 @@ fn keychain_credentials() -> Option<String> {
         .ok()?;
     let text = String::from_utf8(out.stdout).ok()?.trim().to_string();
     (out.status.success() && serde_json::from_str::<Value>(&text).is_ok()).then_some(text)
-}
-
-/// What Claude Code's records add up to: each response's last usage, by `(message id, request
-/// id)`, with its model. One response is written on several lines, so a response (`message.id`
-/// with `requestId`, or `requestRef` in later versions) counts once, its last line.
-#[derive(Default)]
-struct Usage {
-    responses: HashMap<(String, String), (String, Tokens)>,
-    /// Lines without a response id, numbered so each counts once.
-    anonymous: usize,
-}
-
-impl UsageRecords for Usage {
-    /// `projects/<project>/<session>.jsonl`, then its subagents' `<session>/subagents/*.jsonl`.
-    fn discover(&self, config: &Path, sid: &str, known: &[PathBuf]) -> Vec<PathBuf> {
-        let mut out = vec![];
-        let main = match known.first() {
-            Some(main) => main.clone(),
-            None => {
-                let name = format!("{sid}.jsonl");
-                let Some(main) = find(&config.join("projects"), 2, &|n| n == name) else { return out };
-                out.push(main.clone());
-                main
-            }
-        };
-        let mut subagents: Vec<PathBuf> = std::fs::read_dir(main.with_extension("").join("subagents"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
-            .collect();
-        subagents.sort();
-        out.extend(subagents.into_iter().filter(|p| !known.contains(p)));
-        out
-    }
-
-    /// An `assistant` line's `message.usage` and `message.model`.
-    fn take(&mut self, v: &Value) {
-        let usage = &v["message"]["usage"];
-        if v["type"] != "assistant" || !usage.is_object() {
-            return;
-        }
-        let n = |k: &str| usage[k].as_i64().unwrap_or(0);
-        let (input, output, cache_read, cache_write) =
-            (n("input_tokens"), n("output_tokens"), n("cache_read_input_tokens"), n("cache_creation_input_tokens"));
-        let thought = usage["output_tokens_details"]["thinking_tokens"].as_i64().unwrap_or(0);
-        let counts = counts(input, output, cache_read, cache_write, thought, input + output + cache_read + cache_write);
-        let request = v["requestId"].as_str().or_else(|| v["requestRef"].as_str()).unwrap_or("");
-        let key = match v["message"]["id"].as_str().filter(|id| !id.is_empty()) {
-            Some(id) => (id.to_owned(), request.to_owned()),
-            None => {
-                self.anonymous += 1;
-                (String::new(), self.anonymous.to_string())
-            }
-        };
-        let model = v["message"]["model"].as_str().unwrap_or("").to_owned();
-        self.responses.insert(key, (model, counts));
-    }
-
-    fn by_model(&self) -> BTreeMap<String, Tokens> {
-        let mut out: BTreeMap<String, Tokens> = BTreeMap::new();
-        for (model, c) in self.responses.values() {
-            out.entry(model.clone()).or_default().add(c);
-        }
-        out
-    }
 }
 
 /// Whether folder `name` in `projects` is that of `path` or of a directory below it: Claude Code names one

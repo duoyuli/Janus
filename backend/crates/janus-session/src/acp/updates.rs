@@ -6,7 +6,6 @@
 
 use crate::member::Member;
 use crate::watch::CallsOut;
-use janus_agents::kinds::AgentKind;
 use janus_base::wire_enum;
 use janus_base::zh;
 use janus_model::record::events::EventKind;
@@ -41,6 +40,7 @@ pub struct Turn {
     pub(crate) retrying: Option<janus_agents::kinds::Retrying>,
     /// The agents it hands work to by itself: while one is at work, so is it.
     pub(crate) subagents: crate::subagents::InTurn,
+    pub(crate) compactions: crate::compaction::Compactions,
 }
 
 impl Turn {
@@ -223,54 +223,6 @@ pub fn commands(u: &Value) -> Option<Shown> {
     Some((EventKind::SessionCommands, format!("可用命令 {} 个", commands.len()), json!({ "commands": commands })))
 }
 
-/// The tokens one finished turn used, from the `session/prompt` response. ACP's `usage` is the
-/// work of this prompt alone (the Claude Code and Codex runtimes start it again at every prompt),
-/// so the usage ledger adds the turns of a session up. `_meta.quota.model_usage`, which both
-/// runtimes send in the same shape, also counts subagents and compaction that `usage` leaves out;
-/// its rows are kept per model as `models` and the ledger prefers them. Grok says it in a place and
-/// shape of its own (`Profile::turn_usage`).
-pub(crate) fn prompt_usage(kind: AgentKind, res: &Value) -> Option<Shown> {
-    if let Some(read) = kind.profile().turn_usage {
-        return Some((EventKind::SessionUsage, String::new(), read(res)?));
-    }
-    let usage = res.get("usage").filter(|u| u.is_object());
-    let models: Vec<Value> = res
-        .pointer("/_meta/quota/model_usage")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|row| {
-            let mut counts = token_counts(row.get("token_count").filter(|c| c.is_object())?);
-            counts["model"] = row["model"].clone();
-            Some(counts)
-        })
-        .collect();
-    if usage.is_none() && models.is_empty() {
-        return None;
-    }
-    let mut data = token_counts(usage.unwrap_or(&Value::Null));
-    if !models.is_empty() {
-        data["models"] = json!(models);
-    }
-    Some((EventKind::SessionUsage, String::new(), data))
-}
-
-/// One block of token counts under the ACP names; a count the agent did not report stays `null`.
-/// `_meta.quota` spells cache reads `cachedInputTokens`, cache writes `cachedWriteTokens` (Claude
-/// Code) or `cacheWriteInputTokens` (Codex), and reasoning `reasoningOutputTokens`.
-fn token_counts(c: &Value) -> Value {
-    let pick = |names: &[&str]| names.iter().find_map(|n| c[*n].as_i64());
-    janus_agents::usage::Tokens {
-        input: pick(&["inputTokens"]),
-        output: pick(&["outputTokens"]),
-        total: pick(&["totalTokens"]),
-        cached_read: pick(&["cachedReadTokens", "cachedInputTokens"]),
-        cached_write: pick(&["cachedWriteTokens", "cacheWriteInputTokens"]),
-        thought: pick(&["thoughtTokens", "reasoningOutputTokens"]),
-    }
-    .write()
-}
-
 wire_enum! {
     /// Why an agent ended a turn before it was done, when the person should hear of it
     /// (`turn.stopped`, `data.reason`): the ACP `stopReason`s besides `end_turn` and `cancelled`.
@@ -420,61 +372,6 @@ mod tests {
         );
         merge_call(&mut call, &json!({ "_meta": { "terminal_output": { "data": "all\n" } } }));
         assert_eq!(call["_meta"]["terminal_output"]["data"], "all\n", "a whole output replaces");
-    }
-
-    #[test]
-    fn prompt_usage_keeps_every_count_and_the_quota_by_model() {
-        assert!(prompt_usage(AgentKind::Claude, &json!({ "stopReason": "end_turn" })).is_none());
-        assert!(
-            prompt_usage(AgentKind::Claude, &json!({ "stopReason": "end_turn", "usage": null })).is_none(),
-            "Codex sends null when it has no count"
-        );
-        let (kind, _, data) = prompt_usage(
-            AgentKind::Claude,
-            &json!({ "usage": { "inputTokens": 10, "outputTokens": 2, "totalTokens": 12 } }),
-        )
-        .unwrap();
-        assert_eq!(kind.as_str(), "session.usage");
-        assert_eq!(
-            (data["totalTokens"].as_i64(), data["cachedWriteTokens"].is_null()),
-            (Some(12), true),
-            "a missing count is null, not 0"
-        );
-        assert!(data.get("models").is_none());
-        // The Claude Code runtime: `usage` is the main loop; the quota rows add a subagent.
-        let claude = json!({
-            "stopReason": "end_turn",
-            "usage": { "inputTokens": 1200, "outputTokens": 300, "cachedReadTokens": 5000, "cachedWriteTokens": 100, "totalTokens": 6600 },
-            "_meta": { "quota": {
-                "token_count": { "totalTokens": 6600, "inputTokens": 1200, "cachedInputTokens": 5000, "cachedWriteTokens": 100, "outputTokens": 300, "reasoningOutputTokens": 0 },
-                "model_usage": [
-                    { "model": "claude-opus", "token_count": { "totalTokens": 6600, "inputTokens": 1200, "cachedInputTokens": 5000, "cachedWriteTokens": 100, "outputTokens": 300, "reasoningOutputTokens": 0 } },
-                    { "model": "claude-haiku", "token_count": { "totalTokens": 900, "inputTokens": 800, "cachedInputTokens": 0, "cachedWriteTokens": 0, "outputTokens": 100, "reasoningOutputTokens": 0 } }
-                ]
-            } }
-        });
-        let (_, _, data) = prompt_usage(AgentKind::Claude, &claude).unwrap();
-        assert_eq!((data["cachedReadTokens"].as_i64(), data["cachedWriteTokens"].as_i64()), (Some(5000), Some(100)));
-        assert_eq!(data["models"].as_array().unwrap().len(), 2);
-        assert_eq!(
-            (data["models"][1]["model"].as_str(), data["models"][1]["totalTokens"].as_i64()),
-            (Some("claude-haiku"), Some(900))
-        );
-        assert_eq!(
-            data["models"][0]["cachedReadTokens"].as_i64(),
-            Some(5000),
-            "cachedInputTokens is read as cache reads"
-        );
-        // Codex spells cache writes and reasoning its own way; `usage` may be null while the quota has rows.
-        let codex = json!({ "usage": null, "_meta": { "quota": { "token_count": null, "model_usage": [
-            { "model": "gpt-5", "token_count": { "totalTokens": 3000, "inputTokens": 500, "cachedInputTokens": 2000, "cacheWriteInputTokens": 0, "outputTokens": 500, "reasoningOutputTokens": 200 } }
-        ] } } });
-        let (_, _, data) = prompt_usage(AgentKind::Claude, &codex).unwrap();
-        assert!(data["totalTokens"].is_null());
-        assert_eq!(
-            (data["models"][0]["thoughtTokens"].as_i64(), data["models"][0]["cachedWriteTokens"].as_i64()),
-            (Some(200), Some(0))
-        );
     }
 
     #[test]

@@ -114,6 +114,7 @@ package enum EventKind: String {
     case workMerged = "work.merged"
     case sessionParked = "session.parked"
     case sessionRetrying = "session.retrying"
+    case sessionCompaction = "session.compaction"
     case sessionInterrupted = "session.interrupted"
     case turnStopped = "turn.stopped"
     case sessionNotice = "session.notice"

@@ -605,6 +605,8 @@ impl Sessions {
                         }
                     }
                     Some(Incoming::Notification { method, params }) => {
+                        // A subagent at work in the background goes on using tokens.
+                        self.tokens_said(h, conn.kind, sid, (&method, &params), ctx);
                         if !self.subagent_between_turns(h, ctx, conn, &method, &params) {
                             self.said_between_turns(h, sid, &params, ctx);
                         }
