@@ -459,7 +459,7 @@ impl Sessions {
             ts: now,
             ..ev(e.kind, Actor::Lead, e.text.clone()).into_event("", janus_model::record::LogOwner::Solo)
         };
-        parent.lock().unwrap().transcript.add(Event { data, ..e });
+        parent.lock().unwrap().transcript.hand_on(Event { data, ..e });
         tell(&parent, &self.k.live, record);
     }
 

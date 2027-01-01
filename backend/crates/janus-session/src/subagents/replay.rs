@@ -152,6 +152,12 @@ impl<'a> Replayed<'a> {
         if session != id {
             return;
         }
+        let noted = self.kind.profile().subagents.and_then(|s| s.noted);
+        let u = &params["update"];
+        let told = u["content"]["text"].as_str().filter(|_| u["sessionUpdate"] == "user_message_chunk");
+        if told.zip(noted).is_some_and(|(text, noted)| text.trim_start().starts_with(noted)) {
+            return;
+        }
         // Grok says when each happened; the others do not, and then all of it has the time it began.
         let at = params["_meta"]["agentTimestampMs"].as_i64().unwrap_or(self.of.spawned.ts);
         match self.in_turn.hear(self.kind, &id, method, params) {
@@ -162,10 +168,10 @@ impl<'a> Replayed<'a> {
                 if params["update"]["sessionUpdate"] != "tool_call_update"
                     && let Some((spawned, ended)) = self.own.pop_front()
                 {
-                    self.transcript.add(spawned.clone());
+                    self.transcript.hand_on(spawned.clone());
                     self.transcript.calls += 1;
                     if let Some(e) = ended {
-                        self.transcript.add(e.clone());
+                        self.transcript.hand_on(e.clone());
                     }
                 }
             }
@@ -230,14 +236,16 @@ mod tests {
         let mut say = |session: &str, u: Value| r.take("session/update", &json!({ "sessionId": session, "update": u }));
         let text = |kind: &str, t: &str| json!({ "sessionUpdate": kind, "content": { "type": "text", "text": t } });
         say(me, text("user_message_chunk", "再派一个"));
+        say(me, text("agent_message_chunk", "派好了"));
         say(me, json!({ "sessionUpdate": "subagent_spawned", "subagentSessionId": kid, "name": "内层" }));
         say(kid, text("agent_message_chunk", "内层说的话"));
         say(me, json!({ "sessionUpdate": "subagent_state_update", "subagentSessionId": kid, "state": "completed" }));
         say(me, text("agent_message_chunk", "好了"));
+        say(me, text("user_message_chunk", "[Request interrupted by user for tool use]"));
         let (events, _) = r.done().read();
         let kinds: Vec<&str> = events.iter().map(|e| e.kind.as_str()).collect();
-        assert_eq!(kinds, ["user.message", "subagent.spawned", "subagent.ended", "member.message"]);
-        assert_eq!(events[1].data.as_ref().unwrap()["id"], "g1");
+        assert_eq!(kinds, ["user.message", "member.message", "subagent.spawned", "subagent.ended", "member.message"]);
+        assert_eq!(events[2].data.as_ref().unwrap()["id"], "g1");
         assert_eq!(events.last().unwrap().ts, 4_000, "over when the record says");
     }
 }

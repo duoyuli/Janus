@@ -15,7 +15,7 @@ fn began(log: &mut Log, id: &str, more: Value) {
 }
 
 fn ended(log: &mut Log, id: &str, state: &str) {
-    let d = json!({ "id": id, "state": state, "ms": 24_000, "calls": 3, "said": "\n共 3 处。\n细节……" });
+    let d = json!({ "id": id, "state": state, "ms": 24_000, "calls": 3, "said": "\n共 3 处：\n```text\na.rs b.rs c.rs\n```" });
     log.add(ev("subagent.ended").actor("m1").subtask("T1").data(d));
 }
 
@@ -64,7 +64,7 @@ fn each_says_how_it_stands() {
         ]
     );
     let b = lines_of(&view)[1];
-    assert_eq!((b.took.as_str(), b.said.as_str(), b.preview.as_str()), ("24 秒", "共 3 处。", ""));
+    assert_eq!((b.took.as_str(), b.said.as_str(), b.preview.as_str()), ("24 秒", "共 3 处： a.rs b.rs c.rs", ""));
     assert_eq!(lines_of(&view)[0].preview, "subtask:T1");
     // It is no member of the team, and no subtask.
     assert!(!view.state.members.contains_key("a") && view.state.subtasks.len() == 2);

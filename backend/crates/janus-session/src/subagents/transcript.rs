@@ -45,6 +45,8 @@ pub struct Transcript {
     turn: Turn,
     /// The seq of the message or thought being written, which its next piece goes on.
     open: Option<(i64, EventKind)>,
+    /// The call that came back last and its record: Codex's replay has what it gave back in an update after that.
+    back: Option<(String, Value, i64)>,
     /// The `tool.started` of each call still out.
     running: HashMap<String, i64>,
     pub calls: usize,
@@ -77,6 +79,12 @@ impl Transcript {
             self.bytes -= self.events.pop_front().map_or(0, |(_, size)| size);
         }
         self.last_seq
+    }
+
+    /// It handed work to one of its own, or that one ended (`e`): what it says next is a message of its own.
+    pub(super) fn hand_on(&mut self, e: Event) {
+        self.open = None;
+        self.add(e);
     }
 
     fn at(&mut self, seq: i64) -> Option<&mut (Event, usize)> {
@@ -157,9 +165,8 @@ impl Transcript {
     fn call(&mut self, u: &Value, now: i64, cwd: &Path, own_server: &str) {
         let id = u["toolCallId"].as_str().unwrap_or_default().to_string();
         let first = !self.turn.tools.contains_key(&id);
-        // A word more of a call already on record changes nothing.
         if first && u["sessionUpdate"] == "tool_call_update" && self.events.iter().rev().any(|(e, _)| of_call(e, &id)) {
-            return;
+            return self.gave_back(&id, u, cwd, own_server);
         }
         self.open = None;
         let entry = self.turn.tools.entry(id.clone()).or_insert_with(|| json!({}));
@@ -198,7 +205,23 @@ impl Transcript {
             data["diffs"] = json!(changed);
         }
         let title = entry["title"].as_str().unwrap_or("工具调用");
-        self.push(ev(EventKind::ToolCall, Actor::Lead, title).data(data), now);
+        let seq = self.push(ev(EventKind::ToolCall, Actor::Lead, title).data(data), now);
+        self.back = Some((id.to_string(), entry, seq));
+    }
+
+    /// A word more of call `id`, which is on record: what it gave back, when that has nothing yet.
+    fn gave_back(&mut self, id: &str, u: &Value, cwd: &Path, own_server: &str) {
+        let Some((_, entry, seq)) = self.back.as_mut().filter(|(back, ..)| back == id) else { return };
+        merge_call(entry, u);
+        let (entry, seq) = (entry.clone(), *seq);
+        let how = calls::ended(&entry).unwrap_or(CallEnd::Completed);
+        let whole = calls::record(id, &entry, how, cwd, None, own_server);
+        let Some((e, size)) = self.at(seq) else { return };
+        let Some(data) = e.data.as_mut().filter(|d| d["output"].as_str().is_none_or(str::is_empty)) else { return };
+        data["output"] = whole["output"].clone();
+        let more = weight(&data["output"]);
+        *size += more;
+        self.bytes += more;
     }
 
     /// It is at work no more: a call still out never comes back.
@@ -298,6 +321,14 @@ mod tests {
         assert_eq!(events[2].data.as_ref().unwrap()["output"], "3 a.txt");
         take(&mut t, json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed" }), 90);
         take(&mut t, json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed" }), 91);
+        // A replay may say what a call gave back once it is over.
+        let whole = json!({ "sessionUpdate": "tool_call", "toolCallId": "r", "title": "ls", "kind": "execute", "status": "completed" });
+        let mut replayed = Transcript::default();
+        take(&mut replayed, whole, 1);
+        let gave = json!({ "sessionUpdate": "tool_call_update", "toolCallId": "r",
+            "_meta": { "terminal_output_delta": { "data": "a.txt\n" }, "terminal_exit": { "exit_code": 0 } } });
+        take(&mut replayed, gave, 1);
+        assert_eq!(replayed.read().0[0].data.as_ref().unwrap()["output"], "a.txt");
         take(&mut t, said("agent_message_chunk", "3 "), 100);
         take(&mut t, said("agent_message_chunk", "行"), 110);
         assert_eq!(t.answer(), "3 行");

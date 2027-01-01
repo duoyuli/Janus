@@ -17,6 +17,8 @@ pub struct Subagents {
     /// The request that has a fresh process of the agent replay all a subagent did. None for a kind that
     /// keeps it to itself: its line cannot be opened.
     pub replay: Option<ReplayWith>,
+    /// How what its replay says it was told begins, where the agent noted that for itself and nobody said it.
+    pub noted: Option<&'static str>,
 }
 
 /// The method of that request and its parameters.
@@ -95,6 +97,7 @@ pub static AIR_CLAUDE: Subagents = Subagents {
     asking: of_another,
     stands_for: |_| false,
     replay: Some(|r| ("_session/read", json!({ "sessionId": r.root, "cwd": r.cwd, "subagentSessionId": r.id }))),
+    noted: Some(super::claude_sessions::STOPPED),
 };
 
 pub static AIR_CODEX: Subagents = Subagents {
@@ -107,6 +110,7 @@ pub static AIR_CODEX: Subagents = Subagents {
         let thread = r.id.split(":generation:").next().unwrap_or(r.id);
         ("_session/read", json!({ "sessionId": thread, "cwd": r.cwd }))
     }),
+    noted: None,
 };
 
 fn air(root: &str, method: &str, params: &Value) -> Option<News> {
@@ -158,6 +162,7 @@ pub static GROK: Subagents = Subagents {
     },
     stands_for: |call| call["_meta"]["x.ai/tool"]["name"] == "spawn_subagent",
     replay: Some(load),
+    noted: None,
 };
 
 /// OpenCode, for a client that asked for its child sessions (`opencode/child-session-updates`).
@@ -189,6 +194,7 @@ pub static OPENCODE: Subagents = Subagents {
     asking: |_, params| params["toolCall"]["_meta"]["opencode/child-session"]["id"].as_str().map(str::to_owned),
     stands_for: |call| call["name"] == "subagent",
     replay: Some(load),
+    noted: None,
 };
 
 /// A child's update without what marks it as a child's: its session before the call's id, its title before
@@ -233,6 +239,7 @@ pub static ANTIGRAVITY: Subagents = Subagents {
     asking: |_, params| caller(&params["toolCall"]),
     stands_for: |call| call["name"] == "invoke_subagent",
     replay: None,
+    noted: None,
 };
 
 fn caller(call: &Value) -> Option<String> {

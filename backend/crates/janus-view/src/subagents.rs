@@ -160,6 +160,12 @@ pub(super) fn doing(d: &Doing, workdir: &str, l: Lang) -> String {
     }
 }
 
+/// An answer as far as it goes on one line: its words one after another, without the fences around a command's output.
+fn in_a_line(said: &str) -> String {
+    let lines = said.lines().map(str::trim).filter(|s| !s.is_empty() && !s.starts_with("```"));
+    clip(&lines.collect::<Vec<_>>().join(" "), ON_A_LINE)
+}
+
 /// The line of the subagent that began with `e`.
 pub(super) fn line(e: &Event, st: &RunState, asked: &super::asked::AskedFold, w: &Words) -> SubagentLine {
     let (d, l) = (data(e), w.lang);
@@ -181,7 +187,6 @@ pub(super) fn line(e: &Event, st: &RunState, asked: &super::asked::AskedFold, w:
         None => (SubagentState::Lost, gray("中断了", "Cut off")),
     };
     let now = w.subagents.as_ref().and_then(|all| all.get(&id)).filter(|_| state == SubagentState::Running);
-    let first = |said: String| said.lines().map(str::trim).find(|s| !s.is_empty()).map(|s| clip(s, ON_A_LINE));
     SubagentLine {
         label: l.pick("子 Agent", "Subagent").into(),
         name: clip(&text(&d["name"]), ON_A_LINE),
@@ -195,7 +200,7 @@ pub(super) fn line(e: &Event, st: &RunState, asked: &super::asked::AskedFold, w:
         start: e.ts,
         took: end.and_then(|d| d["ms"].as_i64()).map(|ms| duration(ms, l)).unwrap_or_default(),
         badge,
-        said: end.and_then(|d| first(text(&d["said"]))).unwrap_or_default(),
+        said: end.map(|d| in_a_line(&text(&d["said"]))).unwrap_or_default(),
         opens: truthy(&d["opens"]),
         id,
     }
