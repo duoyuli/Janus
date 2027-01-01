@@ -29,11 +29,14 @@ extension RealWindow {
         let live: Bool
         /// No reply is long: it takes many to fill the view.
         let short: Bool
+        /// The reply that is a diagram, and what draws it.
+        let diagram: Int?
+        let painter: DiagramPainter?
         private var written = 0
 
         /// Opened by going to row `to`, when there is one.
-        init(_ last: Int, live: Bool = false, short: Bool = false, to: Int? = nil) {
-            (self.live, self.short) = (live, short)
+        init(_ last: Int, live: Bool = false, short: Bool = false, to: Int? = nil, diagram: Int? = nil, painter: DiagramPainter? = nil) {
+            (self.live, self.short, self.diagram, self.painter) = (live, short, diagram, painter)
             run.jump = to.map { RecordModel.Jump(target: .member("lead"), row: $0, n: 1) }
             window.contentView = host
             // Deliver display cycles as well as layout passes while other main-actor tests run.
@@ -49,7 +52,10 @@ extension RealWindow {
 
         /// Messages to the lead alternate with its replies, so each is its own row.
         private func reply(_ n: Int) -> Event {
-            n % 2 == 0
+            if n == diagram {
+                return Event(["seq": JSON(n), "ts": JSON(n * 1000), "type": "member.message", "actor": "lead", "text": "", "data": ["text": "```mermaid\ngraph TD\n```"]])
+            }
+            return n % 2 == 0
                 ? Event(["seq": JSON(n), "ts": JSON(n * 1000), "type": "user.message", "actor": "user", "to": "lead", "text": "", "data": ["text": JSON("第 \(n) 条消息"), "delivery": "prompt"]])
                 : Event(["seq": JSON(n), "ts": JSON(n * 1000), "type": "member.message", "actor": "lead", "text": "", "data": ["text": JSON("第 \(n) 条回复\n\n" + Array(repeating: "- 一行", count: n % 7 == 1 && !short ? 40 : 2).joined(separator: "\n"))]])
         }
@@ -122,7 +128,7 @@ extension RealWindow {
             let st = Served.Record(["run": ["status": "running", "goal": "长对话"], "lines": lines,
                                "sessions": ["member:lead": ["events": .array(events.map { JSON($0.seq) }), "open": true, "composer": "replay",
                                                            "rows": .array(rows)]]], events: events)
-            host.rootView = AnyView(SessionCard(run: run, st: st, title: "负责人", info: st.session(.member("lead")), target: .member("lead")).frame(minWidth: 700, minHeight: 300).environment(\.probes, probes))
+            host.rootView = AnyView(SessionCard(run: run, st: st, title: "负责人", info: st.session(.member("lead")), target: .member("lead")).frame(minWidth: 700, minHeight: 300).environment(\.probes, probes).environment(\.diagrams, painter))
         }
 
         /// How far under the view's top a row that is built is.
@@ -323,6 +329,39 @@ extension RealWindow {
         page.arrives(90)
         await page.settle()
         #expect(page.below < 1 && page.height < tall + 9000, "the oldest are let go: \(page.height) after \(tall)")
+    }
+
+    /// A diagram is drawn after the conversation opened, much taller than its words: above what is read, that stays where it
+    /// is; in the view, it grows downwards; at the end, the end stays in view.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"), arguments: [(0, 199), (500, 195), (40, 199)])
+    @MainActor func aDiagramDrawnLaterMovesNothingThatIsRead(up: Int, row: Int) async throws {
+        let painter = DiagramPainter(), (gate, go) = AsyncStream.makeStream(of: Void.self)
+        painter.reads {
+            for await _ in gate { break }
+            return "<script>async function draw() { return { width: 400, height: 900 } }</script>"
+        }
+        let page = SessionPage(200, diagram: row, painter: painter)
+        defer { page.window.close() }
+        try await page.opened()
+        if row == 195 {
+            page.run.sessionFrom[.member("lead")] = SessionWindow.earlier(page.rowIds, from: page.run.sessionFrom[.member("lead")])
+            await page.settle()
+        }
+        if up > 0 { try await RealWindow.swipe(page.chat, Int32(up)) }
+        await page.settle()
+        let place = try #require(page.under(row)), above = place < 0, (top, toEnd, was) = (page.top, page.height - page.top, page.height)
+        #expect(up == 0 || above == (row == 195), "where the diagram is: \(place) under the top")
+        go.yield()
+        for _ in 0..<20 where page.height == was { await page.settle() }
+        await page.settle()
+        #expect(page.height > was + 700, "drawn: \(page.height) after \(was)")
+        if up == 0 {
+            #expect(page.below < 2, "the end stays in view: \(page.below)")
+        } else if above {
+            #expect(abs(page.height - page.top - toEnd) < 2, "what is read stays: \(page.height - page.top), \(toEnd)")
+        } else {
+            #expect(abs(page.top - top) < 2, "what is above it stays: \(page.top), \(top)")
+        }
     }
 
     /// Opened by going to a row, of the newest batch or before it, it opens there and not at its newest.

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- What is drawn is an agent's words: the page reaches nothing, whatever they make it do. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<style>
+  /* The apps' own colors (`Theme.swift`, `Theme.cs`), by the names the library reads. */
+  :root {
+    --surface: #ffffff; --plane: #f3f1ea; --text: #35332e; --muted: #625f57; --line: #e3e1da; --line-strong: #c9c6bc;
+    --accent: #356eb6; --accent-soft: #edf2f9; --accent-line: #a9c1de;
+  }
+  :root[data-theme="dark"] {
+    --surface: #2a2b2f; --plane: #35363b; --text: #eeeef0; --muted: #a9aab1; --line: #3f4046; --line-strong: #5a5c64;
+    --accent: #8fb8ec; --accent-soft: #323b48; --accent-line: #51698a;
+  }
+  html, body { margin: 0; background: var(--surface); color: var(--text); }
+  body { font: 14px/1.5 system-ui, "PingFang SC", "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+  /* The library leaves 42 for what a page puts round a diagram. */
+  .mermaid { width: 762px; margin: 0; }
+  .mermaid svg { display: block; }
+</style>
+<script>{{library}}</script>
+</head>
+<body>
+<script>
+  // Draws `source` and says how large the picture is at the page's top left; null for what cannot be read.
+  async function draw(source, theme) {
+    document.documentElement.dataset.theme = theme;
+    const box = document.createElement("pre");
+    box.className = "mermaid";
+    box.textContent = source;
+    document.body.replaceChildren(box);
+    await mermaid.run();
+    const drawn = box.querySelector("svg")?.getBoundingClientRect();
+    return drawn && drawn.width > 0 && drawn.height > 0 ? { width: Math.ceil(drawn.width), height: Math.ceil(drawn.height) } : null;
+  }
+</script>
+</body>
+</html>

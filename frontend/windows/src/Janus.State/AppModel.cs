@@ -13,7 +13,7 @@ public sealed class AppModel : Observable
     public AppModel(Backend backend, AppServices services, Func<Uri, Api> reach)
     {
         (Backend, this.reach) = (backend, reach);
-        Services = services with { Effects = new PatientEffects(services.Effects, words => Stores?.Root.Show(words)) };
+        Services = services with { Effects = new PatientEffects(services.Effects, words => Stores?.Root.Show(words)) { Diagrams = services.Diagrams } };
         // Only a ready server has stores: when it stops serving they are closed, so nothing reads the dead server, and the window goes back to the start-up page
         // with its retry.
         backend.Changed += _ =>

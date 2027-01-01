@@ -219,6 +219,7 @@ extension Snapshots {
                 case .served(let url): ["served": JSON(url)]
                 case .attachment(let id): ["attachment": JSON(id.uuidString)]
                 case .file(let path): ["file": JSON(path)]
+                case .diagram(let source): ["diagram": JSON(source)]
                 }
             } ?? .null,
             "stewardScheduleOpen": JSON(steward.stewardPanels.scheduleOpen), "stewardTest": steward.stewardTest ?? .null,
@@ -721,6 +722,7 @@ extension Snapshots {
         case .para: return "para"
         case .list(let ordered, _, _): return ordered ? "ordered" : "list"
         case .code(let lang, _): return "code:" + lang
+        case .diagram: return "diagram"
         case .quote: return "quote"
         case .table(let header, _, _): return "table:" + header.joined(separator: ",")
         case .rule: return "rule"

@@ -1,0 +1,253 @@
+Code, and what each character of it is read as, for the engines of both apps (`CodeLanguage.swift`, `CodeLanguage.cs`).
+`== ` names the language; under a line of code (`| `) its marks (`^ `): k keyword, s string, c constant, n name, / comment,
++ added, - removed.
+
+== python
+| # 同一天的按发票号排，翻页才稳定
+^ /////////////////
+| @app.route("/x")
+^ nnnnnnnnnn ssss
+| def page(rows, n, size=50):
+^ kkk nnnn               cc
+|     """Two
+^     ssssss
+|     lines # not a comment"""
+^ ssssssssssssssssssssssssssss
+|     rows = sorted(rows, key=lambda r: (r.date, r.number))
+^            nnnnnn           kkkkkk
+|     return f"{n}页" if rows is not None else None
+^     kkkkkk sssssss kk      kk kkk cccc kkkk cccc
+| class Paging(Base): MAX_ROWS = 0x1F
+^ kkkkk nnnnnn nnnn   cccccccc   cccc
+== typescript
+| import { x } from "./a"; // why
+^ kkkkkk       kkkk sssss  //////
+| const url = `a ${b({ c: 1 }, `in ${d}`)} z`
+^ kkkkk       ssskkn      c    sssskk ks ksss
+| const re = /[/"]+\/"/gi, half = a / b / c
+^ kkkkk      ssssssssssss
+| /* two
+^ //////
+| lines */ export async function go<T>(a: T): Promise<void> {}
+^ //////// kkkkkk kkkkk kkkkkkkk nnnn     n   nnnnnnnnnnnn
+| return <Row key={1} onClick={() => go()}>it</Row>
+^ kkkkkk nnnn      c                 nn      nnnnn
+== bash
+| # install
+^ /////////
+| $ npm install --save-dev vite && cd "$HOME/a b" # then
+^ / nnn         cccccccccc         nn scccccsssss //////
+| FOO=bar; if [ -z "$1" ]; then echo 'it is
+^          kk   cc sccs    kkkk      ssssss
+| still one'; fi
+^ ssssssssss  kk
+| cat <<'EOF' > out.txt
+^ nnn sssssss
+| don't color "this
+^ sssssssssssssssss
+| EOF
+^ sss
+| echo ${x#y} $((1 + 2)) done
+^ nnnn cccccc    c   c   kkkk
+== json
+| {"a": [1, -2.5e3, true, null], "b\"c": "x: y"} // note
+^  nnn   c  cccccc  cccc  cccc   nnnnnn  ssssss  ///////
+== yaml
+| name: build # why
+^ nnnn        /////
+| on: [push, "x"]
+^ nn         sss
+|   - run: echo http://a.b:80 it's
+^     nnn
+|     "key 2": 12
+^     nnnnnnn  cc
+|     when: true
+^     nnnn  cccc
+| url: a#b
+^ nnn
+== toml
+| [package.metadata]
+^ kkkkkkkkkkkkkkkkkk
+| name = "a" # c
+^ nnnn   sss ///
+| n = 1_000
+^ n   ccccc
+| x = { version = "1", on = true }
+^ n     nnnnnnn   sss  nn   cccc
+== html
+| <!-- two
+^ ////////
+| lines --><a href="x?a=1&b" disabled>It's &amp;</a>
+^ /////////nn cccc sssssssss         n     cccccnnnn
+| <script type="module">const a = "</b>"</script><style>.a { color: #fff; margin: 0 2px }</style><br/>
+^ nnnnnnn cccc ssssssssnkkkkk     ssssssnnnnnnnnnnnnnnnnkk   nnnnn  cccc  nnnnnn  c ccc  nnnnnnnnnnnnn
+== css
+| @media (max-width: 600px) { .row > a:hover { width: 50%; --gap: 4px } }
+^ kkkkkk                      kkkkkkkkkkkkkkk  nnnnn  ccc  ccccc  ccc
+| body {
+^ kkkk
+|   color: var(--ink) !important; /* so */
+^   nnnnn  nnn ccccc  kkkkkkkkkk  ////////
+|   &:focus { top: -1.5em }
+^   kkkkkkkk  nnn  cccccc
+| }
+^ 
+== sql
+| SELECT count(*), "Name" FROM t WHERE a = 'it''s' AND b >= 10 -- all
+^ kkkkkk nnnnn     nnnnnn kkkk   kkkkk     sssssss kkk      cc //////
+== rust
+| #[derive(Debug)]
+^ cccccccccccccccc
+| pub fn page<'a>(x: &'a str) -> Option<u32> { println!("{}", 'x'); Some(1_u32) }
+^ kkk kk nnnn kk      kk kkk     nnnnnn kkk    nnnnnnnn ssss  sss   cccc ccccc
+| let r = r#"a "b" c"#; /* a /* b */ c */ let n = b"x";
+^ kkk     ssssssssssss  ///////////////// kkk     ssss
+== go
+| func (s *Server) Run(ctx context.Context) error { return nil }
+^ kkkk     nnnnnn  nnn             nnnnnnn  kkkkk   kkkkkk ccc
+| var q = `raw
+^ kkk     ssss
+| "still`
+^ sssssss
+== java
+| @Override public String toString() { return "a" + 'b' + 1.5f; }
+^ ccccccccc kkkkkk nnnnnn nnnnnnnn     kkkkkk sss   sss   cccc
+== kotlin
+| data class A(val x: Int = 1) { fun go() = """a
+^ kkkk kkkkk n kkk    nnn   c    kkk nn     ssss
+| b""" }
+^ ssss
+== swift
+| @MainActor package func go(_ a: Int?) -> String { #if DEBUG
+^ cccccccccc kkkkkkk kkkk nn      nnn      nnnnnn   kkk ccccc
+| guard let a else { return #"a "b" \"# }
+^ kkkkk kkk   kkkk   kkkkkk sssssssssss
+== c
+| #include <stdio.h>
+^ kkkkkkkk sssssssss
+| #define MAX 10
+^ kkkkkkk ccc cc
+| int main(void) { char c = '\n'; printf("%d\n", MAX); return NULL; }
+^ kkk nnnn kkkk    kkkk     ssss  nnnnnn ssssss  ccc   kkkkkk cccc
+== csharp
+| [Fact] public async Task Go() => await Run($"a{b}", @"c:\d", """x""");
+^ ccccc  kkkkkk kkkkk nnnn nn      kkkkk nnn sssssss  sssssss  sssssss
+== ruby
+| def go?(a) = puts "x" if @a == :b # c
+^ kkk nnn           sss kk cc    cc ///
+| x = <<~SQL
+^     ssssss
+|   it's
+^ ssssss
+| SQL
+^ sss
+| { a: 1 }
+^   cc c
+== php
+| <?php function go(int $a): string { return 'x' . $a; } // c
+^ kkkkk kkkkkkkk nn kkk cc   kkkkkk   kkkkkk sss   cc    ////
+== diff
+| diff --git a/x b/x
+^ //////////////////
+| --- a/x
+^ ///////
+| +++ b/x
+^ ///////
+| @@ -1,2 +1,2 @@ def go
+^ kkkkkkkkkkkkkkkkkkkkkk
+|  same
+^ 
+| -old
+^ ----
+| +new
+^ ++++
+== markdown
+| # Title
+^ kkkkkkk
+| - [x] say `it` **now** [a](b)
+^ ccccc     ssss ccccccc nnnnnn
+| ```js
+^ /////
+| # not a title
+^ sssssssssssss
+| ```
+^ ///
+| > quoted
+^ ////////
+== dockerfile
+| FROM node:20 AS base # no
+^ kkkk         kk
+| RUN --mount=type=cache npm ci && echo "$A"
+^ kkk ccccccc                           ssss
+== makefile
+| CC ?= cc
+^ nn
+| all: main.o # c
+^ nnn         ///
+| 	$(CC) -o $@ "x"
+^  ccccc    cc sss
+== lua
+| --[[ two
+^ ////////
+| lines ]] local a = [[b
+^ //////// kkkkk     sss
+| c]] .. "d" -- e
+^ sss    sss ////
+== powershell
+| Get-ChildItem -Path $env:HOME | Where-Object { $_.Name -eq 'x' } # c
+^ nnnnnnnnnnnnn ccccc ccccccccc   nnnnnnnnnnnn   cc      ccc sss   ///
+== batch
+| rem say
+^ ///////
+| IF "%A%"=="1" echo hi
+^ kk sssss  sss kkkk
+== hcl
+| resource "aws_x" "y" { count = 1 }
+^ kkkkkkkk sssssss sss           c
+== graphql
+| query Q($id: ID!) { user(id: $id) { name } }
+^ kkkkk n ccc  nn          nn  ccc
+== protobuf
+| message A { repeated string b = 1; }
+^ kkkkkkk n   kkkkkkkk kkkkkk     c
+== elixir
+| def go(x), do: x |> Enum.map(&(&1 + 1)) # c
+^ kkk nn     ccc      nnnn nnn    c   c   ///
+== haskell
+| go :: Int -> Maybe Int
+^ nn    nnn    nnnnn nnn
+| go x = Just (x + 1) -- c
+^        cccc      c  ////
+== perl
+| my $x = "a"; # c
+^ kk cc   sss  ///
+| if ($#x == $x{b}) { print 1 }
+^ kk         cc       kkkkk c
+== r
+| x <- c(1, 2) # c
+^   kk n c  c  ///
+== scala
+| case class A(x: Int) extends B
+^ kkkk kkkkk n    nnn  kkkkkkk n
+== dart
+| final a = 'it\'s'; void main() {}
+^ kkkkk     sssssss  kkkk nnnn
+== zig
+| const std = @import("std");
+^ kkkkk       nnnnnnn sssss
+== nix
+| { a = 1; b = "x"; } # c
+^   n   c  n   sss    ///
+== julia
+| function go(x) @show x end # c
+^ kkkkkkkk nn    nnnnn   kkk ///
+== groovy
+| def a = 'x' // c
+^ kkk     sss ////
+== ini
+| [core]
+^ kkkkkk
+| ; c
+^ ///
+| editor = vim
+^ nnnnnn
