@@ -133,6 +133,9 @@ pub struct SessionTurn {
     /// longer does.
     #[serde(skip)]
     pub retrying: Option<i64>,
+    /// The `session.compaction` that says the agent makes room in its context, until it is done.
+    #[serde(skip)]
+    pub compacting: Option<i64>,
     /// A message waits for its session, which is opening: it is about to begin a turn.
     #[serde(skip)]
     pub opening: bool,
@@ -144,7 +147,7 @@ pub struct SessionTurn {
 impl SessionTurn {
     /// A session that just opened: the agent at work.
     pub const OPENED: SessionTurn =
-        SessionTurn { person: false, idle: false, retrying: None, opening: false, asking: false };
+        SessionTurn { person: false, idle: false, retrying: None, compacting: None, opening: false, asking: false };
 
     /// Whether the agent is at it: neither waiting for a message nor for the answer to its question.
     pub(super) fn is_going(self) -> bool {
@@ -167,11 +170,14 @@ impl SessionTurn {
             EventKind::SessionInterrupted if truthy(&d["finish"]) => SessionTurn { person: false, ..self },
             EventKind::SessionInterrupted => SessionTurn { person: true, ..self },
             EventKind::SessionRetrying => SessionTurn { retrying: (!truthy(&d["over"])).then_some(e.seq), ..self },
+            EventKind::SessionCompaction => {
+                SessionTurn { compacting: (d["state"] == "in_progress").then_some(e.seq), ..self }
+            }
             EventKind::MemberStatus if turn_over(d) => self.with_idle(true),
             EventKind::MemberStatus if still_asking(d) => SessionTurn { asking: true, ..self },
             EventKind::UserMessage | EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Prompt) => {
-                // A new turn: a retry the service was stopped in is not this one's.
-                SessionTurn { idle: false, retrying: None, asking: false, ..self }
+                // A new turn: a retry or a compaction the service was stopped in is not this one's.
+                SessionTurn { idle: false, retrying: None, compacting: None, asking: false, ..self }
             }
             EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Next) => SessionTurn { opening: true, ..self },
             EventKind::MessageDelivered => self.with_idle(false),
@@ -799,9 +805,23 @@ impl RunState {
         let own = self.sessions.turn("lead");
         let does = |t: &&SubtaskView| Actor::of(&t.member) == Actor::Lead;
         match self.subtasks.iter().filter(does).find_map(|t| t.session.filter(|s| s.is_going())) {
-            Some(s) => SessionTurn { idle: false, retrying: own.retrying.or(s.retrying), ..own },
+            Some(s) => SessionTurn {
+                idle: false,
+                retrying: own.retrying.or(s.retrying),
+                compacting: own.compacting.or(s.compacting),
+                ..own
+            },
             None => own,
         }
+    }
+
+    /// Whether the session `e` (`session.compaction`) is of still makes the room it tells of.
+    pub(super) fn is_compacting(&self, e: &Event) -> bool {
+        let turn = match e.subtask.as_deref() {
+            Some(id) => self.subtask(id).and_then(|t| t.session),
+            None => Some(self.sessions.turn(&e.actor)),
+        };
+        turn.is_some_and(|t| t.is_going() && t.compacting == Some(e.seq))
     }
 
     /// Whether the session `subtask` names goes on: the subtask's, or the lead's own.
@@ -1106,7 +1126,10 @@ impl RunState {
                     a.say(e);
                 }
             }
-            EventKind::SessionTakenOver | EventKind::SessionInterrupted | EventKind::SessionRetrying => {
+            EventKind::SessionTakenOver
+            | EventKind::SessionInterrupted
+            | EventKind::SessionRetrying
+            | EventKind::SessionCompaction => {
                 if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
                     x.session = x.session.map(|s| s.after(e, d));
                 }

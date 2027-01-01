@@ -602,6 +602,42 @@ fn a_running_turn_says_that_it_tries_a_request_again() {
     assert_eq!(session(&log, "subtask:T1", true, false).quiet.unwrap().text, "没有新输出");
 }
 
+/// An agent making room in its context: its turn says so at once, and a line across the conversation says how
+/// it went, one line for all it says of one; nothing of it waits for a turn that is over.
+#[test]
+fn a_compaction_is_a_line_across_the_conversation() {
+    let mut log = goal_run();
+    let told = |data: Value| ev("session.compaction").actor("researcher").subtask("T1").attempt(1).data(data);
+    let lines = |log: &Log, live: bool, lang: Lang| -> Vec<(String, Option<String>)> {
+        let words = Words::of(lang, &json!({}), jiff::tz::TimeZone::system());
+        let v = fold(&log.events).view(live, false, &words, Layout::default());
+        let rows = v.sessions["subtask:T1"].rows.iter().filter_map(|r| match r {
+            crate::turns::Row::Item { seq, fold: false, .. } => v.lines.get(seq),
+            _ => None,
+        });
+        rows.filter_map(|l| match l {
+            crate::lines::Line::Divider { text, sub, .. } => Some((text.clone(), sub.clone())),
+            _ => None,
+        })
+        .collect()
+    };
+    let said = |text: &str| vec![(text.to_string(), None)];
+    log.add(told(json!({ "state": "in_progress" })));
+    let first = log.events.last().unwrap().seq;
+    let quiet = session(&log, "subtask:T1", true, false).quiet.unwrap();
+    assert_eq!((quiet.from, quiet.text.as_str()), (log.last_ts(), "正在压缩上下文"), "at once");
+    assert_eq!(lines(&log, true, Lang::Zh), said("正在压缩上下文"));
+    assert_eq!(lines(&log, false, Lang::Zh), said("上下文没有压缩完"), "Janus was stopped in it");
+    log.add(told(json!({ "state": "completed", "of": first })));
+    assert_eq!(session(&log, "subtask:T1", true, false).quiet.unwrap().text, "没有新输出");
+    assert_eq!(lines(&log, true, Lang::Zh), said("已压缩上下文"));
+    log.add(told(json!({ "state": "completed", "of": first, "before": 13219, "after": 3405 })));
+    assert_eq!(lines(&log, false, Lang::En), said("Context compacted · 13.2K → 3.4K tokens"));
+    log.add(told(json!({ "state": "failed", "error": "Model request failed:\noverloaded" })));
+    let failed = ("上下文没有压缩成功".to_string(), Some("Model request failed: overloaded".to_string()));
+    assert_eq!(lines(&log, true, Lang::Zh), [said("已压缩上下文 · 13.2K → 3.4K tokens"), vec![failed]].concat());
+}
+
 /// A permission mode a session took as it opened is not offered for switching beside its conversation, and
 /// is before a chat starts.
 #[test]
