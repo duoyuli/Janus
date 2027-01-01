@@ -136,6 +136,7 @@ pub(super) static PROFILE: Profile = Profile {
     // Tried with 1.0.122: it plans, asks with `exit_plan_mode`, and says the mode back as it leaves it.
     plan_unlisted: true,
     plan_review: Some(super::plan_review::grok),
+    plan_note: None,
     // It has a `/goal` of its own, which Janus does not lead with.
     goal: None,
     plan_call: None,
