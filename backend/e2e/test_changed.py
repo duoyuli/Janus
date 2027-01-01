@@ -104,10 +104,10 @@ class Choosing(unittest.TestCase):
 
     def test_each_part_by_the_few_that_stand_for_it(self):
         chosen = self.choose("backend/crates/janus-steward/src/channels/mod.rs")
-        self.assertEqual((chosen.mac, chosen.windows, chosen.commands), ({"wechat"}, set(), []))
+        self.assertEqual((chosen.mac, chosen.windows, chosen.commands), ({"wechat", "telegram"}, set(), []))
         # The Windows app's own files ask for its own scenarios.
         chosen = self.choose("frontend/windows/src/Janus.Solos/MemoryPage.cs")
-        self.assertEqual((chosen.mac, chosen.windows), ({"wechat"}, {"window:memory"}))
+        self.assertEqual((chosen.mac, chosen.windows), ({"wechat", "telegram"}, {"window:memory"}))
 
     def test_an_app_does_not_ask_for_the_other(self):
         chosen = self.choose("frontend/macos/Sources/JanusSolos/MemoryView.swift")

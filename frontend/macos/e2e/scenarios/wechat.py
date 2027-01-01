@@ -31,22 +31,23 @@ def run(ctx, c, ilink):
         """Until the app's WeChat tab shows `pick` as the server's does, and it is what `want` waits for."""
         return same_view(ctx, what, lambda a: pick(channel(a, "wechat")), *(lines or ("open settings:channels",)), want=want)
 
-    c(ctx.api_error("POST", "/api/steward/channels/wechat/connect")[0] == 400, "管家没设置好时不能连微信")
+    code, said = ctx.api_error("POST", "/api/steward/channels/wechat/connect", {})
+    c(code == 400 and "先设置好管家" in str(said), f"管家没设置好时不能连微信（{said}）")
     ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-wechat-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
 
-    st = same("应用的微信一节：没连", lambda w: (w["state"], w["intro"], w["button"]), "open settings:channels", want=lambda p: p[0] == "off")
+    st = same("应用的微信一节：没连", lambda w: (w["state"], w["intro"], w["ways"]), "open settings:channels", want=lambda p: p[0] == "off")
     w = channel(st["steward"], "wechat")
     c(w["state"] == "off", "微信没连")
     if app:
         c(st["settings"] is True and st["settingsTab"] == "steward", "设置 › 管家里有「微信」一节")
     c(any("微信的服务器" in line for line in w["intro"]) and any("超过时等你下次在微信里说话再发" in line for line in w["intro"])
-      and w["button"] == "我知道了，连接微信", "连接前写明经过微信的服务器、24 小时外等用户下次说话再发，按钮是「我知道了，连接微信」")
+      and w["ways"][0]["button"] == "我知道了，连接微信", "连接前写明经过微信的服务器、24 小时外等用户下次说话再发，按钮是「我知道了，连接微信」")
     shot(ctx, c, "steward-wechat-off", "应用：没连时，点了「连接」之后要知道的几句画出来了（steward-wechat-off.png）", "open settings:channels", "steward-channel wechat open")
 
     # Connect as the button does: the code shows, the phone asks for a number, the Mac types it.
-    press(ctx, "steward-channel wechat connect", "POST", "/api/steward/channels/wechat/connect")
+    press(ctx, "steward-channel wechat connect", "POST", "/api/steward/channels/wechat/connect", {})
     st = same("应用画出二维码", lambda w: (w["state"], (w["binding"] or {}).get("step"), (w["binding"] or {}).get("qr")),
               want=lambda p: p[1] == "scan")
     b = channel(st["steward"], "wechat")["binding"]

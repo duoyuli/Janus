@@ -14,6 +14,7 @@ from lib import ROOT, git_repo, home_db, wait
 from scenarios import fits, scenario
 from stand_in_ilink import ILink, message
 from stand_in_steward import stand_in_sidecar
+from stand_in_telegram import SECRET, STRANGER, TOKEN, Telegram
 
 HINT = "问它知道的事，或说一件要做的事"
 KEY = "sk-e2e-windows-0123456789"
@@ -917,8 +918,8 @@ def connected(ctx, c, ilink):
     phone = lambda s: next(r for r in s["steward"]["channels"]["rows"] if r["id"] == "wechat")
     app.until(lambda s: "连接聊天渠道" in s["clickable"], "管家页的顶栏能连聊天渠道", "open steward")
     app.do("appearance light", "click 连接聊天渠道")
-    app.until(lambda s: s["settingsTab"] == "steward" and "连接" in s["clickable"], "带到「设置 › 管家」的聊天渠道一节")
-    app.do("click 连接")
+    app.until(lambda s: s["settingsTab"] == "steward" and "连接微信" in s["clickable"], "带到「设置 › 管家」的聊天渠道一节")
+    app.do("click 连接微信")
     st = app.until(lambda s: "我知道了，连接微信" in s["clickable"], "点了「连接」，写着连接之前要知道的")
     c(set(phone(st)["intro"]) <= set(st["texts"]) and any("微信的服务器" in line for line in phone(st)["intro"]), "连接之前写明会经过微信的服务器")
     app.do("shot steward-wechat-off", "click 我知道了，连接微信")
@@ -972,10 +973,73 @@ def connected(ctx, c, ilink):
     st = app.do("shot steward-wechat-lapsed", "answer no", "click 断开")
     c(st["asked"]["title"] == phone(st)["confirm"]["title"] and phone(st)["state"] == "lapsed", "断开之前先问，不同意就不断")
     app.do("answer yes", "click 断开", "answer no")
-    st = app.until(lambda s: phone(s)["state"] == "off" and "连接" in s["clickable"], "断开了")
+    st = app.until(lambda s: phone(s)["state"] == "off" and "连接微信" in s["clickable"], "断开了")
     c(not os.path.exists(os.path.join(ctx.home, "data", "secrets", "steward", "wechat.json")) and wait(lambda: "notifystop" in ilink.notices, "告诉微信停下", 30), "凭据删掉了，也告诉了微信")
     leaks = [name for name, text in everything_written(ctx) if b"bt-e2e-secret" in text or b"246810" in text or b"135790" in text]
     c(not leaks, f"凭据和数字没有出现在日志和驱动写的状态里（{leaks}）")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("steward-telegram", menus=True)
+def steward_telegram(ctx, c):
+    """管家接 Telegram：「设置 › 管家」的聊天渠道里先写明经过 Telegram 的服务器、不是端到端加密，写着怎样拿令牌，没填令牌不能连；令牌不对就说不对，填过的还在；画出二维码，手机上点了「开始」后写出是哪个账号，确认才连上；自己说的话进对话、标着 Telegram，别人的不进；令牌被撤销时写着怎样重新连；断开后凭据删掉，令牌不在日志和驱动写的状态里"""
+    bot = Telegram()
+    try:
+        telegram_connected(ctx, c, bot)
+    finally:
+        bot.server.shutdown()
+
+
+def telegram_connected(ctx, c, bot):
+    begin(ctx, JANUS_TELEGRAM_URL=bot.url)
+    set_up(ctx)
+    app = ctx.open()
+    app.ready()
+    phone = lambda s: next(r for r in s["steward"]["channels"]["rows"] if r["id"] == "telegram")
+    app.until(lambda s: "连接聊天渠道" in s["clickable"], "管家页的顶栏能连聊天渠道", "open steward")
+    app.do("appearance light", "click 连接聊天渠道")
+    app.until(lambda s: s["settingsTab"] == "steward" and "连接 Telegram" in s["clickable"], "带到「设置 › 管家」的聊天渠道一节")
+    app.do("click 连接 Telegram")
+    st = app.until(lambda s: phone(s)["ways"][0]["guide"][0] in s["texts"], "点了「连接 Telegram」，写着连接之前要知道的和怎样拿令牌")
+    way = phone(st)["ways"][0]
+    c(set(phone(st)["intro"]) <= set(st["texts"]) and "不是端到端加密" in phone(st)["intro"][0] and set(way["guide"]) <= set(st["texts"]), "写明会经过 Telegram 的服务器、不是端到端加密，写着拿令牌的步骤")
+    c(way["button"] not in st["clickable"], "没填令牌时不能连")
+    app.do("shot steward-telegram-off", "appearance dark", "shot steward-telegram-off-dark", "appearance light")
+    c(drawn(app.picture("steward-telegram-off")) and drawn(app.picture("steward-telegram-off-dark")), "要知道的几句、步骤和令牌框，浅色和深色（steward-telegram-off.png、steward-telegram-off-dark.png）")
+
+    label = way["inputs"][0]["label"]
+    app.do(f"fill {label} 123:not-a-token", f"click {way['button']}")
+    st = app.until(lambda s: phone(s)["problem"] and way["button"] in s["clickable"], "令牌不对，还能改了再连")
+    c("令牌不对" in json.dumps(phone(st)["problem"], ensure_ascii=False) and not bot.calls, "写着令牌不对，不像令牌的没有发出去")
+    app.do(f"fill {label} {TOKEN}", f"click {way['button']}")
+    st = app.until(lambda s: phone(s)["binding"] and phone(s)["binding"]["qr"] and "取消" in s["clickable"], "取到二维码")
+    c(phone(st)["binding"]["link"]["label"] in st["clickable"] and set(phone(st)["binding"]["steps"]) <= set(st["texts"]), "画出二维码和链接，写着接下来的几步")
+    app.do("shot steward-telegram-scan")
+    bot.says("/start " + phone(st)["binding"]["qr"].split("start=")[1])
+    st = app.until(lambda s: phone(s)["binding"] and phone(s)["binding"]["who"] and phone(s)["binding"]["who"]["confirm"] in s["clickable"], "写出点了「开始」的账号，等用户确认")
+    c("连到小明（@ming）？" in st["texts"], "写着是哪个账号")
+    app.do("shot steward-telegram-confirm", f"click {phone(st)['binding']['who']['confirm']}")
+    st = app.until(lambda s: phone(s)["state"] == "connected" and "断开" in s["clickable"], "连上了")
+    c(all(r["value"] in st["texts"] for r in phone(st)["rows"]), "写着机器人和自己的账号")
+    app.do("shot steward-telegram-connected", "appearance dark", "shot steward-telegram-connected-dark", "appearance light")
+
+    bot.says("我是陌生人", STRANGER)
+    bot.says("今天有什么要做的")
+    app.do("back", "open steward")
+    st = app.until(lambda s: len(s["steward"]["messages"]) == 2 and "已发回 Telegram" in s["texts"], "手机上说的话和回答都在对话里", timeout=120)
+    c(said(st) == ["今天有什么要做的", "收到"] and "Telegram · 已连接" in st["clickable"], "只有自己说的进了对话；顶栏写着已连接")
+    app.do("shot steward-telegram-chat")
+
+    bot.revoked = True
+    app.until(lambda s: phone(s)["state"] == "lapsed" and "Telegram · 连接失效" in s["clickable"], "失效了，顶栏写着", timeout=60)
+    app.do("click Telegram · 连接失效")
+    st = app.until(lambda s: {"重新连接", "断开"} <= set(s["clickable"]), "设置里能重新连接，也能断开")
+    c(phone(st)["note"] in st["texts"] and "@BotFather" in phone(st)["note"], "写着到哪里拿新的令牌")
+    app.do("shot steward-telegram-lapsed", "answer yes", "click 断开", "answer no")
+    app.until(lambda s: phone(s)["state"] == "off" and "连接 Telegram" in s["clickable"], "断开了")
+    c(not os.path.exists(os.path.join(ctx.home, "data", "secrets", "steward", "telegram.json")), "凭据删掉了")
+    leaks = [name for name, text in everything_written(ctx) if SECRET.encode() in text]
+    c(not leaks, f"令牌没有出现在日志和驱动写的状态里（{leaks}）")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 

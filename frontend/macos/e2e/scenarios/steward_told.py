@@ -42,7 +42,7 @@ def steward_told(ctx, c):
 
 def bind(ctx, ilink):
     """WeChat connected, as its page does it."""
-    ctx.api("POST", "/api/steward/channels/wechat/connect")
+    ctx.api("POST", "/api/steward/channels/wechat/connect", {})
     ilink.then(statuses=[{"status": "scaned"}, {"status": "confirmed", "bot_token": "bt-e2e-told", "ilink_bot_id": "bot-e2e",
                                                   "baseurl": ilink.url, "ilink_user_id": "me@im.wechat"}])
     wait(lambda: channel(ctx.api("GET", "/api/steward?lang=zh"), "wechat")["state"] == "connected", "微信连上了", 30)
