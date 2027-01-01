@@ -18,8 +18,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::task::JoinHandle;
 
-/// How long binding may take, from the click to the confirmation.
-const BIND_LIMIT: Duration = Duration::from_secs(8 * 60);
+/// How long binding may take where all there is to do is on the phone (`Way::within`).
+pub(super) const BIND_LIMIT: Duration = Duration::from_secs(8 * 60);
 /// The longest line the person fills in to connect.
 const GIVEN_MAX: usize = 500;
 /// The pause between two looks at what the person typed.
@@ -262,12 +262,12 @@ impl Steward {
         if self.channel_creds(kind)?.is_some_and(|c| c.link.lapse.is_none()) {
             bail!(zh!("已经连着{name}了，要换一个账号先断开"));
         }
-        let given = filled_in(kind, &ask)?;
+        let (within, given) = filled_in(kind, &ask)?;
         let era = self.state.channels.next_era();
         bind.stop();
         let app = self.clone();
         let task = tokio::spawn(async move {
-            let ended = app.bind(kind, era, given).await;
+            let ended = app.bind(kind, era, within, given).await;
             app.bind_ended(kind, era, ended.err());
         });
         let binding = Binding { era, stage: Stage::Starting, code: Code::default(), consented_at: now_ms() };
@@ -345,12 +345,13 @@ impl Steward {
         self: &Arc<Self>,
         kind: ChannelKind,
         era: u64,
+        within: Duration,
         given: HashMap<String, String>,
     ) -> Result<(), BindError> {
         let channel = self.channel(kind)?;
         let desk = Desk { app: self.clone(), kind, era, given };
         // Dropped once the time is up: what a wait still under way would say is too late.
-        let bound = tokio::time::timeout(BIND_LIMIT, channel.bind(&desk)).await.map_err(|_| BindError::TimedOut)??;
+        let bound = tokio::time::timeout(within, channel.bind(&desk)).await.map_err(|_| BindError::TimedOut)??;
         Ok(self.bound(kind, era, bound)?)
     }
 
@@ -392,8 +393,9 @@ impl Steward {
     }
 }
 
-/// What `ask` fills in for the way it chose, a line each of it asked for; what it says beyond those is dropped.
-fn filled_in(kind: ChannelKind, ask: &ConnectAsk) -> Result<HashMap<String, String>> {
+/// How long the way `ask` chose may take, and what it fills in for it, a line each of it asked for; what it says
+/// beyond those is dropped.
+fn filled_in(kind: ChannelKind, ask: &ConnectAsk) -> Result<(Duration, HashMap<String, String>)> {
     let mut ways = kind.words(Lang::Zh).ways.into_iter();
     let way = match &ask.way {
         Some(id) => ways.find(|w| w.id == id),
@@ -415,5 +417,5 @@ fn filled_in(kind: ChannelKind, ask: &ConnectAsk) -> Result<HashMap<String, Stri
         }
         given.insert(input.key.to_string(), value.to_string());
     }
-    Ok(given)
+    Ok((way.within, given))
 }

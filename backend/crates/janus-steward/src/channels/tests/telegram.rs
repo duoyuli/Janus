@@ -189,6 +189,21 @@ async fn a_bot_that_cannot_be_used_is_said_so() {
 }
 
 /// A new binding took the place of how the last one ended.
+/// A wait for Start that fails once or twice ends nothing: the code shown still binds.
+#[tokio::test]
+async fn a_dropped_request_does_not_end_a_binding() {
+    let t = Telegram::start().await;
+    let app = ready("bind-blip", &t, "");
+    connect(&app, TOKEN);
+    step_is(&app, "scan").await;
+    let asked = t.script().asked("getUpdates").len();
+    let bad = || (502, json!("<html>not here</html>"));
+    t.script().answers.insert("getUpdates", vec![bad(), bad()].into());
+    until("asked again", || t.script().asked("getUpdates").len() > asked + 2).await;
+    assert_eq!(page(&app)["binding"]["step"], "scan", "{}", page(&app));
+    t.connect(&app).await;
+}
+
 async fn step_or_end(app: &Steward) {
     tokio::time::sleep(Duration::from_millis(50)).await;
     until("under way or ended", || page(app)["binding"].is_object() || page(app)["problem"].is_object()).await;

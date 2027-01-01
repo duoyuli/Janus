@@ -5,7 +5,7 @@
 mod api;
 mod format;
 
-use super::bind::BIND_STEP;
+use super::bind::{BIND_LIMIT, BIND_STEP};
 use super::{
     Batch, BindError, Bound, Button, Channel, Code, Creds, Desk, Incoming, Input, Later, Look, Media, Part, Polled,
     Press, ReplyTo, Stage, Told, Traits, Unsent, Way, Words,
@@ -27,6 +27,8 @@ const CODE_POLL: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 5 });
 /// How many times in a row somebody else may receive for the bot while it is being bound: Janus's own last
 /// wait may not be over.
 const TAKEN_MAX: u32 = 3;
+/// How many waits for the code to be answered may fail in a row: a proxy may drop one, and the code still holds.
+const FAILED_MAX: u32 = 10;
 /// How long the rest of an album is waited for: each picture of it is a message of its own.
 const ALBUM: Duration = Duration::from_millis(if cfg!(test) { 30 } else { 600 });
 
@@ -91,6 +93,7 @@ fn words(l: Lang) -> Words {
                 choices: vec![],
             }],
             button: tr!(l, "我知道了，连接 Telegram", "Got it, connect Telegram"),
+            within: BIND_LIMIT,
         }],
         steps: vec![
             tr!(
@@ -383,7 +386,7 @@ impl Telegram {
     /// Show a code until somebody starts the bot with it: who, and where receiving goes on after. A code is
     /// answered once, while it is the one shown.
     async fn answered(&self, desk: &Desk, token: &str, bot: &str) -> Result<(Value, String), BindError> {
-        let (mut cursor, mut taken_by) = (String::new(), 0);
+        let (mut cursor, mut taken_by, mut failed) = (String::new(), 0, 0);
         loop {
             let code = hex(&random_bytes::<16>()?);
             let link = format!("https://t.me/{bot}?start={code}");
@@ -405,9 +408,17 @@ impl Telegram {
                         tokio::time::sleep(long).await;
                         continue;
                     }
-                    Err(f) => return Err(BindError::Failed(f.why())),
+                    Err(f) => {
+                        failed += 1;
+                        if failed >= FAILED_MAX {
+                            return Err(BindError::Failed(f.why()));
+                        }
+                        super::ChannelKind::Telegram.log(format!("等人点「开始」时没连上：{}", f.why()));
+                        tokio::time::sleep(BIND_STEP * 3).await;
+                        continue;
+                    }
                 };
-                taken_by = 0;
+                (taken_by, failed) = (0, 0);
                 let by = |u: &Value| {
                     let m = &u["message"];
                     sender(m).is_some() && started(m) == Some(code.as_str())

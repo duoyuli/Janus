@@ -7,7 +7,7 @@
 use super::api::{App, PROTOCOL, Site, Trouble};
 use super::message::{PRESSED, SAID};
 use super::{Feishu, Line, Part, log, message};
-use crate::channels::bind::BIND_STEP;
+use crate::channels::bind::{BIND_LIMIT, BIND_STEP};
 use crate::channels::{BindError, Bound, Code, Desk, Input, Polled, Stage, Way};
 use anyhow::{Context, Result};
 use base64::Engine;
@@ -34,6 +34,9 @@ const ID: &str = "app";
 const SECRET: &str = "secret";
 const SITE: &str = "site";
 
+/// How long there is to set the app up on the platform and publish it, which takes Janus connected.
+const BY_HAND: Duration = Duration::from_secs(60 * 60);
+
 /// How many wrong numbers end a binding: one in two hundred thousand that someone else's guess is it.
 const WRONG_MAX: u32 = 5;
 /// The longest one wait for the number lasts.
@@ -48,6 +51,7 @@ pub(super) fn ways(l: Lang) -> Vec<Way> {
             guide: vec![],
             inputs: vec![],
             button: tr!(l, "我知道了，连接飞书", "Got it, connect Feishu"),
+            within: BIND_LIMIT,
         },
         Way {
             id: "app",
@@ -92,6 +96,7 @@ pub(super) fn ways(l: Lang) -> Vec<Way> {
                 },
             ],
             button: tr!(l, "我知道了，连接飞书", "Got it, connect Feishu"),
+            within: BY_HAND,
         },
     ]
 }

@@ -288,7 +288,10 @@ fn bind_problem(e: BindError, name: &str, l: Lang) -> Problem {
         BindError::Told(words) => words(l),
         BindError::TimedOut => Problem::wait(
             l.pick("等了太久没有连上", "It took too long to connect"),
-            l.pick("检查网络后点「重新连接」。", "Check the network, then choose Connect Again."),
+            l.pick(
+                "点「重新连接」再来一次。每次都等不到的，检查一下网络。",
+                "Choose Connect Again. If it takes too long every time, check the network.",
+            ),
         )
         .action(again, Target::Retry),
         BindError::Failed(why) => janus_base::problem::account::failed(&why, name, l)

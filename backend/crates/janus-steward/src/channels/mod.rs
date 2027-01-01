@@ -96,6 +96,8 @@ pub(crate) struct Way {
     pub inputs: Vec<Input>,
     /// It says they read the page's words too.
     pub button: String,
+    /// How long connecting this way may take, from the click to the confirmation.
+    pub within: Duration,
 }
 
 /// A line the person fills in to connect.
