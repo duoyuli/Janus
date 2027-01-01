@@ -1,6 +1,6 @@
 # 管家的聊天渠道
 
-用户把自己的机器人连到管家之后，在手机的聊天应用里说的话就是管家对话里的一条消息，由同一个 Agent 回答，再发回那个应用。现在能连的是微信。代码在 [`janus-steward/src/channels`](../../backend/crates/janus-steward/src/channels)，边界见[安全边界：管家](../operations/20261206-security_steward.md#steward_channels)。
+用户把自己的机器人连到管家之后，在手机的聊天应用里说的话就是管家对话里的一条消息，由同一个 Agent 回答，再发回那个应用。现在能连的是微信。代码在 [`janus-steward/src/channels`](../../backend/crates/janus-steward/src/channels)，为什么这样做见[决策：管家的聊天渠道](../decisions/20270101-steward_channels.md)，边界见[安全边界：管家](../operations/20261206-security_steward.md#steward_channels)。
 
 各渠道共用的部分只写一份：绑定、只听本人、收发不重不漏、发件箱、分段、重试和断线。一个渠道只写自己的协议（[`Channel`](../../backend/crates/janus-steward/src/channels/mod.rs)）、能做什么（[`Traits`](../../backend/crates/janus-steward/src/channels/mod.rs)）和界面上的话（[`Words`](../../backend/crates/janus-steward/src/channels/mod.rs)），放在自己的目录里。共用的部分按 `Traits` 里的声明做，不看是哪个渠道。加一个渠道：加一个 `ChannelKind`，写它的目录，在 `ChannelKind::traits` 和 `ChannelKind::open` 各加一行。
 
@@ -27,7 +27,7 @@
 <a id="wechat"></a>
 ## 微信
 
-用户扫码连上自己的微信 ClawBot。用的是腾讯的 iLink Bot 接口，照官方插件 openclaw-weixin 的一个固定版本实现，版本和怪癖写在 [`ilink.rs`](../../backend/crates/janus-steward/src/channels/wechat/ilink.rs)。升级协议时先和那个插件的新版本对照。为什么直接接协议，见[决策：管家怎样运行](../decisions/20261223-steward_agent.md#wechat)。
+用户扫码连上自己的微信 ClawBot。用的是腾讯的 iLink Bot 接口，照官方插件 openclaw-weixin 的一个固定版本实现，版本和怪癖写在 [`ilink.rs`](../../backend/crates/janus-steward/src/channels/wechat/ilink.rs)。升级协议时先和那个插件的新版本对照。
 
 - **由 Janus 发起长轮询**，本机不为微信开监听。
 - **只连腾讯的 HTTPS 地址**，不跟随重定向；iLink 返回的地址和图片的下载地址也要先通过这个检查（[`address_ok`](../../backend/crates/janus-steward/src/channels/wechat/ilink.rs)）。
