@@ -863,7 +863,12 @@ impl RecordsDb for Db {
 
     fn record_sessions(&self, record_id: &str) -> Result<std::collections::HashSet<String>> {
         let conn = self.conn();
-        let opened = sql_kinds(&[EventKind::AttemptStarted, EventKind::MemberStatus, EventKind::SessionPrompt]);
+        let opened = sql_kinds(&[
+            EventKind::AttemptStarted,
+            EventKind::MemberStatus,
+            EventKind::SessionPrompt,
+            EventKind::SessionRewind,
+        ]);
         // Some agents keep a subagent's session as one of its own.
         let handed = sql_kinds(&[EventKind::SubagentSpawned]);
         let mut stmt = conn.prepare(&format!(

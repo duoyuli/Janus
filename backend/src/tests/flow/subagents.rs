@@ -2,6 +2,8 @@
 //! them, all they did a click away, and next to nothing of it on record.
 
 use super::*;
+use janus_base::paths::Written;
+use janus_session::converse::Conversant;
 use janus_solos::testkit::chat;
 
 /// The lines of subagents the conversation of `solo` draws with every turn open, in order.
@@ -153,6 +155,51 @@ async fn stopping_the_turn_stops_its_subagents() {
     wait_until(&h.app, &id, "the reply", |e| replied(e, "[kids:fail]")).await;
     let line = kids(&h, &id).await.pop().unwrap();
     assert_eq!((&line["state"], &line["badge"]["tone"]), (&json!("failed"), &json!("red")));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// On an agent whose subagents go on once its turn is over (OpenCode): what they do and how they end still arrives, the
+/// chat neither rests nor closes meanwhile, and the person can stop them.
+#[tokio::test(flavor = "multi_thread")]
+async fn some_go_on_after_the_turn() {
+    let h = harness("kids-on", &[("lead", false), ("m1", true)], json!({}));
+    let agent = janus_agents::testkit::test_agent(
+        "oc",
+        "opencode",
+        json!({ "env": { "FAKE_DIR": h.dir.join("fake").written() }, "options": { "controls": [] } }),
+    );
+    h.app.k.db.put_config(ConfigKind::Agent, "oc", &agent, now_ms()).unwrap();
+    let mut who = h.app.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
+    who["agent"] = json!("oc");
+    h.app.k.db.put_config(ConfigKind::Employee, "m1", &who, now_ms()).unwrap();
+    let mode = async |id: &str| -> Value {
+        let (_, body) = get(&h.app, &format!("/api/solos/{id}/view?session=member:lead&lang=zh")).await;
+        serde_json::from_str::<Value>(&body).unwrap()["sessions"]["member:lead"]["mode"].clone()
+    };
+    let over = |n: usize| move |e: &[Event]| e.iter().filter(|e| e.kind.as_str() == "subagent.ended").count() == n;
+
+    let id = at_work(&h, "[kids:on] 慢慢查", 1).await;
+    wait_until(&h.app, &id, "the reply", |e| replied(e, "[kids:on]")).await;
+    assert_eq!(kids(&h, &id).await[0]["state"], "running");
+    let shown = mode(&id).await;
+    assert_eq!((&shown["state"], &shown["buttons"][0]["label"]), (&json!("子 Agent 还在做"), &json!("停止子 Agent")));
+    let solo = h.app.solos.solo(&id).unwrap();
+    assert!(!solo.parkable(), "it would take them along");
+    release(&h, "kids-go", "");
+    wait_until(&h.app, &id, "it is done", over(1)).await;
+    let line = kids(&h, &id).await.remove(0);
+    assert_eq!((&line["state"], &line["said"]), (&json!("done"), &json!("慢慢查完了。")));
+    assert_eq!(mode(&id).await["state"], "等你回话");
+    assert!(solo.parkable());
+
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "[kids:on] 再来" }));
+    let waits = |e: &[Event]| {
+        e.iter().filter(|e| e.kind.as_str() == "member.status" && e.text.contains("等待你的消息")).count() == 2
+    };
+    wait_until(&h.app, &id, "the second turn over", waits).await;
+    act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
+    wait_until(&h.app, &id, "stopped", over(2)).await;
+    assert_eq!(kids(&h, &id).await[1]["state"], "stopped");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

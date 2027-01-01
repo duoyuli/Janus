@@ -3,7 +3,7 @@
 
 use super::{
     Account, AccountLogin, ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Place,
-    Profile,
+    Profile, Rewind,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::runtimes::{Release, RuntimeDef, Source};
@@ -131,6 +131,7 @@ pub(super) static PROFILE: Profile = Profile {
     trusts_workspaces: false,
     // Not tried, as `loads_new_skills` and `loads_new_servers`: off until someone does.
     loads_elsewhere: false,
+    rewind: Some(Rewind::Fork),
     // agy 1.6.3: a session a new process loads answers with its model, effort and mode, each back at
     // its default, and its next turn runs on what it is switched to.
     loads_with_options: true,

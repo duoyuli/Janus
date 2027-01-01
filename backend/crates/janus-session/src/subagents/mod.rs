@@ -10,7 +10,7 @@ mod transcript;
 pub use replay::{OnRecord, end_of, handed_by};
 pub use transcript::{Doing, Transcript};
 
-use crate::acp::client::AcpConn;
+use crate::acp::client::{AcpConn, Exchange};
 use crate::{Ctx, Holder, Sessions};
 use janus_agents::kinds::AgentKind;
 use janus_agents::kinds::subagents::{Began, Ended, News};
@@ -38,7 +38,6 @@ const KEPT: usize = 64;
 const ON_RECORD: usize = 4_000;
 
 /// The subagents of every record, while the service runs. Part of `Sessions`.
-// @project-doc docs/interfaces/20261031-acp_integration.md#subagents
 #[derive(Default)]
 pub struct Subagents {
     of: Mutex<HashMap<String, Vec<Arc<Mutex<Child>>>>>,
@@ -166,6 +165,11 @@ impl Subagents {
         let all = self.all(record);
         let children = all.iter().map(|c| c.lock().unwrap());
         children.filter(|c| c.running()).map(|c| (c.id.clone(), c.now())).collect()
+    }
+
+    /// Whether any of `record` is at work.
+    pub fn any_at_work(&self, record: &str) -> bool {
+        self.all(record).iter().any(|c| c.lock().unwrap().running())
     }
 
     /// All subagent `id` of `record` did, while it is in memory.
@@ -340,6 +344,26 @@ impl Sessions {
                 true
             }
             Heard::Nothing | Heard::Own | Heard::Failed(_) => false,
+        }
+    }
+
+    /// Stop those the agent on `conn` has at work, where they do not stop with its turn. It says itself that they
+    /// ended.
+    pub(crate) async fn stop_subagents<H: Holder + ?Sized>(&self, h: &H, conn: &AcpConn) {
+        let Some(stop) = conn.kind.profile().subagents.and_then(|s| s.stop) else { return };
+        let at_work = |c: &Arc<Mutex<Child>>| {
+            let c = c.lock().unwrap();
+            let here = c.conn.upgrade().is_some_and(|of| std::ptr::eq(&*of, conn));
+            (here && c.running()).then(|| c.id.clone())
+        };
+        let ids: Vec<String> = self.subagents.all(&h.hub().id).iter().filter_map(at_work).collect();
+        for id in ids {
+            let (method, params) = stop(&id);
+            if let Exchange::Failed(err) | Exchange::Unknown(err) =
+                conn.exchange(method, params, Some(self.cfg.steer_timeout)).await
+            {
+                janus_base::config::log(format!("stopping subagent {id}: {err:#}"));
+            }
         }
     }
 

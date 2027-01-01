@@ -4,7 +4,7 @@
 //! record.
 
 use super::lines::{Line, SentBy, Stage, label};
-use super::sessions::{Button, Composer, member_key};
+use super::sessions::{Act, Button, Composer, Mode, member_key};
 use super::{Drawn, Fold, Layout, Pages, RecordView, RunState, Words, data, text};
 use anyhow::Result;
 use janus_base::lang::Lang;
@@ -142,6 +142,15 @@ impl SubagentFold {
     pub(super) fn any_at_work(&self, evs: &[&Event], w: &Words) -> bool {
         evs.iter().any(|e| first_hand(e) && self.at_work(e, w))
     }
+}
+
+/// The composer `mode` of a chat whose turn is over while those its agent handed work to go on: the person can stop
+/// them.
+pub(super) fn still_at_work(mode: &mut Mode, l: Lang) {
+    mode.state = l.pick("子 Agent 还在做", "Its subagents are still working").into();
+    mode.tone = Tone::Blue;
+    let label = l.pick("停止子 Agent", "Stop Subagents").into();
+    mode.buttons.insert(0, Button { act: Act::Interrupt, label, primary: false, danger: true });
 }
 
 /// What one is doing, in a few words; paths relative to `workdir`.

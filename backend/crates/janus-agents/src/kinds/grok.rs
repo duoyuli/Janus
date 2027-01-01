@@ -9,7 +9,7 @@
 
 use super::{
     Account, AccountLogin, ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Place,
-    Profile, SessionFolders,
+    Profile, Rewind, SessionFolders,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::runtimes::{Packed, RuntimeDef, Source};
@@ -146,6 +146,8 @@ pub(super) static PROFILE: Profile = Profile {
     // the next turn runs on the model and effort then picked; it does not tell its model of a plugin the
     // session did not open with, but does of the MCP servers, a changed one's instructions included.
     loads_elsewhere: false,
+    // It declares it nowhere: as tried with Grok 1.0.122.
+    rewind: Some(Rewind::Points),
     loads_with_options: true,
     loads_new_skills: false,
     loads_new_servers: true,

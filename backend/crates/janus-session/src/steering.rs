@@ -124,6 +124,7 @@ impl Sessions {
         let held = c.held_by_person();
         if !held {
             conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
+            self.stop_subagents(h, conn).await;
             c.interrupted = true;
         }
         let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
@@ -169,6 +170,7 @@ impl Sessions {
         }
         let e = interrupted(by, finish, unread);
         self.emit(h, e.subtask(subtask).attempt(n).to(Actor::of(member)));
+        self.stop_subagents(h, conn).await;
         Ok(())
     }
 
@@ -186,6 +188,7 @@ impl Sessions {
         let (member, subtask, n) = (ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         match cmd {
             Steer::Message(m) => {
+                let m = c.owed_in(m);
                 // Mid-turn steering joins the running turn; without it, or when the agent turns
                 // it down, the message waits for the turn to end. A short timeout: while this
                 // waits, the session loop answers nothing else, and the agent may itself be
@@ -194,7 +197,10 @@ impl Sessions {
                 // A slash command runs only as a prompt of its own: cut into a turn, the agent
                 // would read it as words. It waits for the turn to end like any queued message.
                 // What came of dispatched work waits too: it is news to judge, not a word on this turn.
-                let offered = c.steering && m.from != Sender::Dispatched && !janus_base::text::is_command(&m.text);
+                let offered = c.steering
+                    && !c.taken_back
+                    && m.from != Sender::Dispatched
+                    && !janus_base::text::is_command(&m.text);
                 if !self.steer_in(h, conn, sid, offered, &m, ctx).await {
                     self.route_message(h, member, subtask, n, &m.id, Delivery::Queued);
                     c.wait_for_turn(m);
@@ -225,8 +231,12 @@ impl Sessions {
                 if self.unqueue(h, c, ctx, &id) {
                     return Ok(());
                 }
-                self.stop_turn(h, conn, sid, c, ctx, Stop::Turn(None)).await?;
-                self.retracted(h, ctx.member, subtask, n, Taken { id: &id, read: true, stopped: true });
+                // Taken back also when its agent is gone and there is no turn to stop.
+                let stopped = self.stop_turn(h, conn, sid, c, ctx, Stop::Turn(None)).await;
+                self.retracted(h, ctx.member, subtask, n, Taken { id: &id, read: true, stopped: stopped.is_ok() });
+                c.taken_back = true;
+                c.owed = self.owed_after(h, &id);
+                stopped?;
             }
             // In a turn the session is not idle.
             Steer::Park(_) => {}

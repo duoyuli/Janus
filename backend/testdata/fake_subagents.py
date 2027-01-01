@@ -5,6 +5,8 @@ is kept beside the sessions (FAKE_DIR/kid-<id>), for `_session/read` to replay u
 
 import json
 import os
+import threading
+import time
 
 TASKS = {
     "two": ["查还有哪些列表用了同样的排序", "看看测试怎么跑"],
@@ -59,9 +61,38 @@ class Kid:
         update(self.agent, self.parent.id if self.parent else self.root, u)
 
 
+CLOSED = set()
+
+
+def goes_on(agent, sid):
+    """One that is still at it once the turn is over, as OpenCode tells of them: until FAKE_DIR/kids-go is there, or it
+    is closed."""
+    me = "ses_" + os.urandom(5).hex()
+
+    def say(**more):
+        agent.send({"jsonrpc": "2.0", "method": "opencode/session/child_update", "params": {
+            "rootSessionId": sid, "childSessionId": me, "parentSessionId": sid, "depth": 1, "title": "慢慢查", **more}})
+    say(type="status", status="running")
+    say(type="update", update={"sessionUpdate": "tool_call", "toolCallId": f"{me}:c1", "title": "慢慢查: pytest -q", "kind": "execute",
+                               "status": "in_progress", "rawInput": {"command": ["pytest", "-q"]}})
+
+    def rest():
+        go = os.path.join(agent.DIR, "kids-go")
+        while me not in CLOSED and not os.path.exists(go):
+            time.sleep(0.05)
+        if me not in CLOSED:
+            os.remove(go)
+            say(type="update", update={"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "慢慢查完了。"}})
+        say(type="status", status="interrupted" if me in CLOSED else "completed")
+    threading.Thread(target=rest, daemon=True).start()
+
+
 def run(agent, sid, how):
     """Hand out the work of `how` and see it through: what it does first, then, once FAKE_DIR/kids-go is there, its
     end. True when the turn was cancelled, and they with it."""
+    if how == "on":
+        goes_on(agent, sid)
+        return False
     kids = [Kid(agent, sid, name) for name in TASKS[how]]
     for i, kid in enumerate(kids):
         kid.says(f"先想想{kid.name}。", "agent_thought_chunk")

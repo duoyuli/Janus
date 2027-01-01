@@ -5,7 +5,6 @@
 use serde_json::{Value, json};
 
 /// How a kind tells of its subagents. None (`Profile::subagents`) for a kind without any.
-// @project-doc docs/interfaces/20261031-acp_integration.md#subagents
 pub struct Subagents {
     /// What message `method` of the session `root` says of one; `None` when it is the session's own.
     pub read: fn(root: &str, method: &str, params: &Value) -> Option<News>,
@@ -19,6 +18,9 @@ pub struct Subagents {
     pub replay: Option<ReplayWith>,
     /// How what its replay says it was told begins, where the agent noted that for itself and nobody said it.
     pub noted: Option<&'static str>,
+    /// The request that stops one, for a kind whose subagents go on when the turn is cancelled. None when they stop
+    /// with it.
+    pub stop: Option<fn(id: &str) -> (&'static str, Value)>,
 }
 
 /// The method of that request and its parameters.
@@ -98,6 +100,7 @@ pub static AIR_CLAUDE: Subagents = Subagents {
     stands_for: |_| false,
     replay: Some(|r| ("_session/read", json!({ "sessionId": r.root, "cwd": r.cwd, "subagentSessionId": r.id }))),
     noted: Some(super::claude_sessions::STOPPED),
+    stop: None,
 };
 
 pub static AIR_CODEX: Subagents = Subagents {
@@ -111,6 +114,7 @@ pub static AIR_CODEX: Subagents = Subagents {
         ("_session/read", json!({ "sessionId": thread, "cwd": r.cwd }))
     }),
     noted: None,
+    stop: None,
 };
 
 fn air(root: &str, method: &str, params: &Value) -> Option<News> {
@@ -163,6 +167,7 @@ pub static GROK: Subagents = Subagents {
     stands_for: |call| call["_meta"]["x.ai/tool"]["name"] == "spawn_subagent",
     replay: Some(load),
     noted: None,
+    stop: None,
 };
 
 /// OpenCode, for a client that asked for its child sessions (`opencode/child-session-updates`).
@@ -184,6 +189,7 @@ pub static OPENCODE: Subagents = Subagents {
                 id,
                 ..Began::default()
             }),
+            Some("interrupted") => News::Ended { id, how: Ended::Cancelled, said: String::new() },
             Some(status) => match Ended::parse(status) {
                 Some(how) => News::Ended { id, how, said: String::new() },
                 None => News::Nothing,
@@ -195,6 +201,8 @@ pub static OPENCODE: Subagents = Subagents {
     stands_for: |call| call["name"] == "subagent",
     replay: Some(load),
     noted: None,
+    // 2.7.0: `session/cancel` of either session leaves them at work; closing one interrupts it.
+    stop: Some(|id| ("session/close", json!({ "sessionId": id }))),
 };
 
 /// A child's update without what marks it as a child's: its session before the call's id, its title before
@@ -240,6 +248,7 @@ pub static ANTIGRAVITY: Subagents = Subagents {
     stands_for: |call| call["name"] == "invoke_subagent",
     replay: None,
     noted: None,
+    stop: None,
 };
 
 fn caller(call: &Value) -> Option<String> {

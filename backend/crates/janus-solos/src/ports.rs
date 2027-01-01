@@ -151,7 +151,7 @@ impl Holds for Solos {
     }
 
     fn at_work(&self) -> Vec<String> {
-        self.all().iter().filter(|s| s.hub.st.lock().unwrap().main.in_turn()).map(|s| s.hub.id.clone()).collect()
+        self.all().iter().filter(|s| s.at_work()).map(|s| s.hub.id.clone()).collect()
     }
 
     /// A consolidation Janus started on its own is not asked about: the person does not know of it,
@@ -162,7 +162,7 @@ impl Holds for Solos {
             SoloKind::Consolidation => Some(CutOff::Consolidation),
             _ => Some(CutOff::Work),
         };
-        let at_work = self.all().into_iter().filter(|s| s.hub.st.lock().unwrap().main.in_turn());
+        let at_work = self.all().into_iter().filter(|s| s.at_work());
         at_work.filter_map(|s| cut_off(&s)).max()
     }
 

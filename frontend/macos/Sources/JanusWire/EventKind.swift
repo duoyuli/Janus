@@ -120,6 +120,7 @@ package enum EventKind: String {
     case sessionTakenOver = "session.taken_over"
     case sessionHandedBack = "session.handed_back"
     case sessionMoved = "session.moved"
+    case sessionRewind = "session.rewind"
     // Requests that wait on someone
     case questionAsked = "question.asked"
     case questionEscalated = "question.escalated"

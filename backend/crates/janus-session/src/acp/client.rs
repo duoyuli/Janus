@@ -6,6 +6,7 @@
 //! subprocess itself, because an agent must see only `AgentSpec.env` (nothing inherited), run in
 //! the Run's project and write stderr to its own log file.
 
+use crate::acp::rewind::Prompts;
 use agent_client_protocol::{
     Agent, ByteStreams, Client, Error as AcpError, RawJsonRpcId, Responder, UntypedMessage, V1,
     is_connection_terminated, is_incoming_transport_closed,
@@ -97,6 +98,8 @@ pub struct AcpConn {
     pub capabilities: Value,
     /// The agent accepts `_session/steering` mid-turn (top-level `_meta.steering`).
     pub steering: bool,
+    /// Where its session can be taken back to (`acp::rewind`).
+    pub(crate) prompts: Arc<Prompts>,
     /// The kind of agent it is, for what its driver says of its sessions.
     pub kind: janus_agents::kinds::AgentKind,
     /// Takes what it reports of its account's quota, when it declared that it does.
@@ -148,6 +151,8 @@ impl AcpConn {
         let notification_tx = tx.clone();
         let handler_pending = pending.clone();
         let quota = spec.quota.clone();
+        let prompts: Arc<Prompts> = Arc::default();
+        let heard = prompts.clone();
         let task = tokio::spawn(async move {
             let result = Client
                 .v1()
@@ -160,6 +165,9 @@ impl AcpConn {
                                 quota.said(&msg.params);
                             }
                             return Ok(());
+                        }
+                        if msg.method == "session/update" {
+                            heard.heard(&msg.params);
                         }
                         let _ = notification_tx.send(Incoming::Notification { method: msg.method, params: msg.params });
                         Ok::<(), AcpError>(())
@@ -196,7 +204,8 @@ impl AcpConn {
                                     "elicitation": { "form": {}, "url": {} },
                                     // Notices (a server unavailable, a fallback) are shown as a
                                     // line in the session, never passed back to the agent.
-                                    "session": { "notices": {} },
+                                    // A cursor for each prompt: where its session can be taken back to.
+                                    "session": { "notices": {}, "cursors": {} },
                                     // An agent it hands work to has a session of its own (`subagents`).
                                     "subagents": {},
                                     // AIR clients get the goal extension and the AIR tool-call report. A
@@ -206,6 +215,7 @@ impl AcpConn {
                                         "jetbrains": { "air": {
                                             "version": 1,
                                             "capabilities": [
+                                                "sessionRewind",
                                                 "nativeSubagentSessions",
                                             ],
                                         } },
@@ -257,6 +267,7 @@ impl AcpConn {
                 ));
             }
         };
+        prompts.declared(&init);
         let conn = AcpConn {
             family,
             cx,
@@ -268,6 +279,7 @@ impl AcpConn {
             quota: spec.quota.clone().filter(|q| q.declares(&init["agentCapabilities"])),
             capabilities: init["agentCapabilities"].clone(),
             steering: init["_meta"]["steering"]["supported"] == true,
+            prompts,
             kind: spec.kind,
             _pins: spec.pins.clone(),
             seat: StdMutex::new(None),
@@ -284,7 +296,7 @@ impl AcpConn {
         while self.open.clone().changed().await.is_ok() {}
     }
 
-    /// Whether the agent is gone.
+    /// Its agent is gone (`closed`).
     pub(crate) fn gone(&self) -> bool {
         self.open.has_changed().is_err()
     }
@@ -376,6 +388,7 @@ impl AcpConn {
         params: Value,
         timeout: Option<std::time::Duration>,
     ) -> impl Future<Output = Exchange> + Send + 'static {
+        self.prompts.sent(method, &params);
         let method = method.to_string();
         let sent = UntypedMessage::new(&method, params).map(|m| self.cx.send_request(m));
         let quota = self.quota.clone();
