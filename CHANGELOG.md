@@ -8,17 +8,49 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 **Mac 和 Windows**
 
-- 改进：能当负责人的只有 Codex 和 Claude Code。Grok 不再当负责人，仍然可以做协作者、对话和值班。
-- 更新后，绑着 Grok 的数字员工不再带「可以担任负责人」，别的都不变。由 Grok 带队的预设还在，人也没换：用到时会写明它不能当负责人、可以换成谁，你点「设为负责人」才换。
-- 更新时还没做完、由 Grok 带队的任务会停下来，写明原因，改过的文件和记录都留着；要接着做，用 Codex 或 Claude Code 当负责人重新发起。已经交付的任务照常能看。
-- 数据版本升到 176。升级前照常自动备份。
+- 新功能：对话里可以先让 Agent 出计划，你同意了再动手。在输入框里的选项中选计划模式；计划写好后全文显示在对话里，你可以同意、写下要改什么让它改，或者不做。会这样交计划的是 Claude Code、Codex 和 Grok；OpenCode 和 Antigravity 把计划写在回复里，你接着说就行；Pi 没有计划模式。OpenCode 在计划模式里只拦编辑文件的工具，不拦 Shell 命令，仍可能改到文件，选它时会写明。团队任务和值班里没有计划模式。
+- 新功能：Agent 自己派出的子 Agent 看得见了。每个占一行，写着在做什么、用时和结果，点开看全过程；要审批时写明是哪一个在要。对话、团队任务和值班里都有。Antigravity 只显示派出过，看不到过程和结果；Pi 没有子 Agent。
+- 新功能：管家能连 Telegram 和飞书（Lark），在手机上和它说话、发图片，要批准的、要选的、写好的草稿点按钮就行。你们说的话会经过对方的服务器：Telegram 里和机器人的对话不是端到端加密的；用公司的飞书账号时，公司的管理员也可能看得到。这两个渠道只用模拟的服务测过，还没有用真实账号试过，遇到问题请提 issue。
+- 新功能：连接在「设置 › 管家 › 聊天渠道」。Telegram：在 @BotFather 那里建一个机器人，粘贴它的令牌，用手机扫码打开和它的对话、点「开始」，再回到 Janus 确认是你的账号。飞书或 Lark：用手机扫码创建一个只属于你的机器人，或者填已有应用的 App ID 和 App Secret；公司的账号可能要管理员允许。连了几个时，可以选主动提醒发到哪一个。已经连着的微信不用重连。
+- 新功能：你自己开的对话里，Agent 可以让命令在后台运行，比如开发服务器或很长的测试，这一轮先结束，你们接着聊。输入框上方写着有几个在运行，点开看最近的输出。Claude Code、Codex 和 Grok 的能单独停下，OpenCode 的不能；Antigravity 仍会等命令跑完才结束这一轮；Pi 不支持。停止这一轮不会停下它们，对话的会话关闭或 Janus 退出时才一起结束。
+- 新功能：回复里的代码按语言上色，Mermaid 直接画成图。图可以切到源码，点开能看大图；画不出来时显示源码。
+- 新功能：排队的消息写着什么时候送出，旁边可以「立即发送」「编辑」「删除」。「立即发送」先插进正在进行的这一轮，插不进去就打断它。
+- 新功能：新对话还没开始时，也能用 @ 引用项目里的文件。@ 可以紧跟在中文后面，文件名可以带空格，项目不是 Git 仓库也行。对话在副本里进行、副本里又没有这个文件时，引用你文件夹里的原文件，列表里会注明。
+- 改进：对话里进行中的一轮展开显示，答完收成一行，中途停下的不收。改文件直接显示带行号的改动；命令和输出分开写，显示最后 16 行，写明用时，失败的写退出码。团队任务和值班里，一轮仍是一行。
+- 改进：在对话和值班里撤回消息后，Claude Code、Codex、Grok 和 Antigravity 会真的忘掉它，之前的内容都在。Pi 和 OpenCode 做不到，由 Janus 在你的下一条消息里告诉它撤回了什么。Agent 为这条消息改过的文件不会还原，消息下面会写明。
+- 改进：重开旧对话更快。Agent 那边的会话已经没了时，会换一个新会话，带上最近的对话，并写明原因；以前大多悄悄就换了。
+- 改进：Agent 等你审批时，会话照常显示它的进展；同时来的几个审批都看得到，先答哪个都行。管家发到手机上的审批也写全了：谁在要、什么命令、改什么。
+- 改进：Token 用量边做边更新，Claude Code 压缩上下文用掉的也算进去；OpenCode 要等一轮结束才有，Pi 不报。Agent 压缩上下文时，会话里有一条线写明；Antigravity 和 Pi 不报告压缩，所以没有。
+- 改进：指针移到回复上，显示时间和「复制」。
+- 改进：能当负责人的只有 Codex 和 Claude Code，Grok 仍然可以做协作者、对话和值班。更新后，绑着 Grok 的数字员工不再带「可以担任负责人」。由 Grok 带队的预设还在，用到时写明可以换成谁，你点「设为负责人」才换。由它带队、还没做完的任务会停下来并写明原因，改过的文件和记录都留着，要接着做就换负责人重新发起。
+- 修复：登录失效、超时或会话被占用时，对话会丢掉之前的内容。现在保留原来的会话并写明原因，处理好后再发一条消息就能接着聊。
+- 修复：拒绝 Codex 的请求后，对话被记成失败。现在它停下来等你的消息。
+- 修复：重开对话后，思考和正文的先后可能颠倒。
+- 修复：Pi 忙的时候，输入框说消息会插入正在进行的这一轮，其实要等这一轮结束才发送。现在照实写。
+- 数据版本升到 179。升级前照常自动备份。
 
 **Mac and Windows**
 
-- Improved: only Codex and Claude Code can lead. Grok no longer leads; it still works as a collaborator, in chats and on Loops.
-- After the update, digital employees on Grok are no longer marked Can Be Lead, and nothing else about them changes. Presets led by Grok stay, with the same people: when you use one, it says who can't lead and who can instead, and nobody takes over until you click Make Lead.
-- A task led by Grok that was still under way stops and says why, with its changed files and history kept. To carry on, start it again with Codex or Claude Code as the lead. Delivered tasks can be viewed as before.
-- The data version is now 176. A backup is made before the upgrade, as always.
+- New: in a chat, have the agent write a plan first and start only once you approve it. Pick the plan mode among the options in the message box. The plan is shown whole in the chat, and you can approve it, write what to change, or drop it. Claude Code, Codex and Grok hand over a plan this way; OpenCode and Antigravity write it in their reply, and you just answer; Pi has no plan mode. In its plan mode OpenCode holds back only its edit tools, not shell commands, so it may still change files; Janus says so when you pick it. Team tasks and Loops have no plan mode.
+- New: you can see the subagents an agent starts by itself. Each has a line with what it is doing, how long it took and how it ended; open it to see everything it did. When one needs your approval, the request says which. They show in chats, team tasks and Loops. Antigravity only shows that one was started, not what it did or how it ended; Pi has no subagents.
+- New: the steward can be reached on Telegram and Feishu (Lark). Talk to it and send pictures from your phone; approve, choose and dispatch drafts with a button. What you both say goes through their servers: chats with a Telegram bot are not end-to-end encrypted, and with a company's Feishu account its admins may be able to read them. Both have only been tested against simulated services, not with a real account yet; please open an issue if something goes wrong.
+- New: connect them in Settings › Steward › Chat apps. Telegram: create a bot with @BotFather, paste its token, scan the code with your phone to open the chat with it, press Start, then confirm in Janus that the account is yours. Feishu or Lark: scan a code with your phone to create a bot of your own, or fill in the App ID and App Secret of an app you have; a company account may need an admin's approval. With several connected, you can pick which one gets reminders. WeChat stays connected if it was.
+- New: in chats you start yourself, an agent can leave commands running in the background, such as a dev server or a long test, so its turn ends and you can go on talking. Above the message box you see how many are running; open it for their latest output. Those of Claude Code, Codex and Grok can be stopped one by one, OpenCode's cannot; Antigravity still ends its turn only when its commands are done; Pi does not support it. Stopping a turn leaves them running; they end when the chat's session closes or Janus quits.
+- New: code in replies is colored by language, and Mermaid is drawn as a diagram. Switch a diagram to its source, or click it to see it large; if it cannot be drawn, the source is shown.
+- New: a queued message says when it will be sent, with Send now, Edit and Delete beside it. Send now puts it into the turn in progress, or interrupts the turn if that is not possible.
+- New: refer to a project's files with @ before a new chat has started, too. @ works right after Chinese text, with names that have spaces, and in projects that are not Git repositories. When a chat works in a copy that doesn't have the file, it refers to the one in your own folder, and the list says so.
+- Improved: in a chat, the turn in progress is shown in full and folds to one line once it is answered; one that was cut short stays open. File changes show right there with line numbers. A command and its output are shown apart, with the last 16 lines, how long it took and, if it failed, its exit code. In team tasks and Loops a turn is still one line.
+- Improved: when you take back a message in a chat or a Loop, Claude Code, Codex, Grok and Antigravity really forget it and keep everything before it. Pi and OpenCode cannot, so Janus tells them with your next message what was taken back. Files the agent changed for that message are not restored, and the message says so.
+- Improved: going back to an earlier chat is faster. If the agent no longer has its session, a new one takes over with the recent conversation, and the chat says so and why; before, this mostly happened without a word.
+- Improved: while an agent waits for your approval, its session keeps showing what it does. Requests that come together are all shown, and you can answer them in any order. Approvals the steward sends to your phone are complete as well: who asks, which command, and what it changes.
+- Improved: token usage is updated while an agent works, and includes what Claude Code uses to compact its context. OpenCode reports it only at the end of a turn, and Pi not at all. When an agent compacts its context, a line in the session says so; Antigravity and Pi don't report it, so there is none.
+- Improved: move the pointer over a reply to see its time and Copy.
+- Improved: only Codex and Claude Code can lead; Grok still works as a collaborator, in chats and on Loops. After the update, digital employees on Grok are no longer marked Can Be Lead. Presets led by Grok stay; when you use one, it says who can lead instead, and nobody takes over until you click Make Lead. An unfinished task led by Grok stops and says why, with its changed files and history kept; to carry on, start it again with another lead.
+- Fixed: an expired sign-in, a timeout or a session in use made a chat lose what was said before. The session is now kept and the chat says why; once that is settled, your next message picks it up again.
+- Fixed: a chat was marked as failed after you declined a request from Codex. It now stops and waits for your message.
+- Fixed: thoughts and replies could swap places after a chat was reopened.
+- Fixed: while Pi was busy, the message box said your message would join the turn in progress, though it is only sent after that turn. It now says so.
+- The data version is now 179. A backup is made before the upgrade, as always.
 
 ## 2026.12.31.5
 
