@@ -976,7 +976,11 @@
 "收起这一轮的工作过程" = "Collapse this turn's work";
 "展开这一轮的工作过程" = "Expand this turn's work";
 "正在工作 · %@" = "Working · %@";
-"更早的输出没有显示" = "Earlier output not shown";
+"全部输出" = "All Output";
+"显示全部 %lld 行" = "Show All %lld Lines";
+"新增" = "Added";
+"删去" = "Removed";
+"第 %lld 行" = "line %lld";
 "%lld / %lld 个请求" = "%lld of %lld requests";
 "上一个请求" = "Previous Request";
 "下一个请求" = "Next Request";

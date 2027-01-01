@@ -126,7 +126,7 @@ package final class RecordModel {
             let targets = self.shownSessions
             let path = self.viewPath(targets[0], until: until)
             // The rows open in each session it is read for: what the view will have drawn.
-            let drawnAs = targets.map { (session: $0, open: Self.opened(self.sessionOpen[$0])) }
+            let drawnAs = targets.map { (session: $0, open: Self.opened(self.rowsOpen(in: $0))) }
             let asked = until == nil && early?.path == path ? early?.view : nil
             // A view lays out one session: the panel's comes in one of its own, on its way at once.
             async let beside = self.beside(targets.dropFirst().first, until: until)
@@ -191,7 +191,7 @@ package final class RecordModel {
     private func viewPath(_ target: SessionTarget, until: Int?) -> String {
         let at = until.map { "&until=\($0)" } ?? ""
         let detail = SessionDensity.current == .detail ? "&detail=1" : ""
-        let opened = Self.opened(sessionOpen[target]).map(String.init).joined(separator: ",")
+        let opened = Self.opened(rowsOpen(in: target)).map(String.init).joined(separator: ",")
         let open = opened.isEmpty ? "" : "&open=\(opened)"
         return "\(base)/view?session=\(API.q(target.label))&events=1\(at)\(detail)\(open)"
     }
@@ -354,6 +354,27 @@ package final class RecordModel {
             for target in shownSessions where Self.opened(sessionOpen[target]) != Self.opened(oldValue[target]) { bringOpened(target) }
         }
     }
+    /// The turns that were in view as they ran while the person read further up: each stays open once it is
+    /// over, so that what they read does not move, and folds when they are back at the newest (`SessionScroll`).
+    package private(set) var sessionHeld: [SessionTarget: Set<Int>] = [:]
+
+    /// Keep the turn of row `id` open when it is over.
+    package func hold(_ id: Int, in target: SessionTarget) {
+        guard sessionHeld[target, default: []].insert(id).inserted else { return }
+        if sessionOpen[target]?[id] == nil { bringOpened(target) }
+    }
+
+    /// Back at the newest: what is over folds.
+    package func release(_ target: SessionTarget) {
+        if sessionHeld[target] != nil { sessionHeld[target] = nil }
+    }
+
+    /// The rows open or folded otherwise than they start: as the person left them, and the turns held open.
+    package func rowsOpen(in target: SessionTarget) -> [Int: Bool] {
+        let clicks = sessionOpen[target] ?? [:]
+        guard let held = sessionHeld[target] else { return clicks }
+        return clicks.merging(held.map { ($0, true) }) { click, _ in click }
+    }
 
     /// What the live view shown holds drawn of each session (`Drawing`); none before one is read.
     @ObservationIgnored private var hydrated: [SessionTarget: Drawing] = [:]
@@ -367,7 +388,7 @@ package final class RecordModel {
     /// and the usage too, to add a few kilobytes. Folding rows draws less: nothing to read. A
     /// replayed position, or a view not yet read for this session, is read whole.
     private func bringOpened(_ target: SessionTarget) {
-        let want = Self.opened(sessionOpen[target])
+        let want = Self.opened(rowsOpen(in: target))
         guard replay == nil, let had = hydrated[target] else {
             if replay != nil { loadServed() }
             return

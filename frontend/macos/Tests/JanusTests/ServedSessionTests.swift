@@ -46,6 +46,19 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
     }
 }
 
+/// A chat's running turn has its changes where it made them: their card shows only while the person has the turn folded.
+@Test func theCardOfARunningTurnIsForWhenItIsFolded() {
+    var rows = served.array
+    rows[1] = ["kind": "head", "id": -25, "turn": 3, "member": "m1", "running": true, "open": true, "start": 3000, "end": 6000,
+               "stats": "", "summary": "", "heading": "Checking the order", "gap": "block"]
+    rows[5] = ["kind": "edits", "id": -27, "turn": 3, "files": [["path": "/w/a.js", "added": 2, "removed": 1, "changes": []]], "whileFolded": true, "gap": "block"]
+    let shown = { (open: [Int: Bool]) in Served.Session.rows(.array(rows), events: { s in events.first { $0.seq == s } }, open: open) }
+    #expect(kinds(shown([:])) == ["section:1+1", "head:open", "activity:2:folded", "activity:1:open", "text:1:reply"])
+    #expect(kinds(shown([-25: false])) == ["section:1+1", "head:folded", "text:1:reply", "edits:1"])
+    guard case .head(_, let head, _, _) = shown([:])[1] else { Issue.record("no head"); return }
+    #expect(head.heading == "Checking the order")
+}
+
 /// The group's posts come in the lead's rows as the server put them, and never fold with a turn;
 /// the topics, who is at work and what waits on the person decode beside them.
 @Test func groupPostsDecodeInPlaceAndBesideTheRows() {

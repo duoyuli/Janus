@@ -18,8 +18,8 @@ import Testing
                             "lines": ["2": ["kind": "tool", "verb": "要运行", "what": "python3 export.py --month 2026-12", "mono": true, "state": "waiting", "icon": "terminal", "asks": JSON(asks)]],
                             "sessions": ["subtask:T1": ["events": [2], "open": true, "busy": true, "rows": [head]]]], events: events)
     guard case .head(_, let turn, _, _)? = Served.Session.rows([head], events: { st.event($0) }, open: [:]).first else { throw CocoaError(.coderInvalidValue) }
-    #expect(RunningLine(run: run, st: st, turn: turn).said(now: 0).hasSuffix(" · \(asks)"))
-    let host = NSHostingView(rootView: RunningLine(run: run, st: st, turn: turn).frame(width: width, alignment: .leading).background(Color.pane))
+    #expect(RunningLine(run: run, st: st, target: .subtask("T1"), turn: turn).said(now: 0).hasSuffix(" · \(asks)"))
+    let host = NSHostingView(rootView: RunningLine(run: run, st: st, target: .subtask("T1"), turn: turn).frame(width: width, alignment: .leading).background(Color.pane))
     host.frame = CGRect(x: 0, y: 0, width: width, height: 20)
     host.layoutSubtreeIfNeeded()
     let shot = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))

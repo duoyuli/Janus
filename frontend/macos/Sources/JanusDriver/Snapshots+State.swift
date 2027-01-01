@@ -515,7 +515,7 @@ extension Snapshots {
                         // The calls and thoughts in the groups drawn, as their lines read.
                         "calls": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
                             guard case .activity(_, let es, _, _, _) = row else { return [] }
-                            return es.compactMap { call(s.lines[$0.seq]) }
+                            return es.compactMap { call(s.lines[$0.seq], of: $0, run: r) }
                         }),
                         "preview": ["text": JSON(live?.text ?? ""), "tools": JSON(live?.tools.count ?? 0)],
                         // The context meter beside the session's controls, as drawn.
@@ -656,7 +656,7 @@ extension Snapshots {
         case .item(let e, _): return ["kind": "item", "type": JSON(e.type.rawValue), "seq": JSON(e.seq)]
         case .head(let id, let t, let open, _):
             return ["kind": "head", "id": JSON(id), "member": JSON(t.member), "open": open.map { JSON.bool($0) } ?? .null, "running": JSON(t.running), "stats": JSON(t.stats),
-                    "summary": JSON(t.summary), "step": JSON(TurnHead.step(run, st, t))]
+                    "summary": JSON(t.summary), "step": JSON(TurnHead.step(run, st, t)), "heading": JSON(t.heading)]
         case .activity(let id, let es, let open, _, _): return ["kind": "activity", "id": JSON(id), "calls": JSON(es.count), "open": open.map { JSON.bool($0) } ?? .null]
         case .text(let id, let es, let reply, let folded, _):
             return ["kind": reply ? "reply" : "text", "id": JSON(id), "text": JSON(es.map { $0.data["text"].str }.joined()), "folded": self.folded(folded)]
@@ -666,12 +666,13 @@ extension Snapshots {
     }
 
     /// A call or a thought in a group as its line reads: a call's verb, object, badge, icon, time
-    /// and description; a thought's label.
-    func call(_ line: ServedLine?) -> JSON? {
+    /// and description, and the end of what its command wrote so far; a thought's label.
+    func call(_ line: ServedLine?, of e: Event, run: RecordModel) -> JSON? {
         switch line {
         case .tool(let t)?:
+            let tail = ToolRow.live(run, t, e)?.tail ?? t.tail
             return ["verb": JSON(t.verb), "what": JSON(t.what), "badge": t.badge.map { JSON($0.text) } ?? .null, "icon": JSON(t.icon),
-                    "about": JSON(t.about), "took": JSON(t.took), "files": JSON.array(t.open.map { JSON($0.name) })]
+                    "about": JSON(t.about), "took": JSON(t.took), "tail": JSON(tail?.text), "cut": JSON(tail?.cut), "files": JSON.array(t.open.map { JSON($0.name) })]
         case .thought(let label)?: return ["thought": JSON(label)]
         default: return nil
         }

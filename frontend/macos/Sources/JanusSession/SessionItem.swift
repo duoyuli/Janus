@@ -97,14 +97,17 @@ struct SessionItem: View {
 
 /// One row per tool call, readable at a glance as the server words it, with the full input and
 /// output a click away; one of Janus's own says only what it did. A running call shows its newest frame (`RecordModel.preview`); one that
-/// failed says so in the color of what went wrong.
-struct ToolRow: View {
+/// failed says so in the color of what went wrong. Under the line, what it changed or the end of what its command
+/// wrote (`ToolOutput`).
+package struct ToolRow: View {
     let run: RecordModel
     let st: Served.Record
     let e: Event
+    /// The person opened or folded it.
+    @Local private var opened: Bool?
 
     /// A call still running shows its newest frame: a title the agent filled in later, its output so far.
-    static func live(_ run: RecordModel, _ t: ServedLine.Tool, _ e: Event) -> LivePreview.Tool? {
+    package static func live(_ run: RecordModel, _ t: ServedLine.Tool, _ e: Event) -> LivePreview.Tool? {
         t.preview.isEmpty ? nil : run.preview[t.preview]?.tools[e.data["callId"].str]
     }
 
@@ -116,7 +119,7 @@ struct ToolRow: View {
         return [verb, what].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
-    var body: some View {
+    package var body: some View {
         if case .tool(let t)? = st.lines[e.seq] { if t.board { board(t) } else { row(t) } }
     }
 
@@ -138,19 +141,20 @@ struct ToolRow: View {
         let input = live.map { $0.input.isEmpty ? $0.title : $0.input } ?? (d["input"].truthy ? d["input"].str : e.text)
         let (verb, what, mono) = live.map { ($0.verb, $0.what, $0.mono) } ?? (t.verb, t.what, t.mono)
         let failed = t.state == .failed
-        VStack(alignment: .leading, spacing: 4) {
-            // The whole input and output only once opened: a call's output runs to many kilobytes,
-            // and working it out for every call on every update of a busy run is the page's cost.
-            Fold {
-                ToolDetail(st: st, e: e, input: live == nil ? nil : input, output: live?.output, cut: t.cut, files: t.open)
-            } label: {
+        let diffs = st.diffs[e.seq] ?? []
+        // What it changed is in view; what it was given and gave back, once the person asks.
+        let open = opened ?? !diffs.isEmpty
+        VStack(alignment: .leading, spacing: 6) {
+            FoldLine(open: open) { opened = !open } label: {
                 HStack(spacing: 6) {
                     if t.state.running {
                         Shimmer(text: Self.words(run, t, e))
+                        if let since = t.since { RunningFor(since: since) }
                     } else {
                         if !verb.isEmpty { Text(verb).fixedSize() }
                         Text(verbatim: what).font(mono ? .mono : .note).foregroundStyle(failed ? Color.you : Color.dim).truncationMode(.tail)
                     }
+                    if !diffs.isEmpty { Counts(added: diffs.reduce(0) { $0 + $1.added }, removed: diffs.reduce(0) { $0 + $1.removed }) }
                     // Waiting for the person to approve it says so, not that its result is on the way.
                     if !t.asks.isEmpty {
                         Text(t.asks).foregroundStyle(Color.you).fixedSize()
@@ -164,32 +168,29 @@ struct ToolRow: View {
                 .lineLimit(1)
                 .help(input)
             }
-            // A running command's output so far: its last lines, as its own terminal ends.
-            if t.state.running, case let output = L.inTeam(live?.output ?? d["output"].str, st.run.workdir), !output.isEmpty {
-                let (tail, cut) = Self.tail(output)
-                VStack(alignment: .leading, spacing: 2) {
-                    if cut { Text(L.text("更早的输出没有显示")).font(.fine).foregroundStyle(Color.faint) }
-                    Text(verbatim: tail).font(.mono).foregroundStyle(Color.dim).lineLimit(16)
+            // The whole input and output only once opened: a call's output runs to many kilobytes,
+            // and working it out for every call on every update of a busy run is the page's cost.
+            Group {
+                if open {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if diffs.isEmpty {
+                            ToolDetail(st: st, e: e, input: live == nil ? nil : input, output: live?.output, cut: t.cut, command: t.tail != nil || t.since != nil)
+                        } else {
+                            CallChanges(diffs: diffs, workdir: st.run.workdir)
+                        }
+                        if !t.open.isEmpty { CallFiles(files: t.open) }
+                    }
+                } else if let tail = live?.tail ?? t.tail {
+                    CommandOutput(command: L.inTeam(input, st.run.workdir), tail: tail) { opened = true }
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.field))
-                .padding(.leading, 17)
-                .selectable()
             }
+            .padding(.leading, 17).padding(.bottom, 6)
         }
-    }
-
-    /// The last `lines` lines of a tool's output, and whether earlier ones were left out.
-    static func tail(_ output: String, lines: Int = 16) -> (String, Bool) {
-        let all = output.components(separatedBy: "\n")
-        guard all.count > lines else { return (output, false) }
-        return (all.suffix(lines).joined(separator: "\n"), true)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// An opened tool call: its whole input, its whole output as
-/// far as it is kept, what was left out, and the changes it made.
+/// An opened tool call: its whole input, its whole output as far as it is kept, and what was left out.
 struct ToolDetail: View {
     let st: Served.Record
     let e: Event
@@ -198,26 +199,37 @@ struct ToolDetail: View {
     let output: String?
     /// What the record left out, as the server words it.
     let cut: [String]
-    /// The files the call named, each opened in Janus or the app it belongs to (`DocLinks`).
-    let files: [ServedLine.CallFile]
-    @Environment(\.openURL) private var openURL
+    /// What it was given is a command.
+    let command: Bool
 
     var body: some View {
         let d = e.data
         let output = L.inTeam(output ?? d["full"]["output"].string ?? d["output"].str, st.run.workdir)
         let whole = input ?? d["full"]["input"].string ?? (d["input"].truthy ? d["input"].str : e.text)
-        CodeBlock(text: whole + (output.isEmpty ? "" : "\n\n→ \(output)"), maxHeight: 300)
+        if !whole.isEmpty { part(command ? L.text("命令") : L.text("输入"), whole) }
+        if !output.isEmpty { part(L.text("输出"), output) }
         ForEach(cut, id: \.self) { Text(verbatim: $0).font(.fine).foregroundStyle(Color.faint) }
-        if !files.isEmpty {
-            FlowLayout(spacing: 8) {
-                ForEach(Array(files.enumerated()), id: \.offset) { _, f in
-                    Button(f.line.map { "\(f.name):\($0)" } ?? f.name) { openURL(URL(fileURLWithPath: f.path)) }
-                        .buttonStyle(.textLink).font(.mono).help(L.tilde(f.path))
-                }
-            }
+    }
+
+    private func part(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            PartTitle(title)
+            CodeBlock(text: text, maxHeight: 300)
         }
-        ForEach(Array((st.diffs[e.seq] ?? []).enumerated()), id: \.offset) { _, x in
-            InlineDiff(path: L.tilde(x.path), lines: x.lines)
+    }
+}
+
+/// The files a call named, each opened in Janus or the app it belongs to (`DocLinks`).
+struct CallFiles: View {
+    let files: [ServedLine.CallFile]
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        FlowLayout(spacing: 8) {
+            ForEach(Array(files.enumerated()), id: \.offset) { _, f in
+                Button(f.line.map { "\(f.name):\($0)" } ?? f.name) { openURL(URL(fileURLWithPath: f.path)) }
+                    .buttonStyle(.textLink).font(.mono).help(L.tilde(f.path))
+            }
         }
     }
 }

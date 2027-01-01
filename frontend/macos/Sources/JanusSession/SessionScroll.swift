@@ -93,11 +93,19 @@ package struct SessionScroll: View {
         // Leaving the end, the window holds still: new rows at the bottom no longer push the
         // oldest ones out at the top. (Also while it opens: the rows built so far stay, and none
         // more are put above what the person reads.)
-        .onChange(of: thread.near) { _, near in if near { seen = last } else { hold() } }
+        // Back at the newest, a turn that was over meanwhile folds.
+        .onChange(of: thread.near) { _, near in
+            guard near else { return hold() }
+            seen = last
+            run.release(target)
+        }
+        // The turn that runs in view does not fold over what the person reads further up.
+        .onChange(of: held) { _, id in if let id { run.hold(id, in: target) } }
         // Another session, or this one opened again: it starts from the newest batch, the rows
         // the person sees first, the rest of the batch a step a frame after them. Opened by 「@你」, at that row.
         .onAppear {
             run.sessionFrom[target] = nil
+            run.release(target)
             if let jump, Date().timeIntervalSince(jump.at) < 1 { go(to: jump) }
         }
         // Counted from the first rows, not from the view's appearing: the run page appears
@@ -117,6 +125,12 @@ package struct SessionScroll: View {
     }
 
     private static let space = "session"
+
+    /// The running turn in view, by its row, while the person reads further up.
+    private var held: Int? {
+        guard !thread.near, case .head(let id, _, true?, _)? = rows.last(where: { if case .head(_, let t, _, _) = $0 { t.running } else { false } }) else { return nil }
+        return id
+    }
 
     /// The live preview's row, always last.
     static let liveId = Int.min / 2
@@ -167,10 +181,10 @@ package struct SessionScroll: View {
     }
 
     /// The running turn when its line, which says what the agent is at, is above what is in view or built.
-    private var beneath: Served.Session.Head? {
-        guard !working, let at = rows.lastIndex(where: { if case .head(_, let t, _, _) = $0 { t.running } else { false } }), case .head(let id, let turn, _, _) = rows[at] else { return nil }
+    private var beneath: (turn: Served.Session.Head, open: Bool)? {
+        guard !working, let at = rows.lastIndex(where: { if case .head(_, let t, _, _) = $0 { t.running } else { false } }), case .head(let id, let turn, let open, _) = rows[at] else { return nil }
         let start = SessionWindow.start(SessionScroll.ids(rows), from: run.sessionFrom[target], step: step)
-        return passed == id || at < start ? turn : nil
+        return passed == id || at < start ? (turn, open == true) : nil
     }
 
     /// Whether the lead goes on in its turn after someone else's update: its name is said again.
@@ -218,7 +232,7 @@ package struct SessionScroll: View {
             }
         case .item(let e, _): SessionItem(run: run, st: st, e: e, docked: docked)
         case .head(let id, let t, let open, _):
-            TurnHead(run: run, st: st, turn: t, quiet: t.running ? quiet : nil, open: open) { toggle(r.id, !(open ?? false)) }
+            TurnHead(run: run, st: st, target: target, turn: t, quiet: t.running ? quiet : nil, open: open) { toggle(r.id, !(open ?? false)) }
                 // The line at the end makes the page taller, which moves this one further out of view while the
                 // end is followed, and back into it when the line goes: neither undoes the other.
                 .onGeometryChange(for: Bool.self) { t.running && $0.frame(in: .scrollView).maxY < SessionRhythm.block } action: { out in
@@ -321,8 +335,8 @@ struct LiveRow: View {
     let target: SessionTarget
     /// The session's turn runs and the line that it is at work shows (`Served.Session.working`).
     let working: Bool
-    /// The running turn whose own line is out of view.
-    let going: Served.Session.Head?
+    /// The running turn whose own line is out of view, and whether its work is in view.
+    let going: (turn: Served.Session.Head, open: Bool)?
     let quiet: SessionQuiet?
 
     var body: some View {
@@ -342,8 +356,8 @@ struct LiveRow: View {
                 WorkingLine(thought: text.isEmpty ? s?.thought ?? "" : "").padding(.top, SessionRhythm.block)
             }
             if let going {
-                let line = RunningLine(run: run, st: st, turn: going, quiet: quiet, counts: false)
-                line.padding(.top, SessionRhythm.block).probedSessionGoing(line.said(now: going.start))
+                let line = RunningLine(run: run, st: st, target: target, turn: going.turn, quiet: quiet, counts: false, open: going.open)
+                line.padding(.top, SessionRhythm.block).probedSessionGoing(line.said(now: going.turn.start))
             }
             if text.isEmpty && !atWork && going == nil { Color.clear.frame(height: 1) }
         }

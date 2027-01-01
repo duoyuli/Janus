@@ -80,6 +80,16 @@ extension RealWindow {
         /// What the conversation's rows are known by.
         private(set) var rowIds: [Int] = []
 
+        /// The turn after all of these, as a chat's summary has it (`unfold`): open while it runs, its line and its reply once over.
+        enum Work { case none, running, over }
+        static let turn = -90_001
+        private var work = Work.none
+
+        func works(_ now: Work) {
+            work = now
+            show()
+        }
+
         private func show() {
             run.replay = live ? nil : events.count
             // The view the server serves at that position: everything is the lead's conversation.
@@ -98,6 +108,16 @@ extension RealWindow {
                              "start": JSON(n * 1000), "end": JSON((n + 1) * 1000), "stats": "", "summary": "工作了 1 秒", "gap": "block"])
                 rows.append(["kind": "text", "id": JSON(n + 1), "events": [JSON(n + 1)], "reply": true, "turn": JSON(n), "fold": false, "gap": "block"])
             }
+            // Said along the way, then the reply.
+            let said = work == .none ? [] : (9001...9031).map { n in Event(["seq": JSON(n), "ts": JSON(n), "type": "member.message", "actor": "lead", "text": "", "data": ["text": JSON("干活时的第 \(n - 9000) 句")]]) }
+            if work != .none {
+                let running = work == .running
+                rows.append(["kind": "head", "id": JSON(Self.turn), "turn": 9000, "member": "lead", "running": .bool(running), "open": .bool(running),
+                             "start": 9000, "end": 9031, "stats": "", "summary": "工作了 9 秒", "gap": "block"])
+                rows += said.dropLast().map { ["kind": "text", "id": JSON($0.seq), "events": [JSON($0.seq)], "reply": false, "turn": 9000, "fold": true, "gap": "loose"] }
+                if !running { rows.append(["kind": "text", "id": 9031, "events": [9031], "reply": true, "turn": 9000, "fold": false, "gap": "block"]) }
+            }
+            let events = self.events + said
             rowIds = rows.map { $0["id"].int! } + [SessionScroll.liveId]
             let st = Served.Record(["run": ["status": "running", "goal": "长对话"], "lines": lines,
                                "sessions": ["member:lead": ["events": .array(events.map { JSON($0.seq) }), "open": true, "composer": "replay",
@@ -383,5 +403,39 @@ extension RealWindow {
         #expect(await going(true) != nil)
         host.rootView = view(posts: 40, running: false)
         #expect(await going(false) == nil, "the turn is over")
+    }
+
+    /// A chat's running turn is in view, and folds once it is over: at the newest at once, and while the person reads further
+    /// up only when they are back, so that what they read stays where it is.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
+    @MainActor func aTurnThatIsOverFoldsWhereNobodyReads() async throws {
+        let page = SessionPage(40, live: true), target = SessionTarget.member("lead")
+        defer { page.window.close() }
+        try await page.opened()
+        page.works(.running)
+        await page.settleAtEnd()
+        #expect(page.under(9010) != nil && page.below < 2, "its work is in view")
+        page.works(.over)
+        await page.settleAtEnd()
+        #expect(page.under(9010) == nil && page.under(9031) != nil && page.below < 2, "over, it is its line and its reply: \(page.below)")
+
+        page.works(.running)
+        await page.settleAtEnd()
+        try await RealWindow.swipe(page.chat, 300)
+        await page.settle()
+        #expect(!page.follows)
+        let top = page.top, read = page.under(9010)
+        page.works(.over)
+        await page.settle()
+        #expect(read != nil && page.under(9010) == read && abs(page.top - top) < 1, "what is read does not move: \(page.top), \(top)")
+        try page.click(350, page.backAt)
+        await page.settleAtEnd()
+        #expect(page.under(9010) == nil && page.follows && page.below < 2, "back at the newest, it folds")
+
+        // The person's own click stays.
+        page.run.sessionOpen[target] = [SessionPage.turn: true]
+        page.works(.over)
+        await page.settleAtEnd()
+        #expect(page.under(9010) != nil, "opened by hand")
     }
 }

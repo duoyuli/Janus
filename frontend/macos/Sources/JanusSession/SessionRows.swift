@@ -25,6 +25,7 @@ package enum SessionRhythm {
 package struct TurnHead: View {
     let run: RecordModel
     let st: Served.Record
+    let target: SessionTarget
     let turn: Served.Session.Head
     /// Since when a running turn has sent nothing.
     var quiet: SessionQuiet?
@@ -49,7 +50,7 @@ package struct TurnHead: View {
     /// `工作了 2 分 13 秒 · 运行 3 条命令 · 改 1 个文件` as the server wrote it, or how far a running turn is.
     @ViewBuilder private var line: some View {
         if turn.running {
-            RunningLine(run: run, st: st, turn: turn, quiet: quiet)
+            RunningLine(run: run, st: st, target: target, turn: turn, quiet: quiet, open: open == true)
         } else {
             Text(verbatim: turn.summary).font(.note).lineLimit(1)
         }
@@ -69,15 +70,18 @@ package struct TurnHead: View {
     }
 }
 
-/// What a running turn is at, the clock running: `正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log`, and since
-/// when nothing came. At the top of the turn (`TurnHead`), and without its counts at the end of the page once
+/// What a running turn is at, the clock running: `正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log`, or what the agent
+/// calls its thinking where its steps are in view under it (`open`) or there is none to name, and since when nothing came. At the top of the turn (`TurnHead`), and without its counts at the end of the page once
 /// that is out of view (`LiveRow`).
 struct RunningLine: View {
     let run: RecordModel
     let st: Served.Record
+    let target: SessionTarget
     let turn: Served.Session.Head
     var quiet: SessionQuiet?
     var counts = true
+    /// The turn's work is in view under the line.
+    var open = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -87,7 +91,7 @@ struct RunningLine: View {
                 // Where there is no room for all of it, what it is at is cut short: whom it waits for is what the
                 // person looks for, and no light passes over that, as nothing moves until they answer.
                 HStack(spacing: 4) {
-                    Shimmer(text: words(at.words, now: now))
+                    Shimmer(text: words(at, now: now))
                     if !at.waits.isEmpty { Text(verbatim: "· \(at.waits)").font(.note).foregroundStyle(Color.faint).lineLimit(1).layoutPriority(1) }
                 }
                 if let quiet, let words = quiet.line(at: now) {
@@ -97,12 +101,18 @@ struct RunningLine: View {
         }
     }
 
-    private func words(_ step: String, now: Double) -> String {
-        [L.text("正在工作 · \(L.dur(max(0, now - turn.start)))"), counts ? turn.stats : "", step].filter { !$0.isEmpty }.joined(separator: " · ")
+    private func words(_ at: (words: String, waits: String), now: Double) -> String {
+        // A call that waits for approval is what it is at, whatever it thought before.
+        let heading = at.waits.isEmpty ? run.preview[target.label]?.heading ?? turn.heading ?? "" : ""
+        let rest = open && !heading.isEmpty ? [heading] : [counts ? turn.stats : "", at.words.isEmpty ? heading : at.words]
+        return ([L.text("正在工作 · \(L.dur(max(0, now - turn.start)))")] + rest).filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// All the line says, at `now`.
-    func said(now: Double) -> String { words(TurnHead.step(run, st, turn), now: now) }
+    func said(now: Double) -> String {
+        let at = TurnHead.at(run, st, turn)
+        return [words(at, now: now), at.waits].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 }
 
 /// Text that is in progress: a light passing over it, as Lody marks what is still happening,
