@@ -18,7 +18,9 @@ use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::event_data::LeadNext;
+use janus_model::session::SessionKey;
 use janus_model::session::delivery::PromptChannel;
+use janus_model::session::now::Now;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -448,7 +450,13 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         // A stopped chat has no session to come back to.
         let chat = f.chat && st.run.kind == RecordKind::Solo(SoloKind::Chat) && status != Some(RecordStatus::Cancelled);
         let controls_state = f.controls(live, replaying, chat);
+        let of = |n: &&Now| match (subtask, member) {
+            (Some(t), _) => n.session == SessionKey::subtask(t),
+            (None, member) => member == Some(n.member.as_str()),
+        };
+        let context = drawn.words.now.iter().filter(of).filter_map(|n| n.context).max_by_key(|c| c.at);
         let last = events.iter().max().and_then(|s| drawn.events.get(s)).map(|e| e.ts);
+        let last = last.map(|ts| ts.max(context.map_or(0, |c| c.at)));
         // Not on the client's screen: its state, not its rows nor what sits beside them.
         let events = if drawn.only.is_some_and(|k| k != key) { vec![] } else { events };
         let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
@@ -504,7 +512,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 controls: aside::controls(&evs, l),
                 controls_state,
                 commands: aside::commands(&evs),
-                usage: aside::usage(&evs, l),
+                usage: aside::usage(&evs, context, l),
                 git: subtask.and_then(|t| aside::subtask_git(&evs, t, l)),
                 notes,
                 mode,

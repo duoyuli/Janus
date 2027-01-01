@@ -19,6 +19,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::session::delivery::PromptChannel;
 use janus_model::session::goal_settle::GoalState;
+use janus_model::session::now::InCall;
 use janus_model::session::status::*;
 use janus_model::tools::CallEnd;
 use serde_json::{Value, json};
@@ -60,6 +61,8 @@ struct Streaming<'t> {
     own_over: Option<bool>,
     /// Its words were the last of it: no call since.
     spoke: bool,
+    /// What its agent asked and waits for.
+    requests: Requests<'t>,
 }
 
 /// Janus asked the lead whether its goal is done.
@@ -162,6 +165,7 @@ impl Sessions {
         let out = self.stream_turn(h, session, opens, ctx, ctl, &mut turn).await;
         self.retry_over(h, &mut turn, ctx);
         self.end_calls(h, &mut turn, ctx);
+        self.record_context(h, &mut turn, ctx);
         if let Ok(text) = &out {
             self.turn_answered(h, ctx, started, text);
         }
@@ -206,6 +210,7 @@ impl Sessions {
             own,
             own_over: None,
             spoke: false,
+            requests: Requests::default(),
         };
         // However the turn ends, the app drops what it previewed of it.
         let _live_end = LiveEnd { sessions: self, h, ctx };
@@ -213,10 +218,13 @@ impl Sessions {
         let mut records = self.records_turn(h, ctx, sid);
         let out: Result<String> = async {
         if let Some(first) = first {
-            self.incoming(h, session, Some(first), ctx, &mut ctl, &mut s).await?;
+            self.incoming(h, session, Some(first), ctx, &mut s).await?;
         }
         loop {
-            let held = ctl.as_deref().is_some_and(Control::held_by_person);
+            if s.own && s.own_over.is_some() {
+                return Ok(self.own_turn_done(h, conn, ctx, &mut ctl, &mut s));
+            }
+            let held = ctl.as_deref().is_some_and(Control::held_by_person) || !s.requests.is_empty();
             let (look, quiet_goal) = self.look_at_goal(h, conn, ctx, held, &mut s);
             let look = until(look);
             let steer = next_steer(&mut ctl);
@@ -228,7 +236,7 @@ impl Sessions {
             let live_tick = until(crate::live::live_due(s.turn));
             let records_tick = until(records.due());
             let background_tick = until(self.background_due(h));
-            let own_end = until(s.own_end().filter(|_| self.own_turn_unnamed(h)));
+            let own_end = until(s.own_end().filter(|_| s.requests.is_empty() && self.own_turn_unnamed(h)));
             let next = tokio::select! {
                 _ = live_tick => {
                     let said = if notice { "" } else { &s.out[s.flushed..] };
@@ -243,7 +251,7 @@ impl Sessions {
                     self.look_at_background(h, ctx);
                     Next::Wait
                 }
-                _ = own_end => self.own_turn_done(h, conn, ctx, &mut ctl, &mut s),
+                _ = own_end => Next::Done(self.own_turn_done(h, conn, ctx, &mut ctl, &mut s)),
                 // Looked at anew: its board may have gone to work since the wait began, which nothing here tells.
                 _ = look => match quiet_goal && self.look_at_goal(h, conn, ctx, held, &mut s).1 {
                     true => self.settle_goal(h, conn, ctx, sid, &mut s).await?,
@@ -258,13 +266,29 @@ impl Sessions {
                     let Some(c) = ctl.as_deref_mut() else { continue };
                     // The attempt's sender only goes away when the run is cancelled.
                     let Some(cmd) = cmd else { return Err(Cancelled.into()) };
-                    self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
+                    // What it said before is ahead of what the person does now.
+                    self.flush_said(h, conn, &mut s, ctx);
+                    if !s.requests.is_empty() {
+                        self.steer_while_asking(h, (conn, sid), &mut s.requests, c, cmd, ctx).await?;
+                        if !s.requests.is_empty() {
+                            continue;
+                        }
+                    } else {
+                        self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
+                    }
                     // What it says from here on answers this.
                     s.said_from = s.out.len();
                     s.moved_on();
                     self.steered_while_following(h, c, ctx, &mut s)
                 }
-                msg = session.rx.recv() => self.incoming(h, session, msg, ctx, &mut ctl, &mut s).await?,
+                answer = s.requests.answered() => {
+                    let (id, reply) = answer?;
+                    conn.respond(id, reply).await?;
+                    // The quiet was the wait's.
+                    s.heard = tokio::time::Instant::now();
+                    Next::Wait
+                }
+                msg = session.rx.recv() => self.incoming(h, session, msg, ctx, &mut s).await?,
             };
             match next {
                 Next::Wait => {}
@@ -290,6 +314,7 @@ impl Sessions {
             }
             self.flush_said(h, conn, &mut s, ctx);
         }
+        self.requests_over(h, conn, &mut s.requests, ctx, &out).await;
         out
     }
 
@@ -354,13 +379,13 @@ impl Sessions {
         ctx: &Ctx<'_>,
         ctl: &mut Option<&mut Control>,
         s: &mut Streaming<'_>,
-    ) -> Next {
+    ) -> String {
         self.flush_said(h, conn, s, ctx);
         let interrupted = ctl.as_mut().is_some_and(|c| std::mem::take(&mut c.interrupted));
         if s.own_over == Some(false) && !interrupted {
             self.own_turn_failed(h, ctx);
         }
-        Next::Done(std::mem::take(&mut s.out))
+        std::mem::take(&mut s.out)
     }
 
     /// The prompt came back: answer what arrived with it, then end the turn, or, in goal mode,
@@ -420,14 +445,16 @@ impl Sessions {
                 s.moved_on();
             }
         }
-        if res["stopReason"] == "cancelled" && !interrupted {
+        if res["stopReason"] == "cancelled" && !interrupted && !s.requests.refused {
             // Nobody asked for this: the agent stopped on its own. Retry it like any failure.
             bail!("Agent 自行以 cancelled 结束了这一轮");
         }
         if goal_active(h, ctx) && !interrupted {
             // What is still queued (the messages after a slash command that just ran as a turn of
             // its own) goes in now, not when the goal settles.
-            if let Some(c) = ctl.as_deref_mut().filter(|c| !c.held_by_person() && c.has_queued()) {
+            if let Some(c) =
+                ctl.as_deref_mut().filter(|c| !c.held_by_person() && c.has_queued() && s.requests.is_empty())
+            {
                 return Ok(Next::Send(self.queued_while_following(h, c, ctx)));
             }
             return Ok(Next::Follow);
@@ -566,24 +593,20 @@ impl Sessions {
 
     /// What the agent sent while the turn runs: an update (which, once a followed goal has
     /// settled, ends the turn), or a request, put in front of the person when it is theirs.
-    async fn incoming<H: Holder + ?Sized>(
+    async fn incoming<'h, H: Holder + ?Sized>(
         &self,
-        h: &H,
+        h: &'h H,
         session: &mut PromptSession<'_>,
         msg: Option<Incoming>,
         ctx: &Ctx<'_>,
-        ctl: &mut Option<&mut Control>,
-        s: &mut Streaming<'_>,
+        s: &mut Streaming<'h>,
     ) -> Result<Next> {
-        let (conn, sid) = (session.conn, session.sid);
+        let conn = session.conn;
         match msg {
             None | Some(Incoming::Closed) => bail!("Agent 进程意外退出"),
             Some(Incoming::Notification { method, params }) => {
                 s.heard = tokio::time::Instant::now();
                 self.arrived(h, conn, &method, &params, ctx, s);
-                if s.own && s.own_over.is_some() {
-                    return Ok(self.own_turn_done(h, conn, ctx, ctl, s));
-                }
                 if s.following && !goal_active(h, ctx) {
                     self.flush_said(h, conn, s, ctx);
                     return Ok(Next::Done(std::mem::take(&mut s.out)));
@@ -591,9 +614,9 @@ impl Sessions {
             }
             Some(Incoming::Request { id, method, params }) => {
                 if is_user_request(&method) {
-                    let request = AgentRequest { method: &method, params: &params };
-                    let outcome = self.user_request(h, conn, sid, request, ctx, ctl.as_deref_mut()).await?;
-                    conn.respond(id, outcome).await?;
+                    // What it said before asking is ahead of the request.
+                    self.flush_said(h, conn, s, ctx);
+                    self.user_request(h, conn, AgentRequest { id, method, params }, ctx, &mut s.requests).await?;
                 } else {
                     conn.respond_error(id, "janus does not implement this client method").await?;
                 }
@@ -607,6 +630,27 @@ impl Sessions {
         self.flush_thought(h, &mut s.turn.thought, ctx);
         if !s.notice(conn) {
             self.flush_message(h, &s.out, &mut s.flushed, ctx);
+        }
+    }
+
+    /// Update `u` may write at another piece than the one not shown yet: that one goes on record first, so the
+    /// record has thoughts and messages as they came. A message right after another stands apart from it, as
+    /// in the agent's own interface.
+    fn piece<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        u: &Value,
+        out: &mut String,
+        flushed: &mut usize,
+        turn: &mut crate::acp::updates::Turn,
+        ctx: &Ctx<'_>,
+    ) {
+        let Some(piece) = crate::acp::updates::Piece::of(u) else { return };
+        let Some(before) = turn.piece.replace(piece.clone()).filter(|before| *before != piece) else { return };
+        self.flush_thought(h, &mut turn.thought, ctx);
+        self.flush_message(h, out, flushed, ctx);
+        if !before.thought && !piece.thought && !out.ends_with("\n\n") {
+            out.push_str("\n\n");
         }
     }
 
@@ -687,6 +731,7 @@ impl Sessions {
                 );
             }
             "agent_message_chunk" => {
+                self.piece(h, u, out, flushed, turn, ctx);
                 if let Some(t) = u["content"]["text"].as_str() {
                     out.push_str(t);
                 }
@@ -700,6 +745,7 @@ impl Sessions {
                 if first {
                     self.flush_thought(h, &mut turn.thought, ctx);
                     self.flush_message(h, out, flushed, ctx);
+                    turn.piece = None;
                 }
                 let id = u["toolCallId"].as_str().unwrap_or("").to_string();
                 turn.started.entry(id.clone()).or_insert_with(now_ms);
@@ -707,7 +753,7 @@ impl Sessions {
                 crate::acp::updates::merge_call(entry, u);
                 let ended = crate::calls::ended(entry);
                 let title = entry["title"].as_str().unwrap_or("工具调用").to_string();
-                let phase = tool_phase(entry["kind"].as_str().unwrap_or(""), &title);
+                let phase = MemberStatus::of_call(entry["kind"].as_str().unwrap_or(""), &title);
                 // A call still running is shown at once, like in the agent's own interface; its
                 // finished record (`tool.call`, same `callId`) replaces it.
                 if first && ended.is_none() {
@@ -720,6 +766,7 @@ impl Sessions {
                 }
                 if let Some(status) = ended.map(|end| self.call_end(h, &id, entry, end)) {
                     turn.live_tools.remove(&id);
+                    self.out_of_call(h, Some(&id), ctx);
                     let entry = turn.tools.remove(&id).unwrap();
                     if turn.tools.is_empty() {
                         h.hub().with_watch(&key, n, |w| {
@@ -737,27 +784,28 @@ impl Sessions {
                     h.call_ended(ctx, &entry, &edited, seq);
                 } else {
                     let own = crate::calls::echoes(entry, &own_server(h, ctx));
-                    turn.live_tools.insert(id);
+                    turn.live_tools.insert(id.clone());
                     h.hub().with_watch(&key, n, |w| {
                         w.phase = phase;
                         w.last_tool = clip(&title, 60);
                     });
                     self.note_calls_out(h, turn, ctx);
                     // Where the agent is in a call to Janus's own tools, Janus's record of it says.
-                    if now_ms() - turn.last_status > 1500 && !own {
-                        turn.last_status = now_ms();
-                        self.emit(
-                            h,
-                            ev(EventKind::MemberStatus, Actor::of(ctx.member), clip(&title, 80))
-                                .scope(ctx.subtask, ctx.attempt)
-                                .data(json!({ "status": phase })),
-                        );
+                    if !own {
+                        self.in_call(h, InCall { id, phase, title: clip(&title, 80) }, turn, ctx);
                     }
                 }
             }
             "available_commands_update" => self.record_commands(h, u, ctx),
+            "usage_update" => self.context_said(h, u, turn, ctx),
             _ => {
+                self.piece(h, u, out, flushed, turn, ctx);
                 if let Some(mut shown) = crate::acp::updates::event_for(u, turn) {
+                    // A line of the conversation: what was said before it is ahead of it.
+                    if matches!(shown.0, EventKind::SessionNotice | EventKind::SessionControl) {
+                        self.flush_thought(h, &mut turn.thought, ctx);
+                        self.flush_message(h, out, flushed, ctx);
+                    }
                     if shown.0 == EventKind::SessionControls {
                         add_members_mode(h, ctx, &mut shown.2);
                     }
@@ -841,6 +889,7 @@ impl Sessions {
     pub fn end_calls<H: Holder + ?Sized>(&self, h: &H, turn: &mut crate::acp::updates::Turn, ctx: &Ctx<'_>) {
         let mut open: Vec<(String, Value)> = turn.tools.drain().collect();
         open.sort_by(|a, b| a.0.cmp(&b.0));
+        self.out_of_call(h, None, ctx);
         for (id, call) in open {
             let ms = turn.started.remove(&id).map(|at| now_ms() - at);
             self.record_call(h, &id, &call, self.call_end(h, &id, &call, CallEnd::Cancelled), ms, ctx);
@@ -1041,15 +1090,6 @@ pub(crate) fn summarize_output(entry: &Value) -> String {
     }
     // No output: nothing to show (the call's status is recorded on its own).
     clip(&parts.join(" · "), 300)
-}
-
-fn tool_phase(kind: &str, title: &str) -> MemberStatus {
-    match kind {
-        "read" | "search" | "fetch" => MemberStatus::ReadingFiles,
-        "edit" | "delete" | "move" => MemberStatus::Editing,
-        _ if title.contains("test") || title.contains("测试") => MemberStatus::RunningTest,
-        _ => MemberStatus::RunningTool,
-    }
 }
 
 /// Sleeps until `at`; with no `at` it never wakes: a `select!` branch that is not due.

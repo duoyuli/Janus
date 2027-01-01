@@ -428,7 +428,7 @@ impl Sessions {
     pub(crate) fn between_turns<H: Holder + ?Sized>(
         &self,
         h: &H,
-        conn: &AcpConn,
+        (conn, sid): (&AcpConn, &str),
         msg: &Incoming,
         ctx: &Ctx<'_>,
     ) -> bool {
@@ -437,7 +437,8 @@ impl Sessions {
             Incoming::Notification { method, params } => {
                 let heard = self.heard_of_background(h, conn, (method, params), ctx, None);
                 self.show_background(h, ctx, &Turn::default());
-                heard == Heard::Pass && method == "session/update" && at_work(&params["update"])
+                let its_own = params["sessionId"].as_str() == Some(sid);
+                heard == Heard::Pass && its_own && method == "session/update" && at_work(&params["update"])
             }
             Incoming::Request { method, .. } => crate::requests::is_user_request(method),
             Incoming::Closed => false,

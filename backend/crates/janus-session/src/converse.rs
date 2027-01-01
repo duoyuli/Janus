@@ -635,7 +635,7 @@ impl Sessions {
                 () = crate::turn::until(self.background_due(h)) => self.look_at_background(h, ctx),
                 msg = rx.recv() => match msg {
                     None | Some(Incoming::Closed) => return Err(anyhow!("Agent 进程已退出")),
-                    Some(msg) if self.between_turns(h, conn, &msg, ctx) => return Ok(Some(Goes::Agent(Some(msg)))),
+                    Some(msg) if self.between_turns(h, (conn, sid.as_str()), &msg, ctx) => return Ok(Some(Goes::Agent(Some(msg)))),
                     Some(Incoming::Request { id, method, .. }) => {
                         if is_user_request(&method) {
                             conn.respond(id, cancelled_reply(&method)).await?;
@@ -643,9 +643,7 @@ impl Sessions {
                             conn.respond_error(id, "janus does not implement this client method").await?;
                         }
                     }
-                    // Between turns only a new command list is the session's news (a skill it
-                    // found, the list after a load); the rest waits for nothing.
-                    Some(Incoming::Notification { params, .. }) => self.record_commands(h, &params["update"], ctx),
+                    Some(Incoming::Notification { params, .. }) => self.said_between_turns(h, sid, &params, ctx),
                 }
             }
         }

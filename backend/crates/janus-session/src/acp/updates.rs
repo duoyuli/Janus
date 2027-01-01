@@ -26,6 +26,10 @@ pub struct Turn {
     pub started: HashMap<String, i64>,
     pub(crate) last_status: i64,
     pub thought: Thought,
+    /// What is being written since it was last shown (`Sessions::piece`).
+    pub(crate) piece: Option<Piece>,
+    /// How full its context is, as far as it is not on record yet.
+    pub(crate) context: crate::now::Unrecorded,
     pub skills_read: std::collections::HashSet<String>,
     /// The live preview (`session::live`): when the last frame went out, whether text or
     /// thought arrived since, and the running tool calls that moved since.
@@ -45,6 +49,27 @@ impl Turn {
             false if self.tools.is_empty() => CallsOut::Nothing,
             false => CallsOut::Work,
         }
+    }
+}
+
+/// One message of the agent's, or one stretch of its thinking: what its chunks are told apart by. Chunks with
+/// no `messageId` belong together until something else comes.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Piece {
+    pub thought: bool,
+    id: Option<String>,
+}
+
+impl Piece {
+    /// The piece update `u` writes at, when it is text.
+    pub fn of(u: &Value) -> Option<Piece> {
+        let thought = match u["sessionUpdate"].as_str()? {
+            "agent_thought_chunk" => true,
+            "agent_message_chunk" => false,
+            _ => return None,
+        };
+        u["content"]["text"].as_str().filter(|t| !t.is_empty())?;
+        Some(Piece { thought, id: u["messageId"].as_str().map(str::to_owned) })
     }
 }
 
@@ -68,9 +93,11 @@ pub(crate) fn merge_call(call: &mut Value, u: &Value) {
     let delta = patch.as_object_mut().and_then(|m| m.remove("terminal_output_delta"));
     merge_patch(&mut call["_meta"], &patch);
     if let Some(piece) = delta.as_ref().and_then(|d| d["data"].as_str()) {
-        let out = &mut call["_meta"]["terminal_output"];
-        let so_far = out["data"].as_str().unwrap_or_default();
-        out["data"] = json!(format!("{so_far}{piece}"));
+        // Added in place: a command may write megabytes, a line at a time.
+        match &mut call["_meta"]["terminal_output"]["data"] {
+            Value::String(so_far) => so_far.push_str(piece),
+            out => *out = json!(piece),
+        }
     }
 }
 
@@ -169,11 +196,6 @@ pub(crate) fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
                 json!({ "severity": u["severity"], "title": title, "description": description }),
             ))
         }
-        "usage_update" => Some((
-            EventKind::SessionUsage,
-            String::new(),
-            json!({ "used": u["used"], "size": u["size"], "cost": u["cost"] }),
-        )),
         _ => None,
     }
 }

@@ -27,6 +27,7 @@ use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::NewGoal;
 use janus_model::session::SessionKey;
 use janus_model::session::first_asked::{FirstAsked, Returned};
+use janus_model::session::now::Now;
 use janus_model::shown::{Asked, LeftWork};
 use janus_model::tools::Tools;
 use janus_model::who::Team;
@@ -223,6 +224,9 @@ pub trait Holds: Send + Sync {
     /// Whether record `id` is in memory now.
     fn live(&self, id: &str) -> bool;
 
+    /// How record `id`'s open sessions are now; none when it is not in memory.
+    fn now(&self, id: &str) -> Option<Vec<Now>>;
+
     /// What the action rule of its kind reads about record `row`: the memory of it when it is
     /// live, its record otherwise.
     fn facts(&self, row: &RecordRow) -> OpFacts;
@@ -269,6 +273,9 @@ pub trait Holds: Send + Sync {
 pub trait Records: Send + Sync {
     /// Whether record `id` is in memory now, a goal run or a Solo: its page offers to work it.
     fn live(&self, id: &str) -> bool;
+
+    /// The open sessions of record `id` as they are now, beside what its log says of them.
+    fn now(&self, id: &str) -> Vec<Now>;
 
     /// What the action rule of its kind reads about the record `row` records.
     fn facts(&self, row: &RecordRow) -> OpFacts;

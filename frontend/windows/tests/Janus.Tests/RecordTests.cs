@@ -51,6 +51,22 @@ public sealed class RecordTests
         model.Close();
     });
 
+    /// <summary>How full its context is changes with no event of its own: the stream says so, and the view is read again.</summary>
+    [Fact]
+    public void The_view_is_read_again_when_the_stream_says_it_reads_otherwise() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded && service.Streams.Count == 1, "the chat");
+        service.Says(Path + "/view", View(2, true, "你好", "在"));
+        await service.Streams[0].Say("live", """{"seq":2,"previews":{}}""");
+        await Task.Delay(50);
+        Assert.Single(Replies(model));
+        await service.Streams[0].Say("live", """{"seq":2,"previews":{},"view":true}""");
+        await OneThread.Until(() => Replies(model).Count() == 2, "the view as it is now");
+        model.Close();
+    });
+
     /// <summary>Drawn beside its own record, a reply would show twice; taken away before, the conversation would jump.</summary>
     [Fact]
     public void What_is_being_written_goes_in_the_moment_its_record_does() => OneThread.Run(async () =>
