@@ -554,6 +554,12 @@ impl Sessions {
                         return Ok(Some(m.text + &notes));
                     }
                     Some(Steer::Control(c)) => self.apply_control(h, conn, sid, c, ctx).await,
+                    Some(Steer::Waiting(w)) => {
+                        if let Some(m) = self.take_waiting(h, ctl, ctx, w) {
+                            self.route_message(h, "lead", "", 0, &m.id, Delivery::Prompt);
+                            return Ok(Some(m.text));
+                        }
+                    }
                     Some(Steer::Retract(id)) => {
                         self.retract_between_turns(h, ctl, ctx, &id);
                         let mut session = PromptSession { conn, rx: &mut *rx, sid };
@@ -584,7 +590,9 @@ impl Sessions {
                         h.let_go_between_turns();
                         h.off_turn();
                     }
-                    Some(Steer::Park(_) | Steer::TakeOver | Steer::Interrupt(_) | Steer::HandBack | Steer::Redirect(_)) => {}
+                    // No turn to stop, but those it handed work to may go on without one.
+                    Some(Steer::Interrupt(_)) => self.stop_subagents(h, conn).await,
+                    Some(Steer::Park(_) | Steer::TakeOver | Steer::HandBack | Steer::Redirect(_)) => {}
                 },
                 () = &mut idle => {
                     if h.closes_when_idle() && h.parkable() {
@@ -602,9 +610,13 @@ impl Sessions {
                             conn.respond_error(id, "janus does not implement this client method").await?;
                         }
                     }
-                    // Between turns only a new command list is the session's news (a skill it
-                    // found, the list after a load); the rest waits for nothing.
-                    Some(Incoming::Notification { params, .. }) => self.record_commands(h, &params["update"], ctx),
+                    Some(Incoming::Notification { method, params }) => {
+                        // A subagent at work in the background goes on using tokens.
+                        self.tokens_said(h, conn.kind, sid, (&method, &params), ctx);
+                        if !self.subagent_between_turns(h, ctx, conn, &method, &params) {
+                            self.said_between_turns(h, sid, &params, ctx);
+                        }
+                    }
                 }
             }
         }

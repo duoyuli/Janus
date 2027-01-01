@@ -433,7 +433,7 @@ extension Snapshots {
                 "git": r.shown.page.git.map { g in .object(["from": JSON(g.from), "to": JSON(g.to),
                     "targets": .array(g.targets.map { .object(["label": JSON($0.label), "chosen": .bool($0.chosen)]) })]) } ?? .null,
                 "goalNow": r.shown.run.goalNow.map(JSON.init) ?? .null,
-                "note": JSON(r.shown.page.note), "dispatched": dispatched(r.shown), "work": work(r),
+                "note": JSON(r.shown.page.note), "dispatched": dispatched(r.shown), "work": work(r), "subagent": subagent(r),
                 // What a chat in a copy says over and in its composer, and its changes under their headings
                 // while the panel shows them.
                 "copy": r.shown.page.copy.map { ["note": JSON($0.note), "left": JSON($0.left?.text)] as JSON } ?? .null,
@@ -500,7 +500,9 @@ extension Snapshots {
                         // Where that panel and the composer are on the screen.
                         "panelLayout": r.janusPanel[target] == nil ? .null : probes.panelLayout(target.label),
                         // The messages that wait above the composer to be read.
-                        "pending": JSON.array(info.pending.map { ["text": JSON($0.text), "label": JSON($0.label)] }),
+                        "pending": JSON.array(info.pending.map { ["text": JSON($0.text), "label": JSON($0.label), "images": JSON($0.images.count), "acts": JSON($0.acts.map(\.label))] }),
+                        // When each finished reply was said, by its row, in the conversation's order.
+                        "replies": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).compactMap { row in info.saidAt[row.id].map { ["row": JSON(row.id), "said": JSON($0)] } }),
                         // The message Esc takes back, and the label under each message bubble shown.
                         "retract": info.retract.map { JSON($0.id) } ?? .null,
                         "bubbles": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
@@ -511,6 +513,11 @@ extension Snapshots {
                         "notes": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
                             guard case .item(let e, _) = row, case .note(let text, let tone)? = s.lines[e.seq] else { return [] }
                             return [["text": JSON(text), "tone": JSON(tone?.rawValue)]]
+                        }),
+                        // The agents it handed work to by itself, as the lines drawn for them read.
+                        "subagents": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).compactMap { row -> JSON? in
+                            guard case .item(let e, _) = row, case .subagent(let a)? = s.lines[e.seq] else { return nil }
+                            return subagent(a, in: r)
                         }),
                         // The calls and thoughts in the groups drawn, as their lines read.
                         "calls": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
@@ -603,6 +610,7 @@ extension Snapshots {
         case .files: "files"
         case .audit: "audit"
         case .work(let id): "work:\(id)"
+        case .subagent(let id): "subagent:\(id)"
         }
     }
 
@@ -631,6 +639,26 @@ extension Snapshots {
                 "said": JSON.array(info.evs.filter { $0.type == .memberMessage }.map { JSON($0.data["text"].str) })]
     }
 
+    /// A subagent's line as drawn.
+    func subagent(_ a: ServedSubagent, in r: RecordModel) -> JSON {
+        ["id": JSON(a.id), "name": JSON(a.name), "state": JSON(a.state.rawValue), "doing": JSON(SubagentRow.doing(r, a)), "badge": JSON(a.badge?.text),
+         "took": JSON(a.took), "said": JSON(a.said), "opens": .bool(a.opens)]
+    }
+
+    /// What one of the open conversation's subagents did, as the panel shows it; null while it shows none.
+    func subagent(_ r: RecordModel) -> JSON {
+        guard let page = r.subagent, let id = page.within?.id else { return .null }
+        let st = page.shown, info = st.session(.member("lead"))
+        let rows = SessionCard.rows(run: page, st: st, info: info, target: .member("lead"))
+        return ["id": JSON(id), "loaded": .bool(page.loaded), "tabs": JSON.array(r.subagents.map { JSON($0.name) }), "rows": JSON.array(rows.map { row($0, run: page, st: st) }),
+                "subagents": JSON.array(rows.compactMap { if case .item(let e, _) = $0, case .subagent(let a)? = st.lines[e.seq] { subagent(a, in: page) } else { nil } }),
+                "asked": JSON.array(st.lines.sorted { $0.key < $1.key }.flatMap { _, l -> [JSON] in
+                    guard case .bubbles(let all) = l else { return [] }
+                    return all.map { JSON($0.text) }
+                }),
+                "said": JSON.array(info.evs.filter { $0.type == .memberMessage }.map { JSON($0.data["text"].str) })]
+    }
+
     /// A post as the end-to-end test compares it with the server's.
     func post(_ p: Post) -> JSON {
         ["seq": JSON(p.seq), "kind": JSON(p.kind.rawValue), "by": JSON(p.by), "subtask": JSON(p.subtask), "title": JSON(p.title),
@@ -653,7 +681,10 @@ extension Snapshots {
     func row(_ r: Served.Session.Row, run: RecordModel, st: Served.Record) -> JSON {
         switch r {
         case .section(let e, let injected, _): return ["kind": "section", "type": JSON(e.type.rawValue), "injected": JSON.array(injected.map { JSON($0.data["channel"].string ?? $0.type.rawValue) })]
-        case .item(let e, _): return ["kind": "item", "type": JSON(e.type.rawValue), "seq": JSON(e.seq)]
+        case .item(let e, _):
+            // What a line across the conversation says, with the smaller one below it.
+            let across: JSON = if case .divider(let text, let sub, _, _)? = st.lines[e.seq] { JSON([text, sub].compactMap { $0 }.joined(separator: "\n")) } else { .null }
+            return ["kind": "item", "type": JSON(e.type.rawValue), "seq": JSON(e.seq), "across": across]
         case .head(let id, let t, let open, _):
             return ["kind": "head", "id": JSON(id), "member": JSON(t.member), "open": open.map { JSON.bool($0) } ?? .null, "running": JSON(t.running), "stats": JSON(t.stats),
                     "summary": JSON(t.summary), "step": JSON(TurnHead.step(run, st, t))]

@@ -73,6 +73,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         Row.Item item => Piece(item.Piece),
         Row.Head head => Head(head),
         Row.Activity activity => Activity(activity),
+        Row.Text { Spoken: { } said } text => ReplyFoot.Under(Words(text.Id, text.Words, Theme.Ink, text.Whole), said, run.Root.Copy),
         Row.Text text => Words(text.Id, text.Words, text.Reply ? Theme.Ink : Theme.Dim, text.Whole),
         Row.Edits edits => Edits(edits),
         Row.Post post => PostView.Of(run, post.News, effects, beside, shown, talk, named: named, whole: post.Whole, turn: post.Whole is { } all ? () => run.Set(talk, post.Id, !all) : null),
@@ -98,7 +99,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         if (quiet is not null) ToolTipService.SetToolTip(quiet, talk.Session.Quiet!.Help);
         // Where there is no room for all of it, what it is at is cut short: whom it waits for is what the person looks for, and no light passes over that, as nothing moves until they
         // answer; how long nothing came is said nowhere else.
-        var waits = (head.Step?.Line as Line.Tool)?.Asks is { Length: > 0 } asks ? Parts.Text($"· {asks}", Face.Note, Theme.Dim) : null;
+        var waits = (head.Step?.Line is Line.Subagent { State: Line.Subagent.States.Asking } one ? one.Badge?.Text : (head.Step?.Line as Line.Tool)?.Asks) is { Length: > 0 } asks ? Parts.Text($"· {asks}", Face.Note, Theme.Dim) : null;
         var line = Parts.Row(8, 0, Parts.Row(4, 0, Shimmer.Over(Parts.Ticking(() => Running(head, counts), Face.Note, Theme.Dim)), waits), quiet);
         line.HorizontalAlignment = HorizontalAlignment.Left;
         return line;
@@ -116,7 +117,12 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     private string Running(Row.Head head, bool counts)
     {
         var took = Format.Dur(Math.Max(0, Format.NowMs() - head.Start));
-        var step = head.Step is { Line: Line.Tool tool } call ? Said(tool, Live(call)).Words : "";
+        var step = head.Step switch
+        {
+            { Line: Line.Tool tool } call => Said(tool, Live(call)).Words,
+            { Line: Line.Subagent one } => $"{one.Label} {SubagentLine.Words(talk, one)}",
+            _ => "",
+        };
         return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), counts ? head.Stats : "", step }.Where(s => !string.IsNullOrEmpty(s)));
     }
 
@@ -281,6 +287,9 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
                 return Board(tool);
             case Line.Tool tool:
                 return Tool(piece, tool);
+            case Line.Subagent one:
+                // The page of a consolidation has no panel.
+                return SubagentLine.Of(talk, one, one.Opens && View.Consolidation is null ? () => run.Open(one) : null);
             case Line.Proposal proposal:
                 return new ProposalCard(run, proposal);
             case Line.Artifact(var page):

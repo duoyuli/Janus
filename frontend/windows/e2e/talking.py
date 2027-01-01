@@ -219,11 +219,27 @@ def writing(ctx, c):
     st = app.until(lambda s: {waiting()[0]["label"], waiting()[0]["text"]} <= set(s["texts"]), "输入框上方写着在等的消息")
     app.do("shot on-its-way")
     c(drawn(app.picture("on-its-way")), f"等着的消息最多两行（{waiting()[0]['label']}，on-its-way.png）")
+    acts = [a["label"] for a in waiting()[0]["acts"]]
+    c(lead(st)["pending"][0]["acts"] == acts == ["立即发送", "编辑", "删除"], f"旁边的按钮和服务端一致（{acts}）")
+    for words in ("这条不发了", "这条要改"):
+        app.do(f"draft member:lead {words}", "press return")
+        wait(lambda: words in [m["text"] for m in waiting()], f"「{words}」排上队", 20)  # noqa: B023
+    app.until(lambda s: len(lead(s)["pending"]) == 3, "三条都列着", show=lead)
+    app.do("click 删除 这条不发了", "draft member:lead 写了一点", "click 编辑 这条要改")
+    app.until(lambda s: lead(s)["draft"] == "这条要改\n写了一点" and len(lead(s)["pending"]) == 1, "删掉一条；要改的那条回到输入框，接在已经写的前面", show=lead)
+    c(len(waiting()) == 1, "服务端也只剩一条在等")
+    app.do("draft member:lead ")
     st = app.do("size 720x640", "shot narrow")
     c("停止这一轮" in st["clickable"] and "插话" in st["texts"] and not st["beyond"], f"最窄的窗口里，设置让出地方，按钮都看得到（narrow.png，{st['beyond']}）")
     app.do("size 1100x720")
     open(os.path.join(ctx.fake.dir, "chat-go"), "w").close()
     app.until(lambda s: len(replies(s)) == 4, "这一轮结束，那条消息也有了回复", show=replies)
+    said = lambda s: [r["said"] for r in lead(s)["rows"] if r["kind"] == "reply"]  # noqa: E731
+    st = app.until(lambda s: all(said(s)), "每条回复写着时间", show=said)
+    served = ctx.api("GET", f"{ctx.at(talk)}/view?session=member:lead&lang=zh")["sessions"]["member:lead"]["saidAt"]
+    c(said(st)[-1] in served.values(), f"回复的时间和服务端一致（{said(st)}）")
+    st = app.do("click 复制")
+    c(st["copied"] in replies(st), f"「复制」拿到的是一条回复的原文（{st['copied']}）")
 
     app.do("draft member:lead [slow] 写错了", f"paste {picture}", "press return")
     app.until(lambda s: lead(s)["bubbles"][-1]["text"] == "[slow] 写错了" and lead(s)["retract"] and lead(s)["draft"] == "" and "Esc 撤回上一条" in lead(s)["placeholder"] + " ".join(f["name"] for f in s["fields"]), "输入框写着可以撤回", show=lead)
@@ -501,6 +517,31 @@ def session_plan(ctx, c):
     c(drawn(app.picture("plan-open")) and drawn(app.picture("plan-dark")), "计划，浅色和深色（plan-open.png、plan-dark.png）")
     st = app.do()
     c(line in st["clickable"] and "再算一遍" not in st["texts"], "再点收起来")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("session-compaction", beside=True)
+def session_compaction(ctx, c):
+    """Agent 压缩上下文：活动行写正在压缩，会话里一条分隔线写着进行中，完成后写前后各占多少；失败的写明原因"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "对账 [play:claude-compact]"})["id"]
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", f"open solo:{talk}")
+    now = lambda s: lead(s)["quiet"]
+    app.until(lambda s: now(s) == "正在压缩上下文" and "正在压缩上下文" in s["texts"], "活动行和分隔线都写着正在压缩", show=now)
+    app.do("shot compacting")
+    for gate in ("play-go", "play-end"):
+        ctx.fake.touch(gate)
+    done = "已压缩上下文 · 13.2K → 3.4K tokens"
+    st = app.until(lambda s: done in s["texts"] and replies(s), "压缩完写着前后各占多少", show=lambda s: s["texts"])
+    c("正在压缩上下文" not in st["texts"], "还是那一条分隔线，不再写正在压缩")
+    ctx.api("POST", f"{ctx.at(talk)}/actions", {"type": "message", "member": "lead", "text": "再来 [play:opencode-compact-failed]"})
+    st = app.until(lambda s: {"上下文没有压缩成功", "Model request failed: overloaded"} <= set(s["texts"]), "失败的写明原因", show=lambda s: s["texts"])
+    app.do("appearance dark", "shot compacted")
+    c(drawn(app.picture("compacting")) and drawn(app.picture("compacted")), "压缩中和压缩后（compacting.png、compacted.png）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 

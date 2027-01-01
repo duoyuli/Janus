@@ -48,7 +48,7 @@
       { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "s1" } },
       { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "totalTokens": 900 } },
       { "seq": 4, "ts": 3000, "type": "attempt.started", "actor": "janus", "to": "m2", "subtask": "T2", "attempt": 1, "data": { "session": "s2" } },
-      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m2", "subtask": "T2", "attempt": 1, "data": { "used": 18000, "size": 200000 } }
+      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m2", "subtask": "T2", "attempt": 1, "data": { "used": 18000, "peak": 21000, "size": 200000 } }
     ],
     "expect": {
       "runTotal": 900,
@@ -147,16 +147,16 @@
     }
   },
   {
-    "name": "records readings count their increments where they are taken, and nothing else of their session",
+    "name": "a turn told call by call is one turn, each call counted where it is on record",
     "events": [
       { "seq": 1, "ts": 0, "type": "run.created", "actor": "user" },
       { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "warm" } },
-      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "source": "records", "session": "warm", "turnEnded": false, "models": [{ "model": "opus", "inputTokens": 200, "outputTokens": 200, "totalTokens": 400 }] } },
-      { "seq": 4, "ts": 2400, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "source": "records", "session": "warm", "turnEnded": true, "models": [{ "model": "opus", "inputTokens": 300, "outputTokens": 300, "totalTokens": 600 }] } },
+      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "warm", "models": [{ "model": "opus", "inputTokens": 200, "outputTokens": 200, "totalTokens": 400 }] } },
+      { "seq": 4, "ts": 2400, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "warm", "sameTurn": true, "models": [{ "model": "opus", "inputTokens": 100, "outputTokens": 100, "totalTokens": 200 }] } },
       { "seq": 5, "ts": 2500, "type": "attempt.failed", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "error": "Agent 进程意外退出" } },
       { "seq": 6, "ts": 3000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 2, "data": { "session": "warm" } },
-      { "seq": 7, "ts": 4000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 2, "data": { "totalTokens": 5000 } },
-      { "seq": 8, "ts": 4100, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 2, "data": { "source": "records", "session": "warm", "turnEnded": true, "models": [{ "model": "opus", "inputTokens": 450, "outputTokens": 450, "totalTokens": 900 }, { "model": "haiku", "inputTokens": 50, "outputTokens": 50, "totalTokens": 100 }] } },
+      { "seq": 7, "ts": 4000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 2, "data": { "used": 5000, "size": 200000 } },
+      { "seq": 8, "ts": 4100, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 2, "data": { "session": "warm", "models": [{ "model": "opus", "inputTokens": 150, "outputTokens": 150, "totalTokens": 300 }, { "model": "haiku", "inputTokens": 50, "outputTokens": 50, "totalTokens": 100 }] } },
       { "seq": 9, "ts": 5000, "type": "subtask.succeeded", "actor": "m1", "subtask": "T1", "attempt": 2, "data": { "summary": "done" } },
       { "seq": 10, "ts": 5000, "type": "attempt.started", "actor": "janus", "to": "m2", "subtask": "T2", "attempt": 1, "data": { "session": "plain" } },
       { "seq": 11, "ts": 6000, "type": "session.usage", "actor": "m2", "subtask": "T2", "attempt": 1, "data": { "totalTokens": 700 } },

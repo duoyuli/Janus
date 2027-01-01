@@ -85,7 +85,7 @@ impl Sessions {
 
     /// Offer message `m` to the running turn when `offered`: whether the agent has it (taken in, or
     /// maybe taken, unconfirmed); if not, it is the caller's to place.
-    async fn steer_in<H: Holder + ?Sized>(
+    pub(crate) async fn steer_in<H: Holder + ?Sized>(
         &self,
         h: &H,
         conn: &AcpConn,
@@ -124,6 +124,7 @@ impl Sessions {
         let held = c.held_by_person();
         if !held {
             conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
+            self.stop_subagents(h, conn).await;
             c.interrupted = true;
         }
         let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
@@ -169,6 +170,7 @@ impl Sessions {
         }
         let e = interrupted(by, finish, unread);
         self.emit(h, e.subtask(subtask).attempt(n).to(Actor::of(member)));
+        self.stop_subagents(h, conn).await;
         Ok(())
     }
 
@@ -235,6 +237,11 @@ impl Sessions {
                 c.taken_back = true;
                 c.owed = self.owed_after(h, &id);
                 stopped?;
+            }
+            Steer::Waiting(w) => {
+                if let Some(m) = self.take_waiting(h, c, ctx, w) {
+                    self.send_now(h, (conn, sid), c, true, m, ctx).await?;
+                }
             }
             // In a turn the session is not idle.
             Steer::Park(_) => {}

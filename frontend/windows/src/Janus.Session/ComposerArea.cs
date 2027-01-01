@@ -61,6 +61,7 @@ public sealed partial class ComposerArea : View
         Watch(run, Draw, nameof(RecordModel.Live), nameof(RecordModel.View));
         Watch(talk, DrawDraft, nameof(Conversation.Draft), nameof(Conversation.Images));
         Watch(talk.Suggestions, DrawDraft);
+        Watch(talk, DrawPending, nameof(Conversation.OnTheirWay));
         Watch(talk, ShowAsked, nameof(Conversation.Asked));
         if (focus) composer.Loaded += (_, _) => composer.TakeFocus();
         Watch(talk, () => { if (called != talk.Called) composer.TakeFocus(); called = talk.Called; }, nameof(Conversation.Called));
@@ -104,17 +105,22 @@ public sealed partial class ComposerArea : View
             }))] : Array.Empty<Keyed>(),
         ]);
         over.Visibility = over.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        pending.Show(Session.Pending.Select(p => new Keyed(p.Id, p, () => Sent(p))));
-        tray.Visibility = pending.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DrawPending();
         left.Show(talk == run.Lead && run.View.LeftInCopy is { } files ? [new("copy", files, () => InCopy(files))] : []);
         left.Visibility = left.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        AutomationProperties.SetName(tray, L.Text($"待发送 {Session.Pending.Count}"));
         var mode = Session.Mode;
         composer.Takes = mode.Enabled;
         DrawSettings();
         buttons.Show(mode.Buttons.Select(b => new Keyed($"{b.Act}", b, () => b.Primary ? Sends(b.Label) : Parts.Plain(b.Label, () => Do(b.Act)))));
         FitSettings();
         DrawDraft();
+    }
+
+    private void DrawPending()
+    {
+        pending.Show(talk.OnTheirWay.Select(p => new Keyed(p.Id, (p, talk.Changing(p)), () => WaitingRow.Of(run, talk, p))));
+        tray.Visibility = pending.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(tray, L.Text($"待发送 {pending.Children.Count}"));
     }
 
     /// <summary>The settings as whole as the row has room for.</summary>
@@ -157,14 +163,6 @@ public sealed partial class ComposerArea : View
         return line;
     }
 
-    /// <summary>The first two lines of a message: a long one does not take the room of the conversation.</summary>
-    private static TextBlock Two(string text)
-    {
-        var words = Parts.Text(text, Face.Note, Theme.Dim, wrap: true);
-        (words.MaxLines, words.TextTrimming) = (2, TextTrimming.CharacterEllipsis);
-        return words;
-    }
-
     /// <summary>One at a time, with the way to the others.</summary>
     private IEnumerable<Keyed> Requests()
     {
@@ -204,10 +202,6 @@ public sealed partial class ComposerArea : View
         send = (button, new() { Background = Theme.Clear, Children = { button } });
         return send.Value.Held;
     }
-
-    /// <summary>A message on its way: how it stands, and the first of what it says.</summary>
-    private static Grid Sent(Pending message) =>
-        Parts.Row(8, 1, Parts.Line(8, message.Moving ? Parts.Turning(12) : null, Parts.Text(message.Label, Face.Note, message.Tone is Tone.Red or Tone.Amber ? Theme.You : Theme.Faint)), Two(message.Text));
 
     /// <summary>What the person asked Janus for with a command of its own.</summary>
     private void ShowAsked()

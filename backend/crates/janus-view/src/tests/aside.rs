@@ -10,6 +10,7 @@ use super::super::preview::{Conversation, Previews};
 use super::super::suggest::{self, Asking, Draft};
 use super::*;
 use janus_base::testkit::system::whole;
+use janus_model::session::now::ContextRead;
 use janus_session::acp::mentions::{Found, Typing};
 use std::path::{Path, PathBuf};
 
@@ -66,16 +67,16 @@ fn session_state_comes_from_the_latest_events() {
     );
     assert_eq!(aside::controls(&evs, Lang::En)[1].label, "Mode: full");
     assert_eq!(aside::commands(&evs)[0].name, "compact");
-    let u = aside::usage(&evs, Lang::Zh).unwrap();
+    let u = aside::usage(&evs, None, Lang::Zh).unwrap();
     assert_eq!((u.percent, u.tokens), (Some(25), Some(1500)));
     assert_eq!(u.labels, "本会话 上下文 25%（50K / 200K） · 上一轮 1,500 tokens");
     assert_eq!(u.meter, "25% · 50K / 200K", "the share and the numbers behind it");
     assert_eq!(u.help, "本会话 上下文 25%（50K / 200K） · 上一轮 1,500 tokens\n本会话的数字不计入任务累计用量");
     assert_eq!(
-        aside::usage(&evs, Lang::En).unwrap().labels,
+        aside::usage(&evs, None, Lang::En).unwrap().labels,
         "Session context: 25% (50K / 200K) · Last turn: 1,500 tokens"
     );
-    assert!(aside::usage(&[], Lang::Zh).is_none());
+    assert!(aside::usage(&[], None, Lang::Zh).is_none());
 }
 
 /// The session's own numbers: an agent that reports 0 before it read anything shows nothing yet,
@@ -85,23 +86,29 @@ fn session_usage_is_labelled_apart_from_the_run_total() {
     let mut log = Log::default();
     add(&mut log, "session.usage", json!({ "used": 0, "size": 200000 }));
     add(&mut log, "session.usage", json!({ "used": 21000, "size": 200000 }));
-    let c = aside::usage(&subtask_events(&log), Lang::Zh).unwrap();
+    let c = aside::usage(&subtask_events(&log), None, Lang::Zh).unwrap();
     assert_eq!((c.tokens, c.percent), (None, Some(10)));
     assert_eq!(c.labels, "本会话 上下文 10%（21K / 200K）");
     assert_eq!(c.meter, "10% · 21K / 200K");
     assert_eq!(c.tone, Tone::Gray, "a context far from full is not a warning");
     add(&mut log, "session.usage", json!({ "used": 160000, "size": 200000 }));
-    let full = aside::usage(&subtask_events(&log), Lang::Zh).unwrap();
+    let full = aside::usage(&subtask_events(&log), None, Lang::Zh).unwrap();
     assert_eq!((full.percent, full.tone), (Some(80), Tone::Amber), "from four fifths of the window it warns");
     let mut log = Log::default();
     add(&mut log, "session.usage", json!({ "used": 21000 }));
-    let n = aside::usage(&subtask_events(&log), Lang::Zh).unwrap();
+    let n = aside::usage(&subtask_events(&log), None, Lang::Zh).unwrap();
     assert_eq!((n.percent, n.meter.as_str()), (None, "21K tokens"), "no size, no share and no window");
     assert_eq!(n.tone, Tone::Gray, "no share, no warning");
     let mut log = Log::default();
     add(&mut log, "session.usage", json!({ "totalTokens": 700 }));
-    let t = aside::usage(&subtask_events(&log), Lang::Zh).unwrap();
+    let t = aside::usage(&subtask_events(&log), None, Lang::Zh).unwrap();
     assert_eq!((t.labels.as_str(), t.meter.as_str()), ("上一轮 700 tokens", "700 tokens"));
+    // A turn told call by call: its calls together, and not the turn's before.
+    let call = |n: i64| json!([{ "model": "opus", "totalTokens": n }]);
+    add(&mut log, "session.usage", json!({ "models": call(200) }));
+    add(&mut log, "session.usage", json!({ "models": call(300), "sameTurn": true }));
+    add(&mut log, "session.usage", json!({ "reached": call(1200) }));
+    assert_eq!(aside::usage(&subtask_events(&log), None, Lang::Zh).unwrap().tokens, Some(500));
 }
 
 /// An attempt's header says which session it is in and why it runs again, and where it works.
@@ -185,7 +192,7 @@ fn a_conversation_carries_what_sits_beside_it() {
     assert_eq!(s.requests.iter().map(|w| (w.key.as_str(), w.row)).collect::<Vec<_>>(), [("a-1", Some(5))]);
     assert_eq!(
         s.pending.iter().map(|p| (p.text.as_str(), p.label.as_str(), p.tone)).collect::<Vec<_>>(),
-        [("先别改", "排队 · 这一轮结束后发送", janus_base::pill::Tone::Amber)]
+        [("先别改", "排队 · 这一轮结束后发送", janus_base::pill::Tone::Gray)]
     );
     assert!(!s.rows.is_empty() && s.notes.contains_key(&4), "the attempt's section has its note");
     assert!(matches!(v.lines.get(&4), Some(Line::Attempt { .. })), "and its header");
@@ -692,4 +699,18 @@ fn a_preview_has_no_marker_of_a_done_goal() {
     assert_eq!(says("lead", "GOAL_DONE\n\n加好").as_deref(), Some("加好"));
     assert_eq!(says("m1", "GOAL_DONE").as_deref(), Some("GOAL_DONE"), "only a lead confirms one");
     assert!(p.of(&lead).is_some());
+}
+
+/// An open session's newest context reading stands over the one on record, which a page shows once it is closed.
+#[test]
+fn an_open_sessions_context_is_what_it_said_last() {
+    let mut log = Log::default();
+    add(&mut log, "session.usage", json!({ "used": 50000, "size": 200000 }));
+    add(&mut log, "session.usage", json!({ "totalTokens": 1500 }));
+    let now = ContextRead { used: Some(90_000), size: Some(200_000), at: 1 };
+    let meter = |now: Option<ContextRead>| aside::usage(&subtask_events(&log), now, Lang::Zh).unwrap();
+    assert_eq!((meter(Some(now)).percent, meter(Some(now)).tokens), (Some(45), Some(1500)));
+    assert_eq!(meter(None).percent, Some(25));
+    assert_eq!(meter(Some(ContextRead::default())).percent, Some(25), "it has said nothing yet");
+    assert_eq!(aside::usage(&[], Some(now), Lang::Zh).unwrap().percent, Some(45), "nothing on record yet");
 }

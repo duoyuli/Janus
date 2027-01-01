@@ -19,6 +19,7 @@ mod ask;
 mod ask_user;
 pub mod calls;
 mod checks;
+pub mod compaction;
 mod computer_use;
 pub mod config;
 pub mod converse;
@@ -38,9 +39,9 @@ mod login;
 pub mod mcp;
 mod member;
 pub mod messages;
+mod now;
 pub mod open;
 pub mod quota;
-mod records;
 mod recover;
 pub mod registry;
 pub mod requests;
@@ -52,8 +53,11 @@ pub mod state;
 mod status_move;
 mod steer;
 mod steering;
+pub mod subagents;
 pub mod testkit;
+mod tokens;
 pub mod turn;
+mod waiting;
 pub mod watch;
 
 pub use above::{AboutYouSource, SaidSource};
@@ -72,6 +76,7 @@ pub use state::{HubState, OpenSession};
 pub use steer::{Control, Hold, Note, SendTo};
 pub use steer::{ControlVia, Msg, Sender, SessionControl, Steer};
 pub use turn::STEER_TIMEOUT;
+pub use waiting::{OnWaiting, Waiting};
 pub use watch::{LOOP_REPEAT, Watch};
 
 use janus_agents::Agents;
@@ -97,6 +102,8 @@ pub struct Sessions {
     pub checks: checks::CheckState,
     /// What the person and the agents say on the pages of the artifacts.
     pub comments: Arc<Desk>,
+    /// The agents its sessions' agents hand work to by themselves.
+    pub subagents: subagents::Subagents,
     /// 「关于你」, from the steward's wiki.
     about_you: Arc<dyn AboutYouSource>,
     /// Held while a record's members change (`changing_members`).
@@ -130,6 +137,7 @@ impl Sessions {
             changing_members: Default::default(),
             returning: Default::default(),
             comments: Default::default(),
+            subagents: Default::default(),
             about_you,
             said,
         })

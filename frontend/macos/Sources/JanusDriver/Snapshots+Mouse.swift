@@ -66,6 +66,35 @@ extension Snapshots {
         try? await Task.sleep(for: .milliseconds(200))
     }
 
+    /// The pointer comes to rest at `x,y`, or on the conversation's row of that id (`row:<id>`): what shows under
+    /// the pointer does. The window server tells those who track it; here they are told one by one.
+    func point(at arg: String) {
+        guard let (window, at) = arg.hasPrefix("row:") ? aimed(row: Int(arg.dropFirst(4)) ?? 0) : aimed(arg), let content = window.contentView else { return }
+        func event(_ type: NSEvent.EventType, _ area: NSTrackingArea) -> NSEvent? {
+            NSEvent.enterExitEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: unsafeBitCast(area, to: Int.self), userData: nil)
+        }
+        // SwiftUI looks where the pointer is as it comes in, and drops what it was over as it leaves.
+        func tell(_ v: NSView) {
+            for a in v.trackingAreas where a.options.contains(.mouseEnteredAndExited) {
+                guard let owner = a.owner as? NSResponder, let out = event(.mouseExited, a), let back = event(.mouseEntered, a) else { continue }
+                owner.mouseExited(with: out)
+                if v.convert(a.options.contains(.inVisibleRect) ? v.visibleRect : a.rect, to: nil).contains(at) { owner.mouseEntered(with: back) }
+            }
+            v.subviews.forEach(tell)
+        }
+        tell(content)
+    }
+
+    /// The middle of a row of the conversation on screen, in the main window.
+    private func aimed(row id: Int) -> (window: NSWindow, at: NSPoint)? {
+        guard let down = probes.middle(row: id), let main = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !$0.isSheet }), let content = main.contentView else { return nil }
+        var hit = content.hitTest(NSPoint(x: content.bounds.width * 0.45, y: content.bounds.height * 0.5))
+        while let v = hit, !(v is NSScrollView) { hit = v.superview }
+        guard let all = (hit as? NSScrollView)?.documentView else { return nil }
+        return (main, all.convert(NSPoint(x: all.bounds.midX, y: all.isFlipped ? down : all.bounds.height - down), to: nil))
+    }
+
     /// A key pressed in the main window, no text having the cursor (`keys` names them), as the keyboard's come:
     /// first to what the page has a shortcut for, then through the app. The window's own undoing stands in for
     /// the Edit menu, which acts on the key window, and a driven app has none.

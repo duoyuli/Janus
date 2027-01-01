@@ -6,8 +6,10 @@
 
 use super::lines::SentBy;
 use super::turns::Row;
+use super::waiting::{Place, WaitingButton, buttons};
 use super::{RunState, Words, data, list, text, truthy};
 use janus_agents::session_options::AT_OPENING;
+use janus_agents::usage::Tokens;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::text::{compact, num};
@@ -18,6 +20,7 @@ use janus_model::record::log::Event;
 use janus_model::run::event_data::ReopenReason;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::message::MsgView;
+use janus_model::session::now::ContextRead;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -203,7 +206,8 @@ pub struct Usage {
 /// The share of the context window from which the meter warns that it is nearly full.
 const CONTEXT_FULL: i64 = 80;
 
-pub(super) fn usage(evs: &[&Event], l: Lang) -> Option<Usage> {
+/// `now`: what its agent said since of an open session, which is not on record before its turn ends.
+pub(super) fn usage(evs: &[&Event], now: Option<ContextRead>, l: Lang) -> Option<Usage> {
     let (mut used, mut size, mut tokens) = (None, None, None);
     for e in evs.iter().filter(|e| e.kind() == EventKind::SessionUsage) {
         let d = data(e);
@@ -214,9 +218,14 @@ pub(super) fn usage(evs: &[&Event], l: Lang) -> Option<Usage> {
         if let Some(s) = d["size"].as_i64() {
             size = Some(s);
         }
-        if let Some(t) = d["totalTokens"].as_i64() {
-            tokens = Some(t);
+        let rows = Tokens::rows(d);
+        if !rows.is_empty() {
+            let before = tokens.filter(|_| d["sameTurn"] == true).unwrap_or(0);
+            tokens = Some(before + rows.iter().filter_map(|(_, t)| t.total).sum::<i64>());
         }
+    }
+    if let Some(now) = now {
+        (used, size) = (now.used.or(used), now.size.or(size));
     }
     if used.is_none() && tokens.is_none() {
         return None;
@@ -364,11 +373,15 @@ pub struct Pending {
     pub label: String,
     /// The badge's colour.
     pub tone: Tone,
+    /// Stored paths of the images sent with it.
+    pub images: Vec<String>,
+    /// What the person can still do to it; empty once it is on its way in.
+    pub acts: Vec<WaitingButton>,
 }
 
 /// Whether message `m` belongs to a conversation: to the subtask (or routed to it), or to an agent;
 /// a message to a subtask's agent naming no subtask belongs to that subtask's conversation too.
-fn in_session(st: &RunState, m: &MsgView, subtask: Option<&str>, member: Option<&str>) -> bool {
+pub(super) fn in_session(st: &RunState, m: &MsgView, subtask: Option<&str>, member: Option<&str>) -> bool {
     match (subtask, member) {
         (Some(t), _) => {
             let subtask_member = st.subtask(t).map(|t| t.member.as_str());
@@ -383,12 +396,18 @@ fn in_session(st: &RunState, m: &MsgView, subtask: Option<&str>, member: Option<
 /// The messages to a conversation still on their way, oldest first, with whose they are when not the person's;
 /// one the person took back is not on its way any more. What comes of dispatched work is worded for the agent, and
 /// shows as a line or a card of its own.
-pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>, w: &Words) -> Vec<Pending> {
+pub(super) fn pending(
+    st: &RunState,
+    subtask: Option<&str>,
+    member: Option<&str>,
+    place: Option<Place>,
+    w: &Words,
+) -> Vec<Pending> {
     let l = w.lang;
     let label = |d: Delivery| -> Option<(&'static str, Tone)> {
         Some(match d {
             Delivery::Pending => (l.pick("发送中…", "Sending…"), Tone::Blue),
-            Delivery::Queued => (l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"), Tone::Amber),
+            Delivery::Queued => (l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"), Tone::Gray),
             Delivery::Next => (l.pick("留言 · 下次会话带给它", "Note · Delivered at its next session"), Tone::Gray),
             Delivery::Interrupt => {
                 (l.pick("正在打断这一轮，马上送达", "Interrupting this turn to deliver the message"), Tone::Blue)
@@ -407,7 +426,8 @@ pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>
                 Some(by) => format!("{by} · {how}"),
                 None => how.into(),
             };
-            Some((m.seq, Pending { id: m.id.clone(), text: m.shown().to_string(), delivery: m.delivery, label, tone }))
+            let Retract { id, text, images } = Retract::of(m);
+            Some((m.seq, Pending { id, text, delivery: m.delivery, label, tone, images, acts: buttons(m, place, l) }))
         })
         .collect();
     out.sort_by_key(|(seq, _)| *seq);
@@ -445,7 +465,7 @@ pub struct Retract {
 
 impl Retract {
     pub(super) fn of(m: &MsgView) -> Retract {
-        let text = if m.images.is_empty() { m.text.clone() } else { super::visible_text(&m.text) };
+        let text = if m.images.is_empty() { m.shown().to_string() } else { super::visible_text(m.shown()) };
         Retract { id: m.id.clone(), text, images: m.images.clone() }
     }
 }
@@ -481,7 +501,10 @@ pub(super) fn requests(evs: &[&Event], st: &RunState, rows: &[Row]) -> Vec<Waiti
                     })
                 })
                 .flatten();
-            let row = made.and_then(|x| row_of(rows, x.seq)).or_else(|| row_of(rows, e.seq));
+            // A subagent's: where it was handed its work.
+            let handed = data(e)["subagent"]["id"].as_str().and_then(|id| st.subagents.shown_at(id));
+            let at = handed.or(made.map(|x| x.seq));
+            let row = at.and_then(|seq| row_of(rows, seq)).or_else(|| row_of(rows, e.seq));
             Waiting { key: text(&data(e)["key"]), row }
         })
         .collect()

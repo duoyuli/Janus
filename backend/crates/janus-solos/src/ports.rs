@@ -19,6 +19,7 @@ use janus_model::record::SoloKind;
 use janus_model::record::facts::OpFacts;
 use janus_model::record::status::{CutOff, RunOrigin};
 use janus_model::session::SessionKey;
+use janus_model::session::now::Now;
 use janus_model::session::status::Parked;
 use janus_model::tools::Tools;
 use janus_ports::{Boxed, FolderWork, Holds, KeptMemories, ProjectMemory, SoloStarts};
@@ -103,6 +104,10 @@ impl Holds for Solos {
         self.solo(id).is_some()
     }
 
+    fn now(&self, id: &str) -> Option<Vec<Now>> {
+        self.solo(id).map(|solo| solo.hub.now())
+    }
+
     fn facts(&self, row: &RecordRow) -> OpFacts {
         let facts = match self.solo(&row.id) {
             Some(solo) => solo.facts(&solo.hub.st.lock().unwrap()),
@@ -151,7 +156,7 @@ impl Holds for Solos {
     }
 
     fn at_work(&self) -> Vec<String> {
-        self.all().iter().filter(|s| s.hub.st.lock().unwrap().main.in_turn()).map(|s| s.hub.id.clone()).collect()
+        self.all().iter().filter(|s| s.at_work()).map(|s| s.hub.id.clone()).collect()
     }
 
     /// A consolidation Janus started on its own is not asked about: the person does not know of it,
@@ -162,7 +167,7 @@ impl Holds for Solos {
             SoloKind::Consolidation => Some(CutOff::Consolidation),
             _ => Some(CutOff::Work),
         };
-        let at_work = self.all().into_iter().filter(|s| s.hub.st.lock().unwrap().main.in_turn());
+        let at_work = self.all().into_iter().filter(|s| s.at_work());
         at_work.filter_map(|s| cut_off(&s)).max()
     }
 

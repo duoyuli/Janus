@@ -82,7 +82,7 @@ impl ApiError {
     pub fn of(status: StatusCode, err: anyhow::Error) -> ApiError {
         let err = Arc::new(err);
         ApiError::worded(status, move |l| match err.downcast_ref::<janus_model::record::ops::Why>() {
-            Some(why) => Problem::refusal(why.text(l)),
+            Some(why) => Problem::user(why.text(l), why.fix(l)),
             None => Problem::of_error(&err, l),
         })
     }

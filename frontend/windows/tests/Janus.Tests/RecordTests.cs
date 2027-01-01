@@ -51,6 +51,22 @@ public sealed class RecordTests
         model.Close();
     });
 
+    /// <summary>How full its context is changes with no event of its own: the stream says so, and the view is read again.</summary>
+    [Fact]
+    public void The_view_is_read_again_when_the_stream_says_it_reads_otherwise() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded && service.Streams.Count == 1, "the chat");
+        service.Says(Path + "/view", View(2, true, "你好", "在"));
+        await service.Streams[0].Say("live", """{"seq":2,"previews":{}}""");
+        await Task.Delay(50);
+        Assert.Single(Replies(model));
+        await service.Streams[0].Say("live", """{"seq":2,"previews":{},"view":true}""");
+        await OneThread.Until(() => Replies(model).Count() == 2, "the view as it is now");
+        model.Close();
+    });
+
     /// <summary>Drawn beside its own record, a reply would show twice; taken away before, the conversation would jump.</summary>
     [Fact]
     public void What_is_being_written_goes_in_the_moment_its_record_does() => OneThread.Run(async () =>
@@ -506,6 +522,62 @@ public sealed class RecordTests
         Assert.Equal(("retract", "m1", "lead"), (sent["type"].Str, sent["id"].Str, sent["member"].Str));
         // Its picture is gone from the service: the words come back without it.
         Assert.Empty(chat.Images);
+        model.Close();
+    });
+
+    /// <summary>A message that waits is asked for once, leaves the list at once and comes back before what was written; one that went in meanwhile stays, and the service says why.</summary>
+    [Fact]
+    public void A_message_that_waits_is_changed_dropped_or_sent_now() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        service.Says(Path + "/view", """
+            {"seq":2,"live":true,"sessions":{"member:lead":{"mode":{"enabled":true},"rows":[],"pending":[
+              {"id":"m1","text":"第一条","label":"排队 · 这一轮结束后发送","delivery":"queued","tone":"amber","images":["images/a.png"],"acts":[
+                {"act":"sendNow","label":"立即发送","help":"插进这一轮"},{"act":"edit","label":"编辑","help":"放回输入框"},{"act":"delete","label":"删除","help":"不发了"},{"act":"later","label":"以后","help":""}]},
+              {"id":"m2","text":"第二条","label":"排队 · 这一轮结束后发送","delivery":"queued","tone":"amber","images":[],"acts":[]}]}}}
+            """);
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        var chat = model.Lead;
+        var first = chat.OnTheirWay[0];
+        Assert.Equal([WaitingAct.SendNow, WaitingAct.Edit, WaitingAct.Delete], first.Acts.Select(a => a.Act));
+        Assert.Equal(["images/a.png"], first.Images);
+        Assert.Empty(chat.OnTheirWay[1].Acts);
+
+        service.Says(Path + "/actions", """{"message":"这条消息已经送出去了，改不了"}""", HttpStatusCode.Conflict);
+        await model.Do(chat, first, WaitingAct.Edit);
+        Assert.Equal((1, 2, true), (model.Root.Problems.Count, chat.OnTheirWay.Count, chat.Empty));
+        Assert.False(chat.Changing(first));
+
+        service.Says(Path + "/actions", "{}");
+        chat.Draft = "先写了";
+        var before = service.Sent.Count(s => s.Path == Path + "/actions");
+        await Task.WhenAll(model.Do(chat, first, WaitingAct.Edit), model.Do(chat, first, WaitingAct.Edit));
+        var sent = service.Sent.Where(s => s.Path == Path + "/actions").Skip(before).Select(s => s.Body).ToList();
+        Assert.Equal(("unsend", "m1", "lead"), (Assert.Single(sent)["type"].Str, sent[0]["id"].Str, sent[0]["member"].Str));
+        Assert.Equal(("第一条\n先写了", 1), (chat.Draft, chat.Called));
+        Assert.Equal(["第二条"], chat.OnTheirWay.Select(p => p.Text));
+
+        await model.Do(chat, chat.OnTheirWay[0], WaitingAct.SendNow);
+        Assert.Equal("sendNow", service.Sent.Last(s => s.Path == Path + "/actions").Body["type"].Str);
+        // It goes once the service shows that it went in.
+        Assert.True(chat.Changing(Assert.Single(chat.OnTheirWay)));
+        model.Close();
+    });
+
+    /// <summary>A reply says when it was said and is copied whole, also while only its opening shows.</summary>
+    [Fact]
+    public void A_reply_is_copied_whole() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        service.Says(Path + "/view", """
+            {"seq":2,"live":true,"events":[{"seq":1,"type":"member.message","data":{"text":"开头。"}},{"seq":2,"type":"member.message","data":{"text":"后面的全部。"}}],
+             "sessions":{"member:lead":{"mode":{"enabled":true},"events":[1,2],"saidAt":{"1":"今天 18:03"},"rows":[{"kind":"text","id":1,"events":[1,2],"reply":true,"turn":1,"fold":false,"open":false,"summary":"开头。","gap":"block"}]}}}
+            """);
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        var reply = Assert.IsType<Row.Text>(Assert.Single(model.Lead.Rows));
+        Assert.Equal(("开头。", new Row.Told("今天 18:03", "开头。后面的全部。")), (reply.Words, reply.Spoken));
         model.Close();
     });
 

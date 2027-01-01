@@ -73,6 +73,8 @@ extension Served {
         package var requests: [(key: String, row: Int?)]
         /// The person's newest message here that Esc in an empty composer takes back.
         package var retract: Served.Session.Retract?
+        /// When each finished turn's reply was said, by its row.
+        package let saidAt: [Int: String]
         /// In a chat: every file its turns changed, each once, the one changed last first.
         package let edited: [Served.Session.EditedFile]
 
@@ -97,9 +99,10 @@ extension Served {
             git = j["git"].string
             notes = Dictionary(j["notes"].object.compactMap { k, v in Int(k).map { ($0, Served.Session.Note(note: v["note"].str, git: v["git"].string)) } }, uniquingKeysWith: { a, _ in a })
             pending = j["pending"].array.map { Served.Session.Pending(id: $0["id"].str, text: $0["text"].str, delivery: MessageDelivery($0["delivery"].str) ?? .pending, label: $0["label"].str,
-                                                           tone: $0.tone()) }
+                                                           tone: $0.tone(), images: $0["images"].strings, acts: $0["acts"].array.compactMap(Served.Session.WaitingButton.init)) }
             requests = j["requests"].array.map { (key: $0["key"].str, row: $0["row"].int) }
             retract = Served.Session.Retract(j["retract"])
+            saidAt = Dictionary(j["saidAt"].object.compactMap { k, v in Int(k).map { ($0, v.str) } }, uniquingKeysWith: { a, _ in a })
             edited = j["edited"].array.map(Served.Session.EditedFile.init)
             mode = Served.Session.Mode(j["mode"])
         }
@@ -377,6 +380,27 @@ extension Served.Session {
         package let delivery: MessageDelivery
         package let label: String
         package let tone: Tone
+        /// Stored paths of its images.
+        package let images: [String]
+        /// What the person can still do to it, as the server words it.
+        package let acts: [WaitingButton]
+    }
+
+    /// What the person does to a message that waits (`WaitingAct` in `backend/crates/janus-view/src/waiting.rs`).
+    package enum WaitingAct: String, CaseIterable {
+        case sendNow, edit, delete
+    }
+
+    package struct WaitingButton: Equatable {
+        package let act: WaitingAct
+        package let label: String
+        package let help: String
+
+        init?(_ j: JSON) {
+            guard let act = WaitingAct(rawValue: j["act"].str) else { return nil }
+            self.act = act
+            label = j["label"].str; help = j["help"].str
+        }
     }
 
     /// The person's message Esc takes back into the composer: its words as written and the
@@ -503,6 +527,8 @@ package struct LivePreview: Equatable {
     package var text = ""
     package var thought = ""
     package var tools: [String: Tool] = [:]
+    /// The agents it handed work to by itself that are at work, by id.
+    package var subagents: [String: Subagent] = [:]
 
     package init(_ j: JSON) {
         text = j["text"].str
@@ -511,6 +537,7 @@ package struct LivePreview: Equatable {
             Tool(title: $0["title"].str, tool: $0["tool"].str, input: $0["input"].str, output: $0["output"].str, status: $0["status"].str,
                  verb: $0["verb"].str, what: $0["what"].str, mono: $0["mono"].bool ?? false)
         }
+        subagents = j["subagents"].object.mapValues { Subagent(doing: $0["doing"].str, moved: $0["moved"].int ?? 0) }
     }
 }
 
@@ -519,7 +546,7 @@ package struct LivePreview: Equatable {
 package enum ServedLine {
     /// What a served line is (`Line` in `backend/crates/janus-view/src/lines.rs`, its `kind`).
     enum Kind: String, CaseIterable {
-        case divider, attempt, note, prompt, bubbles, tool, thought, proposal, artifact, dispatched, handedBack, act, asked, submitted, found, merged
+        case divider, attempt, note, prompt, bubbles, tool, thought, proposal, artifact, dispatched, handedBack, act, asked, submitted, found, merged, subagent
     }
 
     /// `by`: handed over by the conversation that handed the work out, not said by the person.
@@ -576,6 +603,8 @@ package enum ServedLine {
     case submitted(Shown.Submitted)
     case found(Shown.Found)
     case merged(Shown.Brought)
+    /// Work handed to an agent of the agent's own.
+    case subagent(ServedSubagent)
 
     init?(_ j: JSON) {
         let tone = Tone(rawValue: j["tone"].str)
@@ -603,6 +632,7 @@ package enum ServedLine {
         case .submitted: self = .submitted(Shown.Submitted(j))
         case .found: self = .found(Shown.Found(j))
         case .merged: self = .merged(Shown.Brought(j))
+        case .subagent: self = .subagent(ServedSubagent(j))
         case nil: return nil
         }
     }

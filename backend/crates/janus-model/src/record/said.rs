@@ -13,6 +13,7 @@ use crate::record::status::{AfterRestart, RecordFailure};
 use crate::record::{Actor, LogOwner};
 use crate::run::event_data::LeadNext;
 use crate::run::issues::IssueKind;
+use crate::session::compaction::Compaction;
 use crate::session::first_asked::Returned;
 use crate::session::goal_settle::GoalState;
 use crate::session::status::{Parked, StatusNote};
@@ -139,6 +140,20 @@ pub fn said(e: &Event, l: Lang) -> String {
             Some(why) => why.text(l).to_string(),
             None => e.text.clone(),
         },
+        EventKind::SubagentSpawned => {
+            let name = clip(&text(&d["name"]), 80);
+            tr!(l, "派出子 Agent：{name}", "Started a subagent: {name}")
+        }
+        EventKind::SubagentEnded => {
+            let how = match d["state"].as_str() {
+                Some("completed") => ("做完了", "finished"),
+                Some("failed") => ("失败了", "failed"),
+                Some("cancelled") => ("被停止了", "was stopped"),
+                _ => ("断开了", "was cut off"),
+            };
+            let (name, how) = (clip(&text(&d["name"]), 80), l.pick(how.0, how.1));
+            tr!(l, "子 Agent「{name}」{how}", "Subagent “{name}” {how}")
+        }
         EventKind::QuestionReturned => Returned::said(d, l).unwrap_or_else(|| e.text.clone()),
         EventKind::MemberStatus => StatusNote::parse(&text(&d["note"]))
             .map_or_else(|| e.text.clone(), |n| n.text(l, d["seats"].as_u64().unwrap_or(0))),
@@ -172,6 +187,7 @@ pub fn said(e: &Event, l: Lang) -> String {
             (Some(why), Some(n)) => why.text(l, n),
             _ => e.text.clone(),
         },
+        EventKind::SessionCompaction => Compaction::deserialize(d).map_or_else(|_| e.text.clone(), |c| c.text(l)),
         EventKind::SessionRetrying if d["over"] == true => {
             l.pick("不再重试，接着做", "Got through, no longer trying again").into()
         }

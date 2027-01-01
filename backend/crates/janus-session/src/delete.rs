@@ -41,6 +41,7 @@ impl Sessions {
     /// server making its log right now finishes first (`Hub::files`): one still opening stops
     /// itself on seeing the mark, so nothing is written into the folders removed after.
     pub async fn take_out<H: Holder>(&self, held: &Registry<H>, id: &str) {
+        self.subagents.forget(id);
         let Some(h) = held.remove(id) else { return };
         let hub = h.hub();
         hub.log.close();

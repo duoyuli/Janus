@@ -104,11 +104,11 @@ struct ActionTests {
         let (store, run) = try await opened(service)
         defer { run.close() }
         let lead = SessionTarget.member("lead")
-        let actions: [RunAction] = [.message(lead, text: "先做这个", images: []), .retract(lead, id: "m1"), .control(lead, id: "mode", value: "plan", via: "mode"),
+        let actions: [RunAction] = [.message(lead, text: "先做这个", images: []), .retract(lead, id: "m1"), .unsend(lead, id: "m2"), .sendNow(lead, id: "m3"), .control(lead, id: "mode", value: "plan", via: "mode"),
                                     .interrupt(lead), .takeOver(lead), .handBack(lead), .rename("新名字"), .quota(key: "q", to: nil, always: false),
                                     .served(["type": "approve", "key": "a-1"]), .pause, .cancel]
         for action in actions { #expect(await run.act(action), "\(action)") }
-        #expect(service.actions.map(\.["type"].str) == ["message", "retract", "control", "interrupt", "takeOver", "handBack", "rename", "quota", "approve", "pause", "cancel"], "each was sent once")
+        #expect(service.actions.map(\.["type"].str) == ["message", "retract", "unsend", "sendNow", "control", "interrupt", "takeOver", "handBack", "rename", "quota", "approve", "pause", "cancel"], "each was sent once")
         #expect(service.done == actions.count && store.problems.isEmpty)
     }
 

@@ -607,14 +607,14 @@ fn what_the_steward_wrote_before_is_on_the_briefs_page() {
     }
 }
 
-/// Version 187: what was kept of WeChat is WeChat's among the channels: still connected where it was, what it
+/// Version 178: what was kept of WeChat is WeChat's among the channels: still connected where it was, what it
 /// saw not taken again, what waited still waiting; briefs still go to it. A second run changes nothing.
 #[test]
 fn wechat_becomes_one_of_the_channels() {
     let path = temp_path("channels");
     drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
-    rewind(&conn, 186);
+    rewind(&conn, 177);
     conn.execute_batch(
         r#"INSERT INTO steward_wechat VALUES ('wx1', 'bot', 'me', 'https://a.qq.com', '2.4.10', 1, 2, 'cur', 3, 'paused', 4);
            INSERT INTO steward_wechat_seen VALUES ('bot/7', 5);
@@ -659,7 +659,7 @@ fn wechat_becomes_one_of_the_channels() {
     assert_eq!(settings.get("briefWechat"), None);
     assert!(rows(&conn, "SELECT name FROM sqlite_master WHERE name LIKE 'steward_wechat%'").is_empty());
     let tx = conn.transaction().unwrap();
-    for step in MIGRATIONS.iter().find(|m| m.version == 187).unwrap().steps {
+    for step in MIGRATIONS.iter().find(|m| m.version == 178).unwrap().steps {
         assert_eq!(apply(&tx, step, &given(None)).unwrap(), 0, "a second run changes nothing");
     }
     assert_eq!(now(&tx), want);
