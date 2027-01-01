@@ -5,7 +5,8 @@
 "[bg:<name>]" in a chat's message starts a real command that prints "<name> <n>" ten times a second until
 FAKE_DIR/bg-<name> exists (it then ends with the exit code that file holds, 0 for an empty one) or it is stopped, and the turn
 goes on. "[bg:<name>:<lines>]" first prints that many lines at once. Once it is done every kind but Codex says so in a turn
-of its own ("<name> 跑完了"). While FAKE_DIR/own-hold exists that turn stays at work; with FAKE_DIR/own-asks it asks for an approval first.
+of its own ("<name> 跑完了"). While FAKE_DIR/own-hold exists that turn stays at work; with FAKE_DIR/own-asks it asks for an approval first,
+with FAKE_DIR/own-call it is in a call that never comes back.
 "[bg-kid:<name>]" has a subagent start it (as AIR tells of them), which is then at work until the client cancels.
 With FAKE_DIR/bg-asks an approval is asked for while the command runs, in no turn at all. With FAKE_DIR/goal-asks
 (then removed) a subagent asks for one as the agent starts on a prompt, which does not wait for the answer.
@@ -176,6 +177,9 @@ def own_turn(agent, sid, k, name):
         say(f"{name} 跑完了，")
         if os.path.exists(os.path.join(agent.DIR, "own-asks")):
             agent.log(f"own turn was told {ask(agent, sid)}")
+        if os.path.exists(os.path.join(agent.DIR, "own-call")):
+            update(agent, sid, {"sessionUpdate": "tool_call", "toolCallId": "own-call", "title": "pytest", "kind": "execute",
+                                "status": "in_progress", "rawInput": {"command": "pytest"}}, **meta)
         while os.path.exists(os.path.join(agent.DIR, "own-hold")) and not CANCEL.is_set():
             time.sleep(0.05)
         if CANCEL.is_set():

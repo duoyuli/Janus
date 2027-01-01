@@ -210,6 +210,28 @@ async fn an_approval_asked_for_between_turns_waits_on_the_person() {
     }
 }
 
+/// Once that is answered the agent is in no turn: what goes on in the background keeps neither the chat at work nor
+/// the person's message waiting.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answered_request_of_no_turn_holds_nothing_up() {
+    for kind in ["claude", "codex", "grok"] {
+        let h = on_kind("bg-answered", kind, |_| {});
+        std::fs::write(h.dir.join("fake/bg-asks"), "").unwrap();
+        let id = chat(&h.solos, "m1", "[bg:one]").await;
+        wait_until(&h.solos, &id, "asked between turns", |e| has(e, "approval.requested") && has(e, "turn.began"))
+            .await;
+        act(&h, &id, json!({ "type": "message", "member": "lead", "text": "顺便看看" }));
+        wait_until(&h.solos, &id, "the message queued", queued).await;
+        let key = data_of(&events(&h.solos, &id), "approval.requested")[0]["key"].clone();
+        act(&h, &id, json!({ "type": "approve", "member": "lead", "key": key, "allow": true, "option": "a1" }));
+        wait_logged(&h, "bg one was told a1").await;
+        let asked = now_ms();
+        let answered = || replied(&events(&h.solos, &id), "顺便看看");
+        assert!(settle(&h.solos, Duration::from_secs(15), answered).await, "{kind}: {} ms", now_ms() - asked);
+        assert!(is_running(pid(&h, "one")), "{kind}: the command goes on");
+    }
+}
+
 /// The person decides a request just as the turn ends: whoever asked, a subagent that goes on, hears it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_request_decided_as_the_turn_ends_is_answered() {
@@ -233,6 +255,26 @@ async fn a_request_decided_as_the_turn_ends_is_answered() {
         let told = || h.calls().matches("goal was told a1").count() == n;
         assert!(settle(&h.solos, Duration::from_secs(10), told).await, "{n}: {}", h.calls());
     }
+}
+
+/// The person stops a turn of its own in the middle of a call that never comes back: the turn is over all the same,
+/// also where the agent does not say so, and the next message goes in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_turn_of_its_own_waits_for_no_call() {
+    let h = on_kind("bg-stuck", "opencode", |_| {});
+    for file in ["own-call", "own-hold"] {
+        std::fs::write(h.dir.join("fake").join(file), "").unwrap();
+    }
+    let id = chat(&h.solos, "m1", "[bg:one]").await;
+    wait_until(&h.solos, &id, "the turn over", |e| has(e, "background.started") && idle(e)).await;
+    finish(&h, "one", "");
+    let in_call = |e: &[Event]| data_of(e, "tool.started").iter().any(|d| d["callId"] == "own-call");
+    wait_until(&h.solos, &id, "the call of its own turn", in_call).await;
+    act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
+    wait_logged(&h, "own turn cancelled").await;
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "接着来" }));
+    let answered = || replied(&events(&h.solos, &id), "接着来");
+    assert!(settle(&h.solos, Duration::from_secs(15), answered).await, "it waits for the call");
 }
 
 /// A chat with something in the background is at work: it does not close to make room for another, whoever
