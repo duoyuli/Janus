@@ -16,6 +16,7 @@ use janus_model::run::origin::NewGoal;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::seats::Asker;
 use janus_model::session::first_asked::Returned;
+use janus_model::session::now::Now;
 use janus_model::session::status::Parked;
 use janus_model::who::Team;
 use janus_ports::{Boxed, GoalRuns, Holds};
@@ -109,6 +110,10 @@ impl GoalRuns for Runs {
 impl Holds for Runs {
     fn live(&self, id: &str) -> bool {
         self.run(id).is_some()
+    }
+
+    fn now(&self, id: &str) -> Option<Vec<Now>> {
+        self.run(id).map(|run| run.hub.now())
     }
 
     fn facts(&self, row: &RecordRow) -> OpFacts {

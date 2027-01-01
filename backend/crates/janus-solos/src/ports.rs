@@ -19,6 +19,7 @@ use janus_model::record::SoloKind;
 use janus_model::record::facts::OpFacts;
 use janus_model::record::status::{CutOff, RunOrigin};
 use janus_model::session::SessionKey;
+use janus_model::session::now::Now;
 use janus_model::session::status::Parked;
 use janus_model::tools::Tools;
 use janus_ports::{Boxed, FolderWork, Holds, KeptMemories, ProjectMemory, SoloStarts};
@@ -101,6 +102,10 @@ impl Solos {
 impl Holds for Solos {
     fn live(&self, id: &str) -> bool {
         self.solo(id).is_some()
+    }
+
+    fn now(&self, id: &str) -> Option<Vec<Now>> {
+        self.solo(id).map(|solo| solo.hub.now())
     }
 
     fn facts(&self, row: &RecordRow) -> OpFacts {

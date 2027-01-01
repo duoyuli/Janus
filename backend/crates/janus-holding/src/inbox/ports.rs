@@ -11,12 +11,17 @@ use janus_model::inbox::InboxLists;
 use janus_model::pending::RecordAsks;
 use janus_model::record::facts::OpFacts;
 use janus_model::record::glance::RecordGlance;
+use janus_model::session::now::Now;
 use janus_ports::{Boxed, Records};
 use janus_session::action::{ActionReply, ActionRequest, Refused};
 
 impl Records for Holding {
     fn live(&self, id: &str) -> bool {
         Holding::live(self, id)
+    }
+
+    fn now(&self, id: &str) -> Vec<Now> {
+        self.runs.now(id).or_else(|| self.solos.now(id)).unwrap_or_default()
     }
 
     fn facts(&self, row: &RecordRow) -> OpFacts {
