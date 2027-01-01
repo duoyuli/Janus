@@ -27,13 +27,11 @@ impl Sessions {
     /// Send one frame of a session's preview. `seq` is the run's newest event when the frame is
     /// made: the app shows a frame only while no newer record of the same output has reached it.
     pub fn live<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, mut data: Value) {
-        if self.k.live.receiver_count() == 0 {
-            return;
-        }
         data["actor"] = json!(ctx.member);
         data["subtask"] = json!(ctx.subtask);
         data["attempt"] = json!(ctx.attempt);
         data["seq"] = json!(h.hub().log.last_seq());
+        self.k.running.told(&h.hub().id, &data);
         let _ = self.k.live.send(Live { run: h.hub().id.clone(), data });
     }
 

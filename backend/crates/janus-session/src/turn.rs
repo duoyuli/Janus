@@ -728,6 +728,7 @@ impl Sessions {
             data["diffs"] = json!(diffs);
         }
         let title = call["title"].as_str().unwrap_or("工具调用");
+        self.k.running.over(&h.hub().id, ctx.member, ctx.subtask, id);
         (
             self.emit(
                 h,

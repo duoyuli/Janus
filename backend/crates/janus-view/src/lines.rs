@@ -269,7 +269,7 @@ pub struct ToolLine {
     /// The first line of what came back, once it did.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub summary: String,
-    /// `改了 2 个文件`.
+    /// `改了 2 个文件`; one is named by the line itself.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub files: String,
     /// `等你审批`, `等项目主控审批` while the agent waits for someone to approve this call.
@@ -1374,7 +1374,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         output.split('\n').find(|x| !x.trim().starts_with("```") && !x.trim().is_empty()).unwrap_or("").to_string();
     // A file changed in several places is one file.
     let n = list(&d["diffs"]).iter().map(|x| text(&x["path"])).collect::<std::collections::HashSet<_>>().len();
-    let files = if n > 0 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
+    let files = if n > 1 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
     let badge = state.badge(d["exit"].as_i64(), l);
     let asks = request.map(|r| approver(r.first.as_ref(), l)).unwrap_or_default();
     let cut = cut(&d["full"], l);

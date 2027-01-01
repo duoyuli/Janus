@@ -55,6 +55,7 @@ fn run_events(
     let workdir = k.db.record(&id)?.map(|r| r.workdir).unwrap_or_default();
     let backlog = k.db.events(&id, after)?;
     let last = backlog.last().map(|e| e.seq).unwrap_or(after);
+    let running = k.running.of(&id);
     let (out, rx) = tokio::sync::mpsc::channel::<Result<SseEvent, Infallible>>(256);
     tokio::spawn(async move {
         use tokio::sync::broadcast::error::RecvError;
@@ -71,6 +72,13 @@ fn run_events(
         // The newest event this stream has sent: a frame goes with it, or with a newer one the
         // frame was made after.
         let mut newest = last;
+        // What runs already, though it may write nothing more for a while.
+        let keys: Vec<_> = running.iter().flat_map(|f| previews.apply(f)).collect();
+        if let Some(f) = previews.frame(&keys, newest)
+            && out.send(live(f)).await.is_err()
+        {
+            return;
+        }
         loop {
             let sent = tokio::select! {
                 _ = out.closed() => return,
