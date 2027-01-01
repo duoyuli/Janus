@@ -48,6 +48,12 @@ extension Color {
     /// Lines added and removed.
     package static let add = Color(light: "#38794f", dark: "#4fc98a")
     package static let del = Color(light: "#b0414b", dark: "#ff7f8c")
+    /// Code (`CodeColors`): each reads on a code block's ground and on that of a changed line.
+    static let codeKeyword = Color(light: "#8a4fa3", dark: "#c9a0e6")
+    static let codeString = Color(light: "#356b4b", dark: "#8fd0a5")
+    static let codeConstant = Color(light: "#8f4f1d", dark: "#e5ae7c")
+    static let codeName = Color(light: "#2f62a3", dark: "#8fb8ec")
+    static let codeComment = Color(light: "#625f57", dark: "#a9aab1")
 
     package init(hex: String) {
         self.init(nsColor: NSColor(hex: hex))

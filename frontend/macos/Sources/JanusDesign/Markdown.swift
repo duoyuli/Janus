@@ -300,7 +300,7 @@ private struct MDBlock: View {
             }
         case .code(let lang, let text):
             ScrollView(.horizontal) {
-                Text(text).font(.mono).padding(12).fixedSize()
+                Text(CodeColors.paint(text, language: lang)).font(.mono).padding(12).fixedSize()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.dim.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
