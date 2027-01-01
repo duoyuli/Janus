@@ -27,6 +27,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 修复：拒绝 Codex 的请求后，对话被记成失败。现在它停下来等你的消息。
 - 修复：重开对话后，思考和正文的先后可能颠倒。
 - 修复：Pi 忙的时候，输入框说消息会插入正在进行的这一轮，其实要等这一轮结束才发送。现在照实写。
+- 修复：编辑文件失败时，仍显示「改了 1 个文件」。现在只算真正改到的，并写明失败的原因。
 - 数据版本升到 179。升级前照常自动备份。
 
 **Mac and Windows**
@@ -50,6 +51,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: a chat was marked as failed after you declined a request from Codex. It now stops and waits for your message.
 - Fixed: thoughts and replies could swap places after a chat was reopened.
 - Fixed: while Pi was busy, the message box said your message would join the turn in progress, though it is only sent after that turn. It now says so.
+- Fixed: an edit that failed was still counted as a changed file. Only files that really changed are counted now, and a failed edit says why.
 - The data version is now 179. A backup is made before the upgrade, as always.
 
 ## 2026.12.31.5
