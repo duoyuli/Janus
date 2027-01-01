@@ -24,7 +24,7 @@ use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
 const OPEN_TIMEOUT: Duration = Duration::from_secs(20);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a ping may go without anything coming back.
-const PONG_WITHIN: Duration = if cfg!(test) { Duration::from_millis(500) } else { Duration::from_secs(30) };
+const PONG_WITHIN: Duration = if cfg!(test) { Duration::from_secs(2) } else { Duration::from_secs(30) };
 /// How often it is looked whether the computer slept.
 const LOOK_EVERY: Duration = Duration::from_secs(15);
 /// The largest frame, and the largest event put together from parts: a message's words are 150 KB at most.

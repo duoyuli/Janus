@@ -74,6 +74,8 @@ struct Script {
     /// What is pushed down the one open now.
     push: Option<mpsc::UnboundedSender<Message>>,
     pings: u32,
+    /// Pings answered, which none is while `mute`.
+    pongs: u32,
     mute: bool,
     /// The events answered, by the id each came under, with what was said.
     acks: Vec<(String, Value)>,
@@ -211,6 +213,7 @@ async fn socket(s: Shared, stream: TcpStream) {
                     if f.method == CONTROL {
                         assert_eq!(f.header("type"), "ping");
                         s.pings += 1;
+                        s.pongs += u32::from(!s.mute);
                         (!s.mute).then(|| Frame { headers: vec![("type".into(), "pong".into())], ..f })
                     } else {
                         assert!(!f.header("biz_rt").is_empty());
@@ -582,9 +585,13 @@ async fn a_lost_connection_is_opened_again_and_nothing_is_missed() {
         s.push.as_ref().unwrap().send(Message::Close(None)).unwrap();
     }
     until("the quiet one is given up", || s.lock().unwrap().opened >= 4).await;
-    s.lock().unwrap().mute = false;
-    let opened = s.lock().unwrap().opened;
-    until("one that answers", || s.lock().unwrap().opened > opened).await;
+    // The one open now may answer yet, or be given up too: either way a ping is answered next.
+    let pongs = {
+        let mut s = s.lock().unwrap();
+        s.mute = false;
+        s.pongs
+    };
+    until("one that answers", || s.lock().unwrap().pongs > pongs).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     hand(&s, "e2", &event("om_2", ME, "还在吗"));
     until("answered", || sent(&s) == 2).await;
