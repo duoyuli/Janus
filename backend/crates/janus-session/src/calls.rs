@@ -146,7 +146,7 @@ pub fn unwrap(s: &str) -> String {
 fn exit_code(call: &Value) -> Option<i64> {
     let meta = &call["_meta"];
     if let Some(code) = meta["terminal_exit"]["exit_code"].as_i64() {
-        // Claude Code's adapter says 1 of every failure; the output it passes on opens with the command's own.
+        // Claude Code's runtime says 1 of every failure; the output it passes on opens with the command's own.
         let own = || text_of(call).trim_start().lines().next()?.strip_prefix("Exit code ")?.trim().parse().ok();
         return if code == 1 && meta["claudeCode"].is_object() { own().or(Some(code)) } else { Some(code) };
     }
@@ -345,7 +345,7 @@ mod tests {
         assert_eq!((exit_code(&air), output_text(&air)), (Some(0), "ok\n".to_string()));
         assert_eq!(exit_code(&json!({ "rawOutput": "plain" })), None);
         let claude = |out: &str| json!({ "_meta": { "claudeCode": { "toolName": "Bash" }, "terminal_output": { "data": out }, "terminal_exit": { "exit_code": 1 } } });
-        assert_eq!(exit_code(&claude("Exit code 3\ncase 1 ok")), Some(3), "its adapter says 1 of every failure");
+        assert_eq!(exit_code(&claude("Exit code 3\ncase 1 ok")), Some(3), "its runtime says 1 of every failure");
         assert_eq!(exit_code(&claude("case 1 ok\nExit code 3")), Some(1), "only where Claude Code itself puts it");
         assert_eq!(output_text(&json!({ "rawOutput": { "error": { "message": "no such repo" } } })), "no such repo");
     }
