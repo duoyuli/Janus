@@ -7,8 +7,11 @@ import SwiftUI
 // What a call did, under its line: the lines it changed, and the end of what its command wrote.
 
 /// A change an event carries, as the server worked it out (`ServedDiff`): removed and added lines with a little
-/// context, each with its number where that is known. `path` over them where nothing above says it.
-struct InlineDiff: View {
+/// context, each with its number where that is known, the code in its colors. `path` over them where nothing above
+/// says it. Drawn again only when one of these is another (`equatable`).
+struct InlineDiff: View, Equatable {
+    /// The file they are of.
+    let file: String
     var path: String?
     let lines: [ServedDiff.Line]
     /// The rows one line takes at most; a longer one ends in `…`.
@@ -20,9 +23,10 @@ struct InlineDiff: View {
 
     var body: some View {
         let digits = digits ?? Self.digits(lines)
+        let code = CodeColors.diff(lines.map { ($0.mark, $0.text) }, file: file)
         VStack(alignment: .leading, spacing: 0) {
             if let path { Text(path).font(.mono).foregroundStyle(Color.dim).lineLimit(1).truncationMode(.head).padding(.horizontal, 10).padding(.vertical, 5) }
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, l in row(l, digits: digits) }
+            ForEach(Array(lines.enumerated()), id: \.offset) { i, l in row(l, code[i], digits: digits) }
         }
         .padding(.vertical, 4)
         .background(Color.base, in: RoundedRectangle(cornerRadius: Radius.control))
@@ -30,13 +34,13 @@ struct InlineDiff: View {
         .selectable()
     }
 
-    private func row(_ l: ServedDiff.Line, digits: Int) -> some View {
+    private func row(_ l: ServedDiff.Line, _ code: AttributedString, digits: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             if digits > 0 {
                 let number = l.line.map(String.init) ?? ""
                 Text(verbatim: String(repeating: " ", count: digits - number.count) + number).foregroundStyle(Color.faint).fixedSize()
             }
-            Text(verbatim: "\(l.mark)\(l.text)").lineLimit(most).frame(maxWidth: .infinity, alignment: .leading)
+            Text(AttributedString(l.mark) + code).lineLimit(most).frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.mono)
         .padding(.horizontal, 10).padding(.vertical, 1)
@@ -86,7 +90,7 @@ struct CallChanges: View {
         let digits = shown.map { InlineDiff.digits($0.lines) }.max()
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(shown.enumerated()), id: \.offset) { _, x in
-                InlineDiff(path: named ? L.inTeam(x.path, workdir) : nil, lines: x.lines, most: all ? nil : Self.rows, digits: digits)
+                InlineDiff(file: x.path, path: named ? L.inTeam(x.path, workdir) : nil, lines: x.lines, most: all ? nil : Self.rows, digits: digits).equatable()
             }
             if cuts {
                 let words = all ? L.text("收起") : L.text("显示全部 \(total) 行")

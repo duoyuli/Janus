@@ -3,7 +3,7 @@
 import os
 import time
 
-from app import drawn
+from app import drawn, inked
 from lib import wait
 from scenarios import scenario
 from scenarios.chats import _lead as lead
@@ -82,6 +82,9 @@ def _run(ctx, c):
       "应用：30 行的新文件先显示开头，多的点开；改了几行的直接看全")
     for appearance in ("light", "dark"):
         app.do(f"appearance {appearance}", f"shot {chat}-turn-{appearance}")
+    # The keywords' color, which nothing else there has (`Theme.swift`, `codeKeyword`).
+    keywords = [inked(app.picture(f"{chat}-turn-{x}"), color) for x, color in (("light", "#8a4fa3"), ("dark", "#c9a0e6"))]
+    c(min(keywords) >= 20, f"应用：改动里的代码有颜色，深浅色各用自己的（关键字的像素数 {keywords}）")
     st = app.do("appearance system", "click 显示全部 30 行", f"shot {chat}-turn-whole-change")
     c("收起" in st["clickable"] and "显示全部 30 行" not in st["clickable"], "应用：点「显示全部 30 行」看到整个改动，再点收起")
     st = app.do("click 收起", "click 全部输出", f"shot {chat}-turn-whole-output")

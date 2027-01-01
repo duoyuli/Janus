@@ -1000,8 +1000,8 @@ public sealed class RecordTests
         var wide = Edit(1, new string('x', 239) + "😀");
         Assert.True(CallDiff.Cuts([wide]));
         Assert.Equal(new string('x', 239) + "…", CallDiff.Beginning([wide])[0].Lines[0].Text);
-        Assert.Equal([("+", " 98  +x\n 99  +x\n100  +x")], Edit(3).Blocks());
-        Assert.Equal([("+", " 98  +x")], CallDiff.Aligned([Edit(1), Edit(3)])[0].Blocks());
+        Assert.Equal([("+", " 98  +x\n 99  +x\n100  +x", [6, 14, 22])], Edit(3).Blocks());
+        Assert.Equal([("+", " 98  +x", [6])], CallDiff.Aligned([Edit(1), Edit(3)])[0].Blocks());
         Assert.Equal(7, CallDiff.Of(Json.Parse("""{"path":"a","lines":[],"rest":7}""")).Rest);
     }
 

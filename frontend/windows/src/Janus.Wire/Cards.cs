@@ -165,15 +165,23 @@ public sealed record CallDiff(string Path, int Added, int Removed, Many<CallDiff
     /// <summary><paramref name="diffs"/> with their lines standing under each other's.</summary>
     public static Many<CallDiff> Aligned(IReadOnlyList<CallDiff> diffs) => [.. diffs.Select(d => d with { Least = diffs.Max(x => x.Gutter) })];
 
-    /// <summary>The lines with those of one kind in a row together, each with its number and its mark.</summary>
-    public IEnumerable<(string Mark, string Text)> Blocks()
+    /// <summary>The lines with those of one kind in a row together, each with its number and its mark, and where in the text the code of each starts.</summary>
+    public IEnumerable<(string Mark, string Text, Many<int> Code)> Blocks()
     {
         var gutter = Gutter;
         for (var i = 0; i < Lines.Count;)
         {
             var from = i;
             while (i < Lines.Count && Lines[i].Mark == Lines[from].Mark) i++;
-            yield return (Lines[from].Mark, string.Join('\n', Lines.Skip(from).Take(i - from).Select(l => (gutter == 0 ? "" : $"{l.Number}".PadLeft(gutter - 2) + "  ") + l.Mark + l.Text)));
+            var (text, code) = (new System.Text.StringBuilder(), new List<int>());
+            foreach (var l in Lines.Skip(from).Take(i - from))
+            {
+                if (code.Count > 0) text.Append('\n');
+                if (gutter > 0) text.Append($"{l.Number}".PadLeft(gutter - 2)).Append("  ");
+                code.Add(text.Append(l.Mark).Length);
+                text.Append(l.Text);
+            }
+            yield return (Lines[from].Mark, text.ToString(), [.. code]);
         }
     }
 }

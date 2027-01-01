@@ -193,7 +193,7 @@ struct ApprovalAsk: View {
             if !card.warning.isEmpty { Text(card.warning).font(.note).foregroundStyle(Color.you).fixedSize(horizontal: false, vertical: true) }
             if !card.command.isEmpty { CodeBlock(text: card.command).background(Color.pane, in: RoundedRectangle(cornerRadius: Radius.control)) }
             ForEach(diffs.indices, id: \.self) { i in
-                InlineDiff(path: L.inTeam(diffs[i].path, card.of?.folder ?? st.run.workdir), lines: diffs[i].lines)
+                InlineDiff(file: diffs[i].path, path: L.inTeam(diffs[i].path, card.of?.folder ?? st.run.workdir), lines: diffs[i].lines).equatable()
             }
         } controls: {
             FlowLayout(spacing: 8) {
