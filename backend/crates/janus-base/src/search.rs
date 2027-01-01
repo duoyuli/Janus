@@ -62,12 +62,56 @@ pub fn query_terms(query: &str) -> Vec<String> {
 }
 
 /// Han, kana and hangul: the scripts written without spaces between words.
-fn is_cjk(c: char) -> bool {
+pub fn is_cjk(c: char) -> bool {
     matches!(c as u32,
         0x3040..=0x30FF | 0x31F0..=0x31FF // kana
         | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x323AF // Han
         | 0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7AF // hangul
     )
+}
+
+/// How a name matches the letters a person typed to pick it, the better first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Hit {
+    /// It is them.
+    Whole,
+    /// It starts with them.
+    Start,
+    /// The word with this many before it does (words end at `-` `_` `/` `:` `.` and a space).
+    Word(usize),
+    /// They are in it, after this many bytes.
+    Inside(usize),
+    /// They are in it in order, this many bytes of others between them where they are closest.
+    Letters(usize),
+}
+
+/// How `name` matches `typed`, both lowercase; `None` when it does not.
+pub fn hit(name: &str, typed: &str) -> Option<Hit> {
+    if let Some(rest) = name.strip_prefix(typed) {
+        return Some(if rest.is_empty() { Hit::Whole } else { Hit::Start });
+    }
+    let apart = apart(name, typed)?;
+    let words = name.split(|c: char| "-_/:. ".contains(c)).filter(|w| !w.is_empty());
+    if let Some(at) = words.into_iter().position(|w| w.starts_with(typed)) {
+        return Some(Hit::Word(at));
+    }
+    Some(name.find(typed).map_or(Hit::Letters(apart), Hit::Inside))
+}
+
+/// The bytes of other letters between those of `typed` in `name`, in order: from where the first place they
+/// end is, back to the nearest start. `None` when they are not all there.
+fn apart(name: &str, typed: &str) -> Option<usize> {
+    let mut left = typed.chars().peekable();
+    let end = name.char_indices().find_map(|(at, c)| {
+        left.next_if_eq(&c)?;
+        left.peek().is_none().then_some(at + c.len_utf8())
+    })?;
+    let mut back = typed.chars().rev().peekable();
+    let start = name[..end].char_indices().rev().find_map(|(at, c)| {
+        back.next_if_eq(&c)?;
+        back.peek().is_none().then_some(at)
+    })?;
+    Some((end - start).saturating_sub(typed.len()))
 }
 
 /// How much a term found in each part of a record counts: its title, the line that says what it
@@ -145,6 +189,26 @@ pub fn fts_query(query: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_is_matched_as_people_type_it() {
+        assert!(Hit::Whole < Hit::Start && Hit::Start < Hit::Word(0) && Hit::Word(9) < Hit::Inside(1));
+        assert!(Hit::Word(1) < Hit::Word(2) && Hit::Inside(9) < Hit::Letters(0));
+        for (name, typed, how) in [
+            ("main.rs", "main.rs", Some(Hit::Whole)),
+            ("main.rs", "ma", Some(Hit::Start)),
+            ("main.rs", "", Some(Hit::Start)),
+            ("pr-review", "rev", Some(Hit::Word(1))),
+            ("startview", "view", Some(Hit::Inside(5))),
+            ("startview.swift", "stvi", Some(Hit::Letters(3))),
+            ("sxxxstvi", "svi", Some(Hit::Letters(1))),
+            ("预算终稿.md", "预终", Some(Hit::Letters(3))),
+            ("main.rs", "niam", None),
+            ("", "a", None),
+        ] {
+            assert_eq!(hit(name, typed), how, "{name} {typed}");
+        }
+    }
 
     #[test]
     fn terms_split_words_and_pair_cjk() {

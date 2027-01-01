@@ -316,6 +316,8 @@ package final class RecordModel {
             for (target, draft) in sessionDrafts where oldValue[target] != draft { suggest(target, draft: draft) }
         }
     }
+    /// Where the caret is in each composer's draft.
+    package var sessionCarets: [SessionTarget: DraftCaret] = [:]
     /// Images pasted into each session's composer, by the same key as the drafts.
     package var sessionImages: [SessionTarget: [PastedImage]] = [:]
     /// What was drafted on `other` goes on here: the chat this task was until others joined it.
@@ -687,10 +689,11 @@ package final class RecordModel {
     private func suggest(_ target: SessionTarget, draft: String) {
         suggestTasks[target]?.cancel()
         guard !draft.isEmpty else { suggestions[target] = nil; return }
+        let caret = sessionCarets[target]
         suggestTasks[target] = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 120_000_000)
             guard let self, !Task.isCancelled,
-                  let s = await self.fetchSuggestions(target, draft: draft),
+                  let s = await self.fetchSuggestions(target, draft: draft, caret: caret),
                   !Task.isCancelled else { return }
             self.suggestions[target] = s
         }
@@ -714,9 +717,10 @@ package final class RecordModel {
         return await fetchSuggestions(target, draft: draft)
     }
 
-    private func fetchSuggestions(_ target: SessionTarget, draft: String) async -> Served.Session.Suggestions? {
-        guard let j = try? await api.get("\(base)/suggest?key=\(API.q(target.label))&draft=\(API.q(draft))") else { return nil }
-        return Served.Session.Suggestions(j, draft: draft)
+    private func fetchSuggestions(_ target: SessionTarget, draft: String, caret: DraftCaret? = nil) async -> Served.Session.Suggestions? {
+        let (before, after) = DraftCaret.cut(draft, at: caret)
+        guard let j = try? await api.get("\(base)/suggest?key=\(API.q(target.label))&draft=\(API.q(before))&after=\(API.q(after))") else { return nil }
+        return Served.Session.Suggestions(j, before: before, after: after)
     }
 
     /// The live view `view` is shown from now on, and in the same redraw each preview waiting for an

@@ -91,7 +91,7 @@ pub struct Sessions {
     /// The places for agent processes (`seats`): every ACP session holds one while it is open.
     pub seats: Arc<janus_model::seats::Seats>,
     /// The working directories' files the composer's `@` menu searched lately.
-    pub files: acp::updates::FileIndex,
+    pub files: acp::mentions::FileIndex,
     /// Configuration checks running now, see `start_check`.
     pub checks: checks::CheckState,
     /// What the person and the agents say on the pages of the artifacts.

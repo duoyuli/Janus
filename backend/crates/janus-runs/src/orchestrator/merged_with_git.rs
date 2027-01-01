@@ -47,7 +47,6 @@ impl Runs {
     /// branch it goes to, the one the person was on, or, when it was the lead, any other, since the person may have
     /// asked for one. The branch made for it, or the one the run started on when it went to another before, is where the
     /// next result goes too.
-    // @project-doc docs/domains/20261206-run_workdir.md#workdir_found
     fn find_merged(&self, run_id: &str, w: &WorktreeOf, base_ref: &str, by: Option<MergedBy>) -> Result<bool> {
         let copy = self.worktree_root(run_id);
         let _writing = self.worktree_writes.take();

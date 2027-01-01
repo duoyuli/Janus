@@ -4,6 +4,7 @@
 //! prefix and the Solos' and checks each serves only its own records, as it does its own record
 //! pages. The app and any other client draw these and compute none of it.
 
+use crate::suggest::Draft;
 use crate::{Layout, Pages};
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
@@ -107,8 +108,11 @@ async fn drawn(
 struct SuggestQuery {
     /// The conversation: `subtask:<id>` or `member:<id>`.
     key: String,
+    /// What is written before the caret, and after it.
     #[serde(default)]
     draft: String,
+    #[serde(default)]
+    after: String,
 }
 
 /// What the composer of conversation `key` offers for `draft`: the agent's slash commands after
@@ -122,7 +126,10 @@ async fn suggest(
 ) -> ApiResult {
     // Listing a working directory's files is blocking work: on the threads kept for it, not the server's.
     found(
-        janus_kernel::http::blocking(move || Ok(pages.suggest(&id, &q.key, &q.draft, lang)?.map(|s| json!(s)))).await?,
+        janus_kernel::http::blocking(move || {
+            Ok(pages.suggest(&id, &q.key, &Draft { before: &q.draft, after: &q.after }, lang)?.map(|s| json!(s)))
+        })
+        .await?,
     )
 }
 

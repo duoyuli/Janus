@@ -64,6 +64,7 @@ mod memory_delivered;
 mod memory_follow_up;
 mod memory_history;
 mod memory_made_up;
+mod mentions;
 mod messages;
 mod native_wait;
 mod pi;

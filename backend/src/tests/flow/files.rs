@@ -12,7 +12,7 @@ use janus_model::chat::NewChat;
 use janus_model::who::One;
 use janus_view::Layout;
 
-fn q(s: &str) -> String {
+pub(super) fn q(s: &str) -> String {
     s.bytes()
         .map(|b| {
             if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {

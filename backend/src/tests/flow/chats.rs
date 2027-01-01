@@ -600,7 +600,9 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
     let found = |h: &Harness, name: &str| command_lists(h, &id).iter().any(|l| l.iter().any(|n| n == name));
     assert!(settle(&h.app, Duration::from_secs(10), || found(&h, "found-skill")).await, "{:?}", command_lists(&h, &id));
     assert_eq!(command_lists(&h, &id)[0], ["compact", "mcp"], "the list the session opened with");
-    let menu = |run: &str| h.app.pages.suggest(run, "member:lead", "/", janus_base::lang::Lang::Zh).unwrap().unwrap();
+    let slash = janus_view::suggest::Draft { before: "/", after: "" };
+    let menu =
+        |run: &str| h.app.pages.suggest(run, "member:lead", &slash, janus_base::lang::Lang::Zh).unwrap().unwrap();
     let open = menu(&id);
     assert!(open.rows.iter().any(|r| r.label == "/found-skill") && open.note.is_none(), "{open:?}");
 

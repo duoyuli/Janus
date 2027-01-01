@@ -28,8 +28,10 @@ public sealed partial class StartPage : View
         (this.store, this.start, this.place) = (store, start, place);
         team = new(store, start) { Margin = new(0, 14, 0, 6) };
         go = Parts.Primary(L.Text("开始"), Go);
-        composer = new(Parts.Row(8, 0, settings, go), 76, store.Services.Effects, t => start.Text = t, images => start.Images = images, Go, () => store.Services.SendKey);
-        var column = Parts.Column(0, sentence, composer, under);
+        composer = new(Parts.Row(8, 0, settings, go), 76, store.Services.Effects, t => start.Text = t, images => start.Images = images, Go, () => store.Services.SendKey,
+            key => SuggestionsView.Took(start.Suggestions, key), stood: start.Suggestions.Stand);
+        // What is offered lies over what follows: the page stays where it is, and so does the line being written.
+        var column = Parts.Column(0, sentence, composer, new Grid { Children = { under, new SuggestionsView(start.Suggestions) { VerticalAlignment = VerticalAlignment.Top } } });
         column.Padding = new(20, 72, 20, 30);
         (composer.Margin, under.Margin) = (new(0, 18, 0, 8), new(4, 0, 4, 0));
         Content = new ScrollViewer { Content = Parts.Middle(column, 740 + 40) };
@@ -60,7 +62,7 @@ public sealed partial class StartPage : View
         Many<(string, string)> places = [.. (store.Setup?.Projects ?? []).Select(p => (p.Id, p.Name))];
         // A team is told by its name: a letter written in it is no other sentence.
         sentence.Show([new("sentence", (places, project?.Id, who is Who.Team ? null : who, name), () => Sentence(project, who, name))]);
-        composer.Show(start.Text);
+        composer.Show(start.Text, start.Suggestions.At(start.Text));
         composer.Images = start.Images;
         composer.Hint = who is Who.Preset or Who.Team ? L.Text("想要什么结果？写清楚怎样算完成，负责人会拆开派下去。") : L.Text($"想让 {name} 做什么？");
         composer.Takes = !start.Starting;

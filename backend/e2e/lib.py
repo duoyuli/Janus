@@ -556,7 +556,7 @@ class Fake:
 
     def calls(self):
         try:
-            with open(os.path.join(self.dir, "calls.log")) as f:
+            with open(os.path.join(self.dir, "calls.log"), encoding="utf-8") as f:
                 return f.read()
         except FileNotFoundError:
             return ""

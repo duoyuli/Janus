@@ -87,6 +87,7 @@ pub fn router(app: Arc<App>) -> Router {
     let work = Router::new()
         .route("/api/start", post(start::start))
         .route("/api/start/draft", post(start::draft))
+        .route("/api/start/suggest", post(start::suggest))
         .merge(records(&app))
         .route("/api/other-devices", get(other_devices::setting).put(other_devices::choose))
         .merge(artifacts::pages())

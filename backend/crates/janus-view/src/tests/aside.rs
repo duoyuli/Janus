@@ -7,9 +7,10 @@ use super::super::lines::Line;
 use super::super::aside;
 use super::super::docs::{DocsFold, Moved, Places, Source, mentions, top_of};
 use super::super::preview::{Conversation, Previews};
-use super::super::suggest::{self, Asking};
+use super::super::suggest::{self, Asking, Draft};
 use super::*;
 use janus_base::testkit::system::whole;
+use janus_session::acp::mentions::{Found, Typing};
 use std::path::{Path, PathBuf};
 
 fn subtask_events(log: &Log) -> Vec<&Event> {
@@ -190,16 +191,55 @@ fn a_conversation_carries_what_sits_beside_it() {
     assert!(matches!(v.lines.get(&4), Some(Line::Attempt { .. })), "and its header");
 }
 
+/// A draft with the caret at its end.
+fn typed(before: &str) -> Draft<'_> {
+    Draft { before, after: "" }
+}
+
 /// Typing `/` at the start asks for a command, `@` as the last word for a file; picking one
 /// completes that word.
 #[test]
 fn composer_suggestions_complete_the_word_being_typed() {
-    assert_eq!(suggest::asking("/re"), Some(Asking::Command("re".into())));
-    assert_eq!(suggest::asking("/review now"), None);
-    assert_eq!(suggest::asking("看看 @src/ma"), Some(Asking::File("src/ma".into())));
-    assert_eq!(suggest::asking("看看 src"), None);
-    assert_eq!(suggest::complete("/re", &Asking::Command("review".into())), "/review ");
-    assert_eq!(suggest::complete("看看 @src/ma", &Asking::File("src/main.rs".into())), "看看 @src/main.rs ");
+    assert_eq!(suggest::asking(&typed("/re")), Some(Asking::Command("re".into())));
+    assert_eq!(suggest::asking(&typed("/review now")), None);
+    assert_eq!(
+        suggest::asking(&typed("看看 @src/ma")),
+        Some(Asking::File(Typing { at: 7, file: "src/ma".into(), over: 0 }))
+    );
+    assert_eq!(suggest::asking(&typed("看看 src")), None);
+    let picked = |draft: &str, path: &str, outside: bool| {
+        let found = |_: &str| vec![Found { path: path.into(), outside }];
+        let mut offered = suggest::of_files(&typed(draft), Lang::Zh, found).rows;
+        (offered.len() == 1).then(|| offered.remove(0))
+    };
+    let left = |draft: &str, path: &str| picked(draft, path, false).map(|r| r.completion);
+    for (draft, path, after) in [
+        ("看看 @src/ma", "src/main.rs", "看看 @src/main.rs "),
+        ("看看@ma", "src/main.rs", "看看@src/main.rs "),
+        ("看 @预", "预 算.md", "看 @\"预 算.md\" "),
+        ("看 @\"预 ", "预 算.md", "看 @\"预 算.md\" "),
+        // A folder is gone into; picked again as it stands, it is what is meant.
+        ("看 @sr", "src/", "看 @src/"),
+        ("看 @src/", "src/", "看 @src/ "),
+        ("看 @我", "我的 资料/", "看 @\"我的 资料/"),
+        ("看 @\"我的 资料/", "我的 资料/", "看 @\"我的 资料/\" "),
+    ] {
+        assert_eq!(left(draft, path).as_deref(), Some(after), "{draft}");
+    }
+    assert_eq!((left("me@sr", "src/"), left("/re", "src/")), (None, None), "an address, and no session to command");
+    // With the caret in the middle: what is after it stays, but for the rest of the word, and the caret is
+    // where the person goes on, as the apps count (`😀` is two).
+    for (before, after, path, whole, caret) in [
+        ("😀看@ma", "的开头", "main.rs", "😀看@main.rs 的开头", 12),
+        ("看 @", "main.rs 好吗", "src/main.rs", "看 @src/main.rs 好吗", 15),
+        ("看 @s", " 好吗", "src/", "看 @src/ 好吗", 7),
+    ] {
+        let found = |_: &str| vec![Found { path: path.into(), outside: false }];
+        let row = suggest::of_files(&Draft { before, after }, Lang::Zh, found).rows.remove(0);
+        assert_eq!((row.completion.as_str(), row.caret), (whole, caret));
+    }
+    assert_eq!(picked("@a", "a.md", false).unwrap().detail, "");
+    assert_eq!(picked("@a", "a.md", true).unwrap().detail, "副本里没有，引用你文件夹里的");
 }
 
 fn cmd(name: &str, description: &str, hint: &str, skill: bool) -> aside::Command {
@@ -218,7 +258,7 @@ fn slash_commands_rank_by_how_they_match() {
             .collect();
     cmds.push(cmd("simplify", "review changed code", "", true));
     let menu = suggest::Menu { commands: cmds, said: suggest::Said::Now };
-    let s = |q: &str| suggest::suggestions(&menu, &format!("/{q}"), Lang::Zh, |_| vec![]);
+    let s = |q: &str| suggest::suggestions(&menu, &typed(&format!("/{q}")), Lang::Zh, |_| vec![]);
     let names = |q: &str| s(q).rows.iter().map(|r| r.label.trim_start_matches('/').to_string()).collect::<Vec<_>>();
     let groups = |q: &str| s(q).rows.iter().filter_map(|r| r.group.clone()).collect::<Vec<_>>();
     assert_eq!(names("review"), ["review-branch", "pr-review", "mcp:review", "simplify"]);
@@ -234,9 +274,9 @@ fn slash_commands_rank_by_how_they_match() {
         ("/review-branch ", Some(suggest::Source::Agent), Some("Agent"))
     );
     assert_eq!(s("").note, None, "the open session's own commands need no note");
-    let files = suggest::suggestions(&menu, "看 @sr", Lang::Zh, |q| {
+    let files = suggest::suggestions(&menu, &typed("看 @sr"), Lang::Zh, |q| {
         assert_eq!(q, "sr");
-        (0..10).map(|i| format!("src/{i}.rs")).collect()
+        (0..10).map(|i| Found { path: format!("src/{i}.rs"), outside: false }).collect()
     });
     assert_eq!(files.rows.len(), 8);
     assert_eq!((files.rows[0].label.as_str(), files.rows[0].completion.as_str()), ("@src/0.rs", "看 @src/0.rs "));
@@ -248,7 +288,7 @@ fn slash_commands_rank_by_how_they_match() {
 #[test]
 fn janus_commands_list_beside_the_agents() {
     let menu = suggest::Menu { commands: vec![cmd("mcp", "Agent 的服务器", "", false)], said: suggest::Said::Now };
-    let s = |draft: &str| suggest::suggestions(&menu, draft, Lang::Zh, |_| vec![]);
+    let s = |draft: &str| suggest::suggestions(&menu, &typed(draft), Lang::Zh, |_| vec![]);
     let rows = s("/mcp").rows;
     let listed: Vec<_> = rows.iter().map(|r| (r.label.as_str(), r.from.as_deref(), r.janus)).collect();
     assert_eq!(
@@ -261,7 +301,7 @@ fn janus_commands_list_beside_the_agents() {
     assert_eq!(s("/janus:mcp now").janus, None);
     assert_eq!(s("/mcp").janus, None, "the Agent's own goes to the Agent");
     let none = suggest::Menu { commands: vec![], said: suggest::Said::Before };
-    let only = suggest::suggestions(&none, "/", Lang::Zh, |_| vec![]);
+    let only = suggest::suggestions(&none, &typed("/"), Lang::Zh, |_| vec![]);
     assert_eq!((only.rows.len(), only.note), (2, None));
 }
 
@@ -272,7 +312,7 @@ fn each_group_has_its_own_limit() {
     let skills = (0..40).map(|i| cmd(&format!("skill-{i}"), "", "", true));
     let commands = skills.chain((0..40).map(|i| cmd(&format!("cmd-{i}"), "", "", false))).collect();
     let menu = suggest::Menu { commands, said: suggest::Said::Now };
-    let rows = suggest::suggestions(&menu, "/", Lang::Zh, |_| vec![]).rows;
+    let rows = suggest::suggestions(&menu, &typed("/"), Lang::Zh, |_| vec![]).rows;
     let count = |s| rows.iter().filter(|r| r.source == Some(s)).count();
     assert_eq!((count(suggest::Source::Agent), count(suggest::Source::Skill)), (30, 30));
     assert_eq!(rows[0].source, Some(suggest::Source::Agent));
@@ -284,14 +324,14 @@ fn each_group_has_its_own_limit() {
 fn a_draft_naming_no_command_is_blocked() {
     let commands = vec![cmd("review", "", "", false), cmd("simplify", "", "", true)];
     let menu = suggest::Menu { commands, said: suggest::Said::Before };
-    let blocked = |draft: &str| suggest::suggestions(&menu, draft, Lang::Zh, |_| vec![]).blocked;
+    let blocked = |draft: &str| suggest::suggestions(&menu, &typed(draft), Lang::Zh, |_| vec![]).blocked;
     assert_eq!(blocked("/nothing here").as_deref(), Some("没有这个命令，想发普通消息就在 / 前加空格"));
     assert!(blocked("/rev").is_some(), "only a whole name goes");
     for fine in ["/review main", "/simplify", "/Users/me/a.txt 看看", " /nothing", "看 /nothing", "/"] {
         assert_eq!(blocked(fine), None, "{fine}");
     }
     let empty = suggest::Menu { commands: vec![], said: suggest::Said::Now };
-    assert_eq!(suggest::suggestions(&empty, "/nothing", Lang::Zh, |_| vec![]).blocked, None);
+    assert_eq!(suggest::suggestions(&empty, &typed("/nothing"), Lang::Zh, |_| vec![]).blocked, None);
 }
 
 /// A command picked from the list shows its arguments grey until the person types on.
@@ -302,7 +342,7 @@ fn a_picked_command_shows_its_arguments() {
     assert_eq!(suggest::argument_hint("/review m", &cmds), None);
     assert_eq!(suggest::argument_hint("/other ", &cmds), None);
     let menu = suggest::Menu { commands: cmds.to_vec(), said: suggest::Said::Now };
-    let s = suggest::suggestions(&menu, "/rev", Lang::En, |_| vec![]);
+    let s = suggest::suggestions(&menu, &typed("/rev"), Lang::En, |_| vec![]);
     assert_eq!(s.rows[0].detail, "Parameters: branch name");
 }
 
@@ -313,12 +353,12 @@ fn commands_not_from_the_open_session_say_so() {
     let commands = vec![cmd("review", "", "", false)];
     let note = |said| {
         let menu = suggest::Menu { commands: commands.clone(), said };
-        suggest::suggestions(&menu, "/", Lang::Zh, |_| vec![]).note
+        suggest::suggestions(&menu, &typed("/"), Lang::Zh, |_| vec![]).note
     };
     assert_eq!(note(suggest::Said::Before).as_deref(), Some("上次会话的命令，接上后可能有变"));
     assert_eq!(note(suggest::Said::Elsewhere).as_deref(), Some("这个 Agent 上次会话的命令，会话打开后可能有变"));
     let menu = suggest::Menu { commands, said: suggest::Said::Before };
-    assert_eq!(suggest::suggestions(&menu, "/nothing", Lang::Zh, |_| vec![]).note, None, "no list, no note");
+    assert_eq!(suggest::suggestions(&menu, &typed("/nothing"), Lang::Zh, |_| vec![]).note, None, "no list, no note");
 }
 
 /// A preview shows only what the records do not hold yet: a frame older than the newest recorded

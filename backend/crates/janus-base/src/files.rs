@@ -5,13 +5,14 @@
 use crate::git;
 use crate::paths::Written;
 use crate::sys::RealPath;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// The most changed files (in a repository) or files (outside one) that are told apart by name.
 const NAMED: usize = 2000;
-/// The most files outside a repository a print is made of.
-const WALKED: usize = 50_000;
+/// The most files outside a repository a print is made of, or that are listed.
+pub const WALKED: usize = 50_000;
 /// Folders tools fill as the work is run and tested, no part of it even where Git is not told to
 /// ignore them.
 const CACHES: [&str; 3] = ["node_modules", "__pycache__", ".pytest_cache"];
@@ -96,6 +97,56 @@ fn walk(dir: &Path) -> BTreeMap<String, String> {
         }
     }
     files
+}
+
+/// The system's own folder in a home folder, known by what is in it: no work of the person's, and on a Mac
+/// looking through it asks them for access to other programs' data.
+const SYSTEMS: [(&str, &str); 2] = [("Library", "Preferences"), ("AppData", "Local")];
+
+/// Folders a Mac shows as one thing.
+const PACKAGES: [&str; 4] = [".app", ".photoslibrary", ".framework", ".bundle"];
+
+/// The files under `dir`, a folder Git says nothing about, each by its name from there, and whether there
+/// are more: at most `most`, found `within` that time, those nearest the top first. Left out are hidden
+/// folders, caches, what the system keeps and links to folders, which may go round; what is built comes last.
+pub fn listed(dir: &Path, most: usize, within: Duration) -> (Vec<String>, bool) {
+    let until = Instant::now() + within;
+    let mut files = vec![];
+    let (mut todo, mut built) = (VecDeque::from([(dir.to_path_buf(), String::new())]), VecDeque::new());
+    while let Some((at, folder)) = todo.pop_front().or_else(|| built.pop_front()) {
+        for entry in std::fs::read_dir(&at).into_iter().flatten().flatten() {
+            if files.len() >= most || Instant::now() >= until {
+                return (files, true);
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(kind) = entry.file_type() else { continue };
+            let rel = format!("{folder}{name}");
+            if !kind.is_dir() {
+                if name != ".DS_Store" && (kind.is_file() || entry.path().is_file()) {
+                    files.push(rel);
+                }
+                continue;
+            }
+            let systems =
+                folder.is_empty() && SYSTEMS.iter().any(|(n, has)| *n == name && entry.path().join(has).is_dir());
+            if name.starts_with('.') || cached(&name) || systems || PACKAGES.iter().any(|p| name.ends_with(p)) {
+                continue;
+            }
+            let next = (entry.path(), rel + "/");
+            if BUILT.contains(&name.as_str()) { built.push_back(next) } else { todo.push_back(next) }
+        }
+    }
+    (files, false)
+}
+
+/// What is right in `dir`, a folder's name with `/` at its end; the first few thousand.
+pub fn beside(dir: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten().take(NAMED);
+    let name = |e: std::fs::DirEntry| {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if e.path().is_dir() { name + "/" } else { name }
+    };
+    entries.map(name).collect()
 }
 
 /// A file's size and time.
@@ -184,6 +235,40 @@ mod tests {
         let path = dir.join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
+    }
+
+    /// A folder outside Git is listed from the top down, what is built last, without what is nobody's work;
+    /// only so many, and only for so long.
+    #[test]
+    fn a_folder_is_listed_from_the_top_within_bounds() {
+        let dir = crate::testkit::scratch::dir("files-listed");
+        for name in [
+            "a.md",
+            "docs/b.md",
+            "docs/deep/c.md",
+            "build/out.txt",
+            ".hidden/x",
+            "node_modules/x/i.js",
+            "Library/Preferences/p.plist",
+            "docs/Library/kept.md",
+            "Some.app/Contents/Info.plist",
+        ] {
+            write(&dir, name, "");
+        }
+        let long = Duration::from_secs(600);
+        let (files, cut) = listed(&dir, 100, long);
+        assert_eq!(files[0], "a.md");
+        let mut middle = files[1..files.len() - 1].to_vec();
+        middle.sort();
+        assert_eq!(middle, ["docs/Library/kept.md", "docs/b.md", "docs/deep/c.md"]);
+        assert_eq!((files.last().unwrap().as_str(), cut), ("build/out.txt", false));
+        let (few, cut) = listed(&dir, 2, long);
+        assert_eq!((few.len(), few[0].as_str(), cut), (2, "a.md", true));
+        assert_eq!(listed(&dir, 100, Duration::ZERO), (vec![], true));
+        let mut beside = beside(&dir.join("docs"));
+        beside.sort();
+        assert_eq!(beside, ["Library/", "b.md", "deep/"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The print is of the files, not of what is committed or staged; making it writes nothing to

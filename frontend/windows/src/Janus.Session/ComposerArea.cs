@@ -50,11 +50,11 @@ public sealed partial class ComposerArea : View
         across = new Sideways(settings).View;
         foot = Parts.Row(8, 1, across, said);
         foot.SizeChanged += (_, e) => { if (e.NewSize.Width != e.PreviousSize.Width) FitSettings(); };
-        composer = new(Parts.Row(8, 0, foot, buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), sendKey, Took, deny => run.AnswerDocked(talk, deny));
+        composer = new(Parts.Row(8, 0, foot, buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), sendKey, Took, deny => run.AnswerDocked(talk, deny), talk.Suggestions.Stand);
         dock = new() { Content = asked };
         asked.SizeChanged += (_, _) => FitDock();
         tray = new() { Content = pending, MaxHeight = 96 };
-        var column = Parts.Column(8, dock, over, tray, left, new SuggestionsView(talk), composer);
+        var column = Parts.Column(8, dock, over, tray, left, new SuggestionsView(talk.Suggestions), composer);
         column.Padding = new(8, 6, 8, 14);
         Content = whole = new() { Content = Parts.Middle(column, Transcript.Wide + 48) };
         Watch(talk, Draw, nameof(Conversation.Rows), nameof(Conversation.Waiting));
@@ -188,7 +188,7 @@ public sealed partial class ComposerArea : View
 
     private void DrawDraft()
     {
-        composer.Show(talk.Draft);
+        composer.Show(talk.Draft, talk.Suggestions.At(talk.Draft));
         composer.Images = talk.Images;
         composer.Hint = talk.CanTakeBack ? L.Text($"{Session.Mode.Placeholder} · Esc 撤回上一条") : Session.Mode.Placeholder;
         var offered = talk.Suggestions.Now;
@@ -217,20 +217,7 @@ public sealed partial class ComposerArea : View
     }
 
     /// <summary>What is offered takes the keys while it is open; then Esc takes the last message back.</summary>
-    private bool Took(VirtualKey key)
-    {
-        var (list, rows) = (talk.Suggestions, talk.Suggestions.Rows);
-        if (rows.Count == 0) return key == VirtualKey.Escape && run.TakeBack(talk);
-        if (Composer.Held(VirtualKey.Shift) || Composer.Held(VirtualKey.Control)) return false;
-        switch (key)
-        {
-            case VirtualKey.Up: list.Move(-1); return true;
-            case VirtualKey.Down: list.Move(1); return true;
-            case VirtualKey.Tab or VirtualKey.Enter: RecordModel.Take(talk, rows[list.Index]); return true;
-            case VirtualKey.Escape: list.Close(); return true;
-            default: return false;
-        }
-    }
+    private bool Took(VirtualKey key) => talk.Suggestions.Rows.Count > 0 ? SuggestionsView.Took(talk.Suggestions, key) : key == VirtualKey.Escape && run.TakeBack(talk);
 
     private async void Do(Mode.Act act)
     {

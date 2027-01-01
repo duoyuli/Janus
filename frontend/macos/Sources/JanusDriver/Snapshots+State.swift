@@ -136,7 +136,8 @@ extension Snapshots {
                       "controls": JSON.array((start.current?.controls ?? []).map { JSON($0.label) }), "place": JSON(start.current?.place?.line), "takesOthers": start.current.map { JSON($0.takesOthers) } ?? .null, "carry": JSON(start.carry),
                       "uncommitted": JSON(start.current?.uncommitted?.line), "warnings": JSON((start.current?.warnings ?? [])), "problems": JSON.array((start.current?.problems ?? []).map { JSON($0.text) }),
                       "quota": JSON.array((start.current?.quota ?? []).map { q in ["agent": JSON(q.agent), "instead": JSON(q.instead), "line": JSON(q.line), "swapped": JSON(start.current?.swap[q.agent])] }),
-                      "hindrance": JSON(start.hindrance)],
+                      "hindrance": JSON(start.hindrance),
+                      "suggestions": JSON.array((start.suggestions.flatMap { $0.fits(start.text, at: start.caret) ? $0.rows : nil } ?? []).map { ["label": JSON($0.label), "detail": JSON($0.detail)] })],
             // Every project's Loops as the app shows them: what each is doing and how it reads.
             "loops": JSON.array(loops.loops.map {
                 ["id": $0["id"], "solo": $0["solo"], "project": $0["project"], "title": $0["title"], "phase": $0["status"]["phase"], "label": $0["pill"]["text"],
@@ -471,7 +472,7 @@ extension Snapshots {
                     let draft = r.sessionDrafts[target] ?? ""
                     let live = r.preview[target.label]
                     // What the server offered for this very draft (an answer for an earlier one is stale).
-                    let offered = r.suggestions[target].flatMap { $0.draft == draft ? $0 : nil }
+                    let offered = r.suggestions[target].flatMap { $0.fits(draft, at: r.sessionCarets[target]) ? $0 : nil }
                     return (target.label, [
                         "rows": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).map { row($0, run: r, st: s) }),
                         // The line under the conversation that the agent is at it (`WorkingLine`).

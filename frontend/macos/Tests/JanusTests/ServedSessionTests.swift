@@ -100,22 +100,43 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
     #expect(s.requests.map(\.row) == [5, nil], "the row a request is about, when the server names one")
 }
 
-/// The composer's suggestions: the arrows wrap, ↩ takes the row's completion, Esc closes the list
-/// until the draft changes.
+/// The composer's suggestions: the arrows wrap, ↩ takes the row's completion and puts the caret where it goes
+/// on, Esc closes the list until the draft changes.
 @Test func theSuggestionKeysMoveTakeAndClose() {
     let picker = SuggestionPicker()
-    var draft = "/re"
-    let binding = Binding(get: { draft }, set: { draft = $0 })
-    #expect(!picker.handle(.down, draft: binding), "nothing open")
-    let offered = Served.Session.Suggestions(["rows": [["label": "/review", "detail": "", "completion": "/review "],
-                                                    ["label": "/rename", "detail": "", "group": "Agent 命令", "completion": "/rename "]],
-                                           "ghost": .null], draft: "/re")
-    picker.rows = offered.rows
+    var draft = "/re", caret: DraftCaret?
+    let text = Binding(get: { draft }, set: { draft = $0 }), at = Binding(get: { caret }, set: { caret = $0 })
+    #expect(!picker.handle(.down, draft: text, caret: at), "nothing open")
+    let offered = Served.Session.Suggestions(["rows": [["label": "/review", "detail": "", "completion": "/review ", "caret": 8],
+                                                    ["label": "/rename", "detail": "", "group": "Agent 命令", "completion": "/rename ", "caret": 8]],
+                                           "ghost": .null], before: "/re")
+    picker.show(offered.rows, waiting: false, draft: text, caret: at)
     #expect(offered.rows[1].group == "Agent 命令" && offered.ghost == nil)
-    #expect(picker.handle(.up, draft: binding) && picker.index == 1)
-    #expect(picker.handle(.accept, draft: binding) && draft == "/rename ")
-    #expect(picker.handle(.dismiss, draft: binding) && !picker.open(for: draft))
+    #expect(picker.handle(.up, draft: text, caret: at) && picker.index == 1)
+    #expect(picker.handle(.accept, draft: text, caret: at) && draft == "/rename " && caret == DraftCaret("/rename ", at: 8))
+    #expect(picker.handle(.dismiss, draft: text, caret: at) && !picker.open(for: draft))
     #expect(picker.open(for: "/ren"))
+}
+
+/// A list offered a letter ago stays in view for the word as it goes on, and ↩ then takes the first of what
+/// there is for it, not of what there was.
+@Test func aListOfALetterAgoIsNotTakenFrom() {
+    let was = Served.Session.Suggestions(["rows": [["label": "@app/", "completion": "看 @app/ 好", "caret": 7]]], before: "看 @", after: " 好")
+    let here = { (before: String) in DraftCaret(before + " 好", at: (before as NSString).length) }
+    #expect(was.fits("看 @ 好", at: here("看 @")) && !was.fits("看 @ 好", at: nil), "only where the caret was")
+    #expect(was.leads(to: "看 @ma 好", at: here("看 @ma")) && !was.fits("看 @ma 好", at: here("看 @ma")))
+    for other in ["看 @a b", "看 一", "写 @"] { #expect(!was.leads(to: other + " 好", at: here(other)), "\(other)") }
+
+    let picker = SuggestionPicker()
+    var draft = "看 @ma 好", caret: DraftCaret? = here("看 @ma")
+    let text = Binding(get: { draft }, set: { draft = $0 }), at = Binding(get: { caret }, set: { caret = $0 })
+    picker.show(was.rows, waiting: true, draft: text, caret: at)
+    #expect(picker.handle(.accept, draft: text, caret: at) && draft == "看 @ma 好", "it waits")
+    let now = Served.Session.Suggestions(["rows": [["label": "@main.rs", "completion": "看 @main.rs 好", "caret": 11]]], before: "看 @ma", after: " 好")
+    picker.show(now.rows, waiting: false, draft: text, caret: at)
+    #expect(draft == "看 @main.rs 好" && caret?.at == 11)
+    picker.show([], waiting: false, draft: text, caret: at)
+    #expect(!picker.handle(.accept, draft: text, caret: at))
 }
 
 /// The run's diff, what a delivery hands over and live previews read back as served; a diff

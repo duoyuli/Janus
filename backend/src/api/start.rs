@@ -8,7 +8,7 @@ use anyhow::{Result, bail};
 use axum::extract::State;
 use janus_base::lang::Lang;
 use janus_base::tr;
-use janus_kernel::http::{ApiResult, Body, Wording, reply};
+use janus_kernel::http::{ApiResult, Body, Wording, blocking, reply};
 use janus_library::employee::Employee;
 use janus_library::preset::Crew;
 use janus_library::project::Project;
@@ -22,6 +22,7 @@ use janus_model::who::{One, Who};
 use janus_model::worktrees::{Checkout, StartedBy, judge};
 use janus_ports::SoloStarts;
 use janus_setup::readiness;
+use janus_view::suggest;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -105,6 +106,19 @@ pub(crate) struct Drafted {
     pub warnings: Vec<String>,
     /// What keeps it from starting.
     pub problems: Vec<Problem>,
+}
+
+/// What the page's composer asks as the person types (`POST /api/start/suggest`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Written {
+    /// The project, by id; empty for a temporary chat.
+    #[serde(default)]
+    pub project: String,
+    /// What is written before the caret, and after it.
+    pub draft: String,
+    #[serde(default)]
+    pub after: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -351,4 +365,20 @@ pub(super) async fn start(State(app): State<Arc<App>>, Body(req): Body<Start>) -
 /// What the start page shows for what is picked so far.
 pub(super) async fn draft(State(app): State<Arc<App>>, Wording(l): Wording, Body(req): Body<Draft>) -> ApiResult {
     reply(json!(app.start_draft(req, l).await?))
+}
+
+/// The project's files that match what the person types after `@`. A project is named by id: the files of
+/// any other folder are not to be had.
+pub(super) async fn suggest(State(app): State<Arc<App>>, Wording(lang): Wording, Body(w): Body<Written>) -> ApiResult {
+    // Listing a folder's files is blocking work: on the threads kept for it, not the server's.
+    let offered = blocking(move || {
+        let folder = match w.project.as_str() {
+            "" => None,
+            id => Some(app.library.project(id)?.path),
+        };
+        Ok(suggest::of_files(&suggest::Draft { before: &w.draft, after: &w.after }, lang, |typed| {
+            folder.map(|f| app.sessions.files.search(Path::new(&f), typed, suggest::FILES)).unwrap_or_default()
+        }))
+    });
+    reply(offered.await?)
 }

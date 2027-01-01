@@ -30,7 +30,8 @@ public sealed partial class Composer : UserControl
     /// <param name="key">Which key that is, asked each time: the settings change it.</param>
     /// <param name="keys">What is open over it takes a key first: whether it did.</param>
     /// <param name="answer">Ctrl+Enter (false) or Ctrl+Backspace (true) was pressed with nothing written; whether it answered something.</param>
-    public Composer(UIElement foot, double height, ISystemEffects effects, Action<string> typed, Action<Many<Attachment>> pictured, Action send, Func<SendKey> key, Func<VirtualKey, bool>? keys = null, Func<bool, bool>? answer = null)
+    /// <param name="stood">Where the caret is now, told before the draft it is in.</param>
+    public Composer(UIElement foot, double height, ISystemEffects effects, Action<string> typed, Action<Many<Attachment>> pictured, Action send, Func<SendKey> key, Func<VirtualKey, bool>? keys = null, Func<bool, bool>? answer = null, Action<Caret>? stood = null)
     {
         (this.effects, this.pictured) = (effects, pictured);
         IsTabStop = false;
@@ -56,7 +57,7 @@ public sealed partial class Composer : UserControl
             Padding = new(12, 10, 12, 10), AllowDrop = true,
         };
         Content = box;
-        written = new(input, typed);
+        written = new(input, typed, stood);
         input.GotFocus += (_, _) => box.BorderBrush = Theme.LineOn;
         input.LostFocus += (_, _) => box.BorderBrush = Theme.Line2;
         if (answer is not null) written.Answers(answer);
@@ -105,7 +106,8 @@ public sealed partial class Composer : UserControl
     }
 
     /// <summary>The draft as the app has it: shown unless the person is in the middle of a word.</summary>
-    public void Show(string text) => written.Show(text);
+    /// <param name="at">Where the caret goes when that is new to the field; null after all of it.</param>
+    public void Show(string text, int? at = null) => written.Show(text, at);
 
     /// <summary>After what is written, faint: <paramref name="more"/>, which it still takes. Only where that is one line.</summary>
     public void Goes(string text, string? more)

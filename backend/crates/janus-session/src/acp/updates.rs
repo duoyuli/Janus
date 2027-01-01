@@ -7,13 +7,14 @@
 use crate::member::Member;
 use crate::watch::CallsOut;
 use janus_agents::kinds::AgentKind;
-use janus_base::sys::RealPath;
 use janus_base::wire_enum;
 use janus_base::zh;
 use janus_model::record::events::EventKind;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::path::Path;
+
+/// For `turn`, which asks for a message's links where it asks for the rest of what it sends.
+pub(crate) use super::mentions::resource_links;
 
 /// One turn's running state: tool calls under way, thought not yet shown, and what was last
 /// reported, so an unchanged plan, or a library skill read again, is not recorded again. The
@@ -324,113 +325,9 @@ pub fn controls(session: &Value, member: &Member, applied: &Value) -> Value {
     c
 }
 
-/// Files the person mentioned as `@path` in a message, inside the working directory, as ACP resource
-/// links: every agent takes them, and reads the file itself.
-pub(crate) fn resource_links(text: &str, cwd: &Path) -> Vec<Value> {
-    let Ok(root) = cwd.real_path() else { return vec![] };
-    let mut out: Vec<Value> = vec![];
-    for word in text.split_whitespace() {
-        let Some(p) = word.strip_prefix('@') else { continue };
-        let p = p.trim_end_matches([',', '.', ';', ':', ')', '，', '。', '；', '：', '）']);
-        let p = janus_base::paths::read(p);
-        if p.is_empty() || p.starts_with('/') || Path::new(&p).is_absolute() || p.split('/').any(|s| s == "..") {
-            continue;
-        }
-        let Ok(full) = root.join(&p).real_path() else { continue };
-        if !full.starts_with(&root) || !full.is_file() {
-            continue;
-        }
-        let uri = janus_base::paths::file_url(&full);
-        if out.iter().any(|x| x["uri"] == uri.as_str()) {
-            continue;
-        }
-        out.push(json!({ "type": "resource_link", "uri": uri, "name": p }));
-    }
-    out
-}
-
-/// The files of each working directory the composer's `@` menu searched lately (`Sessions::files`), kept for
-/// `FileIndex::FRESH`: a draft asks again at every pause in typing, and listing a big repository
-/// each time (`git ls-files`) and lowering every path cost more than the search itself.
-#[derive(Default)]
-pub struct FileIndex(std::sync::Mutex<HashMap<std::path::PathBuf, (std::time::Instant, Listing)>>);
-
-/// A working directory's paths, each with its lowercase form.
-type Listing = std::sync::Arc<Vec<(String, String)>>;
-
-impl FileIndex {
-    /// How long a listing stands for the working directory: agents add files as they work.
-    pub(crate) const FRESH: std::time::Duration = std::time::Duration::from_secs(3);
-
-    /// Files in the working directory `cwd` whose path contains `q`, for the `@` menu: Git's tracked
-    /// and untracked (not ignored) files, through the read-only probe.
-    pub fn search(&self, cwd: &Path, q: &str, limit: usize) -> Vec<String> {
-        search(&self.files(cwd), q, limit)
-    }
-
-    /// The listing of `cwd`, listed again once it is `FRESH` no more. The lock is held only to look
-    /// it up and to keep a new one: listing a big repository must not hold up another working directory's
-    /// ask. A listing that failed is not kept.
-    fn files(&self, cwd: &Path) -> Listing {
-        {
-            let mut kept = self.0.lock().unwrap();
-            kept.retain(|_, (at, _)| at.elapsed() < Self::FRESH);
-            if let Some((_, files)) = kept.get(cwd) {
-                return files.clone();
-            }
-        }
-        let Some(listed) = janus_base::git::files(cwd, &["ls-files", "--cached", "--others", "--exclude-standard"])
-        else {
-            return Listing::default();
-        };
-        let files: Listing =
-            std::sync::Arc::new(listed.into_iter().map(|p| (p.to_lowercase(), p)).map(|(low, p)| (p, low)).collect());
-        self.0.lock().unwrap().insert(cwd.to_path_buf(), (std::time::Instant::now(), files.clone()));
-        files
-    }
-}
-
-/// The paths of `files` (each with its lowercase form) that contain `q`, the file named `q…` and
-/// shorter paths first: the file named is more likely than one deep under a same-named folder.
-fn search(files: &[(String, String)], q: &str, limit: usize) -> Vec<String> {
-    let q = janus_base::paths::slashed(q).to_lowercase();
-    let mut hits: Vec<&(String, String)> = files.iter().filter(|(_, low)| low.contains(&q)).collect();
-    hits.sort_by_key(|(path, low)| (!low.rsplit('/').next().unwrap_or(low).starts_with(&q), path.len()));
-    hits.dedup();
-    hits.into_iter().take(limit).map(|(path, _)| path.clone()).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The `@` menu finds paths in any case, the file named so first, then shorter paths, at most
-    /// `limit`.
-    #[test]
-    fn the_at_menu_finds_files_by_name_first() {
-        let files: Vec<(String, String)> =
-            ["src/Ledger/models.py", "ledger.md", "docs/old/ledger/notes.md", "tests/test_api.py"]
-                .iter()
-                .map(|p| (p.to_string(), p.to_lowercase()))
-                .collect();
-        assert_eq!(search(&files, "LEDGER", 10), ["ledger.md", "src/Ledger/models.py", "docs/old/ledger/notes.md"]);
-        assert_eq!(search(&files, "ledger", 1), ["ledger.md"]);
-        assert!(search(&files, "nothing", 10).is_empty());
-    }
-
-    /// It lists each file under its own name, whatever is in it.
-    #[test]
-    fn the_at_menu_names_files_as_they_are() {
-        let dir = janus_base::testkit::scratch::dir("at-menu-names");
-        janus_base::testkit::git(&dir, &["init", "-q"]);
-        let names = ["预算.py", "预 算.md", "预\"算.md"].map(janus_base::testkit::system::odd);
-        for name in &names {
-            std::fs::write(dir.join(name), "x").unwrap();
-        }
-        let index = FileIndex::default();
-        assert_eq!(index.search(&dir, "预", 10), names);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 
     #[test]
     fn updates_become_events_once() {

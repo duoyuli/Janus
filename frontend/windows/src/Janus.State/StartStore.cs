@@ -29,7 +29,23 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     /// <summary>How everything else stood when the server was last asked for it.</summary>
     private Many<(string, string, bool)> others = [];
 
-    public string Text { get; set => Set(ref field, value); } = "";
+    public string Text
+    {
+        get;
+        set
+        {
+            if (!Set(ref field, value)) return;
+            Suggestions.For(value);
+            Suggest();
+        }
+    } = "";
+
+    /// <summary>What the page offers for what is written: the files of the project after `@`.</summary>
+    public SuggestionList Suggestions => field ??= new(row =>
+    {
+        Suggestions.Stand(new(row.Completion, row.Caret));
+        Text = row.Completion;
+    });
     /// <summary>The pictures that go with it.</summary>
     public Many<Attachment> Images { get; set => Set(ref field, value); } = [];
     /// <summary>What the server says of what is picked.</summary>
@@ -43,6 +59,8 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     {
         Tell();
         Team.Moved();
+        // Another project's files are others.
+        if (Project?.Id != offeredIn) Suggest();
         _ = ReadSoon();
     }
 
@@ -53,6 +71,33 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
         if (now.Equals(others)) return;
         others = now;
         _ = ReadSoon();
+    }
+
+    /// <summary>How long the person has stopped writing before it is asked what is offered.</summary>
+    internal TimeSpan Writing { get; init; } = TimeSpan.FromMilliseconds(120);
+
+    /// <summary>The project they are of.</summary>
+    private string? offeredIn;
+
+    /// <summary>Ask what is offered for what is written, once the person stops: files of the project, so nothing without one.</summary>
+    private async void Suggest()
+    {
+        var (text, from) = (Text, Project?.Id);
+        if (from != offeredIn) Suggestions.Clear();
+        offeredIn = from;
+        if (from is null || text.Length == 0) return;
+        await Task.Delay(Writing);
+        if (text != Text || from != Project?.Id) return;
+        var (before, after) = Suggestions.Cut;
+        try
+        {
+            var said = await root.Api.Post("/api/start/suggest", Json.Of(("project", from), ("draft", before), ("after", after)));
+            if (from == Project?.Id) Suggestions.Take(Wire.Suggestions.Of(said, before, after));
+        }
+        catch (ApiException)
+        {
+            // Nothing is offered; the words go all the same.
+        }
     }
 
     private async Task ReadSoon()

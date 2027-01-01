@@ -1,9 +1,11 @@
 """The start page: a team put together for this once, and what is in the way."""
 
 import json
+import os
+import re
 
 from app import drawn
-from lib import wait
+from lib import git_repo, wait
 from scenarios import fits, leave, scenario
 from teaming import served, team
 
@@ -133,3 +135,60 @@ def start_team(ctx, c):
     app.do("key escape")
     c(not app.do()["unknown"], f"没有不认的命令，执行中没有出错（{app.do()['unknown']}）")
     leave(app)
+
+
+@scenario("at-files")
+def at_files(ctx, c):
+    """输入 @ 引用项目里的文件：开始页选好项目，紧跟中文打 @ 和几个字母就列出文件，键盘选中后接着写，发出去 Agent 收到的链接指向那个文件；光标在句子中间也行；名字带空格的中文文件、不是 Git 仓库的文件夹一样；列表盖在下面的内容上，输入框不动；没选项目时不弹空菜单"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    name = "预算 终稿.md"
+    repo = git_repo(os.path.join(ctx.path("chats"), "账本"), {"README.md": "账本\n", "src/main.rs": "fn main() {}\n", name: "100\n"})
+    notes = os.path.join(ctx.path("chats"), "笔记")
+    os.makedirs(os.path.join(notes, "2026"))
+    with open(os.path.join(notes, "2026", "会议 纪要.md"), "w", encoding="utf-8") as f:
+        f.write("x\n")
+    made = {n: ctx.api("POST", "/api/setup/projects", {"name": n, "path": p, "who": {"agent": "claude-e2e"}, "readCommits": False})["id"] for n, p in (("账本", repo), ("笔记", notes))}
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "size 1100x720")
+    offered = lambda s: [r["label"] for r in s["start"]["suggestions"]]  # noqa: E731
+    links = lambda: re.findall(r"^link (.+)$", ctx.fake.calls(), re.M)  # noqa: E731
+    address = lambda *path: "file:///" + os.path.realpath(os.path.join(*path)).replace(os.sep, "/")  # noqa: E731
+
+    def begin(project, typed, label, rest, want, shot):
+        """Write `typed` on the start page of `project`, take `label` with the keys, go on with `rest` and send."""
+        app.do(f"open start:{made[project]}")
+        app.until(lambda s: s["start"]["project"] == made[project] and s["start"]["place"], f"开始页在「{project}」", show=lambda s: s["start"])
+        app.do(f"type {typed}")
+        st = app.until(lambda s: label in offered(s), f"打「{typed}」后列出 {label}", show=lambda s: s["start"])
+        app.do(f"shot {shot}")
+        at = offered(st).index(label)
+        st = app.do(*[f"key down {at}"] * (at > 0), "key enter", f"letters {rest}")
+        text = st["start"]["text"]
+        c(st["screen"] == f"start:{made[project]}" and text.endswith(rest) and not text.startswith(typed + rest), f"选中后还在这一页，光标在引用后面，接着写（{text}）")
+        before = len(links())
+        app.do("click 开始")
+        wait(lambda: len(links()) > before, "Agent 收到链接", 60)
+        c(links()[before:] == [want], f"链接指向这个文件（{links()[before:]}，{shot}.png）")
+        c(drawn(app.picture(shot)), f"输入框下面列出文件（{shot}.png）")
+        return app.until(lambda s: s["screen"].startswith("solo:"), "对话打开了")
+
+    begin("账本", "看一下@mai", "@src/main.rs", "的开头", address(repo, "src", "main.rs"), "at-start")
+    begin("账本", "对一下@预", "@" + name, "，谢谢", address(repo, name), "at-spaces")
+    begin("笔记", "整理@纪", "@2026/会议 纪要.md", "。", address(notes, "2026", "会议 纪要.md"), "at-folder")
+
+    words = "和它对比"
+    app.do(f"open start:{made['账本']}", f"type {words}", f"key left {len(words)}", "letters @READ")
+    app.until(lambda s: offered(s) == ["@README.md"], "光标在句子开头时也列出文件", show=lambda s: s["start"])
+    app.do("shot at-middle")
+    st = app.do("key tab", "letters 先看，")
+    c(st["start"]["text"] == "@README.md 先看，" + words, f"后面的话还在，光标在引用后面（{st['start']['text']}，at-middle.png）")
+    c(drawn(app.picture("at-middle")), "写好的话前面也能引用（at-middle.png）")
+
+    app.do("start-text ", "open start", "start-project loose", "type 看@")
+    st = app.do("shot at-loose")
+    c(st["start"]["project"] is None and st["start"]["text"] == "看@" and offered(st) == [], "没选项目时打 @ 不弹空菜单（at-loose.png）")
+    app.do("start-text ")
+    c(not app.do()["unknown"] and not app.do()["problems"], "没有不认的命令，没有出错")

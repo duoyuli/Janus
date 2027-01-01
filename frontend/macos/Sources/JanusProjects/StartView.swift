@@ -15,6 +15,7 @@ package struct StartView: View {
     @Local private var picking = false
     @Local private var placing = false
     @Local private var adding = false
+    @Local private var picker = SuggestionPicker()
     @Environment(\.accessibilityReduceMotion) private var still
 
     package init(store: AppStore, start: StartStore, place: StartPlace) {
@@ -178,9 +179,11 @@ package struct StartView: View {
 
     private var box: some View {
         let one = start.who?.one.map { store.person($0).name }
-        return Composer(text: Binding(get: { start.text }, set: { start.text = $0 }), images: Binding(get: { start.images }, set: { start.images = $0 }),
+        let text = Binding(get: { start.text }, set: { start.text = $0 }), caret = Binding(get: { start.caret }, set: { start.caret = $0 })
+        return Composer(text: text, images: Binding(get: { start.images }, set: { start.images = $0 }),
                         placeholder: one.map { L.text("想让 \($0) 做什么？") } ?? L.text("想要什么结果？写清楚怎样算完成，负责人会拆开派下去。"),
-                        disabled: start.starting, minHeight: 76, focus: start.prepared, focusOnAppear: true, large: true) { send() } footer: {
+                        disabled: start.starting, minHeight: 76, focus: start.prepared, focusOnAppear: true, caret: caret,
+                        onNavigate: { picker.handle($0, draft: text, caret: caret) }, large: true) { send() } footer: {
             HStack(spacing: 2) {
                 if one != nil {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -196,6 +199,14 @@ package struct StartView: View {
                     .help(start.hindrance ?? L.text("开始"))
             }
         }
+        // Under it, over what follows: the page stays where it is, and so does the line being written.
+        .overlay(alignment: .bottom) {
+            Suggestions(offered: start.project == nil || start.starting ? nil : start.suggestions, draft: text, caret: caret, picker: picker)
+                .alignmentGuide(.bottom) { $0[.top] - 6 }
+        }
+        .zIndex(1)
+        // Another project's files are others.
+        .onChange(of: start.project?.id) { start.suggest() }
     }
 
     private func send() { Task { await start.start() } }
