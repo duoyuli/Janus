@@ -328,3 +328,30 @@ fn a_run_that_is_over_leaves_nobody_at_anything() {
         assert_eq!((line(&log, Lang::Zh).as_str(), line(&log, Lang::En).as_str()), (zh, en), "{end}");
     }
 }
+
+/// An agent may have several requests out at once: each has its card, and it waits until the last is settled,
+/// whichever is answered first and whatever it runs beside them.
+#[test]
+fn two_requests_out_at_once_are_both_shown() {
+    let mut log = goal_run();
+    let ask = |key: &str| {
+        ev("approval.requested").actor("researcher").subtask("T1").attempt(1).data(json!({ "key": key, "title": key }))
+    };
+    let row = |log: &Log| {
+        let v = log.view_in(Lang::Zh, true, &snapshot());
+        (v.members[1].phase, v.cards.iter().map(|c| c.key.clone()).collect::<Vec<_>>())
+    };
+    log.add(ask("a-1"));
+    log.add(ask("a-2"));
+    log.add(ev("tool.started").actor("researcher").subtask("T1").attempt(1).text("ls docs").data(json!({
+        "callId": "c3", "tool": "execute", "live": true,
+    })));
+    assert_eq!(row(&log), (MemberStatus::WaitingForApproval, vec!["a-1".into(), "a-2".into()]));
+    assert_eq!(log.view().capsule.text, "2 件待处理");
+    log.add(ev("approval.denied").actor("user").subtask("T1").attempt(1).data(json!({ "key": "a-2" })));
+    assert_eq!(row(&log), (MemberStatus::WaitingForApproval, vec!["a-1".into()]), "the other still waits");
+    assert_eq!(log.state().subtasks[0].status, SubtaskShown::WaitingForApproval);
+    log.add(ev("approval.granted").actor("user").subtask("T1").attempt(1).data(json!({ "key": "a-1" })));
+    assert_eq!(row(&log), (MemberStatus::RunningTool, vec![]));
+    assert_eq!(log.state().subtasks[0].status, SubtaskShown::Running);
+}

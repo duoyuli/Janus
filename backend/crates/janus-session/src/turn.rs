@@ -54,6 +54,8 @@ struct Streaming<'t> {
     /// Why the turn failed, for an agent that says so before it ends the turn as any other
     /// (`Profile::turn_failed`).
     failed: Option<String>,
+    /// What its agent asked and waits for.
+    requests: Requests<'t>,
 }
 
 /// Janus asked the lead whether its goal is done.
@@ -155,6 +157,7 @@ impl Sessions {
             said_from: 0,
             work_open: false,
             failed: None,
+            requests: Requests::default(),
         };
         // However the turn ends, the app drops what it previewed of it.
         let _live_end = LiveEnd { sessions: self, h, ctx };
@@ -162,7 +165,7 @@ impl Sessions {
         let mut records = self.records_turn(h, ctx, sid);
         let out: Result<String> = async {
         loop {
-            let held = ctl.as_deref().is_some_and(Control::held_by_person);
+            let held = ctl.as_deref().is_some_and(Control::held_by_person) || !s.requests.is_empty();
             let (look, quiet_goal) = self.look_at_goal(h, conn, ctx, held, &mut s);
             let look = until(look);
             let steer = next_steer(&mut ctl);
@@ -197,13 +200,29 @@ impl Sessions {
                     let Some(c) = ctl.as_deref_mut() else { continue };
                     // The attempt's sender only goes away when the run is cancelled.
                     let Some(cmd) = cmd else { return Err(Cancelled.into()) };
-                    self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
+                    // What it said before is ahead of what the person does now.
+                    self.flush_said(h, conn, &mut s, ctx);
+                    if !s.requests.is_empty() {
+                        self.steer_while_asking(h, (conn, sid), &mut s.requests, c, cmd, ctx).await?;
+                        if !s.requests.is_empty() {
+                            continue;
+                        }
+                    } else {
+                        self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
+                    }
                     // What it says from here on answers this.
                     s.said_from = s.out.len();
                     s.moved_on();
                     self.steered_while_following(h, c, ctx, &mut s)
                 }
-                msg = session.rx.recv() => self.incoming(h, session, msg, ctx, &mut ctl, &mut s).await?,
+                answer = s.requests.answered() => {
+                    let (id, reply) = answer?;
+                    conn.respond(id, reply).await?;
+                    // The quiet was the wait's.
+                    s.heard = tokio::time::Instant::now();
+                    Next::Wait
+                }
+                msg = session.rx.recv() => self.incoming(h, session, msg, ctx, &mut s).await?,
             };
             match next {
                 Next::Wait => {}
@@ -229,6 +248,7 @@ impl Sessions {
             }
             self.flush_said(h, conn, &mut s, ctx);
         }
+        self.requests_over(h, conn, &mut s.requests, ctx, &out).await;
         out
     }
 
@@ -326,14 +346,16 @@ impl Sessions {
                 s.moved_on();
             }
         }
-        if res["stopReason"] == "cancelled" && !interrupted {
+        if res["stopReason"] == "cancelled" && !interrupted && !s.requests.refused {
             // Nobody asked for this: the agent stopped on its own. Retry it like any failure.
             bail!("Agent 自行以 cancelled 结束了这一轮");
         }
         if goal_active(h, ctx) && !interrupted {
             // What is still queued (the messages after a slash command that just ran as a turn of
             // its own) goes in now, not when the goal settles.
-            if let Some(c) = ctl.as_deref_mut().filter(|c| !c.held_by_person() && c.has_queued()) {
+            if let Some(c) =
+                ctl.as_deref_mut().filter(|c| !c.held_by_person() && c.has_queued() && s.requests.is_empty())
+            {
                 return Ok(Next::Send(self.queued_while_following(h, c, ctx)));
             }
             return Ok(Next::Follow);
@@ -472,16 +494,15 @@ impl Sessions {
 
     /// What the agent sent while the turn runs: an update (which, once a followed goal has
     /// settled, ends the turn), or a request, put in front of the person when it is theirs.
-    async fn incoming<H: Holder + ?Sized>(
+    async fn incoming<'h, H: Holder + ?Sized>(
         &self,
-        h: &H,
+        h: &'h H,
         session: &mut PromptSession<'_>,
         msg: Option<Incoming>,
         ctx: &Ctx<'_>,
-        ctl: &mut Option<&mut Control>,
-        s: &mut Streaming<'_>,
+        s: &mut Streaming<'h>,
     ) -> Result<Next> {
-        let (conn, sid) = (session.conn, session.sid);
+        let conn = session.conn;
         match msg {
             None | Some(Incoming::Closed) => bail!("Agent 进程意外退出"),
             Some(Incoming::Notification { method, params }) => {
@@ -494,9 +515,9 @@ impl Sessions {
             }
             Some(Incoming::Request { id, method, params }) => {
                 if is_user_request(&method) {
-                    let request = AgentRequest { method: &method, params: &params };
-                    let outcome = self.user_request(h, conn, sid, request, ctx, ctl.as_deref_mut()).await?;
-                    conn.respond(id, outcome).await?;
+                    // What it said before asking is ahead of the request.
+                    self.flush_said(h, conn, s, ctx);
+                    self.user_request(h, conn, AgentRequest { id, method, params }, ctx, &mut s.requests).await?;
                 } else {
                     conn.respond_error(id, "janus does not implement this client method").await?;
                 }

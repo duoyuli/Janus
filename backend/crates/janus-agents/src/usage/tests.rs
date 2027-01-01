@@ -401,6 +401,24 @@ fn waits_are_kept_apart_from_the_wall_clock() {
     assert!(l.subtask_lines("T1", &Names::new(), Lang::Zh)[0].contains("（其中等用户 30 秒）"));
 }
 
+/// Two requests of one session out at once are waited for once: from the first asked to the last answered.
+#[test]
+fn requests_out_at_once_are_waited_for_once() {
+    let mut e = vec![];
+    created(&mut e);
+    started(&mut e, 2, 2_000, "m1", "T1", 1, "s1");
+    let mut at = |seq: i64, ts: i64, kind: &str, who: &str, key: &str| {
+        e.push(ev(seq, ts, kind, who, Some("T1"), Some(1), json!({ "key": key, "options": [] })))
+    };
+    at(3, 3_000, "approval.requested", "m1", "a1");
+    at(4, 3_500, "approval.requested", "m1", "a2");
+    at(5, 8_000, "approval.granted", "user", "a2");
+    at(6, 13_000, "approval.denied", "user", "a1");
+    at(7, 20_000, "approval.requested", "m1", "a3");
+    at(8, 22_000, "approval.granted", "user", "a3");
+    assert_eq!(ledger(&e).run.waits, vec![Waited { by: Holder::Person, ms: 12_000 }]);
+}
+
 /// What the lead, or whoever dispatched the run, had is not time waited for the person: each has its own, and a
 /// request that came to the person in the end is theirs from then on.
 #[test]
