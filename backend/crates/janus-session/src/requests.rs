@@ -211,7 +211,8 @@ impl Sessions {
         if let Some(who) = who {
             e = e.also(json!({ "subagent": who }));
         }
-        let decision = self.wait_for(h, &key, ctx.owner(), if plan.is_some() { Ask::Plan } else { Ask::Request })?;
+        let ask = if plan.is_some() { Ask::Plan(options.clone().into()) } else { Ask::Request };
+        let decision = self.wait_for(h, &key, ctx.owner(), ask)?;
         self.emit(h, e);
         if let Some(first) = &first {
             h.approval_put(&key, first);

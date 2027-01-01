@@ -134,6 +134,37 @@ async fn a_plan_is_changed_and_approved_before_any_file_is() {
     }
 }
 
+/// An answer the plan does not offer is refused, and the plan waits on: nobody but the person says what the agent
+/// goes on in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plan_takes_only_an_answer_it_offers() {
+    let h = with_planner("plan-offered", "planner", "claude");
+    let id = open(&h, "planner", plan_pick("claude")).await;
+    say(&h, &id, "写一句问候 [change:hello.txt]");
+    let asked = plan(&h, &id, 1).await;
+    let option = |answer: &str| {
+        asked["options"].as_array().unwrap().iter().find(|o| o["plan"] == answer).unwrap()["optionId"].clone()
+    };
+    for (allow, option) in [
+        (true, Value::Null),
+        (true, json!("nope")),
+        (false, json!("nope")),
+        (true, option("revise")),
+        (false, option("approve_auto")),
+    ] {
+        let body = json!({ "type": "approve", "key": asked["key"], "member": "lead", "allow": allow, "option": option, "note": "改" });
+        let said = h.solos.solo_action(&h.solos.solo(&id).unwrap(), &action_of(body));
+        assert!(said.is_err(), "{allow} {option}");
+    }
+    let evs = events(&h.solos, &id);
+    assert!(!has(&evs, "approval.granted") && !has(&evs, "approval.denied"), "nothing is decided");
+    assert!(!evs.iter().any(|e| e.kind == "user.message" && e.text == "改"), "and nothing is sent");
+    assert_eq!(file(&h, &id, "hello.txt"), None);
+    answer(&h, &id, &asked, "approve_auto", "");
+    wait_until(&h.solos, &id, "the change", |e| said(e, "改好了")).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A plan given up changes nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_plan_given_up_changes_nothing() {

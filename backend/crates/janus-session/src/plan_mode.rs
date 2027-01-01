@@ -34,6 +34,18 @@ pub(crate) fn put_plan(data: &mut Value, plan: &PlanReview) {
     (data["rawInput"], data["command"]) = (Value::Null, json!(""));
 }
 
+/// Refuses an answer the plan's `options` do not have. What the agent goes on in is theirs to say: an approval that
+/// names none of several is asked which, never given the first.
+fn offered(options: &[Value], allow: bool, option: Option<&str>) -> Result<()> {
+    let fits = |o: &&Value| PermissionKind::of(o).is_some_and(|k| k.allows() == allow);
+    match option {
+        Some(id) if options.iter().filter(fits).any(|o| o["optionId"] == id) => Ok(()),
+        Some(id) => bail!("这份计划没有这个选项：{id}"),
+        None if allow && options.iter().filter(fits).count() > 1 => bail!("这份计划有几种同意方式，要写明选哪一种"),
+        None => Ok(()),
+    }
+}
+
 impl Sessions {
     /// Event `kind` with `data` is about to go on the record of `ctx`'s session: what it switches a chat to is
     /// what its next session opens in (`Member::session`), and the Agent it may move to takes over. Before
@@ -71,17 +83,27 @@ impl Sessions {
         Ok(())
     }
 
-    /// Whether `key` waits for a word on a plan.
-    pub(crate) fn asks_plan<H: Holder + ?Sized>(&self, h: &H, key: &str) -> bool {
-        h.hub().st.lock().unwrap().pending.get(key).is_some_and(|p| p.ask == Ask::Plan)
+    /// The options of the plan `key` waits for a word on, when it is one.
+    pub(crate) fn plan_options<H: Holder + ?Sized>(&self, h: &H, key: &str) -> Option<Arc<[Value]>> {
+        match &h.hub().st.lock().unwrap().pending.get(key)?.ask {
+            Ask::Plan(options) => Some(options.clone()),
+            _ => None,
+        }
     }
 
-    /// Someone's word on a plan (`SessionAction::Approve`). What they want changed is a message of theirs that
+    /// Someone's word on a plan with `options` (`SessionAction::Approve`). What they want changed is a message of theirs that
     /// goes to the agent with the answer: sent apart it would reach the turn the answer ends.
-    pub(crate) fn decide_plan<H: Holder + ?Sized>(&self, h: &H, action: &SessionAction, assignee: &str) -> Result<()> {
+    pub(crate) fn decide_plan<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        options: &[Value],
+        action: &SessionAction,
+        assignee: &str,
+    ) -> Result<()> {
         let SessionAction::Approve { key, subtask, member, allow, option, label, note, decided } = action else {
             bail!("不是对计划的答复")
         };
+        offered(options, *allow, option.as_deref())?;
         let to = decided_by(assignee, member);
         let words = if note.trim().is_empty() { decided.more.trim() } else { note.trim() };
         let mut data = json!({ "key": key, "option": option, "label": label });

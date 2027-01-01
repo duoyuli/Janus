@@ -81,7 +81,9 @@ impl Sessions {
     /// `assignee` is the agent the named subtask's session is of (none outside a subtask).
     pub fn session_action<H: Holder + ?Sized>(&self, h: &H, action: &SessionAction, assignee: &str) -> Result<()> {
         match action {
-            SessionAction::Approve { key, .. } if self.asks_plan(h, key) => self.decide_plan(h, action, assignee),
+            SessionAction::Approve { key, .. } if let Some(options) = self.plan_options(h, key) => {
+                self.decide_plan(h, &options, action, assignee)
+            }
             SessionAction::Approve { key, subtask, member, allow, option, label, decided, .. } => {
                 let label = label.as_deref().filter(|l| !l.is_empty());
                 let text = match (label, allow) {

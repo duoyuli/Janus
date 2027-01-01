@@ -14,6 +14,7 @@ use serde_json::Value;
 use serde_json::json;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::sync::oneshot;
 
@@ -25,12 +26,12 @@ pub struct Owner {
 }
 
 /// What a pending decision asks for: an answer to a question, or a reply to an agent's request
-/// (an approval or a form), or a word on the plan it hands over.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// (an approval or a form), or a word on the plan it hands over, one of these options of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
     Question,
     Request,
-    Plan,
+    Plan(Arc<[Value]>),
 }
 
 /// A decision someone waits on. It belongs to the session that asked: when that session ends,
