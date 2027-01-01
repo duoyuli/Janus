@@ -6,6 +6,7 @@
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
 use super::rest::LeadRest;
 use super::turns::{self, EditedFile, Row};
+use super::unfold;
 use super::{RunState, SessionTurn, Words, text, turn_over};
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
@@ -450,7 +451,10 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let busy = f.open && live && !f.idle && !f.asking && !replaying;
         let shown = turns::shown(&evs, st, &conflicts);
         let with = subtask.and_then(|t| st.subtask(t)).map(|t| t.member.as_str()).or(member).unwrap_or("lead");
+        let begun = unfold::Begun::of(&evs);
         let options = turns::Options {
+            unfolds: !drawn.detail && st.run.kind == RecordKind::Solo(SoloKind::Chat),
+            begun: &begun,
             detail: drawn.detail,
             busy,
             replaying,
