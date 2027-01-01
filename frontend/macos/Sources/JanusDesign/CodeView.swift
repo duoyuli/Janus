@@ -41,7 +41,7 @@ final class CodeTextView: NSTextView {
         guard let layoutManager, text != string || language != self.language else { return }
         // The lines that were whole are read as before: they stay, and so does what is selected in them.
         let old = string as NSString, lineStart = old.range(of: "\n", options: .backwards).location
-        let kept = language == self.language && lineStart != NSNotFound && text.hasPrefix(old.substring(to: lineStart + 1)) ? lineStart + 1 : 0
+        let kept = language == self.language && lineStart != NSNotFound && text.utf16.starts(with: old.substring(to: lineStart + 1).utf16) ? lineStart + 1 : 0
         self.language = language
         let end = NSAttributedString(string: (text as NSString).substring(from: kept), attributes: Self.plain)
         storage.replaceCharacters(in: NSRange(location: kept, length: storage.length - kept), with: end)
