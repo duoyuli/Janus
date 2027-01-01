@@ -77,6 +77,8 @@ package struct LargeImageKey: Hashable {
         case attachment(UUID)
         /// A picture in a Markdown document, by its path.
         case file(String)
+        /// A diagram, by what it is drawn from.
+        case diagram(String)
     }
 }
 

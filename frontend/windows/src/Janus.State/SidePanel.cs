@@ -17,6 +17,13 @@ public abstract record PanelTab
     public sealed record Audit : PanelTab;
     /// <summary>A piece of work a chat handed out, a record of its own with its conversation, its changes and what it made.</summary>
     public sealed record Work(string Id, Owner Owner) : PanelTab, IElsewhere;
+    /// <summary>What an agent that the agent handed work to by itself did, to read only.</summary>
+    /// <param name="From">The one it was opened from, whose own it is; null when the conversation beside it is where it was handed the work.</param>
+    public sealed record Subagent(string Id, string Name, Subagent? From) : PanelTab
+    {
+        /// <summary>Those opened on the way to it, and it.</summary>
+        public IEnumerable<Subagent> Way => [.. From?.Way ?? [], this];
+    }
     /// <summary>The conversation with the lead, of a record that is itself in a panel.</summary>
     public sealed record Talk : PanelTab;
 
@@ -74,11 +81,12 @@ public sealed class SidePanel(PanelTab? home = null) : Observable
         Open = Home;
     }
 
-    /// <summary>Esc: out of the whole page first, then closed. Whether there was anything to leave.</summary>
+    /// <summary>Esc: out of the whole page first, then back from a subagent to the one it was opened from, then closed. Whether there was anything to leave.</summary>
     public bool Leave()
     {
         if (Open == Home) return false;
         if (Full) Full = false;
+        else if (Open is PanelTab.Subagent { From: { } from }) Show(from);
         else Close();
         return true;
     }

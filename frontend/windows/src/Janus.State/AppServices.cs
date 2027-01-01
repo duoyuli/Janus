@@ -11,6 +11,9 @@ public sealed record AppServices(ISystemEffects Effects, Defaults Defaults, stri
     /// <summary>Tells the person of what newly waits, outside the window.</summary>
     public Notifier Notifier { get; init; } = new();
 
+    /// <summary>Draws the diagrams in what agents write; null where nothing does.</summary>
+    public Diagrams? Diagrams { get; init; }
+
     private const string SendKeyName = "janus.sendKey";
 
     /// <summary>Which key sends what is typed in a composer, as the person chose in the settings.</summary>

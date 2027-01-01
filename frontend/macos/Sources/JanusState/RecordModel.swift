@@ -11,13 +11,15 @@ package enum RunPanel: Hashable {
     case changes, plan, files, audit
     /// A piece of work handed out, by its record's id: that record itself (`RecordModel.work`), with tabs of its own.
     case work(String)
+    /// What an agent that the agent handed work to by itself did, by its id (`RecordModel.subagent`), read only.
+    case subagent(String)
 
     /// The session it shows. The lead's is the conversation in the middle, which is not shown twice.
     package var session: SessionTarget? {
         switch self {
         case .subtask(let id): return .subtask(id)
         case .member(let id): return id == "lead" ? nil : .member(id)
-        case .changes, .plan, .files, .audit, .work: return nil
+        case .changes, .plan, .files, .audit, .work, .subagent: return nil
         }
     }
 
@@ -35,6 +37,11 @@ package final class RecordModel {
     package let owner: Owner
     /// `/api/runs/{id}` or `/api/solos/{id}`.
     var base: String { owner.path(id) }
+    /// The subagent whose page this is, and the record it works in; nil for a record itself. Files, pictures and
+    /// diffs are its record's (`base`); what it did is read at `reads`.
+    package let within: Within?
+    /// Where the record's own answer and its view are read.
+    var reads: String { within.map { "\(base)/subagents/\(API.q($0.id))" } ?? base }
     package unowned let store: AppStore
     var api: API { store.api }
 
@@ -193,7 +200,7 @@ package final class RecordModel {
         let detail = SessionDensity.current == .detail ? "&detail=1" : ""
         let opened = Self.opened(sessionOpen[target]).map(String.init).joined(separator: ",")
         let open = opened.isEmpty ? "" : "&open=\(opened)"
-        return "\(base)/view?session=\(API.q(target.label))&events=1\(at)\(detail)\(open)"
+        return "\(reads)/view?session=\(API.q(target.label))&events=1\(at)\(detail)\(open)"
     }
 
     /// The view read for the panel's session, when it shows one.
@@ -208,7 +215,7 @@ package final class RecordModel {
             if let panel, panel.isFocus { focus = panel }
             if panel?.session != oldValue?.session { loadServed() }
             if panel == nil { panelFull = false }
-            if panel != oldValue { followWork() }
+            if panel != oldValue { followWork(); followSubagent() }
         }
     }
     /// The work handed out that the panel shows, read and followed as its own page would be. Its own
@@ -218,7 +225,12 @@ package final class RecordModel {
     @ObservationIgnored private var works: [String: RecordModel] = [:]
 
     /// Whether this record is on the page: the one the window shows, or the one in its panel.
-    private var isOpen: Bool { store.run === self || store.run?.work === self }
+    private var isOpen: Bool { within.map { $0.host?.subagent === self && $0.host?.isOpen == true } ?? (store.run === self || store.run?.work === self) }
+    /// The subagent the panel shows, read and followed as its own page (`followSubagent`), with the ones opened on the
+    /// way to it, and how far it had got when it was last read.
+    package internal(set) var subagent: RecordModel?
+    package internal(set) var subagents: [SubagentTab] = []
+    @ObservationIgnored var subagentMoved: Int?
 
     /// Read what the panel shows of the work handed out, and let go of what it showed before.
     private func followWork() {
@@ -508,7 +520,8 @@ package final class RecordModel {
     @ObservationIgnored private var logTask: Task<Void, Never>?
     @ObservationIgnored private var usageTask: Task<Void, Never>?
 
-    package init(id: String, owner: Owner, store: AppStore) {
+    package init(id: String, owner: Owner, store: AppStore, within: Within? = nil) {
+        self.within = within
         self.owner = owner
         self.id = id
         self.store = store
@@ -528,9 +541,9 @@ package final class RecordModel {
         streamTask?.cancel()
         // The view goes out with the run's record, not after it.
         let path = viewPath(shownSessions[0], until: nil)
-        let early = replay == nil ? (path: path, view: Task { [api] in try? await api.get(path) }) : nil
+        let early = replay == nil && within == nil ? (path: path, view: Task { [api] in try? await api.get(path) }) : nil
         do {
-            let data = try await api.get("\(base)?events=0")
+            let data = try await api.get("\(reads)?events=0")
             runJSON = data["run"]
             lastSeq = data["seq"].int ?? 0
             // A log read before may have missed events: read it again for the page that shows it.
@@ -547,7 +560,8 @@ package final class RecordModel {
             retryTask = nil
             retrying = nil
             if let r = replay, r > lastSeq { early?.view.cancel(); replay = nil } else { loadServed(early: early) }
-            subscribe()
+            // A subagent's has no stream: its record's says when it did more.
+            if within == nil { subscribe() }
         } catch {
             early?.view.cancel()
             if !loaded {
@@ -595,6 +609,7 @@ package final class RecordModel {
     /// The service answers again (the global stream opened): a retry waiting its turn goes now.
     func serviceBack() {
         work?.serviceBack()
+        subagent?.serviceBack()
         guard let kind = retrying else { return }
         retryTask?.cancel()
         retryTask = nil
@@ -609,11 +624,13 @@ package final class RecordModel {
     /// The language changed: the server writes the view in the new one.
     package func refreshLocalizedState() {
         work?.refreshLocalizedState()
+        subagent?.refreshLocalizedState()
         loadServed()
     }
 
     package func close() {
         work?.close()
+        subagent?.close()
         streamTask?.cancel()
         logTask?.cancel()
         batchTask?.cancel()
@@ -739,11 +756,13 @@ package final class RecordModel {
     }
 
     /// A live frame of the run's stream: the previews it brings wait for the view that covers its
-    /// event (`seq`).
+    /// event (`seq`). One that says the view reads otherwise now (`view`), with no event of its own, has it
+    /// read again.
     func received(live f: JSON) {
         let seq = f["seq"].int ?? 0
         for (key, p) in f["previews"].object { nextPreview[key] = (seq, p.isNull ? nil : LivePreview(p)) }
         showPreviews()
+        if f["view"].bool == true { scheduleLoad() }
     }
 
     /// Put in place each preview whose event the view shown covers. A preview cleared because its
@@ -754,6 +773,7 @@ package final class RecordModel {
             if preview[key] != next.preview { preview[key] = next.preview }
             nextPreview[key] = nil
         }
+        readSubagentOn()
     }
 
     /// The global stream says the lists show this run differently (`run`): it may have changed

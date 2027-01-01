@@ -45,7 +45,9 @@ mod review;
 mod sessions;
 mod store;
 mod stream;
+mod subagents;
 pub use sessions::Whose;
+pub use subagents::SubagentPage;
 mod state;
 pub mod suggest;
 pub mod testkit;
@@ -53,6 +55,7 @@ pub mod testkit;
 mod tests;
 pub mod timeline;
 mod turns;
+mod waiting;
 mod words;
 
 use janus_base::lang::Lang;
@@ -144,6 +147,7 @@ impl Fold {
         self.traces.apply(e, d);
         self.feed.apply(e);
         self.asked.apply(e);
+        self.state.subagents.apply(e);
         self.timeline.apply(&self.state, e, d);
         if e.kind() == EventKind::MemoryConsolidated {
             self.consolidated = Some(d.clone());
@@ -242,6 +246,7 @@ impl Fold {
         // The group: the lead's conversation with the posts everyone should see in their place.
         let posts = self.feed.posts(&self.state, &self.asked, review.as_ref(), words);
         let news: Vec<i64> = posts.iter().filter(|p| p.is_news()).map(|p| p.seq).collect();
+        let clock = janus_base::text::Clock { now: jiff::Timestamp::now().as_millisecond(), zone: words.zone.clone() };
         let drawn = sessions::Drawn {
             events: &self.shown,
             counts: &counts,
@@ -252,6 +257,7 @@ impl Fold {
             reports: words.reports,
             member: &|id| words.name(id),
             words,
+            clock: &clock,
             stopped: words.loop_stopped.as_deref(),
             only,
         };
@@ -300,7 +306,6 @@ impl Fold {
             .find(|o| o.kind == PendingKind::RunPaused)
             .filter(|_| !replaying)
             .map(|o| words.paused_problem(&o.data));
-        let clock = janus_base::text::Clock { now: jiff::Timestamp::now().as_millisecond(), zone: words.zone.clone() };
         let timeline = self.timeline.view(&self.state, words, &timeline::At { live, replaying, now: clock.now });
         // What stands by itself in some conversation, not among a turn's calls.
         let own = sessions.values().flat_map(|s| &s.rows).filter_map(|r| match r {
@@ -315,6 +320,7 @@ impl Fold {
             asked: &self.asked,
             own: &own,
             clock,
+            live,
             only: in_view.as_ref().or(keep.as_ref()),
         });
         let cards = cards::cards(&self.state, &board.pending, words, live, replaying);

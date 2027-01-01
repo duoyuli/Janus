@@ -41,8 +41,8 @@ pub struct Hub<X> {
     /// The watchdog's view of each open session. Its own lock: session updates touch it often,
     /// and nothing else is held while it is.
     pub watch: Mutex<HashMap<SessionKey, Watch>>,
-    /// Where reading each native session's records stopped, kept between its turns (`records`).
-    pub records: Mutex<HashMap<String, janus_agents::agent_records::Reader>>,
+    /// What is known of each native session's tokens, kept between its turns (`tokens`).
+    pub tokens: Mutex<HashMap<String, crate::tokens::Spent>>,
     /// Its sessions' state and the holder's own (`X`), under one lock.
     pub st: Mutex<HubState<X>>,
 }
@@ -68,7 +68,7 @@ impl<X> Hub<X> {
             router: Default::default(),
             driving: Driving::default(),
             watch: Default::default(),
-            records: Default::default(),
+            tokens: Default::default(),
             st: Mutex::new(HubState::new(holder)),
         }
     }
@@ -87,8 +87,6 @@ impl<X> Hub<X> {
     /// next ones open for the new members.
     pub fn set_members(&self, members: Vec<Arc<Member>>) {
         *self.members.write().unwrap() = members;
-        // A session carried to another Agent has its record in another place.
-        self.records.lock().unwrap().clear();
     }
 
     /// Member `id`, while it is in it.

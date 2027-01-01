@@ -1093,6 +1093,11 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Custom(steps::employees::nobody_leads_on_grok)],
     },
     Migration {
+        version: 177,
+        name: "token 改用 Agent 自己上报的：会话用量（session.usage）只记比上一条多用了多少，同一轮的第二条起写明（sameTurn）；以前从 Claude Code 和 Codex 的会话记录里读出的累计数（source: records）逐条换算成多用的，这些会话的回复里重复报的那份去掉，总数、轮数和算在哪个子任务上都不变",
+        steps: &[Step::Custom(steps::usage::readings_say_what_was_used)],
+    },
+    Migration {
         version: 187,
         name: "管家能连多个聊天渠道，微信是其中一个：连接、收过的消息和要发出去的消息都记下是哪个渠道（steward_channels、steward_channel_seen、steward_outbox，代替 steward_wechat 开头的三张表），已有的都是微信，没发完的接着发；简报发到微信的开关（briefWechat）改名 briefPush，发到主动提醒选的那个渠道（pushTo），没选过时是最先连上的；「微信连接失效」这类问题记为渠道的问题（channel）",
         steps: &[Step::Custom(steps::steward_channels::wechat_is_one_of_the_channels)],

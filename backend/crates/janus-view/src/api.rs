@@ -37,6 +37,9 @@ pub fn record_pages() -> Router<Arc<Pages>> {
         .route("/{id}/suggest", get(suggest))
         .route("/{id}/resources", get(resources))
         .route("/{id}/usage", get(usage))
+        .route("/{id}/subagents/{child}", get(subagent))
+        .route("/{id}/subagents/{child}/view", get(subagent_view))
+        .route("/{id}/subagents/{child}/drawn", get(subagent_drawn))
 }
 
 /// A page's JSON, or 404 when there is no such record.
@@ -102,6 +105,36 @@ async fn drawn(
         janus_kernel::http::blocking(move || Ok(pages.drawn(&id, q.until, lang, layout, &had)?.map(|d| json!(d))))
             .await?,
     )
+}
+
+/// One of the agents an agent of record `id` handed work to by itself, as a record's own answer says what it
+/// is: who it is, and nothing of what it did (`view`).
+async fn subagent(State(pages): State<Arc<Pages>>, UrlPath((id, child)): UrlPath<(String, String)>) -> ApiResult {
+    found(janus_kernel::http::blocking(move || Ok(pages.subagent(&id, &child)?.map(|p| json!(p)))).await?)
+}
+
+/// All it did, as `view` serves a record's: one conversation, read only.
+async fn subagent_view(
+    State(pages): State<Arc<Pages>>,
+    UrlPath((id, child)): UrlPath<(String, String)>,
+    Params(q): Params<ViewQuery>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    let layout =
+        Layout { detail: q.detail == 1, session: q.session.clone(), events: q.events == 1, open: ids(&q.open) };
+    found(pages.subagent_view(id, child, lang, layout).await?.map(|v| json!(v)))
+}
+
+/// What rows just opened there bring, as `drawn`.
+async fn subagent_drawn(
+    State(pages): State<Arc<Pages>>,
+    UrlPath((id, child)): UrlPath<(String, String)>,
+    Params(q): Params<ViewQuery>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    let Some(session) = q.session.clone() else { return Err(ApiError::bad_request("缺少 session")) };
+    let layout = Layout { detail: q.detail == 1, session: Some(session), events: true, open: ids(&q.open) };
+    found(pages.subagent_drawn(id, child, lang, layout, &ids(&q.had)).await?.map(|d| json!(d)))
 }
 
 #[derive(Deserialize)]

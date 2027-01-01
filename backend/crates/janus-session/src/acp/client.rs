@@ -202,17 +202,33 @@ impl AcpConn {
                                     "fs": { "readTextFile": false, "writeTextFile": false },
                                     "terminal": false,
                                     "elicitation": { "form": {}, "url": {} },
-                                    // Notices (a server unavailable, a fallback) are shown as a
-                                    // line in the session, never passed back to the agent.
-                                    // A cursor for each prompt: where its session can be taken back to.
-                                    "session": { "notices": {}, "cursors": {} },
+                                    "session": {
+                                        // Notices (a server unavailable, a fallback) are shown as a
+                                        // line in the session, never passed back to the agent.
+                                        "notices": {},
+                                        // What each model call used, as it ends (`tokens`).
+                                        "tokenUsage": {},
+                                        // It makes room in its context, and how that went (`compaction`).
+                                        "compaction": {},
+                                        // A cursor for each prompt: where its session can be taken back to.
+                                        "cursors": {}
+                                    },
+                                    // An agent it hands work to has a session of its own (`subagents`).
+                                    "subagents": {},
                                     // AIR clients get the goal extension and the AIR tool-call report. A
                                     // command's output comes in `_meta.terminal_output_delta` pieces: an AIR
                                     // client that does not take them gets no output from Codex at all.
                                     "_meta": {
-                                        "jetbrains": { "air": { "version": 1, "capabilities": ["sessionRewind"] } },
-                                        "terminal_output_delta": true
-                                    }
+                                        "jetbrains": { "air": {
+                                            "version": 1,
+                                            "capabilities": [
+                                                "sessionRewind",
+                                                "nativeSubagentSessions",
+                                            ],
+                                        } },
+                                        "opencode/child-session-updates": true,
+                                        "terminal_output_delta": true,
+                                    },
                                 },
                                 "clientInfo": { "name": "janus", "version": janus_base::config::version() }
                             }),

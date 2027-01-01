@@ -8,7 +8,7 @@ of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file wit
 thing it did not get done), "no-basis" (hands in one without a basis, which is refused), "interface" (writes api.rs and
 hands in what the next subtask needs to know of it, with one thing not tested), "permission" (announces a pending tool call,
 then asks session/request_permission about it with three options and AIR's title and description),
-"permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "permission-two-always" (the same with two options that allow for good), "permission-marks" (the same about a command with what looks like Markdown in it), "permission-janus" (the same about a call to the board's
+"permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "permission-two-always" (the same with two options that allow for good), "permission-two" (asks about two calls at once, `fake_work.ask_two`, and hands in what came of each), "permission-marks" (the same about a command with what looks like Markdown in it), "permission-janus" (the same about a call to the board's
 `submit`, named as Antigravity names an MCP call), "opencode-asks" (runs scripts as OpenCode does where the project has it ask before every tool, `opencode_script`, and hands in how often each asked), "elicit" (asks elicitation/create with a form), "elicit-choices" (the same with choices, a number and a yes or no), "loop" (makes the same tool call five times
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "mute" (ends the turn with a few
@@ -35,10 +35,9 @@ carries 1200 input / 300 output / 1500 total for the main loop plus `_meta.quota
 (1500) and a subagent (500), the shape the Claude Code and Codex runtimes send; "usage-quiet" reports a context snapshot
 but no token usage at all; "usage-turns" asks a question in the first turn (1000 tokens) and reports 2500 for the
 answered turn: per-turn numbers that grow, which add up to 3500.
-Records outcomes write the session's transcript as Claude Code does, into
-`$CLAUDE_CONFIG_DIR/projects/<cwd>/<sid>.jsonl`: one response streamed on two lines (its last one counts: 300 input,
-80 output, 100 cache reads, 480 in all) and a subagent's response in `<sid>/subagents/` (80 in all). "records" then
-hands in and returns a prompt response claiming 1500 tokens, which must not count again; "records-crash" exits
+Calls outcomes tell each model call as it ends, as Claude Code does (`token_usage`): two of the session (300 and 180)
+and one of a subagent, under a session id of its own (80). "calls" then hands in, tells the session's total and returns a
+prompt response whose sums have 40 more, of calls it did not tell and under the model's other name; "calls-crash" exits
 mid-turn without answering, as an agent that dies.
 session/set_mode is logged ("mode <id>"), and the resource links of each prompt ("links <name>…", then each one's address, "link <uri>").
 With a `goal-sticky` file the lead reports its /goal active and never clears it; Janus's ask whether
@@ -74,6 +73,7 @@ With a `commands` file in FAKE_DIR it announces its slash commands as Claude Cod
 response to session/new or session/load (compact and its own mcp; a load first replays an older list and an old
 reply, then announces "after-load" too), and half a second after each prompt response, between turns
 ("found-skill" added, as a skill found while working).
+With a `context-after` file it says between turns how full its context is, and a session it runs beside then says its own.
 With a `steer` file in FAKE_DIR it declares `_session/steering`: a steer that arrives during
 a prompt is logged ("steer <text>") and answered "injected" (never answered with a `steer-mute` file, answered
 with a JSON-RPC error with a `steer-refuse` file). While an `open-hold` file exists, a
@@ -89,9 +89,9 @@ prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is canc
 FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stop:<reason>]" ends the turn with that stopReason; "[fail]" answers the prompt with a JSON-RPC error, as OpenCode does when its model is down; "[notice]" first sends a warning notice; "[play:<name>]" first sends the updates acp_updates.json keeps under that name, as a real agent sent them (`play`); "[stream]" writes the reply in 40
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[plan]" first sets out a plan of three steps, on the second, and says its context is 26% full; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
-"[calls]" first runs short commands one after another without a pause, hundreds a second, each on record at once, until FAKE_DIR/chat-go exists, which it then removes;
+"[kids:<how>]" first hands work to agents of its own (`fake_subagents.py`); "[calls]" first runs short commands one after another without a pause, hundreds a second, each on record at once, until FAKE_DIR/chat-go exists, which it then removes;
 "[change <file>,<file>]" first edits those files in its directory and reports each edit with its lines; "[ask-diff]" first asks to approve writing a 300-line file; "[ask-run]" first
-announces the command `git push origin main` and asks to approve it, says how it went, and stays at work until FAKE_DIR/ask-run-go exists, which it then removes; "[run-long]" first runs a command for
+announces the command `git push origin main` and asks to approve it, says how it went, and stays at work until FAKE_DIR/ask-run-go exists, which it then removes; "[ask-two]" asks about two commands at once (`fake_work.ask_two`), "[ask-once]" about one, and ends the turn when refused; "[run-long]" first runs a command for
 about 16 s whose output streams in; "[computer:works|denied|down]" first calls the program that operates this Mac as
 Codex reports it: answered, turned down by macOS, or not started at all; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
@@ -163,6 +163,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 if "login" in sys.argv:
     import fake_login
     fake_login.run()
+import fake_subagents  # noqa: E402
 import fake_rewind  # noqa: E402
 import fake_work  # noqa: E402
 
@@ -242,21 +243,11 @@ def tokens(total):
 CRITICS = {}  # sessions that critique -> the issues they are to answer for
 
 
-def write_records(sid):
-    """The session's transcript in the agent's config directory, as Claude Code keeps it."""
-    project = os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "projects", re.sub(r"[^A-Za-z0-9]", "-", os.getcwd()))
-    os.makedirs(os.path.join(project, sid, "subagents"), exist_ok=True)
-
-    def line(mid, model, output, **usage):
-        return json.dumps({"type": "assistant", "requestId": "req-" + mid, "message": {"id": mid, "model": model, "usage": {
-            "input_tokens": usage.get("input", 0), "output_tokens": output,
-            "cache_read_input_tokens": usage.get("read", 0), "cache_creation_input_tokens": 0}}}) + "\n"
-    with open(os.path.join(project, sid + ".jsonl"), "a") as f:
-        f.write(json.dumps({"type": "user", "message": {"role": "user", "content": "go"}}) + "\n")
-        f.write(line("m1", "claude-main", 50, input=300, read=100))
-        f.write(line("m1", "claude-main", 80, input=300, read=100))
-    with open(os.path.join(project, sid, "subagents", "agent-1.jsonl"), "a") as f:
-        f.write(line("m2", "claude-sub", 20, input=60))
+def model_call(sid, model, input, output, cached=0):
+    """One model call of session `sid`, told as it ends; `input` has what was read from the cache in it."""
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+        "sessionUpdate": "token_usage", "model": model, "usage": {
+            "inputTokens": input, "outputTokens": output, "totalTokens": input + output, "cachedReadTokens": cached}}}})
 
 
 def result(unresolved=None, **fields):
@@ -1042,6 +1033,9 @@ def prompt(msg):
             return {"stopReason": "cancelled"}
         if "[run-long]" in text and fake_work.run_long(here, sid):
             return {"stopReason": "cancelled"}
+        kids = re.search(r"\[kids:(\w+)\]", text)
+        if kids and fake_subagents.run(here, sid, kids.group(1)):
+            return {"stopReason": "cancelled"}
         computer = re.search(r"\[computer:(\w+)\]", text)
         if computer:
             fake_work.operate_computer(here, sid, computer.group(1))
@@ -1062,6 +1056,10 @@ def prompt(msg):
             update({"sessionUpdate": "tool_call_update", "toolCallId": "ask-run", "status": "completed" if r["outcome"].get("optionId") == "a1" else "failed"})
             if held("ask-run-go"):
                 return {"stopReason": "cancelled"}
+        if "[ask-once]" in text and fake_work.ask_once(here, sid):
+            return {"stopReason": "cancelled"}
+        if "[ask-two]" in text and fake_work.ask_two(here, sid) is None:
+            return {"stopReason": "cancelled"}
         if "[team]" in text and os.path.isfile(os.path.join(DIR, "team.json")):
             # As 招聘顾问 does: the team it designed, handed to the person to create.
             with open(os.path.join(DIR, "team.json")) as f:
@@ -1251,12 +1249,21 @@ def prompt(msg):
             return {"stopReason": "end_turn", "usage": tokens(2500)}
         hand_in(sid, result(summary="需要确认", question={"question": "用哪个名字？", "options": ["alpha", "beta"]}))
         return {"stopReason": "end_turn", "usage": tokens(1000)}
-    if outcome in ("records", "records-crash"):
-        write_records(sid)
-        if outcome == "records-crash":
+    if outcome in ("calls", "calls-crash"):
+        model_call(sid, "claude-main", 250, 50, cached=100)
+        model_call(sid, "claude-main", 150, 30, cached=100)
+        model_call(sid + "-sub", "claude-sub", 60, 20)
+        if outcome == "calls-crash":
             os._exit(1)
         hand_in(sid, result())
-        return {"stopReason": "end_turn", "usage": tokens(1500)}
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+            "sessionUpdate": "usage_update", "used": 400, "size": 200000, "cumulativeUsage": {"models": [
+                {"model": "auto/main", "usage": {"inputTokens": 440, "outputTokens": 80, "totalTokens": 520, "cachedReadTokens": 200}},
+                {"model": "claude-sub", "usage": tokens(80)}]}}}})
+        quota = {"model_usage": [
+            {"model": "auto/main", "token_count": {"totalTokens": 520, "inputTokens": 240, "cachedInputTokens": 200, "outputTokens": 80}},
+            {"model": "claude-sub", "token_count": {"totalTokens": 80, "inputTokens": 60, "outputTokens": 20}}]}
+        return {"stopReason": "end_turn", "_meta": {"quota": quota}}
     if outcome == "content" and sid in CRITICS:
         return content_turn(sid, subtask, next((ids.get(subtask, {}) for goal, ids in content()["critiques"].items() if goal in text), {}))
     if outcome == "content":
@@ -1422,6 +1429,12 @@ def prompt(msg):
             "sessionUpdate": "tool_call_update", "toolCallId": "t1",
             "status": "completed" if picked in ("a1", "a2", "a3") else "failed"}}})
         hand_in(sid, result(summary=f"picked {picked}"))
+        return {"stopReason": "end_turn"}
+    if outcome == "permission-two":
+        picked = fake_work.ask_two(sys.modules[__name__], sid)
+        if picked is None:
+            return {"stopReason": "cancelled"}
+        hand_in(sid, result(summary=f"picked {picked['two-1']} {picked['two-2']}"))
         return {"stopReason": "end_turn"}
     if outcome == "opencode-asks":
         answers = [opencode_script(sid, f"s{i}", tools) for i, tools in enumerate([
@@ -1889,6 +1902,8 @@ for line in STDIN:
             CONFIG[msg["params"]["configId"]] = msg["params"]["value"]
             log(f"set {msg['params']['configId']} {json.dumps(msg['params']['value'])}")
             res = {"configOptions": config_options()}
+        elif method == "_session/read":
+            res = fake_subagents.read(sys.modules[__name__], msg["params"])
         elif method == "_session/goal":
             log(f"goal {msg['params']['action']}")
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": msg["params"]["sessionId"], "update": {
@@ -1926,6 +1941,7 @@ for line in STDIN:
                 res = grok_turn_over(msg["params"]["sessionId"], res)
         elif method == "session/close":
             log(f"close {msg['params']['sessionId']}")
+            fake_subagents.CLOSED.add(msg["params"]["sessionId"])
             res = {}
         else:
             res = fake_rewind.answer(HERE, method, msg["params"]) or {}
@@ -1938,6 +1954,10 @@ for line in STDIN:
             announce(res["sessionId"])
         elif method == "session/load":
             announce(msg["params"]["sessionId"], "after-load")
+        elif method == "session/prompt" and os.path.exists(os.path.join(DIR, "context-after")):
+            later = threading.Timer(0.5, lambda sid: (snapshot(sid, 77000, 200000), snapshot("beside", 1000, 200000)), [msg["params"]["sessionId"]])
+            later.daemon = True
+            later.start()
         elif method == "session/prompt" and os.path.exists(os.path.join(DIR, "commands")):
             later = threading.Timer(0.5, announce, (msg["params"]["sessionId"], "found-skill"))
             later.daemon = True

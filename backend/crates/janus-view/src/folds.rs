@@ -8,16 +8,15 @@ use super::{Fold, Folds, QuotaNow, RunState, Words, fold, last_from_person, retr
 use anyhow::Result;
 use janus_agents::quota::view::resets_line;
 use janus_agents::quota::{choices, suggested};
-use janus_agents::usage::{Ledger, Running};
+use janus_agents::usage::Ledger;
 use janus_base::lang::Lang;
 use janus_kernel::Kernel;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_kernel::told::{Happened, Listener};
 use janus_model::inbox::RecordEntries;
 use janus_model::pending::{LoggedPause, RecordAsks};
-use janus_model::record::Actor;
 use janus_model::run::glance::{GoalGlance, SubtaskGlance};
-use janus_model::session::message::LastSaid;
+use janus_model::session::message::{LastSaid, WaitingSaid};
 use janus_session::quota::needs;
 use janus_session::{Member, RecordSnapshot};
 use std::collections::{HashMap, HashSet};
@@ -57,9 +56,8 @@ impl Views {
     }
 
     /// Run `id`'s usage ledger, up to and including seq `until` (all of it without); `None` when
-    /// there is no such run. The whole log is read only for a replayed position, or when the
-    /// running ledger must be made again (`usage::Running`). A live page asks with `until` its
-    /// newest event: that is the kept fold's position, and its running ledger answers.
+    /// there is no such run. A live page asks with `until` its newest event: that is the kept fold's
+    /// position, and its running ledger answers; the log is read only for a replayed one.
     pub fn usage_ledger(&self, id: &str, until: Option<i64>) -> Result<Option<Ledger>> {
         if self.k.db.record(id)?.is_none() {
             return Ok(None);
@@ -67,21 +65,9 @@ impl Views {
         let ledger = self.folds.current_mut(
             id,
             |after| self.k.db.events(id, after),
-            |f| -> Result<Option<Ledger>> {
-                // Events written since the position asked for: the ledger at it is not this one.
-                if until.is_some_and(|until| until != f.seq()) {
-                    return Ok(None);
-                }
-                if let Some(l) = f.usage.ledger() {
-                    return Ok(Some(l));
-                }
-                // Made again from the log up to the fold's own position, and kept: exactly the
-                // ledger asked for, and the next ask (the live page's always names a position)
-                // reads it instead of the whole log again.
-                f.usage = Running::of(&self.k.db.events_until(id, f.seq())?);
-                Ok(f.usage.ledger())
-            },
-        )??;
+            // Events written since the position asked for: the ledger at it is not this one.
+            |f| until.is_none_or(|until| until == f.seq()).then(|| f.usage.ledger()),
+        )?;
         if let Some(ledger) = ledger {
             return Ok(Some(ledger));
         }
@@ -190,10 +176,20 @@ impl janus_session::SaidSource for Views {
             let msg = last_from_person(&f.state, subtask, member)?.clone();
             let retractable = retractable(&f.state, subtask, member).is_some();
             // What titles a chat is the first message the person did not take back.
-            let first = f.state.msgs.iter().all(|x| x.by != Actor::User || x.seq >= msg.seq || x.retracted.is_some());
+            let first = super::waiting::first_said(&f.state, &msg);
             Some(LastSaid { msg, retractable, first })
         })?;
         Ok(said.flatten())
+    }
+
+    fn waiting(
+        &self,
+        record_id: &str,
+        id: &str,
+        subtask: Option<&str>,
+        member: Option<&str>,
+    ) -> Result<Option<WaitingSaid>> {
+        Ok(self.with_fold(record_id, None, |f| super::waiting::said(&f.state, id, subtask, member))?.flatten())
     }
 }
 

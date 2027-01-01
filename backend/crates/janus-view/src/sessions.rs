@@ -9,7 +9,7 @@ use super::turns::{self, EditedFile, Row};
 use super::{RunState, SessionTurn, Words, text, turn_over};
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
-use janus_base::text::joined_zh;
+use janus_base::text::{Clock, joined_zh};
 use janus_base::tr;
 use janus_model::dispatch::Stopper;
 use janus_model::record::Actor;
@@ -18,7 +18,10 @@ use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::event_data::LeadNext;
+use janus_model::session::SessionKey;
+use janus_model::session::compaction::{Compaction, CompactionState};
 use janus_model::session::delivery::PromptChannel;
+use janus_model::session::now::Now;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -43,6 +46,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::ToolCall,
     EventKind::ToolStarted,
     EventKind::ToolCompleted,
+    // Work it handed to an agent of its own: one line, which its end changes.
+    EventKind::SubagentSpawned,
     // A library skill the agent read: a line among its calls.
     EventKind::SkillUsed,
     EventKind::QuestionAsked,
@@ -61,6 +66,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::SessionNotice,
     // A failed model request the agent tries again: beside the turn (`Quiet`), not a line of its own.
     EventKind::SessionRetrying,
+    // The agent making room in its context: a line across the conversation, and beside the turn meanwhile.
+    EventKind::SessionCompaction,
     // The member's session as it changed Agents: the same one, or a new one.
     EventKind::SessionMoved,
     EventKind::ResultSubmitted,
@@ -284,6 +291,22 @@ impl Quiet {
         }
     }
 
+    /// The agent makes room in its context, since `e` (`session.compaction`): at once, as it does nothing
+    /// else meanwhile.
+    fn compacting(e: &Event, l: Lang) -> Quiet {
+        Quiet {
+            since: e.ts,
+            from: e.ts,
+            text: Compaction::new(CompactionState::InProgress).text(l),
+            help: l
+                .pick(
+                    "Agent 在把前面的对话缩成摘要，给后面腾出地方，完成后接着做",
+                    "The Agent is summing up the conversation so far to make room, and goes on once it is done",
+                )
+                .into(),
+        }
+    }
+
     fn of(last: Option<i64>, l: Lang) -> Option<Quiet> {
         let since = last?;
         Some(Quiet {
@@ -346,6 +369,8 @@ pub struct SessionView {
     /// The person's message Esc in the composer takes back (`aside::retractable`), while the
     /// composer takes a message; `None` when there is none.
     pub retract: Option<Retract>,
+    /// When each reply was said, by its row's id (`waiting::reply_times`).
+    pub said_at: BTreeMap<i64, String>,
     /// The conversation in turns (`turns`).
     pub rows: Vec<Row>,
     /// In a chat, which has no diff of its own: the files its turns changed (`turns::edited_files`).
@@ -369,6 +394,7 @@ pub(super) struct Drawn<'a> {
     pub member: &'a dyn Fn(&str) -> String,
     /// Whose a message is that waits to go in (`SentBy::of`).
     pub words: &'a Words,
+    pub clock: &'a Clock,
     /// `Words::loop_stopped`.
     pub stopped: Option<&'a str>,
     /// The one session laid out in full (`Layout::session`); the others keep their state only.
@@ -390,6 +416,8 @@ struct Facts {
     rest: Option<LeadRest>,
     /// The event that says it tries a failed model request again (`SessionTurn::retrying`).
     retrying: Option<i64>,
+    /// The event that says it makes room in its context (`SessionTurn::compacting`).
+    compacting: Option<i64>,
     /// Its turn ended on a question of its own (`SessionTurn::asking`).
     asking: bool,
 }
@@ -443,7 +471,13 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         // A stopped chat has no session to come back to.
         let chat = f.chat && st.run.kind == RecordKind::Solo(SoloKind::Chat) && status != Some(RecordStatus::Cancelled);
         let controls_state = f.controls(live, replaying, chat);
+        let of = |n: &&Now| match (subtask, member) {
+            (Some(t), _) => n.session == SessionKey::subtask(t),
+            (None, member) => member == Some(n.member.as_str()),
+        };
+        let context = drawn.words.now.iter().filter(of).filter_map(|n| n.context).max_by_key(|c| c.at);
         let last = events.iter().max().and_then(|s| drawn.events.get(s)).map(|e| e.ts);
+        let last = last.map(|ts| ts.max(context.map_or(0, |c| c.at)));
         // Not on the client's screen: its state, not its rows nor what sits beside them.
         let events = if drawn.only.is_some_and(|k| k != key) { vec![] } else { events };
         let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
@@ -465,6 +499,9 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mut mode = mode(&f, composer, live, st.run.kind, drawn);
+        if f.chat && f.open && live && composer == Composer::Converse && st.subagents.any_at_work(&evs, drawn.words) {
+            super::subagents::still_at_work(&mut mode, l);
+        }
         if drawn.reports && mode.enabled {
             let name = &(drawn.member)(with);
             mode.placeholder = match l {
@@ -473,14 +510,19 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             };
         }
         let retract = if mode.enabled { aside::retractable(st, subtask, member).map(Retract::of) } else { None };
+        let place = (!replaying).then_some(super::waiting::Place { open: f.open && live, writes: mode.enabled });
         let rows = turns::rows(&shown, &options);
         let requests = aside::requests(&evs, st, &rows);
         let plan = aside::plan(&evs);
         let retrying = f.retrying.and_then(|s| drawn.events.get(&s));
-        let quiet = match retrying {
+        let compacting = f.compacting.and_then(|s| drawn.events.get(&s));
+        let quiet = match (retrying, compacting) {
             _ if !busy || !requests.is_empty() => None,
-            Some(e) => Some(Quiet::retrying(e, l)),
-            None => Quiet::of(last, l),
+            (Some(e), _) => Some(Quiet::retrying(e, l)),
+            (None, Some(e)) => Some(Quiet::compacting(e, l)),
+            // It waits for those it handed work to, each of whose lines says what it does.
+            (None, None) if st.subagents.any_at_work(&evs, drawn.words) => None,
+            (None, None) => Quiet::of(last, l),
         };
         out.insert(
             key,
@@ -499,13 +541,14 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 controls: aside::controls(&evs, l),
                 controls_state,
                 commands: aside::commands(&evs),
-                usage: aside::usage(&evs, l),
+                usage: aside::usage(&evs, context, l),
                 git: subtask.and_then(|t| aside::subtask_git(&evs, t, l)),
                 notes,
                 mode,
-                pending: aside::pending(st, subtask, member, drawn.words),
+                pending: aside::pending(st, subtask, member, place, drawn.words),
                 requests,
                 retract,
+                said_at: super::waiting::reply_times(&rows, drawn.events, drawn.clock, l),
                 edited: if f.chat { turns::edited_files(&rows) } else { vec![] },
                 rows,
                 events,
@@ -556,6 +599,7 @@ fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
         chat: false,
         rest: None,
         retrying: turn.and_then(|s| s.retrying),
+        compacting: turn.and_then(|s| s.compacting),
         asking: turn.is_some_and(|s| s.asking),
     }
 }
@@ -582,6 +626,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             chat: true,
             rest: None,
             retrying: turn.retrying,
+            compacting: turn.compacting,
             asking: turn.asking,
         }
     } else {
@@ -599,6 +644,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             chat: false,
             rest: if lead { st.lead_rest() } else { None },
             retrying: turn.retrying,
+            compacting: turn.compacting,
             asking: turn.asking,
         }
     }

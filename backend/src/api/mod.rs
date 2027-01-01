@@ -11,7 +11,8 @@
 //! prefix (`records`), and puts the check of who asks (`janus_access::guard`) and the wording
 //! of refusals around them all. What it serves itself meets several parts: the service's meta and
 //! `janus status` (`setup`), starting a chat or a team's work (`start`), the Artifact pages
-//! (`artifacts`) and their way to other devices (`other_devices`), which have a listener of their own.
+//! (`artifacts`) and their way to other devices (`other_devices`), which have a listener of their own, and
+//! the page the apps draw a reply's diagrams with (`janus_artifact_kit::diagram`).
 
 use crate::app::App;
 use axum::Router;
@@ -89,6 +90,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/start/draft", post(start::draft))
         .route("/api/start/suggest", post(start::suggest))
         .merge(records(&app))
+        .route("/api/diagram-page", get(async || axum::response::Html(janus_artifact_kit::diagram::page())))
         .route("/api/other-devices", get(other_devices::setting).put(other_devices::choose))
         .merge(artifacts::pages())
         .merge(artifacts::this_mac())

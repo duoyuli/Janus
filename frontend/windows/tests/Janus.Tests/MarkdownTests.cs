@@ -20,6 +20,17 @@ public sealed class MarkdownTests
     }
 
     [Fact]
+    public void A_mermaid_block_is_a_diagram_once_it_is_whole()
+    {
+        const string drawn = "graph TD\n  A --> B";
+        Assert.Equal([new Block.Diagram(drawn)], Reader.Read($"```mermaid\n{drawn}\n```"));
+        Assert.Equal([new Block.Diagram(drawn)], Reader.Read($"~~~Mermaid\n{drawn}\n~~~"));
+        // Still being written, or of another language.
+        Assert.Equal([new Block.Code("mermaid", drawn)], Reader.Read($"```mermaid\n{drawn}"));
+        Assert.Equal([new Block.Code("text", drawn)], Reader.Read($"```text\n{drawn}\n```"));
+    }
+
+    [Fact]
     public void Lists_keep_their_numbers_their_boxes_and_what_is_in_them()
     {
         var list = Assert.IsType<Block.List>(Assert.Single(Reader.Read("3. 一\n4. 二\n   - [x] 做了\n   - [ ] 没做")));

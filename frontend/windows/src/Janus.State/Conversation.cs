@@ -72,6 +72,32 @@ public sealed class Conversation(SessionTarget target) : Observable
     /// <summary>The newest message is there to take back, and nothing is written that it would come before.</summary>
     public bool CanTakeBack => Session.Retract is not null && Session.Mode.Enabled && Empty;
 
+    /// <summary>What was asked of a message that waits, and is not seen yet in what the server shows: a button clicked twice asks once.</summary>
+    private readonly HashSet<string> changing = [];
+    /// <summary>Those taken out of the queue: out of view at once, not when the view is next read.</summary>
+    private readonly HashSet<string> gone = [];
+
+    /// <summary>The messages on their way, newest last.</summary>
+    public IReadOnlyList<Pending> OnTheirWay => [.. Session.Pending.Where(p => !gone.Contains(p.Id))];
+
+    public bool Changing(Pending message) => changing.Contains(message.Id);
+
+    /// <summary>Whether <paramref name="message"/> was free to be changed; from now on it is not.</summary>
+    internal bool Change(Pending message)
+    {
+        if (!changing.Add(message.Id)) return false;
+        Tell(nameof(OnTheirWay));
+        return true;
+    }
+
+    /// <summary>What was asked of it was done, or it can be asked again.</summary>
+    internal void Changed(Pending message, bool free, bool left)
+    {
+        if (free) changing.Remove(message.Id);
+        if (left) gone.Add(message.Id);
+        Tell(nameof(OnTheirWay));
+    }
+
     /// <summary>The requests over the composer, oldest first, each with the row it is about.</summary>
     public IReadOnlyList<(AskCard Card, int? Row)> Waiting { get; private set; } = [];
 
@@ -216,7 +242,7 @@ public sealed class Conversation(SessionTarget target) : Observable
 
     private void Lay()
     {
-        Rows = Row.All(Session.Rows, view, hand);
+        Rows = Row.All(Session.Rows, view, hand, Session.SaidAt);
         Tell(nameof(Rows));
     }
 }

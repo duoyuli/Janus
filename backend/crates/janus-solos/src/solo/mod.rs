@@ -122,6 +122,16 @@ impl Solo {
         st.status.is_active() || !st.sessions.is_empty()
     }
 
+    /// Whether an agent its own handed work to is still at it: it may be after the turn.
+    pub(crate) fn subagents_at_work(&self) -> bool {
+        self.solos().is_some_and(|s| s.sessions.subagents.any_at_work(&self.hub.id))
+    }
+
+    /// Whether its agent is at work, in a turn or not.
+    pub(crate) fn at_work(&self) -> bool {
+        self.hub.st.lock().unwrap().main.in_turn() || self.subagents_at_work()
+    }
+
     /// What the action rule reads about it live, from its state `st`, held by the caller.
     pub fn facts(&self, st: &HubState<SoloState>) -> SoloFacts {
         SoloFacts {

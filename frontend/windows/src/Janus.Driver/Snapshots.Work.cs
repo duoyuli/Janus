@@ -50,7 +50,7 @@ public sealed partial class Snapshots
         return true;
     }
 
-    /// <summary>What shows beside the conversation: `page subtask:T1`, `member:lead`, `changes`, `plan`, `files`, `audit`, `work:&lt;id&gt;` (what the chat handed out); `replay:3` shows the page as it was at event 3; `full` gives it the page or puts it back; anything
+    /// <summary>What shows beside the conversation: `page subtask:T1`, `member:lead`, `changes`, `plan`, `files`, `audit`, `work:&lt;id&gt;` (what the chat handed out), `subagent:&lt;id&gt;` (one of its agent's own, by a line it has); `replay:3` shows the page as it was at event 3; `full` gives it the page or puts it back; anything
     /// else closes it.</summary>
     private static void Page(RecordModel run, string arg)
     {
@@ -64,6 +64,7 @@ public sealed partial class Snapshots
             "files" => new PanelTab.Files(),
             "audit" => new PanelTab.Audit(),
             "work" when run.View.Dispatched.Item(id) is { } work => new PanelTab.Work(id, work.Owner),
+            "subagent" when Subagents(run).FirstOrDefault(s => s.Id == id) is { } one => new PanelTab.Subagent(id, one.Name, null),
             _ => null,
         };
         if (what == "replay") run.GoTo(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture));
@@ -72,12 +73,19 @@ public sealed partial class Snapshots
         else run.Panel.Show(tab);
     }
 
+    /// <summary>The lines of subagents in the conversation with the lead.</summary>
+    private static IEnumerable<Line.Subagent> Subagents(RecordModel run) => run.Lead.Rows.OfType<Row.Item>().Select(i => i.Piece.Line).OfType<Line.Subagent>();
+
+    private static Json Told(RecordModel run) => Json.List(Subagents(run).Select(s => Json.Of(("id", s.Id), ("name", s.Name), ("state", s.State.ToString().ToLowerInvariant()), ("words", SubagentLine.Words(run.Lead, s)),
+        ("badge", s.Badge?.Text), ("took", s.Took), ("said", s.Said), ("opens", s.Opens))));
+
     /// <summary>The panel's part as `page` names it.</summary>
     private static string? Name(PanelTab? tab) => tab switch
     {
         PanelTab.Subtask(var id) => $"subtask:{id}",
         PanelTab.Member(var id) => $"member:{id}",
         PanelTab.Work(var id, _) => $"work:{id}",
+        PanelTab.Subagent(var id, _, _) => $"subagent:{id}",
         PanelTab other => other.GetType().Name.ToLowerInvariant(),
         null => null,
     };
@@ -197,6 +205,8 @@ public sealed partial class Snapshots
             ("replay", run.Replay), ("audit", run.Audit is var log && !log.Loaded ? Json.Null : Json.Of(("events", log.Events.Count), ("rows", Json.List(log.Rows.Select(e => (Json)e.Seq))), ("category", log.Category), ("subtask", log.Subtask), ("actor", log.Actor),
                 ("open", log.Selected), ("ok", log.Rules.Ok), ("line", log.Rules.Text))),
             ("conversations", Json.Of([.. run.Shown.Select(t => (t.Target.Key, Talk(run, t)))])), ("note", view.Note), ("dispatched", Handed(run)),
+            ("subagents", Told(run)), ("subagent", run.Subagent is not { } did ? Json.Null : Json.Of(("loaded", did.Loaded), ("said", did.View.LastSaid), ("subagents", Told(did)),
+                ("tabs", Strings((run.Panel.Open as PanelTab.Subagent)?.Way.Select(s => s.Name) ?? [])), ("rows", Json.List(did.Lead.Rows.Select(Row))))),
             ("lastReply", Strings(Reader.Read(view.LastSaid).Select(Named))),
             ("conversation", Reading(talks.FirstOrDefault())), ("beside", Reading(talks.Skip(1).LastOrDefault())));
 
@@ -220,7 +230,7 @@ public sealed partial class Snapshots
             ("placeholder", talk.Session.Mode.Placeholder), ("enabled", talk.Session.Mode.Enabled), ("buttons", Strings(talk.Session.Mode.Buttons.Select(b => b.Label))),
             ("suggestions", Offered(talk.Suggestions)), ("ghost", offered?.Ghost), ("suggestNote", offered?.Note), ("blocked", offered?.Blocked),
             ("janus", resources), ("resources", resources is null ? Json.Null : talk.Resources.Value?[resources] ?? Json.Null), ("retract", talk.Session.Retract?.Id),
-            ("onTheirWay", Strings(talk.Session.Pending.Select(p => p.Text))),
+            ("onTheirWay", Strings(talk.OnTheirWay.Select(p => p.Text))), ("pending", Json.List(talk.OnTheirWay.Select(p => Json.Of(("text", p.Text), ("label", p.Label), ("images", p.Images.Count), ("acts", Strings(p.Acts.Select(a => a.Label))))))),
             ("bubbles", Json.List(talk.Rows.OfType<Row.Item>().Select(i => i.Piece.Line).OfType<Line.Bubbles>().SelectMany(b => b.Items).Select(b => Json.Of(("text", b.Text), ("via", b.Via), ("by", b.By?.Line), ("images", b.Images.Count))))),
             ("controls", Strings(talk.Session.Controls.Select(c => c.Label))));
     }
@@ -242,7 +252,7 @@ public sealed partial class Snapshots
         })),
         Row.Head h => Json.Of(("kind", "head"), ("id", h.Id), ("member", h.Member), ("open", Opened(h.Open)), ("running", h.Running), ("stats", h.Stats), ("summary", h.Summary)),
         Row.Activity a => Json.Of(("kind", "activity"), ("id", a.Id), ("calls", a.Calls.Count), ("open", Opened(a.Open))),
-        Row.Text t => Json.Of(("kind", t.Reply ? "reply" : "text"), ("id", t.Id), ("text", t.Words)),
+        Row.Text t => Json.Of(("kind", t.Reply ? "reply" : "text"), ("id", t.Id), ("text", t.Words), ("said", t.Spoken?.At)),
         Row.Edits e => Json.Of(("kind", "edits"), ("files", Json.List(e.Files.Select(f => Json.Of(("path", f.Path), ("added", f.Added), ("removed", f.Removed)))))),
         Row.Post p => Json.Of(("kind", "post"), ("id", p.Id), ("title", p.News.Title), ("subtask", p.News.Subtask), ("progress", p.News.Progress), ("drawn", Drawn(p.News.Act, p.News.Asked, p.News.Submitted, p.News.Found, p.News.Brought))),
         _ => Json.Null,
@@ -271,6 +281,7 @@ public sealed partial class Snapshots
         Block.Paragraph => "para",
         Block.List l => l.From is null ? "list" : "ordered",
         Block.Code c => "code:" + c.Language,
+        Block.Diagram => "diagram",
         Block.Quote => "quote",
         Block.Table t => "table:" + string.Join(',', t.Head.Select(cell => string.Concat(cell.Select(s => s.Text)))),
         _ => "rule",

@@ -1,3 +1,4 @@
+using System.Text;
 using Janus.Base;
 using Janus.Wire;
 
@@ -58,6 +59,7 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
     /// <summary>Everything, once, then the first page and the stream.</summary>
     public async Task Boot()
     {
+        if (Services.Diagrams is { } diagrams) diagrams.Reads = async () => Encoding.UTF8.GetString(await Api.Data("/api/diagram-page"));
         await Task.WhenAll(LoadMeta(), LoadSetup(), LoadSidebar());
         if (closed.IsCancellationRequested) return;
         // What needs the person comes first.

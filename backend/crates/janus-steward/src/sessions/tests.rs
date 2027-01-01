@@ -548,6 +548,8 @@ fn januss_own_records_tell_answers_refusals_and_calls_apart() {
             "tool.call",
             json!({ "callId": "t1", "tool": "Bash", "input": "cargo test", "output": "exit 1", "status": "failed" }),
         ),
+        ("lead", "subagent.spawned", json!({ "id": "k1", "name": "查排序", "prompt": "查还有哪些列表用了同样的排序" })),
+        ("lead", "subagent.ended", json!({ "id": "k1", "name": "查排序", "state": "completed", "said": "共 3 处" })),
         ("user", "run.cancelled", json!({})),
     ];
     for (i, (actor, kind, data)) in log.into_iter().enumerate() {
@@ -563,6 +565,8 @@ fn januss_own_records_tell_answers_refusals_and_calls_apart() {
             "refused git push",
             "called cargo test",
             "went_wrong exit 1",
+            "called 查排序",
+            "came_back ",
             "stopped "
         ]
     );

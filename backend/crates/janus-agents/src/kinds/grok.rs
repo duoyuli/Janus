@@ -8,8 +8,8 @@
 //! employee has another.
 
 use super::{
-    Account, AccountLogin, ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Place,
-    Profile, Rewind, SessionFolders,
+    Account, AccountLogin, ApiCheck, CompactionSaid, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept,
+    OpeningMode, Place, Profile, Rewind, Said, SessionFolders, TurnUsage,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::runtimes::{Packed, RuntimeDef, Source};
@@ -17,6 +17,7 @@ use crate::usage::Tokens;
 use crate::{Agent, AuthMethod};
 use anyhow::Result;
 use janus_base::paths::Written;
+use janus_model::session::compaction::CompactionState;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -133,8 +134,11 @@ pub(super) static PROFILE: Profile = Profile {
     // It has a `/goal` of its own, which Janus does not lead with.
     goal: None,
     plan_call: None,
+    subagents: Some(&super::subagents::GROK),
     retrying: None,
+    compaction: Some(compaction),
     turn_failed: None,
+    tokens_said: Some(tokens_said),
     turn_usage: Some(turn_usage),
     account_notice: None,
     instructions: InstructionChannel::System,
@@ -185,29 +189,63 @@ const TICKS_PER_USD: f64 = 1e10;
 /// `modelUsage`. The counts beside it in `_meta` are only the last call's; its `turn_completed`
 /// notification repeats these. Grok's input includes what was read from and written to the cache, which
 /// Janus counts apart. A cost that Grok says is not all of it is none.
-fn turn_usage(res: &Value) -> Option<Value> {
+fn turn_usage(res: &Value) -> Option<TurnUsage> {
     let meta = &res["_meta"];
     let usage = Some(&meta["usage"]).filter(|u| u.is_object())?;
-    let mut data = tokens(usage).write();
     let rows: Vec<(&String, &Value)> = usage["modelUsage"].as_object().into_iter().flatten().collect();
     // Alone, the model goes by the name it is picked by (`grok-4.7`), not that of its build.
     let picked = meta["modelId"].as_str().filter(|m| rows.len() == 1 && !m.is_empty());
-    let models: Vec<Value> = rows
-        .into_iter()
-        .map(|(name, row)| {
-            let mut counts = tokens(row).write();
-            counts["model"] = json!(picked.unwrap_or(name));
-            counts
-        })
-        .collect();
-    if !models.is_empty() {
-        data["models"] = json!(models);
+    let mut models: Vec<(String, Tokens)> =
+        rows.into_iter().map(|(name, row)| (picked.unwrap_or(name).to_owned(), tokens(row))).collect();
+    if models.is_empty() {
+        models.push((String::new(), tokens(usage)));
     }
     let partial = usage["costIsPartial"] == true || usage["usageIsIncomplete"] == true;
-    if let Some(ticks) = usage["costUsdTicks"].as_f64().filter(|_| !partial) {
-        data["turnCost"] = json!({ "amount": ticks / TICKS_PER_USD, "currency": "USD" });
+    let ticks = usage["costUsdTicks"].as_f64().filter(|_| !partial);
+    let cost = ticks.map(|ticks| json!({ "amount": ticks / TICKS_PER_USD, "currency": "USD" }));
+    Some(TurnUsage { models, cost })
+}
+
+/// Grok's `response_completed`: one model call, of the session or of a subagent's under that one's id. Its
+/// input is apart from the cache, unlike the turn's in `turn_usage`.
+fn tokens_said(method: &str, params: &Value) -> Option<Said> {
+    let u = &params["update"];
+    if method != "_x.ai/session_notification" || u["sessionUpdate"] != "response_completed" {
+        return None;
     }
-    Some(data)
+    let n = |k: &str| u["usage"][k].as_i64();
+    let (input, output) = (n("input_tokens")?, n("output_tokens")?);
+    let (read, written) = (n("cache_read_input_tokens"), n("cache_creation_input_tokens"));
+    Some(Said::Call(
+        None,
+        Tokens {
+            input: Some(input),
+            output: Some(output),
+            cached_read: read,
+            cached_write: written,
+            thought: n("reasoning_tokens"),
+            total: Some(input + output + read.unwrap_or(0) + written.unwrap_or(0)),
+        },
+    ))
+}
+
+/// Grok's `auto_compact_*`, which it also sends for a `/compact`: only that it is done then.
+fn compaction(method: &str, params: &Value) -> Option<CompactionSaid> {
+    let u = (method == "_x.ai/session_notification").then_some(&params["update"])?;
+    let state = match u["sessionUpdate"].as_str()? {
+        "auto_compact_started" => CompactionState::InProgress,
+        "auto_compact_completed" => CompactionState::Completed,
+        "auto_compact_failed" => CompactionState::Failed,
+        "auto_compact_cancelled" => CompactionState::Cancelled,
+        _ => return None,
+    };
+    Some(CompactionSaid {
+        id: None,
+        state,
+        before: u["tokens_before"].as_i64(),
+        after: u["tokens_after"].as_i64(),
+        error: u["error"].as_str().map(str::to_owned),
+    })
 }
 
 fn tokens(c: &Value) -> Tokens {
@@ -302,29 +340,22 @@ mod tests {
         let mut res = json!({ "stopReason": "end_turn", "_meta": {
             "modelId": "grok-4.7", "inputTokens": 14350, "outputTokens": 20, "totalTokens": 14370, "usage": usage
         } });
-        let data = turn_usage(&res).unwrap();
-        assert_eq!(
-            (data["inputTokens"].as_i64(), data["cachedReadTokens"].as_i64(), data["totalTokens"].as_i64()),
-            (Some(12220), Some(16384), Some(28698))
-        );
-        assert_eq!(data["thoughtTokens"], 62);
-        assert_eq!(data["models"].as_array().unwrap().len(), 1);
-        assert_eq!(
-            (&data["models"][0]["model"], &data["models"][0]["totalTokens"]),
-            (&json!("grok-4.7"), &json!(28698))
-        );
-        assert_eq!(data["turnCost"], json!({ "amount": 0.01128664, "currency": "USD" }));
+        let turn = turn_usage(&res).unwrap();
+        let [(model, used)] = &turn.models[..] else { panic!("one model") };
+        assert_eq!((model.as_str(), used.total, used.thought), ("grok-4.7", Some(28698), Some(62)));
+        assert_eq!((used.input, used.cached_read), (Some(12220), Some(16384)));
+        assert_eq!(turn.cost.unwrap(), json!({ "amount": 0.01128664, "currency": "USD" }));
 
         res["_meta"]["usage"]["modelUsage"]["grok-mini"] = json!({ "totalTokens": 5 });
         let two = turn_usage(&res).unwrap();
-        let names: Vec<&str> = two["models"].as_array().unwrap().iter().filter_map(|m| m["model"].as_str()).collect();
+        let names: Vec<&str> = two.models.iter().map(|(m, _)| m.as_str()).collect();
         assert_eq!(names, ["grok-4.7-build", "grok-mini"], "several go by the names reported");
         for flag in ["costIsPartial", "usageIsIncomplete"] {
             let mut partial = res.clone();
             partial["_meta"]["usage"][flag] = json!(true);
-            assert!(turn_usage(&partial).unwrap().get("turnCost").is_none(), "{flag}");
+            assert!(turn_usage(&partial).unwrap().cost.is_none(), "{flag}");
         }
-        assert_eq!(turn_usage(&json!({ "stopReason": "end_turn", "_meta": { "totalTokens": 5 } })), None);
+        assert!(turn_usage(&json!({ "stopReason": "end_turn", "_meta": { "totalTokens": 5 } })).is_none());
     }
 
     /// Copying Grok's setup brings its models and sign-in, and finds the keys its custom models

@@ -133,6 +133,9 @@ pub struct SessionTurn {
     /// longer does.
     #[serde(skip)]
     pub retrying: Option<i64>,
+    /// The `session.compaction` that says the agent makes room in its context, until it is done.
+    #[serde(skip)]
+    pub compacting: Option<i64>,
     /// A message waits for its session, which is opening: it is about to begin a turn.
     #[serde(skip)]
     pub opening: bool,
@@ -144,7 +147,7 @@ pub struct SessionTurn {
 impl SessionTurn {
     /// A session that just opened: the agent at work.
     pub const OPENED: SessionTurn =
-        SessionTurn { person: false, idle: false, retrying: None, opening: false, asking: false };
+        SessionTurn { person: false, idle: false, retrying: None, compacting: None, opening: false, asking: false };
 
     /// Whether the agent is at it: neither waiting for a message nor for the answer to its question.
     pub(super) fn is_going(self) -> bool {
@@ -167,11 +170,14 @@ impl SessionTurn {
             EventKind::SessionInterrupted if truthy(&d["finish"]) => SessionTurn { person: false, ..self },
             EventKind::SessionInterrupted => SessionTurn { person: true, ..self },
             EventKind::SessionRetrying => SessionTurn { retrying: (!truthy(&d["over"])).then_some(e.seq), ..self },
+            EventKind::SessionCompaction => {
+                SessionTurn { compacting: (d["state"] == "in_progress").then_some(e.seq), ..self }
+            }
             EventKind::MemberStatus if turn_over(d) => self.with_idle(true),
             EventKind::MemberStatus if still_asking(d) => SessionTurn { asking: true, ..self },
             EventKind::UserMessage | EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Prompt) => {
-                // A new turn: a retry the service was stopped in is not this one's.
-                SessionTurn { idle: false, retrying: None, asking: false, ..self }
+                // A new turn: a retry or a compaction the service was stopped in is not this one's.
+                SessionTurn { idle: false, retrying: None, compacting: None, asking: false, ..self }
             }
             EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Next) => SessionTurn { opening: true, ..self },
             EventKind::MessageDelivered => self.with_idle(false),
@@ -575,6 +581,16 @@ impl Request {
     }
 }
 
+/// How a subtask and its member stand while an approval or a form (`kind`) is out.
+fn waiting(kind: RequestKind) -> (SubtaskShown, MemberStatus) {
+    match kind {
+        RequestKind::Approval => (SubtaskShown::WaitingForApproval, MemberStatus::WaitingForApproval),
+        RequestKind::Question | RequestKind::Input | RequestKind::Session => {
+            (SubtaskShown::WaitingForInput, MemberStatus::WaitingForInput)
+        }
+    }
+}
+
 /// One delivery (`run.delivered`): what the lead handed over at the end of a round.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -692,6 +708,9 @@ pub struct RunState {
     /// Each session's events (`sessions::target`), and each agent's own turn over its events.
     #[serde(skip)]
     pub(super) sessions: sessions::SessionFold,
+    /// The agents its agents handed work to by themselves.
+    #[serde(skip)]
+    pub(super) subagents: super::subagents::SubagentFold,
 }
 
 /// A reply the lead wrote (`member.message` outside any subtask).
@@ -786,9 +805,23 @@ impl RunState {
         let own = self.sessions.turn("lead");
         let does = |t: &&SubtaskView| Actor::of(&t.member) == Actor::Lead;
         match self.subtasks.iter().filter(does).find_map(|t| t.session.filter(|s| s.is_going())) {
-            Some(s) => SessionTurn { idle: false, retrying: own.retrying.or(s.retrying), ..own },
+            Some(s) => SessionTurn {
+                idle: false,
+                retrying: own.retrying.or(s.retrying),
+                compacting: own.compacting.or(s.compacting),
+                ..own
+            },
             None => own,
         }
+    }
+
+    /// Whether the session `e` (`session.compaction`) is of still makes the room it tells of.
+    pub(super) fn is_compacting(&self, e: &Event) -> bool {
+        let turn = match e.subtask.as_deref() {
+            Some(id) => self.subtask(id).and_then(|t| t.session),
+            None => Some(self.sessions.turn(&e.actor)),
+        };
+        turn.is_some_and(|t| t.is_going() && t.compacting == Some(e.seq))
     }
 
     /// Whether the session `subtask` names goes on: the subtask's, or the lead's own.
@@ -851,6 +884,29 @@ impl RunState {
 
     fn drop_key(&mut self, key: &str) {
         self.inbox.retain(|r| r.kind == RequestKind::Session || r.key != key);
+    }
+
+    /// What member `id` asked that is still open, an approval or a form: an agent may have several out at once.
+    pub(super) fn asks(&self, id: &str) -> Option<&Request> {
+        self.inbox
+            .iter()
+            .find(|r| matches!(r.kind, RequestKind::Approval | RequestKind::Input) && r.member.as_deref() == Some(id))
+    }
+
+    /// The approval or form `key` is settled. Whoever asked goes on, now doing `phase`, unless it waits for
+    /// another one it asked beside it.
+    fn request_settled(&mut self, key: &str, subtask: Option<&str>, phase: MemberStatus) {
+        let asked = self.inbox.iter().find(|r| r.key == key).and_then(|r| Some((r.member.clone()?, waiting(r.kind))));
+        self.drop_key(key);
+        let Some((asker, was)) = asked else { return };
+        let now = self.asks(&asker).map(|r| waiting(r.kind)).unwrap_or((SubtaskShown::Running, phase));
+        if let Some(x) = subtask.and_then(|id| self.subtask_mut(id)).filter(|x| x.status == was.0) {
+            x.status = now.0;
+        }
+        let a = self.member(&asker);
+        if a.phase == was.1 {
+            a.phase = now.1;
+        }
     }
 
     /// Its session closes: no turn, no waiting reply, and its attempt stops at `now`.
@@ -977,10 +1033,13 @@ impl RunState {
             EventKind::GoalStatus => self.member("lead").say(e),
             EventKind::DecisionWithdrawn => {
                 let key = text(&d["key"]);
-                self.drop_key(&key);
+                self.request_settled(&key, t.as_deref(), MemberStatus::Thinking);
+                let others = t.as_deref().is_some_and(|t| {
+                    self.inbox.iter().any(|r| r.kind != RequestKind::Session && r.subtask.as_deref() == Some(t))
+                });
                 if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
                     t.session = t.session.map(|s| s.after(e, d));
-                    if t.status.waits_on_person() {
+                    if t.status.waits_on_person() && !others {
                         t.status = SubtaskShown::Running;
                     }
                 }
@@ -1033,14 +1092,26 @@ impl RunState {
             EventKind::MemberStatus => self.on_member_status(e, d, t.as_deref()),
             // The agent's own report of a call to Janus's: Janus's record says where it is.
             EventKind::ToolStarted if janus_echo(d) => {}
+            // A call beside the one it asks about: it waits for the answer all the same.
+            EventKind::ToolStarted if self.asks(&e.actor).is_some() => {}
             EventKind::ToolStarted => {
                 let a = self.member(&e.actor);
                 a.phase = if CalledTool::of(&text(&d["tool"])).is(JanusTool::Wait) {
                     MemberStatus::WaitingForMember
                 } else {
-                    MemberStatus::RunningTool
+                    MemberStatus::of_call(&text(&d["tool"]), &e.text)
                 };
                 a.say(e);
+            }
+            // The call it was last said to be in, with the name it got while it ran.
+            EventKind::ToolCall => {
+                let same = |said: &Event| {
+                    said.kind() == EventKind::ToolStarted
+                        && said.data.as_ref().is_some_and(|s| s["callId"].is_string() && s["callId"] == d["callId"])
+                };
+                if let Some(said) = self.member(&e.actor).said.as_mut().filter(|said| same(said)) {
+                    said.text = e.text.clone();
+                }
             }
             EventKind::ToolCompleted => {
                 if let (Some(id), Some(args)) = (&e.subtask, Found::reported(e)) {
@@ -1055,7 +1126,10 @@ impl RunState {
                     a.say(e);
                 }
             }
-            EventKind::SessionTakenOver | EventKind::SessionInterrupted | EventKind::SessionRetrying => {
+            EventKind::SessionTakenOver
+            | EventKind::SessionInterrupted
+            | EventKind::SessionRetrying
+            | EventKind::SessionCompaction => {
                 if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
                     x.session = x.session.map(|s| s.after(e, d));
                 }
@@ -1130,28 +1204,13 @@ impl RunState {
             EventKind::InputAnswered => {
                 let key = text(&d["key"]);
                 self.answers.insert(key.clone(), d["action"].clone());
-                self.drop_key(&key);
-                if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id))
-                    && x.status == SubtaskShown::WaitingForInput
-                {
-                    x.status = SubtaskShown::Running;
-                }
-                if let Some(to) = &e.to {
-                    self.member(to).phase = MemberStatus::Thinking;
-                }
+                self.request_settled(&key, t.as_deref(), MemberStatus::Thinking);
             }
             EventKind::ApprovalGranted | EventKind::ApprovalDenied => {
                 let key = text(&d["key"]);
                 let granted = e.kind() == EventKind::ApprovalGranted;
                 self.answers.insert(key.clone(), json!(if granted { "granted" } else { "denied" }));
-                self.drop_key(&key);
-                if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id))
-                    && x.status == SubtaskShown::WaitingForApproval
-                {
-                    x.status = SubtaskShown::Running;
-                    let member = x.member.clone();
-                    self.member(&member).phase = MemberStatus::RunningTool;
-                }
+                self.request_settled(&key, t.as_deref(), MemberStatus::RunningTool);
             }
             // The lead deals with a failure (it reads it on the board), so nothing waits for the
             // person.
@@ -1435,6 +1494,7 @@ impl RunState {
                 work: Work::None,
                 handed: janus_model::dispatch::HandedBack::deserialize(&d["handed"]).ok(),
                 of_steward: By::steward_said(d),
+                of_page: By::page_said(d),
                 passed: Passed::of(d),
                 of_chat: By::chat_said(d),
                 of_loop: By::loop_said(d).then(|| text(&d["byName"])),
@@ -1499,12 +1559,12 @@ impl RunState {
 
     /// An agent asking for an approval, or the person to answer.
     fn on_request(&mut self, e: &Event, d: &Value, t: Option<&str>) {
-        let approval = e.kind() == EventKind::ApprovalRequested;
+        let kind = if e.kind() == EventKind::ApprovalRequested { RequestKind::Approval } else { RequestKind::Input };
         if let Some(x) = t.and_then(|id| self.subtask_mut(id)) {
-            x.status = if approval { SubtaskShown::WaitingForApproval } else { SubtaskShown::WaitingForInput };
+            x.status = waiting(kind).0;
         }
         self.inbox.push(Request {
-            kind: if approval { RequestKind::Approval } else { RequestKind::Input },
+            kind,
             key: text(&d["key"]),
             seq: e.seq,
             ts: e.ts,
@@ -1515,7 +1575,7 @@ impl RunState {
             session: None,
         });
         let a = self.member(&e.actor);
-        a.phase = if approval { MemberStatus::WaitingForApproval } else { MemberStatus::WaitingForInput };
+        a.phase = waiting(kind).1;
         a.say(e);
     }
 
