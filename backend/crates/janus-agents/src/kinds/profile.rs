@@ -83,6 +83,8 @@ pub struct Profile {
     pub goal: Option<Goal>,
     /// Its plan, for one that writes it with a tool of its own rather than ACP's `plan` update.
     pub plan_call: Option<PlanCall>,
+    /// How it tells of the agents it hands work to by itself; `None` for a kind that has none.
+    pub subagents: Option<&'static super::subagents::Subagents>,
     /// What an update says of a model request the agent is trying again by itself, for one that reports
     /// it.
     pub retrying: Option<fn(&Value) -> Option<Retrying>>,

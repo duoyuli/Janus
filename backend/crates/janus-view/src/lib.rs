@@ -46,7 +46,9 @@ mod review;
 mod sessions;
 mod store;
 mod stream;
+mod subagents;
 pub use sessions::Whose;
+pub use subagents::SubagentPage;
 mod state;
 pub mod suggest;
 pub mod testkit;
@@ -145,6 +147,7 @@ impl Fold {
         self.traces.apply(e, d);
         self.feed.apply(e);
         self.asked.apply(e);
+        self.state.subagents.apply(e);
         self.timeline.apply(&self.state, e, d);
         if e.kind() == EventKind::MemoryConsolidated {
             self.consolidated = Some(d.clone());

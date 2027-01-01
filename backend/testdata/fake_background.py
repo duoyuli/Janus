@@ -6,6 +6,7 @@
 FAKE_DIR/bg-<name> exists (it then ends with the exit code that file holds, 0 for an empty one) or it is stopped, and the turn
 goes on. "[bg:<name>:<lines>]" first prints that many lines at once. Once it is done every kind but Codex says so in a turn
 of its own ("<name> 跑完了"). While FAKE_DIR/own-hold exists that turn stays at work; with FAKE_DIR/own-asks it asks for an approval first.
+"[bg-kid:<name>]" has a subagent start it (as AIR tells of them), which is then at work until the client cancels.
 With FAKE_DIR/bg-asks an approval is asked for while the command runs, in no turn at all.
 An agent that was not told Janus follows them, or was told to keep from it, logs "background off" and starts none.
 """
@@ -41,6 +42,7 @@ KILLED = set()
 OWN = threading.Lock()
 CANCEL = threading.Event()
 ANSWER = {}
+KIDS = []
 
 
 def kind(agent):
@@ -73,6 +75,11 @@ def start(agent, sid, prompt):
     for name, lines in re.findall(r"\[bg:(\w+)(?::(\d+))?\]", prompt):
         if ON:
             begin(agent, sid, name, int(lines or 0))
+    for name in re.findall(r"\[bg-kid:(\w+)\]", prompt):
+        kid = f"kid-{name}"
+        KIDS.append(kid)
+        update(agent, sid, {"sessionUpdate": "subagent_spawned", "subagentSessionId": kid, "name": f"查 {name}", "task": "", "prompt": f"运行 {name}"})
+        begin(agent, kid, name, 0)
 
 
 def begin(agent, sid, name, lines):
@@ -193,6 +200,11 @@ def takes(agent, msg):
     """Whether client message `msg` is about a background command or the agent's own turn. A prompt waits here for that
     turn to end, then goes its way."""
     method, mid = msg.get("method"), msg.get("id")
+    if method == "session/cancel" and KIDS:
+        for kid in KIDS:
+            update(agent, msg["params"]["sessionId"], {"sessionUpdate": "subagent_state_update", "subagentSessionId": kid, "state": "cancelled"})
+        KIDS.clear()
+        return True
     if method == "session/cancel" and OWN.locked():
         CANCEL.set()
         return True

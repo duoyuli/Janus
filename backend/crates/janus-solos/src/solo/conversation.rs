@@ -328,10 +328,13 @@ impl Conversant for Solo {
         self.kind.closes_when_idle()
     }
 
-    /// Between turns with nothing in the background, which would end with its session, and not stopped.
+    /// Between turns with nothing in the background and no subagent at work, which would end with its session, and not stopped.
     fn parkable(&self) -> bool {
         let st = self.hub.st.lock().unwrap();
-        st.main.idle_since().is_some() && !st.background.any() && st.status != RecordStatus::Cancelled
+        st.main.idle_since().is_some()
+            && st.status != RecordStatus::Cancelled
+            && !st.background.any()
+            && !self.subagents_at_work()
     }
 
     /// A chat the person began. One handed out is over for whoever waits for it once its turn is, like a goal run's

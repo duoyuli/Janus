@@ -58,6 +58,8 @@ package struct SessionPage<Above: View, Pane: View>: View {
         if run.isReplaying { return { run.replay = nil } }
         guard run.panel != nil else { return nil }
         if run.panelFull { return { run.panelFull = false } }
+        if run.subagents.count > 1 { return { run.leaveSubagent() } }
+        if let work = run.work, work.subagents.count > 1 { return { work.leaveSubagent() } }
         if let work = run.work, work.panel != nil { return { work.panel = nil } }
         return { run.panel = nil }
     }
@@ -71,6 +73,7 @@ package struct SessionPage<Above: View, Pane: View>: View {
                 switch open {
                 case .changes: ChangesPane(run: run, st: run.shown)
                 case .files: FilesPane(run: run, st: run.shown)
+                case .subagent: SubagentPane(host: run)
                 default: pane(open)
                 }
             }
@@ -78,7 +81,7 @@ package struct SessionPage<Above: View, Pane: View>: View {
     }
 
     private func tabs(_ open: RunPanel) -> [PanelTab] {
-        [run.focus.map { PanelTab($0, run.name(of: $0)) }, PanelTab(.changes, L.text("改动")), PanelTab(.plan, plan), PanelTab(.files, L.text("产出")),
+        [run.focus.map { PanelTab($0, run.name(of: $0)) }].compactMap { $0 } + run.subagentTabs + [PanelTab(.changes, L.text("改动")), PanelTab(.plan, plan), PanelTab(.files, L.text("产出")),
          // Asked for from the menu or an event, not looked at every day.
          open == .audit ? PanelTab(.audit, L.text("审计")) : nil].compactMap { $0 }
     }

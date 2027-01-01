@@ -3,11 +3,12 @@
 
 use crate::Sessions;
 use crate::acp::client::{AcpConn, Incoming};
-use crate::background::Heard;
+use crate::subagents::Heard;
 use crate::watch::CallsOut;
 use crate::*;
-use crate::{open::*, requests::*, steering::Steered};
+use crate::{background, open::*, requests::*, steering::Steered};
 use anyhow::{Result, bail};
+use janus_agents::kinds::subagents::News;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::text::clip;
@@ -24,6 +25,7 @@ use janus_model::session::status::*;
 use janus_model::tools::CallEnd;
 use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How long a request Janus answers in the session loop may hold it up: a steered message (after
@@ -319,17 +321,34 @@ impl Sessions {
     fn arrived<H: Holder + ?Sized>(
         &self,
         h: &H,
-        conn: &AcpConn,
+        conn: &Arc<AcpConn>,
         method: &str,
         params: &Value,
         ctx: &Ctx<'_>,
         s: &mut Streaming<'_>,
     ) {
         self.tokens_said(h, conn.kind, s.sid, (method, params), ctx);
+        let whole;
+        let params = match s.turn.subagents.hear(conn.kind, s.sid, method, params) {
+            Heard::Own => params,
+            Heard::Nothing => return,
+            Heard::Failed(call) => {
+                whole = call;
+                &whole
+            }
+            Heard::Of(news) => {
+                // What it said before it handed out the work is a piece of its own, as before any call.
+                if matches!(news, News::Began(_)) {
+                    self.flush_said(h, conn, s, ctx);
+                }
+                s.turn.subagents.out = self.subagent_news(h, ctx, conn, s.sid, news);
+                return;
+            }
+        };
         match self.heard_of_background(h, conn, (method, params), ctx, Some(&*s.turn)) {
-            Heard::Pass => {}
-            Heard::Taken => return,
-            Heard::TurnOver { done, answer } => {
+            background::Heard::Pass => {}
+            background::Heard::Taken => return,
+            background::Heard::TurnOver { done, answer } => {
                 // In a turn of the person's, what it said in its own is a piece apart.
                 self.flush_said(h, conn, s, ctx);
                 // What it used is on record call by call; its sum has what it did not say so, and its cost.
@@ -621,7 +640,8 @@ impl Sessions {
                 if is_user_request(&method) {
                     // What it said before asking is ahead of the request.
                     self.flush_said(h, conn, s, ctx);
-                    self.user_request(h, conn, AgentRequest { id, method, params }, ctx, &mut s.requests).await?;
+                    self.user_request(h, (conn, s.sid), AgentRequest { id, method, params }, ctx, &mut s.requests)
+                        .await?;
                 } else {
                     conn.respond_error(id, "janus does not implement this client method").await?;
                 }

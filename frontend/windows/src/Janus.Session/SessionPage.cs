@@ -100,12 +100,18 @@ public sealed partial class SessionPage : View
 
     /// <summary>The tabs of <paramref name="of"/>. Work handed out has its own there, its conversation first; the panel is still this page's to fill and to close.</summary>
     private PanelTabs Tabs(RecordModel of, Around around, IReadOnlyList<(PanelTab Tab, string Title, Icon Icon)>? tabs) => new(of.Panel, run.Panel, [.. (tabs ?? Always(around)).Select(t => (t.Tab, t.Title))],
-        tab => tab is PanelTab.Talk ? run.View.Dispatched.Item(of.Id)?.Who ?? "" : around.Name(tab),
+        tab => tab switch
+        {
+            PanelTab.Talk => run.View.Dispatched.Item(of.Id)?.Who ?? "",
+            PanelTab.Subagent { Name: var name } => name,
+            _ => around.Name(tab),
+        },
         tab => tab switch
         {
             PanelTab.Talk => around.Talk(new(of, services, windows)),
             PanelTab.Changes => new ChangesPane(of.Reviews, windows, of.View.Chat),
             PanelTab.Files => new FilesPane(of, windows),
+            PanelTab.Subagent when of.Subagent is { } did => new SubagentPane(did, services, windows),
             _ => around.Pane(tab),
         });
 }

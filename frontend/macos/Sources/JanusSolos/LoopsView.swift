@@ -203,6 +203,7 @@ package struct LoopSessionView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .pane()
+            .subagentBeside(run)
         }
     }
 }

@@ -66,6 +66,8 @@ struct SessionItem: View {
             BroughtCard(brought: b, doors: run.doors)
         case .tool?:
             ToolRow(run: run, st: st, e: e)
+        case .subagent(let s)?:
+            SubagentRow(run: run, line: s)
         case .thought(let label)?:
             ThoughtLine(text: d["text"].str, label: label)
         case .proposal(let p)?:

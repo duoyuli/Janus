@@ -623,7 +623,9 @@ impl Sessions {
                         h.let_go_between_turns();
                         h.off_turn();
                     }
-                    Some(Steer::Park(_) | Steer::TakeOver | Steer::Interrupt(_) | Steer::HandBack | Steer::Redirect(_)) => {}
+                    // No turn to stop, but what it handed on or left running may go on without one.
+                    Some(Steer::Interrupt(_)) => self.stop_what_goes_on(h, conn, sid, ctx).await?,
+                    Some(Steer::Park(_) | Steer::TakeOver | Steer::HandBack | Steer::Redirect(_)) => {}
                 },
                 () = &mut idle => {
                     if h.closes_when_idle() && h.parkable() {
@@ -635,18 +637,28 @@ impl Sessions {
                 () = crate::turn::until(self.background_due(h)) => self.look_at_background(h, ctx),
                 msg = rx.recv() => match msg {
                     None | Some(Incoming::Closed) => return Err(anyhow!("Agent 进程已退出")),
-                    Some(msg) if self.between_turns(h, (conn, sid.as_str()), &msg, ctx) => return Ok(Some(Goes::Agent(Some(msg)))),
-                    Some(Incoming::Request { id, method, .. }) => {
-                        if is_user_request(&method) {
-                            conn.respond(id, cancelled_reply(&method)).await?;
-                        } else {
-                            conn.respond_error(id, "janus does not implement this client method").await?;
+                    Some(msg) => {
+                        if let Incoming::Notification { method, params } = &msg {
+                            // A subagent at work in the background goes on using tokens. What says so begins no turn,
+                            // where it would count once more.
+                            self.tokens_said(h, conn.kind, sid, (method, params), ctx);
+                            if self.subagent_between_turns(h, ctx, conn, method, params) {
+                                continue;
+                            }
                         }
-                    }
-                    Some(Incoming::Notification { method, params }) => {
-                        // A subagent at work in the background goes on using tokens.
-                        self.tokens_said(h, conn.kind, sid, (&method, &params), ctx);
-                        self.said_between_turns(h, sid, &params, ctx);
+                        if self.between_turns(h, (conn, sid.as_str()), &msg, ctx) {
+                            return Ok(Some(Goes::Agent(Some(msg))));
+                        }
+                        match msg {
+                            Incoming::Request { id, method, .. } if is_user_request(&method) => {
+                                conn.respond(id, cancelled_reply(&method)).await?;
+                            }
+                            Incoming::Request { id, .. } => {
+                                conn.respond_error(id, "janus does not implement this client method").await?;
+                            }
+                            Incoming::Notification { params, .. } => self.said_between_turns(h, sid, &params, ctx),
+                            Incoming::Closed => {}
+                        }
                     }
                 }
             }

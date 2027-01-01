@@ -130,6 +130,8 @@ async fn one_is_stopped_and_the_other_goes_on() {
         assert!(is_running(pid(&h, "two")), "{kind}");
         // One that is over by then is nothing to stop.
         act(&h, &id, json!({ "type": "stopBackground", "member": "lead", "id": "task-one" }));
+        // Nor is a turn that is over: what stops it leaves what runs alone.
+        act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
         finish(&h, "two", "3");
         wait_until(&h.solos, &id, "the other over", |e| count(e, "background.ended") == 2).await;
         let ended = data_of(&events(&h.solos, &id), "background.ended");
@@ -297,6 +299,38 @@ async fn a_flood_of_output_is_kept_short() {
         for (said, of) in [(full, "what is kept"), (ended["output"].as_str().unwrap(), "what the row says")] {
             assert!(said.starts_with("flood "), "{kind}: {of} begins with a whole line: {}", &said[..40]);
         }
+    }
+}
+
+/// What a subagent left in the background is followed with the chat's own, in the turn and after it. What the person
+/// stops once the turn is over is all of it, the subagent too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_subagents_command_is_followed_and_all_stop_together() {
+    for kind in ["claude", "codex"] {
+        let h = on_kind("bg-kid", kind, |_| {});
+        let id = chat(&h.solos, "m1", "[bg:web] [bg-kid:jobs] 都开起来").await;
+        wait_until(&h.solos, &id, "the turn over", |e| replied(e, "[bg:web] [bg-kid:jobs] 都开起来") && idle(e)).await;
+        let evs = events(&h.solos, &id);
+        let mut started: Vec<String> =
+            data_of(&evs, "background.started").iter().map(|d| d["id"].as_str().unwrap().to_owned()).collect();
+        started.sort();
+        assert_eq!(started, ["task-jobs", "task-web"], "{kind}");
+        assert_eq!(data_of(&evs, "subagent.spawned").len(), 1, "{kind}");
+        assert_eq!(count(&evs, "tool.call"), 1, "{kind}: the subagent's call is on its own page");
+        let solo = h.solos.solo(&id).unwrap();
+        assert!(solo.subagents_at_work(), "{kind}");
+
+        act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
+        let over = |e: &[Event]| count(e, "background.ended") == 2 && has(e, "subagent.ended");
+        wait_until(&h.solos, &id, "all of it over", over).await;
+        let evs = events(&h.solos, &id);
+        assert!(data_of(&evs, "background.ended").iter().all(|d| d["how"] == "stopped"), "{kind}");
+        assert_eq!(data_of(&evs, "subagent.ended")[0]["state"], "cancelled", "{kind}");
+        assert!(!has(&evs, "session.notice"), "{kind}: nothing it could not stop");
+        for name in ["web", "jobs"] {
+            gone(name, pid(&h, name)).await;
+        }
+        assert!(!solo.at_work(), "{kind}");
     }
 }
 

@@ -150,8 +150,12 @@ fn air(method: &str, params: &Value) -> Option<News> {
     }
 }
 
-/// What Grok calls the turn it begins once a background command is done: this and the command's id.
-const GROK_TURN: &str = "task-completed-";
+/// What Grok calls the turn it begins once a background command or a subagent is done: this and the id of that.
+const GROK_TURNS: [&str; 2] = ["task-completed-", "subagent-completed-"];
+
+fn groks_own(turn: &str) -> bool {
+    GROK_TURNS.iter().any(|of| turn.starts_with(of))
+}
 
 /// Grok tells of them in notifications of its own (`_x.ai/…`).
 pub(super) const GROK: Background = Background {
@@ -175,7 +179,7 @@ fn grok(method: &str, params: &Value) -> Option<News> {
     match method {
         "session/update" => {
             let id = params.pointer("/_meta/promptId").and_then(Value::as_str)?;
-            id.starts_with(GROK_TURN).then(|| News::TurnBegan { id: id.to_owned() })
+            groks_own(id).then(|| News::TurnBegan { id: id.to_owned() })
         }
         "_x.ai/task_backgrounded" => Some(News::Started(Started {
             id: string(&u["task_id"])?,
@@ -196,7 +200,7 @@ fn grok(method: &str, params: &Value) -> Option<News> {
             Some(News::Ended { id: string(&task["task_id"])?, how, output: string(&task["output"]), exit })
         }
         "_x.ai/session_notification" if u["sessionUpdate"] == "turn_completed" => {
-            let id = string(&u["prompt_id"]).filter(|id| id.starts_with(GROK_TURN))?;
+            let id = string(&u["prompt_id"]).filter(|id| groks_own(id))?;
             Some(News::TurnOver { id, answer: json!({ "_meta": { "usage": u["usage"] } }) })
         }
         _ => None,
@@ -280,6 +284,8 @@ mod tests {
         let chunk = |prompt: &str| json!({ "_meta": { "promptId": prompt }, "update": {} });
         let began = News::TurnBegan { id: "task-completed-t1".into() };
         assert_eq!(says("session/update", chunk("task-completed-t1")), Some(began));
+        let of_subagent = News::TurnBegan { id: "subagent-completed-k1".into() };
+        assert_eq!(says("session/update", chunk("subagent-completed-k1")), Some(of_subagent));
         assert_eq!(says("session/update", chunk("5d3aea66")), None, "a turn Janus asked for");
         let done = |prompt: &str| {
             let usage = json!({ "inputTokens": 100, "outputTokens": 5, "totalTokens": 105, "cachedReadTokens": 40 });

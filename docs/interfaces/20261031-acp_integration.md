@@ -57,8 +57,8 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 只有用户自己开的对话放开后台命令（[`Conversant::keeps_background`](../../backend/crates/janus-session/src/converse.rs)）。任务、值班和派出去的对话按一轮的结束判断活做完没有，一轮结束后还有东西在跑，这个判断就不成立，所以那里关着；Codex 没有开关，留着的命令不跟踪，随会话结束。
 
 - **怎么说后台的事，各家不同，只在 [`Background`](../../backend/crates/janus-agents/src/kinds/background.rs) 里翻译成同一种消息**：开始、写到哪个文件、结束、自己开始了一轮、那一轮结束。某家没有的能力留空，界面跟着少一个按钮，不模拟：OpenCode 不能单独停，也不说命令何时结束，只能看进程还在不在。
-- **两轮之间也在读 Agent 说的话**（[`Sessions::between_turns`](../../backend/crates/janus-session/src/background.rs)）。Claude Code 和 Grok 在命令结束后自己接着做，那是正常的一轮：照样显示、入库、能停、能审批，只是没有谁的话开头（`turn.began`）。这时用户发来的话排在它后面，两边都不丢。OpenCode 不说这一轮何时结束，安静一阵就算结束。
-- **停下一轮不停后台命令**，和各家自己的命令行一样。停止或删除对话、关掉会话、退出 Janus 才一起结束，不留孤儿进程。
+- **两轮之间也在读 Agent 说的话**（[`Sessions::between_turns`](../../backend/crates/janus-session/src/background.rs)）。Claude Code 和 Grok 在命令或子 Agent 结束后自己接着做，那是正常的一轮：照样显示、入库、能停、能审批，只是没有谁的话开头（`turn.began`）。这时用户发来的话排在它后面，两边都不丢。OpenCode 不说这一轮何时结束，安静一阵就算结束。
+- **停下一轮不停后台命令**，和各家自己的命令行一样；只有一轮结束后子 Agent 还在做时，那个按钮才两样一起停，并写明停的是什么。停止或删除对话、关掉会话、退出 Janus 才一起结束，不留孤儿进程。
 - 有命令在跑的对话算在干活：不为腾位置关掉它，退出应用前先问。
 - 命令的输出只留末尾。跑着的时候是实时帧，结束时写成一条事件；Janus 重启后，没写结束的补记成「已经不在了」。
 
@@ -86,6 +86,16 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 - 一轮的用量按 Agent 报的原样记录，没报的留空，不估算；怎样合计见[用量](20261213-usage.md)。
 - Agent 压缩上下文时，状态行写「正在压缩上下文」，会话里一条分隔线写着结果；自动压缩和用户用命令压缩的一样显示（[`compaction.rs`](../../backend/crates/janus-session/src/compaction.rs)）。前后大小只在 Agent 给了时写。不报压缩的 Agent（Pi 只有一段回复，Antigravity 什么都不说）不从正文里猜。
 - Agent 自己重试模型请求时显示「正在重试」，不算有动静。Agent 把登录问题当普通回复说出来的，按出错处理（[`Profile::answered`](../../backend/crates/janus-agents/src/kinds/profile.rs)）；`pi-acp` 把模型报错的一轮当正常结束，原因由 Janus 的启动器从 Pi 的输出里取出来带上（[`janus-pi-report.mjs`](../../backend/crates/janus-assets/pi/janus-pi-report.mjs)），不读它的会话记录。
+
+<a id="subagents"></a>
+## Agent 自己派出的子 Agent
+
+ACP v1 没有子 Agent，各种 Agent 各报各的：怎样听懂、怎样读回全程，写在 [`kinds/subagents.rs`](../../backend/crates/janus-agents/src/kinds/subagents.rs)，没填的就是没有。Antigravity 只说派出过，不说过程和结果，所以没有「打开」。
+
+- 带子会话 id 的更新只进这个子 Agent，绝不写进主会话（[`InTurn`](../../backend/crates/janus-session/src/subagents/mod.rs)）。它放到后台的命令例外，和会话自己的[一起跟踪](#background)：命令可能比它活得久。
+- SQLite 里一个子 Agent 只有两条事件：派出（名字、任务、它的会话 id）和结束（状态、用时、调用次数、最后的话），另有它要过的审批。全程留在 Agent 自己的会话里，打开时才读（[`Sessions::subagent_whole`](../../backend/crates/janus-session/src/subagents/replay.rs)）：还在跑的读内存，结束了又不在内存里的起一个临时进程回放。代价是 Agent 删了自己的记录，就只剩派出和结果。
+- 停下这一轮，它们也停。有的 Agent（OpenCode）的子 Agent 不跟着主会话停，要另外逐个请求（`Subagents::stop`）；它们也可能在这一轮结束后接着做，这时会话不因空闲关闭，用户可以单独停掉它们。
+- 它不是团队成员：没有数字员工，不进看板，也不能和它说话。
 
 <a id="new_kind"></a>
 ## 新增一种 Agent

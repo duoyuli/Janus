@@ -9,6 +9,7 @@ use crate::acp::updates::Turn;
 use crate::calls::FULL;
 use crate::turn::summarize_input;
 use crate::{Ctx, Holder};
+use anyhow::Result;
 use janus_agents::kinds::background::{HowEnded, News, OwnTurn, Started};
 use janus_base::text::{clip, tail};
 use janus_base::util::now_ms;
@@ -213,7 +214,13 @@ impl Sessions {
     }
 
     /// An update of a call whose command went on in the background: its output, not a call of the turn's.
-    fn of_background_call<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, u: &Value, turn: Option<&Turn>) -> Heard {
+    pub(crate) fn of_background_call<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        ctx: &Ctx<'_>,
+        u: &Value,
+        turn: Option<&Turn>,
+    ) -> Heard {
         let Some(call) = u["toolCallId"].as_str() else { return Heard::Pass };
         if !matches!(u["sessionUpdate"].as_str(), Some("tool_call" | "tool_call_update"))
             || turn.is_some_and(|t| t.tools.contains_key(call))
@@ -406,6 +413,30 @@ impl Sessions {
                 self.live(h, ctx, frame);
             }
         }
+    }
+
+    /// Stop all that goes on between turns while a subagent is at work: the commands in the background, then the
+    /// subagents, with `session/cancel` where that is what stops them. Commands alone are not what the person meant:
+    /// they stopped a turn that was over by the time this came.
+    pub(crate) async fn stop_what_goes_on<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        sid: &str,
+        ctx: &Ctx<'_>,
+    ) -> Result<()> {
+        if !self.subagents.any_at_work(&h.hub().id) {
+            return Ok(());
+        }
+        let ids: Vec<String> = h.hub().st.lock().unwrap().background.tasks.iter().map(|t| t.on.id.clone()).collect();
+        for id in ids {
+            self.stop_background(h, conn, sid, &id, ctx).await;
+        }
+        if conn.kind.profile().subagents.is_some_and(|s| s.stop.is_none()) {
+            conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
+        }
+        self.stop_subagents(h, conn).await;
+        Ok(())
     }
 
     /// Stop background command `id`, the rest going on. The agent says itself when it is over.

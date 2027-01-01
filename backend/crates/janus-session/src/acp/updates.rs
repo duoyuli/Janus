@@ -38,6 +38,8 @@ pub struct Turn {
     plan: String,
     /// The failed model request the agent is trying again, until it gets on with its work.
     pub(crate) retrying: Option<janus_agents::kinds::Retrying>,
+    /// The agents it hands work to by itself: while one is at work, so is it.
+    pub(crate) subagents: crate::subagents::InTurn,
     pub(crate) compactions: crate::compaction::Compactions,
 }
 
@@ -46,7 +48,7 @@ impl Turn {
     pub(crate) fn calls_out(&self, sleeps: impl Fn(&Value) -> bool) -> CallsOut {
         match self.tools.values().any(sleeps) {
             true => CallsOut::Sleep,
-            false if self.tools.is_empty() => CallsOut::Nothing,
+            false if self.tools.is_empty() && self.subagents.out == 0 => CallsOut::Nothing,
             false => CallsOut::Work,
         }
     }
