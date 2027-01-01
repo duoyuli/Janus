@@ -118,6 +118,7 @@ pub(super) static PROFILE: Profile = Profile {
     // Tried on 2027-01-01: with its session file deleted it answers as for any session, and remembers nothing.
     reopens_gone: true,
     loads_elsewhere: false,
+    rewind: None,
     loads_with_options: true,
     loads_new_skills: true,
     loads_new_servers: true,

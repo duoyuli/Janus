@@ -101,13 +101,39 @@ pub async fn reopen(
 ) -> Result<Reopened> {
     let resumes = conn.capabilities["sessionCapabilities"]["resume"].is_object();
     let loads = conn.capabilities["loadSession"] == true;
-    let mut ask = match (resumes, loads) {
+    let ask = match (resumes, loads) {
         (true, true) if earlier.unrecorded => LOAD,
         (true, _) => RESUME,
         (false, true) => LOAD,
         (false, false) => return Ok(Reopened::Lost(Lost::Unsupported)),
     };
-    let params = opening.load_params(earlier.sid, cwd);
+    go_back(conn, rx, opening.load_params(earlier.sid, cwd), earlier, ask).await
+}
+
+/// Load session `sid`, which the agent is in, once more: it says again what it says only of a session it
+/// loads (`rewind`), and the session stays as it is.
+pub(crate) async fn load_again(
+    conn: &AcpConn,
+    rx: &mut mpsc::UnboundedReceiver<Incoming>,
+    opening: &Opening,
+    cwd: &Path,
+    sid: &str,
+) -> Result<()> {
+    match go_back(conn, rx, opening.load_params(sid, cwd), Earlier { sid, unrecorded: false }, LOAD).await? {
+        Reopened::Back(_) => Ok(()),
+        Reopened::Lost(_) => Err(anyhow!("{LOAD}: the agent no longer has the session")),
+    }
+}
+
+/// Ask for session `earlier` with `ask`, until the agent is back in it or says why not.
+async fn go_back(
+    conn: &AcpConn,
+    rx: &mut mpsc::UnboundedReceiver<Incoming>,
+    params: Value,
+    earlier: Earlier<'_>,
+    mut ask: &str,
+) -> Result<Reopened> {
+    let loads = conn.capabilities["loadSession"] == true;
     let give_up = tokio::time::Instant::now() + WRITER_GONE;
     let (mut pause, longest) = IN_USE_RETRY;
     let (answer, before, not_yet) = loop {

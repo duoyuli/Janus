@@ -147,6 +147,8 @@ what Janus's launcher would hand Pi (`as_pi`); a new session's response names a 
 API in JANUS_PI_PROVIDER is logged with its key left out ("pi provider <api> <baseUrl> <model> key"). "[pi-fail:<name>]"
 in a chat's message fails the turn as Pi's model did (`PI_ERRORS`), "[pi-retry]" asks it once more and then answers; while FAKE_DIR/pi-fails exists, every turn fails as the one it names.
 
+With a `rewind` file in FAKE_DIR it remembers each session's prompts and can forget the last ones, as its kind does (fake_rewind.py).
+
 Started to sign in to an account it is fake_login.py.
 """
 
@@ -167,10 +169,13 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 if "login" in sys.argv:
     import fake_login
     fake_login.run()
+import fake_reopen  # noqa: E402
+import fake_rewind  # noqa: E402
 import fake_work  # noqa: E402
 
 # @project-doc docs/operations/20261031-testing.md#fake_agent
 DIR = os.environ["FAKE_DIR"]
+HERE = sys.modules[__name__]
 # What Janus's launcher would have handed Pi: the session's opening.
 PI = json.loads(os.environ["JANUS_PI_LAUNCH"]) if os.environ.get("JANUS_PI_LAUNCH") else None
 # Pi's custom API, as Janus's launcher would take it out of the environment.
@@ -224,7 +229,8 @@ def announce(sid, *extra):
 
 def say(sid, text):
     send({"jsonrpc": "2.0", "method": "session/update", "params": {
-        "sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}}}})
+        "sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text},
+                                     **fake_rewind.message_id(HERE, sid)}}})
 
 
 def snapshot(sid, used, size, cost=None):
@@ -628,46 +634,6 @@ class Error(RuntimeError):
     def __init__(self, code, message, data=None):
         super().__init__(message)
         self.code, self.data = code, data
-
-
-def no_such_session(sid):
-    """How each kind says it has no session `sid`."""
-    if PI is not None:
-        return Error(-32602, "Invalid params", f"Unknown sessionId: {sid}")
-    if OPENCODE:
-        return Error(-32602, f"Invalid params: session not found: {sid}", {"sessionId": sid})
-    if GROK:
-        return Error(-32603, "Path not found.", {"detail": "No such file or directory (os error 2)", "code": "FS_NOT_FOUND"})
-    if ANTIGRAVITY:
-        return Error(-32002, f"Session not found: {sid}")
-    return Error(-32002, "Resource not found", {"sessionId": sid})
-
-
-def fail_load(sid, method):
-    """What FAKE_DIR/fail-load asks of going back into `sid` (see the module comment); true to replay nothing."""
-    path = os.path.join(DIR, "fail-load")
-    if not os.path.exists(path):
-        return False
-    said = open(path).read()
-    log(f"refused {method}")
-    if said == "forgets":
-        return True
-    if said == "hang":
-        import time
-        time.sleep(3600)
-    if not said:
-        if ANTIGRAVITY and method == "session/resume":
-            raise Error(-32603, f"Failed to read session {sid}; retry, or load it with session/load")
-        raise no_such_session(sid)
-    error = json.loads(said)
-    if error.get("times"):
-        error["times"] -= 1
-        if error["times"]:
-            with open(path, "w") as f:
-                f.write(json.dumps(error))
-        else:
-            os.remove(path)
-    raise Error(error["code"], error["message"], error.get("data"))
 
 
 def check_account():
@@ -1668,6 +1634,16 @@ def answered(text):
     return (m.group(1) if m.group(1) is not None else m.group(2)).removeprefix("> ") if m else None
 
 
+def forked(sid, new):
+    """Session `new` goes on from `sid` as that one was opened."""
+    for of in (JANUS, BUNDLE, SYSTEM):
+        if sid in of:
+            of[new] = of[sid]
+    if sid in CHATS:
+        CHATS.add(new)
+        open(os.path.join(DIR, f"chat-{new}"), "w").close()
+
+
 def remember_janus(sid, params):
     """The janus server among the session's `mcpServers`, for handing in through its tools."""
     for server in params.get("mcpServers") or []:
@@ -1875,6 +1851,7 @@ for line in STDIN:
             res = {"protocolVersion": 1, "agentInfo": {"name": "fake"}, "agentCapabilities": caps}
             if os.path.exists(os.path.join(DIR, "steer")):
                 res["_meta"] = {"steering": {"supported": True}}
+            fake_rewind.declare(HERE, res)
         elif method == "session/new":
             msg["params"] = as_kind(msg["params"])
             if lead_session(msg["params"]):
@@ -1904,9 +1881,9 @@ for line in STDIN:
                 open(os.path.join(DIR, f"chat-{res['sessionId']}"), "w").close()
         elif method in ("session/load", "session/resume"):
             sid = msg["params"]["sessionId"]
-            forgets = fail_load(sid, method)
+            forgets = fake_reopen.fail_load(HERE, sid, method)
             if os.path.exists(os.path.join(DIR, "own-sessions")) and not os.path.exists(transcript(sid)):
-                raise no_such_session(sid)
+                raise fake_reopen.no_such_session(HERE, sid)
             msg["params"] = as_kind(msg["params"])
             log(f"load {sid}")
             log(f"asked {method}")
@@ -1925,6 +1902,8 @@ for line in STDIN:
             if os.path.exists(os.path.join(DIR, "load-asks")):
                 log("asked while loading " + json.dumps(ask_client("session/request_permission", {
                     "sessionId": sid, "toolCall": {"toolCallId": "early", "title": "early"}, "options": []})))
+            if method == "session/load":
+                fake_rewind.loaded(HERE, sid)
             res = {"sessionId": sid, "configOptions": config_options()}
         elif method == "session/set_config_option":
             CONFIG[msg["params"]["configId"]] = msg["params"]["value"]
@@ -1956,6 +1935,7 @@ for line in STDIN:
                 log("links " + " ".join(b["name"] for b in links))
                 for b in links:
                     log(f'link {b["uri"]}')
+            fake_rewind.prompted(HERE, msg["params"]["sessionId"], msg["params"]["prompt"][0]["text"])
             try:
                 res = prompt(msg)
             finally:
@@ -1964,8 +1944,11 @@ for line in STDIN:
                 continue
             if GROK:
                 res = grok_turn_over(msg["params"]["sessionId"], res)
-        else:
+        elif method == "session/close":
+            log(f"close {msg['params']['sessionId']}")
             res = {}
+        else:
+            res = fake_rewind.answer(HERE, method, msg["params"]) or {}
         if PI is not None and method == "session/new":
             res["_meta"] = {"piAcp": {"startupInfo": PI_BANNER}}
         send({"jsonrpc": "2.0", "id": mid, "result": res})

@@ -169,6 +169,9 @@ wire_enum! {
         /// A member went on in a new session, its agent unable to go back into the earlier one
         /// (`replaced::Replaced`).
         SessionReplaced = "session.replaced",
+        /// The agent was to forget the message the person took back: its session goes on as if it had not been sent,
+        /// or it did not manage to (`data.done`).
+        SessionRewind = "session.rewind",
         // Requests that wait on someone
         QuestionAsked = "question.asked",
         /// A question for the person. One Janus passes on from a collaborator has only its key and
@@ -322,6 +325,7 @@ mod tests {
             ("quota.ran_out", "messages"),
             ("session.moved", "messages"),
             ("session.replaced", "messages"),
+            ("session.rewind", "messages"),
             ("session.notice", "messages"),
             ("turn.stopped", "progress"),
             ("run.merged", "decisions"),

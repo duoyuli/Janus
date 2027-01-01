@@ -328,6 +328,47 @@ fn what_the_person_said_before_the_steward_is_not_taken_back() {
     assert_eq!(say("m4", Value::Null, "queued").as_deref(), Some("m4"));
 }
 
+/// A message taken back says that what the agent changed for it stays changed, and only when it changed something:
+/// reading is not, and neither is what it does in a later turn.
+#[test]
+fn a_message_taken_back_says_that_files_stay_changed() {
+    let via = |calls: &[&str], after: &[&str]| {
+        let mut log = Log::default();
+        log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "" })));
+        let d = json!({ "id": "m1", "text": "改一下", "delivery": "pending" });
+        log.add(ev("user.message").actor("user").to("lead").data(d));
+        log.add(ev("message.routed").to("lead").data(json!({ "id": "m1", "delivery": "prompt" })));
+        let turn = || ev("session.prompt").to("lead").data(json!({ "channel": "followup", "prompt": "改一下" }));
+        let call = |tool: &str| ev("tool.call").actor("lead").data(json!({ "callId": tool, "tool": tool }));
+        log.add(turn());
+        for tool in calls {
+            log.add(call(tool));
+        }
+        log.add(ev("message.retracted").actor("user").to("lead").data(json!({ "id": "m1", "read": true })));
+        log.add(turn());
+        for tool in after {
+            log.add(call(tool));
+        }
+        let text = |l: Lang| {
+            let lines = log.view_in(l, true, &members()).lines.into_values();
+            let mut items =
+                lines.filter_map(|l| if let Line::Bubbles { items } = l { Some(items) } else { None }).flatten();
+            items.find(|b| !b.via.is_empty()).unwrap().via
+        };
+        (text(Lang::Zh), text(Lang::En))
+    };
+    let changed = ("已撤回，Agent 改过的文件没有还原", "Taken back · files the Agent changed were not restored");
+    let plain = ("已撤回", "Taken back");
+    for (calls, after, says) in [
+        (&["read", "edit"][..], &[][..], changed),
+        (&["execute"], &[], changed),
+        (&["read", "search"], &[], plain),
+        (&[], &["edit"], plain),
+    ] {
+        assert_eq!(via(calls, after), (says.0.into(), says.1.into()), "{calls:?} {after:?}");
+    }
+}
+
 /// An answer the steward passed on says that it did, and not what it told the agent of it.
 #[test]
 fn an_answer_the_steward_passed_on_has_no_note_to_the_agent() {

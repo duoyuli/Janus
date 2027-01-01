@@ -24,7 +24,6 @@ impl std::fmt::Display for Refusal {
 impl std::error::Error for Refusal {}
 
 /// Why an agent does not go back into a session (`Profile::refuses`).
-// @project-doc docs/interfaces/20261031-acp_integration.md#reopening
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotReopened {
     /// It has no such session: the one answer after which Janus opens a new one.

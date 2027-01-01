@@ -98,6 +98,7 @@ pub(super) static PROFILE: Profile = Profile {
     reopens_gone: false,
     // Tried: it fails in another folder. Its model hears of a skill and a server the session did not open with.
     loads_elsewhere: false,
+    rewind: None,
     // 2.6.7: a session a new process loads answers with its model and mode, and its next turn runs on
     // the model it is switched to.
     loads_with_options: true,

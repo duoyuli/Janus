@@ -28,6 +28,9 @@ pub struct MsgView {
     pub delivered_seq: Option<i64>,
     /// The person took it back (`message.retracted`), and whether the agent had read it by then.
     pub retracted: Option<Retraction>,
+    /// What the agent did since it read it.
+    #[serde(skip)]
+    pub work: Work,
     /// What came of work this conversation dispatched, when that is what it tells.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handed: Option<HandedBack>,
@@ -46,6 +49,18 @@ pub struct MsgView {
     /// What Janus tells a collaborator of the work its own builds on.
     #[serde(skip)]
     pub upstream: Option<Upstream>,
+}
+
+/// What the agent did since it read a message, until it was given something else after that was taken back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Work {
+    /// Nothing that changes files.
+    #[default]
+    None,
+    /// It edited files or ran commands.
+    Changed,
+    /// Taken back, and the agent is at something else: what it does now is not for this one.
+    Over,
 }
 
 /// What happened to the result a collaborator's subtask builds on, as Janus tells it (`user.message`'s

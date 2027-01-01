@@ -247,7 +247,6 @@ pub(crate) fn session_values(m: &Member) -> Value {
 
 /// Apply the employee's model, effort and session controls (permission mode and whatever else its
 /// agent declares). Returns what was applied, so the attempt records the exact settings it ran with.
-// @project-doc docs/interfaces/20261031-acp_integration.md#settings
 pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> Result<Value> {
     let sid = session["sessionId"].as_str().unwrap_or_default();
     // What the agent lists, and the same with the mode the session keeps as it opened.

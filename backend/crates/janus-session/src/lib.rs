@@ -45,6 +45,7 @@ mod recover;
 pub mod registry;
 pub mod reopen;
 pub mod requests;
+mod rewind;
 pub mod router;
 pub mod serve;
 mod snapshot;
