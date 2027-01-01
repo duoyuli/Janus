@@ -121,6 +121,8 @@ impl Sessions {
                     opened: now_ms(),
                     commands: None,
                     mode: Default::default(),
+                    context: None,
+                    call: None,
                 };
                 st.sessions.insert(key.clone(), open);
             }

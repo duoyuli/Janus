@@ -619,19 +619,7 @@ impl Sessions {
                             conn.respond_error(id, "janus does not implement this client method").await?;
                         }
                     }
-                    // Between turns only a new command list (a skill it found, the list after going back
-                    // into the session) and how full its context is are the session's news; the rest
-                    // waits for nothing.
-                    Some(Incoming::Notification { params, .. }) => {
-                        let update = &params["update"];
-                        self.record_commands(h, update, ctx);
-                        if update["sessionUpdate"] == "usage_update"
-                            && params["sessionId"].as_str() == Some(sid)
-                            && let Some(shown) = crate::acp::updates::event_for(update, &mut Default::default())
-                        {
-                            self.show(h, shown, ctx);
-                        }
-                    }
+                    Some(Incoming::Notification { params, .. }) => self.said_between_turns(h, sid, &params, ctx),
                 }
             }
         }

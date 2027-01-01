@@ -8,7 +8,7 @@ of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file wit
 thing it did not get done), "no-basis" (hands in one without a basis, which is refused), "interface" (writes api.rs and
 hands in what the next subtask needs to know of it, with one thing not tested), "permission" (announces a pending tool call,
 then asks session/request_permission about it with three options and AIR's title and description),
-"permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "permission-two-always" (the same with two options that allow for good), "permission-marks" (the same about a command with what looks like Markdown in it), "permission-janus" (the same about a call to the board's
+"permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "permission-two-always" (the same with two options that allow for good), "permission-two" (asks about two calls at once, `fake_work.ask_two`, and hands in what came of each), "permission-marks" (the same about a command with what looks like Markdown in it), "permission-janus" (the same about a call to the board's
 `submit`, named as Antigravity names an MCP call), "opencode-asks" (runs scripts as OpenCode does where the project has it ask before every tool, `opencode_script`, and hands in how often each asked), "elicit" (asks elicitation/create with a form), "elicit-choices" (the same with choices, a number and a yes or no), "loop" (makes the same tool call five times
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "mute" (ends the turn with a few
@@ -74,6 +74,7 @@ With a `commands` file in FAKE_DIR it announces its slash commands as Claude Cod
 response to session/new or session/load (compact and its own mcp; a load first replays an older list and an old
 reply, then announces "after-load" too), and half a second after each prompt response, between turns
 ("found-skill" added, as a skill found while working).
+With a `context-after` file it says between turns how full its context is, and a session it runs beside then says its own.
 With a `steer` file in FAKE_DIR it declares `_session/steering`: a steer that arrives during
 a prompt is logged ("steer <text>") and answered "injected" (never answered with a `steer-mute` file, answered
 with a JSON-RPC error with a `steer-refuse` file). While an `open-hold` file exists, a
@@ -91,7 +92,7 @@ lines, one chunk every 0.15 s, as an agent writing a long answer does; "[plan]" 
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
 "[calls]" first runs short commands one after another without a pause, hundreds a second, each on record at once, until FAKE_DIR/chat-go exists, which it then removes;
 "[change <file>,<file>]" first edits those files in its directory and reports each edit with its lines; "[ask-diff]" first asks to approve writing a 300-line file; "[ask-run]" first
-announces the command `git push origin main` and asks to approve it, says how it went, and stays at work until FAKE_DIR/ask-run-go exists, which it then removes; "[run-long]" first runs a command for
+announces the command `git push origin main` and asks to approve it, says how it went, and stays at work until FAKE_DIR/ask-run-go exists, which it then removes; "[ask-two]" asks about two commands at once (`fake_work.ask_two`), "[ask-once]" about one, and ends the turn when refused; "[run-long]" first runs a command for
 about 16 s whose output streams in; "[computer:works|denied|down]" first calls the program that operates this Mac as
 Codex reports it: answered, turned down by macOS, or not started at all; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
@@ -1077,6 +1078,10 @@ def prompt(msg):
             update({"sessionUpdate": "tool_call_update", "toolCallId": "ask-run", "status": "completed" if r["outcome"].get("optionId") == "a1" else "failed"})
             if held("ask-run-go"):
                 return {"stopReason": "cancelled"}
+        if "[ask-once]" in text and fake_work.ask_once(here, sid):
+            return {"stopReason": "cancelled"}
+        if "[ask-two]" in text and fake_work.ask_two(here, sid) is None:
+            return {"stopReason": "cancelled"}
         if "[team]" in text and os.path.isfile(os.path.join(DIR, "team.json")):
             # As 招聘顾问 does: the team it designed, handed to the person to create.
             with open(os.path.join(DIR, "team.json")) as f:
@@ -1437,6 +1442,12 @@ def prompt(msg):
             "sessionUpdate": "tool_call_update", "toolCallId": "t1",
             "status": "completed" if picked in ("a1", "a2", "a3") else "failed"}}})
         hand_in(sid, result(summary=f"picked {picked}"))
+        return {"stopReason": "end_turn"}
+    if outcome == "permission-two":
+        picked = fake_work.ask_two(sys.modules[__name__], sid)
+        if picked is None:
+            return {"stopReason": "cancelled"}
+        hand_in(sid, result(summary=f"picked {picked['two-1']} {picked['two-2']}"))
         return {"stopReason": "end_turn"}
     if outcome == "opencode-asks":
         answers = [opencode_script(sid, f"s{i}", tools) for i, tools in enumerate([
@@ -1958,6 +1969,10 @@ for line in STDIN:
             announce(res["sessionId"])
         elif method in ("session/load", "session/resume"):
             announce(msg["params"]["sessionId"], "after-load")
+        elif method == "session/prompt" and os.path.exists(os.path.join(DIR, "context-after")):
+            later = threading.Timer(0.5, lambda sid: (snapshot(sid, 77000, 200000), snapshot("beside", 1000, 200000)), [msg["params"]["sessionId"]])
+            later.daemon = True
+            later.start()
         elif method == "session/prompt" and os.path.exists(os.path.join(DIR, "commands")):
             later = threading.Timer(0.5, announce, (msg["params"]["sessionId"], "found-skill"))
             later.daemon = True
