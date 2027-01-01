@@ -98,7 +98,7 @@
 - **管家的对话也只建一段**：开着就是一周的长回复，全建要卡几秒。它没有「显示更早的」，快滚到顶时自动往上加（`StewardWindow`），读的地方不动。
 - **滚到哪里只由滚动视图自己记，两种对话共用 [`ThreadScroll`](../../frontend/macos/Sources/JanusDesign/ThreadScroll.swift)**：上面加进内容或某一块变高时，在内容变高的那次布局里，从当时的位置往下挪同样多。`ScrollPosition` 和 `scrollTo` 不能用：SwiftUI 把要去的绝对位置排进主队列，过一会儿才滚，手指在这之间滑的一步会被盖掉。`defaultScrollAnchor(.bottom)` 也不能用：离开末尾一点就不管了，这时上面加进的行会把读的地方整段推走。
 - **跟随最新**：停在末尾时跟到底，往上翻了就不动。只有用户自己的滚动能离开末尾；新内容、窗口大小变化都不算，否则输出一多就停止跟随。发消息和点「回到最新」恢复跟随。
-- **往上翻着时，正在看的一轮做完也不收**，回到最新一行才收起来（[`hold`](../../frontend/macos/Sources/JanusState/RecordModel.swift)）：立刻收的话，读的地方会整段消失。Windows 一样。
+- **往上翻着时，正在看的内容不收**：做完的一轮、不再是最新的长回复，都等回到最新一行才收起来（[`hold`](../../frontend/macos/Sources/JanusState/RecordModel.swift)）。立刻收的话，读的地方会整段消失。Windows 一样。
 - 改这里先跑 `SessionScrollTests` 和 `StewardConversationTests`，旁边有负载时多跑几遍，再在真实窗口里试：滑动碰上加内容的先后，每次都不同。
 
 <a id="constraints"></a>

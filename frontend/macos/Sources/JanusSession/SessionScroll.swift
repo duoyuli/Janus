@@ -106,8 +106,8 @@ package struct SessionScroll: View {
             seen = last
             run.release(target)
         }
-        // The turn that runs in view does not fold over what the person reads further up.
-        .onChange(of: held) { _, id in if let id { run.hold(id, in: target) } }
+        // Neither the turn that runs in view nor the reply folds over what the person reads further up.
+        .onChange(of: held) { _, ids in for id in ids { run.hold(id, in: target) } }
         // Another session, or this one opened again: it starts from the newest batch, the rows
         // the person sees first, the rest of the batch a step a frame after them. Opened by 「@你」, at that row.
         .onAppear {
@@ -140,10 +140,13 @@ package struct SessionScroll: View {
         return thread.near && SessionWindow.rushes(rows) ? max(start, all.count - fit) : start
     }
 
-    /// The running turn in view, by its row, while the person reads further up.
-    private var held: Int? {
-        guard !thread.near, case .head(let id, _, true?, _)? = rows.last(where: { if case .head(_, let t, _, _) = $0 { t.running } else { false } }) else { return nil }
-        return id
+    /// What would fold as the conversation goes on, by its row, while the person reads further up: the running turn once it
+    /// is over (its line goes where there is no work under it), and the newest reply, shown whole, once there is a newer one.
+    private var held: [Int] {
+        guard !thread.near else { return [] }
+        let turn = rows.last { if case .head(_, let t, _, _) = $0 { t.running } else { false } }
+        let reply = rows.last { if case .text(_, _, true, nil, _) = $0 { true } else { false } }
+        return [turn.flatMap { if case .head(let id, _, let open, _) = $0, open != false { id } else { nil } }, reply?.id].compactMap { $0 }
     }
 
     /// The live preview's row, always last.
@@ -247,7 +250,7 @@ package struct SessionScroll: View {
             }
         case .item(let e, _): SessionItem(run: run, st: st, e: e, docked: docked)
         case .head(let id, let t, let open, _):
-            TurnHead(run: run, st: st, target: target, turn: t, quiet: t.running ? quiet : nil, open: open) { toggle(r.id, !(open ?? false)) }
+            TurnHead(run: run, st: st, target: target, turn: t, quiet: t.running ? quiet : nil, open: open, held: run.sessionHeld[target]?.contains(id) == true) { toggle(r.id, !(open ?? false)) }
                 // The line at the end makes the page taller, which moves this one further out of view while the
                 // end is followed, and back into it when the line goes: neither undoes the other.
                 .onGeometryChange(for: Bool.self) { t.running && $0.frame(in: .scrollView).maxY < SessionRhythm.block } action: { out in
