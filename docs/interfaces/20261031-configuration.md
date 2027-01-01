@@ -10,7 +10,7 @@
 - 配置只在启动时读一次，之后传给各部分；别处不再读 `JANUS_` 开头的变量。改了要重启服务。
 - 用户不需要碰这些。安装版的界面和提示里不出现环境变量，要让用户改的做成应用里的设置。
 - **`JANUS_ADDR` 只用回环地址。** 看板的 MCP 地址只靠令牌认人，不看请求从哪来，绑到别的地址就暴露在网络上，见[网络边界](../operations/20261206-security_network.md#network_exposure)。
-- 有几项只给测试用：把外部服务换成替身（`JANUS_WECHAT_URL` 等），或缩短等待（[`Timers`](../../backend/crates/janus-base/src/config.rs)），场景不用实时等几分钟。产品代码不依赖它们被设置。
+- 有几项只给测试用：把外部服务换成替身（`JANUS_WECHAT_URL`、`JANUS_TELEGRAM_URL` 等），或缩短等待（[`Timers`](../../backend/crates/janus-base/src/config.rs)），场景不用实时等几分钟。产品代码不依赖它们被设置。
 
 <a id="agent_env"></a>
 ## 传给 Agent 的变量

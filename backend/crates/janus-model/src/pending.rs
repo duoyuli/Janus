@@ -363,12 +363,16 @@ impl Approval {
                 }
             });
         }
-        if self.hidden {
-            let note = "其中有看不见的字符（写成 <U+…>），实际执行的可能和看上去的不一样。";
-            let en = "It holds characters that do not show (written as <U+…>): what runs may differ from what it looks like.";
-            said.push(l.pick(note, en).into());
-        }
+        said.extend(self.hidden_note(l));
         said.join("\n")
+    }
+
+    /// What is said of a request that holds characters that do not show; none of any other.
+    pub fn hidden_note(&self, l: Lang) -> Option<String> {
+        let note = "其中有看不见的字符（写成 <U+…>），实际执行的可能和看上去的不一样。";
+        let en =
+            "It holds characters that do not show (written as <U+…>): what runs may differ from what it looks like.";
+        self.hidden.then(|| l.pick(note, en).into())
     }
 
     /// Whether its title is the command itself, which some agents set as code.

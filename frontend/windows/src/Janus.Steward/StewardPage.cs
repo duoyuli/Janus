@@ -67,7 +67,7 @@ public sealed partial class StewardPage : View
             if (desk is { Narrow: true }) store.Tab = null;
         }
         var ready = store.View is { Setup.Holds: false };
-        bar.Show([new("bar", (store.Name, ready, store.Tab, store.View?.Wechat.State, store.View?.Wechat.Title), () => Bar(ready))]);
+        bar.Show([new("bar", (store.Name, ready, store.Tab, store.View?.Channels.Bar), () => Bar(ready))]);
         if (store.View is not { } view)
         {
             var said = new Border { Child = Parts.Loaded(store.Read, store.Root, store.Load, _ => new Border()), MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -103,9 +103,8 @@ public sealed partial class StewardPage : View
         var open = store.Tab is not null;
         var side = Parts.Symbol(Icon.Panel, open ? L.Text("关上右边一栏") : L.Text("打开今天、跟进、简报和 Wiki"), () => store.Tab = open ? null : StewardTab.Today, open ? Theme.Ink : Theme.Dim);
         AutomationProperties.SetItemStatus(side, open ? L.Text("已展开") : L.Text("已收起"));
-        var wechat = store.View!.Wechat;
-        var says = wechat.Linked ? L.Text($"微信 · {wechat.Title}") : L.Text("连接微信");
-        var phone = Parts.Bare(Parts.Text(says, Face.Note, wechat.State == WechatState.Lapsed ? Theme.You : Theme.Dim), says, store.OpenWechat);
+        var (says, lapsed) = store.View!.Channels.Bar;
+        var phone = Parts.Bare(Parts.Text(says, Face.Note, lapsed ? Theme.You : Theme.Dim), says, store.OpenChannels);
         phone.Padding = new(8, 4, 8, 5);
         return Sized(Parts.Row(10, 1, StewardParts.Face(), name, phone, side, Parts.Symbol(Icon.Settings, L.Text("管家的设置"), () => store.Root.OpenSettings(SettingsTab.Steward))));
     }

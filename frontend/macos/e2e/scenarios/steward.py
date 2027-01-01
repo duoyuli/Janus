@@ -133,6 +133,11 @@ def same_view(ctx, what, pick, *lines, want=None, show=None):
     return wait(served, what)
 
 
+def channel(view, kind):
+    """Where the chat app `kind` stands in the steward's `view`."""
+    return next(r for r in view["channels"]["rows"] if r["id"] == kind)
+
+
 def press(ctx, line, method, path, body=None):
     """What the person does on the steward's pages: the app told `line` (a command, or several), or
     without an app the request its button makes."""

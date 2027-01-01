@@ -4,7 +4,7 @@ import JanusState
 import SwiftUI
 
 /// Settings › 管家: what is set about the steward as a whole: its name, its model and how hard it
-/// thinks, WeChat, how the wiki is kept, and privacy. What belongs to one thing is
+/// thinks, the chat channels, how the wiki is kept, and privacy. What belongs to one thing is
 /// set where that is: when the brief is written on the briefs, what a source reads on the source,
 /// whether work goes without asking on the project. Every line and choice is the
 /// server's view (`GET /api/steward`); each part saves on its own.
@@ -34,7 +34,7 @@ package struct StewardSettingsView: View {
             StewardModelForm(steward: steward, setup: setup)
             thinking(setup)
         }
-        SettingsBlock(L.text("微信")) { StewardWechat(store: store, steward: steward, w: view["wechat"]) }.id(SettingsSection.wechat)
+        SettingsBlock(L.text("聊天渠道")) { StewardChannels(store: store, steward: steward, channels: view["channels"]) }.id(SettingsSection.channels)
         SettingsBlock("Wiki") {
             if !status.isNull {
                 SettingsRow(L.text("多久归纳一次"), [status["line"].str, status["note"].str].filter { !$0.isEmpty }.joined(separator: "\n")) {

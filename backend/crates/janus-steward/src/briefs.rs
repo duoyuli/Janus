@@ -2,7 +2,7 @@
 //! came in, Janus asks the conversation's agent for it, with what it gathered since the last
 //! brief (`ask_brief`): how the follow-ups changed and which are due soon, the wiki's changed
 //! pages and latest journal pages. The agent's answer to that ask is the brief: kept, logged, and
-//! sent to WeChat when the person chose so (`keep_brief`); it stays in the agent's context like
+//! sent to a chat channel when the person chose so (`keep_brief`); it stays in the agent's context like
 //! any answer.
 //!
 //! Every brief is kept, for looking back. The page shows one at a time with what came in for it,
@@ -16,7 +16,7 @@ use crate::agent::conversation::Asked;
 use crate::agent::work::Job;
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, SourceCount, Timed};
-use crate::store::wechat::WechatDb;
+use crate::store::channels::ChannelsDb;
 use crate::store::wiki::FollowUpState;
 use crate::store::wiki::WikiDb;
 use crate::store::{Message, MessageKind, Via};
@@ -331,7 +331,7 @@ impl Steward {
     }
 
     /// Keep `m`, the agent's answer to the ask for the brief, as the brief: with how much came in
-    /// for it since the brief before today's (items go, the count stays), logged, and on its way to WeChat
+    /// for it since the brief before today's (items go, the count stays), logged, and on its way to a channel
     /// when the person chose so.
     pub(super) fn keep_brief(&self, m: &Message) -> Result<()> {
         // A day has one brief: today's written again takes the earlier one's place.
@@ -355,14 +355,14 @@ impl Steward {
                 SourceCount { source, name, count: count as usize }
             })
             .collect();
-        // The page and WeChat name it over its words, so a title of its own would say it twice.
+        // The page and the channels name it over its words, so a title of its own would say it twice.
         self.k.db.add_message(&Message { text: untitled(&m.text).unwrap_or(&m.text).to_string(), ..m.clone() })?;
         self.k.db.add_activity(&Activity::new(
             ActivityData::Brief(BriefLog { brief: m.id.clone(), collected }),
             None,
             m.at,
         ))?;
-        self.wechat_brief_written(&m.id)?;
+        self.brief_written(&m.id)?;
         self.note_failure(Job::Brief, None);
         self.steward_changed();
         Ok(())
@@ -453,8 +453,8 @@ impl Steward {
                 _ => tr!(l, "收进 {total} 条新内容", "{total} new items came in"),
             });
         }
-        if let Some((d, _)) = self.k.db.outbox(&b.id)? {
-            facts.push(crate::view::brief_delivery(d, l));
+        if let Some(sent) = self.k.db.outbox(&b.id)? {
+            facts.push(crate::view::brief_delivery(sent, l));
         }
         let meta = match facts.is_empty() {
             true => when,
@@ -465,7 +465,7 @@ impl Steward {
             "id": b.id,
             "title": title(b.at, c, l),
             "at": c.time(b.at),
-            // When it was written, how much came in for it and how it went to WeChat; where that came from.
+            // When it was written, how much came in for it and how it went to a channel; where that came from.
             "meta": meta,
             "metaDetail": read,
             "text": b.text,

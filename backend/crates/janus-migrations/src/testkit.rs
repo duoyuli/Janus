@@ -98,6 +98,7 @@ pub fn tables_before_judging_went(conn: &Connection, prefix: &str) {
 /// at once. A database undone already is left as it is; the steward's tables may be under earlier
 /// names already.
 pub fn before_projects(conn: &Connection) {
+    before_channels(conn);
     let has = |table: &str, column: &str| -> bool {
         conn.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info(?1) WHERE name = ?2", [table, column], |r| r.get(0))
             .unwrap()
@@ -166,6 +167,39 @@ fn before_message_numbers(conn: &Connection) {
     .unwrap();
 }
 
+/// The steward's chat channels as they were before version 178: WeChat only, in tables of its own. One
+/// undone already is left as it is.
+pub fn before_channels(conn: &Connection) {
+    let there = "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'steward_channels'";
+    if !conn.query_row(there, [], |r| r.get::<_, bool>(0)).unwrap() {
+        return;
+    }
+    conn.execute_batch(
+        "CREATE TABLE steward_wechat (
+             id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL,
+             protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL,
+             cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER);
+         INSERT INTO steward_wechat
+           SELECT id, bot_id, user_id, base_url, protocol, consented_at, connected_at, cursor, last_in, lapse, lapsed_at
+           FROM steward_channels WHERE channel = 'wechat';
+         CREATE TABLE steward_wechat_seen (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+         INSERT INTO steward_wechat_seen SELECT id, at FROM steward_channel_seen WHERE channel = 'wechat';
+         CREATE TABLE steward_wechat_outbox (
+             message TEXT PRIMARY KEY, kind TEXT NOT NULL, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL);
+         INSERT INTO steward_wechat_outbox
+           SELECT message, kind, reply, outcome, at FROM steward_outbox WHERE channel = 'wechat';
+         CREATE INDEX steward_wechat_outbox_kind ON steward_wechat_outbox (kind, outcome);
+         DROP TABLE steward_channels; DROP TABLE steward_channel_seen; DROP TABLE steward_outbox;
+         UPDATE configs SET data = json_remove(json_set(data, '$.briefWechat', json(data -> '$.briefPush')), '$.briefPush', '$.pushTo')
+           WHERE kind = 'steward' AND json_type(data, '$.briefPush') IS NOT NULL;",
+    )
+    .unwrap();
+    let troubles = "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'steward_troubles'";
+    if conn.query_row(troubles, [], |r| r.get::<_, bool>(0)).unwrap() {
+        conn.execute("UPDATE steward_troubles SET kind = 'wechat', subject = '' WHERE kind = 'channel'", []).unwrap();
+    }
+}
+
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub fn rewind(conn: &Connection, version: u32) {
@@ -185,6 +219,9 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 178 {
+        before_channels(conn);
+    }
     if version < 175 {
         conn.execute("DELETE FROM configs WHERE kind = 'project_order'", []).unwrap();
     }
@@ -605,6 +642,7 @@ pub fn before_steward_names(conn: &Connection) {
     if !has {
         return;
     }
+    before_channels(conn);
     conn.execute_batch(
         "DROP INDEX steward_wechat_outbox_kind;
          DROP INDEX steward_dispatches_run_id;

@@ -216,8 +216,13 @@ async fn a_draft_goes_where_the_person_picks() {
     }
     let drafts = h.app.k.db.drafts().unwrap();
     assert_eq!(drafts.len(), 3);
-    let send =
-        |i: usize, edit: Value| h.app.steward.send_steward_draft(&drafts[i].id, janus_steward::testkit::typed(edit));
+    let send = |i: usize, edit: Value| {
+        h.app.steward.send_steward_draft(
+            &drafts[i].id,
+            janus_steward::testkit::typed(edit),
+            janus_steward::store::Via::App,
+        )
+    };
     let member = |row: &janus_kernel::records::RecordRow| row.snapshot["members"][0]["name"].clone();
 
     for (edit, why) in [
@@ -287,19 +292,22 @@ async fn a_chat_started_for_a_draft_is_never_started_again() {
              BEGIN SELECT RAISE(ABORT, 'disk full'); END",
         )
         .unwrap();
-    assert!(h.app.steward.send_steward_draft(&draft, DraftSend::default()).is_err(), "not written down as sent");
+    assert!(
+        h.app.steward.send_steward_draft(&draft, DraftSend::default(), janus_steward::store::Via::App).is_err(),
+        "not written down as sent"
+    );
     let started = chats(&h.app);
     assert_eq!(started.len(), 1, "the chat started");
     let d = h.app.k.db.dispatch(&draft).unwrap().unwrap();
     assert_eq!((d.state, d.run.as_deref()), (DispatchState::Sending, Some(started[0].id.as_str())));
     assert!(h.app.k.db.drafts().unwrap().is_empty(), "not a draft to send again");
-    assert!(h.app.steward.send_steward_draft(&draft, DraftSend::default()).is_err());
+    assert!(h.app.steward.send_steward_draft(&draft, DraftSend::default(), janus_steward::store::Via::App).is_err());
     h.app.k.db.conn().execute_batch("DROP TRIGGER no_went").unwrap();
 
     h.app.steward.settle_sending_drafts().unwrap();
     let d = h.app.k.db.dispatch(&draft).unwrap().unwrap();
     assert_eq!((d.state, d.run.as_deref()), (DispatchState::Dispatched, Some(started[0].id.as_str())));
-    assert!(h.app.steward.send_steward_draft(&draft, DraftSend::default()).is_err());
+    assert!(h.app.steward.send_steward_draft(&draft, DraftSend::default(), janus_steward::store::Via::App).is_err());
     assert_eq!(chats(&h.app).len(), 1, "one chat");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

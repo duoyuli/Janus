@@ -65,10 +65,10 @@ impl Steward {
                     "goal": d.goal,
                     "words": d.asked.said().map(|m| quoted(&m.words, m.via, m.at, c, l)),
                     "at": c.date_time(d.created_at, l),
-                    "hint": match d.asked.via() {
-                        Via::Wechat => Some(tr!(l, "也可以在微信里回复「{}」", "Or reply \"{}\" in WeChat", dispatch_reply(code, l))),
-                        Via::App => None,
-                    },
+                    "hint": d.asked.via().channel().map(|k| {
+                        let reply = dispatch_reply(code, l);
+                        tr!(l, "也可以在{}里回复「{reply}」", "Or reply \"{reply}\" in {}", k.name(l))
+                    }),
                 })
             })
             .collect();
@@ -100,8 +100,8 @@ impl Steward {
             "flow": [
                 step(tr!(l, "你说一句", "You say it"), here!(
                     l,
-                    "在 Mac 上或微信里，像平时一样说要做什么。只有回答你的消息时，管家才会把事转交出去；写简报和归纳时都不会。",
-                    "On the Mac or in WeChat, say what you want done as you always do. The steward hands work off only when answering you; never while writing a brief or organizing."
+                    "在 Mac 上或连好的聊天软件里，像平时一样说要做什么。只有回答你的消息时，管家才会把事转交出去；写简报和归纳时都不会。",
+                    "On the Mac or in a chat app you connected, say what you want done as you always do. The steward hands work off only when answering you; never while writing a brief or organizing."
                 )),
                 step(tr!(l, "管家选项目、写诉求", "It picks a project and writes what you want"), tr!(
                     l,
@@ -115,8 +115,8 @@ impl Steward {
                 )),
                 step(tr!(l, "做完了，消息回到对话", "It works, and you hear back"), tr!(
                     l,
-                    "任务提问、等你审批或输入、交付、失败和停止时，Janus 把消息写进对话，从微信说的也发回微信，回复「#N」就能回答，管家照你的话转过去，不替你拿主意。对话每答完一轮，Janus 把回复的开头写回来；你在对话里自己说了话，就算你接手了，不再写回。",
-                    "When a run asks, waits for your approval or input, delivers, fails or stops, Janus writes it into the conversation, and to WeChat when you asked there; reply to #N to answer, and the steward passes it on as you said it, deciding nothing for you. Each time a chat finishes a turn, Janus writes back the start of its reply, until you speak in the chat yourself and take it over."
+                    "任务提问、等你审批或输入、交付、失败和停止时，Janus 把消息写进对话，从聊天软件里说的也发到那边，回复「#N」就能回答，管家照你的话转过去，不替你拿主意。对话每答完一轮，Janus 把回复的开头写回来；你在对话里自己说了话，就算你接手了，不再写回。",
+                    "When a run asks, waits for your approval or input, delivers, fails or stops, Janus writes it into the conversation, and to your chat app when you asked in one; reply to #N to answer, and the steward passes it on as you said it, deciding nothing for you. Each time a chat finishes a turn, Janus writes back the start of its reply, until you speak in the chat yourself and take it over."
                 )),
                 step(tr!(l, "其他任务，也能问、也能推", "Other runs: ask, and move them on"), tr!(
                     l,

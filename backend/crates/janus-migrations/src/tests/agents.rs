@@ -541,7 +541,7 @@ fn pins_leave_the_cache() {
     assert_eq!(pins, [r#"{"id":"claude","version":"9.9.9"}"#]);
 }
 
-/// Version 178: a checked Agent says what its own plan mode is, so a chat offers it before the next check; one of a
+/// Version 179: a checked Agent says what its own plan mode is, so a chat offers it before the next check; one of a
 /// kind without one, one that does not list the control and one not checked have none, and a second run changes nothing.
 #[test]
 fn a_checked_agent_says_what_its_plan_mode_is() {
@@ -561,7 +561,7 @@ fn a_checked_agent_says_what_its_plan_mode_is() {
         let sql = "INSERT INTO configs (kind, id, data, updated_at) VALUES ('agent', ?1, ?2, 0)";
         conn.execute(sql, params![id, data.to_string()]).unwrap();
     }
-    let step = MIGRATIONS.iter().find(|m| m.version == 178).unwrap().steps.first().unwrap();
+    let step = MIGRATIONS.iter().find(|m| m.version == 179).unwrap().steps.first().unwrap();
     let mut run = || {
         let tx = conn.transaction().unwrap();
         let n = apply(&tx, step, &given(None)).unwrap();

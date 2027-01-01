@@ -2,8 +2,8 @@
 
 use super::*;
 use janus_steward::store::StewardDb;
+use janus_steward::store::channels::{ChannelKind, ChannelsDb};
 use janus_steward::store::projects::StewardProjectsDb;
-use janus_steward::store::wechat::WechatDb;
 use janus_steward::store::wiki::WikiDb;
 
 /// Version 37: the assistant's settings get a name, empty (Janus) for the ones saved before it.
@@ -126,11 +126,11 @@ fn messages_say_they_were_said_in_the_app() {
     let (db, _) = open_db(&path).unwrap();
     let via: Vec<janus_steward::store::Via> = db.messages(0).unwrap().into_iter().map(|m| m.via).collect();
     assert_eq!(via, [janus_steward::store::Via::App, janus_steward::store::Via::App]);
-    assert!(db.wechat_link().unwrap().is_none());
+    assert!(db.channel_link(ChannelKind::Wechat).unwrap().is_none());
     drop(db);
     let conn = Connection::open(&path).unwrap();
     // What went back is in the outbox since version 67.
-    for (table, n) in [("steward_wechat_seen", 0), ("steward_wechat_outbox", 0)] {
+    for (table, n) in [("steward_channel_seen", 0), ("steward_outbox", 0)] {
         let got: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
         assert_eq!(got, n, "{table}");
     }
@@ -211,7 +211,10 @@ fn messages_from_before_pictures_have_none() {
     drop(conn);
     let (db, _) = open_db(&path).unwrap();
     let m = db.messages(0).unwrap();
-    assert_eq!((m[0].text.as_str(), m[0].via, m[0].images.len()), ("你好", janus_steward::store::Via::Wechat, 0));
+    assert_eq!(
+        (m[0].text.as_str(), m[0].via, m[0].images.len()),
+        ("你好", janus_steward::store::Via::Channel(ChannelKind::Wechat), 0)
+    );
 }
 
 /// Version 48: the assistant's settings say briefs do not go to WeChat until the person chooses
@@ -234,9 +237,9 @@ fn briefs_do_not_go_to_wechat_until_chosen() {
     drop(conn);
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "steward", "app")["briefWechat"], json!(false), "briefWechat since version 93");
+    assert_eq!(config(&conn, "steward", "app")["briefPush"], json!(false), "briefPush since version 178");
     // What became of the briefs in WeChat is in the outbox since version 67.
-    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_wechat_outbox", [], |r| r.get(0)).unwrap();
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_outbox", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
@@ -591,8 +594,8 @@ fn every_project_is_open_to_the_steward_and_waits_for_the_person() {
         drop(conn);
         let (_, report) = open_db(&path).unwrap();
         // 157 and 166: what the person was told of sessions and of chats is on record too. 174: whether the
-        // brief is written is apart from its time.
-        assert_eq!(changed(&report), [(138, fields), (157, 1), (166, 1), (174, 1)], "{case}");
+        // brief is written is apart from its time. 178: the brief goes to a channel, WeChat or another.
+        assert_eq!(changed(&report), [(138, fields), (157, 1), (166, 1), (174, 1), (178, 1)], "{case}");
         let conn = Connection::open(&path).unwrap();
         let after = config(&conn, "steward", "app");
         assert!(after.get("projects").is_none(), "{case}: {after}");
@@ -791,7 +794,7 @@ fn steward_settings_share_the_app_id() {
     drop(conn);
 
     let (db, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(114, 1), (123, 4), (124, 2), (132, 2), (137, 1), (138, 1)]);
+    assert_eq!(changed(&report), [(114, 1), (123, 4), (124, 2), (132, 2), (137, 1), (138, 1), (178, 1)]);
     assert_eq!(db.app_setting::<janus_steward::Settings>().unwrap().name, "小管");
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "app")["name"], "小管");
@@ -891,7 +894,10 @@ fn follow_ups_there_were_the_stewards_and_went_to_teams() {
     assert_eq!((never.by, never.sent), (NotedBy::Steward, None));
     let d = db.dispatch("d1").unwrap().unwrap();
     let Asked::Message(said) = &d.asked else { panic!("a message's: {:?}", d.asked) };
-    assert_eq!((said.id.as_str(), said.via, said.words.as_str()), ("u1", janus_steward::store::Via::Wechat, "修白屏"));
+    assert_eq!(
+        (said.id.as_str(), said.via, said.words.as_str()),
+        ("u1", janus_steward::store::Via::Channel(ChannelKind::Wechat), "修白屏")
+    );
     drop(db);
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());

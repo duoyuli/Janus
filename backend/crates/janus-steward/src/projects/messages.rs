@@ -6,19 +6,18 @@
 //! the same of the other goal runs of every project but their deliveries and stops, and a Loop's
 //! session waiting long for an agent seat. Janus writes each into the
 //! steward's conversation from the events, in words of its own, without the model; a run asked
-//! for from WeChat, and the other runs while WeChat is connected, have them sent there too
-//! (`wechat::brief`). Each event is noted once, and numbered, so the person can answer a
+//! for from a chat channel, and the other runs while one is connected, have them sent to the person too
+//! (`channels::send`). Each event is noted once, and numbered, so the person can answer a
 //! question, an approval or a form by its number, in their own words (`send`). What went by
 //! unseen (Janus was down, or the listener fell behind) is found again in the logs and written in
 //! one message (「期间有 N 件事」).
 
 use crate::Steward;
 use crate::store::activity::PassedTo;
+use crate::store::channels::{ChannelKind, Delivery, Sent};
 use crate::store::projects::StewardProjectsDb;
 use crate::store::projects::{Dispatch, DispatchTarget, TeamMessage, TeamMessageKind};
 use crate::store::troubles::TroublesDb;
-use crate::store::wechat::WechatDb;
-use crate::store::wechat::WechatDelivery;
 use crate::store::{Message, MessageKind, Via};
 use anyhow::Result;
 use janus_base::here;
@@ -116,8 +115,8 @@ struct Note {
     body: String,
     /// Its message id is filled in as it is kept.
     team: TeamMessage,
-    /// Where it is told.
-    via: Via,
+    /// The channel it goes to besides the app, if any.
+    push: Option<ChannelKind>,
 }
 
 /// The head of several team messages caught up at once, in one message.
@@ -518,6 +517,12 @@ impl Steward {
                         q if text.is_empty() || text == q => vec![clip(q, 1500)],
                         q => vec![clip(q, 1500), tr!(l, "（{text}）", "({text})")],
                     },
+                    // Told as it came back from who had it first, it is read where it was asked.
+                    TeamMessageKind::Approval => {
+                        let asked = self.k.db.events_of_kinds(&row.id, &[EventKind::ApprovalRequested])?;
+                        let asked = asked.into_iter().filter_map(|e| e.data).rfind(|d| d["key"] == o.decision.as_str());
+                        vec![super::approval::words(o, &asked.unwrap_or_default(), l)]
+                    }
                     _ => vec![text],
                 };
                 lines.extend(lettered(&choices(o, l)));
@@ -613,18 +618,16 @@ impl Steward {
                 opening_of(&said, l)
             }
         };
-        let connected = self.k.db.wechat_link()?.is_some();
-        // Where it is told: where the person asked for the run; another run goes to WeChat
-        // whenever WeChat is connected.
-        let (to, via) = match &noted {
-            Noted::Dispatched(d) | Noted::Below(d) => (self.passed(d, l), d.asked.via()),
-            Noted::Other { project, .. } => {
-                (self.team_of(&row, project.clone()), if connected { Via::Wechat } else { Via::App })
-            }
+        // Where it is told, besides the app: a run asked for in a channel, or not the steward's, goes to
+        // the one channel that gets what was not asked for right then.
+        let (to, in_app) = match &noted {
+            Noted::Dispatched(d) | Noted::Below(d) => (self.passed(d, l), d.asked.via() == Via::App),
+            Noted::Other { project, .. } => (self.team_of(&row, project.clone()), false),
         };
+        let push = if in_app { None } else { self.push_to()? };
         let head = format!("{} · {} · {}", capitalized(&to.words(l)), kind_words(kind, n, l), row_title(&row, l));
-        let team = TeamMessage { message: String::new(), run: row.id.clone(), seq: e.seq, kind, n, key, wechat: None };
-        Ok(Some(Note { head, body, team, via }))
+        let team = TeamMessage { message: String::new(), run: row.id.clone(), seq: e.seq, kind, n, key, sent: None };
+        Ok(Some(Note { head, body, team, push }))
     }
 
     /// Why chat `row`'s turn broke off (`run.failed`'s data `d`) and what to do: what the person has
@@ -661,16 +664,17 @@ impl Steward {
     }
 
     /// Keep team messages `notes` in the steward's conversation: one as a message of its own,
-    /// several in one (「期间有 N 件事」). Those told in WeChat and those told in the app only
-    /// go in messages apart: one is never pushed to WeChat for being caught up with another.
+    /// several in one (「期间有 N 件事」). Those sent to a channel and those told in the app only
+    /// go in messages apart: one is never sent for being caught up with another.
     fn keep_team_messages(&self, notes: Vec<Note>) -> Result<()> {
-        let (wechat, app): (Vec<Note>, Vec<Note>) = notes.into_iter().partition(|n| n.via == Via::Wechat);
-        self.keep_in_one(wechat, Via::Wechat)?;
-        self.keep_in_one(app, Via::App)
+        let to = notes.iter().find_map(|n| n.push);
+        let (sent, app): (Vec<Note>, Vec<Note>) = notes.into_iter().partition(|n| n.push.is_some());
+        self.keep_in_one(sent, to)?;
+        self.keep_in_one(app, None)
     }
 
-    /// Keep team messages `notes`, all told by `via`, in one message of the conversation.
-    fn keep_in_one(&self, notes: Vec<Note>, via: Via) -> Result<()> {
+    /// Keep team messages `notes`, all to go to channel `to` if any, in one message of the conversation.
+    fn keep_in_one(&self, notes: Vec<Note>, to: Option<ChannelKind>) -> Result<()> {
         let l = self.k.language();
         let text = match notes.as_slice() {
             [] => return Ok(()),
@@ -681,24 +685,23 @@ impl Steward {
                 format!("{}\n{}", meanwhile(many.len(), l), each.join("\n\n"))
             }
         };
-        let connected = self.k.db.wechat_link()?.is_some();
-        let wechat = (via == Via::Wechat && connected).then_some(WechatDelivery::Pending);
         let m = Message {
             id: new_id("n"),
             kind: MessageKind::Team,
             text,
             at: now_ms(),
-            via,
+            via: to.map_or(Via::App, Via::Channel),
             images: vec![],
             looked: vec![],
             calls: vec![],
             pages: vec![],
         };
+        let sent = to.map(|channel| Sent { channel, outcome: Delivery::Pending, at: m.at });
         let ts: Vec<TeamMessage> =
-            notes.into_iter().map(|n| TeamMessage { message: m.id.clone(), wechat, ..n.team }).collect();
+            notes.into_iter().map(|n| TeamMessage { message: m.id.clone(), sent, ..n.team }).collect();
         if self.k.db.add_team_messages(&m, &ts)? {
-            if wechat.is_some() {
-                self.queue_wechat_waiting()?;
+            if let Some(to) = to {
+                self.queue_waiting(to)?;
             }
             self.steward_changed();
         }
@@ -769,11 +772,11 @@ impl Steward {
         Ok(TeamMessageParts { messages: notes, about })
     }
 
-    /// Team message `m` as WeChat gets it: its words, then where the rest is (`on_this_computer`).
-    pub(crate) fn team_message_for_wechat(&self, m: &Message) -> Result<String> {
+    /// Team message `m` as a channel gets it: its words, then where the rest is (`on_this_computer`).
+    pub(crate) fn team_message_to_send(&self, m: &Message) -> Result<String> {
         let l = self.k.language();
         let told = self.k.db.team_messages_of(&[&m.id])?;
-        // Of several, each was written without the marks (`keep_in_one`). WeChat draws none.
+        // Of several, each was written without the marks (`keep_in_one`).
         let marked = matches!(told.as_slice(), [t] if in_markdown(t.kind));
         let mut lines = vec![if marked { unmarked(&m.text) } else { m.text.clone() }];
         for t in told {
@@ -814,7 +817,7 @@ impl Steward {
         // Its words: the text without its first line, which names the project and the run, or says
         // how many things came up.
         let words = m.text.split_once('\n').map_or("", |(_, words)| words);
-        let delivery = ts[0].wechat.map(|d| crate::view::note_delivery(d, l));
+        let delivery = ts[0].sent.map(|s| crate::view::note_delivery(s, l));
         if let [t] = ts.as_slice() {
             let About { to, title, kind, page } = parts.about.get(&t.run).cloned().unwrap_or_default();
             let solo = kind != RecordKind::Goal;
@@ -828,7 +831,7 @@ impl Steward {
                 "run": (!solo).then_some(&page),
                 "solo": solo.then_some(&page),
                 "open": open_words(kind, l),
-                // How it went to WeChat, when it was to go there.
+                // How it went to its channel, when it was to go to one.
                 "delivery": delivery,
             });
         }
@@ -946,7 +949,7 @@ mod tests {
     }
 
     /// What a chat said is told whole when it fits, and said to be a part when it does not; where the rest is,
-    /// only what goes to WeChat says.
+    /// only what goes to a channel says.
     #[test]
     fn a_part_of_a_reply_says_so() {
         assert_eq!(opening_of("做好了。", Lang::Zh), "做好了。");

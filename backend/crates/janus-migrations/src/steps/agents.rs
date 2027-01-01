@@ -619,7 +619,7 @@ pub fn every_agents_env_keeps_its_keys_out(tx: &rusqlite::Transaction, home: Opt
     })
 }
 
-/// Data version 178: a checked Agent's session options say what its own plan mode is and where it stood among its
+/// Data version 179: a checked Agent's session options say what its own plan mode is and where it stood among its
 /// modes (`plan`), for a chat to offer, as a check records it from now on. Checks before took it out and left no
 /// trace, so it is as each of these agents lists it; of another kind, or without the control it is in, none (`null`).
 pub fn agents_say_what_their_plan_mode_is(tx: &rusqlite::Transaction) -> Result<usize> {

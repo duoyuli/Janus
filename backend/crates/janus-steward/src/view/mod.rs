@@ -5,31 +5,30 @@
 mod activity;
 mod briefs;
 mod calls;
+mod delivery;
 mod handed;
-mod wechat;
 
-pub(crate) use wechat::{brief_delivery, note_delivery};
+pub(crate) use delivery::{brief_delivery, note_delivery};
 
 use crate::Steward;
 use crate::agent::work::Job;
 use crate::sidecar::Install;
+use crate::store::MessageKind;
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData, ActivityKind};
+use crate::store::channels::{ChannelKind, ChannelsDb, Delivery, Sent};
 use crate::store::routines::RoutineDb;
-use crate::store::wechat::WechatDb;
-use crate::store::wechat::WechatDelivery;
-use crate::store::{MessageKind, Via};
 use crate::wiki::store::Author;
 use crate::{Reads, Source, SourceKind};
 use activity::kept;
 use anyhow::Result;
+use delivery::{delivery, unanswered_because};
 use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::text::Clock;
 use janus_base::tr;
 use serde_json::{Value, json};
-use wechat::{delivery, unanswered_because};
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 /// How many activity rows and conversation messages the view carries.
@@ -133,13 +132,13 @@ impl Steward {
         let since = now - MESSAGES_DAYS * DAY_MS;
         let week = self.k.db.activity_between(since, i64::MAX)?;
         let look = self.undo_look();
-        // What became of the person's WeChat messages: under the answer, or under the message
+        // What became of the person's messages from the channels: under the answer, or under the message
         // when it got none.
         let (mut sent, mut unanswered) = (std::collections::HashMap::new(), std::collections::HashMap::new());
-        for (said, reply, d) in self.k.db.wechat_outcomes(since)? {
-            match reply {
-                Some(r) => sent.insert(r, delivery(d, l)),
-                None => unanswered.insert(said, unanswered_because(d, l)),
+        for o in self.k.db.channel_outcomes(since)? {
+            match o.reply {
+                Some(r) => sent.insert(r, delivery(o.channel, o.outcome, l)),
+                None => unanswered.insert(o.message, unanswered_because(o.channel, o.outcome, l)),
             };
         }
         // A brief from before the conversation was cleared stays on its own page only.
@@ -181,9 +180,9 @@ impl Steward {
                     // What a run's note asks, as its card; what answers it is in `cards`.
                     "asked": asks.of.get(&m.id),
                     "via": m.via,
-                    // The person's messages from WeChat are marked so.
-                    "viaLabel": (m.kind == MessageKind::User && m.via == Via::Wechat).then(|| tr!(l, "微信", "WeChat")),
-                    // How an answer to WeChat went back; none while it is being answered or sent.
+                    // The person's messages from a channel are marked with its name.
+                    "viaLabel": m.via.channel().filter(|_| m.kind == MessageKind::User).map(|k| k.name(l)),
+                    // How an answer to a channel went back; none while it is being answered or sent.
                     "delivery": sent.get(&m.id).or(unanswered.get(&m.id)).cloned().flatten(),
                     // The pictures the person sent with it, for the app to fetch and show.
                     "images": m.images.iter().enumerate().map(|(i, p)| json!({
@@ -323,8 +322,8 @@ impl Steward {
                 tr!(l, "还没有简报，每天 {} 写一份", "No brief yet; one is written daily at {}", s.brief_at.text())
             }
         };
-        // Briefs in WeChat are turned on only while connected; off, always.
-        let brief_wechat_enabled = s.brief_wechat || self.k.db.wechat_link()?.is_some();
+        // Briefs to a channel are turned on only while one is connected; off, always.
+        let push = self.push_to()?;
         let wiki = self.wiki_view(&c, l)?;
         Ok(json!({
             "name": s.name(),
@@ -357,21 +356,21 @@ impl Steward {
                 // Whether the daily brief is written, and its time, `HH:MM`, kept while it is off.
                 "briefOn": s.brief_on,
                 "briefAt": s.brief_at.text(),
-                // Where else each brief goes, one row per channel, with the field that saves it.
+                // Where else each brief goes: the channel that gets what was not asked for, with the
+                // field that saves it.
                 "briefTo": [{
-                    "field": "briefWechat",
-                    "label": tr!(l, "微信", "WeChat"),
-                    "on": s.brief_wechat,
-                    "enabled": brief_wechat_enabled,
-                    "note": if brief_wechat_enabled {
-                        tr!(
+                    "field": "briefPush",
+                    "label": push.map_or_else(|| tr!(l, "聊天渠道", "Chat channel"), |k| k.name(l).into()),
+                    "on": s.brief_push,
+                    "enabled": s.brief_push || push.is_some(),
+                    "note": push.map_or_else(
+                        || tr!(
                             l,
-                            "简报全文会经过微信的服务器。微信只在你最后一条消息后的 24 小时内能发，超过时等你下次在微信里说话再发。",
-                            "The whole brief goes through WeChat's servers. WeChat takes it only within 24 hours of your last message there; after that it waits until you next write."
-                        )
-                    } else {
-                        tr!(l, "先在「设置 › 管家」的「微信」里连上微信。", "Connect WeChat first, under WeChat in Settings › Steward.")
-                    },
+                            "先在「设置 › 管家 › 聊天渠道」里连上一个。",
+                            "Connect one first, in Settings › Steward › Chat channels."
+                        ),
+                        |k| brief_note(k, l),
+                    ),
                 }],
                 "organizeMinutes": s.organize_minutes,
                 "revisitAt": s.revisit_at.text(),
@@ -379,8 +378,8 @@ impl Steward {
                 // new that widens what it may do is said here, rather than put behind a switch.
                 "actsNote": here!(
                     l,
-                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话把事交给里面的项目主控，由它派出去；你点名 Agent 或团队时直接交给它，它做的改动没有主控核对；它也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。你问起某个项目、任务或对话时，和每天写简报时，它能读里面的内容，包括 Agent 的回答和工具记录，不管是谁开的，里面的密钥也不遮，读到的发给你选的模型；你自己开的对话它只能看，不能在里面说话。你同意让它定期写的，它到时候自己读信息源和连接的账号来写草稿，读到的内容会发给模型；这时它不能运行命令、派活或发送。你加上「Agent 会话」后，它把选中的整个会话存在这台 Mac 上，包括 Agent 的回答和工具记录，里面的密钥也不遮；你问起以前的事时它从里面查，查到的内容发给你选的模型。它也看得到 Janus 自己的状况：各 Agent 的登录、检查和额度，运行组件，信息源，Wiki 同步和微信；你问到时会发给模型。出了要你处理的事，或额度快用完时，Janus 会写进对话。它没有专门改这些的工具，但你让它做时，它能用命令改 Janus 的设置。",
-                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it passes work to the project hub there, who has it done, or straight to the Agent or the team you name, whose changes no hub checks, and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away. When you ask about a project, a run or a chat, and when it writes the daily brief, it can read what is in it, agents' answers and tool records included, whoever started it, keys in it not masked, and what it reads goes to your model; the chats you started it only looks at and cannot speak in. What you agreed to have written regularly it writes on its own when the time comes: it reads the sources and connected accounts to write a draft, and what it reads goes to the model; it cannot run commands, dispatch or send then. Once you add Agent sessions, it keeps the whole of each session you pick on this Mac, agents' answers and tool records included, keys in them not masked; when you ask about earlier work it looks there, and what it finds goes to your model. It also sees how Janus itself is: each Agent's sign-in, check and quota, the runtimes, sources, wiki sync and WeChat; this goes to the model when you ask. When something needs you, or a quota is almost used up, Janus writes it in the conversation. It has no tool made for changing these, but when you ask it to, it can change Janus's settings with commands."
+                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话把事交给里面的项目主控，由它派出去；你点名 Agent 或团队时直接交给它，它做的改动没有主控核对；它也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。你问起某个项目、任务或对话时，和每天写简报时，它能读里面的内容，包括 Agent 的回答和工具记录，不管是谁开的，里面的密钥也不遮，读到的发给你选的模型；你自己开的对话它只能看，不能在里面说话。你同意让它定期写的，它到时候自己读信息源和连接的账号来写草稿，读到的内容会发给模型；这时它不能运行命令、派活或发送。你加上「Agent 会话」后，它把选中的整个会话存在这台 Mac 上，包括 Agent 的回答和工具记录，里面的密钥也不遮；你问起以前的事时它从里面查，查到的内容发给你选的模型。它也看得到 Janus 自己的状况：各 Agent 的登录、检查和额度，运行组件，信息源，Wiki 同步和聊天渠道；你问到时会发给模型。出了要你处理的事，或额度快用完时，Janus 会写进对话。它没有专门改这些的工具，但你让它做时，它能用命令改 Janus 的设置。",
+                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it passes work to the project hub there, who has it done, or straight to the Agent or the team you name, whose changes no hub checks, and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away. When you ask about a project, a run or a chat, and when it writes the daily brief, it can read what is in it, agents' answers and tool records included, whoever started it, keys in it not masked, and what it reads goes to your model; the chats you started it only looks at and cannot speak in. What you agreed to have written regularly it writes on its own when the time comes: it reads the sources and connected accounts to write a draft, and what it reads goes to the model; it cannot run commands, dispatch or send then. Once you add Agent sessions, it keeps the whole of each session you pick on this Mac, agents' answers and tool records included, keys in them not masked; when you ask about earlier work it looks there, and what it finds goes to your model. It also sees how Janus itself is: each Agent's sign-in, check and quota, the runtimes, sources, wiki sync and chat channels; this goes to the model when you ask. When something needs you, or a quota is almost used up, Janus writes it in the conversation. It has no tool made for changing these, but when you ask it to, it can change Janus's settings with commands."
                 ),
                 // Whether chats and runs get 「关于你」, and what they get now.
                 "aboutYou": {
@@ -431,9 +430,23 @@ impl Steward {
             "wiki": wiki,
             "activity": self.activity_page(&entries, &briefs, &kept, &c, l)?,
             "talkable": step.is_none() || step == Some("sources"),
-            "wechat": self.wechat_view(&c, l)?,
+            "channels": self.channels_view(&c, l)?,
         }))
     }
+}
+
+/// What sending the briefs to channel `to` means: whose servers they go through, and when they wait.
+fn brief_note(to: ChannelKind, l: Lang) -> String {
+    let name = to.name(l);
+    let through = tr!(l, "简报全文会经过{name}的服务器。", "The whole brief goes through {name}'s servers.");
+    if to.traits().window.is_none() {
+        return through;
+    }
+    tr!(
+        l,
+        "{through}{name}只在你最后一条消息后的 24 小时内能发，超过时等你下次在{name}里说话再发。",
+        "{through} {name} takes it only within 24 hours of your last message there; after that it waits until you next write."
+    )
 }
 
 /// 「现在收一遍」 on the sources page: greyed with what holds it while a collection the person
@@ -585,15 +598,17 @@ pub(super) fn organize_label(minutes: u32, l: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::activity::{activity_line, kept};
-    use super::wechat::why_unsent;
+    use super::delivery::why_unsent;
     use super::*;
-    use crate::store::wechat::WechatDelivery as D;
+    use crate::store::channels::Delivery as D;
 
     /// Something not sent and a message not answered give the same reasons, except a message
     /// part of whose answer went (answered), and one Janus stopped on (never answered now).
     #[test]
     fn what_did_not_go_to_wechat_says_why() {
-        let unanswered = |d| unanswered_because(d, Lang::En).map(|v| v["text"].as_str().unwrap().to_string());
+        let why_unsent = |d, l| why_unsent(ChannelKind::Wechat, d, l);
+        let unanswered =
+            |d| unanswered_because(ChannelKind::Wechat, d, Lang::En).map(|v| v["text"].as_str().unwrap().to_string());
         for d in [D::Pending, D::Sending, D::Sent] {
             assert_eq!((why_unsent(d, Lang::En), unanswered(d)), (None, None), "{d:?}");
         }
@@ -617,7 +632,7 @@ mod tests {
             assert_eq!(unanswered(d), Some(format!("Not answered: {why}")));
         }
         assert_eq!(why_unsent(D::Network, Lang::Zh).as_deref(), Some("连不上微信"));
-        let v = unanswered_because(D::Failed, Lang::Zh).unwrap();
+        let v = unanswered_because(ChannelKind::Wechat, D::Failed, Lang::Zh).unwrap();
         assert_eq!((v["ok"].as_bool(), v["text"].as_str()), (Some(false), Some("没回答：管家出错了")));
     }
 
