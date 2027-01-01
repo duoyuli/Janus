@@ -7,8 +7,8 @@ mod format;
 
 use super::bind::{BIND_LIMIT, BIND_STEP};
 use super::{
-    Batch, BindError, Bound, Button, Channel, Code, Creds, Desk, Incoming, Input, Later, Look, Media, Part, Polled,
-    Press, ReplyTo, Stage, Told, Traits, Unsent, Way, Words,
+    Batch, BindError, Bound, Button, Channel, Code, Creds, Desk, FORWARDED, Incoming, Input, Later, Look, Media, Part,
+    Polled, Press, ReplyTo, Stage, Told, Traits, Unsent, Way, Words,
 };
 use anyhow::{Result, anyhow};
 use api::{Api, Fault};
@@ -226,8 +226,7 @@ fn incoming(updates: &[Value]) -> Vec<Incoming> {
         let from = sender(m);
         let text = m["text"].as_str().or(m["caption"].as_str()).filter(|t| !t.trim().is_empty());
         // What somebody else wrote is not the person's word: said with it, as they may not have read it as one.
-        let text =
-            text.map(|t| if m["forward_origin"].is_object() { format!("[转发 / Forwarded]\n{t}") } else { t.into() });
+        let text = text.map(|t| if m["forward_origin"].is_object() { format!("{FORWARDED}\n{t}") } else { t.into() });
         let album = m["media_group_id"].as_str();
         if let (Some(_), Some((last, one))) = (album, out.last_mut())
             && *last == album
