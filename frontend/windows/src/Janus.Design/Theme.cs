@@ -62,6 +62,12 @@ public static class Theme
     public static readonly SolidColorBrush You = Of("#b5472c", "#ff7a5c", Role.Text);
     public static readonly SolidColorBrush Add = Of("#38794f", "#4fc98a", Role.Text);
     public static readonly SolidColorBrush Del = Of("#b0414b", "#ff7f8c", Role.Text);
+    /// <summary>Pieces of code (<see cref="CodeColors"/>).</summary>
+    public static readonly SolidColorBrush CodeKeyword = Of("#8a4fa3", "#c9a0e6", Role.Text);
+    public static readonly SolidColorBrush CodeString = Of("#356b4b", "#8fd0a5", Role.Text);
+    public static readonly SolidColorBrush CodeConstant = Of("#8f4f1d", "#e5ae7c", Role.Text);
+    public static readonly SolidColorBrush CodeName = Of("#2f62a3", "#8fb8ec", Role.Text);
+    public static readonly SolidColorBrush CodeComment = Of("#625f57", "#a9aab1", Role.Text);
     /// <summary>The ground of a note on what went wrong, where it stands in a page.</summary>
     public static readonly SolidColorBrush Alarm = Of("#b5472c14", "#ff7a5c1c", Role.Ground);
     /// <summary>What a sheet covers.</summary>

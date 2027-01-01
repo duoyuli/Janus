@@ -87,6 +87,7 @@ public static class Reader
     private static Block? One(Markdig.Syntax.Block block) => block switch
     {
         HeadingBlock h => new Block.Heading(h.Level, Words(h.Inline)),
+        FencedCodeBlock { ClosingFencedCharCount: > 0 } f when string.Equals(f.Info, "mermaid", StringComparison.OrdinalIgnoreCase) => new Block.Diagram(f.Lines.ToString()),
         FencedCodeBlock f => new Block.Code(f.Info ?? "", f.Lines.ToString()),
         CodeBlock c => new Block.Code("", c.Lines.ToString()),
         // A comment is for whoever reads the source.
