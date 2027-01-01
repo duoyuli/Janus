@@ -4,9 +4,11 @@
 //! end of a turn drops whatever it previewed. Each stream works this out for what it sends, and
 //! sends each conversation's whole preview when it changes, so a client only puts it in place.
 
+use super::headings;
 use super::lines::Stage;
+use super::output::{self, Tail};
 use super::sessions::{member_key, subtask_key};
-use super::text;
+use super::{text, truthy};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -14,7 +16,7 @@ use janus_model::session::goal_settle::unmarked_so_far;
 use janus_session::subagents::Doing;
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A conversation a preview shows in: a subtask's, or an agent's. Written as its key (`subtask:<id>`,
 /// `member:<id>`, `sessions::subtask_key`) only in the frame the client reads.
@@ -40,6 +42,9 @@ pub struct Tool {
     pub tool: String,
     pub input: String,
     pub output: String,
+    /// The end of `output`, for a command (`output::tail`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tail: Option<Tail>,
     pub status: String,
     /// The call in one line as it stands now (`lines::label`): `正在运行` and the command.
     pub verb: String,
@@ -61,6 +66,10 @@ pub struct AtWork {
 pub struct Preview {
     pub text: String,
     pub thought: String,
+    /// The newest heading the agent gave this thinking (`headings`), kept while it goes on: `thought` is
+    /// only its end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heading: Option<String>,
     pub tools: BTreeMap<String, Tool>,
     /// The last lines of what runs in the background, by the id it runs under. They outlive a turn.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -96,8 +105,9 @@ pub struct Previews {
     sessions: BTreeMap<Session, Preview>,
     /// The newest recorded text or thought of each session, by seq.
     said: BTreeMap<Session, i64>,
-    /// Tool calls already on record, by session and call id.
-    done: HashSet<(Session, String)>,
+    /// When each call, and what ran in the background, came on record, by session and id: an agent may use an id
+    /// again later.
+    done: HashMap<(Session, String), i64>,
 }
 
 impl Previews {
@@ -117,6 +127,7 @@ impl Previews {
                     Some(s) if e.seq > s.seq && !(s.text.is_empty() && s.thought.is_empty()) => {
                         s.text.clear();
                         s.thought.clear();
+                        s.heading = None;
                         self.touched(&k)
                     }
                     _ => vec![],
@@ -127,14 +138,14 @@ impl Previews {
                 if id.is_empty() {
                     return vec![];
                 }
-                self.done.insert((k.clone(), id.clone()));
+                self.done.insert((k.clone(), id.clone()), e.seq);
                 let removed = self.sessions.get_mut(&k).is_some_and(|s| s.tools.remove(&id).is_some());
                 if removed { self.touched(&k) } else { vec![] }
             }
             EventKind::BackgroundEnded => {
                 let id = text(&d["id"]);
                 let removed = self.sessions.get_mut(&k).is_some_and(|s| s.background.remove(&id).is_some());
-                self.done.insert((k.clone(), id));
+                self.done.insert((k.clone(), id), e.seq);
                 if removed { self.touched(&k) } else { vec![] }
             }
             EventKind::SubagentEnded => {
@@ -160,32 +171,39 @@ impl Previews {
                 let leads = k.1.is_none() && k.0 == Actor::Lead.as_str();
                 s.text = leads.then(|| unmarked_so_far(&said)).flatten().unwrap_or(said);
                 s.thought = text(&f["thought"]);
+                s.heading = match headings::newest(&s.thought) {
+                    None if !s.thought.is_empty() => s.heading.take(),
+                    newest => newest,
+                };
                 s.seq = seq;
             }
             "tool" => {
                 let id = text(&f["callId"]);
-                if id.is_empty() || self.done.contains(&(k.clone(), id.clone())) {
+                if id.is_empty() || self.done.get(&(k.clone(), id.clone())).is_some_and(|&at| seq < at) {
                     return vec![];
                 }
                 let (title, kind, input) = (text(&f["title"]), text(&f["tool"]), text(&f["input"]));
                 let shown = if input.is_empty() { title.clone() } else { input.clone() };
                 let (verb, what, mono) =
                     super::lines::label(&kind, &shown, &title, Stage::Running, &self.workdir, self.lang);
-                let tool = Tool {
-                    title,
-                    tool: kind,
-                    input,
-                    output: text(&f["output"]),
-                    status: text(&f["status"]),
-                    verb,
-                    what,
-                    mono,
-                };
+                let output = text(&f["output"]);
+                let tail = (kind == "execute")
+                    .then(|| {
+                        output::tail(
+                            &super::lines::in_workdir(&shown, &self.workdir),
+                            &output,
+                            truthy(&f["cut"]),
+                            self.lang,
+                        )
+                    })
+                    .flatten();
+                let tool =
+                    Tool { title, tool: kind, input, output, tail, status: text(&f["status"]), verb, what, mono };
                 self.sessions.entry(k.clone()).or_default().tools.insert(id, tool);
             }
             "background" => {
                 let id = text(&f["id"]);
-                if self.done.contains(&(k.clone(), id.clone())) {
+                if self.done.get(&(k.clone(), id.clone())).is_some_and(|&at| seq < at) {
                     return vec![];
                 }
                 self.sessions.entry(k.clone()).or_default().background.insert(id, text(&f["output"]));

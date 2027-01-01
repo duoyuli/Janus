@@ -138,6 +138,11 @@ impl SubagentFold {
         !truthy(&d["untold"]) && !self.ends.contains_key(&e.seq) && newest() && here()
     }
 
+    /// Whether the one that began at `e` came back without doing its work.
+    pub(super) fn failed(&self, e: &Event) -> bool {
+        self.ends.get(&e.seq).is_some_and(|end| data(end)["state"] == "failed")
+    }
+
     /// Whether one that `member` handed work in `subtask`, or in no subtask, is still at it.
     pub(super) fn any_at_work(&self, evs: &[&Event], w: &Words) -> bool {
         evs.iter().any(|e| first_hand(e) && self.at_work(e, w))

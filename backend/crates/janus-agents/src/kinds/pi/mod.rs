@@ -106,6 +106,7 @@ pub(super) static PROFILE: Profile = Profile {
     opening_modes: &[],
     plan_unlisted: false,
     plan_review: None,
+    plan_note: None,
     goal: None,
     plan_call: None,
     subagents: None,

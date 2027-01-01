@@ -320,10 +320,16 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
     /// <summary>Read the record with the rows of <paramref name="talk"/>. What it says of the record as a whole is taken from the lead's.</summary>
     private async Task Load(Conversation talk, CancellationToken stop)
     {
-        var (opened, at) = (string.Join(',', talk.Opened), Replay);
-        var view = new RecordView(await root.Api.Get($"{Reads}/view?session={Api.Q(talk.Target.Key)}&events=1{(root.WholeProcess ? "&detail=1" : "")}{(opened.Length > 0 ? $"&open={opened}" : "")}{(at is null ? "" : $"&until={at}")}", stop: stop));
+        var (opened, from, at) = (string.Join(',', talk.Opened), talk.From, Replay);
+        var view = new RecordView(await root.Api.Get($"{Reads}/view?session={Api.Q(talk.Target.Key)}&events=1{(root.WholeProcess ? "&detail=1" : "")}{(opened.Length > 0 ? $"&open={opened}" : "")}{(from.Count > 0 ? $"&from={string.Join(',', from)}" : "")}{(at is null ? "" : $"&until={at}")}", stop: stop));
         // The person went to another moment meanwhile, which is read next.
         if (at != Replay) return;
+        // They went further up meanwhile: it may be without the rows they read.
+        if (talk.From is { Count: > 0 } now && !now.Equals(from))
+        {
+            News();
+            return;
+        }
         if (talk != Lead)
         {
             talk.Take(view, at);
@@ -355,6 +361,21 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
     {
         on.Set(id, open);
         if (open) News();
+    }
+
+    /// <summary>The person asked for more of a long turn's work, <paramref name="row"/>.</summary>
+    public void Older(Conversation on, Row.Older row)
+    {
+        on.Reach(row);
+        News();
+    }
+
+    /// <summary>The person reads further up in <paramref name="talk"/>. A view that is on its way was asked for before that: once more, for what is held open.</summary>
+    public void Hold(Conversation talk)
+    {
+        var open = talk.Opened.Count();
+        talk.Hold();
+        if (talk.Opened.Count() > open) News();
     }
 
     /// <summary>What the person was writing on <paramref name="card"/>, which waits no more, goes into the field they write in now, after what is there.</summary>

@@ -221,20 +221,108 @@ fn clipped(text: &str) -> String {
 pub struct Mark {
     pub mark: &'static str,
     pub text: String,
+    /// Its number in the file after the edit, a removed line's the one it had before; none when
+    /// nobody said where in the file the edit is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
 }
 
 /// The most lines an edit shows.
-const SHOWN_LINES: usize = 400;
+const SHOWN_LINES: usize = 600;
 
 /// An edit from `old` to `new` as a conversation shows it: the lines removed and added, each with
 /// three lines of context around it, the rest left out; and how many lines it added and removed, as
 /// git counts them. One search for the shortest edit serves both: it costs the square of the
-/// differences, and a long rewrite was searched twice.
-pub fn edit(old: &str, new: &str) -> (Vec<Mark>, (usize, usize)) {
+/// differences, and a long rewrite was searched twice. `from`: the numbers the first lines of `old`
+/// and of `new` have in the file, when that is known.
+pub fn edit(old: &str, new: &str, from: Option<(usize, usize)>) -> (Vec<Mark>, (usize, usize)) {
     let (a, b) = lines(old, new);
-    let (removed, inserted) = changes(&a, &b);
+    let (removed, inserted) = changes(&a, &b, MAX_EDIT);
     let counts = (inserted.iter().filter(|&&x| x).count(), removed.iter().filter(|&&x| x).count());
-    (marks(&a, &b, &removed, &inserted), counts)
+    (marks(&a, &b, &removed, &inserted, from), counts)
+}
+
+/// One stretch of an edit as it is kept on record: what it replaced, what stands there now, and the
+/// line of the new text it starts at, counted from 1.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Piece {
+    pub old: String,
+    pub new: String,
+    pub line: usize,
+    /// How many lines it added and removed in all, when it does not hold all of them.
+    pub whole: Option<(usize, usize)>,
+}
+
+/// How many pieces' worth of text one edit keeps.
+const MOST_PIECES: usize = 4;
+/// Beyond this many differences a long text is kept as replaced whole.
+const MAX_LONG_EDIT: usize = 1000;
+
+/// An edit from `old` to `new` with no side of a piece longer than `most` bytes. A short one is one
+/// piece, as it is; of a long one, such as a whole file an agent reports for a change of one line, only
+/// the stretches that changed stay, each with three lines around it. Cut at its start alone, a change
+/// further down was not in it.
+pub fn pieces(old: &str, new: &str, most: usize) -> Vec<Piece> {
+    if old.len() <= most && new.len() <= most {
+        return vec![Piece { old: old.into(), new: new.into(), line: 1, whole: None }];
+    }
+    let (a, b): (Vec<&str>, Vec<&str>) = (old.split_inclusive('\n').collect(), new.split_inclusive('\n').collect());
+    let (removed, inserted) = changes(&a, &b, MAX_LONG_EDIT);
+    // Each stretch as the lines of both sides it spans, with what it added and removed.
+    let mut spans: Vec<([usize; 4], (usize, usize))> = vec![];
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() || j < b.len() {
+        let (out, came) = (i < a.len() && removed[i], j < b.len() && inserted[j]);
+        if !out && !came {
+            (i, j) = (i + 1, j + 1);
+            continue;
+        }
+        let (i2, j2) = (i + usize::from(out), j + usize::from(!out));
+        match spans.last_mut().filter(|(s, _)| i <= s[1] + 6) {
+            Some((s, n)) => {
+                (s[1], s[3]) = (i2, j2);
+                *n = (n.0 + usize::from(!out), n.1 + usize::from(out));
+            }
+            None => spans.push(([i, i2, j, j2], (usize::from(!out), usize::from(out)))),
+        }
+        (i, j) = (i2, j2);
+    }
+    let mut kept: Vec<Piece> = vec![];
+    let mut room = most * MOST_PIECES;
+    for ([i1, i2, j1, j2], (added, gone)) in spans {
+        if room == 0
+            && let Some(last) = kept.last_mut()
+        {
+            let (x, y) = last.whole.unwrap_or_else(|| edit(&last.old, &last.new, None).1);
+            last.whole = Some((x + added, y + gone));
+            continue;
+        }
+        let before = i1.min(j1).min(3);
+        let after = (a.len() - i2).min(b.len() - j2).min(3);
+        let (old, all_old) = upto(&a[i1 - before..i2 + after], most);
+        let (new, all_new) = upto(&b[j1 - before..j2 + after], most);
+        room = room.saturating_sub(old.len() + new.len());
+        let whole = (!(all_old && all_new)).then_some((added, gone));
+        kept.push(Piece { old, new, line: j1 - before + 1, whole });
+    }
+    kept
+}
+
+/// The first of `lines` that fit in `most` bytes, and whether that is all of them. A first line longer than
+/// that is cut.
+fn upto(lines: &[&str], most: usize) -> (String, bool) {
+    let mut out = String::new();
+    for l in lines {
+        if out.len() + l.len() > most {
+            if out.is_empty() {
+                out.push_str(&l[..l.floor_char_boundary(most)]);
+                out.push('…');
+            }
+            return (out, false);
+        }
+        out.push_str(l);
+    }
+    (out, true)
 }
 
 /// The lines of both sides of an edit. An empty text has none, and the newline that ends a text begins
@@ -252,29 +340,33 @@ fn lines<'a>(old: &'a str, new: &'a str) -> (Vec<&'a str>, Vec<&'a str>) {
 
 /// The lines of an edit from `a` to `b` that removed and inserted the lines marked, each with
 /// three lines of context around it, the rest left out.
-fn marks(a: &[&str], b: &[&str], removed: &[bool], inserted: &[bool]) -> Vec<Mark> {
-    let mut out: Vec<(&'static str, &str)> = vec![];
+fn marks(a: &[&str], b: &[&str], removed: &[bool], inserted: &[bool], from: Option<(usize, usize)>) -> Vec<Mark> {
+    // Each with its place on its own side.
+    let mut out: Vec<(&'static str, &str, usize)> = vec![];
     let (mut i, mut j) = (0, 0);
     while i < a.len() || j < b.len() {
         if i < a.len() && removed[i] {
-            out.push(("-", a[i]));
+            out.push(("-", a[i], i));
             i += 1;
         } else if j < b.len() && inserted[j] {
-            out.push(("+", b[j]));
+            out.push(("+", b[j], j));
             j += 1;
         } else {
             if j < b.len() {
-                out.push((" ", b[j]));
+                out.push((" ", b[j], j));
             }
             i += 1;
             j += 1;
         }
     }
-    let changed: Vec<usize> = (0..out.len()).filter(|&k| out[k].0 != " ").collect();
     (0..out.len())
-        .filter(|&k| changed.iter().any(|&c| c.abs_diff(k) <= 3))
+        .filter(|&k| out[k.saturating_sub(3)..out.len().min(k + 4)].iter().any(|x| x.0 != " "))
         .take(SHOWN_LINES)
-        .map(|k| Mark { mark: out[k].0, text: out[k].1.strip_suffix('\r').unwrap_or(out[k].1).to_string() })
+        .map(|k| {
+            let (mark, text, at) = out[k];
+            let line = from.map(|(old, new)| at + if mark == "-" { old } else { new });
+            Mark { mark, text: clipped(text.strip_suffix('\r').unwrap_or(text)), line }
+        })
         .collect()
 }
 
@@ -283,14 +375,15 @@ fn marks(a: &[&str], b: &[&str], removed: &[bool], inserted: &[bool]) -> Vec<Mar
 const MAX_EDIT: usize = 4000;
 
 /// The shortest edit from `a` to `b` (Myers): which lines of `a` it removes and which of `b` it
-/// inserts. The common start and end are taken off first.
-fn changes(a: &[&str], b: &[&str]) -> (Vec<bool>, Vec<bool>) {
+/// inserts. The common start and end are taken off first; past `most` differences the middle is
+/// replaced whole.
+fn changes(a: &[&str], b: &[&str], most: usize) -> (Vec<bool>, Vec<bool>) {
     let mut removed = vec![false; a.len()];
     let mut inserted = vec![false; b.len()];
     let head = a.iter().zip(b).take_while(|(x, y)| x == y).count();
     let tail = a[head..].iter().rev().zip(b[head..].iter().rev()).take_while(|(x, y)| x == y).count();
     let (a2, b2) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
-    match shortest_edit(a2, b2) {
+    match shortest_edit(a2, b2, most) {
         Some((r, i)) => {
             for x in r {
                 removed[head + x] = true;
@@ -308,8 +401,8 @@ fn changes(a: &[&str], b: &[&str]) -> (Vec<bool>, Vec<bool>) {
 }
 
 /// Myers' greedy shortest edit script, as the indices removed from `a` and inserted from `b`;
-/// none when it would take more than `MAX_EDIT` edits.
-fn shortest_edit(a: &[&str], b: &[&str]) -> Option<(Vec<usize>, Vec<usize>)> {
+/// none when it would take more than `most` edits.
+fn shortest_edit(a: &[&str], b: &[&str], most: usize) -> Option<(Vec<usize>, Vec<usize>)> {
     let (n, m) = (a.len() as isize, b.len() as isize);
     if n == 0 || m == 0 {
         return Some(((0..a.len()).collect(), (0..b.len()).collect()));
@@ -319,7 +412,7 @@ fn shortest_edit(a: &[&str], b: &[&str]) -> Option<(Vec<usize>, Vec<usize>)> {
     let mut v = vec![0isize; 2 * max + 2];
     // The furthest x on each diagonal after each number of edits, for the way back.
     let mut trace: Vec<Vec<isize>> = vec![];
-    for d in 0..=max.min(MAX_EDIT) as isize {
+    for d in 0..=max.min(most) as isize {
         trace.push(v[(off - d) as usize..=(off + d) as usize].to_vec());
         let mut k = -d;
         while k <= d {

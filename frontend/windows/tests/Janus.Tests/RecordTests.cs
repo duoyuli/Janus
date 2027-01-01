@@ -938,6 +938,96 @@ public sealed class RecordTests
         Assert.Equal(100, chat.Start);
     }
 
+    /// <summary>A chat whose turn of a command and an edit goes on, and once it is over.</summary>
+    private static RecordView Working(int seq, bool running) => new(Json.Parse($$$$"""
+        {"seq":{{{{seq}}}},"live":true,"run":{"kind":"chat","status":"running"},
+         "events":[{"seq":3,"type":"tool.call","data":{"callId":"c1"}},{"seq":4,"type":"member.message","data":{"text":"好了"}}],
+         "sessions":{"member:lead":{"rows":[
+           {"kind":"head","id":-9,"turn":1,"member":"lead","running":{{{{(running ? "true" : "false")}}}},"open":{{{{(running ? "true" : "false")}}}},"heading":{{{{(running ? "\"核对排序\"" : "null")}}}}},
+           {"kind":"activity","id":-26,"events":[3],"open":true,"turn":1,"fold":true},
+           {{{{(running ? "" : """{"kind":"text","id":4,"events":[4],"reply":true,"turn":1},""")}}}}
+           {"kind":"edits","id":-11,"turn":1,"files":[{"path":"/w/a.py","changes":[]}],"whileFolded":{{{{(running ? "true" : "false")}}}}}]}}}
+        """));
+
+    private static string Kinds(Conversation chat) => string.Join(' ', chat.Rows.Select(r => r is Row.Head { Open: { } open } ? open ? "open" : "folded" : r.GetType().Name));
+
+    [Fact]
+    public void A_running_turn_is_open_and_its_card_is_for_when_it_is_folded()
+    {
+        var chat = new Conversation(SessionTarget.Lead);
+        chat.Take(Working(3, running: true));
+        Assert.Equal("open Activity", Kinds(chat));
+        Assert.Equal("核对排序", chat.Rows.OfType<Row.Head>().Single().Heading);
+        chat.Set(-9, false);
+        Assert.Equal("folded Edits", Kinds(chat));
+        chat.Take(Working(4, running: false));
+        Assert.Equal("folded Text Edits", Kinds(chat));
+    }
+
+    /// <summary>A turn of 200 steps of which the view has the newest.</summary>
+    [Fact]
+    public void The_older_work_of_a_long_turn_is_one_row_and_what_is_read_stays()
+    {
+        var chat = new Conversation(SessionTarget.Lead);
+        chat.Take(new RecordView(Json.Parse("""
+            {"seq":9,"live":true,"run":{"kind":"chat","status":"running"},
+             "events":[{"seq":3,"type":"tool.call","data":{"callId":"c1"}}],
+             "sessions":{"member:lead":{"rows":[
+               {"kind":"head","id":-9,"turn":1,"member":"lead","running":true,"open":true,"kept":-90},
+               {"kind":"older","id":-13,"turn":1,"count":80,"from":-50,"fold":true},
+               {"kind":"activity","id":-90,"events":[3],"open":true,"turn":1,"fold":true}]}}}
+            """)));
+        Assert.Equal("open Older Activity", Kinds(chat));
+        var older = chat.Rows.OfType<Row.Older>().Single();
+        Assert.Equal(80, older.Count);
+        Assert.Empty(chat.From);
+        chat.Hold();
+        Assert.Equal([-90], chat.From);
+        chat.Reach(older);
+        Assert.Equal([-50, -90], chat.From);
+        chat.Release();
+        Assert.Empty(chat.From);
+        chat.Set(-9, false);
+        Assert.Equal("folded", Kinds(chat));
+    }
+
+    /// <summary>What they read would be gone under their eyes.</summary>
+    [Fact]
+    public void A_turn_that_is_over_folds_once_nobody_reads_further_up()
+    {
+        var chat = new Conversation(SessionTarget.Lead);
+        chat.Take(Working(3, running: true));
+        chat.Hold();
+        Assert.Equal([-9], chat.Opened);
+        chat.Take(Working(4, running: false));
+        Assert.Equal("open Activity Text Edits", Kinds(chat));
+        chat.Release();
+        Assert.Equal("folded Text Edits", Kinds(chat));
+        Assert.Empty(chat.Opened);
+
+        // Begun while they were further up already; and what they folded themselves stays folded.
+        chat.Hold();
+        chat.Take(Working(5, running: true));
+        chat.Take(Working(6, running: false));
+        Assert.Equal("open Activity Text Edits", Kinds(chat));
+        chat.Set(-9, false);
+        Assert.Equal("folded Text Edits", Kinds(chat));
+    }
+
+    [Fact]
+    public void A_change_shows_its_beginning_with_the_number_of_each_line()
+    {
+        static CallDiff Edit(int lines, string text = "x", int rest = 0) => new("/w/a.py", lines, 0, [.. Enumerable.Range(1, lines).Select(i => new CallDiff.Line("+", text, i + 97))], rest);
+        Assert.Equal([10, 6], CallDiff.Beginning([Edit(10), Edit(10), Edit(3)]).Select(d => d.Lines.Count));
+        Assert.True(CallDiff.Cuts([Edit(17)]) && !CallDiff.Cuts([Edit(16)]));
+        var wide = Edit(1, new string('x', 239) + "😀");
+        Assert.True(CallDiff.Cuts([wide]));
+        Assert.Equal(new string('x', 239) + "…", CallDiff.Beginning([wide])[0].Lines[0].Text);
+        Assert.Equal([("+", " 98  +x\n 99  +x\n100  +x", [6, 14, 22])], Edit(3).Blocks());
+        Assert.Equal([("+", " 98  +x", [6])], CallDiff.Aligned([Edit(1), Edit(3)])[0].Blocks());
+        Assert.Equal(7, CallDiff.Of(Json.Parse("""{"path":"a","lines":[],"rest":7}""")).Rest);
+    }
+
     /// <summary>What tells the person who reads further up that something came: only what is in this conversation, and nothing they opened.</summary>
     [Fact]
     public void The_newest_of_a_conversation_moves_only_with_what_is_in_it()

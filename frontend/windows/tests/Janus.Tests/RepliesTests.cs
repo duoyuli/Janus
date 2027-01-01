@@ -166,7 +166,7 @@ public sealed class RepliesTests
     {
         var view = new RecordView(Json.Parse("""{"diffs":{"4":[{"path":"/w/a.md","lines":[{"mark":"+","text":"一"}]},{"path":"/w/b.md","lines":[{"mark":"-","text":"二"}]}]},"sessions":{"member:lead":{"rows":[{"kind":"edits","id":9,"files":[{"path":"/w/b.md","added":0,"removed":1,"changes":[{"seq":4,"index":1},{"seq":8,"index":0}]}]}]}}} """));
         var edits = Assert.IsType<Row.Edits>(Assert.Single(Row.All(view.Session(SessionTarget.Lead).Rows, view, new Dictionary<int, bool>())));
-        Assert.Equal([("-", "二")], Assert.Single(Assert.Single(edits.Files).Edits).Lines);
+        Assert.Equal([new("-", "二")], Assert.Single(Assert.Single(edits.Files).Edits).Lines);
         Assert.Equal(["/w/a.md", "/w/b.md"], view.Diffs(4).Select(d => d.Path));
         var call = new Line.Tool(Json.Parse("""{"open":[{"path":"/w/a.md","name":"a.md","line":3},{"path":"/w/b.md","name":"b.md"}]}"""));
         Assert.Equal(["a.md:3", "b.md"], call.Files.Select(f => f.Label));

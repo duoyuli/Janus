@@ -114,10 +114,20 @@ public sealed class AskReply(Json j) : Served(j)
     private static bool Blank(Json v) => v.IsNull || v.String is "" || v == Nothing;
 }
 
-/// <summary>The lines an edit takes out and puts in, as a call or an approval shows them; <paramref name="Mark"/> is `+`, `-` or a space.</summary>
-public sealed record CallDiff(string Path, Many<(string Mark, string Text)> Lines)
+/// <summary>A command, the end of what it wrote, and what that leaves out in the server's words, empty for nothing (`backend/crates/janus-view/src/output.rs`).</summary>
+public sealed record OutputTail(string Command, string Text, string Cut)
 {
-    public static CallDiff Of(Json j) => new(j["path"].Str, [.. j["lines"].Array.Select(l => (l["mark"].Str, l["text"].Str))]);
+    public static OutputTail? Of(Json j) => j.IsNull ? null : new(j["command"].Str, j["text"].Str, j["cut"].Str);
+}
+
+/// <summary>The lines an edit takes out and puts in, as a call or an approval shows them. <paramref name="Rest"/>: how many changed lines come after the last of them.</summary>
+public sealed record CallDiff(string Path, int Added, int Removed, Many<CallDiff.Line> Lines, int Rest = 0)
+{
+    /// <param name="Mark">`+`, `-` or a space.</param>
+    /// <param name="Number">Its number in the file, a removed line's the one it had; null where nobody said.</param>
+    public readonly record struct Line(string Mark, string Text, int? Number = null);
+
+    public static CallDiff Of(Json j) => new(j["path"].Str, j["added"].Int ?? 0, j["removed"].Int ?? 0, [.. j["lines"].Array.Select(l => new Line(l["mark"].Str, l["text"].Str, l["line"].Int))], j["rest"].Int ?? 0);
 
     /// <summary>Its path from <paramref name="folder"/>, when it is in there. The service writes both ways of a slash.</summary>
     public string In(string folder) => In(Path, folder);
@@ -128,14 +138,50 @@ public sealed record CallDiff(string Path, Many<(string Mark, string Text)> Line
         return root.Length > 0 && path.Length > root.Length && path[root.Length] is '/' or '\\' && path.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? path[(root.Length + 1)..] : path;
     }
 
-    /// <summary>The lines with those of one kind in a row together, each with its mark.</summary>
-    public IEnumerable<(string Mark, string Text)> Blocks()
+    /// <summary>The lines in view at first, over all the changes of a call, and about how many characters of one.</summary>
+    public const int Shown = 16, Chars = 240;
+
+    /// <summary>The beginning of <paramref name="diffs"/>, each line with what of it is in view.</summary>
+    public static Many<CallDiff> Beginning(IReadOnlyList<CallDiff> diffs)
     {
+        var (left, some) = (Shown, new List<CallDiff>());
+        foreach (var diff in diffs.TakeWhile(_ => left > 0))
+        {
+            some.Add(diff with { Lines = [.. diff.Lines.Take(left).Select(l => l.Text.Length > Chars ? l with { Text = l.Text[..(char.IsHighSurrogate(l.Text[Chars - 1]) ? Chars - 1 : Chars)] + "…" } : l)] });
+            left -= diff.Lines.Count;
+        }
+        return [.. some];
+    }
+
+    /// <summary>Whether <see cref="Beginning"/> leaves anything out.</summary>
+    public static bool Cuts(IReadOnlyList<CallDiff> diffs) => diffs.Sum(d => d.Lines.Count) > Shown || diffs.Any(d => d.Lines.Any(l => l.Text.Length > Chars));
+
+    /// <summary>How many characters the numbers take, those and the space after them; 0 without any.</summary>
+    public int Gutter => Math.Max(Least, Lines.Max(l => l.Number) is { } most ? $"{most}".Length + 2 : 0);
+
+    /// <summary>How many they take at least (<see cref="Aligned"/>).</summary>
+    public int Least { get; init; }
+
+    /// <summary><paramref name="diffs"/> with their lines standing under each other's.</summary>
+    public static Many<CallDiff> Aligned(IReadOnlyList<CallDiff> diffs) => [.. diffs.Select(d => d with { Least = diffs.Max(x => x.Gutter) })];
+
+    /// <summary>The lines with those of one kind in a row together, each with its number and its mark, and where in the text the code of each starts.</summary>
+    public IEnumerable<(string Mark, string Text, Many<int> Code)> Blocks()
+    {
+        var gutter = Gutter;
         for (var i = 0; i < Lines.Count;)
         {
             var from = i;
             while (i < Lines.Count && Lines[i].Mark == Lines[from].Mark) i++;
-            yield return (Lines[from].Mark, string.Join('\n', Lines.Skip(from).Take(i - from).Select(l => l.Mark + l.Text)));
+            var (text, code) = (new System.Text.StringBuilder(), new List<int>());
+            foreach (var l in Lines.Skip(from).Take(i - from))
+            {
+                if (code.Count > 0) text.Append('\n');
+                if (gutter > 0) text.Append($"{l.Number}".PadLeft(gutter - 2)).Append("  ");
+                code.Add(text.Append(l.Mark).Length);
+                text.Append(l.Text);
+            }
+            yield return (Lines[from].Mark, text.ToString(), [.. code]);
         }
     }
 }

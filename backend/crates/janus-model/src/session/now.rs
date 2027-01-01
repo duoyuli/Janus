@@ -40,4 +40,6 @@ pub struct Now {
     pub heard: i64,
     pub context: Option<ContextRead>,
     pub call: Option<InCall>,
+    /// Its agent takes a message into the running turn; otherwise one waits for the turn to end.
+    pub steers: bool,
 }

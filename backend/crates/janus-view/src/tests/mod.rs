@@ -15,6 +15,7 @@ mod dispatched;
 mod feed;
 mod inbox;
 mod lines;
+mod older;
 mod page;
 mod plan_mode;
 mod resources;
@@ -24,6 +25,7 @@ mod sessions;
 mod subagents;
 mod timeline;
 mod turns;
+mod unfold;
 mod waiting;
 
 use super::*;
@@ -758,7 +760,8 @@ fn the_view_brings_the_events_its_conversation_is_drawn_from() {
         ev("member.message").actor("researcher").subtask("T1").attempt(1).data(json!({ "text": "找到三处调用。" })),
     );
     let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
-    let layout = |events| Layout { detail: false, session: Some("member:lead".into()), events, open: vec![] };
+    let layout =
+        |events| Layout { detail: false, session: Some("member:lead".into()), events, open: vec![], from: vec![] };
     let v = fold(&log.events).view(true, false, &words, layout(true));
     let lead = &v.sessions["member:lead"];
     let mut drawn: std::collections::BTreeSet<i64> = super::turns::in_view(&lead.rows, &[]).into_iter().collect();
@@ -860,7 +863,12 @@ fn opening_rows_brings_only_what_they_draw() {
     let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
     let f = fold(&log.events);
     let view = |open: Vec<i64>| {
-        f.view(false, false, &words, Layout { detail: false, session: Some("member:lead".into()), events: true, open })
+        f.view(
+            false,
+            false,
+            &words,
+            Layout { detail: false, session: Some("member:lead".into()), events: true, open, from: vec![] },
+        )
     };
     let seqs =
         |v: &RecordView| v.events.as_ref().unwrap().iter().map(|e| e.seq).collect::<std::collections::BTreeSet<_>>();

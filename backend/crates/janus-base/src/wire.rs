@@ -46,6 +46,12 @@ macro_rules! wire_enum {
 
             /// The value a stored or sent string names.
             pub fn parse(s: &str) -> Option<$name> {
+                // The kinds of events are many, and read of every event each time a page is laid out.
+                static MANY: std::sync::LazyLock<std::collections::HashMap<&str, $name>> =
+                    std::sync::LazyLock::new(|| $name::ALL.iter().map(|v| (v.as_str(), *v)).collect());
+                if $name::ALL.len() > 16 {
+                    return MANY.get(s).copied();
+                }
                 $name::ALL.iter().copied().find(|v| v.as_str() == s)
             }
         }

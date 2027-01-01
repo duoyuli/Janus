@@ -239,30 +239,6 @@ package struct ControlMenu: View {
     }
 }
 
-/// A file change an event carries, as removed and added lines with a little context, as the
-/// server worked them out (`ServedDiff`); its path over them where nothing above says it.
-struct InlineDiff: View {
-    var path: String?
-    let lines: [(mark: String, text: String)]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let path { Text(path).font(.mono).foregroundStyle(Color.dim).lineLimit(1).truncationMode(.head).padding(.horizontal, 10).padding(.vertical, 5) }
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-                Text(verbatim: "\(l.mark)\(l.text)")
-                    .font(.mono)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10).padding(.vertical, 1)
-                    .background((l.mark == "+" ? Color.add : l.mark == "-" ? Color.del : .clear).opacity(0.12))
-            }
-        }
-        .padding(.vertical, 4)
-        .background(Color.base, in: RoundedRectangle(cornerRadius: Radius.control))
-        .clipShape(RoundedRectangle(cornerRadius: Radius.control))
-        .selectable()
-    }
-}
-
 /// This session's context in the composer's row, as a ring and a number: how full it is, or the
 /// last turn's tokens when the agent does not say. Its own numbers, apart from the run's total.
 struct ContextMeter: View {

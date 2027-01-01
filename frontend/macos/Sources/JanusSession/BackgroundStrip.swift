@@ -22,7 +22,7 @@ struct BackgroundStrip: View {
                     Text(verbatim: running.title).fixedSize()
                     if !open, let only {
                         Text(verbatim: only.command).font(.mono).foregroundStyle(Color.dim).lineLimit(1).truncationMode(.tail)
-                        RunningFor(since: only.since)
+                        RunningFor(since: only.since).font(.note.monospacedDigit()).foregroundStyle(Color.faint)
                     }
                 }
                 .help(only?.command ?? "")
@@ -38,7 +38,7 @@ struct BackgroundStrip: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                                     Text(verbatim: c.command).font(.mono).foregroundStyle(Color.dim).lineLimit(3).selectable()
-                                    RunningFor(since: c.since)
+                                    RunningFor(since: c.since).font(.note.monospacedDigit()).foregroundStyle(Color.faint)
                                     Spacer(minLength: 0)
                                     if only == nil { StopBackground(run: run, target: target, command: c) }
                                 }
@@ -51,18 +51,6 @@ struct BackgroundStrip: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// How long a command has run, counting.
-private struct RunningFor: View {
-    let since: Double
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            Text(verbatim: L.dur(max(0, ctx.date.timeIntervalSince1970 * 1000 - since)))
-                .font(.note.monospacedDigit()).foregroundStyle(Color.faint).fixedSize()
-        }
     }
 }
 
@@ -108,5 +96,23 @@ private struct BackgroundOutput: View {
         } else {
             LiveOutput(output: output, lines: lines)
         }
+    }
+}
+
+/// The last lines of what a command wrote so far, as its own terminal ends.
+private struct LiveOutput: View {
+    let output: String
+    let lines: Int
+
+    var body: some View {
+        let all = output.components(separatedBy: "\n")
+        VStack(alignment: .leading, spacing: 2) {
+            if all.count > lines { Text(L.text("更早的输出没有显示")).font(.fine).foregroundStyle(Color.faint) }
+            Text(verbatim: all.suffix(lines).joined(separator: "\n")).font(.mono).foregroundStyle(Color.dim).lineLimit(lines)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.field))
+        .selectable()
     }
 }

@@ -121,6 +121,7 @@ pub(super) static PROFILE: Profile = Profile {
     }],
     plan_unlisted: false,
     plan_review: None,
+    plan_note: None,
     // Its `/goal` reports no progress over ACP.
     goal: None,
     plan_call: Some(plan_call),

@@ -11,6 +11,7 @@ use crate::turn::summarize_input;
 use crate::{Ctx, Holder};
 use anyhow::Result;
 use janus_agents::kinds::background::{HowEnded, News, OwnTurn, Started};
+use janus_base::terminal;
 use janus_base::text::{clip, tail};
 use janus_base::util::now_ms;
 use janus_base::{tr, zh};
@@ -29,6 +30,9 @@ use tokio::time::Instant;
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// How much of a command's output is kept, in bytes: enough for the `FULL` characters of its record.
 const KEPT: usize = 4 * FULL;
+/// What a frame carries of a command's output: its last lines, as its own terminal ends.
+const TAIL_LINES: usize = 16;
+const TAIL_CHARS: usize = 4000;
 /// An agent that does not say when a turn of its own is over (`OwnTurn::Quiet`) is done once it said
 /// something and then nothing for this long, or once it did something and then nothing for the longer one:
 /// its model may be at it.
@@ -406,7 +410,7 @@ impl Sessions {
                 let due = t.shown && readers > 0 && (t.moved || readers != t.readers) && !t.out.is_empty();
                 due.then(|| {
                     (t.moved, t.readers) = (false, readers);
-                    json!({ "kind": "background", "id": id, "output": crate::live::last_lines(&t.out) })
+                    json!({ "kind": "background", "id": id, "output": last_lines(&t.out) })
                 })
             };
             if let Some(frame) = frame {
@@ -537,6 +541,7 @@ fn started_event(member: &str, on: &Started, since: i64) -> Ev {
 
 /// `background.ended`: kept as a command's `tool.call` is (`calls::record`), so it reads and opens the same.
 fn ended_event(member: &str, on: &Started, how: HowEnded, output: &str, exit: Option<i64>, ms: Option<i64>) -> Ev {
+    let output = terminal::shown(output);
     let output = output.trim_end();
     let short = clip(output.trim(), 300);
     let mut data = json!({
@@ -579,6 +584,14 @@ fn still_on(started: &[Event], ended: &[Event]) -> Vec<(String, Started)> {
         .collect()
 }
 
+/// The last lines of a command's output, as a frame carries it.
+fn last_lines(written: &str) -> String {
+    let text = terminal::shown(written);
+    let lines: Vec<&str> = text.trim_end().lines().collect();
+    let start = lines.len().saturating_sub(TAIL_LINES);
+    tail(&lines[start..].join("\n"), TAIL_CHARS)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -607,6 +620,24 @@ mod tests {
         bound(&mut kept);
         assert!(kept.len() > KEPT / 2, "a line longer than what is kept stays, without its start");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_frame_carries_the_last_lines() {
+        let out: String = (1..=40).map(|i| format!("line {i}\n")).collect();
+        let t = last_lines(&out);
+        assert!(t.starts_with("line 25\n") && t.ends_with("line 40"), "{t}");
+        assert_eq!((last_lines("ok\n").as_str(), last_lines("").as_str()), ("ok", ""));
+    }
+
+    /// As a command of the turn reads (`calls::output_text`): without its colors, a progress bar as last drawn.
+    #[test]
+    fn what_it_wrote_reads_as_its_terminal_shows_it() {
+        let wrote = format!("\u{1b}[32mPASSED\u{1b}[0m a\r\n{}100%\n", "50%\r".repeat(2000));
+        assert_eq!(last_lines(&wrote), "PASSED a\n100%");
+        let on = Started { id: "a".into(), command: "run a".into(), ..Started::default() };
+        let ended = ended_event("m1", &on, HowEnded::Completed, &wrote, None, None).data.unwrap();
+        assert_eq!((&ended["output"], &ended["full"]), (&json!("PASSED a\n100%"), &Value::Null));
     }
 
     #[test]

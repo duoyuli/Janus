@@ -6,10 +6,13 @@
 use super::acts::{self, purpose_of};
 use super::asked::AskedFold;
 use super::outcome::{self, Found, Submitted};
+use super::output::{self, Tail};
 use super::sessions::broke_off_after_delivery;
 use super::state::Published;
 use super::words::{Given, Words, approver, known_failure};
 use super::{RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
+use janus_agents::kinds::AgentKind;
+use janus_agents::plan_mode;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::pill::{Pill, Tone};
@@ -271,7 +274,7 @@ pub struct ToolLine {
     /// The first line of what came back, once it did.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub summary: String,
-    /// `改了 2 个文件`.
+    /// `改了 2 个文件`; one is named by the line itself.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub files: String,
     /// `等你审批`, `等项目主控审批` while the agent waits for someone to approve this call.
@@ -282,9 +285,15 @@ pub struct ToolLine {
     pub cut: Vec<String>,
     /// The SF Symbol before the line, for the call's kind (`icon`).
     pub icon: &'static str,
-    /// `用时 42 秒`, for a call that took longer than `SLOW`.
+    /// `用时 42 秒`, for a command, and any other call that took longer than `SLOW`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub took: String,
+    /// The end of what a command wrote, under its line; its newest frame has it while it runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tail: Option<Tail>,
+    /// Since when a command still out has been running, for a clock on its line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
     /// What the agent said a command is for (`data.about`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub about: String,
@@ -439,7 +448,10 @@ pub fn label(kind: &str, input: &str, title: &str, stage: Stage, workdir: &str, 
     let v = verb(kind, stage, l).to_string();
     let path = in_workdir(input, workdir);
     match kind {
-        "execute" => (v, input.split('\n').next().unwrap_or(input).to_string(), true),
+        "execute" => {
+            let command = super::command::typed(input);
+            (v, command.split('\n').next().unwrap_or_default().to_string(), true)
+        }
         "read" | "edit" | "delete" | "move" => {
             // A plain path names the file; anything else (a range, a pattern) reads as titled.
             if !path.contains(' ') && !path.is_empty() {
@@ -680,6 +692,11 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                 tr!(l, "你把模式切换为 {value}", "You switched the mode to {value}")
             } else {
                 tr!(l, "你把{id}切换为 {value}", "You set {id} to {value}")
+            };
+            let kind = AgentKind::parse(&c.words.kind(&e.actor)).filter(|_| !failed);
+            let said = match kind.and_then(|k| plan_mode::note(k, &d["value"], l)) {
+                Some(more) => tr!(l, "{said}。{more}", "{said}. {more}"),
+                None => said,
             };
             note(format!("{} {said}", if failed { "⚠" } else { "↺" }), failed.then_some(Tone::Amber))
         }
@@ -1390,13 +1407,23 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     // The first line that says something: not a Markdown fence around the output.
     let first =
         output.split('\n').find(|x| !x.trim().starts_with("```") && !x.trim().is_empty()).unwrap_or("").to_string();
-    let n = list(&d["diffs"]).len();
-    let files = if n > 0 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
+    // A file changed in several places is one file.
+    let changed = list(&d["diffs"]).iter().map(|x| text(&x["path"])).collect::<std::collections::HashSet<_>>();
+    let n = changed.len();
+    let files = if n > 1 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
     let badge = state.badge(d["exit"].as_i64(), l);
     let asks = request.map(|r| approver(r.first.as_ref(), l)).unwrap_or_default();
     let cut = cut(&d["full"], l);
+    let command = name == "execute" && !d["mcp"].is_object();
+    let tail = match d["full"]["output"].as_str().or(d["output"].as_str()).filter(|_| command) {
+        Some(out) => {
+            output::tail(&c.st.run.relative(&input), &c.st.run.relative(out), d["full"]["outputChars"].is_u64(), l)
+        }
+        None => None,
+    };
+    let since = (command && stage == Stage::Running).then_some(e.ts);
     let took = match d["ms"].as_i64() {
-        Some(ms) if ms >= SLOW && !running => tr!(l, "用时 {}", "Took {}", duration(ms, l)),
+        Some(ms) if (ms >= SLOW || command) && !running => tr!(l, "用时 {}", "Took {}", duration(ms, l)),
         _ => String::new(),
     };
     let open = list(&d["files"])
@@ -1431,6 +1458,8 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
             cut: vec![],
             icon,
             took,
+            tail: None,
+            since: None,
             about: String::new(),
             open,
             preview,
@@ -1446,7 +1475,12 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         };
         (l.pick(used.0, used.1).to_string(), at.join(" · "), false)
     } else {
-        label(&name, &c.st.run.relative(&input), &e.text, stage, workdir, l)
+        // Codex titles every change "Editing files": one file changed is named by what changed.
+        let only = changed.iter().next().filter(|_| n == 1 && name == "edit");
+        match only.and_then(|path| path.rsplit(std::path::is_separator).next()) {
+            Some(file) => (verb(&name, stage, l).to_string(), file.to_string(), true),
+            None => label(&name, &c.st.run.relative(&input), &e.text, stage, workdir, l),
+        }
     };
     let verb = match d["status"].as_str().and_then(janus_model::tools::CallEnd::parse) {
         Some(janus_model::tools::CallEnd::Background) => l.pick("转到后台运行", "Sent to the background").to_string(),
@@ -1459,12 +1493,18 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         mono,
         state,
         badge,
-        summary: if running || first.is_empty() { String::new() } else { format!("→ {}", clip(&first, 160)) },
+        summary: if running || first.is_empty() || tail.is_some() || n > 0 {
+            String::new()
+        } else {
+            format!("→ {}", clip(&first, 160))
+        },
         files,
         asks,
         cut,
         icon: icon(&name, mcp.is_object()),
         took,
+        tail,
+        since,
         about: text(&d["about"]),
         open,
         preview,

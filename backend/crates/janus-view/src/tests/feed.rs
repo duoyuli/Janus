@@ -16,6 +16,7 @@ fn group(v: &RecordView) -> Vec<String> {
             Row::Section { seq, .. } | Row::Item { seq, .. } => format!("event:{seq}"),
             Row::Head { .. } => "head".into(),
             Row::Activity { .. } => "activity".into(),
+            Row::Older { .. } => "older".into(),
             Row::Text { .. } => "text".into(),
             Row::Edits { .. } => "edits".into(),
         })
@@ -43,7 +44,7 @@ fn view_in(log: &Log, lang: Lang) -> RecordView {
         true,
         false,
         &Words::of(lang, &json!({}), jiff::tz::TimeZone::system()),
-        Layout { detail: false, session: None, events: false, open: vec![] },
+        Layout { detail: false, session: None, events: false, open: vec![], from: vec![] },
     )
 }
 
@@ -318,7 +319,8 @@ fn a_view_of_one_session_lays_out_only_that_one() {
     let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
     let f = fold(&log.events);
     let at = |session: Option<&str>| {
-        let layout = Layout { detail: true, session: session.map(str::to_string), events: false, open: vec![] };
+        let layout =
+            Layout { detail: true, session: session.map(str::to_string), events: false, open: vec![], from: vec![] };
         let v = f.view(true, false, &words, layout.clone());
         let page = f.page(&v, &words, layout.session.as_deref());
         (v, page)
@@ -374,7 +376,7 @@ fn a_result_in_the_group_is_one_line_in_the_summary() {
         true,
         false,
         &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()),
-        Layout { detail: true, session: None, events: false, open: vec![] },
+        Layout { detail: true, session: None, events: false, open: vec![], from: vec![] },
     );
     assert_eq!(folds(&detail), [(line.into(), None), ("没过".into(), None)]);
 }
@@ -657,7 +659,7 @@ fn the_marker_of_a_done_goal_is_not_shown() {
     says(&mut log, "GOAL_DONE\n\n## 结论\n\n登录页能用了。");
     let v = view(&log);
     let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
-    let layout = Layout { detail: true, session: Some(member_key("lead")), events: true, open: vec![] };
+    let layout = Layout { detail: true, session: Some(member_key("lead")), events: true, open: vec![], from: vec![] };
     let all = serde_json::to_string(&fold(&log.events).view(true, false, &words, layout).events).unwrap();
     assert!(all.contains("登录页能用了。") && !all.contains("GOAL_DONE"), "{all}");
     assert_eq!(v.state.lead_reply.as_ref().unwrap().text, "## 结论\n\n登录页能用了。");

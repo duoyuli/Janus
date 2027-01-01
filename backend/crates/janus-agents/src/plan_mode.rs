@@ -5,6 +5,7 @@
 use crate::Agent;
 use crate::kinds::AgentKind;
 use crate::session_options::{AT_OPENING, add_opening_mode, is_plan_value, member_session};
+use janus_base::lang::Lang;
 use janus_model::record::events::EventKind;
 use serde_json::{Value, json};
 
@@ -99,6 +100,12 @@ pub fn chat_session(chosen: &Value, picks: &Value, agent: &Agent) -> Value {
 /// Whether `agent` has a plan mode a chat can be in.
 pub fn has_plan_mode(agent: &Agent) -> bool {
     plans(&in_plan_mode(json!({}), agent, true))
+}
+
+/// What the person should know of the plan mode of `kind` (`Profile::plan_note`) as a session goes into it: with
+/// the control `value` it is switched to. None for any other value.
+pub fn note(kind: AgentKind, value: &Value, l: Lang) -> Option<&'static str> {
+    kind.profile().plan_note.filter(|_| is_plan_value(value)).map(|said| said(l))
 }
 
 /// What the control values `session` of a chat on an agent of `kind` become by `event` with `data`, a switch of

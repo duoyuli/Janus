@@ -233,6 +233,33 @@ async fn a_goal_that_never_settles_is_confirmed_with_the_lead() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What the person says while a request of the goal's waits goes in once that is answered, also when the lead's turn
+/// ended meanwhile: not when the goal settles.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_waited_for_an_answer_goes_in_while_the_goal_goes_on() {
+    let h = harness_with("goal-answered", &[("lead", false), ("m1", true)], json!({}), |c| {
+        c.sessions.goal_settle = Duration::from_secs(600)
+    });
+    for file in ["goal-sticky", "goal-asks"] {
+        std::fs::write(h.dir.join("fake").join(file), "").unwrap();
+    }
+    let run = h.runs.enqueue(ws_goal("测试")).await.unwrap();
+    wait_until(&h.runs, &run, "asked", |e| has(e, "approval.requested")).await;
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "先看测试" }));
+    let routed = |e: &Event| e.kind == "message.routed" && e.data.as_ref().is_some_and(|d| d["delivery"] == "queued");
+    wait_until(&h.runs, &run, "queued", |e| e.iter().any(routed)).await;
+    finish_lead(&h);
+    wait_until(&h.runs, &run, "its turn over", |e| has(e, "member.message")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let asked = events(&h.runs, &run).into_iter().find(|e| e.kind == "approval.requested").unwrap();
+    let key = asked.data.unwrap()["key"].clone();
+    act(&h, &run, json!({ "type": "approve", "member": "lead", "key": key, "allow": true, "option": "a1" }));
+    let went_in = || has(&events(&h.runs, &run), "message.delivered");
+    assert!(settle(&h.runs, Duration::from_secs(10), went_in).await, "it waits for the goal to settle");
+    act(&h, &run, json!({ "type": "cancel" }));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The harness of a lead whose goal never settles by itself, asked after a second of quiet and
 /// answering the asks as `answers` says; `files` are the fake agent's other flags.
 fn sticky(name: &str, script: Value, answers: Value, files: &[&str]) -> Harness {

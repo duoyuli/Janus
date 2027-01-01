@@ -8,6 +8,7 @@ use crate::watch::CallsOut;
 use crate::*;
 use crate::{background, open::*, requests::*, steering::Steered};
 use anyhow::{Result, bail};
+use janus_agents::kinds::background::OwnTurn;
 use janus_agents::kinds::subagents::News;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
@@ -89,9 +90,18 @@ impl Streaming<'_> {
         self.flushed == 0 && conn.kind.profile().answered(&self.out).is_err()
     }
 
-    /// When its own turn is over, for an agent that does not say so (`background::quiet_end`).
-    fn own_end(&self) -> Option<tokio::time::Instant> {
-        crate::background::quiet_end(self.heard, self.spoke, !self.turn.tools.is_empty()).filter(|_| self.own)
+    /// When its own turn, which has no name, is over (`background::quiet_end`). Stopped, it waits for no call, which
+    /// may never come back. An agent that names its turns (`named`) is in none once its request is answered: what
+    /// the person wants next does not wait for quiet.
+    fn own_end(&self, named: bool, c: Option<&Control>) -> Option<tokio::time::Instant> {
+        if !self.own || !self.requests.is_empty() {
+            return None;
+        }
+        let stopped = c.is_some_and(|c| c.interrupted);
+        if named && (stopped || c.is_some_and(|c| c.has_queued() || c.goal.is_some())) {
+            return Some(tokio::time::Instant::now());
+        }
+        crate::background::quiet_end(self.heard, self.spoke || stopped, !stopped && !self.turn.tools.is_empty())
     }
 
     /// The lead got somewhere since Janus last asked: quiet again, it is asked anew.
@@ -114,6 +124,12 @@ enum Opens<'a> {
 
 /// The agent's answer to a prompt, which ends its turn.
 type Answer = std::pin::Pin<Box<dyn Future<Output = Result<Value>> + Send>>;
+
+/// What the person has for a running turn.
+enum Told<'h> {
+    Answer(Result<Box<(Requested<'h>, Decision)>>),
+    Command(Option<Steer>),
+}
 
 /// What one wake-up of a streaming turn leads to.
 enum Next {
@@ -231,7 +247,8 @@ impl Sessions {
             let held = ctl.as_deref().is_some_and(Control::held_by_person) || !s.requests.is_empty();
             let (look, quiet_goal) = self.look_at_goal(h, conn, ctx, held, &mut s);
             let look = until(look);
-            let steer = next_steer(&mut ctl);
+            let named = conn.background.is_some_and(|b| b.own_turn == OwnTurn::Told);
+            let own_end = until(s.own_end(named, ctl.as_deref()).filter(|_| self.own_turn_unnamed(h)));
             // Text the agent has said is shown once it stops talking for a moment, not only at its
             // next tool call: an agent may say what it is about to do, then write a long file for minutes.
             let notice = s.notice(conn);
@@ -239,7 +256,14 @@ impl Sessions {
             let quiet = until(unshown.then(|| tokio::time::Instant::now() + MESSAGE_QUIET));
             let live_tick = until(crate::live::live_due(s.turn));
             let background_tick = until(self.background_due(h));
-            let own_end = until(s.own_end().filter(|_| s.requests.is_empty() && self.own_turn_unnamed(h)));
+            // An answer goes ahead of what was said with it, which is to join the turn that goes on.
+            let told = async {
+                tokio::select! {
+                    biased;
+                    answer = s.requests.answered() => Told::Answer(answer.map(Box::new)),
+                    cmd = next_steer(&mut ctl) => Told::Command(cmd),
+                }
+            };
             let next = tokio::select! {
                 _ = live_tick => {
                     let said = if notice { "" } else { &s.out[s.flushed..] };
@@ -261,33 +285,39 @@ impl Sessions {
                     Next::Wait
                 }
                 res = &mut prompt, if !s.following && !s.own => self.prompt_returned(h, session, ctx, &mut ctl, &mut s, res?).await?,
-                cmd = steer => {
-                    let Some(c) = ctl.as_deref_mut() else { continue };
-                    // The attempt's sender only goes away when the run is cancelled.
-                    let Some(cmd) = cmd else { return Err(Cancelled.into()) };
-                    // What it said before is ahead of what the person does now.
-                    self.flush_said(h, conn, &mut s, ctx);
-                    if !s.requests.is_empty() {
-                        self.steer_while_asking(h, (conn, sid), &mut s.requests, c, cmd, ctx).await?;
-                        if !s.requests.is_empty() {
-                            continue;
+                told = told => match told {
+                    Told::Answer(answer) => {
+                        let (request, decision) = *answer?;
+                        let (id, reply) = self.reply_to(h, ctl.as_deref_mut(), ctx, request, decision);
+                        conn.respond(id, reply).await?;
+                        // The quiet was the wait's.
+                        s.heard = tokio::time::Instant::now();
+                        match ctl.as_deref_mut().filter(|_| s.requests.is_empty()) {
+                            // What waited for the answer.
+                            Some(c) => self.steered_while_following(h, c, ctx, &mut s),
+                            None => Next::Wait,
                         }
-                    } else {
-                        self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
                     }
-                    // What it says from here on answers this.
-                    s.said_from = s.out.len();
-                    s.moved_on();
-                    self.steered_while_following(h, c, ctx, &mut s)
-                }
-                answer = s.requests.answered() => {
-                    let (request, decision) = answer?;
-                    let (id, reply) = self.reply_to(h, ctl.as_deref_mut(), ctx, request, decision);
-                    conn.respond(id, reply).await?;
-                    // The quiet was the wait's.
-                    s.heard = tokio::time::Instant::now();
-                    Next::Wait
-                }
+                    Told::Command(cmd) => {
+                        let Some(c) = ctl.as_deref_mut() else { continue };
+                        // The attempt's sender only goes away when the run is cancelled.
+                        let Some(cmd) = cmd else { return Err(Cancelled.into()) };
+                        // What it said before is ahead of what the person does now.
+                        self.flush_said(h, conn, &mut s, ctx);
+                        if !s.requests.is_empty() {
+                            self.steer_while_asking(h, (conn, sid), &mut s.requests, c, cmd, ctx).await?;
+                            if !s.requests.is_empty() {
+                                continue;
+                            }
+                        } else {
+                            self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
+                        }
+                        // What it says from here on answers this.
+                        s.said_from = s.out.len();
+                        s.moved_on();
+                        self.steered_while_following(h, c, ctx, &mut s)
+                    }
+                },
                 msg = session.rx.recv() => self.incoming(h, session, msg, ctx, &mut s).await?,
             };
             match next {
@@ -314,7 +344,7 @@ impl Sessions {
             }
             self.flush_said(h, conn, &mut s, ctx);
         }
-        self.requests_over(h, conn, &mut s.requests, ctx, &out).await;
+        self.requests_over(h, conn, &mut s.requests, ctl, ctx, &out).await;
         out
     }
 
@@ -895,11 +925,12 @@ impl Sessions {
         if !edited.is_empty() {
             data["paths"] = json!(edited);
         }
-        let diffs = crate::acp::updates::diffs(call);
+        let diffs = crate::edits::edits(call, &h.hub().workdir);
         if !diffs.is_empty() {
             data["diffs"] = json!(diffs);
         }
         let title = call["title"].as_str().unwrap_or("工具调用");
+        self.k.running.over(&h.hub().id, ctx.member, ctx.subtask, id);
         (
             self.emit(
                 h,
