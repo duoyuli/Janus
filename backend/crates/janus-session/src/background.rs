@@ -101,13 +101,22 @@ impl Background {
     }
 }
 
-/// Keep the end of `out`, at a character's start.
+/// What is left of an output whose start was cut off, from its first whole line; all of it when that is the last.
+fn from_a_line(cut: &str) -> &str {
+    match cut.split_once('\n') {
+        Some((_, rest)) if !rest.trim().is_empty() => rest,
+        _ => cut,
+    }
+}
+
+/// Keep the end of `out`, from a line's start.
 fn bound(out: &mut String) {
     if out.len() > 2 * KEPT {
         let mut from = out.len() - KEPT;
         while !out.is_char_boundary(from) {
             from += 1;
         }
+        from = out.len() - from_a_line(&out[from..]).len();
         out.drain(..from);
     }
 }
@@ -123,7 +132,9 @@ fn end_of(file: &str, read: u64) -> Option<(String, u64)> {
     f.seek(SeekFrom::Start(len.saturating_sub(KEPT as u64))).ok()?;
     let mut bytes = vec![];
     f.take(KEPT as u64).read_to_end(&mut bytes).ok()?;
-    Some((String::from_utf8_lossy(&bytes).trim_start_matches('\u{fffd}').to_string(), len))
+    let end = String::from_utf8_lossy(&bytes);
+    let end = if len > KEPT as u64 { from_a_line(end.trim_start_matches('\u{fffd}')) } else { &end };
+    Some((end.to_string(), len))
 }
 
 /// What an update from the agent is to its background work.
@@ -501,7 +512,8 @@ fn ended_event(member: &str, on: &Started, how: HowEnded, output: &str, exit: Op
         "id": on.id, "callId": on.call, "tool": "execute", "input": on.command, "output": short, "how": how,
     });
     if !output.is_empty() && output.trim() != short {
-        data["full"] = json!({ "output": tail(output, FULL) });
+        let end = tail(output, FULL);
+        data["full"] = json!({ "output": if end.len() < output.len() { from_a_line(&end) } else { &end } });
     }
     for (key, n) in [("exit", exit), ("ms", ms)] {
         if let Some(n) = n {
@@ -551,6 +563,7 @@ mod tests {
         let path = file.written();
         let (end, len) = end_of(&path, 0).unwrap();
         assert!(end.len() <= KEPT && end.ends_with("第 50000 行\n"), "{}", end.len());
+        assert!(end.starts_with("第 "), "from a whole line");
         assert_eq!(len as usize, all.len());
         assert_eq!(end_of(&path, len), None, "nothing new in it");
         assert_eq!(end_of(&dir.written(), 0), None, "a folder is no output");
@@ -558,6 +571,10 @@ mod tests {
         let mut kept = all;
         bound(&mut kept);
         assert!(kept.len() <= KEPT && kept.ends_with("第 50000 行\n"));
+        assert!(kept.starts_with("第 "), "from a whole line");
+        let mut kept = "x".repeat(3 * KEPT) + "\n";
+        bound(&mut kept);
+        assert!(kept.len() > KEPT / 2, "a line longer than what is kept stays, without its start");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

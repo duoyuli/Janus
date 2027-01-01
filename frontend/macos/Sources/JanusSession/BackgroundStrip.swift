@@ -42,7 +42,7 @@ struct BackgroundStrip: View {
                                     Spacer(minLength: 0)
                                     if only == nil { StopBackground(run: run, target: target, command: c) }
                                 }
-                                BackgroundOutput(run: run, target: target, id: c.id, lines: only == nil ? 6 : 16)
+                                BackgroundOutput(run: run, target: target, id: c.id, lines: only == nil ? 3 : 10)
                             }
                         }
                     }

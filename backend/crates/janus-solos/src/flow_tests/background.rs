@@ -292,7 +292,11 @@ async fn a_flood_of_output_is_kept_short() {
         let ended = data_of(&events(&h.solos, &id), "background.ended").remove(0);
         let size = ended.to_string().len();
         assert!((1000..40_000).contains(&size), "{kind}: {size}");
-        assert!(ended["full"]["output"].as_str().unwrap().contains("flood 600"), "{kind}: its end");
+        let full = ended["full"]["output"].as_str().unwrap();
+        assert!(full.contains("flood 600"), "{kind}: its end");
+        for (said, of) in [(full, "what is kept"), (ended["output"].as_str().unwrap(), "what the row says")] {
+            assert!(said.starts_with("flood "), "{kind}: {of} begins with a whole line: {}", &said[..40]);
+        }
     }
 }
 
