@@ -21,7 +21,8 @@ struct WaitingTray: View {
     var body: some View {
         let waiting = pending.filter { !gone.contains($0.id) }
         if !waiting.isEmpty {
-            Yielding {
+            // Three of them, one with two lines.
+            Yielding(least: 96) {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(waiting, id: \.id) { row($0) }
                 }
