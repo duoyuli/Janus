@@ -164,7 +164,7 @@ fn a_call_says_how_it_ended() {
     );
 }
 
-/// A call carries its icon, how long it took when that was long, its exit code apart from its
+/// A call carries its icon, how long a command took, or anything else that took long, its exit code apart from its
 /// text, what the agent said it is for and the files it named; an MCP call names its server and
 /// tool, a skill read is a line of its own.
 #[test]
@@ -194,7 +194,7 @@ fn a_call_says_what_it_is_and_where_it_went() {
     assert_eq!(t.badge.as_ref().map(|b| b.text.as_str()), Some("失败 · 退出码 2"));
     let Line::Tool(t) = &v.lines[&6] else { panic!() };
     assert_eq!(t.badge.as_ref().map(|b| (b.text.as_str(), b.tone)), Some(("退出码 1", janus_base::pill::Tone::Amber)));
-    assert!(t.took.is_empty(), "a quick call says nothing of its time");
+    assert_eq!(t.took, "用时 3 秒", "a command always says it");
     let Line::Tool(t) = &v.lines[&7] else { panic!() };
     let open: Vec<(&str, &str, Option<u64>)> =
         t.open.iter().map(|f| (f.path.as_str(), f.name.as_str(), f.line)).collect();

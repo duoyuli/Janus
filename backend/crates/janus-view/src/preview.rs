@@ -4,9 +4,11 @@
 //! end of a turn drops whatever it previewed. Each stream works this out for what it sends, and
 //! sends each conversation's whole preview when it changes, so a client only puts it in place.
 
+use super::headings;
 use super::lines::Stage;
+use super::output::{self, Tail};
 use super::sessions::{member_key, subtask_key};
-use super::text;
+use super::{text, truthy};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -39,6 +41,9 @@ pub struct Tool {
     pub tool: String,
     pub input: String,
     pub output: String,
+    /// The end of `output`, for a command (`output::tail`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tail: Option<Tail>,
     pub status: String,
     /// The call in one line as it stands now (`lines::label`): `正在运行` and the command.
     pub verb: String,
@@ -51,6 +56,10 @@ pub struct Tool {
 pub struct Preview {
     pub text: String,
     pub thought: String,
+    /// The newest heading the agent gave this thinking (`headings`), kept while it goes on: `thought` is
+    /// only its end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heading: Option<String>,
     pub tools: BTreeMap<String, Tool>,
     /// The run's newest event when the text was previewed.
     #[serde(skip)]
@@ -97,6 +106,7 @@ impl Previews {
                     Some(s) if e.seq > s.seq && !(s.text.is_empty() && s.thought.is_empty()) => {
                         s.text.clear();
                         s.thought.clear();
+                        s.heading = None;
                         self.touched(&k)
                     }
                     _ => vec![],
@@ -130,6 +140,10 @@ impl Previews {
                 let leads = k.1.is_none() && k.0 == Actor::Lead.as_str();
                 s.text = leads.then(|| unmarked_so_far(&said)).flatten().unwrap_or(said);
                 s.thought = text(&f["thought"]);
+                s.heading = match headings::newest(&s.thought) {
+                    None if !s.thought.is_empty() => s.heading.take(),
+                    newest => newest,
+                };
                 s.seq = seq;
             }
             "tool" => {
@@ -141,16 +155,10 @@ impl Previews {
                 let shown = if input.is_empty() { title.clone() } else { input.clone() };
                 let (verb, what, mono) =
                     super::lines::label(&kind, &shown, &title, Stage::Running, &self.workdir, self.lang);
-                let tool = Tool {
-                    title,
-                    tool: kind,
-                    input,
-                    output: text(&f["output"]),
-                    status: text(&f["status"]),
-                    verb,
-                    what,
-                    mono,
-                };
+                let output = text(&f["output"]);
+                let tail = (kind == "execute").then(|| output::tail(&output, truthy(&f["cut"]), self.lang)).flatten();
+                let tool =
+                    Tool { title, tool: kind, input, output, tail, status: text(&f["status"]), verb, what, mono };
                 self.sessions.entry(k.clone()).or_default().tools.insert(id, tool);
             }
             "end" => {

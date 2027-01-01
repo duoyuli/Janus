@@ -15,9 +15,11 @@ use std::time::Duration;
 /// How often a session's preview is sent while it streams.
 pub(crate) const LIVE_EVERY: Duration = Duration::from_millis(100);
 
-/// A running command's output in a preview: its last lines, as the agent's own terminal ends.
-const TAIL_LINES: usize = 16;
-const TAIL_CHARS: usize = 4000;
+/// How much of a running command's output a preview carries, its end: what its record will keep, so the
+/// person can open all there is before the command is over.
+const OUTPUT_CHARS: usize = crate::calls::FULL;
+/// How much of a thought.
+const THOUGHT_CHARS: usize = 4000;
 /// How much of a reply a preview carries; the reply itself is recorded whole.
 const SAID_CHARS: usize = 8000;
 
@@ -50,12 +52,13 @@ impl Sessions {
             self.live(
                 h,
                 ctx,
-                json!({ "kind": "say", "text": said_tail(unshown), "thought": janus_base::text::tail(&turn.thought, TAIL_CHARS) }),
+                json!({ "kind": "say", "text": said_tail(unshown), "thought": janus_base::text::tail(&turn.thought, THOUGHT_CHARS) }),
             );
         }
         for id in std::mem::take(&mut turn.live_tools) {
             let Some(entry) = turn.tools.get(&id) else { continue };
             let title = entry["title"].as_str().unwrap_or("工具调用");
+            let (output, cut) = tool_tail(entry);
             self.live(
                 h,
                 ctx,
@@ -65,7 +68,8 @@ impl Sessions {
                     "title": clip(title, 80),
                     "tool": entry["kind"].as_str().unwrap_or("tool"),
                     "input": super::turn::summarize_input(&entry["rawInput"], title),
-                    "output": tool_tail(entry),
+                    "output": output,
+                    "cut": cut,
                     "status": entry["status"].as_str().unwrap_or("pending"),
                 }),
             );
@@ -100,12 +104,13 @@ fn said_tail(unshown: &str) -> String {
     }
 }
 
-/// A running tool's output so far (`calls::output_text`), as its last lines.
-pub fn tool_tail(entry: &Value) -> String {
+/// A running tool's output so far (`calls::output_text`), its end, and whether there was more before it.
+pub fn tool_tail(entry: &Value) -> (String, bool) {
     let text = crate::calls::output_text(entry);
-    let lines: Vec<&str> = text.trim_end().lines().collect();
-    let start = lines.len().saturating_sub(TAIL_LINES);
-    janus_base::text::tail(&lines[start..].join("\n"), TAIL_CHARS)
+    let text = text.trim_end();
+    let tail = janus_base::text::tail(text, OUTPUT_CHARS);
+    let cut = tail.len() < text.len();
+    (tail, cut)
 }
 
 #[cfg(test)]
@@ -113,13 +118,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_tool_preview_keeps_the_last_lines() {
+    fn a_tool_preview_keeps_the_end_of_its_output() {
+        let entry =
+            |out: &str| json!({ "content": [{ "type": "content", "content": { "type": "text", "text": out } }] });
         let out: String = (1..=40).map(|i| format!("line {i}\n")).collect();
-        let entry = json!({ "content": [{ "type": "content", "content": { "type": "text", "text": out } }] });
-        let t = tool_tail(&entry);
-        assert!(t.starts_with("line 25\n") && t.ends_with("line 40"), "{t}");
-        assert_eq!(tool_tail(&json!({ "rawOutput": { "stdout": "ok\n" } })), "ok");
-        assert_eq!(tool_tail(&json!({})), "");
+        assert_eq!(tool_tail(&entry(&out)), (out.trim_end().to_string(), false));
+        let long: String = (1..=9000).map(|i| format!("line {i}\n")).collect();
+        let (tail, cut) = tool_tail(&entry(&long));
+        assert!(cut && tail.ends_with("line 9000") && tail.chars().count() == OUTPUT_CHARS);
+        assert_eq!(tool_tail(&json!({ "rawOutput": { "stdout": "ok\n" } })).0, "ok");
+        assert_eq!(tool_tail(&json!({})), (String::new(), false));
     }
 
     #[test]

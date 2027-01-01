@@ -6,6 +6,7 @@
 use super::acts::{self, purpose_of};
 use super::asked::AskedFold;
 use super::outcome::{self, Found, Submitted};
+use super::output::{self, Tail};
 use super::sessions::broke_off_after_delivery;
 use super::state::Published;
 use super::words::{Given, Words, approver, known_failure};
@@ -279,9 +280,15 @@ pub struct ToolLine {
     pub cut: Vec<String>,
     /// The SF Symbol before the line, for the call's kind (`icon`).
     pub icon: &'static str,
-    /// `用时 42 秒`, for a call that took longer than `SLOW`.
+    /// `用时 42 秒`, for a command, and any other call that took longer than `SLOW`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub took: String,
+    /// The end of what a command wrote, under its line; its newest frame has it while it runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tail: Option<Tail>,
+    /// Since when a command still out has been running, for a clock on its line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
     /// What the agent said a command is for (`data.about`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub about: String,
@@ -1365,13 +1372,20 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     // The first line that says something: not a Markdown fence around the output.
     let first =
         output.split('\n').find(|x| !x.trim().starts_with("```") && !x.trim().is_empty()).unwrap_or("").to_string();
-    let n = list(&d["diffs"]).len();
+    // A file changed in several places is one file.
+    let n = list(&d["diffs"]).iter().map(|x| text(&x["path"])).collect::<std::collections::HashSet<_>>().len();
     let files = if n > 0 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
     let badge = state.badge(d["exit"].as_i64(), l);
     let asks = request.map(|r| approver(r.first.as_ref(), l)).unwrap_or_default();
     let cut = cut(&d["full"], l);
+    let command = name == "execute" && !d["mcp"].is_object();
+    let tail = match d["full"]["output"].as_str().or(d["output"].as_str()).filter(|_| command) {
+        Some(out) => output::tail(&c.st.run.relative(out), d["full"]["outputChars"].is_u64(), l),
+        None => None,
+    };
+    let since = (command && stage == Stage::Running).then_some(e.ts);
     let took = match d["ms"].as_i64() {
-        Some(ms) if ms >= SLOW && !running => tr!(l, "用时 {}", "Took {}", duration(ms, l)),
+        Some(ms) if (ms >= SLOW || command) && !running => tr!(l, "用时 {}", "Took {}", duration(ms, l)),
         _ => String::new(),
     };
     let open = list(&d["files"])
@@ -1406,6 +1420,8 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
             cut: vec![],
             icon,
             took,
+            tail: None,
+            since: None,
             about: String::new(),
             open,
             preview,
@@ -1430,12 +1446,18 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         mono,
         state,
         badge,
-        summary: if running || first.is_empty() { String::new() } else { format!("→ {}", clip(&first, 160)) },
+        summary: if running || first.is_empty() || tail.is_some() || n > 0 {
+            String::new()
+        } else {
+            format!("→ {}", clip(&first, 160))
+        },
         files,
         asks,
         cut,
         icon: icon(&name, mcp.is_object()),
         took,
+        tail,
+        since,
         about: text(&d["about"]),
         open,
         preview,

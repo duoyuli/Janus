@@ -25,6 +25,7 @@ pub mod converse;
 pub mod crew;
 mod ctx;
 pub mod delete;
+mod edits;
 pub mod ends;
 pub mod first_asked;
 pub mod history;

@@ -25,16 +25,19 @@ mod card;
 mod cards;
 mod dispatched;
 pub mod docs;
+mod edits;
 pub mod feed;
 mod files;
 mod folds;
 mod handed;
 pub use folds::Views;
+mod headings;
 pub mod inbox;
 mod issues;
 pub mod lines;
 mod links;
 pub mod outcome;
+pub mod output;
 mod page;
 mod pages;
 pub use pages::Pages;
@@ -111,6 +114,9 @@ pub struct DiffView {
     pub removed: usize,
     /// The changed lines with three lines of context.
     pub lines: Vec<janus_model::run::diff::Mark>,
+    /// The changed lines past the last of `lines`.
+    #[serde(skip_serializing_if = "feed::is_zero")]
+    pub rest: usize,
 }
 
 /// The lead's words `e` without the marker it confirmed its goal with (`goal_settle::unmarked`), when there is one:
@@ -152,29 +158,12 @@ impl Fold {
             // A tool call's edits are its `diffs` (`old`, `new`); an approval's are the diffs in the
             // content of the call it asks about (`oldText`, `newText`).
             let approval = e.kind() == EventKind::ApprovalRequested;
-            let (old, new) = if approval { ("oldText", "newText") } else { ("old", "new") };
             let items: Vec<&Value> = if approval {
                 list(&d["content"]).iter().filter(|c| c["type"] == "diff").collect()
             } else {
                 list(&d["diffs"]).iter().collect()
             };
-            let changes: Vec<DiffView> = items
-                .into_iter()
-                .map(|x| {
-                    let (a, b) = (text(&x[old]), text(&x[new]));
-                    let (mut lines, (added, removed)) = janus_model::run::diff::edit(&a, &b);
-                    let mut path = text(&x["path"]);
-                    // What the person approves reads as what it is: characters that do not show
-                    // are spelled out (`cards`, `text::show_hidden`).
-                    if approval {
-                        path = janus_base::text::show_hidden(&path);
-                        for m in &mut lines {
-                            m.text = janus_base::text::show_hidden(&m.text);
-                        }
-                    }
-                    DiffView { path, added, removed, lines }
-                })
-                .collect();
+            let changes = edits::views(&items, approval);
             if !changes.is_empty() {
                 self.diffs.insert(e.seq, changes);
             }

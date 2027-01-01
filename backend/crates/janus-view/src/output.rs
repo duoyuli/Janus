@@ -1,0 +1,61 @@
+//! What a command wrote, as its line in a conversation shows it: its last lines, the way a terminal ends.
+//! A call still running and one that came back read the same.
+
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::tr;
+use serde::Serialize;
+
+/// The last lines shown.
+const LINES: usize = 16;
+/// The most characters of one of them.
+const LINE_CHARS: usize = 400;
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Tail {
+    pub text: String,
+    /// What it leaves out, empty when that is nothing: there is more to open then.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub cut: String,
+}
+
+/// The end of `output`; none of one that says nothing. `more`: there was more before it than it holds.
+pub fn tail(output: &str, more: bool, l: Lang) -> Option<Tail> {
+    let output = output.trim_end();
+    if output.trim_start().is_empty() {
+        return None;
+    }
+    let mut last: Vec<&str> = output.rsplit('\n').take(LINES + 1).collect();
+    let earlier = last.len() > LINES || more;
+    last.truncate(LINES);
+    last.reverse();
+    let long = last.iter().any(|x| x.chars().nth(LINE_CHARS).is_some());
+    let cut = if earlier {
+        tr!(l, "只显示最后 {LINES} 行", "Only the last {LINES} lines")
+    } else if long {
+        l.pick("太长的行只显示开头", "Long lines show only their start").into()
+    } else {
+        String::new()
+    };
+    let lines: Vec<String> = last.into_iter().map(|x| clip(x.trim_end_matches('\r'), LINE_CHARS)).collect();
+    Some(Tail { text: lines.join("\n"), cut })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_output_ends_as_its_terminal_does() {
+        let long: String = (1..=5000).map(|i| format!("line {i}\n")).collect();
+        let t = tail(&long, false, Lang::Zh).unwrap();
+        assert!(t.text.starts_with("line 4985\n") && t.text.ends_with("line 5000"), "{t:?}");
+        assert_eq!(t.cut, "只显示最后 16 行");
+        let whole = tail("ok\r\n3 passed\n\n", false, Lang::Zh).unwrap();
+        assert_eq!((whole.text.as_str(), whole.cut.as_str()), ("ok\n3 passed", ""));
+        assert_eq!(tail("ok", true, Lang::En).unwrap().cut, "Only the last 16 lines");
+        assert_eq!(tail(" \n\n", false, Lang::Zh), None);
+        let wide = tail(&"x".repeat(16_000), false, Lang::Zh).unwrap();
+        assert!(wide.text.chars().count() <= LINE_CHARS + 1 && !wide.cut.is_empty(), "one endless line is cut too");
+    }
+}

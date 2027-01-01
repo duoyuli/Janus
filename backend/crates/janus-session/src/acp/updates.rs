@@ -283,26 +283,6 @@ pub(crate) fn tool_started(id: &str, entry: &Value, input: &str, own_server: &st
     data
 }
 
-/// The file changes a tool call reported (`diff` content), each side capped so one big rewrite
-/// does not swell the log.
-pub fn diffs(entry: &Value) -> Vec<Value> {
-    const CAP: usize = 12_000;
-    let cap = |s: &str| {
-        if s.len() <= CAP {
-            return s.to_string();
-        }
-        let end = (0..=CAP).rev().find(|i| s.is_char_boundary(*i)).unwrap_or(0);
-        format!("{}\n…", &s[..end])
-    };
-    entry["content"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|c| c["type"] == "diff")
-        .map(|c| json!({ "path": c["path"], "old": c["oldText"].as_str().map(cap), "new": cap(c["newText"].as_str().unwrap_or_default()) }))
-        .collect()
-}
-
 /// The session's controls as it opened, with what Janus applied for the employee: the model, the
 /// reasoning effort and the other selects (a permission mode among them), each with its current
 /// value. The app offers them for switching while the session is open.
@@ -454,10 +434,7 @@ mod tests {
     }
 
     #[test]
-    fn diffs_and_mentions() {
-        let file = janus_base::testkit::system::whole("/w/a.rs");
-        let entry = json!({ "content": [{ "type": "diff", "path": file, "oldText": "a", "newText": "b" }, { "type": "content", "content": { "type": "text", "text": "x" } }] });
-        assert_eq!(diffs(&entry), vec![json!({ "path": file, "old": "a", "new": "b" })]);
+    fn mentions() {
         let dir = janus_base::testkit::scratch::dir("acp-view");
         std::fs::create_dir_all(dir.join("src")).unwrap();
         std::fs::write(dir.join("src/main.rs"), "").unwrap();

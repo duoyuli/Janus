@@ -723,7 +723,7 @@ impl Sessions {
         if !edited.is_empty() {
             data["paths"] = json!(edited);
         }
-        let diffs = crate::acp::updates::diffs(call);
+        let diffs = crate::edits::edits(call, &h.hub().workdir);
         if !diffs.is_empty() {
             data["diffs"] = json!(diffs);
         }
