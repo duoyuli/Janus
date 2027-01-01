@@ -31,7 +31,11 @@ package final class StartStore: StartsWork {
     /// the page already shown too.
     package private(set) var prepared = 0
     /// What is written so far, and the images pasted with it.
-    package var text = ""
+    package var text = "" { didSet { if text != oldValue { suggest() } } }
+    /// Where the caret is in it, and what the page offers for the word there.
+    package var caret: DraftCaret?
+    package private(set) var suggestions: Served.Session.Suggestions?
+    @ObservationIgnored private var suggesting: Task<Void, Never>?
     package var images: [PastedImage] = []
     /// The session's controls picked for one person (the model, the effort, the mode), by id.
     package var controls: [String: String] = [:]
@@ -153,6 +157,24 @@ package final class StartStore: StartsWork {
         guard !Task.isCancelled, let read else { return }
         take(read, of: body)
     }
+
+    /// Ask what is offered for what is written (`POST /api/start/suggest`), a moment after the person stops
+    /// typing: the files of the project, so nothing without one.
+    package func suggest() {
+        suggesting?.cancel()
+        guard let project = project?.id, !text.isEmpty else { suggestions = nil; return }
+        let (before, after) = DraftCaret.cut(text, at: caret)
+        suggesting = Task {
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled,
+                  let j = try? await root.api.post("/api/start/suggest", ["project": JSON(project), "draft": JSON(before), "after": JSON(after)]),
+                  !Task.isCancelled else { return }
+            take(offered: j, before: before, after: after)
+        }
+    }
+
+    /// `offered` is what the server offers for the draft with the caret between `before` and `after`.
+    func take(offered: JSON, before: String, after: String) { suggestions = Served.Session.Suggestions(offered, before: before, after: after) }
 
     /// `read` is what the server says of `body`.
     func take(_ read: JSON, of body: JSON) {

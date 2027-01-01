@@ -32,6 +32,19 @@ struct StartTests {
         #expect(start.who == .one(.agent("b")), "another project: its own again")
     }
 
+    /// The page asks for the project's files as the person writes, and for nothing where there is no project: what
+    /// was offered in another one goes.
+    @Test func filesAreOfferedOnlyInAProject() async {
+        let start = self.stores().start
+        start.enter(.project("p1"))
+        start.take(offered: ["rows": [["label": "@a.md", "completion": "看 @a.md ", "caret": 8]]], before: "看 @a", after: "")
+        start.text = "看 @a"
+        #expect(start.suggestions?.fits(start.text, at: nil) == true)
+        start.enter(.loose)
+        start.suggest()
+        #expect(start.suggestions == nil)
+    }
+
     /// 项目主控 straight from a project: the start page there, set to it, the caret in the box even where
     /// that page is shown already, what was written kept, and nothing started.
     @Test func theProjectHubIsOneClickAwayInAProject() throws {

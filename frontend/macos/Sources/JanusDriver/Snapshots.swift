@@ -32,7 +32,7 @@ import SwiftUI
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft subtask:<id>|member:<id> <text> | janus-panel subtask:<id>|member:<id> mcp|skills|closed
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     unattach <id> (an image about to be sent, as its ×) | large-image open served:<url>|attachment:<id> | large-image close | large-image in|out|fit|toggle (a picture shown large: a click on its thumbnail, Esc, ⌘+ ⌘- ⌘0, a double-click)
-///     send-key commandReturn|return | letters <text> (typed in the composer that has the cursor) | press return|shift-return|command-return|escape (into the first composer) | press-sheet escape (into the open sheet, as its Cancel or Close takes it) | update-channel stable|rc | auto-update on|off | check-updates (「检查更新…」 in the menus)
+///     send-key commandReturn|return | letters <text> (typed in the composer that has the cursor) | press return|shift-return|command-return|escape|tab|up|down|left|right (into the first composer) | press-sheet escape (into the open sheet, as its Cancel or Close takes it) | update-channel stable|rc | auto-update on|off | check-updates (「检查更新…」 in the menus)
 ///     launch-at-login on|off (Settings › 通用 › 开机时打开, kept in memory while a test drives the app)
 ///     feedback (Settings › 关于 › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
 ///     runtime-menu <id> install|use|reinstall (the first such entry of that runtime's 「版本」 menu)
@@ -547,7 +547,8 @@ package final class Snapshots {
         // the first the person can reach.
         case "press":
             let flags: NSEvent.ModifierFlags = arg == "shift-return" ? .shift : arg == "command-return" ? .command : []
-            let (key, code): (String, UInt16) = arg == "escape" ? ("\u{1b}", 53) : ("\r", 36)
+            let keys: [String: (String, UInt16)] = ["escape": ("\u{1b}", 53), "tab": ("\t", 48), "up": ("\u{F700}", 126), "down": ("\u{F701}", 125), "left": ("\u{F702}", 123), "right": ("\u{F703}", 124)]
+            let (key, code) = keys[arg] ?? ("\r", 36)
             if let v = focusedComposer() ?? composer() { press(key, code, flags, in: v) }
         // Words typed where the cursor is; nowhere while no composer has it.
         case "letters": focusedComposer()?.insertText(arg, replacementRange: NSRange(location: NSNotFound, length: 0))

@@ -398,7 +398,7 @@ extension Served.Session {
         case mcp, skills
     }
 
-    /// What the composer offers for a draft (`GET /api/runs/{id}/suggest`).
+    /// What the composer offers for a draft (`GET /api/runs/{id}/suggest`, `POST /api/start/suggest`).
     package struct Suggestions: Equatable {
         package struct Row: Equatable {
             package let label: String
@@ -409,12 +409,14 @@ extension Served.Session {
             package let from: String?
             /// A Janus command: picking it opens what it shows.
             package let janus: JanusCommand?
-            /// The draft once this row is picked.
+            /// The draft once this row is picked, and where the caret is in it then.
             package let completion: String
+            package let caret: Int
         }
 
-        /// The draft these are for.
-        package var draft = ""
+        /// The draft these are for, as it was before and after the caret.
+        package var before = "", after = ""
+        package var draft: String { before + after }
         package var rows: [Row] = []
         /// The arguments a command picked from the list still takes.
         package var ghost: String?
@@ -427,13 +429,25 @@ extension Served.Session {
 
         init() {}
 
-        package init(_ j: JSON, draft: String) {
-            self.draft = draft
-            rows = j["rows"].array.map { Row(label: $0["label"].str, detail: $0["detail"].str, group: $0["group"].string, from: $0["from"].string, janus: JanusCommand(rawValue: $0["janus"].str), completion: $0["completion"].str) }
+        package init(_ j: JSON, before: String, after: String = "") {
+            self.before = before
+            self.after = after
+            rows = j["rows"].array.map { Row(label: $0["label"].str, detail: $0["detail"].str, group: $0["group"].string, from: $0["from"].string, janus: JanusCommand(rawValue: $0["janus"].str), completion: $0["completion"].str, caret: $0["caret"].int ?? 0) }
             ghost = j["ghost"].string
             note = j["note"].string
             blocked = j["blocked"].string
             janus = JanusCommand(rawValue: j["janus"].str)
+        }
+
+        /// Whether these are for the draft as it is now, the caret where it is.
+        package func fits(_ draft: String, at caret: DraftCaret?) -> Bool { DraftCaret.cut(draft, at: caret) == (before, after) }
+
+        /// Whether the draft is still the word these were offered for, with a letter more or less: they stay
+        /// in view until the server has said what there is for it now.
+        package func leads(to draft: String, at caret: DraftCaret?) -> Bool {
+            let now = DraftCaret.cut(draft, at: caret)
+            let (short, long) = now.before.count < before.count ? (now.before, before) : (before, now.before)
+            return now.after == after && long.hasPrefix(short) && !long.dropFirst(short.count).contains(where: \.isWhitespace)
         }
     }
 }

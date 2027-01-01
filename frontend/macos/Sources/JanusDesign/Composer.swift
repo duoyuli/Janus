@@ -19,6 +19,8 @@ package struct Composer<Footer: View>: View {
     /// Takes the keyboard as it first appears, so the person can type at once.
     var focusOnAppear: Bool
     var onSubmit: () -> Void
+    /// Where the caret is in what is written, for who offers something for the word it is in.
+    var caret: Binding<DraftCaret?>
     /// Arrow keys, Tab, ↩ and Esc while a list of suggestions is open; true when it took the key.
     var onNavigate: ((ComposerNav) -> Bool)?
     /// Grey text after what is typed, such as a command's arguments still to write.
@@ -35,10 +37,11 @@ package struct Composer<Footer: View>: View {
     @Environment(\.sendKey) private var sendKey
 
     package init(text: Binding<String>, images: Binding<[PastedImage]>? = nil, placeholder: String, disabled: Bool = false, minHeight: CGFloat = 60,
-         focus: Int = 0, focusOnAppear: Bool = false, onNavigate: ((ComposerNav) -> Bool)? = nil, ghost: String? = nil,
+         focus: Int = 0, focusOnAppear: Bool = false, caret: Binding<DraftCaret?> = .constant(nil), onNavigate: ((ComposerNav) -> Bool)? = nil, ghost: String? = nil,
          large: Bool = false, onSubmit: @escaping () -> Void, @ViewBuilder footer: () -> Footer) {
         _text = text
         self.large = large
+        self.caret = caret
         self.onNavigate = onNavigate
         self.ghost = ghost
         self.images = images
@@ -86,7 +89,7 @@ package struct Composer<Footer: View>: View {
                     .font(.text).lineLimit(1)
                     .padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
             }
-            ComposerField(text: $text, height: $height, composing: $composing, editing: $editing, disabled: disabled, sendKey: sendKey, focus: focus, focusOnAppear: focusOnAppear, onImages: images.map { b in { add($0, to: b) } }, onNavigate: onNavigate, onSubmit: onSubmit)
+            ComposerField(text: $text, height: $height, composing: $composing, editing: $editing, disabled: disabled, sendKey: sendKey, focus: focus, focusOnAppear: focusOnAppear, caret: caret, onImages: images.map { b in { add($0, to: b) } }, onNavigate: onNavigate, onSubmit: onSubmit)
                 .frame(height: max(minHeight, min(max(height, 18), 240)))
                 .accessibilityLabel(placeholder)
         }
@@ -173,10 +176,11 @@ package struct ComposerField: NSViewRepresentable {
     var sendKey: SendKey
     var focus = 0
     var focusOnAppear = false
+    var caret: Binding<DraftCaret?> = .constant(nil)
     var onImages: (([PastedImage]) -> Void)?
     var onNavigate: ((ComposerNav) -> Bool)?
     var onSubmit: () -> Void
-    package init(text: Binding<String>, height: Binding<CGFloat>, composing: Binding<Bool> = .constant(false), editing: Binding<Bool> = .constant(false), disabled: Bool, sendKey: SendKey, focus: Int = 0, focusOnAppear: Bool = false, onImages: (([PastedImage]) -> Void)? = nil, onNavigate: ((ComposerNav) -> Bool)? = nil, onSubmit: @escaping () -> Void) {
+    package init(text: Binding<String>, height: Binding<CGFloat>, composing: Binding<Bool> = .constant(false), editing: Binding<Bool> = .constant(false), disabled: Bool, sendKey: SendKey, focus: Int = 0, focusOnAppear: Bool = false, caret: Binding<DraftCaret?> = .constant(nil), onImages: (([PastedImage]) -> Void)? = nil, onNavigate: ((ComposerNav) -> Bool)? = nil, onSubmit: @escaping () -> Void) {
         _text = text
         _height = height
         _composing = composing
@@ -185,6 +189,7 @@ package struct ComposerField: NSViewRepresentable {
         self.sendKey = sendKey
         self.focus = focus
         self.focusOnAppear = focusOnAppear
+        self.caret = caret
         self.onImages = onImages
         self.onNavigate = onNavigate
         self.onSubmit = onSubmit
@@ -259,13 +264,14 @@ package struct ComposerField: NSViewRepresentable {
         /// Applies text from SwiftUI, except while an input method is composing. The marked
         /// text is already in `string` but has not reached the bindings yet; writing the old
         /// text back would end the composition and drop what the person is typing.
-        func syncText(_ text: String) {
+        func syncText(_ text: String, caret: DraftCaret? = nil) {
             guard string != text, !hasMarkedText() else { return }
-            let length = (text as NSString).length
-            // Words put into an empty field (a message taken back) are there to go on with.
-            let caret = string.isEmpty ? NSNotFound : selectedRange().location
+            let length = (text as NSString).length, at = selectedRange().location
+            // Whoever wrote it says where to go on; else what was written to its end goes on at the end, as do
+            // words put into an empty field (a message taken back).
+            let to = caret.flatMap { $0.text == text ? $0.at : nil } ?? (at >= (string as NSString).length ? length : at)
             string = text
-            setSelectedRange(NSRange(location: caret == NSNotFound ? length : min(caret, length), length: 0))
+            setSelectedRange(NSRange(location: min(to, length), length: 0))
         }
 
         package override func paste(_ sender: Any?) {
@@ -326,9 +332,22 @@ package struct ComposerField: NSViewRepresentable {
         package func textDidChange(_ n: Notification) {
             guard let tv = n.object as? NSTextView else { return }
             // Only committed text goes into the draft; a composition belongs to the input method.
-            if !tv.hasMarkedText() { parent.text = tv.string }
+            if !tv.hasMarkedText() {
+                // Before the text: what is asked for the draft depends on it.
+                stands(tv)
+                parent.text = tv.string
+            }
             composes(tv.hasMarkedText())
             measure(tv)
+        }
+        package func textViewDidChangeSelection(_ n: Notification) {
+            // As part of a change of text it comes before the text does.
+            guard let tv = n.object as? NSTextView, !tv.hasMarkedText(), tv.string == parent.text else { return }
+            stands(tv)
+        }
+        private func stands(_ tv: NSTextView) {
+            let now = DraftCaret(tv.string, at: tv.selectedRange().location)
+            if parent.caret.wrappedValue != now { parent.caret.wrappedValue = now }
         }
         func composes(_ now: Bool) { if parent.composing != now { parent.composing = now } }
         /// Later: the cursor may move while SwiftUI is updating.
@@ -374,7 +393,7 @@ package struct ComposerField: NSViewRepresentable {
     package func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let tv = scroll.documentView as? TextView else { return }
-        tv.syncText(text)
+        tv.syncText(text, caret: caret.wrappedValue)
         tv.isEditable = !disabled
         tv.isSelectable = !disabled
         tv.reached = context.environment.isEnabled

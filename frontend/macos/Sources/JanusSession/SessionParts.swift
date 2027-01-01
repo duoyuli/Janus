@@ -62,21 +62,28 @@ package struct PlanSteps: View {
 
 /// What the suggestions above a composer offer now and which one the keys are on. The composer
 /// hands it the arrows, Tab, ↩ and Esc while it is open (`ComposerNav`).
-@Observable final class SuggestionPicker {
+@Observable package final class SuggestionPicker {
     var rows: [Served.Session.Suggestions.Row] = []
     var index = 0
+    /// What is shown was offered a letter ago, and what there is for the draft now is on its way.
+    var waiting = false
+    /// The person took the first one there will be (↩ or Tab while `waiting`).
+    @ObservationIgnored var taking = false
     /// The draft the person closed the list on: it stays closed until the draft changes.
     var closedAt: String?
+
+    package init() {}
 
     func open(for draft: String) -> Bool { !rows.isEmpty && closedAt != draft }
 
     /// A key from the composer; true when the list took it. Taking a row writes it into the draft.
-    func handle(_ nav: ComposerNav, draft: Binding<String>) -> Bool {
+    package func handle(_ nav: ComposerNav, draft: Binding<String>, caret: Binding<DraftCaret?>) -> Bool {
         guard open(for: draft.wrappedValue) else { return false }
         switch nav {
         case .up: index = (index + rows.count - 1) % rows.count
         case .down: index = (index + 1) % rows.count
-        case .accept: take(rows[min(index, rows.count - 1)], draft: draft)
+        case .accept where waiting: taking = true
+        case .accept: take(rows[min(index, rows.count - 1)], draft: draft, caret: caret)
         case .dismiss: closedAt = draft.wrappedValue
         }
         return true
@@ -87,45 +94,77 @@ package struct PlanSteps: View {
 
     /// Take `row`: a Janus command opens its panel and leaves the draft empty, nothing to send;
     /// anything else is written into the draft.
-    func take(_ row: Served.Session.Suggestions.Row, draft: Binding<String>) {
+    func take(_ row: Served.Session.Suggestions.Row, draft: Binding<String>, caret: Binding<DraftCaret?>) {
         if let j = row.janus {
             draft.wrappedValue = ""
             opened(j)
         } else {
+            // First: what is offered for the draft then depends on it.
+            caret.wrappedValue = DraftCaret(row.completion, at: row.caret)
             draft.wrappedValue = row.completion
         }
     }
+
+    /// The list now shows `rows`.
+    func show(_ rows: [Served.Session.Suggestions.Row], waiting: Bool, draft: Binding<String>, caret: Binding<DraftCaret?>) {
+        if rows != self.rows { index = 0 }
+        self.rows = rows
+        self.waiting = waiting
+        guard taking, !waiting else { return }
+        taking = false
+        if let first = rows.first, open(for: draft.wrappedValue) { take(first, draft: draft, caret: caret) }
+    }
 }
 
-/// Above the composer while typing: the agent's slash commands after `/`, working-directory files after `@`,
-/// as the server offers them for the draft (`GET /api/runs/{id}/suggest`). ↑ ↓ move, Tab or ↩
-/// takes one, Esc closes the list; a click takes one too.
-struct Suggestions: View {
-    let run: RecordModel
-    let target: SessionTarget
+/// Above a composer while typing: the agent's slash commands after `/`, the project's files after `@`,
+/// as the server offers them for the draft. ↑ ↓ move, Tab or ↩ takes one, Esc closes the list; a click
+/// takes one too.
+package struct Suggestions: View {
+    let offered: Served.Session.Suggestions?
     @Binding var draft: String
+    @Binding var caret: DraftCaret?
     let picker: SuggestionPicker
 
-    var body: some View {
-        // Only what was offered for this very draft: an answer for an earlier one is stale.
-        let offered = run.suggestions[target].flatMap { $0.draft == draft ? $0 : nil }
-        let rows = offered?.rows ?? []
+    package init(offered: Served.Session.Suggestions?, draft: Binding<String>, caret: Binding<DraftCaret?>, picker: SuggestionPicker) {
+        self.offered = offered
+        _draft = draft
+        _caret = caret
+        self.picker = picker
+    }
+
+    /// What the list is made of.
+    private struct Shown: Equatable {
+        var rows: [Served.Session.Suggestions.Row] = []
+        var note: String?
+        var waiting = false
+    }
+
+    private var shown: Shown {
+        guard let offered else { return Shown() }
+        let fits = offered.fits(draft, at: caret)
+        // An answer for what was typed before is stale.
+        return fits || offered.leads(to: draft, at: caret) ? Shown(rows: offered.rows, note: offered.note, waiting: !fits) : Shown()
+    }
+
+    package var body: some View {
+        let shown = shown, rows = shown.rows
         let open = !rows.isEmpty && picker.closedAt != draft
         VStack(alignment: .leading, spacing: 0) {
             if open {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            if let note = offered?.note {
+                            if let note = shown.note {
                                 Text(note).font(.note).foregroundStyle(Color.faint).padding(.horizontal, 9).padding(.top, 6).padding(.bottom, 2)
                             }
                             ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
                                 if let g = r.group {
                                     Text(g).font(.note).foregroundStyle(Color.faint).padding(.horizontal, 9).padding(.top, i == 0 ? 6 : 10).padding(.bottom, 2)
                                 }
-                                Button { picker.take(r, draft: $draft) } label: {
+                                Button { picker.take(r, draft: $draft, caret: $caret) } label: {
                                     HStack(spacing: 10) {
-                                        Text(r.label).font(.mono).lineLimit(1)
+                                        // A long path is told by its end, a command by its start.
+                                        Text(r.label).font(.mono).lineLimit(1).truncationMode(r.from == nil ? .middle : .tail)
                                         if let from = r.from { Text(from).font(.fine).foregroundStyle(Color.faint(on: i == picker.index)).lineLimit(1) }
                                         Text(r.detail).font(.note).foregroundStyle(Color.dim).lineLimit(1)
                                         Spacer(minLength: 0)
@@ -149,10 +188,7 @@ struct Suggestions: View {
         }
         .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
         .overlay(RoundedRectangle(cornerRadius: Radius.pane).strokeBorder(open ? Color.line2 : .clear))
-        .onChange(of: rows, initial: true) {
-            picker.rows = rows
-            picker.index = 0
-        }
+        .onChange(of: shown, initial: true) { picker.show(rows, waiting: shown.waiting, draft: $draft, caret: $caret) }
         .onChange(of: draft) { if picker.closedAt != nil && picker.closedAt != draft { picker.closedAt = nil } }
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+@testable import JanusBase
 @testable import JanusDesign
 @testable import JanusState
 import SwiftUI
@@ -97,6 +98,28 @@ extension RealWindow {
     tv.setSelectedRange(NSRange(location: 17, length: 0))
     tv.syncText("hi")
     #expect(tv.selectedRange() == NSRange(location: 2, length: 0))
+}
+
+/// A file picked for the word being written is written into the field: the caret goes after it, at the end as in
+/// the middle, and typing goes on there.
+@Test @MainActor func theCaretGoesOnAfterWhatWasPicked() {
+    var text = "", caret: DraftCaret?
+    let field = ComposerField(text: Binding { text } set: { text = $0 }, height: .constant(0), disabled: false, sendKey: .standard,
+                              caret: Binding { caret } set: { caret = $0 }) {}
+    let coordinator = field.makeCoordinator(), tv = ComposerField.TextView(frame: NSRect(x: 0, y: 0, width: 240, height: 60))
+    tv.delegate = coordinator
+    let here = NSRange(location: NSNotFound, length: 0)
+    tv.insertText("看一下@ma", replacementRange: here)
+    #expect(text == "看一下@ma" && caret == DraftCaret("看一下@ma", at: 6))
+    tv.syncText("看一下@main.rs ")
+    tv.insertText("的", replacementRange: here)
+    #expect(tv.string == "看一下@main.rs 的", "nobody said where: at the end, as before")
+
+    tv.setSelectedRange(NSRange(location: 3, length: 0))
+    #expect(caret == DraftCaret("看一下@main.rs 的", at: 3), "moved without writing")
+    tv.syncText("看一下@a.md @main.rs 的", caret: DraftCaret("看一下@a.md @main.rs 的", at: 9))
+    tv.insertText("和", replacementRange: here)
+    #expect(tv.string == "看一下@a.md 和@main.rs 的")
 }
 
 /// ⌘↩ must wait until the input method commits; otherwise it sends a draft without the
