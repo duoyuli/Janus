@@ -5,6 +5,7 @@
 mod report;
 mod sessions;
 
+use super::refusal::{self, NotReopened, Refusal};
 use super::{
     ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Place, Profile, RecordLayout, RecordLine,
     Records, SessionFolders,
@@ -113,6 +114,9 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: Some(launch_opening),
     own_server: None,
     trusts_workspaces: false,
+    refuses,
+    // Tried on 2027-01-01: with its session file deleted it answers as for any session, and remembers nothing.
+    reopens_gone: true,
     loads_elsewhere: false,
     loads_with_options: true,
     loads_new_skills: true,
@@ -133,6 +137,14 @@ pub(super) static PROFILE: Profile = Profile {
     session_dirs: &["sessions"],
     session_folders: Some(SessionFolders { dir: "sessions", within: project_within }),
 };
+
+/// `pi-acp` has one code for whatever is wrong with the parameters, and says what in `data`.
+fn refuses(r: &Refusal) -> NotReopened {
+    match r.data.as_str() {
+        Some(said) if r.code == refusal::INVALID_PARAMS && said.starts_with("Unknown sessionId") => NotReopened::Gone,
+        _ => refusal::as_acp(r),
+    }
+}
 
 /// Whether folder `name` in `sessions` is that of `path` or of a directory below it: Pi (1.7.0) names one
 /// `--<directory>--`, `-` in place of the separators and the first one left out.

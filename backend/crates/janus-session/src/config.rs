@@ -5,6 +5,8 @@ use std::time::Duration;
 
 /// The watchdog tells the lead about an attempt whose session has shown no sign of work this long.
 pub const STALL_AFTER: Duration = Duration::from_secs(10 * 60);
+/// Spawning the runtime and opening the session; separate from the turn clock so a hung start fails fast.
+pub const STARTUP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// A session idle this long (its turn over, nothing at work in its run) closes its agent process;
 /// the next message or wake opens it again.
 pub const IDLE_AFTER: Duration = Duration::from_secs(10 * 60);
@@ -21,6 +23,8 @@ pub struct SessionsConfig {
     pub goal_settle: Duration,
     /// How long Janus waits for the agent to confirm a steered message (`STEER_TIMEOUT`).
     pub steer_timeout: Duration,
+    /// How long an agent's process may take to start, and then to open its session (`STARTUP_TIMEOUT`).
+    pub startup_timeout: Duration,
     /// How long a session waits idle before its agent process is closed (`IDLE_AFTER`).
     pub idle_after: Duration,
     /// Agent processes open at the same time (`seats`); the service raises it to one more than the

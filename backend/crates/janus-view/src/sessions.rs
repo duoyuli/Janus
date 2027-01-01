@@ -63,6 +63,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::SessionRetrying,
     // The member's session as it changed Agents: the same one, or a new one.
     EventKind::SessionMoved,
+    // Its agent could not go back into its session: a new one, and why.
+    EventKind::SessionReplaced,
     EventKind::ResultSubmitted,
     EventKind::AttemptFailed,
     EventKind::LeadEdited,

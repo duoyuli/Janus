@@ -5,6 +5,7 @@
 //! when its process starts, in its inline config (`OPENCODE_CONFIG_CONTENT`); its MCP servers go
 //! in `session/new` as for any agent.
 
+use super::refusal::{self, NotReopened, Refusal};
 use super::{ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Place, Profile};
 use crate::catalog::{Auth, Kind};
 use crate::local_config::plain_json;
@@ -93,6 +94,8 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: Some(launch_opening),
     own_server: Some(own_server),
     trusts_workspaces: false,
+    refuses,
+    reopens_gone: false,
     // Tried: `session/load` fails in another folder. Whether its model hears of new skills and servers
     // was not tried.
     loads_elsewhere: false,
@@ -110,6 +113,16 @@ pub(super) static PROFILE: Profile = Profile {
     session_dirs: &[],
     session_folders: None,
 };
+
+/// It names the session it does not have, and the folder too (`directory`) when it has it for another one.
+/// An id it could not have given is no session of its either.
+fn refuses(r: &Refusal) -> NotReopened {
+    let named = r.data["sessionId"].is_string() && r.data["directory"].is_null() && r.data["cwd"].is_null();
+    match r.code {
+        refusal::INVALID_PARAMS if named || r.data["field"] == "sessionID" => NotReopened::Gone,
+        _ => refusal::as_acp(r),
+    }
+}
 
 /// Its name for Janus's own server in the sessions of record `id`: with the record's id in it, no server
 /// of the person's or of their project begins the same way. Letters, digits and `_` alone, so its scripts

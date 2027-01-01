@@ -1,5 +1,6 @@
 //! Codex, started through its official ACP runtime (`codex-acp`).
 
+use super::refusal::{self, NotReopened, Refusal};
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, HttpMcp, InstructionChannel, Kept,
     NativeWait, Place, Profile, RecordLayout, RecordLine, Records, Retrying,
@@ -109,6 +110,10 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: None,
     own_server: None,
     trusts_workspaces: false,
+    refuses,
+    // Tried on 2027-01-01: with its rollout file deleted it answers as for any session, and the next prompt
+    // fails with "thread not found".
+    reopens_gone: true,
     loads_elsewhere: true,
     loads_with_options: true,
     loads_new_skills: false,
@@ -130,6 +135,14 @@ pub(super) static PROFILE: Profile = Profile {
     session_dirs: &["sessions"],
     session_folders: None,
 };
+
+/// Its runtime says why in `data.reason`.
+fn refuses(r: &Refusal) -> NotReopened {
+    match r.data["reason"].as_str() {
+        Some("thread_active_writer") => NotReopened::InUse,
+        _ => refusal::as_acp(r),
+    }
+}
 
 /// Whether the Codex set up in `config` is signed in with a ChatGPT account, not with a key.
 pub(crate) fn signed_in_to_chatgpt(config: &Path) -> bool {

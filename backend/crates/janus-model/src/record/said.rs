@@ -9,6 +9,7 @@ use crate::record::crew::CrewChanged;
 use crate::record::events::EventKind;
 use crate::record::log::Event;
 use crate::record::quota::{Moved, RanOut, Settled};
+use crate::record::replaced::Replaced;
 use crate::record::status::{AfterRestart, RecordFailure};
 use crate::record::{Actor, LogOwner};
 use crate::run::event_data::LeadNext;
@@ -117,6 +118,7 @@ pub fn said(e: &Event, l: Lang) -> String {
         EventKind::RunInterrupted => AfterRestart::said(d, l).unwrap_or_else(|| e.text.clone()),
         EventKind::QuotaRanOut => RanOut::deserialize(d).map_or_else(|_| e.text.clone(), |q| q.text(l)),
         EventKind::QuotaSettled => Settled::deserialize(d).map_or_else(|_| e.text.clone(), |q| q.text(l)),
+        EventKind::SessionReplaced => Replaced::deserialize(d).map_or_else(|_| e.text.clone(), |r| r.text(l)),
         EventKind::SessionMoved => Moved::deserialize(d).map_or_else(|_| e.text.clone(), |m| m.text(l)),
         // One from before it said why reads as written.
         EventKind::LoopHandedOver => HandedOver::deserialize(d).map_or_else(|_| e.text.clone(), |h| h.text(l)),

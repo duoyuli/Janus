@@ -104,6 +104,14 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
                 "Check the network and any proxy, then try again; if it keeps happening, run Check in Settings › Agents to see which step hangs."
             ),
         ))
+    } else if says(raw, &["会话正被另一个进程使用"]) {
+        Problem::wait(
+            tr!(l, "{name} 的会话正被别的程序用着", "Another program is using {name}'s session"),
+            l.pick(
+                "在别处打开过这个会话的话，先把那边关掉；过一会儿再试，会接着原来的会话。",
+                "If you opened this session elsewhere, close it there; try again in a moment and it goes on in the same session.",
+            ),
+        )
     } else if let Some(p) = net::reach(raw, Some(name), l) {
         p
     } else if says(raw, &["进程已退出", "process exited", "exited unexpectedly", "signal: 9", "killed"]) {

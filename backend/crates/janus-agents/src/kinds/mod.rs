@@ -15,6 +15,7 @@ mod grok;
 mod opencode;
 mod pi;
 mod profile;
+pub mod refusal;
 
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;

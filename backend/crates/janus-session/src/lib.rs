@@ -43,6 +43,7 @@ pub mod quota;
 mod records;
 mod recover;
 pub mod registry;
+pub mod reopen;
 pub mod requests;
 pub mod router;
 pub mod serve;

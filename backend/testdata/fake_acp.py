@@ -112,8 +112,14 @@ logs "consolidation prompt <json>" and keeps its one turn going until FAKE_DIR/c
 text (and removes it), so a test can call the memory tools meanwhile.
 While FAKE_DIR/quota-<FAKE_ACCOUNT> exists (FAKE_ACCOUNT in its environment, "fake" without it), every prompt fails as an
 account with nothing left does, a turn waiting for a file too; while FAKE_DIR/signed-out-<FAKE_ACCOUNT> exists, as one whose
-sign-in expired. With an `own-sessions` file a session loads only when the
+sign-in expired. With an `own-sessions` file it goes back into a session only when the
 agent's own config directory holds its transcript.
+It goes back into a session with session/resume, which replays nothing, or with session/load, which replays a reply
+first; both are logged "load <sid>", then "asked session/resume|load". It declares no resume as Pi or with a `no-resume`
+file, and neither with a `no-load` one. With a `fail-load` file it does not go back: empty, it says as its kind does that
+it has no such session; "hang" never answers; an object is the error it answers (`code`, `message`, `data`), `times` of
+them when that is there; "forgets" answers as if it were back, with nothing replayed. With a `load-asks` file it asks
+session/request_permission before it answers and waits for that ("asked while loading <answer>").
 With a `quota-status.json` in FAKE_DIR it reports its account's quota as the official runtimes do (it declares
 `agentCapabilities.quota`): the file holds, by account, `report` (what `quota/status` answers; "hang" never answers,
 "fail" is refused) and `refused` (the data of the -32003 error of a turn refused for quota, such as `resetsAt`). A report that
@@ -614,6 +620,54 @@ class Refused(RuntimeError):
     def __init__(self, data):
         super().__init__(LIMIT)
         self.data = data
+
+
+class Error(RuntimeError):
+    """An error the agent answers with, in full."""
+
+    def __init__(self, code, message, data=None):
+        super().__init__(message)
+        self.code, self.data = code, data
+
+
+def no_such_session(sid):
+    """How each kind says it has no session `sid`."""
+    if PI is not None:
+        return Error(-32602, "Invalid params", f"Unknown sessionId: {sid}")
+    if OPENCODE:
+        return Error(-32602, f"Invalid params: session not found: {sid}", {"sessionId": sid})
+    if GROK:
+        return Error(-32603, "Path not found.", {"detail": "No such file or directory (os error 2)", "code": "FS_NOT_FOUND"})
+    if ANTIGRAVITY:
+        return Error(-32002, f"Session not found: {sid}")
+    return Error(-32002, "Resource not found", {"sessionId": sid})
+
+
+def fail_load(sid, method):
+    """What FAKE_DIR/fail-load asks of going back into `sid` (see the module comment); true to replay nothing."""
+    path = os.path.join(DIR, "fail-load")
+    if not os.path.exists(path):
+        return False
+    said = open(path).read()
+    log(f"refused {method}")
+    if said == "forgets":
+        return True
+    if said == "hang":
+        import time
+        time.sleep(3600)
+    if not said:
+        if ANTIGRAVITY and method == "session/resume":
+            raise Error(-32603, f"Failed to read session {sid}; retry, or load it with session/load")
+        raise no_such_session(sid)
+    error = json.loads(said)
+    if error.get("times"):
+        error["times"] -= 1
+        if error["times"]:
+            with open(path, "w") as f:
+                f.write(json.dumps(error))
+        else:
+            os.remove(path)
+    raise Error(error["code"], error["message"], error.get("data"))
 
 
 def check_account():
@@ -1814,6 +1868,8 @@ for line in STDIN:
             caps = {"mcpCapabilities": {"http": PI is None}, "promptCapabilities": {"image": True}}
             if not os.path.exists(os.path.join(DIR, "no-load")):
                 caps["loadSession"] = True
+                if PI is None and not os.path.exists(os.path.join(DIR, "no-resume")):
+                    caps["sessionCapabilities"] = {"resume": {}}
             if os.path.exists(os.path.join(DIR, "quota-status.json")):
                 caps["quota"] = {}
             res = {"protocolVersion": 1, "agentInfo": {"name": "fake"}, "agentCapabilities": caps}
@@ -1846,14 +1902,14 @@ for line in STDIN:
             if chat:
                 CHATS.add(res["sessionId"])
                 open(os.path.join(DIR, f"chat-{res['sessionId']}"), "w").close()
-        elif method == "session/load":
-            if os.path.exists(os.path.join(DIR, "fail-load")):
-                raise RuntimeError("session load failed")
+        elif method in ("session/load", "session/resume"):
             sid = msg["params"]["sessionId"]
+            forgets = fail_load(sid, method)
             if os.path.exists(os.path.join(DIR, "own-sessions")) and not os.path.exists(transcript(sid)):
-                raise RuntimeError(f"no session {sid} here")
+                raise no_such_session(sid)
             msg["params"] = as_kind(msg["params"])
             log(f"load {sid}")
+            log(f"asked {method}")
             log(f"loaded in {msg['params'].get('cwd', '')}")
             SYSTEM[sid] = system_layer(msg["params"])
             BUNDLE[sid] = bundles(msg["params"])
@@ -1863,10 +1919,12 @@ for line in STDIN:
             if log_collaboration(msg["params"]) or os.path.exists(os.path.join(DIR, f"chat-{sid}")):
                 CHATS.add(sid)
             log("mcp " + json.dumps(msg["params"].get("mcpServers", []), sort_keys=True))
-            if os.path.exists(os.path.join(DIR, "commands")):
-                # The replayed history, with the list the session had before.
-                announce(sid, "before-load")
+            announce(sid, "before-load")
+            if method == "session/load" and not forgets:
                 say(sid, "回放的旧回复")
+            if os.path.exists(os.path.join(DIR, "load-asks")):
+                log("asked while loading " + json.dumps(ask_client("session/request_permission", {
+                    "sessionId": sid, "toolCall": {"toolCallId": "early", "title": "early"}, "options": []})))
             res = {"sessionId": sid, "configOptions": config_options()}
         elif method == "session/set_config_option":
             CONFIG[msg["params"]["configId"]] = msg["params"]["value"]
@@ -1915,7 +1973,7 @@ for line in STDIN:
             say(res["sessionId"], PI_BANNER)
         if method == "session/new":
             announce(res["sessionId"])
-        elif method == "session/load":
+        elif method in ("session/load", "session/resume"):
             announce(msg["params"]["sessionId"], "after-load")
         elif method == "session/prompt" and os.path.exists(os.path.join(DIR, "commands")):
             later = threading.Timer(0.5, announce, (msg["params"]["sessionId"], "found-skill"))
@@ -1923,6 +1981,6 @@ for line in STDIN:
             later.start()
     except Exception as err:  # noqa: BLE001 - scripted failures are reported as JSON-RPC errors
         error = {"code": getattr(err, "code", -32000), "message": str(err)}
-        if isinstance(err, Refused):
+        if isinstance(err, (Refused, Error)) and err.data is not None:
             error["data"] = err.data
         send({"jsonrpc": "2.0", "id": mid, "error": error})

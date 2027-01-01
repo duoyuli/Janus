@@ -155,6 +155,14 @@ pub fn carry(kind: AgentKind, from: &Path, to: &Path, sid: &str) -> std::io::Res
     walk(&from.join(top), &to.join(top), sid, records.layout.depth + 2, false)
 }
 
+/// Whether an agent of `kind` that goes back into any session (`Profile::reopens_gone`) no longer has the
+/// record of session `sid` in `config`.
+pub fn missing(kind: AgentKind, config: &Path, sid: &str) -> bool {
+    let p = kind.profile();
+    let Some(records) = p.records.as_ref().filter(|_| p.reopens_gone) else { return false };
+    find(&config.join(records.layout.dir), records.layout.depth + 1, &|name| of_session(name, sid)).is_none()
+}
+
 /// Whether a file or directory name in the agent's configuration directory is session `sid`'s:
 /// `<sid>`, `<sid>.jsonl`, Codex's `rollout-<time>-<sid>.jsonl`, Pi's `<time>_<sid>.jsonl`, or
 /// Antigravity's `<sid>.pb` and `<sid>.pbtxt`.
@@ -580,6 +588,27 @@ mod tests {
             (b["inputTokens"].as_i64(), b["cachedReadTokens"].as_i64(), b["totalTokens"].as_i64()),
             (Some(600), Some(1400), Some(2300))
         );
+        let _ = std::fs::remove_dir_all(&config);
+    }
+
+    /// Only of a kind that goes back into a session without its record is it asked whether there is one.
+    #[test]
+    fn a_record_is_missed_where_the_agent_would_not_say() {
+        let config = dir("missing");
+        for (kind, file) in [
+            (AgentKind::Codex, "sessions/2026/11/26/rollout-2026-11-26T10-00-00-s1.jsonl"),
+            (AgentKind::Pi, "sessions/--work--/2026-11-26T10-00-00_s1.jsonl"),
+        ] {
+            assert!(missing(kind, &config, "s1"), "{kind:?}");
+            let file = config.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, "{}").unwrap();
+            assert!(!missing(kind, &config, "s1") && missing(kind, &config, "s2"), "{kind:?}");
+            std::fs::remove_file(&file).unwrap();
+        }
+        for kind in [AgentKind::Claude, AgentKind::Opencode, AgentKind::Grok, AgentKind::Antigravity] {
+            assert!(!missing(kind, &config, "s1"), "{kind:?} says so itself");
+        }
         let _ = std::fs::remove_dir_all(&config);
     }
 
