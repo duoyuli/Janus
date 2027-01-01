@@ -119,6 +119,10 @@ fn each_leaves_a_line_that_says_how_it_ended() {
     assert_eq!((en.0.as_str(), en.3.as_str()), ("Ran in the background", "Gone: Janus restarted"));
     let codex = line("completed", json!({ "input": "/bin/zsh -lc 'npm run dev'" }), Lang::Zh);
     assert_eq!(codex.1, "npm run dev", "without the shell it was handed to");
+    let mut wrote = running();
+    end(&mut wrote, "a", "completed", json!({ "output": "1\n2\n3" }));
+    let seq = wrote.events.last().unwrap().seq;
+    assert_eq!(line_at(&wrote, seq, Lang::Zh).tail, None, "one line, however much it wrote");
     let log = running();
     let call = log.events.iter().find(|e| e.kind() == EventKind::ToolCall).unwrap().seq;
     let t = line_at(&log, call, Lang::Zh);

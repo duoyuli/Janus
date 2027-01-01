@@ -97,5 +97,6 @@ pub(super) fn ended(line: ToolLine, d: &Value, l: Lang) -> ToolLine {
         HowEnded::Completed | HowEnded::Failed | HowEnded::Over => l.pick("后台运行完", "Finished in the background"),
         HowEnded::Stopped | HowEnded::Closed | HowEnded::Lost => l.pick("后台运行过", "Ran in the background"),
     };
-    ToolLine { verb: verb.into(), state, badge, ..line }
+    // One line between the turns: what it wrote is a click away.
+    ToolLine { verb: verb.into(), state, badge, tail: None, ..line }
 }

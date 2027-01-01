@@ -70,6 +70,7 @@ def background(ctx, c):
         # A turn nobody's words open has its line too, with how long it took; this one only says something, so there is nothing to fold.
         heads = lambda s: [x for x in s["run"]["conversations"][lead]["rows"] if x["kind"] == "head"]  # noqa: E731
         st = ctx.app.until(lambda s: heads(s) and not heads(s)[-1]["running"], "Agent 自己的一轮做完", f"shot {chat}-background-done")
+        c("全部输出" not in st["clickable"], "跑完的命令在会话里只留一行，输出点开才看")
         own = heads(st)[-1]
         c(own["open"] is None and own["summary"].startswith("工作了"), f"Agent 自己开始的一轮，做完也写明用时（{own['open']}，{own['summary']}）")
     ctx.api("DELETE", ctx.at(chat))
