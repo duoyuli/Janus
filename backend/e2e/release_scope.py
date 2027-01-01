@@ -84,6 +84,7 @@ RISKS = (
          rf"{CRATE}(session/src/(acp/|(above|checks|converse|launch|mcp|member|open|steer|steering|turn)\.rs)|agents/src/(kinds|runtimes)/|runs/src/((orchestrator|attempts|lead|board)/|queue\.rs)|assets/pi/)",
          ("real",)),
     Risk("@ 引用文件的链接", rf"{CRATE}session/src/acp/mentions", ("real-at-files",)),
+    Risk("回到原来的会话", rf"{CRATE}(session/src/(reopen|converse)|agents/src/(agent_records|kinds/))", ("real-reopened",)),
     Risk("派活", rf"{CRATE}(solos/src/(dispatch/|solo/(copy|in_project)\.rs)|session/src/hub\.rs|(holding|model)/src/dispatch\.rs|assets/employees/project-hub\.md)", ("real-hub-claude",)),
     Risk("管家收发的文字", rf"{CRATE}(assets/sidecar/|steward/src/(sidecar/|agent/work\.rs)|base/src/text\.rs)", ("real-steward-lines",)),
     Risk("管家折叠长对话", rf"{CRATE}(assets/sidecar/|steward/src/(sidecar/|agent/(back|conversation|work)\.rs))", ("real-steward-fold",)),
