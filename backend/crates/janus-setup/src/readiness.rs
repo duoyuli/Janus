@@ -7,6 +7,7 @@ use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::s;
 use janus_library::employee::Employee;
+use janus_library::preset::why_not_lead;
 use janus_library::project::Project;
 use janus_model::who::{One, Team};
 use serde::Serialize;
@@ -117,6 +118,29 @@ pub fn problems(who: &[One], employees: &[impl AsRef<Employee>], agents: &[Agent
             FixAt::Agents,
         ));
     }
+    out
+}
+
+/// What keeps `team` from starting: what keeps its people from working (`problems`), and, with nothing in
+/// the way of the lead's own work, why they cannot lead it and who can instead.
+pub fn team_problems(
+    team: &Team,
+    employees: &[impl AsRef<Employee>],
+    agents: &[AgentView],
+    lang: Lang,
+) -> Vec<Problem> {
+    let who: Vec<One> = team.people().map(|s| s.who.clone()).collect();
+    let mut out = problems(&who, employees, agents, lang);
+    let lead = people(std::slice::from_ref(&team.lead), employees, agents).pop().flatten();
+    let why = lead.and_then(|lead| {
+        let kind = agent(agents, &lead.agent)?.agent.kind;
+        why_not_lead(&team.lead, &lead, Some(kind), lang)
+    });
+    out.extend(why.map(|text| Problem {
+        text,
+        action: lang.pick("打开数字员工设置", "Open Digital Employee Settings").into(),
+        tab: FixAt::Employees,
+    }));
     out
 }
 
@@ -312,6 +336,39 @@ mod tests {
         );
         assert_eq!(unavailable(&employees[2], &agents(), Lang::Zh).as_deref(), Some("还没有绑定 Agent"));
         assert_eq!(unavailable(&employees[3], &agents(), Lang::Zh), None);
+    }
+
+    /// A team kept from when its lead could lead says why they cannot and who can, whatever else is in the way;
+    /// nobody takes their place.
+    #[test]
+    fn a_team_says_when_its_lead_cannot_lead() {
+        let mut agents = agents();
+        agents.push(test_view("gk", "grok", AgentPhase::Ok, json!({ "name": "我的 Grok" })));
+        let employees = employees(vec![
+            json!({ "id": "pm", "name": "派", "agent": "gk" }),
+            json!({ "id": "dev", "name": "开发", "agent": "c1" }),
+            json!({ "id": "chief", "name": "队长", "agent": "c1", "lead": true }),
+            json!({ "id": "off", "name": "没绑", "agent": "", "lead": true }),
+        ]);
+        let said = |lead: Value, lang: Lang| -> Vec<String> {
+            let seats = json!([{ "employee": "chief" }, lead]);
+            let team: Team = serde_json::from_value(json!({ "lead": lead, "seats": seats })).unwrap();
+            team_problems(&team, &employees, &agents, lang).into_iter().map(|p| p.text).collect()
+        };
+        assert_eq!(
+            said(json!({ "employee": "pm" }), Lang::Zh),
+            ["数字员工「派」的 Agent 是 Grok，不能担任负责人，可以换成 Codex 或 Claude Code"]
+        );
+        assert_eq!(
+            said(json!({ "agent": "gk" }), Lang::En),
+            ["“我的 Grok” is Grok, which can't lead. Put Codex or Claude Code in charge instead"]
+        );
+        assert_eq!(
+            said(json!({ "employee": "dev" }), Lang::Zh),
+            ["数字员工「开发」没有开启「可以担任负责人」，请换一个负责人"]
+        );
+        assert_eq!(said(json!({ "employee": "off" }), Lang::Zh), ["还没绑 Agent：没绑"], "said once");
+        assert!(said(json!({ "agent": "c1" }), Lang::Zh).is_empty());
     }
 
     /// Someone archived is offered nowhere, and says why.

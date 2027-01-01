@@ -182,7 +182,7 @@ impl Library {
             "version": r.version,
             "title": tr!(lang, "第 {} 版", "Version {}", r.version),
             "when": self.k.clock().format(r.at, "%Y-%m-%d %H:%M"),
-            "by": editor_words(&r.by, lang, &|id| self.chat_title(id)),
+            "by": editor_words(&r.by, r.version, lang, &|id| self.chat_title(id)),
             "reason": r.reason,
             "changed": changed,
             "current": current,
@@ -233,8 +233,8 @@ impl Library {
     }
 }
 
-/// Who saved a version, for the person.
-fn editor_words(by: &Editor, lang: Lang, chat: &dyn Fn(&str) -> Option<String>) -> String {
+/// Who saved version `version`, for the person.
+fn editor_words(by: &Editor, version: i64, lang: Lang, chat: &dyn Fn(&str) -> Option<String>) -> String {
     match by {
         Editor::User => lang.pick("你", "You").into(),
         Editor::Proposal { chat: id } => match chat(id) {
@@ -246,6 +246,7 @@ fn editor_words(by: &Editor, lang: Lang, chat: &dyn Fn(&str) -> Option<String>) 
         Editor::Cli => lang.pick("终端里的 Agent（janus 命令）", "An agent in the terminal (janus command)").into(),
         Editor::Default => lang.pick("Janus 的默认数字员工", "Janus's default digital employee").into(),
         Editor::Restore { version } => tr!(lang, "你恢复了第 {version} 版", "You restored version {version}"),
+        Editor::Migration if version > 1 => lang.pick("升级 Janus 时改的", "Changed when Janus was upgraded").into(),
         Editor::Migration => {
             lang.pick("升级 Janus 时记下的起始版本", "The first version, kept when Janus was upgraded").into()
         }

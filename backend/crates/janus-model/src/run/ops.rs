@@ -2,12 +2,12 @@
 //! the action rule (`crate::record::ops`).
 
 use crate::record::ops::{Common, Reason, RecordOp, Why};
-use crate::record::status::RecordStatus;
+use crate::record::status::{CannotLead, RecordStatus};
 use janus_base::lang::Lang;
 
 /// What the rule reads about a goal run: the service's memory of it when it is live, its record
 /// otherwise.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct GoalFacts {
     pub status: RecordStatus,
     /// In the service's memory.
@@ -19,10 +19,12 @@ pub struct GoalFacts {
     pub never_started: bool,
     /// The person paused it (`RecordStatus::holds_pause`): it resumes, it is not paused again.
     pub paused: bool,
+    /// Set up with a lead who can lead no more: it does not go on.
+    pub cannot_lead: Option<CannotLead>,
 }
 
 /// Why an action cannot be done to a goal run now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GoalWhy {
     Queued,
     NeverStarted,
@@ -38,6 +40,7 @@ pub enum GoalWhy {
     OnlyChats,
     /// Stopped by the person, it does not go on: a change to its team changes nothing.
     Stopped,
+    CannotLead(CannotLead),
     Common(Common),
 }
 
@@ -99,20 +102,24 @@ impl Reason for GoalWhy {
             GoalWhy::OnlyChats => {
                 l.pick("只有临时对话能放进项目", "Only a temporary chat can be put in a project").into()
             }
+            GoalWhy::CannotLead(c) => c.text(lang),
             GoalWhy::Common(c) => c.text(lang),
         }
     }
 }
 
 /// Whether a goal run that is not live goes on after it ended `previous`: delivered runs reopen as a conversation; interrupted and failed runs rebuild the board and continue the
-/// goal; a cancelled one does not.
-pub fn resumes_after(previous: RecordStatus) -> Result<(), Why> {
-    resumes(previous).map_err(Why::from)
+/// goal; a cancelled one does not, nor one whose lead can lead no more (`cannot_lead`).
+pub fn resumes_after(previous: RecordStatus, cannot_lead: Option<CannotLead>) -> Result<(), Why> {
+    resumes(previous, cannot_lead).map_err(Why::from)
 }
 
-fn resumes(previous: RecordStatus) -> Result<(), GoalWhy> {
-    match previous {
-        RecordStatus::Interrupted | RecordStatus::Failed | RecordStatus::Delivered => Ok(()),
+fn resumes(previous: RecordStatus, cannot_lead: Option<CannotLead>) -> Result<(), GoalWhy> {
+    match (previous, cannot_lead) {
+        (RecordStatus::Interrupted | RecordStatus::Failed | RecordStatus::Delivered, None) => Ok(()),
+        (RecordStatus::Interrupted | RecordStatus::Failed | RecordStatus::Delivered, Some(why)) => {
+            Err(GoalWhy::CannotLead(why))
+        }
         _ => Err(GoalWhy::NotResumable),
     }
 }
@@ -126,6 +133,19 @@ impl GoalFacts {
     /// What every action on a run that is not live first needs: it left the queue and was set up.
     pub fn gate(&self) -> Result<(), Why> {
         self.set_up().map_err(Why::from)
+    }
+
+    /// Why nothing takes an action on the run, which is not live: nobody waits for it, and where that is so,
+    /// that it does not go on either.
+    pub fn not_going(&self) -> Why {
+        self.nobody_waits().into()
+    }
+
+    fn nobody_waits(&self) -> GoalWhy {
+        match (Common::not_going(self.status), &self.cannot_lead) {
+            (Common::Stopped, Some(why)) => GoalWhy::CannotLead(why.clone()),
+            (common, _) => common.into(),
+        }
     }
 
     fn set_up(&self) -> Result<(), GoalWhy> {
@@ -169,8 +189,8 @@ impl GoalFacts {
             }
             self.set_up()?;
             return match op {
-                RecordOp::ResumeRun => resumes(self.status),
-                _ => Err(Common::not_going(self.status).into()),
+                RecordOp::ResumeRun => resumes(self.status, self.cannot_lead.clone()),
+                _ => Err(self.nobody_waits()),
             };
         }
         match op {
@@ -197,7 +217,7 @@ mod tests {
     use crate::record::ops::answers;
 
     fn facts(status: RecordStatus, live: bool) -> GoalFacts {
-        GoalFacts { status, live, on_branch: false, never_started: false, paused: false }
+        GoalFacts { status, live, on_branch: false, never_started: false, paused: false, cannot_lead: None }
     }
 
     #[test]
@@ -282,6 +302,27 @@ mod tests {
     fn a_goal_at_work_is_stopped_before_it_is_deleted() {
         assert_eq!(facts(RecordStatus::Running, true).rule(RecordOp::Delete), Err(GoalWhy::StillWorking));
         assert!(facts(RecordStatus::Cancelled, false).rule(RecordOp::Delete).is_ok());
+    }
+
+    /// A lead who can lead no more ends what goes on with the run, and says so wherever going on would be the
+    /// way; what was delivered stands, and it can be deleted.
+    #[test]
+    fn one_whose_lead_can_lead_no_more_does_not_go_on() {
+        let why = CannotLead { kind: "Grok".into(), instead: vec!["Codex".into(), "Claude Code".into()] };
+        let off = |status| GoalFacts { cannot_lead: Some(why.clone()), ..facts(status, false) };
+        for status in [RecordStatus::Interrupted, RecordStatus::Failed, RecordStatus::Delivered] {
+            assert_eq!(off(status).rule(RecordOp::ResumeRun), Err(GoalWhy::CannotLead(why.clone())), "{status}");
+            assert!(off(status).rule(RecordOp::Delete).is_ok());
+        }
+        assert_eq!(off(RecordStatus::Interrupted).rule(RecordOp::Pause), Err(GoalWhy::CannotLead(why.clone())));
+        assert_eq!(off(RecordStatus::Delivered).rule(RecordOp::Pause), Err(Common::NotGoing.into()));
+        assert_eq!(off(RecordStatus::Cancelled).rule(RecordOp::ResumeRun), Err(GoalWhy::NotResumable));
+        // For good: a conflict would be told as one to look at and try again.
+        assert!(!GoalWhy::CannotLead(why.clone()).conflict());
+        let (zh, en) = (why.text(Lang::Zh), why.text(Lang::En));
+        assert!(zh.starts_with("这个任务的负责人用的是 Grok，Grok 不能再担任负责人"), "{zh}");
+        assert!(zh.ends_with("用 Codex 或 Claude Code 当负责人重新发起"), "{zh}");
+        assert!(en.ends_with("start a new run led by Codex or Claude Code"), "{en}");
     }
 
     #[test]

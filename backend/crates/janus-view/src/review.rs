@@ -112,10 +112,12 @@ impl Review {
 }
 
 /// The review of the run's latest delivery; `None` before the first one, and for a chat, a Loop
-/// or a consolidation. `live`: the run is in the service's memory.
-pub fn review(s: &RunState, live: bool) -> Option<Review> {
+/// or a consolidation. `live`: the run is in the service's memory. `no_lead`: its lead can lead no more
+/// (`Words::cannot_lead`).
+pub fn review(s: &RunState, live: bool, no_lead: bool) -> Option<Review> {
     let r = s.result().filter(|_| !s.run.kind.solo().is_some())?;
-    let (stage, conflict) = stage(s, r, live);
+    let merge = merge_state(r, no_lead);
+    let (stage, conflict) = stage(s, live, merge);
     let unfinished = Unfinished::of(&r.d);
     let held = held_off_branch(r);
     let settled = r.d["merge"]["settled"] == true;
@@ -126,7 +128,7 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
         _ => Tone::Gray,
     };
     let full = matches!(stage, ReviewStage::Delivered | ReviewStage::Blocked);
-    let merge_waits = MergeState::of_delivery(&r.d).is_some_and(MergeState::waits_for_person);
+    let merge_waits = merge.is_some_and(MergeState::waits_for_person);
     Some(Review {
         stage,
         conflict,
@@ -153,7 +155,16 @@ fn held_off_branch(r: &DeliveryView) -> bool {
     MergeState::of_delivery(&r.d) == Some(MergeState::Held)
 }
 
-fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
+/// How delivery `r`'s result stands with the branch. A conflict nobody resolves any more (`no_lead`) is
+/// the person's to deal with.
+fn merge_state(r: &DeliveryView, no_lead: bool) -> Option<MergeState> {
+    match MergeState::of_delivery(&r.d) {
+        Some(MergeState::Resolving) if no_lead => Some(MergeState::Conflict),
+        merge => merge,
+    }
+}
+
+fn stage(s: &RunState, live: bool, merge: Option<MergeState>) -> (ReviewStage, bool) {
     let asking = |left: bool| {
         s.inbox.iter().any(|i| match i.kind {
             // The lead's own question (no subtask) left with a delivery is one of its decisions:
@@ -173,7 +184,6 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
     if asking(false) {
         return (ReviewStage::Asking, false);
     }
-    let merge = MergeState::of_delivery(&r.d);
     if merge == Some(MergeState::Resolving) {
         return (ReviewStage::Resolving, false);
     }

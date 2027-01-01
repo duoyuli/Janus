@@ -24,7 +24,7 @@ use janus_kernel::told::Happened;
 use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
-use janus_model::record::ops::{Common, RecordOp, Why};
+use janus_model::record::ops::RecordOp;
 use janus_model::record::status::AttemptStatus;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::event_data::{OutputKind, ReopenReason};

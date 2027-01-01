@@ -3,7 +3,7 @@
 //! (17), groups (25), who proposes digital employees (27), the general digital employee leaving the
 //! defaults (28, which undoes 6), the defaults named after people (32, 33, and once more in 143) and
 //! named in either language (144), `role` becoming `employee` everywhere (86) and the fields named as
-//! the screens name them (96), and who dispatches work (161), with the default that does (162). Defaults are named as they were at each version and get today's text
+//! the screens name them (96), and who dispatches work (161), with the default that does (162), and who leads on an Agent that no longer can (176). Defaults are named as they were at each version and get today's text
 //! (`seed_once_named`).
 
 use crate::Given;
@@ -856,6 +856,37 @@ pub fn abilities_go_with_who_they_are(tx: &rusqlite::Transaction) -> Result<usiz
         })?;
     }
     Ok(changed)
+}
+
+/// Data version 176: an Agent of kind `grok` leads nothing any more, so a digital employee bound to one is not
+/// marked to lead (`lead`), archived or not, and the change is a version of its history, kept by the upgrade:
+/// what the person set stays in the one before. The teams it leads in presets, drafts and records stay as they
+/// are; the service says whom to put in charge where one is used. Not marked, it is left alone, so it can run
+/// again.
+pub fn nobody_leads_on_grok(tx: &rusqlite::Transaction) -> Result<usize> {
+    let grok: Vec<String> = tx
+        .prepare("SELECT id FROM configs WHERE kind = 'agent' AND json_valid(data) AND data ->> '$.kind' = 'grok'")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let now = janus_base::util::now_ms();
+    super::super::try_edit_configs(tx, "employee", |id, employee| {
+        let on_grok = employee.get("agent").and_then(Value::as_str).is_some_and(|a| grok.iter().any(|g| g == a));
+        if !on_grok || employee.get("lead") != Some(&json!(true)) {
+            return Ok(false);
+        }
+        employee.insert("lead".into(), json!(false));
+        let mut kept = employee.clone();
+        for not_kept in ["id", "seed", "archivedAt"] {
+            kept.remove(not_kept);
+        }
+        tx.execute(
+            "INSERT INTO employee_revisions (employee_id, version, data, editor, reason, created_at)
+             SELECT ?1, COALESCE(MAX(version), 0) + 1, ?2, '{\"kind\":\"migration\"}', '', ?3
+               FROM employee_revisions WHERE employee_id = ?1",
+            rusqlite::params![id, Value::Object(kept).to_string(), now],
+        )?;
+        Ok(true)
+    })
 }
 
 /// Edit the JSON in `column` of the rows of `table` that `at` picks (a condition on `?1`, and what

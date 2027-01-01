@@ -174,8 +174,8 @@ impl Sessions {
     /// member's: one that would be is `<id>-employee` or `<id>-agent`.
     // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
     pub fn members_for(&self, team: &Team, lang: Lang) -> Result<Vec<Member>> {
-        if let Some(why) = self.library.cannot_lead(&team.lead)? {
-            bail!("{why}，请换一个负责人");
+        if let Some(why) = self.library.cannot_lead(&team.lead, lang)? {
+            bail!(why);
         }
         self.newcomers(team, &[], lang)
     }
@@ -288,14 +288,14 @@ mod members_for_tests {
                 let input = json!({ "id": "pm", "name": "派", "agent": id, "lead": lead });
                 sessions.library.save_employee(&janus_base::testkit::input(input))
             };
-            if matches!(kind, AgentKind::Codex | AgentKind::Claude | AgentKind::Grok) {
+            if matches!(kind, AgentKind::Codex | AgentKind::Claude) {
                 save(true).unwrap();
                 assert_eq!(sessions.members_for(&of("pm"), Lang::Zh).unwrap()[0].id, "lead", "{name} leads");
                 continue;
             }
             let why = format!("{name}，不能担任负责人");
             let said = save(true).unwrap_err().to_string();
-            assert!(said.contains(&why) && said.contains("Codex、Claude Code 或 Grok"), "{said}");
+            assert!(said.contains(&why) && said.contains("换成 Codex 或 Claude Code"), "{said}");
             let pm = save(false).unwrap();
             sessions.k.db.put(&janus_library::employee::Employee { lead: true, ..pm }, now_ms()).unwrap();
             assert!(refused("pm").contains(&why), "{}", refused("pm"));

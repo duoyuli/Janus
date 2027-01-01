@@ -142,7 +142,7 @@ impl Runs {
                             RecordAction::Message { .. } | RecordAction::Answer { .. } => {
                                 self.resume_run(run_id).await?
                             }
-                            _ => return Err(Why::from(Common::not_going(facts.status)).into()),
+                            _ => return Err(facts.not_going().into()),
                         }
                     }
                 }
@@ -532,16 +532,16 @@ impl Runs {
 
     /// What the run-action rule reads about a goal run the service does not hold: its record.
     pub fn stored_goal_facts(&self, row: &RecordRow) -> GoalFacts {
+        let snapshot = RecordSnapshot::of(&row.snapshot).ok();
         GoalFacts {
             status: row.status,
             live: false,
-            on_branch: self.result_brought(
-                &row.id,
-                RecordSnapshot::of(&row.snapshot).is_ok_and(|s| s.worktree.is_some() || s.direct.is_some()),
-            ),
+            on_branch: self
+                .result_brought(&row.id, snapshot.as_ref().is_some_and(|s| s.worktree.is_some() || s.direct.is_some())),
             never_started: never_started(row),
             // A pause lives in the service's memory; a run it does not hold is not at work.
             paused: false,
+            cannot_lead: snapshot.and_then(|s| s.cannot_lead()),
         }
     }
 }
@@ -567,7 +567,8 @@ pub fn never_started(row: &RecordRow) -> bool {
 /// What the run-action rule reads about a run the service holds, from its state `st`, held by
 /// the caller.
 pub(super) fn facts_in(st: &RunSt, on_branch: bool) -> GoalFacts {
-    GoalFacts { status: st.status, live: true, on_branch, never_started: false, paused: st.paused() }
+    let paused = st.paused();
+    GoalFacts { status: st.status, live: true, on_branch, never_started: false, paused, cannot_lead: None }
 }
 
 /// `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it stops the

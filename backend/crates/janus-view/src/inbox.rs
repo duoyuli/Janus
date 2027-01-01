@@ -111,6 +111,21 @@ pub fn reads_events(r: &RecordRow) -> bool {
         || r.kind == RecordKind::Solo(SoloKind::Loop)
 }
 
+/// What is left to do with a result that is not committed (`direct`), or not on the branch, when its lead can
+/// lead no more.
+fn by_hand(direct: bool, l: Lang) -> &'static str {
+    match direct {
+        true => l.pick(
+            "负责人不能再接手，要你自己提交；忽略的话改动一直留在文件夹里",
+            "Its lead can no longer take this on: commit the changes yourself; if ignored, they stay in the folder",
+        ),
+        false => l.pick(
+            "负责人不能再接手，要你自己用 git 合并；忽略的话这一版不会进你的分支",
+            "Its lead can no longer take this on: merge it yourself with git; if ignored, this version never reaches your branch",
+        ),
+    }
+}
+
 /// Run `c`'s entries: its open items and its latest delivery from `asks` (when its events are
 /// read), and what its record asks.
 pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> Vec<InboxEntry> {
@@ -143,6 +158,8 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
     // The person's own pause is theirs to end, also once a restart interrupted the run.
     let keeps_pause = c.stopped.as_ref().and_then(|e| e.data.as_ref()).is_some_and(AfterRestart::keeps_pause);
     let mut out = vec![];
+    // With a lead who can lead no more, nobody takes what the person says in the conversation.
+    let no_lead = words.cannot_lead(row.kind).is_some();
     if let Some(v) = asks {
         for f in &v.pending {
             let mut e = entry(
@@ -187,6 +204,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                             false => l.pick("有没完成的", "Work left unfinished").into(),
                         };
                         match review.direct {
+                            direct if no_lead => tr!(l, "{what}。{}", "{what}. {}", by_hand(direct, l)),
                             true => tr!(
                                 l,
                                 "{what}，改动还没提交：看过后在对话里说一声就提交",
@@ -211,7 +229,9 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                     out.push(InboxEntry { key, ..entry(kind, "", label, title, first_line, sub, r.ts) });
                 }
                 ReviewStage::Blocked => {
-                    let sub = if review.direct {
+                    let sub = if no_lead {
+                        by_hand(review.direct, l)
+                    } else if review.direct {
                         l.pick(
                             "在对话里说一声就提交，或者你自己提交；忽略的话改动一直留在文件夹里",
                             "Say so in the conversation to have them committed, or commit them yourself; if ignored, they stay in the folder",
@@ -312,6 +332,19 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                     "Changes so far stay; consolidate again from the project page",
                 )
                 .into(),
+                at,
+            ))
+        }
+        (RecordKind::Goal, RecordStatus::Interrupted | RecordStatus::Failed)
+            if let Some(off) = words.cannot_lead(row.kind) =>
+        {
+            out.push(entry(
+                InboxKind::Interrupted,
+                "interrupted",
+                l.pick("不能接着做", "Can't go on").into(),
+                l.pick("负责人要换人，不能接着做", "Can't go on: its lead can no longer lead").into(),
+                off.text(l),
+                l.pick("换一个负责人重新发起，或者忽略", "Start a new run with another lead, or ignore it").into(),
                 at,
             ))
         }

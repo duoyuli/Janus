@@ -1,8 +1,8 @@
 //! Codex, started through its official ACP runtime (`codex-acp`).
 
 use super::{
-    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, GoalClear, GoalReport, HttpMcp,
-    InstructionChannel, Kept, NativeWait, Place, Profile, RecordLayout, RecordLine, Records, Retrying,
+    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, HttpMcp, InstructionChannel, Kept,
+    NativeWait, Place, Profile, RecordLayout, RecordLine, Records, Retrying,
 };
 use crate::agent_records::{UsageRecords, counts, find, of_session};
 use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
@@ -91,7 +91,6 @@ pub(super) static PROFILE: Profile = Profile {
     // Under the AIR metadata of the official runtimes, sent to a client that declares AIR.
     goal: Some(Goal {
         report: AIR_GOAL,
-        clear: GoalClear::Method,
         // Its MCP client gives a call 300 seconds. Its `sleep` tool is on for a lead whatever
         // the model; a steered message ends it.
         board_wait: BoardWait {
@@ -157,7 +156,7 @@ pub(crate) fn codex_bin(dir: &Path) -> PathBuf {
 
 /// Where the official runtimes report a goal: under their AIR metadata, sent to a client that
 /// declares AIR. Claude Code's runtime reports it there too.
-pub(super) const AIR_GOAL: GoalReport = GoalReport::SessionInfo(&["jetbrains", "air", "goal"]);
+pub(super) const AIR_GOAL: &[&str] = &["jetbrains", "air", "goal"];
 
 /// `_meta.codex.error` of a `session_info_update`: Codex reports an error of the turn there, and
 /// `willRetry` says it tries again by itself. Nothing says when it got through; the turn goes on.

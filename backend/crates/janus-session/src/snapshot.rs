@@ -12,6 +12,7 @@ use janus_base::text::joined_zh;
 use janus_base::tr;
 use janus_kernel::records::RecordRow;
 use janus_library::project::Project;
+use janus_model::record::status::CannotLead;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::who::Who;
 use janus_model::worktrees::Carried;
@@ -192,6 +193,12 @@ impl RecordSnapshot {
     /// Everyone who works or worked in it; none before it is set up.
     pub fn members(&self) -> &[Member] {
         self.members.as_deref().unwrap_or_default()
+    }
+
+    /// Why a goal run set up with these members does not go on: its lead runs on a kind of Agent that leads
+    /// nothing any more.
+    pub fn cannot_lead(&self) -> Option<CannotLead> {
+        self.members().iter().find(|m| m.lead)?.kind.cannot_lead()
     }
 
     /// The id of the project it works for, if any.

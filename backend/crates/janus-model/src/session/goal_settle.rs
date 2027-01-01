@@ -21,7 +21,8 @@ pub enum GoalState<'a> {
     Complete,
     /// Cleared, or no goal (`null`).
     Cleared,
-    /// Codex's `paused`; Grok's `user_paused`, `infra_paused`, … and `budget_limited`.
+    /// Codex's `paused`; `user_paused`, `infra_paused`, … and `budget_limited` in the logs of the runs Grok led
+    /// while it could.
     Paused(&'a str),
     /// A word this build does not know.
     Other(&'a str),

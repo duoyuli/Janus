@@ -190,3 +190,115 @@ fn what_only_the_fixed_ones_do_leaves_everyone_else() {
         conn.query_row("SELECT snapshot ->> '$.members[0].fixed' FROM solos WHERE id = 'c'", [], |r| r.get(0)).unwrap();
     assert_eq!(fixed, "liaison");
 }
+
+/// Version 176: Grok leads nothing any more. A digital employee on a Grok Agent that was marked to lead
+/// is not, archived or not, and its history says the upgrade did it; nobody else changes. Teams led by
+/// one keep everyone as they were, and so do the records: one waiting, one under way, one delivered.
+#[test]
+fn nobody_on_grok_is_marked_to_lead() {
+    let path = temp_path("grok-leads");
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 175);
+    let put = |kind: &str, id: &str, data: &str| {
+        conn.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, 7)", [kind, id, data])
+            .unwrap();
+    };
+    for (id, kind) in [("gk", "grok"), ("cx", "codex"), ("oc", "opencode")] {
+        put("agent", id, &json!({ "id": id, "kind": kind, "name": id }).to_string());
+    }
+    let person = |id: &str, agent: &str, lead: bool| {
+        json!({ "id": id, "name": id, "duty": "带队", "prompt": "做完", "agent": agent, "model": "m", "lead": lead,
+                "session": { "mode": "ask" }, "seed": { "id": id }, "archivedAt": if id == "gone" { json!(5) } else { json!(null) } })
+    };
+    let people = [
+        person("boss", "gk", true),
+        person("gone", "gk", true),
+        person("hand", "gk", false),
+        person("chief", "cx", true),
+        person("loose", "", true),
+        person("lost", "deleted", true),
+    ];
+    let content = |p: &Value| {
+        let mut kept = p.clone();
+        for k in ["id", "seed", "archivedAt"] {
+            kept.as_object_mut().unwrap().remove(k);
+        }
+        kept
+    };
+    for p in &people {
+        put("employee", p["id"].as_str().unwrap(), &p.to_string());
+    }
+    put("employee", "torn", "{\"agent\":\"gk\",\"lead\":true");
+    // Saved twice already; `gone` has no history, as data someone wrote by hand may not.
+    for version in [1, 2] {
+        conn.execute(
+            "INSERT INTO employee_revisions (employee_id, version, data, editor, reason, created_at)
+               VALUES ('boss', ?1, ?2, '{\"kind\":\"user\"}', '', 1)",
+            rusqlite::params![version, content(&people[0]).to_string()],
+        )
+        .unwrap();
+    }
+    for (id, lead) in [("by-employee", json!({ "employee": "boss" })), ("by-agent", json!({ "agent": "gk" }))] {
+        let seats = json!([{ "who": lead, "clones": 1 }, { "who": { "employee": "chief" }, "clones": 2, "job": "写" }]);
+        put("preset", id, &json!({ "id": id, "name": id, "lead": lead, "seats": seats }).to_string());
+    }
+    let team = json!({ "lead": { "employee": "boss" }, "seats": [{ "employee": "boss" }, { "agent": "cx" }] });
+    let set_up = json!({ "who": team, "members": [{ "id": "lead", "name": "boss", "agent": "gk", "kind": "grok", "lead": true }] });
+    for (id, status, snapshot) in [
+        ("waiting", "queued", json!({ "who": team })),
+        ("going", "running", set_up.clone()),
+        ("done", "delivered", set_up),
+    ] {
+        conn.execute(
+            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES (?1, 'g', '/w', ?2, ?3, 0)",
+            [id, &snapshot.to_string(), status],
+        )
+        .unwrap();
+    }
+    let rows = |sql: &str| -> Vec<(String, String)> {
+        let mut rows = conn.prepare(sql).unwrap();
+        rows.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<rusqlite::Result<_>>().unwrap()
+    };
+    let teams = || {
+        let mut all = rows("SELECT id, data FROM configs WHERE kind = 'preset' ORDER BY id");
+        all.extend(rows("SELECT id, status || snapshot FROM runs ORDER BY id"));
+        all.extend(rows("SELECT id, data FROM configs WHERE id = 'torn'"));
+        all
+    };
+    let before = teams();
+
+    open_db(&path).unwrap();
+    for p in &people {
+        let id = p["id"].as_str().unwrap();
+        let mut now = p.clone();
+        if ["boss", "gone"].contains(&id) {
+            now["lead"] = json!(false);
+        }
+        assert_eq!(config(&conn, "employee", id), now, "{id}");
+    }
+    assert_eq!(teams(), before, "a team and a record keep everyone they had");
+    let history = || {
+        rows("SELECT employee_id || ' ' || version || ' ' || editor, data FROM employee_revisions
+               WHERE employee_id IN ('boss', 'gone', 'hand', 'chief', 'loose', 'lost', 'torn') ORDER BY employee_id, version")
+    };
+    let kept = history();
+    assert_eq!(
+        kept.iter().map(|(of, _)| of.as_str()).collect::<Vec<_>>(),
+        [
+            r#"boss 1 {"kind":"user"}"#,
+            r#"boss 2 {"kind":"user"}"#,
+            r#"boss 3 {"kind":"migration"}"#,
+            r#"gone 1 {"kind":"migration"}"#
+        ]
+    );
+    let read = |i: usize| serde_json::from_str::<Value>(&kept[i].1).unwrap();
+    assert_eq!(read(1), content(&people[0]), "an earlier version says what it was");
+    let mut boss = content(&people[0]);
+    boss["lead"] = json!(false);
+    assert_eq!(read(2), boss);
+
+    conn.pragma_update(None, "user_version", 175).unwrap();
+    open_db(&path).unwrap();
+    assert_eq!((history(), teams()), (kept, before), "run again, it changes nothing");
+}

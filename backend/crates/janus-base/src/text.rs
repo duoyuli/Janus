@@ -492,6 +492,29 @@ pub fn joined_zh(parts: &[&str]) -> String {
     said
 }
 
+/// How a list of names is read: all of them, or one of them.
+#[derive(Clone, Copy)]
+pub enum Joined {
+    And,
+    Or,
+}
+
+/// `names` for the person to read in `lang`: 「Codex、Claude Code 和 Pi」, "Codex, Claude Code or Pi".
+pub fn listed(names: &[impl AsRef<str>], lang: Lang, joined: Joined) -> String {
+    let (comma, last) = match (lang, joined) {
+        (Lang::Zh, Joined::And) => ("、", "和"),
+        (Lang::Zh, Joined::Or) => ("、", "或"),
+        (Lang::En, Joined::And) => (", ", "and"),
+        (Lang::En, Joined::Or) => (", ", "or"),
+    };
+    let names: Vec<&str> = names.iter().map(AsRef::as_ref).collect();
+    match names.split_last() {
+        None => String::new(),
+        Some((one, [])) => one.to_string(),
+        Some((tail, rest)) => format!("{} {last} {tail}", rest.join(comma)),
+    }
+}
+
 fn han(c: char) -> bool {
     ('\u{4e00}'..='\u{9fff}').contains(&c)
 }

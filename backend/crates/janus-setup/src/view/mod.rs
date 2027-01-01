@@ -15,7 +15,6 @@ use janus_library::employee::usage::Usage;
 use janus_library::employee::{Employee, EmployeeView};
 use janus_library::preset::Preset;
 use janus_library::project::Project;
-use janus_model::who::One;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -572,10 +571,9 @@ pub fn setup(
         .iter()
         .map(|preset| {
             let team = preset.team();
-            let people: Vec<One> = team.people().map(|s| s.who.clone()).collect();
             SetupPreset {
                 line: readiness::team_line(&team, &employees, &agents, lang),
-                problems: readiness::problems(&people, &employees, &agents, lang),
+                problems: readiness::team_problems(&team, &employees, &agents, lang),
                 delete_note: lang.pick("做过的事不受影响。", "Work already done is not affected.").into(),
                 preset,
             }

@@ -18,15 +18,16 @@ mod profile;
 
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;
+use janus_base::text::{Joined, listed};
 use janus_base::wire_enum;
+use janus_model::record::status::CannotLead;
 use serde_json::Value;
 use std::path::Path;
 
 pub use pi::PI_PROVIDER_VAR;
 pub use profile::{
-    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Fit, Goal, GoalClear, GoalReport, HttpMcp,
-    InstructionChannel, Kept, Launch, NativeWait, OpeningMode, PlanCall, Profile, RecordLayout, RecordLine, Records,
-    Retrying, SessionFolders,
+    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Fit, Goal, HttpMcp, InstructionChannel, Kept,
+    Launch, NativeWait, OpeningMode, PlanCall, Profile, RecordLayout, RecordLine, Records, Retrying, SessionFolders,
 };
 
 wire_enum! {
@@ -77,35 +78,23 @@ impl AgentKind {
         AgentKind::ALL.iter().copied().filter(|k| k.profile().can_lead())
     }
 
-    /// The names of the kinds that can lead, as one choice in `lang`: 「Codex、Claude Code 或
-    /// Grok」.
+    /// Why a goal run whose lead is of this kind does not go on; `None` for one that can lead.
+    pub fn cannot_lead(self) -> Option<CannotLead> {
+        let names = |k: AgentKind| k.profile().name().to_string();
+        let instead = || AgentKind::leads().map(names).collect();
+        (!self.profile().can_lead()).then(|| CannotLead { kind: names(self), instead: instead() })
+    }
+
+    /// The names of the kinds that can lead, as one choice in `lang`: 「Codex 或 Claude Code」.
     pub fn lead_names(lang: Lang) -> String {
         names(AgentKind::leads(), lang, Joined::Or)
     }
 }
 
-/// How a list of names is read: all of them, or one of them.
-#[derive(Clone, Copy)]
-pub enum Joined {
-    And,
-    Or,
-}
-
-/// The names of `kinds` for the person to read in `lang`: 「Codex、Claude Code 和 Pi」,
-/// "Codex, Claude Code or Pi".
+/// The names of `kinds` for the person to read in `lang` (`listed`).
 pub fn names(kinds: impl IntoIterator<Item = AgentKind>, lang: Lang, joined: Joined) -> String {
     let names: Vec<&str> = kinds.into_iter().map(|k| k.profile().name()).collect();
-    let (comma, last) = match (lang, joined) {
-        (Lang::Zh, Joined::And) => ("、", "和"),
-        (Lang::Zh, Joined::Or) => ("、", "或"),
-        (Lang::En, Joined::And) => (", ", "and"),
-        (Lang::En, Joined::Or) => (", ", "or"),
-    };
-    match names.split_last() {
-        None => String::new(),
-        Some((one, [])) => one.to_string(),
-        Some((tail, rest)) => format!("{} {last} {tail}", rest.join(comma)),
-    }
+    listed(&names, lang, joined)
 }
 
 /// Where an agent about to start works, for `Driver::prepare_config`.
@@ -190,23 +179,20 @@ mod tests {
 
     #[test]
     fn the_lead_kinds_are_named_from_the_profiles() {
-        assert_eq!(AgentKind::lead_names(Lang::Zh), "Codex、Claude Code 或 Grok");
-        assert_eq!(AgentKind::lead_names(Lang::En), "Codex, Claude Code or Grok");
+        assert_eq!(AgentKind::lead_names(Lang::Zh), "Codex 或 Claude Code");
+        assert_eq!(AgentKind::lead_names(Lang::En), "Codex or Claude Code");
     }
 
-    /// A goal is read where its kind reports it, and only there; Grok's notification carries a
-    /// session update, which another kind's notifications do not.
+    /// A goal is read where its kind reports it, and only there.
     #[test]
     fn a_goal_is_read_where_its_kind_reports_it() {
         let air =
             json!({ "sessionUpdate": "session_info_update", "_meta": { "jetbrains": { "air": { "goal": null } } } });
         let codex = AgentKind::Codex.profile().goal.as_ref().unwrap();
         assert_eq!(codex.report(&air), Some(&Value::Null), "a cleared goal");
-        let grok = AgentKind::Grok.profile();
-        assert_eq!(grok.goal.as_ref().unwrap().report(&air), None);
-        let params = json!({ "update": { "sessionUpdate": "goal_updated", "status": "active" } });
-        let u = grok.session_update("_x.ai/session_notification", &params).unwrap();
-        assert_eq!(grok.goal.as_ref().unwrap().report(u).unwrap()["status"], "active");
-        assert!(AgentKind::Codex.profile().session_update("_x.ai/session_notification", &params).is_none());
+        let title = json!({ "sessionUpdate": "session_info_update", "title": "t", "_meta": {} });
+        assert_eq!(codex.report(&title), None, "session info that says nothing of it");
+        let elsewhere = json!({ "sessionUpdate": "goal_updated", "_meta": air["_meta"] });
+        assert_eq!(codex.report(&elsewhere), None);
     }
 }

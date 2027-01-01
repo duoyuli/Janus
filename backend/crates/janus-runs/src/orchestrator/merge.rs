@@ -606,6 +606,7 @@ impl Runs {
         }
         let row = self.k.db.record(run_id)?.context("run not found")?;
         let snapshot = RecordSnapshot::of(&row.snapshot)?;
+        let (cannot_lead, lang) = (snapshot.cannot_lead(), snapshot.language);
         let (runs, id) = (self.clone(), run_id.to_string());
         let merge = move || match (WorktreeOf::of_snapshot(&snapshot), snapshot.direct) {
             (Some(w), _) => {
@@ -622,19 +623,29 @@ impl Runs {
             }
             (None, None) => None,
         };
-        let Some((merge, note)) = tokio::task::spawn_blocking(merge).await? else { return Ok(()) };
-        let state = merge.state(false);
+        let Some((merge, mut note)) = tokio::task::spawn_blocking(merge).await? else { return Ok(()) };
+        let state = merge.state(cannot_lead.is_some());
+        // A lead who can lead no more takes nothing on: it is said, for the person to deal with.
+        if let (DeliveryMerge::HandBack(hand), Some(off)) = (&merge, &cannot_lead) {
+            let (stop, why) = (&hand.why, off.text(lang));
+            note = tr!(
+                lang,
+                "{stop}\n你的目录和分支都没有动。{why}",
+                "{stop}\nYour folder and branch were left as they were. {why}"
+            );
+        }
         match merge {
             DeliveryMerge::Waiting(_) => {}
             DeliveryMerge::Merged { text, mut data, .. } | DeliveryMerge::Committed { text, mut data, .. } => {
                 data["note"] = json!(note);
                 self.sessions.note(&self.registry, run_id, ev(EventKind::RunMerged, Actor::Janus, text).data(data))?;
             }
-            DeliveryMerge::HandBack(hand) => {
+            DeliveryMerge::HandBack(hand) if cannot_lead.is_none() => {
                 let run = self.resume_run(run_id).await?;
                 self.hand_merge_to_lead(&run, &hand, Some(json!({ "state": state, "note": note })))?;
             }
             DeliveryMerge::Nothing
+            | DeliveryMerge::HandBack(_)
             | DeliveryMerge::Failed(_)
             | DeliveryMerge::Held(_)
             | DeliveryMerge::Uncommitted { .. } => {

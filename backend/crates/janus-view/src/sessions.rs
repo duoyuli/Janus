@@ -704,6 +704,13 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, drawn: &Drawn<'_>)
         );
         return m(l.pick("整理结束", "Consolidation finished"), Tone::Gray, vec![], ph.into(), false);
     }
+    // Nothing said to anyone in it would bring the run back.
+    if !live
+        && !matches!(c, Composer::Replay | Composer::Ended)
+        && let Some(off) = drawn.words.cannot_lead(kind)
+    {
+        return m(l.pick("不能接着做", "Can't go on"), Tone::Gray, vec![], off.briefly(l), false);
+    }
     match c {
         Composer::Replay => m(
             l.pick("回放中", "Replaying"),
