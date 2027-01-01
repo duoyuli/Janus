@@ -285,3 +285,33 @@ async fn the_first_message_taken_out_untitles_the_chat() {
     assert_eq!(h.app.k.db.record(&id).unwrap().unwrap().goal, "改好的");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// What the person took back and the agent still has, their next message says first. That one taken out of the queue
+/// too, the one after it says so, whether it waits already or is sent later.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_taken_back_is_still_said_when_the_message_saying_it_goes() {
+    for waits in [true, false] {
+        let h = harness(&format!("waiting-owed-{waits}"), &[("lead", false), ("m1", true)], json!({}));
+        let id = chat(&h.app.solos, "m1", "删掉旧表").await;
+        wait_until(&h.app, &id, "the first reply", |e| replied(e, "删掉旧表")).await;
+        let first = sent(&events(&h.app, &id), "删掉旧表");
+        assert!(done(&ask(&h, &id, "retract", json!({ "member": "lead" }), &first).await));
+        // A command goes alone, so what has to be said waits for words.
+        act(&h, &id, json!({ "type": "message", "member": "lead", "text": "/go [hold]" }));
+        wait_until(&h.app, &id, "the command at work", |e| prompts(e).last().is_some_and(|p| p == "/go [hold]")).await;
+        let one = queue(&h, &id, "第一条").await;
+        if waits {
+            queue(&h, &id, "第二条").await;
+        }
+        assert!(done(&unsend(&h, &id, &one).await));
+        if !waits {
+            queue(&h, &id, "第二条").await;
+        }
+        release(&h, "chat-go", "");
+        wait_until(&h.app, &id, "the second goes in", |e| prompts(e).last().is_some_and(|p| p.ends_with("第二条")))
+            .await;
+        let prompt = prompts(&events(&h.app, &id)).pop().unwrap();
+        assert!(prompt.contains("删掉旧表") && !prompt.contains("第一条"), "{waits}: {prompt}");
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
+}

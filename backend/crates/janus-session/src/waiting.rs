@@ -48,6 +48,13 @@ pub struct Waiting {
     reply: oneshot::Sender<bool>,
 }
 
+impl Waiting {
+    /// The message is to leave the queue, and not to go in.
+    pub(crate) fn takes_out(&self) -> bool {
+        self.what == OnWaiting::Unsend
+    }
+}
+
 /// Why a message that waited can no longer be changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TooLate {
@@ -209,17 +216,12 @@ impl Sessions {
         if w.settled.swap(true, Ordering::SeqCst) {
             return None;
         }
-        let taken = c.take_waiting(&w.id);
-        let found = taken.is_some();
-        let sends = match w.what {
-            OnWaiting::SendNow => taken,
-            OnWaiting::Unsend => {
-                if found {
-                    let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
-                    self.retracted(h, ctx.member, subtask, n, Taken::unread(&w.id));
-                }
-                None
+        let (found, sends) = match w.what {
+            OnWaiting::SendNow => {
+                let m = c.take_waiting(&w.id);
+                (m.is_some(), m)
             }
+            OnWaiting::Unsend => (self.unqueue(h, c, ctx, &w.id), None),
         };
         // Nobody listens only when the person's request itself was dropped (the app quit).
         let _ = w.reply.send(found);
@@ -238,7 +240,8 @@ impl Sessions {
         m: Msg,
         ctx: &Ctx<'_>,
     ) -> Result<()> {
-        let offered = offered && c.steering && !c.interrupted && !janus_base::text::is_command(&m.text);
+        let offered =
+            offered && c.steering && !c.interrupted && !c.taken_back && !janus_base::text::is_command(&m.text);
         if self.steer_in(h, conn, sid, offered, &m, ctx).await {
             return Ok(());
         }

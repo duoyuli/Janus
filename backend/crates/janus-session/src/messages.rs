@@ -377,6 +377,10 @@ impl Sessions {
         };
         waiting.retain(|m| m.id != id);
         self.retracted(h, ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), Taken::unread(id));
+        let owed = c.owed_by.take_if(|(by, _)| by == id).map(|(_, owed)| owed);
+        if let Some(owed) = owed.or_else(|| self.owed_after(h, id)) {
+            c.owe(owed);
+        }
         true
     }
 
@@ -397,6 +401,8 @@ impl Sessions {
             match cmd {
                 Steer::Message(m) | Steer::Goal(m) => c.queued.push(m),
                 Steer::Retract(id) => self.retract_between_turns(h, c, &ctx, &id),
+                // Sent now, it is told that the session just ended.
+                Steer::Waiting(w) if w.takes_out() => drop(self.take_waiting(h, c, &ctx, w)),
                 _ => {}
             }
         }
