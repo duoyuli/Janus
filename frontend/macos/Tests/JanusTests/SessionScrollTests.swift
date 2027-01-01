@@ -162,12 +162,13 @@ extension RealWindow {
         /// Settled at its end. A swipe on a view with nothing to scroll is taken as a navigation swipe, whose tracking waits
         /// for gesture events that never come: this fails instead of hanging there.
         func opened() async throws {
-            // The opening builds rows, a step at a time, until they fill the window twice over (`SessionWindow.fills`).
-            let fills = { SessionWindow.fills(content: self.height, view: self.chat.contentView.bounds.height) }
+            // The opening builds rows, a step at a time, until they fill the window twice over (`SessionWindow.fills`) as first
+            // measured; what they settle at can be a little less.
+            let tall = { self.height > 1.5 * self.chat.contentView.bounds.height }
             let deadline = Date().addingTimeInterval(4)
-            repeat { await settleAtEnd() } while !fills() && Date() < deadline
-            try #require(fills(),
-                         "the conversation must be much taller than its window (the fixture's rows were not drawn)")
+            var before: CGFloat
+            repeat { before = height; await settleAtEnd() } while (height != before || !tall()) && Date() < deadline
+            try #require(tall(), "the conversation must be much taller than its window (the fixture's rows were not drawn)")
             #expect(below < 2, "a conversation opens at its newest item")
         }
     }
