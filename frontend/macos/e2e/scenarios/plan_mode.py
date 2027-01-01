@@ -87,7 +87,7 @@ def plan_mode(ctx, c):
 
     # A team's agents answer to each other, not to the person: none of them plans.
     run = t.run("一起做一件事")
-    run.wait_event("session.controls", member="lead")
+    run.wait_event("session.controls", actor="lead")
     lead = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh&session=member:lead")["sessions"]["member:lead"]["controls"]
     c("plan" not in modes(lead), f"团队的负责人选不到计划模式（{[x['label'] for x in lead]}）")
     code, _ = run.act_error("control", member="lead", id="mode", value="plan")
