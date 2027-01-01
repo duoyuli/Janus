@@ -126,6 +126,32 @@ async fn the_page_is_told_what_starting_would_do() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Picking OpenCode's plan mode for a chat, in a project or not, the page says what it lets through; nothing
+/// is said of its other modes or of an agent whose plan mode keeps every change back.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_page_says_what_a_plan_mode_lets_through() {
+    let h = harness("start-draft-plan", &[("lead", false), ("m1", true)], json!({}));
+    let on = |kind: &str| {
+        let mut agent = h.app.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+        agent["kind"] = json!(kind);
+        agent["options"]["plan"] = json!({ "control": "mode", "at": 1, "option": { "value": "plan", "name": "Plan" } });
+        h.app.k.db.put_config(ConfigKind::Agent, "fake", &agent, 0).unwrap();
+    };
+    let warnings = async |project: &str, mode: &str, lang: &str| {
+        let body = json!({ "project": project, "who": { "agent": "fake" }, "controls": { "mode": mode } });
+        post_ok(&h, &format!("/api/start/draft?lang={lang}"), body).await["warnings"].clone()
+    };
+    on("opencode");
+    let zh = json!(["OpenCode 的计划模式只拦编辑文件的工具，不拦 Shell 命令，它仍可能用命令改文件。"]);
+    assert_eq!((warnings("ws", "plan", "zh").await, warnings("", "plan", "zh").await), (zh.clone(), zh));
+    let en = warnings("", "plan", "en").await;
+    assert!(en[0].as_str().unwrap().contains("not shell commands"), "{en}");
+    assert_eq!(warnings("ws", "full", "zh").await, json!([]));
+    on("claude");
+    assert_eq!(warnings("ws", "plan", "zh").await, json!([]));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// For 项目主控, who hands work out, the page says what the chat then does: it looks in the folder
 /// and changes nothing, so nothing is copied or brought, and nobody else at work there is in its way.
 #[tokio::test(flavor = "multi_thread")]
