@@ -1,6 +1,6 @@
 //! Codex, started through its official ACP runtime (`codex-acp`).
 
-use super::background;
+use super::background::{self, Background};
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, HttpMcp, InstructionChannel, Kept,
     NativeWait, Place, Profile, RecordLayout, RecordLine, Records, Retrying, Rewind,
@@ -106,7 +106,9 @@ pub(super) static PROFILE: Profile = Profile {
     turn_failed: None,
     turn_usage: None,
     account_notice: None,
-    background: Some(background::AIR),
+    // Told so, its runtime also stops what its subagents have running when a turn is stopped; else that
+    // goes on until the session closes (2.18.0, `stopForeground`).
+    background: Some(Background { always_told: true, ..background::AIR }),
     instructions: InstructionChannel::Developer,
     launch_opening: None,
     own_server: None,

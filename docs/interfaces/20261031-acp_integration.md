@@ -54,7 +54,7 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 <a id="background"></a>
 ## 后台命令，和 Agent 自己开始的一轮
 
-只有用户自己开的对话放开后台命令（[`Conversant::keeps_background`](../../backend/crates/janus-session/src/converse.rs)）。任务、值班和派出去的对话按一轮的结束判断活做完没有，一轮结束后还有东西在跑，这个判断就不成立，所以那里一直关着。
+只有用户自己开的对话放开后台命令（[`Conversant::keeps_background`](../../backend/crates/janus-session/src/converse.rs)）。任务、值班和派出去的对话按一轮的结束判断活做完没有，一轮结束后还有东西在跑，这个判断就不成立，所以那里关着；Codex 没有开关，留着的命令不跟踪，随会话结束。
 
 - **怎么说后台的事，各家不同，只在 [`Background`](../../backend/crates/janus-agents/src/kinds/background.rs) 里翻译成同一种消息**：开始、写到哪个文件、结束、自己开始了一轮、那一轮结束。某家没有的能力留空，界面跟着少一个按钮，不模拟：OpenCode 不能单独停，也不说命令何时结束，只能看进程还在不在。
 - **两轮之间也在读 Agent 说的话**（[`Sessions::between_turns`](../../backend/crates/janus-session/src/background.rs)）。Claude Code 和 Grok 在命令结束后自己接着做，那是正常的一轮：照样显示、入库、能停、能审批，只是没有谁的话开头（`turn.began`）。这时用户发来的话排在它后面，两边都不丢。OpenCode 不说这一轮何时结束，安静一阵就算结束。

@@ -472,7 +472,7 @@ impl Drop for AcpConn {
 /// What Janus takes of the AIR extension, beside what every AIR client gets.
 fn air(spec: &AgentSpec) -> Value {
     let mut takes = vec!["sessionRewind"];
-    if spec.background {
+    if spec.background || spec.kind.profile().background.as_ref().is_some_and(|b| b.always_told) {
         takes.push("asyncTasks");
     }
     json!({ "version": 1, "capabilities": takes })

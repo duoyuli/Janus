@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 pub struct Background {
     /// The variable of `Profile::fixed_env` that keeps it from it: dropped for a session that may.
     pub off: Option<&'static str>,
+    /// Every session says that Janus follows them, also one that shows none (`Conversant::keeps_background`).
+    pub always_told: bool,
     /// Whether the agent tells of them, from its `initialize` answer.
     pub tells: fn(&Value) -> bool,
     /// What a notification (its method and params) says of them.
@@ -98,6 +100,7 @@ fn string(v: &Value) -> Option<String> {
 /// JetBrains' AIR extension to ACP (`asyncTasks`), which the runtimes of Claude Code and Codex speak.
 pub(super) const AIR: Background = Background {
     off: None,
+    always_told: false,
     tells: |init| {
         let declared = init.pointer("/_meta/jetbrains/air/capabilities").and_then(Value::as_array);
         declared.is_some_and(|all| all.iter().any(|c| c == "asyncTasks"))
@@ -152,6 +155,7 @@ const GROK_TURN: &str = "task-completed-";
 /// Grok tells of them in notifications of its own (`_x.ai/…`).
 pub(super) const GROK: Background = Background {
     off: None,
+    always_told: false,
     tells: |_| true,
     read: grok,
     stop: Some(StopRequest {
@@ -202,7 +206,7 @@ fn grok(method: &str, params: &Value) -> Option<News> {
 /// OpenCode says that a command went to the background in the call that started it, and nothing when it is
 /// over; it then goes on by itself, with no mark of where that turn begins or ends.
 pub(super) const OPENCODE: Background =
-    Background { off: None, tells: |_| true, read: opencode, stop: None, own_turn: OwnTurn::Quiet };
+    Background { off: None, always_told: false, tells: |_| true, read: opencode, stop: None, own_turn: OwnTurn::Quiet };
 
 fn opencode(method: &str, params: &Value) -> Option<News> {
     let u = &params["update"];

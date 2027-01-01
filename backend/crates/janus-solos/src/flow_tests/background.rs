@@ -301,7 +301,7 @@ async fn a_chat_handed_out_keeps_its_commands_in_the_turn() {
     assert!(!h.calls().contains("background on") && h.calls().matches("background off").count() == 2);
 }
 
-/// Only a chat's agent may: a Loop's session is told of nothing to follow, and Claude Code is kept from it.
+/// Only a chat's agent may: of a Loop's nothing is shown, and Claude Code is kept from it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loops_agent_keeps_its_commands_in_the_turn() {
     for kind in KINDS {
@@ -311,6 +311,9 @@ async fn a_loops_agent_keeps_its_commands_in_the_turn() {
         let (_, solo) = new_loop(&h.solos, "[bg:one] 看一眼", Value::Null, true).await;
         wait_until(&h.solos, &solo, "its turn over", idle).await;
         let told: Vec<String> = h.calls().lines().filter(|l| l.starts_with("background ")).map(str::to_owned).collect();
-        assert_eq!(told, ["background on", "background off"], "{kind}");
+        // Codex is told all the same, and what it says of them goes nowhere.
+        let on = if kind == "codex" { "background on" } else { "background off" };
+        assert_eq!(told, ["background on", on], "{kind}");
+        assert!(!events(&h.solos, &solo).iter().any(|e| e.kind.starts_with("background.")), "{kind}");
     }
 }
