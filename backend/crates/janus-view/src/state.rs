@@ -708,6 +708,9 @@ pub struct RunState {
     /// Each session's events (`sessions::target`), and each agent's own turn over its events.
     #[serde(skip)]
     pub(super) sessions: sessions::SessionFold,
+    /// The agents its agents handed work to by themselves.
+    #[serde(skip)]
+    pub(super) subagents: super::subagents::SubagentFold,
 }
 
 /// A reply the lead wrote (`member.message` outside any subtask).

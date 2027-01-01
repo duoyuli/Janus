@@ -433,7 +433,7 @@ extension Snapshots {
                 "git": r.shown.page.git.map { g in .object(["from": JSON(g.from), "to": JSON(g.to),
                     "targets": .array(g.targets.map { .object(["label": JSON($0.label), "chosen": .bool($0.chosen)]) })]) } ?? .null,
                 "goalNow": r.shown.run.goalNow.map(JSON.init) ?? .null,
-                "note": JSON(r.shown.page.note), "dispatched": dispatched(r.shown), "work": work(r),
+                "note": JSON(r.shown.page.note), "dispatched": dispatched(r.shown), "work": work(r), "subagent": subagent(r),
                 // What a chat in a copy says over and in its composer, and its changes under their headings
                 // while the panel shows them.
                 "copy": r.shown.page.copy.map { ["note": JSON($0.note), "left": JSON($0.left?.text)] as JSON } ?? .null,
@@ -513,6 +513,11 @@ extension Snapshots {
                         "notes": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
                             guard case .item(let e, _) = row, case .note(let text, let tone)? = s.lines[e.seq] else { return [] }
                             return [["text": JSON(text), "tone": JSON(tone?.rawValue)]]
+                        }),
+                        // The agents it handed work to by itself, as the lines drawn for them read.
+                        "subagents": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).compactMap { row -> JSON? in
+                            guard case .item(let e, _) = row, case .subagent(let a)? = s.lines[e.seq] else { return nil }
+                            return subagent(a, in: r)
                         }),
                         // The calls and thoughts in the groups drawn, as their lines read.
                         "calls": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
@@ -605,6 +610,7 @@ extension Snapshots {
         case .files: "files"
         case .audit: "audit"
         case .work(let id): "work:\(id)"
+        case .subagent(let id): "subagent:\(id)"
         }
     }
 
@@ -630,6 +636,26 @@ extension Snapshots {
         let info = work.shown.session(.member("lead"))
         return ["id": JSON(work.id), "owner": JSON(work.owner.rawValue), "loaded": .bool(work.loaded), "panel": work.panel.map { JSON(panelPart($0)) } ?? .null,
                 "placeholder": JSON(info.mode.placeholder), "draft": JSON(work.sessionDrafts[.member("lead")] ?? ""), "requests": JSON.array(info.requests.map { JSON($0.key) }),
+                "said": JSON.array(info.evs.filter { $0.type == .memberMessage }.map { JSON($0.data["text"].str) })]
+    }
+
+    /// A subagent's line as drawn.
+    func subagent(_ a: ServedSubagent, in r: RecordModel) -> JSON {
+        ["id": JSON(a.id), "name": JSON(a.name), "state": JSON(a.state.rawValue), "doing": JSON(SubagentRow.doing(r, a)), "badge": JSON(a.badge?.text),
+         "took": JSON(a.took), "said": JSON(a.said), "opens": .bool(a.opens)]
+    }
+
+    /// What one of the open conversation's subagents did, as the panel shows it; null while it shows none.
+    func subagent(_ r: RecordModel) -> JSON {
+        guard let page = r.subagent, let id = page.within?.id else { return .null }
+        let st = page.shown, info = st.session(.member("lead"))
+        let rows = SessionCard.rows(run: page, st: st, info: info, target: .member("lead"))
+        return ["id": JSON(id), "loaded": .bool(page.loaded), "tabs": JSON.array(r.subagents.map { JSON($0.name) }), "rows": JSON.array(rows.map { row($0, run: page, st: st) }),
+                "subagents": JSON.array(rows.compactMap { if case .item(let e, _) = $0, case .subagent(let a)? = st.lines[e.seq] { subagent(a, in: page) } else { nil } }),
+                "asked": JSON.array(st.lines.sorted { $0.key < $1.key }.flatMap { _, l -> [JSON] in
+                    guard case .bubbles(let all) = l else { return [] }
+                    return all.map { JSON($0.text) }
+                }),
                 "said": JSON.array(info.evs.filter { $0.type == .memberMessage }.map { JSON($0.data["text"].str) })]
     }
 

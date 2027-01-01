@@ -590,7 +590,9 @@ impl Sessions {
                         h.let_go_between_turns();
                         h.off_turn();
                     }
-                    Some(Steer::Park(_) | Steer::TakeOver | Steer::Interrupt(_) | Steer::HandBack | Steer::Redirect(_)) => {}
+                    // No turn to stop, but those it handed work to may go on without one.
+                    Some(Steer::Interrupt(_)) => self.stop_subagents(h, conn).await,
+                    Some(Steer::Park(_) | Steer::TakeOver | Steer::HandBack | Steer::Redirect(_)) => {}
                 },
                 () = &mut idle => {
                     if h.closes_when_idle() && h.parkable() {
@@ -611,7 +613,9 @@ impl Sessions {
                     Some(Incoming::Notification { method, params }) => {
                         // A subagent at work in the background goes on using tokens.
                         self.tokens_said(h, conn.kind, sid, (&method, &params), ctx);
-                        self.said_between_turns(h, sid, &params, ctx);
+                        if !self.subagent_between_turns(h, ctx, conn, &method, &params) {
+                            self.said_between_turns(h, sid, &params, ctx);
+                        }
                     }
                 }
             }

@@ -31,6 +31,8 @@ pub(crate) struct Requested<'h> {
     decision: Awaited,
     /// The watchdog leaves the session alone meanwhile.
     _held: Held<'h>,
+    /// The subagent that asks, which waits meanwhile.
+    _asks: Option<crate::subagents::Asks>,
 }
 
 impl Requested<'_> {
@@ -103,7 +105,7 @@ impl Sessions {
     pub(crate) async fn user_request<'h, H: Holder + ?Sized>(
         &self,
         h: &'h H,
-        conn: &AcpConn,
+        (conn, sid): (&AcpConn, &str),
         request: AgentRequest,
         ctx: &Ctx<'_>,
         out: &mut Requests<'h>,
@@ -175,13 +177,17 @@ impl Sessions {
         if !subtask.is_empty() {
             e = e.subtask(subtask).attempt(n);
         }
+        let (who, asks) = self.subagent_asks(h, conn, sid, &params).unzip();
+        if let Some(who) = who {
+            e = e.also(json!({ "subagent": who }));
+        }
         let decision = self.wait_for(h, &key, ctx.owner(), Ask::Request)?;
         self.emit(h, e);
         if let Some(first) = &first {
             h.approval_put(&key, first);
         }
         let _held = h.hub().held(&ctx.session(), n);
-        out.out.push(Requested { id, key, method, options, allow, reject, decision, _held });
+        out.out.push(Requested { id, key, method, options, allow, reject, decision, _held, _asks: asks });
         Ok(())
     }
 
