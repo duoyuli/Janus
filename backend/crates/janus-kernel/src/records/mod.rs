@@ -863,7 +863,12 @@ impl RecordsDb for Db {
 
     fn record_sessions(&self, record_id: &str) -> Result<std::collections::HashSet<String>> {
         let conn = self.conn();
-        let opened = sql_kinds(&[EventKind::AttemptStarted, EventKind::MemberStatus, EventKind::SessionPrompt]);
+        let opened = sql_kinds(&[
+            EventKind::AttemptStarted,
+            EventKind::MemberStatus,
+            EventKind::SessionPrompt,
+            EventKind::SessionRewind,
+        ]);
         let mut stmt = conn.prepare(&format!(
             "SELECT json_extract(data, '$.session') FROM events WHERE record_id = ?1
                AND type IN ({opened})
