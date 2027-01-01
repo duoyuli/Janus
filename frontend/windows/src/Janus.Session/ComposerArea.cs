@@ -32,6 +32,8 @@ public sealed partial class ComposerArea : View
     private readonly KeyedPanel settings = new() { Orientation = Orientation.Horizontal, Spacing = 6 }, buttons = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     /// <summary>Who hears what is written, or how the session stands: what the settings and the buttons leave room for.</summary>
     private readonly TextBlock said = Parts.Text("", Face.Note, Theme.Faint);
+    /// <summary>With less room than this nothing is said: a word and a dot tell nothing, and the turn's own line says how it stands.</summary>
+    private const double Told = 64;
     private readonly Func<string?>? note;
     /// <summary>The settings, which move sideways where even so there is no room for them, and what is said after them. The buttons stay in view.</summary>
     private readonly ScrollView across;
@@ -141,8 +143,9 @@ public sealed partial class ComposerArea : View
                 DrawSettings();
             }
             settings.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
-            if (settings.DesiredSize.Width <= foot.ActualWidth) return;
+            if (settings.DesiredSize.Width <= foot.ActualWidth) break;
         }
+        said.Visibility = foot.ActualWidth - settings.DesiredSize.Width - foot.ColumnSpacing >= Told ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void DrawSettings()
