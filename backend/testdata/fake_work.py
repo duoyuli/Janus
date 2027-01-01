@@ -69,6 +69,47 @@ def run_long(agent, sid):
     return False
 
 
+LEDGER = [f"fn line_{n}() -> u32 {{ {n} }}" for n in range(1, 121)]
+
+
+def patch(agent, sid):
+    """"[patch]" in a chat: thinks under a heading of its own, reads two files, changes `ledger.rs` at two places,
+    writes `report.rs` of 30 lines, then runs a test whose first 40 lines come at once and the rest once
+    FAKE_DIR/patch-go exists; the test fails with exit code 101. True when cancelled."""
+    def upd(u):
+        agent.send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+
+    def call(id_, title, kind, **more):
+        upd({"sessionUpdate": "tool_call", "toolCallId": id_, "title": title, "kind": kind, "status": "completed", **more})
+
+    here = os.getcwd()
+    ledger, report = os.path.join(here, "ledger.rs"), os.path.join(here, "report.rs")
+    upd({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "**核对账本的合计**\n\n先看合计是怎么算的，再动手。"}})
+    for path in (ledger, report):
+        call("read-" + path, "Read " + os.path.basename(path), "read", locations=[{"path": path}], rawInput={"file_path": path})
+    agent.say(sid, "合计少算了最后一笔，我来改。\n\n")
+    new = LEDGER[:]
+    new[40], new[99] = 'fn line_41() -> u32 { "四十一".len() as u32 } // 改过', "fn line_100() -> u32 { 1000 }"
+    with open(ledger, "w", encoding="utf-8") as f:
+        f.write("\n".join(new) + "\n")
+    at = lambda lines, n: "\n".join(lines[n - 3:n + 2])  # noqa: E731
+    call("edit-ledger", "Edit ledger.rs", "edit", rawInput={"file_path": ledger}, locations=[{"path": ledger, "line": 39}, {"path": ledger, "line": 98}],
+         content=[{"type": "diff", "path": ledger, "oldText": at(LEDGER, n), "newText": at(new, n)} for n in (41, 100)])
+    body = "\n".join(f"// 第 {n} 行" for n in range(1, 31))
+    with open(report, "w", encoding="utf-8") as f:
+        f.write(body)
+    call("write-report", "Write report.rs", "edit", rawInput={"file_path": report}, content=[{"type": "diff", "path": report, "oldText": None, "newText": body}])
+    test = {"toolCallId": "test-ledger", "title": "cargo test ledger", "kind": "execute", "rawInput": {"command": ["cargo", "test", "ledger"]}}
+    upd({"sessionUpdate": "tool_call", "status": "in_progress", **test})
+    out = "".join(f"test ledger::case_{n} ... ok\n" for n in range(1, 41))
+    upd({"sessionUpdate": "tool_call_update", "toolCallId": "test-ledger", "status": "in_progress", "content": [{"type": "content", "content": {"type": "text", "text": out}}]})
+    if agent.held("patch-go"):
+        return True
+    out += "test ledger::total ... FAILED\n"
+    upd({"sessionUpdate": "tool_call_update", "toolCallId": "test-ledger", "status": "failed", "rawOutput": out, "_meta": {"terminal_exit": {"exit_code": 101}}})
+    return False
+
+
 def operate_computer(agent, sid, how):
     """"[computer:<how>]" in a chat: a call to Codex Computer Use as codex-acp reports it, or its report that the
     server did not start."""
