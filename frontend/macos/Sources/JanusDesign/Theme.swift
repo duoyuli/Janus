@@ -225,16 +225,20 @@ package enum Typeface {
         }
     }()
 
-    /// `Font.text` and `Font.note` for AppKit's own views and layers.
+    /// `Font.text`, `Font.note` and `Font.mono` for AppKit's own views and layers.
     package static let text = ui(14)
     package static let note = ui(13)
+    /// `Font.mono`.
+    static let code = made(mono, 12.5)
+
+    private static func ui(_ size: CGFloat) -> NSFont { made(sans, size) }
 
     /// Chinese comes from the system's simplified
     /// face, named here: left to itself, a text view on a Mac set to English drew the comma of the
     /// traditional one, in the middle of its square.
-    private static func ui(_ size: CGFloat) -> NSFont {
+    private static func made(_ name: String, _ size: CGFloat) -> NSFont {
         let chinese = NSFontDescriptor(fontAttributes: [.name: "PingFangSC-Regular"])
-        let own = NSFontDescriptor(fontAttributes: [.name: sans, .cascadeList: [chinese]])
+        let own = NSFontDescriptor(fontAttributes: [.name: name, .cascadeList: [chinese]])
         return NSFont(descriptor: own, size: size) ?? .systemFont(ofSize: size)
     }
 }

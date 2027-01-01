@@ -4,6 +4,11 @@ import JanusBase
 import SwiftUI
 import Testing
 
+/// The repository: in the virtual machine its copy, where `#filePath` is still the Mac's that built the tests.
+let checkout = ProcessInfo.processInfo.environment["JANUS_E2E_GUEST"] == "1"
+    ? URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+    : URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../..").standardizedFileURL
+
 private let letters: [CodeMark: Character] = [.keyword: "k", .string: "s", .constant: "c", .comment: "/", .name: "n", .added: "+", .removed: "-"]
 
 /// What each character of `line` is read as, as `backend/testdata/code_marks.txt` writes it.
@@ -18,11 +23,14 @@ private func colored(_ text: AttributedString) -> [(String, Color)] {
     text.runs.compactMap { run in run.foregroundColor.map { (String(text[run.range].characters), $0) } }
 }
 
+private func said(_ code: String, _ language: String) -> [String] {
+    CodeColors.runs(code, language: language).map { (code as NSString).substring(with: NSRange(location: $0.location, length: $0.length)) }
+}
+
 struct CodeColorsTests {
     @Test("Every language is read as both apps agree it is")
     func samples() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../..").standardized
-        let file = try String(contentsOf: root.appendingPathComponent("backend/testdata/code_marks.txt"), encoding: .utf8)
+        let file = try String(contentsOf: checkout.appendingPathComponent("backend/testdata/code_marks.txt"), encoding: .utf8)
         var language: CodeLanguage?, place: CodeLanguage.Place?, line = "", read = 0
         for l in file.components(separatedBy: "\n") {
             if l.hasPrefix("== ") {
@@ -53,9 +61,9 @@ struct CodeColorsTests {
     @Test("The words are as they were, whatever they are, and only what has a mark has a color")
     func painted() {
         let code = "# 排序 👩‍👩‍👧\r\nx = '''a\n\n  b''' + \"没写完\nif é: pass\n"
-        for language in ["python", "", "text", "yaml", "html"] { #expect(String(CodeColors.paint(code, language: language).characters) == code) }
-        #expect(colored(CodeColors.paint("if x: 1", language: "python")).map(\.0) == ["if", "1"])
-        #expect(colored(CodeColors.paint("if x: 1", language: "text")).isEmpty)
+        for file in ["a.py", "a", "a.yaml", "a.html"] { #expect(String(CodeColors.paint(code, file: file).characters) == code) }
+        #expect(said("if x: 1", "python") == ["if", "1"])
+        #expect(said("if x: 1", "text").isEmpty)
         #expect(colored(CodeColors.paint("if x: 1", file: "/a/b.py")).map(\.0) == ["if", "1"])
     }
 
@@ -65,11 +73,11 @@ struct CodeColorsTests {
         for n in code.indices.dropFirst() {
             let now = String(code[..<n])
             // Another one, written at the same time, does not get in its way.
-            _ = CodeColors.paint("x = '''" + now, language: "python")
+            _ = CodeColors.runs("x = '''" + now, language: "python")
             let whole = CodeLanguage.named("python")!
             var place = whole.start
             let lines = now.components(separatedBy: "\n").map { l in whole.read(l, from: &place).map { (l as NSString).substring(with: NSRange(location: $0.location, length: $0.length)) } }
-            #expect(colored(CodeColors.paint(now, language: "python")).map(\.0).joined() == lines.flatMap { $0 }.joined())
+            #expect(said(now, "python") == lines.flatMap { $0 })
         }
     }
 
@@ -87,10 +95,9 @@ struct CodeColorsTests {
     @Test("What is too long stays in the text's color: one line, and the end of a text")
     func limits() {
         let long = "if " + String(repeating: "1 ", count: CodeLanguage.longest)
-        let text = CodeColors.paint(long + "\nif", language: "python")
-        #expect(String(text.characters) == long + "\nif" && colored(text).map(\.0) == ["if"])
-        let many = CodeColors.paint(String(repeating: "if 1\n", count: CodeColors.most / 5 + 1000) + "if", language: "python")
-        #expect(colored(many).count == CodeColors.most / 5 * 2)
+        #expect(said(long + "\nif", "python") == ["if"])
+        let many = CodeColors.runs(String(repeating: "if 1\n", count: CodeColors.most / 5 + 1000) + "if", language: "python")
+        #expect(many.count == CodeColors.most / 5 * 2)
     }
 
     @Test("A text costs as much as it is long, and its next line no more than that line, also where no rule ever ends")
@@ -112,5 +119,31 @@ struct CodeColorsTests {
                 #expect(b < max(a * 40, 0.02), "\(name) \(hard): \(a) then \(b)")
             }
         }
+    }
+
+    @Test("A code view is as large as the text was, and one that grew shows what one made at once does")
+    @MainActor func view() {
+        Typeface.register()
+        let code = "let 名字 = \"一\" // 说明\n\n/* 两行\n   都是 */ func f() {}\n\tif x { 1 }\n", grown = CodeTextView()
+        func colors(_ v: CodeTextView) -> [String] {
+            (0..<v.string.utf16.count).map { "\(v.layoutManager!.temporaryAttribute(.foregroundColor, atCharacterIndex: $0, effectiveRange: nil) as? NSColor ?? .clear)" }
+        }
+        for n in [3, 10, 20, 21, 22, 30, 38, 45, code.count - 1, code.count, 12, 0, code.count] {
+            let now = String(code.prefix(n)), whole = CodeTextView()
+            grown.show(now, "swift")
+            whole.show(now, "swift")
+            #expect(grown.string == now && grown.size == whole.size && colors(grown) == colors(whole), "\(n)")
+            guard n > 0 else { continue }
+            let text = NSHostingView(rootView: Text(verbatim: now).font(.mono).fixedSize()).fittingSize
+            #expect(abs(text.width - grown.size.width) <= 1 && abs(text.height - grown.size.height) <= 1, "\(n): \(grown.size), \(text)")
+        }
+        #expect(Set(colors(grown)).count > 4)
+        grown.show(code, "")
+        #expect(Set(colors(grown)).count == 1, "of no language")
+        grown.show(code, "swift")
+        // What is selected in the lines that stay stays selected.
+        grown.setSelectedRange(NSRange(location: 4, length: 2))
+        grown.show(code + "let b", "swift")
+        #expect(grown.selectedRange() == NSRange(location: 4, length: 2))
     }
 }

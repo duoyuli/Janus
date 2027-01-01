@@ -7,15 +7,15 @@ package enum CodeColors {
     /// As much of one text as is colored, in UTF-16 units.
     package static let most = 200_000
 
-    /// A code block, by what stands after its fence. Kept by its text. A text that goes on from one it colored before, as a reply being
-    /// written does, costs its new lines only.
-    package static func paint(_ code: String, language: String) -> AttributedString {
-        CodeLanguage.named(language).map { paint(code, $0) } ?? AttributedString(code)
+    /// What a code block is made of, by what stands after its fence, for `CodeView`. Kept by its text. A text that goes on
+    /// from one read before, as a reply being written does, costs its new lines only.
+    static func runs(_ code: String, language: String) -> [CodeRun] {
+        CodeLanguage.named(language).map { runs(code, $0) } ?? []
     }
 
     /// What is in the file at `path`, or the beginning of it.
     package static func paint(_ code: String, file path: String) -> AttributedString {
-        CodeLanguage.of(file: path).map { paint(code, $0) } ?? AttributedString(code)
+        CodeLanguage.of(file: path).map { painted(code, runs(code, $0)) } ?? AttributedString(code)
     }
 
     /// The lines of a change to the file at `path`, each colored by itself, without its mark (`+`, `-`, a space). Those
@@ -38,27 +38,26 @@ package enum CodeColors {
         }
     }
 
-    private static let whole = KeptByText<AttributedString>(count: 300)
+    private static let whole = KeptByText<[CodeRun]>(count: 300)
     private static let changes = KeptByText<[AttributedString]>(count: 300)
 
-    private static func paint(_ code: String, _ language: CodeLanguage) -> AttributedString {
+    private static func runs(_ code: String, _ language: CodeLanguage) -> [CodeRun] {
         whole.value("\(language.name)|\(code)") {
             var text = Growing.going(on: code, language)
             let rest = code.utf8[code.utf8.index(code.startIndex, offsetBy: text.done.utf8.count)...]
             var at = rest.startIndex
             // The line being written is read again each time; the ones before it are not.
             while let end = rest[at...].firstIndex(of: UInt8(ascii: "\n")) {
-                text.add(String(code[at..<end]))
+                text.add(String(code[at..<end]), ended: true)
                 at = rest.index(after: end)
             }
             Growing.keep(text)
-            let last = String(code[at...])
-            guard text.length + last.utf16.count <= most else { return text.painted + AttributedString(last) }
-            return text.painted + painted(last, language.read(last, from: &text.place))
+            text.add(String(code[at...]), ended: false)
+            return text.runs
         }
     }
 
-    fileprivate static func painted(_ line: String, _ runs: [CodeRun]) -> AttributedString {
+    private static func painted(_ line: String, _ runs: [CodeRun]) -> AttributedString {
         guard !runs.isEmpty else { return AttributedString(line) }
         let text = line as NSString
         var out = AttributedString()
@@ -72,33 +71,32 @@ package enum CodeColors {
         return out
     }
 
-    private static let look: [CodeMark: AttributeContainer] = [
-        .keyword: look(.codeKeyword), .string: look(.codeString), .constant: look(.codeConstant), .comment: look(.codeComment),
-        .name: look(.codeName), .added: look(.add), .removed: look(.del),
+    static let colors: [CodeMark: Color] = [
+        .keyword: .codeKeyword, .string: .codeString, .constant: .codeConstant, .comment: .codeComment, .name: .codeName, .added: .add, .removed: .del,
     ]
 
-    private static func look(_ color: Color) -> AttributeContainer {
+    private static let look = colors.mapValues { color in
         var a = AttributeContainer()
         a.foregroundColor = color
         return a
     }
 
-    /// The whole lines of a text that may go on, painted, and where the next one starts.
+    /// The whole lines of a text that may go on, read, and where the next one starts.
     private struct Growing {
         let language: CodeLanguage
         var done = ""
         var length = 0
-        var painted = AttributedString()
+        var runs: [CodeRun] = []
         var place: CodeLanguage.Place
 
-        mutating func add(_ line: String) {
-            length += line.utf16.count + 1
-            done += line + "\n"
-            painted += length <= most ? CodeColors.painted(line, language.read(line, from: &place)) : AttributedString(line)
-            painted += AttributedString("\n")
+        mutating func add(_ line: String, ended: Bool) {
+            let from = length
+            length += line.utf16.count + (ended ? 1 : 0)
+            if length <= most { runs += language.read(line, from: &place).map { CodeRun(location: from + $0.location, length: $0.length, mark: $0.mark) } }
+            if ended { done += line + "\n" }
         }
 
-        /// The few last painted: as many as are likely to be written at once.
+        /// The few last read: as many as are likely to be written at once.
         private static let recent = Locked<[Growing]>([])
 
         static func going(on code: String, _ language: CodeLanguage) -> Growing {
