@@ -103,12 +103,13 @@ def patch(agent, sid):
     call("write-report", "Write report.rs", "edit", rawInput={"file_path": report}, content=[{"type": "diff", "path": report, "oldText": None, "newText": body}])
     test = {"toolCallId": "test-ledger", "title": "cargo test ledger", "kind": "execute", "rawInput": {"command": ["cargo", "test", "ledger"]}}
     upd({"sessionUpdate": "tool_call", "status": "in_progress", **test})
+    wrote = lambda text: [{"type": "content", "content": {"type": "text", "text": text}}]  # noqa: E731
     out = "".join(f"test ledger::case_{n} ... ok\n" for n in range(1, 41))
-    upd({"sessionUpdate": "tool_call_update", "toolCallId": "test-ledger", "status": "in_progress", "content": [{"type": "content", "content": {"type": "text", "text": out}}]})
+    upd({"sessionUpdate": "tool_call_update", "toolCallId": "test-ledger", "status": "in_progress", "content": wrote(out)})
     if agent.held("patch-go"):
         return True
     out += "test ledger::total ... FAILED\n"
-    upd({"sessionUpdate": "tool_call_update", "toolCallId": "test-ledger", "status": "failed", "rawOutput": out, "_meta": {"terminal_exit": {"exit_code": 101}}})
+    upd({"sessionUpdate": "tool_call_update", "toolCallId": "test-ledger", "status": "failed", "content": wrote(out), "_meta": {"terminal_exit": {"exit_code": 101}}})
     return False
 
 

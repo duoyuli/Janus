@@ -7,12 +7,11 @@ from app import drawn
 from lib import wait
 from scenarios import scenario
 from scenarios.chats import _lead as lead
-from scenarios.chats import _settled
 
 
 def settled(cv):
-    """At the newest row; a conversation that fits is all in view, its newest row wherever it ends."""
-    return _settled(cv) or cv["following"] and cv["content"] <= cv["height"]
+    """Follows, and is at its end: under the newest row a running turn has a line of its own."""
+    return cv["following"] and cv["offset"] + cv["height"] >= cv["content"] - 32
 
 
 @scenario("chat-turns", own=True, app=True, budget=90)
@@ -39,7 +38,9 @@ def _run(ctx, c):
     def runs(text):
         """Sends `text` and waits for the test its turn runs to have written its first lines."""
         h.act("message", member="lead", text=text)
-        return app.until(lambda s: head(s)["running"] and "case_40 " in (call(s, "cargo test")["tail"] or ""), "测试跑了一半",
+        # A turn above this one may be open too: its test has a badge by now.
+        wrote = lambda x: not x["badge"] and "case_40 " in (x["tail"] or "")  # noqa: E731
+        return app.until(lambda s: head(s)["running"] and (x := call(s, "cargo test")) and wrote(x), "测试跑了一半",
                          f"open {ctx.owner(chat)}:{chat}", show=lambda s: (lead(s)["rows"][-4:], lead(s)["calls"][-3:]))
 
     def ends(text):
@@ -91,7 +92,8 @@ def _run(ctx, c):
     app.do(f"fold row:{head(st)['id']} open")
     st = app.until(lambda s: call(s, "cargo test").get("badge"), "点开做完的一轮", f"shot {chat}-turn-failed")
     test = call(st, "cargo test")
-    c("101" in test["badge"] and test["tail"].splitlines()[-1].endswith("FAILED"), f"应用：失败的命令写退出码，输出的最后一行还在（{test['badge']}）")
+    c("101" in test["badge"] and test["ran"] == "cargo test ledger" and test["tail"].splitlines()[-1].endswith("FAILED"),
+      f"应用：失败的命令写退出码，输出的最后一行还在（{test['badge']}，{test['tail'].splitlines()[-1]}）")
 
     # What the person chose stays: folded while it ran, or opened, whatever its end would do.
     for chosen, word in ((False, "closed"), (True, "open")):
@@ -108,7 +110,8 @@ def _run(ctx, c):
     st = app.until(lambda s: not head(s)["running"], "停下这一轮", f"shot {chat}-turn-stopped")
     time.sleep(1)
     st = app.do()
-    c(head(st)["open"] is True and lead(st)["calls"], f"应用：停下来没有回答的一轮不收（{head(st)['open']}，{len(lead(st)['calls'])} 次调用）")
+    test = call(st, "cargo test")
+    c(head(st)["open"] is True and test["badge"] and "case_40 " in test["tail"], f"应用：停下来没有回答的一轮不收，看得到停在哪（{head(st)['open']}，{test['badge']}）")
 
     # Being read further up as it ends: it stays open and nothing moves. Back at the end, it folds.
     said = "[patch] 往上翻着"
