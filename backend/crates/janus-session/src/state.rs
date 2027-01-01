@@ -9,6 +9,7 @@ use crate::acp::client::AcpConn;
 use janus_base::util::now_ms;
 use janus_model::record::quota::RanOut;
 use janus_model::session::SessionKey;
+use janus_model::session::now::{ContextRead, InCall};
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
@@ -190,6 +191,10 @@ pub struct OpenSession {
     pub commands: Option<String>,
     /// The mode it runs in as recorded, so the agent's report of the same mode is not recorded.
     pub mode: janus_agents::session_options::ModeTrack,
+    /// How full its context is, as its agent last said (`now`).
+    pub context: Option<ContextRead>,
+    /// The call it is in, for the page (`now`): none of Janus's own, which Janus records itself.
+    pub call: Option<InCall>,
 }
 
 impl OpenSession {

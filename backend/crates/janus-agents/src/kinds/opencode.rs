@@ -98,6 +98,7 @@ pub(super) static PROFILE: Profile = Profile {
     // Tried: `session/load` fails in another folder. Whether its model hears of new skills and servers
     // was not tried.
     loads_elsewhere: false,
+    rewind: None,
     // 2.6.7: a session a new process loads answers with its model and mode, and its next turn runs on
     // the model it is switched to.
     loads_with_options: true,

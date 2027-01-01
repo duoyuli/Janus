@@ -3,9 +3,11 @@
 
 use crate::Sessions;
 use crate::acp::client::AcpConn;
+use crate::acp::client::RequestId;
 use crate::turn::*;
+use crate::watch::Held;
 use crate::*;
-use anyhow::{Result, bail};
+use anyhow::Result;
 use janus_agents::kinds::PlanReview;
 use janus_base::text::clip;
 use janus_base::util::now_ms;
@@ -15,30 +17,128 @@ use janus_model::record::log::ev;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::permission::PermissionKind;
 use serde_json::{Value, json};
+use std::future::Future;
+use std::pin::Pin;
+use std::task::Poll;
+
+/// A request put to whoever decides it, which the agent waits on.
+pub(crate) struct Requested<'h> {
+    id: RequestId,
+    key: String,
+    method: String,
+    options: Vec<Value>,
+    allow: String,
+    reject: Option<String>,
+    decision: Awaited,
+    /// The plan it hands over, when it does.
+    plan: Option<PlanReview>,
+    /// The watchdog leaves the session alone meanwhile.
+    _held: Held<'h>,
+}
+
+impl Requested<'_> {
+    /// The reply when nobody answers it any more.
+    fn withdrawn(&self) -> Value {
+        let reply = self.plan.as_ref().and_then(|p| p.reply);
+        reply.map_or_else(|| cancelled_reply(&self.method), |reply| reply(None, ""))
+    }
+
+    /// `decision` in the request's own terms.
+    fn reply(&self, decision: Decision) -> Value {
+        match (decision, self.method == ELICITATION) {
+            (Decision::Input { action: InputAction::Accept, content }, true) => {
+                json!({ "action": "accept", "content": content })
+            }
+            (Decision::Input { action: InputAction::Decline, .. }, true) => json!({ "action": "decline" }),
+            (_, true) => json!({ "action": "cancel" }),
+            (Decision::Approval { option: Some(o), .. }, false)
+                if self.options.iter().any(|x| x["optionId"] == o.as_str()) =>
+            {
+                selected(&o)
+            }
+            (Decision::Approval { allow: true, .. }, false) => selected(&self.allow),
+            (_, false) => match &self.reject {
+                Some(r) => selected(r),
+                None => cancelled_reply(&self.method),
+            },
+        }
+    }
+}
+
+/// What a turn's agent asked and waits for, in the order it asked. An agent may ask several things at once (Codex,
+/// Antigravity), and goes on with the rest of its work meanwhile.
+#[derive(Default)]
+pub(crate) struct Requests<'h> {
+    out: Vec<Requested<'h>>,
+    /// One was refused this turn. An agent may end its turn on that, as Codex does, to hear what to do instead.
+    pub refused: bool,
+}
+
+impl<'h> Requests<'h> {
+    pub fn is_empty(&self) -> bool {
+        self.out.is_empty()
+    }
+
+    /// The next of them to be answered, whichever it is, with the answer (`Sessions::reply_to`); never, while none is out.
+    pub async fn answered(&mut self) -> Result<(Requested<'h>, Decision)> {
+        let (at, decision) = std::future::poll_fn(|cx| {
+            let ready = self.out.iter_mut().enumerate().find_map(|(at, r)| match Pin::new(&mut r.decision).poll(cx) {
+                Poll::Ready(decision) => Some((at, decision)),
+                Poll::Pending => None,
+            });
+            ready.map_or(Poll::Pending, Poll::Ready)
+        })
+        .await;
+        let r = self.out.remove(at);
+        let decision = decision?;
+        self.refused |= matches!(decision, Decision::Approval { allow: false, .. });
+        Ok((r, decision))
+    }
+}
+
+fn selected(id: &str) -> Value {
+    json!({ "outcome": { "outcome": "selected", "optionId": id } })
+}
 
 impl Sessions {
-    /// Put an agent's request to whoever decides it and answer it in the request's own terms:
+    /// The reply to request `r` for `decision`, and the id it goes to.
+    pub(crate) fn reply_to<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        ctl: Option<&mut Control>,
+        ctx: &Ctx<'_>,
+        r: Requested<'_>,
+        decision: Decision,
+    ) -> (RequestId, Value) {
+        let reply = match (&r.plan, decision) {
+            (Some(plan), Decision::Approval { allow, option, said }) => {
+                self.plan_answered(h, ctl, ctx, plan, (allow, option.as_deref()), said)
+            }
+            (_, decision) => r.reply(decision),
+        };
+        (r.id, reply)
+    }
+
+    /// Put an agent's request to whoever decides it, to be answered in the request's own terms:
     /// a permission request with the option they pick (every option the agent offered, not just
     /// allow/deny), an elicitation with the form they fill in or the link they finish. What an
     /// agent may do without asking is its permission mode, chosen on the employee; whatever it does
     /// ask lands here. An approval goes first to whoever handed out the work
-    /// (`Holder::approval_goes_to`), a form to the person alone. While waiting, the session stays responsive: an interrupt or finish
-    /// withdraws the request, an abort or the agent's exit ends the attempt, and messages queue for the
-    /// end of the turn.
-    pub(crate) async fn user_request<H: Holder + ?Sized>(
+    /// (`Holder::approval_goes_to`), a form to the person alone. The turn goes on while `out` waits:
+    /// what the agent says and does beside it shows as it comes.
+    pub(crate) async fn user_request<'h, H: Holder + ?Sized>(
         &self,
-        h: &H,
+        h: &'h H,
         conn: &AcpConn,
-        sid: &str,
-        request: AgentRequest<'_>,
+        request: AgentRequest,
         ctx: &Ctx<'_>,
-        mut ctl: Option<&mut Control>,
-    ) -> Result<Value> {
-        let AgentRequest { method, plan, .. } = request;
-        let params = request.as_permission();
+        out: &mut Requests<'h>,
+    ) -> Result<()> {
+        let AgentRequest { id, method, params, plan } = request;
+        let params = plan.as_ref().map_or(&params, |p| &p.params);
         let subtask = ctx.subtask.unwrap_or_default();
         let n = ctx.attempt.unwrap_or(0);
-        let elicit = method == "elicitation/create";
+        let elicit = method == ELICITATION;
         let options = params["options"].as_array().cloned().unwrap_or_default();
         let pick = |fits: fn(PermissionKind) -> bool| {
             options
@@ -61,15 +161,20 @@ impl Sessions {
             tool["title"].as_str().unwrap_or("执行操作").to_string()
         };
         let command = summarize_input(&tool["rawInput"], &title);
-        let selected = |id: &str| json!({ "outcome": { "outcome": "selected", "optionId": id } });
         if !elicit
             && super::calls::janus_own(tool)
             && let Some(once) = pick(|k| k == PermissionKind::AllowOnce)
         {
-            return Ok(selected(&once));
+            return conn.respond(id, selected(&once)).await;
         }
 
-        let key = format!("req-{}-{}-{}", if subtask.is_empty() { ctx.member } else { subtask }, n, now_ms());
+        // Two asked in the same millisecond are two requests.
+        let named = |at: i64| format!("req-{}-{n}-{at}", if subtask.is_empty() { ctx.member } else { subtask });
+        let key = {
+            let st = h.hub().st.lock().unwrap();
+            let free = (now_ms()..).map(named).find(|key| !st.pending.contains_key(key));
+            free.expect("some millisecond is free")
+        };
         let mode = params["mode"].as_str().unwrap_or("form");
         let first = if elicit { None } else { h.approval_goes_to(ctx) };
         let mut e = if elicit {
@@ -91,7 +196,7 @@ impl Sessions {
             if let Some(first) = &first {
                 data["firstAsked"] = json!(first);
             }
-            if let Some(plan) = plan {
+            if let Some(plan) = &plan {
                 crate::plan_mode::put_plan(&mut data, plan);
             }
             ev(EventKind::ApprovalRequested, Actor::of(ctx.member), format!("请求批准：{}", clip(&title, 50)))
@@ -100,68 +205,96 @@ impl Sessions {
         if !subtask.is_empty() {
             e = e.subtask(subtask).attempt(n);
         }
-        let wait = self.wait_for(h, &key, ctx.owner(), if plan.is_some() { Ask::Plan } else { Ask::Request })?;
+        let decision = self.wait_for(h, &key, ctx.owner(), if plan.is_some() { Ask::Plan } else { Ask::Request })?;
         self.emit(h, e);
         if let Some(first) = &first {
             h.approval_put(&key, first);
         }
         let _held = h.hub().held(&ctx.session(), n);
-        tokio::pin!(wait);
-        loop {
-            let steer = next_steer(&mut ctl);
-            tokio::select! {
-                // An answer already given is not withdrawn.
-                biased;
-                decision = &mut wait => {
-                    return Ok(match (decision?, elicit) {
-                        (Decision::Approval { allow, option, said }, _) if let Some(plan) = plan => {
-                            self.plan_answered(h, ctl, ctx, plan, (allow, option.as_deref()), said)
-                        }
-                        (Decision::Input { action: InputAction::Accept, content }, true) => {
-                            json!({ "action": "accept", "content": content })
-                        }
-                        (Decision::Input { action: InputAction::Decline, .. }, true) => json!({ "action": "decline" }),
-                        (_, true) => json!({ "action": "cancel" }),
-                        (Decision::Approval { option: Some(o), .. }, false)
-                            if options.iter().any(|x| x["optionId"] == o.as_str()) =>
-                        {
-                            selected(&o)
-                        }
-                        (Decision::Approval { allow: true, .. }, false) => selected(&allow),
-                        (_, false) => match &reject {
-                            Some(r) => selected(r),
-                            None => json!({ "outcome": { "outcome": "cancelled" } }),
-                        },
-                    });
-                }
-                () = conn.closed() => {
-                    self.withdraw(h, &key, subtask, n, "Agent 已退出，没有人再等这个回答，撤回这个请求");
-                    bail!("Agent 进程意外退出");
-                }
-                cmd = steer => {
-                    let Some(c) = ctl.as_mut() else { continue };
-                    match cmd {
-                        None => {
-                            self.withdraw(h, &key, subtask, n, "会话已结束，撤回这个请求");
-                            return Err(Cancelled.into());
-                        }
-                        // A message still queued behind this request just leaves the queue.
-                        Some(Steer::Retract(id)) if self.unqueue(h, c, ctx, &id) => {}
-                        Some(cmd @ (Steer::Interrupt(_) | Steer::Finish | Steer::Goal(_) | Steer::Retract(_))) => {
-                            self.withdraw(h, &key, subtask, n, "这一轮被打断，撤回这个请求");
-                            self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
-                            return Ok(request.cancelled());
-                        }
-                        Some(Steer::Message(m) | Steer::Redirect(m)) => {
-                            // The agent is blocked on this request; the message goes in after the turn.
-                            self.route_message(h, ctx.member, subtask, n, &m.id, Delivery::Queued);
-                            c.wait_for_turn(m);
-                        }
-                        Some(cmd) => self.steer_turn(h, conn, sid, c, cmd, ctx).await?,
-                    }
+        out.out.push(Requested { id, key, method, options, allow, reject, decision, plan, _held });
+        Ok(())
+    }
+
+    /// The person's command while the agent waits for an answer in `out`. What ends the turn withdraws the
+    /// requests; a message waits for the end of the turn, since the agent is blocked.
+    pub(crate) async fn steer_while_asking<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        session: (&AcpConn, &str),
+        out: &mut Requests<'_>,
+        c: &mut Control,
+        cmd: Steer,
+        ctx: &Ctx<'_>,
+    ) -> Result<()> {
+        let (conn, sid) = session;
+        match cmd {
+            // A message still queued behind the requests just leaves the queue.
+            Steer::Retract(id) if self.unqueue(h, c, ctx, &id) => {}
+            cmd @ (Steer::Interrupt(_) | Steer::Finish | Steer::Goal(_) | Steer::Retract(_)) => {
+                let gone = self.withdraw_all(h, out, ctx, "这一轮被打断，撤回这个请求");
+                self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
+                for r in gone {
+                    let reply = r.withdrawn();
+                    conn.respond(r.id, reply).await?;
                 }
             }
+            Steer::Message(m) | Steer::Redirect(m) => {
+                let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+                self.route_message(h, ctx.member, subtask, n, &m.id, Delivery::Queued);
+                c.wait_for_turn(m);
+            }
+            cmd => self.steer_turn(h, conn, sid, c, cmd, ctx).await?,
         }
+        Ok(())
+    }
+
+    /// The turn is over, as `ended` says, with requests still in `out`: nobody waits for their answers any more.
+    pub(crate) async fn requests_over<H: Holder + ?Sized, T>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        out: &mut Requests<'_>,
+        ctx: &Ctx<'_>,
+        ended: &Result<T>,
+    ) {
+        if out.is_empty() {
+            return;
+        }
+        let exited = tokio::select! {
+            biased;
+            () = conn.closed() => true,
+            () = std::future::ready(()) => false,
+        };
+        let text = match ended {
+            Err(e) if e.is::<Cancelled>() => "会话已结束，撤回这个请求",
+            _ if exited => "Agent 已退出，没有人再等这个回答，撤回这个请求",
+            _ => "这一轮已结束，没有人再等这个回答，撤回这个请求",
+        };
+        for r in self.withdraw_all(h, out, ctx, text) {
+            let reply = r.withdrawn();
+            let _ = conn.respond(r.id, reply).await;
+        }
+    }
+
+    /// Withdraw the requests in `out` that are not answered yet, and tell the app to remove their cards. One
+    /// answered already is on record as such, and its answer is on its way.
+    fn withdraw_all<'h, H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        out: &mut Requests<'h>,
+        ctx: &Ctx<'_>,
+        text: &str,
+    ) -> Vec<Requested<'h>> {
+        let mut gone = vec![];
+        for r in std::mem::take(&mut out.out) {
+            if !h.hub().st.lock().unwrap().pending.contains_key(&r.key) {
+                out.out.push(r);
+                continue;
+            }
+            self.withdraw(h, &r.key, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), text);
+            gone.push(r);
+        }
+        gone
     }
 
     /// Drop a pending decision nobody can act on any more, and tell the app to remove its card.
@@ -176,36 +309,26 @@ impl Sessions {
 }
 
 /// A request the agent sent the client mid-turn: a permission request or an elicitation.
-pub(crate) struct AgentRequest<'a> {
-    pub method: &'a str,
-    pub params: &'a Value,
-    /// The plan it hands over, when it does.
-    pub plan: Option<&'a PlanReview>,
+pub(crate) struct AgentRequest {
+    pub id: RequestId,
+    pub method: String,
+    pub params: Value,
+    /// The plan it hands over, when it does: read as ACP's permission request then (`PlanReview::params`).
+    pub plan: Option<PlanReview>,
 }
 
-impl AgentRequest<'_> {
-    /// It as ACP's permission request, which one that hands a plan over its own way is read as.
-    fn as_permission(&self) -> &Value {
-        self.plan.map_or(self.params, |p| &p.params)
-    }
-
-    /// The reply when nobody answers it any more.
-    fn cancelled(&self) -> Value {
-        let reply = self.plan.and_then(|p| p.reply);
-        reply.map_or_else(|| cancelled_reply(self.method), |reply| reply(None, ""))
-    }
-}
+const ELICITATION: &str = "elicitation/create";
 
 /// Whether an agent's request is for someone to decide: an approval or a form.
 pub fn is_user_request(method: &str) -> bool {
-    matches!(method, "session/request_permission" | "elicitation/create")
+    matches!(method, "session/request_permission" | ELICITATION)
 }
 
 /// The reply to an agent request Janus cannot put in front of anyone: a session that is closing,
 /// or an agent check.
 pub fn cancelled_reply(method: &str) -> Value {
     match method {
-        "elicitation/create" => json!({ "action": "cancel" }),
+        ELICITATION => json!({ "action": "cancel" }),
         _ => json!({ "outcome": { "outcome": "cancelled" } }),
     }
 }

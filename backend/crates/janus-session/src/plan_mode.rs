@@ -116,7 +116,7 @@ impl Sessions {
     pub(crate) fn plan_answered<H: Holder + ?Sized>(
         &self,
         h: &H,
-        mut ctl: Option<&mut Control>,
+        ctl: Option<&mut Control>,
         ctx: &Ctx<'_>,
         plan: &PlanReview,
         (allow, option): (bool, Option<&str>),
@@ -127,10 +127,6 @@ impl Sessions {
         let fits = |o: &&Value| PermissionKind::of(o).is_some_and(|k| k.allows() == allow);
         let picked = named.or_else(|| options.iter().find(fits));
         let words = said.as_ref().map(|m| m.text.clone()).unwrap_or_default();
-        if let Some(c) = ctl.as_mut().filter(|_| !allow) {
-            // Claude Code ends the turn of a plan turned down as `cancelled`: that is the person's doing.
-            c.interrupted = true;
-        }
         if let Some(m) = said {
             let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
             if plan.reply.is_some() {

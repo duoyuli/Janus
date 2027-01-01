@@ -226,6 +226,8 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
                     previews[key] = (seq, preview);
                     talks.Values.FirstOrDefault(t => t.Target.Key == key)?.Take(seq, preview);
                 }
+                // The view reads otherwise now, with no event of its own.
+                if (item.Content["view"].Bool is true && Replay is null) News();
             }
             else if (item.Name.Length == 0)
             {

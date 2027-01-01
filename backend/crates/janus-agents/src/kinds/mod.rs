@@ -29,7 +29,8 @@ pub use pi::PI_PROVIDER_VAR;
 pub use plan_review::PlanReview;
 pub use profile::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Fit, Goal, HttpMcp, InstructionChannel, Kept,
-    Launch, NativeWait, OpeningMode, PlanCall, Profile, RecordLayout, RecordLine, Records, Retrying, SessionFolders,
+    Launch, NativeWait, OpeningMode, PlanCall, Profile, RecordLayout, RecordLine, Records, Retrying, Rewind,
+    SessionFolders,
 };
 
 wire_enum! {

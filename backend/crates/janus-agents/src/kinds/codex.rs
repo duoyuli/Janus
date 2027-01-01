@@ -2,7 +2,7 @@
 
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, HttpMcp, InstructionChannel, Kept,
-    NativeWait, Place, Profile, RecordLayout, RecordLine, Records, Retrying,
+    NativeWait, Place, Profile, RecordLayout, RecordLine, Records, Retrying, Rewind,
 };
 use crate::agent_records::{UsageRecords, counts, find, of_session};
 use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
@@ -112,6 +112,7 @@ pub(super) static PROFILE: Profile = Profile {
     own_server: None,
     trusts_workspaces: false,
     loads_elsewhere: true,
+    rewind: Some(Rewind::Cursor),
     loads_with_options: true,
     loads_new_skills: false,
     loads_new_servers: true,

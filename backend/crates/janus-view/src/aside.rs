@@ -19,6 +19,7 @@ use janus_model::record::log::Event;
 use janus_model::run::event_data::ReopenReason;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::message::MsgView;
+use janus_model::session::now::ContextRead;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -225,7 +226,8 @@ pub struct Usage {
 /// The share of the context window from which the meter warns that it is nearly full.
 const CONTEXT_FULL: i64 = 80;
 
-pub(super) fn usage(evs: &[&Event], l: Lang) -> Option<Usage> {
+/// `now`: what its agent said since of an open session, which is not on record before its turn ends.
+pub(super) fn usage(evs: &[&Event], now: Option<ContextRead>, l: Lang) -> Option<Usage> {
     let (mut used, mut size, mut tokens) = (None, None, None);
     for e in evs.iter().filter(|e| e.kind() == EventKind::SessionUsage) {
         let d = data(e);
@@ -239,6 +241,9 @@ pub(super) fn usage(evs: &[&Event], l: Lang) -> Option<Usage> {
         if let Some(t) = d["totalTokens"].as_i64() {
             tokens = Some(t);
         }
+    }
+    if let Some(now) = now {
+        (used, size) = (now.used.or(used), now.size.or(size));
     }
     if used.is_none() && tokens.is_none() {
         return None;
