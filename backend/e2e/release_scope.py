@@ -152,6 +152,7 @@ AREAS = (
     Area("进程、路径和系统", r"base/src/(sys/|process|paths|files|layout)|janushome", ("processes", "repo-subfolder", "app-server"), ("service",), ("processes", "repo-subfolder")),
     Area("审阅和交付", r"diff|review|issues|/(changes|report|delivery|unfinished|edits)\.rs|deliver(y|ies)|changespane|docsource|document|/(docs|links|files|preview)\.rs", ("review", "doc-links", "unfinished"),
          ("changes", "delivery", "documents")),
+    Area("回到原来的会话", r"session/src/reopen|/refusal\.rs|record/replaced", ("chat-reopened", "restart"), service=("restart",)),
     Area("排队和恢复", r"/(queue|recovery|recover|resume|parking|lifecycle|run_state)\.rs|queuedview", ("queue", "restart"), ("team-task",), ("restart",)),
     Area("第一次打开", r"get_?started|guide|tour|firstview|firstpage|startuppage", ("get-started", "guide", "tour"), ("get-started", "guide")),
     Area("团队任务", r"janus-runs/|model/src/run/|JanusRuns/|Janus\.Runs/|goalsheet|auditlog|lanes", ("goal-claude", "goal-codex", "controls"), ("team-task", "team-asks", "team-said")),
