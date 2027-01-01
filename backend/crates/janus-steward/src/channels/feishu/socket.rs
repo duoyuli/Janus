@@ -124,11 +124,17 @@ impl super::Feishu {
         let site = self.api.places.site(&app.base).ok_or(Trouble::Away("接口地址不是飞书或 Lark 的".into()))?;
         let body = json!({ "AppID": app.id, "AppSecret": app.secret });
         let asked = self.api.sign_in(&app.base, "/callback/ws/endpoint", &body, "取长连接地址").await;
-        let v = asked.map_err(|t| match t {
-            Trouble::Refused(c) if MAY_NOT.contains(&c) => Trouble::Off(c),
-            Trouble::Refused(c) => Trouble::Away(refused(c)),
-            t => t,
-        })?;
+        let v = match asked {
+            Ok(v) => v,
+            Err(Trouble::Refused(c)) if MAY_NOT.contains(&c) => return Err(Trouble::Off(c)),
+            // Which code says here that the app is gone or its secret is another is written nowhere: a new
+            // token, asked for with the same two, is refused with one that is.
+            Err(Trouble::Refused(c)) => {
+                self.api.new_token(app).await?;
+                return Err(Trouble::Away(refused(c)));
+            }
+            Err(t) => return Err(t),
+        };
         let pace = Pace::default().told(&v["data"]["ClientConfig"]);
         let url = self.api.places.socket(site, v["data"]["URL"].as_str().unwrap_or_default());
         Ok((url.ok_or(Trouble::Away("给的长连接地址不是飞书或 Lark 的，不连接".into()))?, pace))
