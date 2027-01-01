@@ -90,6 +90,9 @@ def plan_mode(ctx, c):
     run.wait_event("session.controls", actor="lead")
     lead = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh&session=member:lead")["sessions"]["member:lead"]["controls"]
     c("plan" not in modes(lead), f"团队的负责人选不到计划模式（{[x['label'] for x in lead]}）")
-    code, _ = run.act_error("control", member="lead", id="mode", value="plan")
-    c(code == 400, f"直接发也换不过去（{code}）")
+    run.act("control", member="lead", id="mode", value="plan", via="config")
+    refused = run.wait_event("session.control", actor="lead", data__failed=True)
+    c("计划模式只在对话里用" in str(refused), f"直接发也换不过去，会话里写明原因（{refused['summary']}）")
+    after = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh&session=member:lead")["sessions"]["member:lead"]["controls"]
+    c([x["label"] for x in after] == [x["label"] for x in lead], f"负责人的模式没变（{[x['label'] for x in after]}）")
     run.finish("## 结论\n做完了")
