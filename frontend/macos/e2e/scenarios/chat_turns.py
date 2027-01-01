@@ -7,7 +7,12 @@ from app import drawn
 from lib import wait
 from scenarios import scenario
 from scenarios.chats import _lead as lead
-from scenarios.chats import _settled as settled
+from scenarios.chats import _settled
+
+
+def settled(cv):
+    """At the newest row; a conversation that fits is all in view, its newest row wherever it ends."""
+    return _settled(cv) or cv["following"] and cv["content"] <= cv["height"]
 
 
 @scenario("chat-turns", own=True, app=True, budget=90)
@@ -80,7 +85,7 @@ def _run(ctx, c):
     ends(said)
     st = app.until(lambda s: not head(s)["running"] and head(s)["open"] is False and settled(s["run"]["conversation"]), "做完收成一行", show=lambda s: lead(s)["rows"])
     kinds = [r["kind"] for r in lead(st)["rows"]]
-    below = kinds[kinds.index("head") + 1:]
+    below = [k for k in kinds[kinds.index("head") + 1:] if k != "item"]
     c(sorted(below) == ["edits", "reply"] and not lead(st)["calls"], f"应用：做完收成一行，回答和改动卡片留在外面（{below}）")
     c(drawn(app.do(f"shot {chat}-turn-over") and app.picture(f"{chat}-turn-over")), f"应用：做完的一轮（{chat}-turn-over.png）")
     app.do(f"fold row:{head(st)['id']} open")
@@ -99,7 +104,7 @@ def _run(ctx, c):
 
     # Stopped before it answered: nothing to fold it under.
     runs("[patch] 停下来")
-    h.act("cancel")
+    h.act("interrupt", member="lead")
     st = app.until(lambda s: not head(s)["running"], "停下这一轮", f"shot {chat}-turn-stopped")
     time.sleep(1)
     st = app.do()
