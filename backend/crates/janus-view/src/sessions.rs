@@ -546,7 +546,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 quiet,
                 plan_left: plan.iter().any(|s| !s.over),
                 plan,
-                controls: aside::controls(&evs, l),
+                controls: aside::controls(&evs, f.chat && st.run.kind == RecordKind::Solo(SoloKind::Chat), l),
                 controls_state,
                 commands: aside::commands(&evs),
                 usage: aside::usage(&evs, context, l),

@@ -80,6 +80,19 @@ fn the_row_says_what_runs_now() {
     assert_eq!(shown(&log, true, Lang::Zh).background, None);
 }
 
+/// A plan that waits on the person leaves the row as it is.
+#[test]
+fn the_row_stays_while_a_plan_waits() {
+    let mut log = running();
+    let before = shown(&log, true, Lang::Zh).background;
+    status(&mut log, "working");
+    let options = json!([{ "optionId": "yes", "name": "Yes", "kind": "allow_once", "plan": "approve" }]);
+    let plan = json!({ "key": "k1", "member": "lead", "title": "Approve Plan", "plan": { "text": "# 改 a" }, "options": options });
+    add(&mut log, "approval.requested", plan);
+    let v = shown(&log, true, Lang::Zh);
+    assert_eq!((v.requests.len(), v.background), (1, before), "both are there");
+}
+
 /// The line each leaves says how it ended; its call in the turn says that it went on.
 #[test]
 fn each_leaves_a_line_that_says_how_it_ended() {

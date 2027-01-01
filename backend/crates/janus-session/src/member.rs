@@ -33,6 +33,10 @@ pub struct Member {
     /// Session controls the employee chose from what its agent declares (permission mode, plan, ...),
     /// by control id. Applied to every session this member opens.
     pub session: Value,
+    /// The `session` its chat began with, once the chat was switched to another mode: what the next chat with
+    /// the same Agent begins with. `None` while it is as it began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub began: Option<Value>,
     /// The permission mode in the agent's own words, e.g. "Full access", shown in the run's audit
     /// view; Janus itself does not check it.
     pub permission: String,
@@ -109,6 +113,7 @@ impl Sessions {
             model: employee.model.clone(),
             effort: employee.effort.clone(),
             session,
+            began: None,
             permission,
             kind: agent.kind,
             prompt: agent.prompt.clone(),

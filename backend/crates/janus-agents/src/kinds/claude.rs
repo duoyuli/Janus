@@ -118,6 +118,8 @@ pub(super) static PROFILE: Profile = Profile {
     mode_settings: &[],
     lists_modes: true,
     opening_modes: &[],
+    plan_unlisted: false,
+    plan_review: Some(super::plan_review::claude),
     goal: Some(Goal {
         report: super::codex::AIR_GOAL,
         // Its MCP client gives an HTTP request 60 seconds and a call that sends nothing 5 minutes;

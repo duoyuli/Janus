@@ -647,7 +647,7 @@ package enum ServedLine {
 /// The card a request waiting on the person is answered with, as the server words it
 /// (`backend/crates/janus-view/src/cards.rs`), its form already read into fields.
 package struct ServedCard {
-    package enum Kind: String { case question, decision, approval, link, form, session }
+    package enum Kind: String { case question, decision, approval, plan, link, form, session }
     package struct Field {
         package enum Kind: String { case choice, multi, bool, number, line, text }
         package struct Choice: Hashable { package let value: JSON; package let label: String; package let desc: String }
@@ -761,7 +761,7 @@ package struct ServedCard {
     package let footnote: String
     /// The conversation a session's card opens.
     package let session: SessionTarget?
-    /// None for an approval, whose `actions` carry their bodies.
+    /// None for an approval, whose `actions` carry their bodies; a plan's sends what to change in it.
     package let reply: Reply?
     /// It can be answered now, as the server says (`RequestCard.answerable`): a lead's decision
     /// also while the service does not hold the run, which answering it brings back.

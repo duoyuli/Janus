@@ -52,6 +52,7 @@ public sealed partial class RequestCard : View
         {
             case AskCard.Kinds.Question or AskCard.Kinds.Decision: Question(about, controls); break;
             case AskCard.Kinds.Approval: Approval(about, controls, showAsked, diffs ?? []); break;
+            case AskCard.Kinds.Plan: Plan(about, controls, showAsked); break;
             case AskCard.Kinds.Link: Link(about, controls); break;
             case AskCard.Kinds.Form: Form(about, controls); break;
             default: Session(about, controls); break;

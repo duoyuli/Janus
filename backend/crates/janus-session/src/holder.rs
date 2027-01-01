@@ -109,6 +109,12 @@ pub trait Holder {
     /// Approval `key` is on record as `first`'s to decide: they are told of it.
     fn approval_put(&self, _key: &str, _first: &FirstAsked) {}
 
+    /// Its session may be in its agent's plan mode: the person's chat. The others get on with what they were
+    /// given, with nobody there to approve a plan.
+    fn plans(&self) -> bool {
+        false
+    }
+
     /// Its sessions may operate this computer where their agent can (`computer_use`): not those of a
     /// consolidation, background work nobody follows.
     fn operates_computer(&self) -> bool;
@@ -208,6 +214,10 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
     fn operates_computer(&self) -> bool {
         (**self).operates_computer()
     }
+
+    fn plans(&self) -> bool {
+        (**self).plans()
+    }
 }
 
 impl<H: Holder + ?Sized> Holder for &H {
@@ -291,6 +301,10 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn operates_computer(&self) -> bool {
         (**self).operates_computer()
+    }
+
+    fn plans(&self) -> bool {
+        (**self).plans()
     }
 }
 

@@ -82,6 +82,8 @@ public static class Shown
         /// <summary>The record it comes from, where that is another.</summary>
         public Many<Span> From { get; } = Span.All(j["from"]);
         public string Text { get; } = j["text"].Str;
+        /// <summary>It is a plan, which the words have whole; they are empty when the agent's reply right above it says it.</summary>
+        public bool Plan { get; } = j["plan"].Truthy;
         /// <summary>The words are Markdown. An approval's are not: they name a step, a command or a path as it is written.</summary>
         public bool Markdown { get; } = j["markdown"].Truthy;
         /// <summary>What an approval lets run, to the letter.</summary>

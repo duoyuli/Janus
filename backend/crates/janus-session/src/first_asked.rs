@@ -112,6 +112,7 @@ impl HeardFirst {
             allow: option.allows(),
             option: Some(option.id.clone()).filter(|id| !id.is_empty()),
             label: Some(option.name.clone()),
+            note: String::new(),
             decided: Decided { by, name: self.first.dispatcher().into(), more: more.to_string() },
         }))
     }

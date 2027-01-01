@@ -73,7 +73,7 @@ impl Sessions {
     }
 
     /// The agent took a steered message into the running turn.
-    fn delivered_steer<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, id: &str) {
+    pub(crate) fn delivered_steer<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, id: &str) {
         self.emit(
             h,
             ev(EventKind::MessageDelivered, Actor::Janus, zh!("{} 已经读到插入的消息", ctx.member))
@@ -295,9 +295,11 @@ impl Sessions {
         ctx: &Ctx<'_>,
     ) -> Result<()> {
         let SessionControl { id, value, via } = control;
+        crate::plan_mode::may_switch(h, value)?;
         // The agent would take the switch and go on not asking (`AT_OPENING`).
         let keeps = |m: &Member| m.kind.profile().opening_mode(&m.session).is_some();
-        if (*via == ControlVia::Mode || id == "mode") && h.hub().member(ctx.member).is_some_and(|m| keeps(&m)) {
+        let mode = *via == ControlVia::Mode && id != janus_agents::plan_mode::PLAN_SWITCH;
+        if (mode || id == "mode") && h.hub().member(ctx.member).is_some_and(|m| keeps(&m)) {
             bail!("这个会话的权限在打开时已经定下，不能中途切换");
         }
         if *via == ControlVia::Mode {

@@ -42,6 +42,7 @@ mod member;
 pub mod messages;
 mod now;
 pub mod open;
+mod plan_mode;
 pub mod quota;
 mod recover;
 pub mod registry;

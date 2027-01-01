@@ -86,6 +86,29 @@ async fn those_who_chat_alone_bring_others_in_and_are_not_brought() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A chat in its agent's plan mode goes on as a goal run out of it: nobody there would approve the plan.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_that_plans_leads_without_its_plan_mode() {
+    let h = harness("crew-plans", &[("lead", false), ("m1", true)], json!({}));
+    std::fs::write(h.dir.join("fake/plan-mode"), "").unwrap();
+    let mut agent = h.app.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    agent["options"]["plan"] = json!({ "control": "mode", "at": 1, "option": { "value": "plan", "name": "Plan" } });
+    h.app.k.db.put_config(ConfigKind::Agent, "fake", &agent, 0).unwrap();
+    let (project, _) = ledger(&h);
+    let body = json!({ "project": project, "who": { "employee": "lead" }, "text": "税额差一分", "controls": { "mode": "plan" } });
+    let id = post_ok(&h, "/api/start", body).await["id"].as_str().unwrap().to_string();
+    wait_until(&h.app, &id, "the first reply", |e| replied(e, "税额差一分")).await;
+    idle(&h, &id).await;
+    let members = || h.app.k.db.record(&id).unwrap().unwrap().snapshot["members"].to_string();
+    assert!(members().contains(r#""mode":"plan""#), "{}", members());
+
+    let (code, said) = bring_in(&h, &id, pair("lead")).await;
+    assert_eq!(code, 200, "{said}");
+    assert_eq!(h.app.k.db.record(&id).unwrap().unwrap().kind, RecordKind::Goal);
+    assert!(!members().contains("plan"), "{}", members());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Whoever handed the chat out, what others come in for is the person's own goal, not said to be from them; the first
 /// thing they said there still handed the chat out.
 #[tokio::test(flavor = "multi_thread")]

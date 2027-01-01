@@ -25,14 +25,14 @@ fn on_kind(name: &str, kind: &str, set: impl FnOnce(&mut crate::testkit::Setup))
 }
 
 /// The process the stand-in runs command `name` in.
-fn pid(h: &Harness, name: &str) -> u32 {
+pub(super) fn pid(h: &Harness, name: &str) -> u32 {
     let calls = h.calls();
     let line = calls.lines().rev().find_map(|l| l.strip_prefix(&format!("bg {name} pid "))).expect("it started");
     line.trim().parse().unwrap()
 }
 
 /// Command `name` is over.
-fn finish(h: &Harness, name: &str, exit: &str) {
+pub(super) fn finish(h: &Harness, name: &str, exit: &str) {
     std::fs::write(h.dir.join(format!("fake/bg-{name}")), exit).unwrap();
 }
 
@@ -46,14 +46,14 @@ fn queued(evs: &[Event]) -> bool {
     data_of(evs, "message.routed").iter().any(|d| d["delivery"] == "queued")
 }
 
-fn idle(evs: &[Event]) -> bool {
+pub(super) fn idle(evs: &[Event]) -> bool {
     evs.iter()
         .rev()
         .find(|e| e.kind() == EventKind::MemberStatus)
         .is_some_and(|e| e.data.as_ref().unwrap()["status"] == "waiting_for_input")
 }
 
-async fn gone(what: &str, pid: u32) {
+pub(super) async fn gone(what: &str, pid: u32) {
     eventually(what, || !is_running(pid)).await;
 }
 

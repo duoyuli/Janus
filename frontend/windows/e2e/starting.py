@@ -5,7 +5,8 @@ import os
 import re
 
 from app import drawn
-from lib import git_repo, wait
+from lib import git_repo, read_file, wait
+from overview import texts
 from scenarios import fits, leave, scenario
 from teaming import served, team
 
@@ -192,3 +193,33 @@ def at_files(ctx, c):
     c(st["start"]["project"] is None and st["start"]["text"] == "看@" and offered(st) == [], "没选项目时打 @ 不弹空菜单（at-loose.png）")
     app.do("start-text ")
     c(not app.do()["unknown"] and not app.do()["problems"], "没有不认的命令，没有出错")
+
+
+@scenario("plan-mode")
+def plan_mode(ctx, c):
+    """对话里用 Agent 自己的计划模式：它交出计划时文件没动，对话里看得到全文；没写要改什么时交不回去，写了意见它重写计划；同意后才改文件，输入框下的模式跟着变；深浅色和小窗口"""
+    ctx.serve()
+    ctx.hire()
+    ctx.fake.touch("plan-mode")
+    ctx.checked()
+    folder = git_repo(os.path.join(ctx.path("chats"), "账本"), {"notes.txt": "hello\n"})
+    notes = lambda: read_file(os.path.join(folder, "notes.txt"))  # noqa: E731
+    pid = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": "claude-e2e"}, "readCommits": False})["id"]
+    ctx.api("POST", "/api/start", {"who": {"agent": "claude-e2e"}, "project": pid, "text": "[change:notes.txt]把它写成两行", "controls": {"mode": "plan"}})
+    chat = wait(lambda: next((r["id"] for r in ctx.api("GET", f"/api/records?project={pid}")["records"]), None), "对话建好", 30)
+    talk = lambda s: s["run"]["conversations"]["member:lead"]  # noqa: E731
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "size 1100x720", f"open solo:{chat}")
+    ways = {"同意，由它判断要不要问", "同意，改文件前问我", "不做"}
+    st = app.until(lambda s: ways <= set(s["clickable"]), "输入框上方是它的几种同意方式", show=lambda s: s["clickable"])
+    app.do("shot plan-light", "appearance dark", "shot plan-dark", "appearance light", "size 1024x768", "shot plan-small", "size 1100x720")
+    c("把它写成两行" in texts(st) and "模式：plan" in talk(st)["controls"] and notes() == "hello\n", f"对话里看得到计划，文件没动（{talk(st)['controls']}，plan-light/dark/small.png）")
+    c("让它改" not in st["clickable"] and all(drawn(app.picture(f"plan-{x}")) for x in ("light", "dark", "small")), "没写要改什么时交不回去")
+    app.do("fill 要改什么 每行前面加上日期", "click 让它改")
+    st = app.until(lambda s: ways <= set(s["clickable"]) and "要它改" in texts(s), "照意见重写了计划", show=lambda s: s["texts"])
+    c(notes() == "hello\n", "第二份计划出来时文件还是没动")
+    app.do("click 同意，改文件前问我")
+    wait(lambda: "每行前面加上日期" in notes(), "同意后改了文件", 60)
+    st = app.until(lambda s: "模式：default" in talk(s)["controls"] and "已同意" in texts(s), "模式跟着变，写着已同意", show=talk)
+    c(not st["unknown"] and not st["problems"], "没有不认的命令，没有出错")

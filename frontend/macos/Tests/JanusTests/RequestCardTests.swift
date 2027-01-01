@@ -56,10 +56,12 @@ private func long(_ lines: Int) -> JSON { JSON((1...lines).map { "第 \($0) 行"
 /// request. It was out of view under a long card.
 @Test @MainActor func aLongCardKeepsItsButtonsInView() async throws {
     let actions: JSON = [["label": "允许", "prominent": true, "body": [:]], ["label": "拒绝", "deny": true, "body": [:]]]
+    let change: JSON = ["body": ["type": "approve", "note": ""], "text": "note", "needs": [["at": ["note"], "title": "要改什么"]]]
     let fields: JSON = .array((1...6).map { ["key": JSON("f\($0)"), "title": JSON("第 \($0) 题"), "kind": "line"] })
     let cards: [(String, (RecordModel, Served.Record))] = [
         ("quota", waiting(quota: true)),
         ("approval", waiting(card: ["kind": "approval", "text": long(20), "impact": "只这一次", "actions": actions])),
+        ("plan", waiting(card: ["kind": "plan", "text": long(20), "footnote": "同意之前，它不会动手。", "actions": actions, "reply": change])),
         ("form", waiting(card: ["kind": "form", "text": long(3), "fields": fields])),
         ("session", waiting(card: ["kind": "session", "text": long(20), "session": "member:lead"])),
     ]

@@ -13,6 +13,7 @@ pub mod message;
 pub mod now;
 pub mod number;
 pub mod permission;
+pub mod plan_answer;
 pub mod status;
 pub mod withdrawal;
 

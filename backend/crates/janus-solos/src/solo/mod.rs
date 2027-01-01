@@ -266,6 +266,11 @@ impl Holder for Solo {
         false
     }
 
+    /// Whoever the chat was opened by, the person can talk with it.
+    fn plans(&self) -> bool {
+        self.kind == SoloKind::Chat
+    }
+
     /// The person reads what a chat and a Loop do; a consolidation only reads and writes memory.
     fn operates_computer(&self) -> bool {
         self.kind != SoloKind::Consolidation

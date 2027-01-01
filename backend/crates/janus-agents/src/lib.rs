@@ -14,6 +14,7 @@ pub(crate) mod host_env;
 pub mod kinds;
 pub mod local_config;
 pub mod login;
+pub mod plan_mode;
 pub mod quota;
 pub mod runtimes;
 pub mod sandbox;
