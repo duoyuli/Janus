@@ -108,6 +108,9 @@ pub struct Profile {
     /// Whether all an agent said in a turn is its notice that the account has to be verified first, for
     /// one that ends such a turn as if it had answered.
     pub account_notice: Option<fn(&str) -> bool>,
+    /// How it runs commands in the background, for one that does. Only a chat of the person's lets it
+    /// (`Conversant::keeps_background`).
+    pub background: Option<super::background::Background>,
     /// How Janus's instructions reach its system layer.
     pub instructions: InstructionChannel,
     /// For a kind that takes a session's opening (its MCP servers, skills and system layer) when
@@ -176,7 +179,6 @@ pub struct Profile {
 
 /// How an agent takes its own session back to before a prompt: what it read and said since is out of the
 /// session, and the files it changed stay as they are.
-// @project-doc docs/interfaces/20261031-acp_integration.md#rewind
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rewind {
     /// To the cursor it gives for each prompt (`_session/rewind`), when it declares `sessionRewind`.

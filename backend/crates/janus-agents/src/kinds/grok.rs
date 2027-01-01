@@ -7,6 +7,7 @@
 //! session opens in the one its `_meta` names (`opening_modes`), its unrestricted one unless the
 //! employee has another.
 
+use super::background;
 use super::refusal::{self, NotReopened, Refusal};
 use super::{
     Account, AccountLogin, ApiCheck, CompactionSaid, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept,
@@ -145,6 +146,7 @@ pub(super) static PROFILE: Profile = Profile {
     tokens_said: Some(tokens_said),
     turn_usage: Some(turn_usage),
     account_notice: None,
+    background: Some(background::GROK),
     instructions: InstructionChannel::System,
     launch_opening: None,
     own_server: None,

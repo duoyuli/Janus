@@ -212,6 +212,8 @@ janus_base::wire_enum! {
         Failed = "failed",
         /// Stopped with its turn before it came back.
         Cancelled = "cancelled",
+        /// Its command goes on in the background (`background.started`), and the turn without it.
+        Background = "background",
     }
 }
 

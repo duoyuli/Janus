@@ -2200,3 +2200,4 @@
 "停止「%@」" = "Stop “%@”";
 "这个请求不用回答了，你写的已移到输入框" = "This request no longer needs an answer. What you wrote is in the message box.";
 "Janus 自带的，固定在这一组" = "Comes with Janus and stays in this group";
+"还没有输出" = "No output yet";

@@ -67,7 +67,17 @@ impl Sessions {
         // What the session runs from stays as it is while the session lives: the runtime's version,
         // and the agent's copy of the program that operates this computer.
         let pins = std::iter::once(version).chain(self.agents.hold_computer_use(id, kind)).collect();
-        Ok(AgentSpec { id: id.to_string(), kind, name: c.name.clone(), program, args, env, pins, quota })
+        Ok(AgentSpec {
+            id: id.to_string(),
+            kind,
+            name: c.name.clone(),
+            program,
+            args,
+            env,
+            pins,
+            quota,
+            background: false,
+        })
     }
 }
 

@@ -62,6 +62,9 @@ pub struct Preview {
     pub text: String,
     pub thought: String,
     pub tools: BTreeMap<String, Tool>,
+    /// The last lines of what runs in the background, by the id it runs under. They outlive a turn.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub background: BTreeMap<String, String>,
     /// The subagents at work, by id: one a page shows opened is read again when its entry changes.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub subagents: BTreeMap<String, AtWork>,
@@ -72,7 +75,11 @@ pub struct Preview {
 
 impl Preview {
     fn is_empty(&self) -> bool {
-        self.text.is_empty() && self.thought.is_empty() && self.tools.is_empty() && self.subagents.is_empty()
+        self.text.is_empty()
+            && self.thought.is_empty()
+            && self.tools.is_empty()
+            && self.background.is_empty()
+            && self.subagents.is_empty()
     }
 }
 
@@ -124,6 +131,12 @@ impl Previews {
                 let removed = self.sessions.get_mut(&k).is_some_and(|s| s.tools.remove(&id).is_some());
                 if removed { self.touched(&k) } else { vec![] }
             }
+            EventKind::BackgroundEnded => {
+                let id = text(&d["id"]);
+                let removed = self.sessions.get_mut(&k).is_some_and(|s| s.background.remove(&id).is_some());
+                self.done.insert((k.clone(), id));
+                if removed { self.touched(&k) } else { vec![] }
+            }
             EventKind::SubagentEnded => {
                 let removed = self.sessions.get_mut(&k).is_some_and(|s| s.subagents.remove(&text(&d["id"])).is_some());
                 if removed { self.touched(&k) } else { vec![] }
@@ -170,6 +183,13 @@ impl Previews {
                 };
                 self.sessions.entry(k.clone()).or_default().tools.insert(id, tool);
             }
+            "background" => {
+                let id = text(&f["id"]);
+                if self.done.contains(&(k.clone(), id.clone())) {
+                    return vec![];
+                }
+                self.sessions.entry(k.clone()).or_default().background.insert(id, text(&f["output"]));
+            }
             "subagent" => {
                 let id = text(&f["id"]);
                 let of = &mut self.sessions.entry(k.clone()).or_default().subagents;
@@ -182,14 +202,14 @@ impl Previews {
                     of.insert(id, AtWork { doing, moved: f["moved"].as_u64().unwrap_or_default() });
                 }
             }
-            // Its subagents may go on after its turn.
-            "end" => match self.sessions.remove(&k) {
-                None => return vec![],
-                Some(s) if !s.subagents.is_empty() => {
-                    self.sessions.insert(k.clone(), Preview { subagents: s.subagents, ..Preview::default() });
+            // What it has in the background and its subagents may go on after its turn.
+            "end" => {
+                let Some(Preview { background, subagents, .. }) = self.sessions.remove(&k) else { return vec![] };
+                let left = Preview { background, subagents, ..Preview::default() };
+                if !left.is_empty() {
+                    self.sessions.insert(k.clone(), left);
                 }
-                Some(_) => {}
-            },
+            }
             _ => return vec![],
         }
         self.touched(&k)

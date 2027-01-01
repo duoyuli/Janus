@@ -168,22 +168,31 @@ struct ToolRow: View {
             }
             // A running command's output so far: its last lines, as its own terminal ends.
             if t.state.running, case let output = L.inTeam(live?.output ?? d["output"].str, st.run.workdir), !output.isEmpty {
-                let (tail, cut) = Self.tail(output)
-                VStack(alignment: .leading, spacing: 2) {
-                    if cut { Text(L.text("更早的输出没有显示")).font(.fine).foregroundStyle(Color.faint) }
-                    Text(verbatim: tail).font(.mono).foregroundStyle(Color.dim).lineLimit(16)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.field))
-                .padding(.leading, 17)
-                .selectable()
+                LiveOutput(output: output).padding(.leading, 17)
             }
         }
     }
+}
 
-    /// The last `lines` lines of a tool's output, and whether earlier ones were left out.
-    static func tail(_ output: String, lines: Int = 16) -> (String, Bool) {
+/// The last lines of what a running command wrote so far, as its own terminal ends.
+struct LiveOutput: View {
+    let output: String
+    var lines = 16
+
+    var body: some View {
+        let (tail, cut) = Self.tail(output, lines: lines)
+        VStack(alignment: .leading, spacing: 2) {
+            if cut { Text(L.text("更早的输出没有显示")).font(.fine).foregroundStyle(Color.faint) }
+            Text(verbatim: tail).font(.mono).foregroundStyle(Color.dim).lineLimit(lines)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.field))
+        .selectable()
+    }
+
+    /// The last `lines` lines of `output`, and whether earlier ones were left out.
+    static func tail(_ output: String, lines: Int) -> (String, Bool) {
         let all = output.components(separatedBy: "\n")
         guard all.count > lines else { return (output, false) }
         return (all.suffix(lines).joined(separator: "\n"), true)

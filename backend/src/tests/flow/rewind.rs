@@ -122,6 +122,26 @@ async fn a_message_sent_at_once_waits_until_the_agent_forgot() {
     }
 }
 
+/// While the agent runs something in the background nothing is forgotten: in a session without that turn nobody
+/// would hear of the command. The next message says what was taken back.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_is_forgotten_while_something_runs_in_the_background() {
+    for kind in ["claude", "codex", "grok"] {
+        let h = forgets(&format!("rewind-background-{kind}"), kind, json!({}));
+        let id = chat(&h.app.solos, "m1", "记住甲").await;
+        wait_until(&h.app, &id, "the first reply", |e| replied(e, "记住甲")).await;
+        say(&h, &id, "[bg:one] 记住乙").await;
+        wait_until(&h.app, &id, "the command", |e| has(e, "background.started")).await;
+        let how = take_back(&h, &id, "[bg:one] 记住乙").await;
+        assert_eq!(how["done"], false, "{kind}: {how}");
+        say(&h, &id, "记住丙").await;
+        assert_ne!(prompts(&events(&h.app, &id)).pop().unwrap(), "记住丙", "{kind}: told of what was taken back");
+        std::fs::write(h.dir.join("fake/bg-one"), "").unwrap();
+        wait_until(&h.app, &id, "the command over", |e| has(e, "background.ended")).await;
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
+}
+
 /// The first message of a session has nothing before it to go back to: the same agent process goes on in a new
 /// session, opened and set as the old one was, which closes. Opened again, the chat goes on in the new one.
 #[tokio::test(flavor = "multi_thread")]

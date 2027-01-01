@@ -241,7 +241,9 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::SubtaskBlocked => "blocked",
         EventKind::SubtaskSkippedByDecision | EventKind::SessionPrompt => "forward",
         EventKind::SessionParked | EventKind::SessionRetrying | EventKind::SessionCompaction => "waiting",
-        EventKind::ToolCall | EventKind::ToolStarted => "tool",
+        EventKind::ToolCall | EventKind::ToolStarted | EventKind::BackgroundStarted | EventKind::BackgroundEnded => {
+            "tool"
+        }
         EventKind::MessageRouted
         | EventKind::MessageDelivered
         | EventKind::SessionMoved
@@ -294,6 +296,9 @@ pub(super) fn event_tone(kind: EventKind) -> Option<Tone> {
         EventKind::MemberStatus
         | EventKind::ToolCall
         | EventKind::ToolCompleted
+        | EventKind::BackgroundStarted
+        | EventKind::BackgroundEnded
+        | EventKind::TurnBegan
         | EventKind::SubtaskReady
         | EventKind::SessionParked => Some(Tone::Gray),
         EventKind::ToolStarted | EventKind::SessionPrompt => Some(Tone::Blue),

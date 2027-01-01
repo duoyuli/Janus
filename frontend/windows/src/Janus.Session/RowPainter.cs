@@ -201,7 +201,11 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
                 tool.Files.Count == 0 ? null : Named(tool.Files), .. View.Diffs(call.Event.Seq).Select(d => Code.Diff(d, View.Workdir))]);
         });
         var so = tool.Runs ? live["output"].String ?? data["output"].Str : "";
-        if (so.Length > 0) fold.Children.Add(Tail(so));
+        if (so.Length > 0) {
+            var tail = Tail(so);
+            tail.Margin = new(Inset, 0, 0, 0);
+            fold.Children.Add(tail);
+        }
         return fold;
     }
 
@@ -219,16 +223,15 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     }
 
     /// <summary>The last lines a running command wrote, as its terminal ends.</summary>
-    private static Border Tail(string output)
+    internal static Border Tail(string output, int shown = 16)
     {
-        const int shown = 16;
         var lines = output.TrimEnd().Split('\n');
         var text = Parts.Text(string.Join('\n', lines.TakeLast(shown)), Face.MonoText, Theme.Dim);
         text.IsTextSelectionEnabled = true;
         return new()
         {
             Child = Parts.Column(2, lines.Length > shown ? Parts.Text(L.Text("更早的输出没有显示"), Face.Fine, Theme.Faint) : null, text),
-            Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Field, Padding = new(10), Margin = new(Inset, 0, 0, 0),
+            Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Field, Padding = new(10),
         };
     }
 

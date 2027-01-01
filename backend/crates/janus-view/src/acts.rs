@@ -261,7 +261,7 @@ pub(super) fn in_a_word(e: &Event, l: Lang) -> String {
     match ended(e) {
         None => tr!(l, "正在{what}", "Now {what}"),
         Some(CallEnd::Failed) => tr!(l, "没做成：{what}", "Did not go through: {what}"),
-        Some(CallEnd::Completed | CallEnd::Cancelled) => capitalized(&what),
+        Some(CallEnd::Completed | CallEnd::Cancelled | CallEnd::Background) => capitalized(&what),
     }
 }
 

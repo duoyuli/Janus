@@ -212,7 +212,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     // Answers to the person's requests: the bodies the server laid out (`ServedCard.Reply`, `QuickAction`).
     let all: [RunAction] = [.served(["type": "answer"]), .served(["type": "approve"]),
                             .served(["type": "input"]), .message(lead, text: "hi", images: []),
-                            .retract(lead, id: "m1"), .unsend(lead, id: "m1"), .sendNow(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeOver(lead), .handBack(lead), .finish(lead),
+                            .retract(lead, id: "m1"), .unsend(lead, id: "m1"), .sendNow(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .stopBackground(lead, id: "b1"), .takeOver(lead), .handBack(lead), .finish(lead),
                             .pause, .resume, .start, .cancel, .resumeRun, .open, .rename("周报"),
                             // Where the result goes: the body the server writes (`page.git`).
                             .served(["type": "mergeTarget", "branch": "janus/r1"]),
@@ -222,6 +222,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(RunAction.message(.subtask("T1"), text: "hi", images: []).body == ["type": "message", "subtask": "T1", "member": "", "text": "hi"])
     #expect(RunAction.goal("只加除法").body == ["type": "goal", "text": "只加除法"])
     #expect(RunAction.retract(.subtask("T1"), id: "m1").body == ["type": "retract", "subtask": "T1", "member": "", "id": "m1"])
+    #expect(RunAction.stopBackground(lead, id: "b1").body == ["type": "stopBackground", "subtask": "", "member": "lead", "id": "b1"])
     #expect(RunAction.handBack(lead).body == ["type": "handBack", "subtask": "", "member": "lead"])
     #expect(RunAction.open.body == ["type": "open"])
     // The title as typed: the server trims it and says why it refuses one.

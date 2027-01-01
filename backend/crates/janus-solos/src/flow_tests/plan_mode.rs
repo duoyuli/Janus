@@ -1,9 +1,11 @@
 //! A chat in its agent's plan mode (`janus_session::plan_mode`): the plan it hands over and the person's word on it,
 //! what the chat keeps of the mode, and who never has one.
 
+use super::background::{finish, gone, idle, pid};
 use super::*;
 use crate::testkit::{chat, new_loop, restart};
 use janus_agents::kinds::AgentKind;
+use janus_base::process::is_running;
 use janus_model::chat::NewChat;
 use janus_model::who::One;
 use janus_session::action::ActionReply;
@@ -281,4 +283,30 @@ async fn nobody_else_plans() {
     let picked = h.solos.create_chat(picked).await.unwrap();
     assert_eq!(kept(&h, &picked)["mode"], "plan", "picked for this one chat");
     let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What the chat left running goes on while a plan waits on the person, each command stopped by itself: the plan still
+/// waits, and is carried out once approved.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_waiting_plan_leaves_the_background_commands_to_the_person() {
+    for kind in ["claude", "codex", "grok"] {
+        let h = with_planner(&format!("plan-bg-{kind}"), "planner", kind);
+        let id = open(&h, "planner", plan_pick(kind)).await;
+        say(&h, &id, "[bg:one] [bg:two]");
+        wait_until(&h.solos, &id, "both running", |e| count(e, "background.started") == 2 && idle(e)).await;
+        say(&h, &id, "写一句问候 [change:hello.txt]");
+        let first = plan(&h, &id, 1).await;
+        act(&h, &id, json!({ "type": "stopBackground", "member": "lead", "id": "task-one" }));
+        wait_until(&h.solos, &id, "one stopped", |e| has(e, "background.ended")).await;
+        gone("its process", pid(&h, "one")).await;
+        let evs = events(&h.solos, &id);
+        assert!(is_running(pid(&h, "two")), "{kind}");
+        assert!(!has(&evs, "approval.resolved") && file(&h, &id, "hello.txt").is_none(), "{kind}: the plan waits");
+        let yes = if kind == "claude" { "approve_auto" } else { "approve" };
+        answer(&h, &id, &first, yes, "");
+        wait_until(&h.solos, &id, "the plan carried out", |e| said(e, "改好了 hello.txt") && idle(e)).await;
+        assert!(is_running(pid(&h, "two")), "{kind}: it outlives that turn too");
+        finish(&h, "two", "");
+        wait_until(&h.solos, &id, "the other over", |e| count(e, "background.ended") == 2).await;
+    }
 }

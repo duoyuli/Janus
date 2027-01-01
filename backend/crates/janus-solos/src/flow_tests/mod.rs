@@ -23,6 +23,7 @@ mod harness;
 use harness::*;
 
 mod as_it_comes;
+mod background;
 mod chat_copies;
 mod chats;
 mod dispatches;

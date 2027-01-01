@@ -717,3 +717,19 @@ async fn restart_restores_failed_and_blocked() {
     wait_until(&runs2, &run, "delivery", |e| has(e, "run.delivered")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A goal run's agents, the lead and its collaborators, run nothing in the background: a turn that returns is
+/// their answer. Only a chat's may (`Conversant::keeps_background`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_teams_agents_keep_their_commands_in_the_turn() {
+    let h = harness("bg-team", &[("lead", false), ("m1", false)], json!({}));
+    let mut agent = h.runs.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    agent["kind"] = json!("claude");
+    h.runs.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    finish_lead(&h);
+    wait_until(&h.runs, &run, "delivery", |e| has(e, "run.delivered")).await;
+    let calls = h.calls();
+    assert!(!calls.contains("background on") && calls.matches("background off").count() >= 2, "{calls}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

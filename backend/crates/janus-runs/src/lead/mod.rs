@@ -767,7 +767,9 @@ impl Runs {
                 run.lead_nudge.notify_one();
             }
             let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
-            self.sessions.converse(&**run, &mut session, &mut ctl, &ctx, prompt, opening).await
+            self.sessions
+                .converse(&**run, &mut session, &mut ctl, &ctx, janus_session::converse::Goes::Prompt(prompt), opening)
+                .await
         }
         .await;
         self.sessions.end_main_session(&**run, &owner, &conn).await;

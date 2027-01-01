@@ -325,6 +325,8 @@ impl Sessions {
         match news {
             News::Began(b) => self.subagent_began(h, ctx, conn, root, b, now),
             News::Did { id, update } => {
+                // Also what a command it left in the background writes.
+                self.of_background_call(h, ctx, &update, None);
                 if let Some(child) = self.subagents.find(record, &id) {
                     {
                         let mut guard = child.lock().unwrap();

@@ -138,7 +138,7 @@ pub fn unwrap(s: &str) -> String {
 }
 
 /// A command's exit code: from its terminal (`_meta.terminal_exit`), or Codex's output envelope.
-fn exit_code(call: &Value) -> Option<i64> {
+pub(crate) fn exit_code(call: &Value) -> Option<i64> {
     if let Some(code) = call["_meta"]["terminal_exit"]["exit_code"].as_i64() {
         return Some(code);
     }

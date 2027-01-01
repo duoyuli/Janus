@@ -180,7 +180,7 @@ impl SessionTurn {
                 SessionTurn { idle: false, retrying: None, compacting: None, asking: false, ..self }
             }
             EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Next) => SessionTurn { opening: true, ..self },
-            EventKind::MessageDelivered => self.with_idle(false),
+            EventKind::MessageDelivered | EventKind::TurnBegan => self.with_idle(false),
             EventKind::QuestionAsked => {
                 SessionTurn { asking: e.subtask.is_some() && matches!(e.actor(), Actor::Member(_)), ..self }
             }
@@ -661,6 +661,9 @@ pub struct RunState {
     pub run: RunInfo,
     pub subtasks: Vec<SubtaskView>,
     pub members: BTreeMap<String, MemberView>,
+    /// What the agents run in the background now.
+    #[serde(skip)]
+    pub(super) background: super::background::BackgroundFold,
     /// What waits on someone, in the order it arrived.
     pub inbox: Vec<Request>,
     /// The Agents out of quota whose members stopped, until the person says who goes on: the board's
@@ -971,6 +974,7 @@ impl RunState {
         self.run.now = e.ts;
         self.seq = e.seq;
         self.sessions.apply(e, d);
+        self.background.apply(e, d);
         self.works_on(e, d);
         janus_model::record::quota::follow(&mut self.quota, e);
         if e.kind() == EventKind::MemberMessage && e.subtask.is_none() && e.actor() == Actor::Lead {
