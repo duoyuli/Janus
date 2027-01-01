@@ -1,4 +1,4 @@
-//! The upgrade of how the tokens a session used are on record (180).
+//! The upgrade of how the tokens a session used are on record (177).
 
 use super::*;
 
@@ -6,7 +6,7 @@ fn read(model: &str, input: i64, output: i64) -> Value {
     json!({ "model": model, "inputTokens": input, "outputTokens": output, "totalTokens": input + output, "thoughtTokens": null })
 }
 
-/// Version 180: each reading of an agent's own records, a running total, says what was used since the one
+/// Version 177: each reading of an agent's own records, a running total, says what was used since the one
 /// before, where it was taken and in which turn. What the same session's prompts said of their tokens goes,
 /// their context and cost stay; a session without readings is left as it was.
 #[test]

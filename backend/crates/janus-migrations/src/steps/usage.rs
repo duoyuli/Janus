@@ -1,4 +1,4 @@
-//! How the tokens a session used are on record (180).
+//! How the tokens a session used are on record (177).
 
 use anyhow::Result;
 use rusqlite::{Transaction, params};
@@ -11,7 +11,7 @@ const COUNTS: [&str; 6] =
 /// A session of a record: whose, and its native id.
 type Session = (String, String);
 
-/// Data version 180: a `session.usage` says what was used since the one before. Up to then the sessions of
+/// Data version 177: a `session.usage` says what was used since the one before. Up to then the sessions of
 /// Claude Code and Codex had readings of the agent's own records (`source: "records"`), running totals by
 /// model, beside which what their prompts' responses said did not count.
 pub fn readings_say_what_was_used(tx: &Transaction) -> Result<usize> {

@@ -41,8 +41,7 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     assert_eq!((report.from, report.to), (0, latest()));
     let backup = report.backup.expect("a backup before upgrading");
     assert!(backup.exists() && backup.file_name().unwrap().to_string_lossy().starts_with("janus-v0-"));
-    let applied: Vec<_> = report.applied.iter().map(|a| a.0).collect();
-    assert!(applied.is_sorted_by(|a, b| a < b) && applied[0] == 1 && applied[applied.len() - 1] == latest());
+    assert_eq!(report.applied.iter().map(|a| a.0).collect::<Vec<_>>(), (1..=latest()).collect::<Vec<_>>());
 
     let conn = Connection::open(&path).unwrap();
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new(), "every object has the latest shape");

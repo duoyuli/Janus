@@ -25,9 +25,7 @@ mod verifications;
 #[test]
 fn versions_count_up_from_one() {
     for (i, m) in MIGRATIONS.iter().enumerate() {
-        // Versions 177 to 186 were handed out to work done side by side; one it had no use for stays out.
-        let next = i.checked_sub(1).map_or(1, |before| MIGRATIONS[before].version + 1);
-        assert!(m.version == next || next > 176 && m.version > next && m.version <= 187, "{}", m.name);
+        assert_eq!(m.version as usize, i + 1, "{}", m.name);
         assert!(!m.name.is_empty() && !m.steps.is_empty());
         for step in m.steps {
             if let Step::UndoneBy(later) = step {
