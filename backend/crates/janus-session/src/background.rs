@@ -11,6 +11,7 @@ use crate::turn::summarize_input;
 use crate::{Ctx, Holder};
 use anyhow::Result;
 use janus_agents::kinds::background::{HowEnded, News, OwnTurn, Started};
+use janus_base::terminal;
 use janus_base::text::{clip, tail};
 use janus_base::util::now_ms;
 use janus_base::{tr, zh};
@@ -540,6 +541,7 @@ fn started_event(member: &str, on: &Started, since: i64) -> Ev {
 
 /// `background.ended`: kept as a command's `tool.call` is (`calls::record`), so it reads and opens the same.
 fn ended_event(member: &str, on: &Started, how: HowEnded, output: &str, exit: Option<i64>, ms: Option<i64>) -> Ev {
+    let output = terminal::shown(output);
     let output = output.trim_end();
     let short = clip(output.trim(), 300);
     let mut data = json!({
@@ -583,7 +585,8 @@ fn still_on(started: &[Event], ended: &[Event]) -> Vec<(String, Started)> {
 }
 
 /// The last lines of a command's output, as a frame carries it.
-fn last_lines(text: &str) -> String {
+fn last_lines(written: &str) -> String {
+    let text = terminal::shown(written);
     let lines: Vec<&str> = text.trim_end().lines().collect();
     let start = lines.len().saturating_sub(TAIL_LINES);
     tail(&lines[start..].join("\n"), TAIL_CHARS)
@@ -625,6 +628,16 @@ mod tests {
         let t = last_lines(&out);
         assert!(t.starts_with("line 25\n") && t.ends_with("line 40"), "{t}");
         assert_eq!((last_lines("ok\n").as_str(), last_lines("").as_str()), ("ok", ""));
+    }
+
+    /// As a command of the turn reads (`calls::output_text`): without its colors, a progress bar as last drawn.
+    #[test]
+    fn what_it_wrote_reads_as_its_terminal_shows_it() {
+        let wrote = format!("\u{1b}[32mPASSED\u{1b}[0m a\r\n{}100%\n", "50%\r".repeat(2000));
+        assert_eq!(last_lines(&wrote), "PASSED a\n100%");
+        let on = Started { id: "a".into(), command: "run a".into(), ..Started::default() };
+        let ended = ended_event("m1", &on, HowEnded::Completed, &wrote, None, None).data.unwrap();
+        assert_eq!((&ended["output"], &ended["full"]), (&json!("PASSED a\n100%"), &Value::Null));
     }
 
     #[test]

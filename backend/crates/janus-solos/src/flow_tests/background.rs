@@ -375,6 +375,33 @@ async fn a_flood_of_output_is_kept_short() {
     }
 }
 
+/// What colors its output and draws over its own line reads as a terminal shows it, while it runs and on record.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_command_draws_reads_as_its_terminal_shows_it() {
+    for kind in KINDS {
+        let h = on_kind("bg-bar", kind, |_| {});
+        let mut live = h.solos.k.live.subscribe();
+        let id = chat(&h.solos, "m1", "[bg:bar]").await;
+        let plain = |out: &str| !out.is_empty() && out.lines().all(|l| l.starts_with("bar ") && !l.contains('\u{1b}'));
+        let frame = tokio::time::timeout(Duration::from_secs(20), async {
+            loop {
+                if let Ok(f) = live.recv().await
+                    && f.data["kind"] == "background"
+                {
+                    return f.data["output"].as_str().unwrap().to_owned();
+                }
+            }
+        });
+        let frame = frame.await.expect("its output goes out");
+        assert!(plain(&frame), "{kind}: {frame:?}");
+        finish(&h, "bar", "");
+        wait_until(&h.solos, &id, "over", |e| has(e, "background.ended")).await;
+        let ended = data_of(&events(&h.solos, &id), "background.ended").remove(0);
+        let out = ended["full"]["output"].as_str().or(ended["output"].as_str()).unwrap();
+        assert!(plain(out), "{kind}: {out:?}");
+    }
+}
+
 /// What a subagent left in the background is followed with the chat's own, in the turn and after it. What the person
 /// stops once the turn is over is all of it, the subagent too.
 #[tokio::test(flavor = "multi_thread")]
