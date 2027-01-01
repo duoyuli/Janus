@@ -1093,7 +1093,7 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Custom(steps::employees::nobody_leads_on_grok)],
     },
     Migration {
-        version: 183,
+        version: 177,
         name: "对话可以用 Agent 自己的计划模式：检查过的 Agent 记下它的计划模式叫什么、排在第几个（options.plan），Claude Code、Codex、OpenCode 和 Antigravity 补上，别的和没列出模式的记为没有",
         steps: &[Step::Custom(steps::agents::agents_say_what_their_plan_mode_is)],
     },
