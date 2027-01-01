@@ -77,7 +77,10 @@ impl Sessions {
     ) {
         let Some(said) = said(kind, method, params) else { return };
         let own = params["sessionId"] == sid;
-        let log = || self.k.db.events_of(&h.hub().id, EventKind::SessionUsage, 0).unwrap_or_default();
+        let log = || {
+            let read = self.k.db.events_of(&h.hub().id, EventKind::SessionUsage, 0);
+            janus_base::config::logged(read, "reading the tokens a session used").unwrap_or_default()
+        };
         let data = h.hub().tokens.lock().unwrap().entry(sid.to_owned()).or_default().said(sid, said, own, log);
         if let Some(data) = data {
             self.show(h, (EventKind::SessionUsage, String::new(), data), ctx);
