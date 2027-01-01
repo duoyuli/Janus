@@ -51,7 +51,7 @@ public sealed partial class CrewPicker : View
         Watch(draft, Draw);
     }
 
-    private void Draw() => go.IsEnabled = !sending && draft.Crew.Sessions > 1 && draft.Crew.Lead is not null && !draft.Crew.Same(now);
+    private void Draw() => go.IsEnabled = !sending && draft.Crew.Sessions > 1 && draft.LeadProblem is null && !draft.Crew.Same(now);
 
     private string Line()
     {

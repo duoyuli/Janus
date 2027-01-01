@@ -6,7 +6,7 @@
 use crate::Holding;
 use crate::inbox::marks::{InboxMark, InboxMarksDb};
 use anyhow::Result;
-use janus_agents::kinds::{AgentKind, Joined, names};
+use janus_agents::kinds::AgentKind;
 use janus_agents::{AgentPhase, AgentView};
 use janus_base::lang::Lang;
 use janus_base::{tr, wire_enum};
@@ -322,7 +322,7 @@ impl Facts<'_> {
                 tr!(l, "「{name}」{lacks}，{then}。", "“{name}” {lacks}. {then}.")
             }
             None => {
-                let such = names(AgentKind::leads().take(2), l, Joined::Or);
+                let such = AgentKind::lead_names(l);
                 tr!(l, "干活的是你自己的 {such} 这样的 Agent。", "Your own Agents, such as {such}, do the work.")
             }
         }

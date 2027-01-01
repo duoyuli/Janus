@@ -1033,6 +1033,7 @@
 "找不到这位数字员工，可能已经删除" = "This digital employee can't be found; it may have been deleted";
 "Antigravity 不能担任负责人，可以做协作者、对话和值班。" = "Antigravity can't lead; it works as a collaborator, in chats and on Loops.";
 "OpenCode 不能担任负责人，可以做协作者、对话和值班。" = "OpenCode can't lead; it works as a collaborator, in chats and on Loops.";
+"Grok 不能担任负责人，可以做协作者、对话和值班。" = "Grok can't lead; it works as a collaborator, in chats and on Loops.";
 "Pi 不能担任负责人，可以做协作者、对话和值班。它没有权限模式：命令和改文件都不经批准。" = "Pi can't lead; it works as a collaborator, in chats and on Loops. It has no permission modes: it runs commands and changes files without asking.";
 "复制 Pi 的登录凭据、自定义模型和默认模型，不带扩展和 Skill。" = "Copies Pi's logins, custom models and default model, without extensions or skills.";
 "模型厂商的 API，或兼容的网关。Pi 启动时从这个地址拉取模型列表。" = "A model provider's API, or a compatible gateway. Pi reads its model list from this address when it starts.";
@@ -1555,6 +1556,9 @@
 "还是用 %@" = "Use %@ Anyway";
 "改用 %@" = "Use %@ Instead";
 "队伍里要有一位能当负责人的" = "The team needs someone who can lead";
+"%@ 不能当负责人，要加一位能当的" = "%@ can't lead. Add someone who can";
+"%@ 不能当负责人，要加一位能当的，比如 %@" = "%1$@ can't lead. Add someone who can, such as %2$@";
+"%@ 不能当负责人，可以把 %@ 设为负责人" = "%1$@ can't lead. You can put %2$@ in charge";
 "没有开始" = "Did not start";
 "新建项目" = "New Project";
 "一个项目就是你电脑上的一个文件夹。" = "A project is a folder on your computer.";
@@ -1604,7 +1608,6 @@
 "选人" = "Choose People";
 "删除预设…" = "Delete Preset…";
 "已保存「%@」" = "Saved “%@”";
-"队伍里要有一位能当负责人的。" = "The team needs someone who can lead.";
 "这次负责什么？不写就由负责人安排" = "What are they responsible for? Left empty, the lead decides";
 "%@这次负责什么" = "What %@ is responsible for this time";
 "移除%@" = "Remove %@";

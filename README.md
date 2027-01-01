@@ -248,7 +248,7 @@ The way you work today isn't affected. Each agent has its own configuration dire
 | Codex | Work alone, lead, collaborate | Copy local settings, ChatGPT sign-in or a custom API | Full access |
 | Claude Code | Work alone, lead, collaborate | Copy local settings, a Claude account sign-in, a Claude subscription token or a custom API | Bypass permissions |
 | OpenCode | Work alone, collaborate | Copy local settings (without the `opencode auth login` sign-in) or a custom API | build (allows all tools) |
-| Grok | Work alone, lead, collaborate (not on Windows yet) | Copy local settings (with the `grok login` sign-in), a Grok account sign-in or an xAI API key | Always-approve |
+| Grok | Work alone, collaborate (not on Windows yet) | Copy local settings (with the `grok login` sign-in), a Grok account sign-in or an xAI API key | Always-approve |
 | Antigravity | Work alone, collaborate | The Google account Antigravity is signed in to on this computer (sign in or switch from the app), or a Gemini API key | Skip permissions |
 | Pi | Work alone, collaborate | Copy local settings or a custom API | No permission modes; acts without asking |
 

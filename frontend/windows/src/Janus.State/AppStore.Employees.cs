@@ -23,7 +23,7 @@ public sealed class PresetDraft(AppStore root, PresetSheet of) : Observable
     public bool Dirty => Name != of.Name || Team.Crew != of.Crew;
 
     /// <summary>What is still to fill in; null when it can be saved.</summary>
-    public string? Missing => string.IsNullOrWhiteSpace(Name) ? L.Text("先起个名字") : Team.Crew.Sessions < 2 ? L.Text("至少要有两个人") : Team.Crew.Lead is null ? L.Text("队伍里要有一位能当负责人的") : null;
+    public string? Missing => string.IsNullOrWhiteSpace(Name) ? L.Text("先起个名字") : Team.Crew.Sessions < 2 ? L.Text("至少要有两个人") : Team.LeadProblem;
 }
 
 /// <summary>Another name for a group of digital employees.</summary>

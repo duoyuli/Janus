@@ -106,8 +106,9 @@ extension AppStore {
     }
 }
 
-/// Changes to a team as it is put together. Whoever leads is kept while they are in it and can;
-/// otherwise the first of those the server says can (`leads`) takes it over.
+/// Changes to a team as it is put together. Whoever leads is kept while they are in it, also when they
+/// can lead no more: who takes their place is the person's to say (`leadProblem`). Once they are out of
+/// it, the first of those the server says can (`leads`) takes it over.
 extension AppStore {
     /// `crew` with `one` added, or taken out when in it.
     package func toggled(_ one: One, in crew: Crew) -> Crew {
@@ -137,14 +138,25 @@ extension AppStore {
         return settled(crew)
     }
 
-    /// `crew` with a lead who is in it and can lead (nil when no one can), working alone.
+    /// `crew` with a lead who is in it, working alone; nil when there was none and no one can. One
+    /// person leads nobody: who leads is open again when others join.
     package func settled(_ crew: Crew) -> Crew {
         var crew = crew
-        if crew.lead.map({ !crew.has($0) || !canLead($0) }) ?? true {
+        if crew.lead.map({ !crew.has($0) || (crew.seats.count == 1 && !canLead($0)) }) ?? true {
             crew.lead = leads.first(where: crew.has)
         }
         for i in crew.seats.indices where crew.seats[i].who == crew.lead { crew.seats[i].clones = 1 }
         return crew
+    }
+
+    /// Why no work can go to `crew` under its lead, and who could lead instead; nil when it can.
+    package func leadProblem(_ crew: Crew) -> String? {
+        guard let lead = crew.lead else { return L.text("队伍里要有一位能当负责人的") }
+        if canLead(lead) { return nil }
+        let name = person(lead).name
+        if let other = leads.first(where: crew.has) { return L.text("\(name) 不能当负责人，可以把 \(person(other).name) 设为负责人") }
+        guard let other = leads.first else { return L.text("\(name) 不能当负责人，要加一位能当的") }
+        return L.text("\(name) 不能当负责人，要加一位能当的，比如 \(person(other).name)")
     }
 
     /// What work goes to with `crew`: the preset itself when it is one unchanged, the one person

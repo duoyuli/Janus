@@ -150,9 +150,9 @@ pub fn end_since(events: &[Event], asked: Option<usize>, kind: RecordKind, l: La
             // One that goes on by itself did not end, nor one the person paused.
             EventKind::RunInterrupted if end.is_none() => match AfterRestart::of(d) {
                 Some(AfterRestart::GoesOn | AfterRestart::Paused) => {}
-                after => {
-                    let why = after.unwrap_or(AfterRestart::Person).text(l, &text("error"));
-                    end = ended(HandedWhy::Failed, why);
+                _ => {
+                    let why = AfterRestart::said(d, l);
+                    end = ended(HandedWhy::Failed, why.unwrap_or_else(|| AfterRestart::Person.text(l, &text("error"))));
                 }
             },
             _ => {}

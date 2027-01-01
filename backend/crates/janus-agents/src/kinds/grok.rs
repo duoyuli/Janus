@@ -8,8 +8,8 @@
 //! employee has another.
 
 use super::{
-    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, GoalClear, GoalReport, HttpMcp,
-    InstructionChannel, Kept, NativeWait, OpeningMode, Place, Profile, SessionFolders,
+    Account, AccountLogin, ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Place,
+    Profile, SessionFolders,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::runtimes::{Packed, RuntimeDef, Source};
@@ -43,7 +43,7 @@ pub(super) static PROFILE: Profile = Profile {
         desc: "xAI Grok Build",
         color: "#111111",
         init: "GK",
-        note: None,
+        note: Some("Grok 不能担任负责人，可以做协作者、对话和值班。"),
         auths: &[
             Auth::import(
                 "复制 Grok 的模型设置（包括自定义模型的地址和 Key）和 grok login 的登录，以及终端里的 XAI_API_KEY。",
@@ -130,14 +130,8 @@ pub(super) static PROFILE: Profile = Profile {
             args: &[],
         },
     ],
-    // Worked on in the turn that sets it, and reported in its own notification.
-    goal: Some(Goal {
-        report: GoalReport::Notification { method: "_x.ai/session_notification", update: "goal_updated" },
-        clear: GoalClear::Command("/goal clear"),
-        // The longest call tried: on 1.0.116 an MCP call of 1850 seconds inside `/goal` returned, and the goal
-        // went on to complete. Its own limit is not known.
-        board_wait: BoardWait { limit_secs: 30 * 60, env: &[], config: &[], native: NativeWait::Hold },
-    }),
+    // It has a `/goal` of its own, which Janus does not lead with.
+    goal: None,
     plan_call: None,
     retrying: None,
     turn_failed: None,

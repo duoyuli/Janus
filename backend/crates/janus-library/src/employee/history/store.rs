@@ -27,7 +27,7 @@ pub enum Editor {
     Default,
     /// The person put version `version` back.
     Restore { version: i64 },
-    /// The version the data upgrade that brought the history began it with.
+    /// A data upgrade: the version the history began with, or what an upgrade changed since.
     Migration,
 }
 

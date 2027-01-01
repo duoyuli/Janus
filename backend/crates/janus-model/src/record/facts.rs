@@ -25,7 +25,7 @@ impl OpFacts {
 #[cfg(test)]
 mod tests {
     use crate::record::ops::{Common, Reason, RecordOp};
-    use crate::record::status::RecordStatus;
+    use crate::record::status::{CannotLead, RecordStatus};
     use crate::run::ops::GoalWhy;
     use crate::solo::ops::SoloWhy;
     use janus_base::lang::Lang;
@@ -54,6 +54,7 @@ mod tests {
             GoalWhy::StillWorking,
             GoalWhy::OnlyChats,
             GoalWhy::Stopped,
+            GoalWhy::CannotLead(CannotLead { kind: "Grok".into(), instead: vec!["Codex".into()] }),
         ];
         let solo = [
             SoloWhy::OnLoopPage,

@@ -109,7 +109,7 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     public bool Altered => From is { } preset && !preset.Crew.Same(Crew);
 
     /// <summary>It can be a preset as it stands: several, one of whom leads.</summary>
-    public bool Keepable => Crew is { Lead: not null, Sessions: > 1 };
+    public bool Keepable => Crew.Sessions > 1 && root.LeadProblem(Crew) is null;
 
     internal void PickCrew(Crew crew)
     {
@@ -227,7 +227,7 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     }
 
     /// <summary>Why it cannot start as it stands; null when it can.</summary>
-    public string? Hindrance => Who is not { } who ? L.Text("还没有人") : root.CrewOf(who) is { Lead: null } ? L.Text("队伍里要有一位能当负责人的") : Draft?.Problems is [var problem, ..] ? problem.Text : (string.IsNullOrWhiteSpace(Text) && Images.Count == 0 ? L.Text("先写下想做的事") : null);
+    public string? Hindrance => Who is not { } who ? L.Text("还没有人") : root.CrewOf(who) is { Lead: null } crew ? root.LeadProblem(crew) : Draft?.Problems is [var problem, ..] ? problem.Text : (string.IsNullOrWhiteSpace(Text) && Images.Count == 0 ? L.Text("先写下想做的事") : null);
 
     /// <summary>Start it, and show it.</summary>
     public async Task Start()
@@ -337,6 +337,9 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
 public sealed class StartCrew(AppStore root, StartStore start) : CrewDraft(root, Crew.Empty)
 {
     public override Crew Crew { get => start.Crew; protected set => start.PickCrew(value); }
+
+    /// <summary>The draft says why who leads it can't.</summary>
+    public override string? LeadNote => Crew.Lead is null ? base.LeadNote : null;
 
     /// <summary>Who is picked changed, here or elsewhere.</summary>
     internal void Moved() => Tell(nameof(Crew));

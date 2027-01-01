@@ -1,10 +1,10 @@
-"""OpenCode, Antigravity and Grok: their kinds and sign-ins in the catalog, OpenCode and
-Antigravity refused as leads, an OpenCode collaborator and
-a team led by Grok. The stand-in OpenCode and Grok runtimes run the scripted agent as their own program, and
-Grok's reports its goal in xAI's own notification (`as_kind` and `GROK` in backend/testdata/fake_acp.py).
+"""OpenCode, Antigravity and Grok: their kinds and sign-ins in the catalog, all three refused as leads, and
+OpenCode and Grok as collaborators. The stand-in OpenCode and Grok runtimes run the scripted agent as their own
+program (`as_kind` and `GROK` in backend/testdata/fake_acp.py).
 Antigravity's stand-in is put in once the server is up (`stand_in_antigravity`); what it reports in shapes of
 its own is in backend/testdata/acp_updates.json."""
 
+import json
 import re
 
 from app import drawn
@@ -14,7 +14,7 @@ from scenarios import scenario
 
 @scenario("own_programs", needs="setup", budget=45)
 def own_programs(ctx, c):
-    """OpenCode、Antigravity 和 Grok：类型和登录方式；OpenCode 和 Antigravity 写明并且确实不能担任负责人：存数字员工、存团队预设、开任务都被拒绝并写明原因；Codex 派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告；Antigravity 的数字员工没选权限时不请求批准，选了 Auto 的照常请求；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户；Grok 的权限可以选，只在打开会话时生效；Codex 重试失败的模型请求时写明正在重试和原因，接上后不再写"""
+    """OpenCode、Antigravity 和 Grok：类型和登录方式；三种都写明并且确实不能担任负责人：存数字员工、存团队预设、开任务都被拒绝并写明原因；Codex 派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Codex 派出的 Grok 协作者带着规则、资源包和 yoloMode 启动，用看板交回结果，用量每轮计一次；和 Grok 的对话照常回复；存着由 Grok 带队的预设，应用不换人，写明它不能当、可以换成谁；Antigravity 的数字员工没选权限时不请求批准，选了 Auto 的照常请求；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户；Grok 的权限可以选，只在打开会话时生效；Codex 重试失败的模型请求时写明正在重试和原因，接上后不再写"""
     meta = ctx.api("GET", "/api/meta")
     kinds = {k["id"]: k for k in meta["kinds"]}
     oc, ag = kinds["opencode"], kinds["antigravity"]
@@ -32,6 +32,7 @@ def own_programs(ctx, c):
     c([a["id"] for a in gk["auths"]] == ["import", "account", "apikey"] and gk["isolation"] == "GROK_HOME"
       and runtimes["grok"]["package"] == "@xai-official/grok",
       f"Grok 的登录是复制本机配置、Grok 账号和 xAI API Key，隔离目录变量是 GROK_HOME，运行组件来自 npm（{gk['isolation']} {runtimes['grok']['package']}）")
+    c("Grok 不能担任负责人" in gk.get("note", ""), f"Grok 的类型写明不能担任负责人（{gk.get('note')}）")
 
     # Antigravity may not lead.
     ctx.api("POST", "/api/setup/agents", {"id": "own-ag", "kind": "antigravity", "name": "AG", "auth": "apikey", "apiKey": "e2e-key"})
@@ -45,7 +46,7 @@ def own_programs(ctx, c):
     # OpenCode may not lead: not as an employee, in a preset, or in a team put together for one run.
     t = ctx.team("own", members=("m1",), member_kind="opencode")
     member, agent_id = t.member("m1"), t.member_agent["id"]
-    no_lead(ctx, c, t, agent_id)
+    no_lead(ctx, c, t, agent_id, "OpenCode")
 
     # It collaborates.
     run = t.run("派一个子任务给 OpenCode")
@@ -82,25 +83,29 @@ def own_programs(ctx, c):
       f"开始页按所选模型给推理强度：默认模型没有，选 deep 后可以选 max（{picked}）")
     ctx.api("POST", "/api/setup/employees", {"id": "own-deep", "name": "深思", "duty": "x", "agent": agent_id, "model": "deep", "effort": "max"})
 
-    # A team led by Grok, with a Grok collaborator.
-    g = ctx.team("own-grok", lead="grok", members=("m1",), member_kind="grok")
-    run = g.run("Grok 负责人派一个子任务")
-    run.wait_event("goal.status", text="目标进行中")
+    # Grok may not lead either; it collaborates.
+    g = ctx.team("own-grok", members=("m1",), member_kind="grok")
+    no_lead(ctx, c, g, g.member_agent["id"], "Grok")
+    run = g.run("派一个子任务给 Grok")
     run.orchestrate(subtask("T1", g.member("m1")))
     run.wait_event("subtask.succeeded", subtask="T1")
     calls = g.fake.calls()
     # The one bundle is the library's skills: setup's e2e-skill, so this scenario needs setup.
-    c(calls.count("grok rules ok plugins 1 yolo no-ask") >= 2,
-      "Grok 负责人和协作者打开会话时都带着规则（rules）、资源包（pluginDirs）和 yoloMode，问用户的工具关掉了")
+    c("grok rules ok plugins 1 yolo no-ask" in calls,
+      "Grok 协作者打开会话时带着规则（rules）、资源包（pluginDirs）和 yoloMode，问用户的工具关掉了")
     c("submit T1 taken" in calls, "Grok 协作者用看板的 submit 交回结果")
-    run.finish("Grok 负责人交付了")
-    c(run.has("goal.status", text="目标已完成"), "Grok 的目标完成经它自己的通知报告")
-    used = ctx.api("GET", f"/api/runs/{run.id}/usage")["run"]
+    run.finish("有 Grok 协作者的任务交付了")
+    chat = ctx.open_chat(g.member("m1"), opened=False)
+    chat.act("message", member="lead", text="你好")
+    said = wait(lambda: chat.has("member.message"), "Grok 对话的回复", 60)
+    c(said[0]["text"].startswith("回复：你好"), f"Grok 对话照常回复（{said[0]['text'][:40]}）")
+    used = ctx.api("GET", f"{ctx.at(chat.id)}/usage")["run"]
     turns, rest = divmod(used["tokens"]["total"], 28698)
     cost = used["cost"]["lines"]
-    c(turns >= 2 and rest == 0 and len(cost) == 1 and cost[0]["currency"] == "USD" and abs(cost[0]["amount"] - turns * 0.01128664) < 1e-9,
+    c(turns >= 1 and rest == 0 and len(cost) == 1 and cost[0]["currency"] == "USD" and abs(cost[0]["amount"] - turns * 0.01128664) < 1e-9,
       f"Grok 每轮的 token 和费用各计一次（{turns} 轮，{cost}）")
 
+    lead_goes_to_grok(ctx, c, t, g)
     grok_permission(ctx, c, g)
     antigravity(ctx, c)
     codex_retries(ctx, c)
@@ -124,20 +129,60 @@ def own_programs(ctx, c):
     ctx.app.do("close-sheet")
 
 
-def no_lead(ctx, c, t, agent_id):
-    """OpenCode Agent `agent_id` is refused as the lead wherever one is kept or started, and the answer says why."""
+def no_lead(ctx, c, t, agent_id, kind):
+    """Agent `agent_id`, a `kind`, is refused as the lead wherever one is kept or started, and the answer says why."""
     draft = ctx.api("POST", "/api/employees/draft?lang=zh", {"agent": agent_id, "session": {}})
-    c(draft["canLead"] is False and draft["leadNote"].startswith("OpenCode 不能担任负责人"),
-      f"OpenCode 的数字员工不能担任负责人，并写明原因（{draft['leadNote']}）")
-    c({"agent": agent_id} not in ctx.api("GET", "/api/setup")["leads"], "能当负责人的名单里没有 OpenCode")
+    c(draft["canLead"] is False and draft["leadNote"].startswith(f"{kind} 不能担任负责人"),
+      f"{kind} 的数字员工不能担任负责人，并写明原因（{draft['leadNote']}）")
+    c({"agent": agent_id} not in ctx.api("GET", "/api/setup")["leads"], f"能当负责人的名单里没有 {kind}")
     team = {"lead": {"agent": agent_id}, "seats": [{"agent": agent_id}, {"employee": t.member("m1")}]}
     for what, path, body in (
-            ("存为负责人", "/api/setup/employees", {"id": "own-oc-lead", "name": "OC 负责人", "duty": "x", "agent": agent_id, "lead": True}),
-            ("存带队的团队预设", "/api/setup/presets", {"id": "own-oc-team", "name": "OC 队", **team}),
-            ("开一个由它带队的任务", "/api/start", {"text": "OpenCode 带队", "project": t.project["id"], "who": {"team": team}})):
+            ("存为负责人", "/api/setup/employees", {"id": "own-lead", "name": "负责人", "duty": "x", "agent": agent_id, "lead": True}),
+            ("存带队的团队预设", "/api/setup/presets", {"id": "own-team", "name": "队伍", **team}),
+            ("开一个由它带队的任务", "/api/start", {"text": "带队", "project": t.project["id"], "who": {"team": team}})):
         code, text = ctx.api_error("POST", path, body)
-        c(code == 400 and "是 OpenCode，不能担任负责人" in text and "Codex、Claude Code 或 Grok" in text,
-          f"把 OpenCode {what}被拒绝，写明原因和能当的有哪些（{code} {text.strip()[:120]}）")
+        c(code == 400 and f"是 {kind}，不能担任负责人" in text and "换成 Codex 或 Claude Code" in text,
+          f"把 {kind} {what}被拒绝，写明原因和能当的有哪些（{code} {text.strip()[:120]}）")
+
+
+def lead_goes_to_grok(ctx, c, t, g):
+    """The preset of team `t` is led by an employee whose Agent becomes Grok: it keeps its people and its lead,
+    says why they can't and who can, and no work starts under them until the person puts another in charge."""
+    boss, other = t.preset["lead"]["employee"], t.lead_agent["id"]
+    for agent_id in (g.member_agent["id"], other):
+        ctx.api("POST", f"/api/agents/{agent_id}/check")
+        wait(lambda a=agent_id: next((x for x in ctx.api("GET", "/api/setup")["agents"] if x["id"] == a and x["phase"] == "ok"), None), f"{agent_id} 检查通过", 90)
+    was = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == boss)
+    grok = {"id": boss, "name": was["name"], "duty": was["duty"], "agent": g.member_agent["id"]}
+    code, text = ctx.api_error("POST", "/api/setup/employees", {**grok, "lead": True})
+    c(code == 400 and "换成 Codex 或 Claude Code" in text, f"负责人的 Agent 换成 Grok、还留着「可以担任负责人」，存不下（{code} {text.strip()[:120]}）")
+    ctx.api("POST", "/api/setup/employees", {**grok, "lead": False})
+    kept = next(p for p in ctx.api("GET", "/api/setup")["presets"] if p["id"] == t.preset["id"])
+    why = [x["text"] for x in kept["problems"]]
+    c(kept["lead"] == {"employee": boss} and len(kept["seats"]) == 2, "预设的成员和负责人都还在，没有换人")
+    c(any("Grok，不能担任负责人，可以换成 Codex 或 Claude Code" in x for x in why), f"预设写明负责人为什么不能当、可以换成谁（{why}）")
+    code, text = ctx.api_error("POST", "/api/start", {"text": "带队", "project": t.project["id"], "who": {"preset": t.preset["id"]}})
+    c(code == 400 and "可以换成 Codex 或 Claude Code" in text, f"用这个预设开任务被拒绝，写明同样的原因（{code} {text.strip()[:120]}）")
+    if not ctx.app:
+        return
+    picked = json.dumps({"preset": t.preset["id"]})
+    ctx.app.do("reload", f"open start:{t.project['id']}", f"start-who {picked}", "start-text 带队")
+    st = ctx.app.until(lambda s: s["start"]["problems"], "开始页读到负责人的问题", "shot start-lead-cannot")
+    start = st["start"]
+    c(start["who"] == {"preset": t.preset["id"]} and start["team"]["lead"] == {"employee": boss} and start["hindrance"] == start["problems"][0]
+      and "可以换成 Codex 或 Claude Code" in start["hindrance"] and drawn(ctx.app.picture("start-lead-cannot")),
+      f"应用：开始页不换人，写明负责人不能当、可以换成谁，「开始」点不了（{start['hindrance']}，start-lead-cannot.png）")
+    ctx.app.do(f"preset {t.preset['id']}", "shot preset-lead-cannot")
+    c(drawn(ctx.app.picture("preset-lead-cannot")), "应用：修改这个预设的窗口（preset-lead-cannot.png）")
+    ctx.app.do("close-sheet")
+    # Another joins who can: still nobody takes over until the person says so.
+    team = {**start["team"], "seats": [*start["team"]["seats"], {"agent": other}]}
+    ctx.app.do(f"start-who {json.dumps({'team': team})}")
+    st = ctx.app.until(lambda s: "设为负责人" in s["clickable"], "能当的人旁边有「设为负责人」")
+    c(st["start"]["team"]["lead"] == {"employee": boss} and st["start"]["hindrance"], "应用：加了能当的人，负责人还是原来那位，仍然不能开始")
+    ctx.app.do("click 设为负责人")
+    st = ctx.app.until(lambda s: s["start"]["hindrance"] is None, "换了负责人就能开始")
+    c(st["start"]["team"]["lead"] == {"agent": other}, "应用：点了「设为负责人」才换，换好就能开始")
 
 
 def grok_permission(ctx, c, g):

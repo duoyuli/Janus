@@ -54,7 +54,7 @@ def start_team(ctx, c):
     c(st["start"]["who"] == HAN, "最后一个人去不掉")
     st = app.do("fill 找人 苏禾", "click 苏禾")
     c("找人" in [f["name"] for f in st["fields"]] and {"移除韩松", "移除苏禾"} <= set(st["clickable"]) and "谁来做：临时队伍" in st["clickable"], "加了苏禾，成了临时队伍，列表还开着")
-    c(st["start"]["hindrance"] == "队伍里要有一位能当负责人的" and "队伍里要有一位能当负责人的。" in st["texts"] and not {"开始", "设为负责人", "存为预设"} & set(st["clickable"]), "两位都不能带队：写明原因，不能开始")
+    c(st["start"]["hindrance"] == "队伍里要有一位能当负责人的" and "队伍里要有一位能当负责人的" in st["texts"] and not {"开始", "设为负责人", "存为预设"} & set(st["clickable"]), "两位都不能带队：写明原因，不能开始")
     c(app.do("key escape")["focused"] == "加人", "关掉后键盘在「加人」，不因为换了队伍回到页首")
     st = app.do("start-go")
     c(st["screen"] == "start:ledger" and st["start"]["text"] == GOAL, "硬要开始也不会发出去，写的话还在")

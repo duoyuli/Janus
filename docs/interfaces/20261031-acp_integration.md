@@ -67,5 +67,5 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 2. 程序从哪来、怎样核对和更新，见[运行组件](../architecture/20261031-runtimes.md)。新的下载来源先写决策，再更新[外部来源](../operations/20261213-security_sources.md#adapter_install)。
 3. 用真实的运行组件试：开场的三样东西都到了模型那里，恢复会话后还在，会询问的模式下能调 Janus 的工具。
 4. 看它的 MCP 调用、计划、用量和报错长什么样，`calls.rs` 认不认得。
-5. 能跟踪它的 `/goal` 和看板调用，才让它当负责人（`Profile::can_lead`）。
+5. 不填 `goal`，它就只做协作者、对话和值班。要让它当负责人，先看[谁能当负责人](../domains/20261031-agents_and_employees.md#lead_capable)。
 6. 应用里加上它的图标（[`AgentLogo`](../../frontend/macos/Sources/JanusDesign/AgentLogo.swift)），没有时只显示首字母。

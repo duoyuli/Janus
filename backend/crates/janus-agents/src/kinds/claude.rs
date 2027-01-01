@@ -1,8 +1,8 @@
 //! Claude Code, started through its official ACP runtime (`claude-agent-acp`).
 
 use super::{
-    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, GoalClear, HttpMcp,
-    InstructionChannel, Kept, NativeWait, Place, Profile, RecordLayout, RecordLine, Records, SessionFolders,
+    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, HttpMcp, InstructionChannel, Kept,
+    NativeWait, Place, Profile, RecordLayout, RecordLine, Records, SessionFolders,
 };
 use crate::agent_records::{UsageRecords, counts, find};
 use crate::catalog::{Auth, Field, FieldKey, FieldType, Kind};
@@ -120,7 +120,6 @@ pub(super) static PROFILE: Profile = Profile {
     opening_modes: &[],
     goal: Some(Goal {
         report: super::codex::AIR_GOAL,
-        clear: GoalClear::Method,
         // Its MCP client gives an HTTP request 60 seconds and a call that sends nothing 5 minutes;
         // these lift both past the longest `wait`.
         board_wait: BoardWait {

@@ -68,9 +68,9 @@ impl Runs {
         // Delivered runs reopen as a conversation; interrupted and failed runs
         // rebuild the board and continue the goal.
         let conversation = previous == RecordStatus::Delivered;
-        janus_model::run::ops::resumes_after(previous)?;
-        let events = self.k.db.events(run_id, 0)?;
         let snapshot = RecordSnapshot::of(&row.snapshot)?;
+        janus_model::run::ops::resumes_after(previous, snapshot.cannot_lead())?;
+        let events = self.k.db.events(run_id, 0)?;
         let members = snapshot.members.clone().context("这个任务还没有准备好")?;
         for m in members.iter().filter(|m| !m.left) {
             // A conversation only needs the lead. A collaborator's runtime may have changed or
@@ -298,8 +298,13 @@ impl Runs {
                 if !left_in_a_turn(&events) {
                     return Ok(());
                 }
-                let data = json!({ "next": LeadNext::Person, "after": AfterRestart::Person });
-                let text = AfterRestart::Person.text(Lang::Zh, "");
+                let row = self.k.db.record(&run_id)?.context("run not found")?;
+                let mut data = match RecordSnapshot::of(&row.snapshot)?.cannot_lead() {
+                    Some(why) => json!({ "after": AfterRestart::LeadCannot, "cannotLead": why }),
+                    None => json!({ "after": AfterRestart::Person }),
+                };
+                data["next"] = json!(LeadNext::Person);
+                let text = AfterRestart::said(&data, Lang::Zh).unwrap_or_default();
                 self.sessions.record(&run_id, ev(EventKind::LeadFailed, Actor::Janus, text).data(data)).map(drop)
             });
             janus_base::config::logged(said, &format!("saying that a restart cut off run {run_id}'s turn"));
@@ -323,18 +328,27 @@ impl Runs {
     }
 
     /// Unfinished goal run `run_id` after a restart: back in the queue when it was not set up yet,
-    /// otherwise interrupted, and set aside to go on by itself when it may (`goes_on_after_restart`).
+    /// otherwise interrupted, and set aside to go on by itself when it may (`goes_on_after_restart`). One whose
+    /// lead can lead no more goes on for nobody, paused or not.
     fn recover_run(&self, run_id: &str) -> Result<()> {
         // Taken off the queue but not set up yet: it goes back in its place.
-        if self.k.db.record(run_id)?.is_some_and(|r| never_started(&r)) {
+        let row = self.k.db.record(run_id)?.context("run not found")?;
+        if never_started(&row) {
             return self.requeue(run_id, "服务重启时这个任务还在准备，重新排队");
         }
-        let (goes_on, causes) = self.goes_on_after_restart(run_id)?;
+        let cannot_lead = RecordSnapshot::of(&row.snapshot)?.cannot_lead();
+        let (goes_on, causes) = match cannot_lead {
+            Some(_) => (AfterRestart::LeadCannot, vec![]),
+            None => self.goes_on_after_restart(run_id)?,
+        };
         let mut data = json!({ "after": goes_on });
         if !causes.is_empty() {
             data["causes"] = json!(causes);
         }
-        let text = goes_on.text(Lang::Zh, &AfterRestart::causes(&data, Lang::Zh));
+        if let Some(why) = cannot_lead {
+            data["cannotLead"] = json!(why);
+        }
+        let text = AfterRestart::said(&data, Lang::Zh).unwrap_or_default();
         self.sessions.record(run_id, ev(EventKind::RunInterrupted, Actor::Janus, text).data(data))?;
         self.k.db.set_run_status(run_id, RecordStatus::Interrupted)?;
         if goes_on == AfterRestart::GoesOn {

@@ -293,3 +293,43 @@ fn marks_outlive_the_inbox_page_and_a_broken_record_leaves_only_itself_out() {
     assert!(inbox.pending.iter().any(|e| e.run == "n500"), "the other runs are still listed");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A goal run whose lead can lead no more asks for another lead, not to go on, however it stopped: paused by the
+/// person too, which asks nothing of them otherwise.
+#[test]
+fn a_run_whose_lead_can_lead_no_more_asks_for_another() {
+    let dir = janus_base::testkit::scratch::dir("inbox-cannot-lead");
+    let app = crate::app::test_app(&dir);
+    let db = &app.k.db;
+    let mut snapshot = snapshot();
+    snapshot["members"][0] = json!({ "id": "lead", "name": "队长", "lead": true, "kind": "grok" });
+    for (id, status) in [("r1", RecordStatus::Interrupted), ("r2", RecordStatus::Failed)] {
+        db.insert_record(id, RecordKind::Goal, "修复", "/tmp/x", &snapshot, 1_000_000).unwrap();
+        db.set_run_status(id, status).unwrap();
+    }
+    let mut log = start();
+    log.add(ev("run.interrupted").actor("janus").data(json!({ "after": "paused" })));
+    for e in &log.events {
+        db.insert_event(e).unwrap();
+    }
+    let inbox = app.holding.inbox(Lang::Zh, 5_000_000).unwrap();
+    assert_eq!(inbox.pending.len(), 2);
+    for e in &inbox.pending {
+        assert!(e.text.contains("Grok 不能再担任负责人") && e.text.contains("Codex 或 Claude Code"), "{}", e.text);
+        assert!(!format!("{}{}", e.title, e.sub).contains("继续"), "{} {}", e.title, e.sub);
+    }
+    // One delivered whose lead was on a conflict: nobody is on it now, and no message in its conversation helps.
+    db.insert_record("r3", RecordKind::Goal, "修复", "/tmp/x", &snapshot, 1_000_000).unwrap();
+    db.set_run_status("r3", RecordStatus::Delivered).unwrap();
+    let mut log = start();
+    log.add(
+        ev("run.delivered").actor("lead").data(json!({ "merge": { "state": "resolving", "note": "同一处都改了" } })),
+    );
+    for mut e in log.events {
+        e.record_id = "r3".into();
+        db.insert_event(&e).unwrap();
+    }
+    let inbox = app.holding.inbox(Lang::Zh, 5_000_000).unwrap();
+    let conflict = inbox.pending.iter().find(|e| e.run == "r3").expect("the conflict waits on the person");
+    assert!(conflict.sub.contains("要你自己用 git 合并"), "{}", conflict.sub);
+}

@@ -294,10 +294,10 @@ pub enum ApiCheck {
 /// How a kind's `/goal` behaves in ACP.
 // @project-doc docs/interfaces/20261031-acp_integration.md#turns
 pub struct Goal {
-    /// Where its state is reported.
-    pub report: GoalReport,
-    /// How Janus ends it once the lead confirms it is done.
-    pub clear: GoalClear,
+    /// Where its state is reported, `{ objective, status }` or null once cleared: in a
+    /// `session_info_update`, at this path under its `_meta`. Janus ends one the lead confirmed is done
+    /// with the goal extension's `_session/goal`.
+    pub report: &'static [&'static str],
     /// How its lead waits for the board.
     pub board_wait: BoardWait,
 }
@@ -326,7 +326,7 @@ impl BoardWait {
 /// when it is called again before the lead did anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeWait {
-    /// It holds the `wait` call (Grok).
+    /// It holds the `wait` call: a lead whose own way does not work now (`Run::lead_waits_by`).
     Hold,
     /// Its own `sleep` tool, which a steered message ends (Codex). The lead is asleep while that
     /// call is out; under a runtime that does not report it (codex-acp before 2.17), from having
@@ -336,24 +336,6 @@ pub enum NativeWait {
     /// ends its turn: a line Janus writes there starts a turn of its own. Only while its goal is
     /// active; otherwise the turn's end is its report, and it is held (`Run::lead_waits_by`).
     Monitor,
-}
-
-/// Where a kind reports the state of its `/goal`, `{ objective, status }` or null once cleared.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GoalReport {
-    /// In a `session_info_update`, at this path under its `_meta`.
-    SessionInfo(&'static [&'static str]),
-    /// As a session update of its own kind (`update`), in an extension notification (`method`).
-    Notification { method: &'static str, update: &'static str },
-}
-
-/// How Janus ends a lead's goal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GoalClear {
-    /// The goal extension's `_session/goal` with `action: "clear"`.
-    Method,
-    /// A prompt of its own: the agent's `/goal` command that clears the goal.
-    Command(&'static str),
 }
 
 /// When a session reaches HTTP MCP servers.
@@ -417,15 +399,10 @@ pub enum Fit {
 impl Goal {
     /// The state of the goal in session update `u`; `None` when it reports none.
     pub fn report<'a>(&self, u: &'a Value) -> Option<&'a Value> {
-        match self.report {
-            GoalReport::SessionInfo(path) => {
-                if u["sessionUpdate"] != "session_info_update" {
-                    return None;
-                }
-                path.iter().try_fold(&u["_meta"], |v, k| v.get(k))
-            }
-            GoalReport::Notification { update, .. } => (u["sessionUpdate"] == update).then_some(u),
+        if u["sessionUpdate"] != "session_info_update" {
+            return None;
         }
+        self.report.iter().try_fold(&u["_meta"], |v, k| v.get(k))
     }
 }
 
@@ -524,16 +501,6 @@ impl Profile {
             HttpMcp::Declared => caps["mcpCapabilities"]["http"] == true,
             HttpMcp::Always => true,
         }
-    }
-
-    /// The session update a notification from the agent carries: ACP's `session/update`, or the
-    /// extension its goal is reported in.
-    pub fn session_update<'a>(&self, method: &str, params: &'a Value) -> Option<&'a Value> {
-        let own = self
-            .goal
-            .as_ref()
-            .is_some_and(|g| matches!(g.report, GoalReport::Notification { method: m, .. } if m == method));
-        (method == "session/update" || own).then(|| &params["update"])
     }
 
     /// The folder in the home folder that is all this agent's (`.codex`, `.claude`, `.pi`): its

@@ -7,7 +7,6 @@ use crate::watch::CallsOut;
 use crate::*;
 use crate::{open::*, requests::*, steering::Steered};
 use anyhow::{Result, bail};
-use janus_agents::kinds::GoalClear;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::text::clip;
@@ -243,7 +242,10 @@ impl Sessions {
         ctx: &Ctx<'_>,
         s: &mut Streaming<'_>,
     ) {
-        let Some(u) = conn.kind.profile().session_update(method, params) else { return };
+        if method != "session/update" {
+            return;
+        }
+        let u = &params["update"];
         if let Some(retrying) = conn.kind.profile().retrying.and_then(|read| read(u)) {
             return self.retrying(h, retrying, s.turn, ctx);
         }
@@ -318,7 +320,7 @@ impl Sessions {
             let reply = if last.trim().is_empty() { &s.out[asked.from..] } else { last };
             let confirmed = janus_model::session::goal_settle::confirmed(reply).map(str::to_string);
             if let Some(report) = confirmed {
-                return Ok(self.end_goal(h, conn, ctx, sid, report, s.out[..asked.from].to_string()).await);
+                return Ok(self.end_goal(h, conn, sid, report, s.out[..asked.from].to_string()).await);
             }
             if asked.at.elapsed() >= self.cfg.stall_after {
                 s.moved_on();
@@ -394,7 +396,7 @@ impl Sessions {
             if !s.following {
                 conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
             }
-            return Ok(self.end_goal(h, conn, ctx, sid, report, s.out[..s.said_from].to_string()).await);
+            return Ok(self.end_goal(h, conn, sid, report, s.out[..s.said_from].to_string()).await);
         }
         s.asks += 1;
         let lang = h.hub().lang;
@@ -420,22 +422,12 @@ impl Sessions {
         &self,
         h: &H,
         conn: &AcpConn,
-        ctx: &Ctx<'_>,
         sid: &str,
         report: String,
         before: String,
     ) -> Next {
-        let _ = match ctx.goal.map(|g| &g.clear) {
-            Some(GoalClear::Method) => {
-                let clear = json!({ "sessionId": sid, "action": "clear" });
-                conn.send_request("_session/goal", clear, Some(STEER_TIMEOUT)).await
-            }
-            Some(GoalClear::Command(text)) => {
-                let prompt = json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] });
-                conn.send_request("session/prompt", prompt, Some(STEER_TIMEOUT)).await
-            }
-            None => Ok(Value::Null),
-        };
+        let clear = json!({ "sessionId": sid, "action": "clear" });
+        let _ = conn.send_request("_session/goal", clear, Some(STEER_TIMEOUT)).await;
         h.hub().st.lock().unwrap().main.set_goal_active(false);
         self.emit(
             h,
@@ -580,7 +572,7 @@ impl Sessions {
             self.retry_over(h, turn, ctx);
         }
         // The /goal state, { objective, status } or null once cleared, where the lead's kind
-        // reports it: session info, or an update of its own (Grok's `goal_updated`).
+        // reports it.
         let goal_meta = ctx.goal.and_then(|g| g.report(u));
         if matches!(u["sessionUpdate"].as_str(), Some("agent_message_chunk" | "agent_thought_chunk")) {
             turn.live_said = true;

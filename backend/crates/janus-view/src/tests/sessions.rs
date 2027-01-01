@@ -219,6 +219,46 @@ fn only_a_chat_a_restart_cut_off_says_so() {
     assert!(note(&log).is_some_and(|n| n.starts_with("Janus 服务重启")));
 }
 
+/// A goal run whose lead can lead no more says so, and who can, wherever its page would have the person go on:
+/// over the run, in the composers, in what was open when Janus paused it. Live, or a chat, nothing of it shows.
+#[test]
+fn a_run_whose_lead_can_lead_no_more_asks_for_nothing() {
+    let on = |kind: &str| {
+        json!({ "members": [
+        { "id": "lead", "name": "队长", "lead": true, "kind": kind }, { "id": "m1", "name": "开发", "kind": "codex" },
+    ] })
+    };
+    let of = |last: janus_model::testkit::E| {
+        let mut log = Log::default();
+        log.add(ev("run.created").data(json!({ "kind": "goal", "workdir": "/w", "git": false })));
+        log.add(ev("member.status").actor("lead").data(json!({ "status": "thinking", "session": "s1" })));
+        log.add(last);
+        log
+    };
+    let why = "负责人用的是 Grok，Grok 不能再担任负责人";
+    for (last, over) in [
+        (ev("run.interrupted").actor("janus").data(json!({ "after": "goes_on" })), true),
+        (ev("run.interrupted").actor("janus").data(json!({ "after": "paused" })), true),
+        (ev("run.failed").actor("janus").data(json!({ "error": "断了" })), true),
+        (ev("run.delivered").actor("janus").data(json!({ "summary": "好了" })), false),
+    ] {
+        let log = of(last);
+        let view = log.view_in(Lang::Zh, false, &on("grok"));
+        assert_eq!(view.resume_note.as_ref().is_some_and(|n| n.contains(why)), over, "{:?}", view.resume_note);
+        let mode = &view.sessions["member:lead"].mode;
+        assert_eq!((mode.enabled, mode.buttons.len()), (false, 0), "{mode:?}");
+        assert!(mode.placeholder.contains("Grok 不能再担任负责人"), "{mode:?}");
+        let codex = log.view_in(Lang::Zh, false, &on("codex"));
+        assert!(codex.sessions["member:lead"].mode.enabled);
+        assert!(!codex.resume_note.unwrap_or_default().contains("不能再担任"));
+        assert!(log.view_in(Lang::Zh, true, &on("grok")).sessions["member:lead"].mode.enabled, "at work");
+    }
+    let mut chat = chat_opened();
+    chat.add(ev("run.interrupted").actor("janus").data(json!({ "after": "person" })));
+    let view = chat.view_in(Lang::Zh, false, &on("grok"));
+    assert!(view.sessions["member:lead"].mode.enabled && view.resume_note.unwrap().starts_with("Janus 服务重启"));
+}
+
 /// Where the failure of one person's session is told, it says first that the session ended, and for a
 /// Loop when it goes on. A team's run says only what went wrong.
 #[test]

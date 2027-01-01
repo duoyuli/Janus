@@ -333,7 +333,11 @@ fn goes_on(st: &RunState) -> bool {
 
 fn broke_off(st: &RunState, w: &Words) -> Standing {
     let raw = &st.run.error;
-    let why = if raw.is_empty() { String::new() } else { w.failure(raw, "").title };
+    let why = match w.cannot_lead(st.run.kind) {
+        Some(off) => off.briefly(w.lang),
+        _ if raw.is_empty() => String::new(),
+        _ => w.failure(raw, "").title,
+    };
     Standing::new(At::Resting, w.lang.pick("中断了", "Broke off"), Tone::Red, why)
 }
 

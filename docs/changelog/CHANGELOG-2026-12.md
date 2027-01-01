@@ -4,6 +4,20 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.29.2
+
+**Mac 和 Windows**
+
+- 改进：提议新的数字员工只找招聘顾问，把活派出去只找接口人，各找各的人，不用再设置。数字员工的编辑页去掉了「可以在对话里提议数字员工」和「可以派活」两个开关。以前给别人打开过的，更新后不再有这项能力；给招聘顾问或接口人关掉过的，更新后会重新有。
+- 改进：和接口人的对话不能再拉人进来，要别人做的事由它派出去。开始页选了接口人时，也不再有「拉人一起做」和「临时拉一支队伍」。以前要等它派出去的活都结束才能拉人。
+- 数据版本升到 164。升级前照常自动备份。
+
+**Mac and Windows**
+
+- Improved: only the recruiter proposes new digital employees, and only the liaison hands work out, so it is clear whom to ask and there is nothing to set up. The editor of a digital employee no longer has the switches "Can propose digital employees in a chat" and "Can hand out work". Anyone else you had turned them on for can no longer do it after the update, and the recruiter and the liaison can again if you had turned them off.
+- Improved: you can no longer bring people into a chat with the liaison, who hands out whatever others should do. With the liaison picked on the start page, "Bring People In" and "Put a Team Together" are gone too. Before, you could bring people in once everything the liaison had handed out was over.
+- The data version is now 164. A backup is made before the upgrade, as always.
+
 ## 2026.12.29.1
 
 **Mac 和 Windows**

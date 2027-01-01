@@ -4,6 +4,7 @@
 //! makes of one (`members_for`, at the session layer).
 
 use crate::Library;
+use crate::employee::Employee;
 use crate::employee::fixed::not_in_a_team;
 use crate::project::Project;
 use anyhow::{Result, anyhow, bail};
@@ -135,12 +136,17 @@ impl Library {
     }
 
     /// `who` as it can be started or kept: everyone in it is there, and a team is a team
-    /// (`checked_team`). A preset kept from before is used as it is, whoever is in it.
+    /// (`checked_team`). A preset kept from before is used as it is, whoever is in it, but for a lead who
+    /// cannot lead.
     pub fn checked_who(&self, who: &Who) -> Result<Who> {
         match who {
             Who::Employee(id) => drop(self.person(&One::Employee(id.clone()))?),
             Who::Agent(id) => drop(self.person(&One::Agent(id.clone()))?),
-            Who::Preset(id) => drop(self.preset(id)?),
+            Who::Preset(id) => {
+                if let Some(why) = self.cannot_lead(&self.preset(id)?.lead, self.k.language())? {
+                    bail!(why);
+                }
+            }
             Who::Team(team) => {
                 let preset = team.preset.as_deref().map(|id| self.find_preset(id)).transpose()?.flatten();
                 let unchanged = preset.is_some_and(|p| p.team().same_people(team));
@@ -173,7 +179,7 @@ impl Library {
         if !seats.iter().any(|s| s.who == team.lead) {
             bail!("请从成员中选择一个负责人");
         }
-        if let Some(why) = self.cannot_lead(&team.lead)? {
+        if let Some(why) = self.cannot_lead(&team.lead, self.k.language())? {
             bail!(why);
         }
         if seats.len() < 2 {
@@ -186,26 +192,14 @@ impl Library {
         Ok(Team { lead: team.lead.clone(), seats, preset })
     }
 
-    /// Why `one` cannot lead a team; `None` when it can: a digital employee marked to lead, on an
-    /// Agent of a kind that can (`Profile::can_lead`), or such an Agent itself.
-    pub fn cannot_lead(&self, one: &One) -> Result<Option<String>> {
+    /// Why `one` cannot lead a team (`why_not_lead`); `None` when it can.
+    pub fn cannot_lead(&self, one: &One, lang: Lang) -> Result<Option<String>> {
         let person = self.person(one)?;
-        if one.employee().is_some() && !person.lead {
-            return Ok(Some(format!("数字员工「{}」没有开启「可以担任负责人」", person.name)));
-        }
-        if person.agent.is_empty() {
-            return Ok(Some(format!("负责人「{}」还没有绑定 Agent", person.name)));
-        }
-        let kind = self.agents.agent(&person.agent)?.kind.profile();
-        if !kind.can_lead() {
-            let whose = match one {
-                One::Agent(_) => format!("「{}」", person.name),
-                One::Employee(_) => format!("数字员工「{}」的 Agent ", person.name),
-            };
-            let (kind, leads) = (kind.name(), AgentKind::lead_names(Lang::Zh));
-            return Ok(Some(zh!("{whose}是 {kind}，不能担任负责人，可以换成 {leads}")));
-        }
-        Ok(None)
+        let kind = match person.agent.as_str() {
+            "" => None,
+            agent => Some(self.agents.agent(agent)?.kind),
+        };
+        Ok(why_not_lead(one, &person, kind, lang))
     }
 
     /// What `who` is called: the person's name, the preset's (said to be changed when this team has
@@ -251,6 +245,33 @@ pub(crate) fn used_in(one: &One, presets: &[Preset], projects: &[Project]) -> Op
     }
     let p = projects.iter().find(|p| p.has(one))?;
     Some(format!("项目「{}」还在用它，先给项目换一个", p.name))
+}
+
+/// Why `one` of a team, who is `person` on an Agent of `kind` (none bound), cannot lead it, with who can
+/// instead; `None` for one who can: a digital employee marked to lead, on an Agent of a kind that can
+/// (`Profile::can_lead`), or such an Agent itself. What the Agent is comes first: marked or not, nobody
+/// leads on it.
+pub fn why_not_lead(one: &One, person: &Employee, kind: Option<AgentKind>, lang: Lang) -> Option<String> {
+    let (name, employee) = (&person.name, one.employee().is_some());
+    let Some(kind) = kind.map(AgentKind::profile) else {
+        return Some(tr!(lang, "负责人「{name}」还没有绑定 Agent", "The lead “{name}” has no Agent yet"));
+    };
+    if !kind.can_lead() {
+        let (kind, leads) = (kind.name(), AgentKind::lead_names(lang));
+        return Some(match (employee, lang) {
+            (true, Lang::Zh) => zh!("数字员工「{name}」的 Agent 是 {kind}，不能担任负责人，可以换成 {leads}"),
+            (false, Lang::Zh) => zh!("「{name}」是 {kind}，不能担任负责人，可以换成 {leads}"),
+            (true, Lang::En) => format!("“{name}” is on {kind}, which can't lead. Put {leads} in charge instead"),
+            (false, Lang::En) => format!("“{name}” is {kind}, which can't lead. Put {leads} in charge instead"),
+        });
+    }
+    (employee && !person.lead).then(|| {
+        tr!(
+            lang,
+            "数字员工「{name}」没有开启「可以担任负责人」，请换一个负责人",
+            "“{name}” is not marked as able to lead. Put someone else in charge"
+        )
+    })
 }
 
 #[cfg(test)]
@@ -342,7 +363,7 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("team-checked");
         let app = library(&dir);
         people(&app, &[("pm", true), ("dev", false)]);
-        for (id, kind) in [("pi-1", "pi"), ("oc-1", "opencode")] {
+        for (id, kind) in [("pi-1", "pi"), ("oc-1", "opencode"), ("gk-1", "grok")] {
             let agent = test_agent(id, kind, json!({ "name": id, "options": { "controls": [] } }));
             app.k.db.put_config(ConfigKind::Agent, id, &agent, now_ms()).unwrap();
         }
@@ -366,7 +387,11 @@ mod tests {
             ),
             (
                 json!({ "lead": { "agent": "oc-1" }, "seats": [{ "agent": "oc-1" }, { "employee": "dev" }] }),
-                "「oc-1」是 OpenCode，不能担任负责人，可以换成 Codex、Claude Code 或 Grok",
+                "「oc-1」是 OpenCode，不能担任负责人，可以换成 Codex 或 Claude Code",
+            ),
+            (
+                json!({ "lead": { "agent": "gk-1" }, "seats": [{ "agent": "gk-1" }, { "employee": "dev" }] }),
+                "「gk-1」是 Grok，不能担任负责人，可以换成 Codex 或 Claude Code",
             ),
             (json!({ "lead": { "employee": "pm" }, "seats": [{ "employee": "dev" }] }), "选择一个负责人"),
             (json!({ "lead": { "employee": "pm" }, "seats": [{ "employee": "pm" }] }), "至少还需要一名成员"),

@@ -251,7 +251,7 @@ struct CrewPopover: View {
                 Spacer()
                 Button(L.text("取消")) { run.crewOpen = false }.buttonStyle(.line).keyboardShortcut(.cancelAction)
                 let label = run.isChat ? L.text("开始一起做") : L.text("就这样改")
-                let off = sending || crew.sessions < 2 || crew.lead == nil || crew.same(now)
+                let off = sending || crew.sessions < 2 || (!leadStays && store.leadProblem(crew) != nil) || crew.same(now)
                 Button(label, action: send).buttonStyle(.primary).disabled(off)
                     .probedButton(label, id: probe, enabled: !off, action: send)
             }

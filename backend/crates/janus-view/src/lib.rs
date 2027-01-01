@@ -232,7 +232,7 @@ impl Fold {
         let detail = layout.detail;
         let mut board = self.board.facts(&self.state);
         words.board(&mut board, &self.state);
-        let mut review = review::review(&self.state, live);
+        let mut review = review::review(&self.state, live, words.cannot_lead(self.state.run.kind).is_some());
         if let Some(r) = review.as_mut() {
             words.review(r);
         }
@@ -282,6 +282,11 @@ impl Fold {
         let read_only = !live && status == Some(RecordStatus::Cancelled);
         let resume_note = match status {
             _ if replaying => None,
+            Some(RecordStatus::Interrupted | RecordStatus::Failed)
+                if let Some(off) = words.cannot_lead(self.state.run.kind) =>
+            {
+                Some(off.text(words.lang))
+            }
             // Nothing broke off: Janus closed its session between turns, to open again.
             Some(RecordStatus::Interrupted) if self.state.run.parked => None,
             Some(RecordStatus::Interrupted) => Some(words.resume_note(true, self.state.run.stopped_paused)),
@@ -399,7 +404,7 @@ impl Fold {
         for o in &mut pending {
             words.pending_fact(o, &self.state);
         }
-        let mut review = review::review(&self.state, live);
+        let mut review = review::review(&self.state, live, words.cannot_lead(self.state.run.kind).is_some());
         if let Some(r) = review.as_mut() {
             words.review(r);
         }

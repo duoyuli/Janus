@@ -241,7 +241,7 @@ private struct CrewPart: View {
                 line(L.text("在一个单独的空文件夹里聊。聊到要动手时，可以放进项目，再拉人一起做。"))
             } else if let team = start.team {
                 head(team).padding(.bottom, 8)
-                CrewRows(store: store, crew: binding(team))
+                CrewRows(store: store, crew: binding(team), leadSaid: true)
             } else if let one = start.who?.one {
                 HStack(spacing: 12) {
                     line(L.text("\(store.person(one).name) 一个人做，你们直接对话。"))
@@ -278,7 +278,7 @@ private struct CrewPart: View {
                 Button(L.text("另存为新预设")) { keep(crew) }.buttonStyle(.textLink)
                 Button(L.text("还原")) { start.pick(.preset(base.id)) }.buttonStyle(.textLink)
             } else if base == nil {
-                Button(L.text("存为预设")) { keep(crew) }.buttonStyle(.textLink).disabled(crew.lead == nil || crew.sessions < 2)
+                Button(L.text("存为预设")) { keep(crew) }.buttonStyle(.textLink).disabled(store.leadProblem(crew) != nil || crew.sessions < 2)
             }
             Spacer(minLength: 8)
             AddPeople(store: store, title: L.text("加人"), crew: binding(crew), open: $adding)

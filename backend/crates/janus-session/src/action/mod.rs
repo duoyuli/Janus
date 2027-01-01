@@ -462,7 +462,7 @@ mod tests {
         let busy = Refused::Conflict(anyhow::anyhow!("还在进行"));
         assert_eq!(answer(busy, Lang::Zh), (StatusCode::CONFLICT, "还在进行".into()));
         let queued = janus_model::run::ops::GoalWhy::Queued;
-        let why = Refused::from(janus_model::record::ops::Why::from(queued));
+        let why = Refused::from(janus_model::record::ops::Why::from(queued.clone()));
         let (status, title) = answer(why, Lang::En);
         assert_eq!(status, StatusCode::CONFLICT);
         assert_eq!(title, janus_model::record::ops::Reason::text(&queued, Lang::En));

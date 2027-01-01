@@ -78,10 +78,9 @@ pub fn said(e: &Event, l: Lang) -> String {
             tr!(l, "{subtask} 第 {n} 次尝试失败", "{subtask}: attempt {n} failed")
         }
         EventKind::RunFailed => RecordFailure::of(d).text(l, &text(&d["error"])),
-        EventKind::LeadFailed if LeadNext::of(d) == Some(LeadNext::Person) => match AfterRestart::of(d) {
-            Some(after) => after.text(l, ""),
-            None => RecordFailure::SessionEnded.text(l, &text(&d["error"])),
-        },
+        EventKind::LeadFailed if LeadNext::of(d) == Some(LeadNext::Person) => {
+            AfterRestart::said(d, l).unwrap_or_else(|| RecordFailure::SessionEnded.text(l, &text(&d["error"])))
+        }
         EventKind::SessionInterrupted | EventKind::RunRoundStopped | EventKind::RunCancelled => {
             stopped(e, l).unwrap_or_else(|| stopped_by_person(e, d, l).into())
         }
@@ -115,11 +114,7 @@ pub fn said(e: &Event, l: Lang) -> String {
                 ),
             }
         }
-        EventKind::RunInterrupted => match AfterRestart::of(d) {
-            Some(after @ AfterRestart::JanusPaused) => after.text(l, &AfterRestart::causes(d, l)),
-            Some(after) => after.text(l, &text(&d["error"])),
-            None => e.text.clone(),
-        },
+        EventKind::RunInterrupted => AfterRestart::said(d, l).unwrap_or_else(|| e.text.clone()),
         EventKind::QuotaRanOut => RanOut::deserialize(d).map_or_else(|_| e.text.clone(), |q| q.text(l)),
         EventKind::QuotaSettled => Settled::deserialize(d).map_or_else(|_| e.text.clone(), |q| q.text(l)),
         EventKind::SessionMoved => Moved::deserialize(d).map_or_else(|_| e.text.clone(), |m| m.text(l)),

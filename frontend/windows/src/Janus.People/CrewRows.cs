@@ -29,7 +29,7 @@ public sealed partial class CrewRows : View
     {
         rows.Show([
             .. draft.Rows.Select(r => new Keyed($"{r.Who.What} {r.Who.Id}", r, () => Row(r))),
-            .. draft.WantsLead ? [new Keyed("lead", null, () => new Border { Child = Parts.Text(L.Text("队伍里要有一位能当负责人的。"), Face.Note, Theme.You, wrap: true), Padding = new(0, 8, 0, 0) })] : Array.Empty<Keyed>(),
+            .. draft.LeadNote is { } problem ? [new Keyed("lead", problem, () => new Border { Child = Parts.Text(problem, Face.Note, Theme.You, wrap: true), Padding = new(0, 8, 0, 0) })] : Array.Empty<Keyed>(),
         ]);
         // Another team taken in its place may have the same Agent there for something else.
         foreach (var seat in draft.Crew.Seats)

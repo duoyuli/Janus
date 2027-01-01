@@ -1087,6 +1087,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "项目可以排顺序：新设置 project_order 按 id 记下现在侧栏里的顺序，新建的在最上面；没有项目的不记",
         steps: &[Step::Existing(steps::projects::the_order_they_show_in)],
     },
+    Migration {
+        version: 176,
+        name: "Grok 不能再担任负责人：绑着 Grok 的数字员工关掉「可以担任负责人」（lead），其余不变，历史里多一版，来源记为迁移；预设和任务里由它带队的队伍不动，用到时写明要换成谁",
+        steps: &[Step::Custom(steps::employees::nobody_leads_on_grok)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

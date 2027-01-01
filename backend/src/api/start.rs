@@ -10,6 +10,7 @@ use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::http::{ApiResult, Body, Wording, reply};
 use janus_library::employee::Employee;
+use janus_library::preset::Crew;
 use janus_library::project::Project;
 use janus_library::quota::QuotaHint;
 use janus_model::chat::NewChat;
@@ -253,17 +254,22 @@ impl App {
             out.push(said(l.pick("临时对话只能和一个人聊", "A temporary chat is with one person only").to_string()));
         }
         let now_on = |agent: String| swap.get(&agent).cloned().unwrap_or(agent);
-        let people = self.library.crew(who).map(|c| c.people()).unwrap_or_default().into_iter();
-        let people: Vec<One> = people
-            .map(|one| match one {
-                One::Agent(id) => One::Agent(now_on(id)),
-                one => one,
-            })
-            .collect();
+        let on = |one: One| match one {
+            One::Agent(id) => One::Agent(now_on(id)),
+            one => one,
+        };
         let employees = self.library.employees(l)?.into_iter().map(|e| e.employee);
         let employees: Vec<Employee> = employees.map(|e| Employee { agent: now_on(e.agent.clone()), ..e }).collect();
         let agents = self.agents.agents()?;
-        let ready = readiness::problems(&people, &employees, &agents, l);
+        let ready = match self.library.crew(who) {
+            Ok(Crew::One(one)) => readiness::problems(&[on(one)], &employees, &agents, l),
+            Ok(Crew::Team(mut team)) => {
+                team.lead = on(team.lead);
+                team.seats.iter_mut().for_each(|s| s.who = on(s.who.clone()));
+                readiness::team_problems(&team, &employees, &agents, l)
+            }
+            Err(_) => vec![],
+        };
         let unready = !ready.is_empty();
         out.extend(ready.into_iter().map(|p| Problem { text: p.text, action: Some(p.action), tab: Some(p.tab) }));
         // Said only once everyone in it can work: someone deleted fails this check too.

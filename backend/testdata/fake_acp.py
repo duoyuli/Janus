@@ -172,8 +172,7 @@ PI_PROVIDER = json.loads(os.environ["JANUS_PI_PROVIDER"]) if os.environ.get("JAN
 PI_BANNER = "pi v0.0.0-fake\n---\n\n## Context\n- AGENTS.md\n"
 # What Janus's launch handed OpenCode: its inline config.
 OPENCODE = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"]) if os.environ.get("OPENCODE_CONFIG_CONTENT") else None
-# Started as Grok (its GROK_HOME set): its opening is `_meta.rules` and `_meta.pluginDirs`, and it reports its goal in
-# its own notification.
+# Started as Grok (its GROK_HOME set): its opening is `_meta.rules` and `_meta.pluginDirs`.
 GROK = bool(os.environ.get("GROK_HOME"))
 # Started as Antigravity (its `--gemini-dir` given), and with the argument that has it ask for nothing, whatever
 # mode its sessions are in.
@@ -1133,17 +1132,6 @@ def prompt(msg):
             "sessionUpdate": "session_info_update", "_meta": {"jetbrains": {"air": {"goal": None}}}}}})
         say(sid, open(go).read())
         return {"stopReason": "end_turn"}
-    if text.startswith("/goal ") and GROK:
-        # Grok: its goal is worked on in this turn, and reported in its own notification.
-        log("goal " + text[len("/goal "):])
-        grok_goal(sid, text[6:], "active")
-        go = os.path.join(DIR, "lead-go")
-        while not os.path.exists(go):
-            if wait_cancel(0.2):
-                return {"stopReason": "cancelled"}
-        grok_goal(sid, text[6:], "complete")
-        say(sid, open(go).read())
-        return {"stopReason": "end_turn"}
     if text.startswith("/goal "):
         log("goal " + text[len("/goal "):])
         broken = os.path.join(DIR, "lead-exit")
@@ -1689,12 +1677,6 @@ def pi_fails(sid, name):
             pi_notice(sid, "warning", {"retrying": {"step": f"{n}/3", "reason": why}})
     pi_notice(sid, "error", {"failed": why})
     return {"stopReason": "end_turn"}
-
-
-def grok_goal(sid, objective, status):
-    """Grok's goal state, in its own notification (`x.ai/session_notification`, `goal_updated`)."""
-    send({"jsonrpc": "2.0", "method": "_x.ai/session_notification", "params": {"sessionId": sid, "update": {
-        "sessionUpdate": "goal_updated", "goal_id": "g1", "objective": objective, "status": status}}})
 
 
 def grok_turn_over(sid, res):

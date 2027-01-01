@@ -220,7 +220,7 @@ impl Library {
                 let into = employees.iter().find(|e| e.id == m.into).expect("looked up above");
                 m.duty = m.duty.take().map(|d| d.trim().to_string()).filter(|d| !d.is_empty() && *d != into.duty);
                 let places = self.places().map_err(|e| e.to_string())?;
-                let cannot_lead = self.cannot_lead(&One::Employee(m.into.clone())).map_err(|e| e.to_string())?;
+                let cannot_lead = self.cannot_lead(&One::Employee(m.into.clone()), lang).map_err(|e| e.to_string())?;
                 merged(m, employees, places, cannot_lead, lang).map(drop).map_err(|e| e.to_string())
             }
         }
@@ -299,7 +299,7 @@ impl Library {
         // connection is held.
         let cannot_lead = match found {
             Some(Open { change: TidyChange::Merge(m), .. }) if accept => {
-                self.cannot_lead(&One::Employee(m.into.clone()))?
+                self.cannot_lead(&One::Employee(m.into.clone()), lang)?
             }
             _ => None,
         };

@@ -13,11 +13,14 @@ package struct CrewRows: View {
     var emptiable = false
     /// The lead stays: the task is under way, and who leads it knows everything so far.
     var leadStays = false
-    package init(store: AppStore, crew: Binding<Crew>, emptiable: Bool = false, leadStays: Bool = false) {
+    /// What is wrong with its lead is said elsewhere on the page, by the server.
+    var leadSaid = false
+    package init(store: AppStore, crew: Binding<Crew>, emptiable: Bool = false, leadStays: Bool = false, leadSaid: Bool = false) {
         self.store = store
         _crew = crew
         self.emptiable = emptiable
         self.leadStays = leadStays
+        self.leadSaid = leadSaid
     }
 
     package var body: some View {
@@ -27,8 +30,8 @@ package struct CrewRows: View {
                 row(seat)
             }
             Color.line.frame(height: 1)
-            if crew.lead == nil, crew.seats.count > 1 {
-                Text(L.text("队伍里要有一位能当负责人的。")).font(.note).foregroundStyle(Color.you).padding(.top, 8)
+            if crew.sessions > 1, !leadStays, crew.lead == nil || !leadSaid, let problem = store.leadProblem(crew) {
+                Text(problem).font(.note).foregroundStyle(Color.you).padding(.top, 8)
             }
         }
     }
@@ -51,7 +54,7 @@ package struct CrewRows: View {
                 Tag(L.text("负责人"))
             } else if team {
                 if store.canLead(seat.who), !leadStays {
-                    Button(L.text("设为负责人")) { change { $0.lead = seat.who } }.buttonStyle(.option)
+                    LeadButton { change { $0.lead = seat.who } }
                 }
                 CloneStepper(count: clones(seat.who), most: store.maxClones, name: person.name)
             }
@@ -74,6 +77,16 @@ package struct CrewRows: View {
 
     private func clones(_ who: One) -> Binding<Int> { seat(who, \.clones, or: 1) }
     private func job(_ who: One) -> Binding<String> { seat(who, \.job, or: "") }
+}
+
+/// Puts whoever it stands beside in charge.
+private struct LeadButton: View {
+    let pick: () -> Void
+    @Local private var probe = UUID()
+
+    var body: some View {
+        Button(L.text("设为负责人"), action: pick).buttonStyle(.option).probedButton(L.text("设为负责人"), id: probe, action: pick)
+    }
 }
 
 /// The button that adds people to a team, with everyone who may join to tick in a popover under it.

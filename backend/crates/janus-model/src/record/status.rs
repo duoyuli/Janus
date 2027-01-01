@@ -8,7 +8,10 @@ use crate::record::Actor;
 use crate::record::events::EventKind;
 use crate::record::log::{Ev, ev};
 use janus_base::lang::Lang;
+use janus_base::text::{Joined, joined_zh, listed};
+use janus_base::tr;
 use janus_base::wire_enum;
+use serde::{Deserialize, Serialize};
 
 wire_enum! {
     /// The lifecycle of one record, a goal run or a Solo, as `runs.status`, `solos.status` and
@@ -156,7 +159,7 @@ impl RecordFailure {
 
 wire_enum! {
     /// What a restart leaves an unfinished run to (`run.interrupted`'s `data.after`), and a turn after its
-    /// delivery (`lead.failed`'s, always `Person`).
+    /// delivery (`lead.failed`'s: `Person`, or `LeadCannot`).
     pub enum AfterRestart {
         /// A goal: it continues by itself once the service listens.
         GoesOn = "goes_on",
@@ -168,9 +171,40 @@ wire_enum! {
         /// It continued by itself after the last restart and no agent did anything before this
         /// one: it waits for the person.
         NoProgress = "no_progress",
+        /// Its lead is on an Agent that leads nothing any more (`data.cannotLead`): it does not go on.
+        LeadCannot = "lead_cannot",
         /// A chat, a Loop's session, a consolidation, or a run that could not be continued: the
         /// next message or wake opens it, or the person continues it.
         Person = "person",
+    }
+}
+
+/// Why a goal run does not go on though it could: its lead runs on a kind of Agent that leads nothing
+/// any more. Kept with the event that says so, as it was then.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CannotLead {
+    /// What the lead's Agent is, by name.
+    pub kind: String,
+    /// The kinds that can lead instead, by name.
+    pub instead: Vec<String>,
+}
+
+impl CannotLead {
+    /// `text` in a few words, where the run's page says the rest.
+    pub fn briefly(&self, lang: Lang) -> String {
+        let kind = &self.kind;
+        tr!(lang, "{kind} 不能再担任负责人，这个任务只能看", "{kind} can no longer lead, so this run is read-only")
+    }
+
+    pub fn text(&self, lang: Lang) -> String {
+        let (kind, instead) = (&self.kind, listed(&self.instead, lang, Joined::Or));
+        let why = joined_zh(&["这个任务的负责人用的是", kind, "，", kind, "不能再担任负责人"]);
+        let how = joined_zh(&["要接着做，用", &instead, "当负责人重新发起"]);
+        tr!(
+            lang,
+            "{why}，所以不能接着做。已有的改动和记录都在；{how}",
+            "This run's lead is on {kind}, which can no longer lead, so the run can't go on. Its changes and history are kept; to carry on, start a new run led by {instead}"
+        )
     }
 }
 
@@ -210,11 +244,25 @@ impl AfterRestart {
             .unwrap_or_default()
     }
 
+    /// `text` of a `run.interrupted` or `lead.failed` event with data `d`, with what it says of why; none for
+    /// a session that failed by itself.
+    pub fn said(d: &serde_json::Value, lang: Lang) -> Option<String> {
+        let after = AfterRestart::of(d)?;
+        let why = match after {
+            AfterRestart::JanusPaused => AfterRestart::causes(d, lang),
+            AfterRestart::LeadCannot => {
+                CannotLead::deserialize(&d["cannotLead"]).map(|c| c.text(lang)).unwrap_or_default()
+            }
+            _ => d["error"].as_str().unwrap_or_default().to_string(),
+        };
+        Some(after.text(lang, &why))
+    }
+
     /// Why the run stopped, in `lang`: what the restart left it to, or that it could not go on
     /// by itself (`error`, when there is one). For `JanusPaused`, `error` is why Janus had paused
-    /// it (`causes`).
+    /// it (`causes`), for `LeadCannot` who cannot lead it (`CannotLead::text`).
     pub fn text(self, lang: Lang, error: &str) -> String {
-        if !error.is_empty() && self != AfterRestart::JanusPaused {
+        if !error.is_empty() && !matches!(self, AfterRestart::JanusPaused | AfterRestart::LeadCannot) {
             return match lang {
                 Lang::Zh => format!("服务重启后没能自动继续：{error}。可以从中断处继续"),
                 Lang::En => format!(
@@ -240,6 +288,7 @@ impl AfterRestart {
                 "上次重启后自动继续，还没有任何进展又中断了，等你决定是否继续".into(),
                 "It went on by itself after the last restart and stopped again before any progress; it waits for you to decide".into(),
             ),
+            AfterRestart::LeadCannot => (error.into(), error.into()),
             AfterRestart::Person => (
                 "可以从中断处继续，或者直接给某个 Agent 发消息".into(),
                 "It can resume where it stopped, or you can message one of its agents".into(),

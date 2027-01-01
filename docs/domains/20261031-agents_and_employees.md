@@ -31,9 +31,11 @@ flowchart LR
 <a id="lead_capable"></a>
 ### 谁能当负责人
 
-负责人用 Agent 自己的 `/goal` 推进目标，Janus 要跟得上，所以这种 Agent 要做到两点：经 ACP 报告 `/goal` 的状态；工具调用里写明是哪个 MCP 工具，Janus 才认得出它在调看板。做得到的在 `Profile` 里填 `goal`（[`Profile::can_lead`](../../backend/crates/janus-agents/src/kinds/profile.rs)）。代码只看填没填，第二点要接入时自己用真实会话核对。
+负责人只有 Codex 和 Claude Code 能当，别的 Agent 做协作者、对话和值班。负责人用 Agent 自己的 `/goal` 推进目标，Janus 要跟得上，所以这种 Agent 至少做到两点：经 ACP 报告 `/goal` 的状态；工具调用里写明是哪个 MCP 工具，Janus 才认得出它在调看板。做得到的也不一定放开：Grok 两点都做得到，仍然不让它当，这是产品上的决定。放开的在 `Profile` 里填 `goal`（[`Profile::can_lead`](../../backend/crates/janus-agents/src/kinds/profile.rs)），代码只看填没填。
 
 数字员工还要打开「可以担任负责人」（[`Library::cannot_lead`](../../backend/crates/janus-library/src/preset.rs)）。对话和值班不要求能当负责人。
+
+队伍的负责人后来不能当了，谁也不替用户换：预设照样存着，用到时写明谁不能当、能换成谁，用户点「设为负责人」才换。已经开始的任务换不了负责人，见 [Janus 重启之后](20261223-runs.md#recovery)。
 
 <a id="account_login"></a>
 ### 登录和认证方式

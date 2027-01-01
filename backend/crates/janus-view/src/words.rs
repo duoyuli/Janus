@@ -18,6 +18,7 @@ use janus_library::employee::Face;
 use janus_library::employee::looks::Looks;
 use janus_model::employee::hue::Hue;
 use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction, QuotaChoice};
+use janus_model::record::status::CannotLead;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_model::run::critique::Critique;
 use janus_model::run::issues::Issue;
@@ -429,10 +430,24 @@ impl Words {
         }
     }
 
+    /// Why this record of `kind` does not go on: a goal run's lead runs on a kind of Agent that leads nothing
+    /// any more.
+    pub fn cannot_lead(&self, kind: RecordKind) -> Option<CannotLead> {
+        if kind != RecordKind::Goal {
+            return None;
+        }
+        let (lead, _) = self.members.iter().find(|(_, leads)| *leads)?;
+        AgentKind::parse(self.kinds.get(lead)?)?.cannot_lead()
+    }
+
     /// A turn after the delivery that a restart cut off: nothing went wrong with the Agent, and the next message
-    /// goes on with it.
+    /// goes on with it, unless its lead can lead no more.
     pub fn cut_off(&self) -> Problem {
         let l = self.lang;
+        if let Some(off) = self.cannot_lead(RecordKind::Goal) {
+            let what = l.pick("Janus 重启了，这一轮没做完", "Janus restarted before this turn was over");
+            return Problem::new(Owner::User, what, off.text(l));
+        }
         Problem::new(
             Owner::User,
             l.pick("Janus 重启了，这一轮没做完", "Janus restarted before this turn was over"),
@@ -449,6 +464,12 @@ impl Words {
     /// the run goes on from where it stopped instead.
     pub fn paused_problem(&self, d: &Value) -> Problem {
         let l = self.lang;
+        // Dealing with what broke off brings nothing back when its lead can lead no more.
+        if truthy(&d["interrupted"])
+            && let Some(off) = self.cannot_lead(RecordKind::Goal)
+        {
+            return Problem::new(Owner::User, l.pick("任务停下了", "The run stopped"), off.text(l));
+        }
         let causes: Vec<(String, String, String)> = match d["causes"].as_array() {
             Some(causes) => {
                 causes.iter().map(|c| (text(&c["member"]), text(&c["subtask"]), text(&c["error"]))).collect()
@@ -702,7 +723,9 @@ impl Words {
                 let p = self.paused_problem(&o.data);
                 o.title = p.title;
                 o.text = p.fix;
-                o.sub = if truthy(&o.data["interrupted"]) {
+                o.sub = if truthy(&o.data["interrupted"]) && self.cannot_lead(RecordKind::Goal).is_some() {
+                    l.pick("换一个负责人重新发起", "Start a new run with another lead")
+                } else if truthy(&o.data["interrupted"]) {
                     l.pick(
                         "处理好后在任务页从中断处继续，没做完的回到原来的会话接着做",
                         "Once that is dealt with, resume the run from its page; unfinished work goes back into its sessions",

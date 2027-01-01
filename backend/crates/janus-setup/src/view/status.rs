@@ -301,7 +301,7 @@ mod tests {
             none,
             [
                 "No agent has passed its check yet: add one first",
-                "No digital employee can lead yet: bind one to Codex, Claude Code or Grok and let it lead",
+                "No digital employee can lead yet: bind one to Codex or Claude Code and let it lead",
                 "The Steward has no model yet: its API format, address, model and API key",
                 here!("No project yet: the person creates one in the Janus app, choosing a folder on this Mac")
                     .as_str(),
