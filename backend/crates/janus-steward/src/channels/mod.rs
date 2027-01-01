@@ -21,6 +21,7 @@ mod bind;
 mod buttons;
 mod receive;
 mod send;
+mod telegram;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -190,6 +191,7 @@ impl ChannelKind {
     pub(crate) fn traits(self) -> &'static Traits {
         match self {
             ChannelKind::Wechat => &wechat::TRAITS,
+            ChannelKind::Telegram => &telegram::TRAITS,
         }
     }
 
@@ -197,6 +199,7 @@ impl ChannelKind {
     fn open(self, cfg: &StewardConfig) -> Result<Arc<dyn Channel>> {
         Ok(match self {
             ChannelKind::Wechat => Arc::new(wechat::ilink::Ilink::new(&cfg.wechat_url)?),
+            ChannelKind::Telegram => Arc::new(telegram::Telegram::new(&cfg.telegram_url)?),
         })
     }
 

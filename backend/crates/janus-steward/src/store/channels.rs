@@ -17,6 +17,7 @@ wire_enum! {
     /// (`ChannelKind::traits`).
     pub enum ChannelKind {
         Wechat = "wechat",
+        Telegram = "telegram",
     }
 }
 

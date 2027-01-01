@@ -119,7 +119,8 @@ impl Steward {
         let Some(link) = link else {
             stands(&mut view, "off", Tone::Gray, name.to_string(), words.connect);
             // The intro shows once they choose to connect; the button under it says they read it.
-            view["open"] = json!(tr!(l, "连接", "Connect"));
+            // Named, as there is one for each channel.
+            view["open"] = json!(tr!(l, "连接{name}", "Connect {name}"));
             view["ways"] = ways(words.ways);
             return Ok(view);
         };
@@ -142,14 +143,14 @@ impl Steward {
             view["ways"] = ways(words.ways);
             return Ok(view);
         }
-        match self.state.channels.of(kind).trouble.lock().unwrap().clone() {
+        match self.channel_problem(kind, l) {
             None => {
                 stands(&mut view, "connected", Tone::Green, tr!(l, "{name} · 已连接", "{name} · Connected"), "".into())
             }
-            Some(trouble) => {
+            Some(problem) => {
                 let title = tr!(l, "{name} · 暂时收不到消息", "{name} · Not receiving for now");
                 stands(&mut view, "connected", Tone::Amber, title, String::new());
-                view["problem"] = json!(receive_problem(trouble, name, l));
+                view["problem"] = json!(problem);
             }
         }
         let last = link.last_in.map_or_else(|| tr!(l, "还没有", "None yet"), |at| c.date_time(at, l));
@@ -175,6 +176,12 @@ impl Steward {
         view["rows"] = json!(rows);
         Ok(view)
     }
+
+    /// Why `kind`, connected, receives nothing for now; none while it does.
+    pub(crate) fn channel_problem(&self, kind: ChannelKind, l: Lang) -> Option<Problem> {
+        let trouble = self.state.channels.of(kind).trouble.lock().unwrap().clone();
+        trouble.map(|t| receive_problem(t, kind.name(l), l))
+    }
 }
 
 /// The ways to connect, as the page shows them.
@@ -191,10 +198,10 @@ fn ways(ways: Vec<Way>) -> Value {
 }
 
 /// What the steward's page says of them in its top bar, and whether that needs the person: the one
-/// connected, how many are, or the one that lapsed.
+/// connected, how many are, or the one that lapsed or receives nothing for now.
 fn bar(rows: &[Value], l: Lang) -> Value {
-    let of = |state: &str| rows.iter().filter(|r| r["state"] == state).map(|r| &r["title"]).collect::<Vec<_>>();
-    let (lapsed, connected) = (of("lapsed"), of("connected"));
+    let of = |k: &str, v: &Value| rows.iter().filter(|r| r[k] == *v).map(|r| &r["title"]).collect::<Vec<_>>();
+    let (lapsed, connected) = (of("tone", &json!(Tone::Amber)), of("state", &json!("connected")));
     let text = match (lapsed.first(), &connected[..]) {
         (Some(one), _) => (*one).clone(),
         (None, []) => json!(tr!(l, "连接聊天渠道", "Connect a chat app")),

@@ -88,6 +88,7 @@ mod steward_health;
 mod steward_hub;
 mod steward_named;
 mod steward_shown;
+mod steward_telegram;
 mod subtasks;
 mod system;
 mod unresolved;

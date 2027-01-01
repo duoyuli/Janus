@@ -202,6 +202,11 @@ impl Desk {
         self.given.get(key).map_or("", String::as_str)
     }
 
+    /// The language the person reads, for what is said to them on the way.
+    pub(crate) fn language(&self) -> Lang {
+        self.app.k.language()
+    }
+
     /// The binding stands at `stage` now.
     pub(crate) fn show(&self, stage: Stage) {
         self.app.binding_set(self.kind, self.era, |b| b.stage = stage);

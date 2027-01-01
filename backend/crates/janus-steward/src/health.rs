@@ -518,7 +518,10 @@ impl Steward {
             let stands = match self.k.db.channel_link(kind)? {
                 None => tr!(l, "没有连接", "not connected"),
                 Some(link) => match link.lapse.map(|x| x.how) {
-                    None => tr!(l, "已连接", "connected"),
+                    None => match self.channel_problem(kind, l) {
+                        None => tr!(l, "已连接", "connected"),
+                        Some(p) => line(&p),
+                    },
                     Some(Lapse::Paused) => tr!(
                         l,
                         "连接失效，一小时后自动再试；也可以在「设置 › 管家 › 聊天渠道」重新连接",
