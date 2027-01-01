@@ -29,7 +29,7 @@ def real_reopened(ctx, c):
             with concurrent.futures.ThreadPoolExecutor(len(KINDS)) as pool:
                 return dict(zip(KINDS, pool.map(f, KINDS)))
         try:
-            ids = add_agents(ctx, ctx.home, api, c, KINDS, ctx.path("real-reopened", "codex"))
+            ids = add_agents(ctx, ctx.home, api, c, ("claude", "codex", "pi"), ctx.path("real-reopened", "codex"))
             word = {kind: f"{kind}-{secrets.token_hex(4)}" for kind in KINDS}
             chats = each(lambda kind: Chat(api, c, LABELS[kind], ids[kind], f"记住暗号：{word[kind]}。只回复「好」。"))
             first = each(lambda kind: chats[kind].session())
