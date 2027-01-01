@@ -751,9 +751,10 @@ package final class RecordModel {
         let caret = sessionCarets[target]
         suggestTasks[target] = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 120_000_000)
-            guard let self, !Task.isCancelled,
-                  let s = await self.fetchSuggestions(target, draft: draft, caret: caret),
-                  !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled else { return }
+            let s = await self.fetchSuggestions(target, draft: draft, caret: caret)
+            guard !Task.isCancelled else { return }
+            // Not answered: what was offered before is for another draft, and ↩ would wait for this one's.
             self.suggestions[target] = s
         }
     }

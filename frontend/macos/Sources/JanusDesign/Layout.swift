@@ -45,12 +45,15 @@ package struct AdaptiveColumns: Layout {
 /// a part of a page beside the conversation (a request waiting above the composer, the plan, the
 /// messages not sent yet) must never push the page past the window. Its height is what the content
 /// measures inside the scroll view, so the room the page gives it never feeds back into it; the
-/// page's stack then gives it at most a fair share of the room left, the conversation the rest.
+/// page's stack then gives it at most a fair share of the room left, the conversation the rest. However little
+/// that is, `least` of it is in view.
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#constraints
 package struct Yielding<Content: View>: View {
+    private let least: CGFloat
     @ViewBuilder var content: Content
     @Local private var height: CGFloat = 0
-    package init(@ViewBuilder content: () -> Content) {
+    package init(least: CGFloat = 80, @ViewBuilder content: () -> Content) {
+        self.least = least
         self.content = content()
     }
 
@@ -60,7 +63,7 @@ package struct Yielding<Content: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(minHeight: min(height, 80), maxHeight: height)
+        .frame(minHeight: min(height, least), maxHeight: height)
     }
 }
 

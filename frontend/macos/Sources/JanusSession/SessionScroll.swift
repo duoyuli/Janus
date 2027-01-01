@@ -43,6 +43,8 @@ package struct SessionScroll: View {
     @Local private var passed: Int?
     /// How many of the newest rows cover the view twice over, as tall as those built are (`SessionWindow.fit`).
     @Local private var fit = SessionWindow.batch
+    /// The view is taken to a row further up, which is built for it also where rows rush by.
+    @Local private var sought = false
 
     package var body: some View {
         let all = lines
@@ -102,12 +104,13 @@ package struct SessionScroll: View {
         // more are put above what the person reads.)
         // Back at the newest, a turn that was over meanwhile folds.
         .onChange(of: thread.near) { _, near in
+            sought = false
             guard near else { run.away(target); return hold() }
             seen = last
             run.release(target)
         }
-        // The turn that runs in view does not fold over what the person reads further up.
-        .onChange(of: held) { _, id in if let id { run.hold(id, in: target) } }
+        // Neither the turn that runs in view nor the reply folds over what the person reads further up.
+        .onChange(of: held) { _, ids in for id in ids { run.hold(id, in: target) } }
         // Another session, or this one opened again: it starts from the newest batch, the rows
         // the person sees first, the rest of the batch a step a frame after them. Opened by 「@你」, at that row.
         .onAppear {
@@ -137,13 +140,16 @@ package struct SessionScroll: View {
     /// out of view again, or gone, before anyone got to them.
     private func first(_ all: [Line]) -> Int {
         let start = SessionWindow.start(all.map(\.id), from: run.sessionFrom[target], step: step)
-        return thread.near && SessionWindow.rushes(rows) ? max(start, all.count - fit) : start
+        return thread.near && !sought && SessionWindow.rushes(rows) ? max(start, all.count - fit) : start
     }
 
-    /// The running turn in view, by its row, while the person reads further up.
-    private var held: Int? {
-        guard !thread.near, case .head(let id, _, true?, _)? = rows.last(where: { if case .head(_, let t, _, _) = $0 { t.running } else { false } }) else { return nil }
-        return id
+    /// What would fold as the conversation goes on, by its row, while the person reads further up: the running turn once it
+    /// is over (its line goes where there is no work under it), and the newest reply, shown whole, once there is a newer one.
+    private var held: [Int] {
+        guard !thread.near else { return [] }
+        let turn = rows.last { if case .head(_, let t, _, _) = $0 { t.running } else { false } }
+        let reply = rows.last { if case .text(_, _, true, nil, _) = $0 { true } else { false } }
+        return [turn.flatMap { if case .head(let id, _, let open, _) = $0, open != false { id } else { nil } }, reply?.id].compactMap { $0 }
     }
 
     /// The live preview's row, always last.
@@ -175,7 +181,7 @@ package struct SessionScroll: View {
     private func reveal(_ id: Int) {
         let ids = lines.map(\.id)
         guard let i = ids.firstIndex(of: id), i < SessionWindow.start(ids, from: run.sessionFrom[target], step: step) else { return }
-        run.sessionFrom[target] = id
+        (run.sessionFrom[target], sought) = (id, true)
     }
 
     @ViewBuilder private func line(_ l: Line) -> some View {
@@ -247,7 +253,7 @@ package struct SessionScroll: View {
             }
         case .item(let e, _): SessionItem(run: run, st: st, e: e, docked: docked)
         case .head(let id, let t, let open, _):
-            TurnHead(run: run, st: st, target: target, turn: t, quiet: t.running ? quiet : nil, open: open) { toggle(r.id, !(open ?? false)) }
+            TurnHead(run: run, st: st, target: target, turn: t, quiet: t.running ? quiet : nil, open: open, held: run.sessionHeld[target]?.contains(id) == true) { toggle(r.id, !(open ?? false)) }
                 // The line at the end makes the page taller, which moves this one further out of view while the
                 // end is followed, and back into it when the line goes: neither undoes the other.
                 .onGeometryChange(for: Bool.self) { t.running && $0.frame(in: .scrollView).maxY < SessionRhythm.block } action: { out in
@@ -291,6 +297,7 @@ package struct SessionScroll: View {
     }
 
     private func toEnd() {
+        sought = false
         // Back to the newest batch: what is dropped above is out of view on the way to the end.
         if run.sessionFrom[target] != nil { step = SessionWindow.steps.count; run.sessionFrom[target] = nil }
         thread.go(to: .end, animated: false)

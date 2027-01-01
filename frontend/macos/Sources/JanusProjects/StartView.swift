@@ -17,6 +17,7 @@ package struct StartView: View {
     @Local private var adding = false
     @Local private var picker = SuggestionPicker()
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.sendKey) private var sendKey
 
     package init(store: AppStore, start: StartStore, place: StartPlace) {
         self.store = store
@@ -183,7 +184,7 @@ package struct StartView: View {
         return Composer(text: text, images: Binding(get: { start.images }, set: { start.images = $0 }),
                         placeholder: one.map { L.text("想让 \($0) 做什么？") } ?? L.text("想要什么结果？写清楚怎样算完成，负责人会拆开派下去。"),
                         disabled: start.starting, minHeight: 76, focus: start.prepared, focusOnAppear: true, caret: caret,
-                        onNavigate: { picker.handle($0, draft: text, caret: caret) }, large: true) { send() } footer: {
+                        onNavigate: { picker.handle($0, draft: text, caret: caret, enter: { if sendKey == .returnKey { send() } }) }, large: true) { send() } footer: {
             HStack(spacing: 2) {
                 if one != nil {
                     ScrollView(.horizontal, showsIndicators: false) {

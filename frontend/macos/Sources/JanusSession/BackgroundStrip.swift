@@ -11,6 +11,8 @@ struct BackgroundStrip: View {
     let run: RecordModel
     let target: SessionTarget
     let running: Served.Session.Background
+    /// How much of what the commands wrote is in view where there is little room.
+    var least: CGFloat = 80
     @Local private var open = false
     @Local private var foldId = UUID()
 
@@ -32,7 +34,7 @@ struct BackgroundStrip: View {
             }
             if open {
                 // Long output scrolls in its place, below the conversation's share of the page.
-                Yielding {
+                Yielding(least: least) {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(running.commands) { c in
                             VStack(alignment: .leading, spacing: 4) {
@@ -99,20 +101,30 @@ private struct BackgroundOutput: View {
     }
 }
 
-/// The last lines of what a command wrote so far, as its own terminal ends.
-private struct LiveOutput: View {
+/// The last lines of what a command wrote so far, as its own terminal ends: each on one row, so that a long one does not
+/// push the newest out of view.
+struct LiveOutput: View {
     let output: String
     let lines: Int
 
     var body: some View {
-        let all = output.components(separatedBy: "\n")
+        let (last, cut) = Self.last(lines, of: output)
         VStack(alignment: .leading, spacing: 2) {
-            if all.count > lines { Text(L.text("更早的输出没有显示")).font(.fine).foregroundStyle(Color.faint) }
-            Text(verbatim: all.suffix(lines).joined(separator: "\n")).font(.mono).foregroundStyle(Color.dim).lineLimit(lines)
+            if cut { Text(L.text("更早的输出没有显示")).font(.fine).foregroundStyle(Color.faint) }
+            ForEach(Array(last.enumerated()), id: \.offset) { _, l in
+                Text(verbatim: String(l)).font(.mono).foregroundStyle(Color.dim).lineLimit(1).truncationMode(.tail)
+            }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.field))
         .selectable()
+    }
+
+    /// The last `count` lines of `output`, and whether there are others before them.
+    static func last(_ count: Int, of output: String) -> (lines: [Substring], cut: Bool) {
+        // What it wrote ends with the end of its last line.
+        let all = (output.last?.isNewline == true ? output.dropLast() : output[...]).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        return (all.suffix(count), all.count > count)
     }
 }

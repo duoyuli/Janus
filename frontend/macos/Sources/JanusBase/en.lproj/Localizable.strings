@@ -980,6 +980,9 @@
 "展开这一轮的工作过程" = "Expand this turn's work";
 "正在工作 · %@" = "Working · %@";
 "更早的输出没有显示" = "Earlier output not shown";
+"下面的改动还有 %lld 行没有显示" = "%lld more lines of the change below are not shown";
+"输入框里最多放 %lld 张图片，先去掉几张" = "The message box holds up to %lld images; remove some first";
+"这条消息的图片读不出来，它还在原处" = "This message's images can't be read; it stays where it is";
 "全部输出" = "All Output";
 "显示全部 %lld 行" = "Show All %lld Lines";
 "新增" = "Added";

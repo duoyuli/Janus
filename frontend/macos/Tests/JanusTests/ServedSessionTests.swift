@@ -204,6 +204,27 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
     #expect(!picker.handle(.accept, draft: text, caret: at))
 }
 
+/// ↩ on a list that turns out to have nothing for the word does what it does without one; Tab has nothing to do, and a
+/// draft written on meanwhile is not sent for it, nor anything put in it.
+@Test func returnOnAListWithNothingIsTheFields() {
+    let picker = SuggestionPicker(), was = Served.Session.Suggestions(["rows": [["label": "@app/", "completion": "@app/", "caret": 5]]], before: "@")
+    var draft = "", sent: [String] = [], caret: DraftCaret?
+    let text = Binding(get: { draft }, set: { draft = $0 }), at = Binding(get: { caret }, set: { caret = $0 })
+    func answered(_ key: ComposerNav, writes: String = "", _ rows: [Served.Session.Suggestions.Row]) -> String {
+        draft = "@nobody"
+        picker.show(was.rows, waiting: true, draft: text, caret: at)
+        #expect(picker.handle(key, draft: text, caret: at, enter: { sent.append(draft) }))
+        draft += writes
+        picker.show(rows, waiting: false, draft: text, caret: at)
+        return draft
+    }
+    #expect(answered(.enter, []) == "@nobody" && sent == ["@nobody"])
+    #expect(answered(.accept, []) == "@nobody" && sent.count == 1)
+    #expect(answered(.enter, writes: " 好", []) == "@nobody 好" && sent.count == 1)
+    #expect(answered(.enter, writes: " 好", was.rows) == "@nobody 好" && sent.count == 1)
+    #expect(answered(.enter, was.rows) == "@app/" && sent.count == 1)
+}
+
 /// The run's diff, what a delivery hands over and live previews read back as served; a diff
 /// output says whose changes it holds.
 @Test func diffsDocumentsAndPreviewsReadBack() {

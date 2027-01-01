@@ -128,7 +128,8 @@ extension Composer where Footer == EmptyView {
 }
 
 /// The keys a composer hands to the suggestions open above it.
-package enum ComposerNav { case up, down, accept, dismiss }
+/// `enter` takes a suggestion as `accept` does; where there is none it is the field's own key again.
+package enum ComposerNav { case up, down, accept, enter, dismiss }
 
 /// Thumbnails of the images about to be sent, each shown large on a click and with a way to
 /// take it out.
@@ -255,7 +256,8 @@ package struct ComposerField: NSViewRepresentable {
             switch event.keyCode {
             case 126 where mods.isEmpty: return .up
             case 125 where mods.isEmpty: return .down
-            case 48 where mods.isEmpty, 36 where mods.isEmpty, 76 where mods.isEmpty: return .accept
+            case 48 where mods.isEmpty: return .accept
+            case 36 where mods.isEmpty, 76 where mods.isEmpty: return .enter
             case 53: return .dismiss
             default: return nil
             }

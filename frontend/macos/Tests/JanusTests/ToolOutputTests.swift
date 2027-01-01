@@ -22,6 +22,26 @@ private func diff(_ lines: Int, path: String = "/w/a.py", long: Bool = false, re
     #expect(diff(2, rest: 90).rest == 90)
 }
 
+/// An edit that failed says why under what it would have changed; one that went through has nothing to add.
+@Test @MainActor func aFailedEditSaysWhy() {
+    func height(_ state: String, _ output: String) -> CGFloat {
+        let e = Event(["seq": 2, "ts": 2000, "type": "tool.call", "actor": "lead", "text": "", "data": ["tool": "edit", "callId": "c", "input": "a.py", "output": JSON(output)]])
+        let st = Served.Record(["run": ["status": "running", "goal": "x"], "diffs": ["2": [["path": "/w/a.py", "added": 1, "removed": 0, "lines": [["mark": "+", "text": "x", "line": 1]]]]],
+                                "lines": ["2": ["kind": "tool", "verb": "编辑", "what": "a.py", "mono": true, "state": JSON(state), "icon": "pencil"]]], events: [e])
+        return NSHostingView(rootView: ToolRow(run: RecordModel(id: "failed-edit", owner: .run, store: testStore), st: st, e: e).frame(width: 500)).fittingSize.height
+    }
+    #expect(height("failed", "old text not found") > height("failed", "") + 20)
+    #expect(height("done", "ok") == height("done", ""))
+}
+
+/// The newest of what a command wrote is what is in view: one row a line, and the end of the last line is no line.
+@Test @MainActor func theNewestOutputIsTheOneInView() {
+    let (lines, cut) = LiveOutput.last(2, of: "one\n\(String(repeating: "x", count: 900))\nthree\n")
+    #expect(lines.map(\.count) == [900, 5] && cut)
+    #expect(LiveOutput.last(8, of: "one\n\ntwo").lines == ["one", "", "two"] && !LiveOutput.last(3, of: "a\nb\nc\n").cut)
+    #expect(LiveOutput.last(8, of: "a\r\nb\r\n").lines.count == 2)
+}
+
 /// What the color and the sign say to the eye is said to VoiceOver.
 @Test @MainActor func aChangedLineIsSaidWithWhatWasDoneToIt() {
     let said = { (mark: String, line: JSON) in InlineDiff.said(ServedDiff(["path": "a", "lines": [["mark": JSON(mark), "text": "return 0", "line": line]]]).lines[0]) }

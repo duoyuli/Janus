@@ -100,14 +100,14 @@ package enum CodeColors {
         private static let recent = Locked<[Growing]>([])
 
         static func going(on code: String, _ language: CodeLanguage) -> Growing {
-            let known = recent.read { $0.filter { $0.language === language && code.hasPrefix($0.done) } }
+            let known = recent.read { $0.filter { $0.language === language && code.utf8.starts(with: $0.done.utf8) } }
             return known.max { $0.length < $1.length } ?? Growing(language: language, place: language.start)
         }
 
         static func keep(_ text: Growing) {
             guard !text.done.isEmpty else { return }
             recent.change { kept in
-                kept.removeAll { $0.language === text.language && text.done.hasPrefix($0.done) }
+                kept.removeAll { $0.language === text.language && text.done.utf8.starts(with: $0.done.utf8) }
                 kept.append(text)
                 if kept.count > 4 { kept.removeFirst() }
             }
