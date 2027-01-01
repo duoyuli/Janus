@@ -105,8 +105,11 @@ def waiting(ctx, c):
         st = ctx.app.until(lambda s: "复制" not in s["clickable"], "指针移开后收起", "point-at 1,1")
 
     # Sent now, it stops the turn of an agent that takes no steering.
-    h.act("message", member="lead", text="[slow] 慢慢做")
-    wait(lambda: prompts()[-1] == "[slow] 慢慢做", "新的一轮开始", 30)
+    if ctx.app:  # With the picture that came back above, which leaves the composer empty.
+        ctx.app.do(here, "draft member:lead [slow] 慢慢做", "press command-return")
+    else:
+        h.act("message", member="lead", text="[slow] 慢慢做")
+    wait(lambda: prompts()[-1].startswith("[slow] 慢慢做"), "新的一轮开始", 30)
 
     # The newest one dropped, Esc takes back the one before it.
     kept, dropped = queue("这条留着"), queue("这条不要")
