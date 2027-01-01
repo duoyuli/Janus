@@ -5,7 +5,7 @@
 //! two things: an event is answered only once it is kept (`Socket::answered`), and the connection
 //! counts as gone when a ping brings nothing back.
 
-use super::api::{App, Trouble, client};
+use super::api::{App, Trouble};
 use super::frame::{CONTROL, DATA, Frame};
 use anyhow::{Context, Result, bail};
 use reqwest::header::{CONNECTION, UPGRADE};
@@ -159,7 +159,8 @@ impl super::Feishu {
         let service = url.query_pairs().find(|(k, _)| k == "service_id").and_then(|(_, v)| v.parse().ok());
         let key = generate_key();
         let res = self
-            .upgrading
+            .api
+            .upgrades()
             .get(url)
             .header(CONNECTION, "Upgrade")
             .header(UPGRADE, "websocket")
@@ -167,7 +168,10 @@ impl super::Feishu {
             .header("Sec-WebSocket-Key", &key)
             .send()
             .await
-            .map_err(|_| away("连不上长连接"))?;
+            .map_err(|_| {
+                self.api.unreached();
+                away("连不上长连接")
+            })?;
         let said = |k: &str| res.headers().get(k).and_then(|v| v.to_str().ok());
         if res.status() != StatusCode::SWITCHING_PROTOCOLS {
             let number = |k: &str| said(k).and_then(|v| v.parse::<i64>().ok()).filter(|n| *n != 0);
@@ -195,11 +199,6 @@ fn refused(code: i64) -> String {
     } else {
         format!("长连接没有连上，错误码 {code}")
     }
-}
-
-/// The client the WebSocket is opened with: HTTP/1.1, which alone can be upgraded.
-pub(super) fn upgrading() -> Result<reqwest::Client> {
-    Ok(client().http1_only().build()?)
 }
 
 impl Socket {

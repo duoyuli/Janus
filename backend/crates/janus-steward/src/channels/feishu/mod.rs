@@ -150,8 +150,6 @@ fn log(what: impl std::fmt::Display) {
 #[derive(Clone)]
 pub(in crate::channels) struct Feishu {
     api: Api,
-    /// What opens the long connection (`socket::upgrading`).
-    upgrading: reqwest::Client,
     line: Arc<tokio::sync::Mutex<Option<Line>>>,
 }
 
@@ -224,7 +222,7 @@ fn app(c: &Creds) -> App {
 impl Feishu {
     /// `stand_in`: where the platforms are in tests; empty for their own.
     pub(in crate::channels) fn new(stand_in: &str) -> Result<Feishu> {
-        Ok(Feishu { api: Api::new(stand_in)?, upgrading: socket::upgrading()?, line: Default::default() })
+        Ok(Feishu { api: Api::new(stand_in)?, line: Default::default() })
     }
 
     /// Listen to `app` over `line`, what came being kept up to `cursor`, until something comes or `wait` is

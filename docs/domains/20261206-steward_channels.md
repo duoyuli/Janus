@@ -67,7 +67,7 @@
 
 - **两种连法**（[`register.rs`](../../backend/crates/janus-steward/src/channels/feishu/register.rs)）：扫码由飞书创建应用，扫码的人就是本人；或者填自己建好的应用，再把应用上显示的 6 位数字发给机器人，发来的人就是本人。数字错 5 次就停下。
 - **手填的应用要先连上，才能在开放平台保存「使用长连接」**，所以订阅和发布放在填完 App ID 之后做，Janus 连着等。
-- **由 Janus 发起长连接**（[`socket.rs`](../../backend/crates/janus-steward/src/channels/feishu/socket.rs)），本机不开监听。间隔照飞书给的来；心跳没有回应就当断了，睡眠醒来立刻重连。
+- **由 Janus 发起长连接**（[`socket.rs`](../../backend/crates/janus-steward/src/channels/feishu/socket.rs)），本机不开监听。间隔照飞书给的来；心跳没有回应就当断了，睡眠醒来立刻重连。走系统代理，连不上后重新读一次代理设置。
 - **先存下再确认**：下一次从新的位置接着收，才告诉飞书这条收到了。没确认的飞书会再发，按消息的编号认出来，不重复回答。
 - **坏数据不影响后面的**：读不懂的帧和事件跳过，帧的字段、分段的数量和总长都有上限（[`frame.rs`](../../backend/crates/janus-steward/src/channels/feishu/frame.rs)）。
 - 带按钮的消息发成卡片，点击也从长连接来。飞书显示不了的卡片和 Markdown 改发纯文字，内容不丢（[`message.rs`](../../backend/crates/janus-steward/src/channels/feishu/message.rs)）。

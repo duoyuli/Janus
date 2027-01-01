@@ -8,7 +8,7 @@
 use anyhow::{Context, Result, bail};
 use reqwest::{Method, StatusCode, Url};
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -187,32 +187,81 @@ struct Token {
     until: Instant,
 }
 
-/// The HTTP client every call goes through: TLS 1.2 or later, no redirect followed, and the
-/// system's proxy.
+/// The HTTP clients everything goes through: TLS 1.2 or later, no redirect followed, and the system's
+/// proxy, but for a stand-in, which is on this computer.
+struct Clients {
+    calls: reqwest::Client,
+    /// What the long connection is opened with: HTTP/1.1, which alone can be upgraded.
+    upgrades: reqwest::Client,
+}
+
+impl Clients {
+    fn new(stand_in: bool) -> Result<Clients> {
+        let client = || {
+            let c = reqwest::Client::builder()
+                .min_tls_version(reqwest::tls::Version::TLS_1_2)
+                .redirect(reqwest::redirect::Policy::none())
+                .user_agent(format!("Janus/{}", janus_base::config::version()));
+            if stand_in { c.no_proxy() } else { c }
+        };
+        Ok(Clients { calls: client().build()?, upgrades: client().http1_only().build()? })
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Api {
     pub places: Places,
-    http: reqwest::Client,
+    /// Made again once the platform is out of reach: what proxy the system uses is read as they are made.
+    clients: Arc<Mutex<Clients>>,
     token: Arc<tokio::sync::Mutex<Option<Token>>>,
-}
-
-/// The client's settings, the ones the long connection's has too.
-pub(super) fn client() -> reqwest::ClientBuilder {
-    reqwest::Client::builder()
-        .min_tls_version(reqwest::tls::Version::TLS_1_2)
-        .redirect(reqwest::redirect::Policy::none())
-        .user_agent(format!("Janus/{}", janus_base::config::version()))
 }
 
 impl Api {
     pub(super) fn new(stand_in: &str) -> Result<Api> {
-        Ok(Api { places: Places::new(stand_in)?, http: client().build()?, token: Arc::default() })
+        let places = Places::new(stand_in)?;
+        let clients = Clients::new(places.stand_in.is_some())?;
+        Ok(Api { places, clients: Arc::new(Mutex::new(clients)), token: Arc::default() })
+    }
+
+    fn http(&self) -> reqwest::Client {
+        self.clients.lock().unwrap().calls.clone()
+    }
+
+    pub(super) fn upgrades(&self) -> reqwest::Client {
+        self.clients.lock().unwrap().upgrades.clone()
+    }
+
+    /// The platform could not be reached: the next try goes by what proxy the system has then.
+    pub(super) fn unreached(&self) {
+        if let Ok(new) = Clients::new(self.places.stand_in.is_some()) {
+            *self.clients.lock().unwrap() = new;
+        }
+    }
+
+    /// The answer to `req`, at most `max` bytes of it: its status, the seconds until a limit ends, its body.
+    async fn answer(&self, req: reqwest::RequestBuilder, max: usize) -> Result<(StatusCode, Option<u64>, Vec<u8>)> {
+        let failed = |e: reqwest::Error| {
+            self.unreached();
+            anyhow::anyhow!(if e.is_timeout() { "没有及时回答" } else { "连不上" })
+        };
+        let mut res = req.send().await.map_err(failed)?;
+        let reset = res.headers().get("x-ogw-ratelimit-reset").and_then(|v| v.to_str().ok()?.parse().ok());
+        let mut body = vec![];
+        while let Some(chunk) = res.chunk().await.map_err(failed)? {
+            body.extend_from_slice(&chunk);
+            if body.len() > max {
+                bail!("返回的内容太大");
+            }
+        }
+        Ok((res.status(), reset, body))
     }
 
     /// Send `req` and read its answer: the platform's `code` with it, or why there is none.
     async fn ask(&self, req: reqwest::RequestBuilder, what: &str) -> Result<Value, Trouble> {
-        let (status, reset, body) =
-            answer(req.timeout(API_TIMEOUT), ANSWER_MAX).await.map_err(|e| Trouble::Away(format!("{what}：{e}")))?;
+        let (status, reset, body) = self
+            .answer(req.timeout(API_TIMEOUT), ANSWER_MAX)
+            .await
+            .map_err(|e| Trouble::Away(format!("{what}：{e}")))?;
         let v: Option<Value> = serde_json::from_slice(&body).ok();
         match trouble(status, v.as_ref().and_then(|v| v["code"].as_i64()), reset) {
             None => Ok(v.unwrap_or_default()),
@@ -224,8 +273,9 @@ impl Api {
     /// The whole of an answer, whatever its status: what registration says with HTTP 400 too.
     pub(super) async fn form(&self, url: String, fields: &[(&str, &str)], what: &str) -> Result<Value> {
         let body = Url::parse_with_params("http://form.invalid", fields)?.query().unwrap_or_default().to_string();
-        let req = self.http.post(url).header("Content-Type", "application/x-www-form-urlencoded").body(body);
-        let (status, _, body) = answer(req.timeout(API_TIMEOUT), ANSWER_MAX).await.with_context(|| what.to_string())?;
+        let req = self.http().post(url).header("Content-Type", "application/x-www-form-urlencoded").body(body);
+        let (status, _, body) =
+            self.answer(req.timeout(API_TIMEOUT), ANSWER_MAX).await.with_context(|| what.to_string())?;
         serde_json::from_slice(&body).ok().with_context(|| format!("{what}：返回 HTTP {}", status.as_u16()))
     }
 
@@ -234,7 +284,7 @@ impl Api {
         if self.places.site(base).is_none() {
             return Err(Trouble::Away("接口地址不是飞书或 Lark 的".into()));
         }
-        let req = self.http.post(format!("{base}{path}")).header("locale", "zh");
+        let req = self.http().post(format!("{base}{path}")).header("locale", "zh");
         self.ask(json_body(req, body), what).await
     }
 
@@ -280,7 +330,7 @@ impl Api {
         let mut gone: Option<String> = None;
         loop {
             let token = self.token(app, gone.as_deref()).await?;
-            let mut req = self.http.request(method.clone(), format!("{}{path}", app.base)).bearer_auth(&token);
+            let mut req = self.http().request(method.clone(), format!("{}{path}", app.base)).bearer_auth(&token);
             if let Some(b) = body {
                 req = json_body(req, b);
             }
@@ -300,8 +350,8 @@ impl Api {
     pub(super) async fn picture(&self, app: &App, message: &str, key: &str) -> Result<Vec<u8>> {
         let token = self.token(app, None).await.map_err(|t| anyhow::anyhow!("{t}"))?;
         let path = format!("/open-apis/im/v1/messages/{message}/resources/{key}?type=image");
-        let req = self.http.get(format!("{}{path}", app.base)).bearer_auth(&token).timeout(PICTURE_TIMEOUT);
-        let (status, _, body) = answer(req, janus_model::attachments::MAX_IMAGE_BYTES).await?;
+        let req = self.http().get(format!("{}{path}", app.base)).bearer_auth(&token).timeout(PICTURE_TIMEOUT);
+        let (status, _, body) = self.answer(req, janus_model::attachments::MAX_IMAGE_BYTES).await?;
         if !status.is_success() {
             let code = serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["code"].as_i64());
             bail!("下载失败（{}）", code.unwrap_or(i64::from(status.as_u16())));
@@ -312,21 +362,6 @@ impl Api {
 
 fn json_body(req: reqwest::RequestBuilder, body: &Value) -> reqwest::RequestBuilder {
     req.header("Content-Type", "application/json; charset=utf-8").body(body.to_string())
-}
-
-/// The answer to `req`, at most `max` bytes of it: its status, the seconds until a limit ends, its body.
-async fn answer(req: reqwest::RequestBuilder, max: usize) -> Result<(StatusCode, Option<u64>, Vec<u8>)> {
-    let failed = |e: reqwest::Error| anyhow::anyhow!(if e.is_timeout() { "没有及时回答" } else { "连不上" });
-    let mut res = req.send().await.map_err(failed)?;
-    let reset = res.headers().get("x-ogw-ratelimit-reset").and_then(|v| v.to_str().ok()?.parse().ok());
-    let mut body = vec![];
-    while let Some(chunk) = res.chunk().await.map_err(failed)? {
-        body.extend_from_slice(&chunk);
-        if body.len() > max {
-            bail!("返回的内容太大");
-        }
-    }
-    Ok((res.status(), reset, body))
 }
 
 #[cfg(test)]
