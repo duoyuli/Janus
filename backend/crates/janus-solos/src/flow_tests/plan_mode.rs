@@ -333,3 +333,37 @@ async fn words_with_an_approved_plan_join_the_turn() {
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Two say at the same moment what to change in a plan: one of them answers it, and what the other said reaches the
+/// agent with the next message instead of staying on its way for good.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_said_to_a_plan_just_answered_is_not_lost() {
+    let h = with_planner("plan-two", "planner", "claude");
+    let id = open(&h, "planner", plan_pick("claude")).await;
+    say(&h, &id, "写一句问候 [change:hello.txt]");
+    for n in 1..=4 {
+        let asked = plan(&h, &id, n).await;
+        let o = asked["options"].as_array().unwrap().iter().find(|o| o["plan"] == "revise").unwrap();
+        let word = |note: String| {
+            action_of(json!({ "type": "approve", "key": asked["key"], "member": "lead", "allow": false,
+                "option": o["optionId"], "label": o["name"], "note": note }))
+        };
+        let (solo, at_once) = (h.solos.solo(&id).unwrap(), std::sync::Barrier::new(2));
+        std::thread::scope(|s| {
+            for who in ["甲", "乙"] {
+                let (solo, at_once, word, h) = (&solo, &at_once, word(format!("{who}说第 {n} 版")), &h);
+                s.spawn(move || {
+                    at_once.wait();
+                    let _ = h.solos.solo_action(solo, &word);
+                });
+            }
+        });
+    }
+    plan(&h, &id, 5).await;
+    let evs = events(&h.solos, &id);
+    let went: Vec<Value> = data_of(&evs, "message.routed").into_iter().map(|d| d["id"].clone()).collect();
+    for m in data_of(&evs, "user.message") {
+        assert!(went.contains(&m["id"]), "nobody has it: {m}");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
