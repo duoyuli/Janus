@@ -67,8 +67,6 @@ public sealed partial class DiagramPage : IDiagramPage
         };
         view.Navigate(Address);
         if (!await opened.Task) return false;
-        // A page taller or wider than the picture has bars, and their corners were drawn at the picture's edge.
-        await Call("Emulation.setScrollbarsHidden", Json.Of(("hidden", true)));
         itself = (await Call("Runtime.evaluate", Json.Of(("expression", "globalThis"))))["result"]["objectId"].Str;
         return itself.Length > 0;
     }
