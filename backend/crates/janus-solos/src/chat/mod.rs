@@ -23,7 +23,9 @@ use crate::solo::kind::KindHooks;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_agents::plan_mode;
 use janus_agents::quota::Needs;
+use janus_agents::session_options::session_label;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
@@ -40,11 +42,11 @@ use janus_model::record::log::ev;
 use janus_model::tools::MemoryAccess;
 use janus_model::who::One;
 use janus_model::worktrees::StartedBy;
-use janus_session::ProjectOf;
 use janus_session::action::By;
 use janus_session::action::RecordAction;
 use janus_session::action::SessionTarget;
 use janus_session::converse::Next;
+use janus_session::{Member, ProjectOf};
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::json;
@@ -65,9 +67,10 @@ impl Solos {
             "" => None,
             id => Some(self.library.project(id)?),
         };
-        let NewChat { id, text, images, passed, .. } = c;
+        let NewChat { id, text, images, passed, controls: picks, .. } = c;
         let id = if id.is_empty() { janus_base::util::new_id("r") } else { id };
-        let member = self.single_member(&employee)?;
+        let mut member = self.single_member(&employee)?;
+        self.in_picked_plan_mode(&mut member, &employee, &picks)?;
         let lang = self.k.language();
         let said_by = if matches!(origin, RecordOrigin::Steward { .. }) { By::Steward } else { By::Person };
         let by = match origin {
@@ -155,12 +158,22 @@ impl Solos {
         {
             employee.model = member.model;
             employee.effort = member.effort;
-            if member.session.is_object() {
-                employee.session = member.session;
+            let began = member.began.unwrap_or(member.session);
+            if began.is_object() {
+                employee.session = began;
             }
         }
         let options = self.agents.agent(&employee.agent).ok().and_then(|c| c.options).unwrap_or_default();
         Ok(with_picks(employee, picks, &options))
+    }
+
+    /// Has the one in a chat about to start, made from `employee`, open in its agent's plan mode when that is
+    /// among the `picks` for it: what an employee or the last chat kept never starts one.
+    fn in_picked_plan_mode(&self, m: &mut Member, employee: &Employee, picks: &Map<String, Value>) -> Result<()> {
+        let agent = self.agents.agent(&m.agent)?;
+        m.session = plan_mode::chat_session(&employee.session, &json!(picks), &agent);
+        m.permission = session_label(&m.session, agent.controls());
+        Ok(())
     }
 
     /// The session options a chat with `who` would open with (`POST /api/start/draft`), on the Agent
@@ -175,14 +188,17 @@ impl Solos {
     ) -> Result<Value> {
         let employee = self.chat_with(who, picks, swap)?;
         let Ok(agent) = self.agents.agent(&employee.agent) else { return Ok(Value::Null) };
-        let Some(mut options) = agent.options.clone() else { return Ok(Value::Null) };
+        if agent.options.is_none() {
+            return Ok(Value::Null);
+        }
+        let mut options = plan_mode::chat_options(&agent);
         options["effort"] = janus_agents::session_options::effort_on(&options, &employee.model);
         for (cat, chosen) in [("model", &employee.model), ("effort", &employee.effort)] {
             if !chosen.is_empty() && options[cat].is_object() {
                 options[cat]["current"] = json!(chosen);
             }
         }
-        let session = janus_agents::session_options::member_session(&employee.session, &agent);
+        let session = plan_mode::chat_session(&employee.session, &json!(picks), &agent);
         for c in options["controls"].as_array_mut().into_iter().flatten() {
             if let Some(v) = session.get(c["id"].as_str().unwrap_or_default()) {
                 c["current"] = v.clone();

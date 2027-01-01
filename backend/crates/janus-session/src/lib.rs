@@ -39,6 +39,7 @@ pub mod mcp;
 mod member;
 pub mod messages;
 pub mod open;
+mod plan_mode;
 pub mod quota;
 mod records;
 mod recover;

@@ -77,6 +77,10 @@ pub struct Profile {
     /// The permission modes a session takes only as it opens: all of them for a kind that lists none over
     /// ACP, beside the listed ones for one that does (`lists_modes`); empty for a kind without any.
     pub opening_modes: &'static [OpeningMode],
+    /// Whether a session takes `plan` as its mode (`session/set_mode`) though it lists no modes.
+    pub plan_unlisted: bool,
+    /// The plan a request of it hands over from its plan mode; none for a kind that asks nothing of its plan.
+    pub plan_review: Option<PlanRead>,
     /// Its `/goal`, which a lead drives a goal with; a kind without one, or whose lead Janus could
     /// not follow, collaborates, chats and watches, and never leads.
     pub goal: Option<Goal>,
@@ -192,6 +196,9 @@ pub struct Launch<'a> {
 /// The plan a session update carries as a call of the agent's own plan tool, as ACP's `plan` update;
 /// `None` for any other update.
 pub type PlanCall = fn(&Value) -> Option<Value>;
+
+/// The plan the request `method` with these params hands over; `None` for any other request.
+pub type PlanRead = fn(&str, &Value) -> Option<super::PlanReview>;
 
 /// A permission mode a session is opened in and keeps (`Profile::opening_modes`).
 pub struct OpeningMode {

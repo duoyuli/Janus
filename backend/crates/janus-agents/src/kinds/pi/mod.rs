@@ -103,6 +103,8 @@ pub(super) static PROFILE: Profile = Profile {
     mode_settings: &[],
     lists_modes: false,
     opening_modes: &[],
+    plan_unlisted: false,
+    plan_review: None,
     goal: None,
     plan_call: None,
     retrying: Some(report::retrying),

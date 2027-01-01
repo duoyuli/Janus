@@ -493,8 +493,9 @@ impl Sessions {
                 }
             }
             Some(Incoming::Request { id, method, params }) => {
-                if is_user_request(&method) {
-                    let request = AgentRequest { method: &method, params: &params };
+                let plan = conn.kind.profile().plan_review.and_then(|read| read(&method, &params));
+                if plan.is_some() || is_user_request(&method) {
+                    let request = AgentRequest { method: &method, params: &params, plan: plan.as_ref() };
                     let outcome = self.user_request(h, conn, sid, request, ctx, ctl.as_deref_mut()).await?;
                     conn.respond(id, outcome).await?;
                 } else {
@@ -807,6 +808,7 @@ impl Sessions {
     /// Record what the session said or had done (an update, its options, a switch), in the session
     /// it came from. The agent reporting the mode the session already runs in is not recorded.
     pub fn show<H: Holder + ?Sized>(&self, h: &H, (kind, text, data): crate::acp::updates::Shown, ctx: &Ctx<'_>) {
+        self.keep_mode(h, kind, &data, ctx);
         if !self.follow_mode(h, kind, &data, ctx) {
             return;
         }

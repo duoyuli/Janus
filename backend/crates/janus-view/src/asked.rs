@@ -4,7 +4,7 @@
 //! the person answers with is the request's own card (`cards`), while it waits for them.
 
 use super::words::Words;
-use super::{RunState, data, text, texts};
+use super::{RunState, data, text, texts, truthy};
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::joined_zh;
@@ -180,12 +180,17 @@ impl AskedFold {
 
 impl Fact {
     /// Whether what was said along with the decision is a message of this record too (`add_to_decision`): the
-    /// dispatcher's word to its main session. A collaborator has it from Janus, which its conversation leaves out.
+    /// dispatcher's word to its main session, or what anyone wants changed in a plan. A collaborator has it from Janus, which its conversation leaves out.
     fn note_is_a_message(&self) -> bool {
         self.kind == AskedKind::Approval
             && self.subtask.is_none()
             && matches!(&self.end, Some(End::Settled { d, .. })
-                if matches!(d["by"].as_str().and_then(By::parse), Some(By::Chat | By::Loop)))
+                if self.hands_plan() || matches!(d["by"].as_str().and_then(By::parse), Some(By::Chat | By::Loop)))
+    }
+
+    /// Whether it is an agent's plan that waits for a word (`PlanReview`).
+    fn hands_plan(&self) -> bool {
+        !self.d["plan"].is_null()
     }
 
     fn with(&self, st: &RunState) -> With {
@@ -215,7 +220,10 @@ impl Fact {
             Some(first) if self.returned.is_none() => first.called(l).into(),
             _ => l.pick("你", "you").into(),
         };
+        let plan = approval.as_ref().and_then(|a| a.plan.clone());
         let line = match (l, self.kind) {
+            (Lang::Zh, _) if plan.is_some() => joined_zh(&[&by, "写好了计划，等", &whom, "定"]),
+            (Lang::En, _) if plan.is_some() => format!("{by} has a plan for {whom} to review"),
             (Lang::Zh, AskedKind::Question) => joined_zh(&[&by, "问", &whom]),
             (Lang::Zh, AskedKind::Approval) => joined_zh(&[&by, "请", &whom, "审批"]),
             (Lang::Zh, AskedKind::Form) => joined_zh(&[&by, "请", &whom, "填写"]),
@@ -247,12 +255,16 @@ impl Fact {
             line,
             from: vec![],
             text: match &approval {
+                // Said in its reply already, it is right above.
+                Some(Approval { plan: Some(_), .. }) if self.d["plan"]["said"] == true => String::new(),
+                Some(Approval { plan: Some(plan), .. }) => plan.clone(),
                 Some(_) => named.map(|a| a.title(l)).unwrap_or_default(),
                 None if self.kind == AskedKind::Form => text(&self.d["message"]),
                 None => question.into(),
             },
-            markdown: approval.is_none(),
+            markdown: approval.is_none() || plan.is_some(),
             command: match &approval {
+                Some(_) if plan.is_some() => String::new(),
                 Some(a) if a.runs || a.command != a.title => st.run.told(a),
                 _ => String::new(),
             },
@@ -277,11 +289,19 @@ impl Fact {
     }
 
     fn state(&self, with: &With, l: Lang) -> Pill {
-        let waits = |who: &str| waits_for(who, self.kind, l);
+        let waits = |who: &str| match l {
+            Lang::Zh if self.hands_plan() => joined_zh(&["等", who, "定"]),
+            _ => waits_for(who, self.kind, l),
+        };
         let (text, tone) = match (with, &self.end) {
             (With::Person, _) => (waits(l.pick("你", "you")), Tone::Amber),
             (With::Lead, _) => (waits(l.pick("负责人", "the lead")), Tone::Gray),
             (With::First(first), _) => (waits(first.called(l)), Tone::Gray),
+            (_, Some(End::Settled { kind, d, .. })) if self.hands_plan() => match kind {
+                EventKind::ApprovalGranted => (l.pick("已同意", "Approved").into(), Tone::Green),
+                _ if truthy(&d["note"]) => (l.pick("要它改", "Changes Requested").into(), Tone::Gray),
+                _ => (l.pick("没有做", "Not Done").into(), Tone::Gray),
+            },
             (_, Some(End::Settled { kind, d, .. })) => match kind {
                 EventKind::ApprovalGranted => (l.pick("已批准", "Approved").into(), Tone::Green),
                 EventKind::ApprovalDenied => (l.pick("已拒绝", "Denied").into(), Tone::Gray),
@@ -327,6 +347,10 @@ impl Fact {
         };
         let chosen = self.chosen(l);
         match kind {
+            // Its option says in full what was approved: 「同意，改文件前问我」.
+            EventKind::ApprovalGranted if self.hands_plan() => said("选了", "chose", &chosen),
+            _ if self.hands_plan() && truthy(&d["note"]) => said("要它改计划", "asked for changes to it", ""),
+            _ if self.hands_plan() => said("没有同意", "did not approve it", ""),
             EventKind::ApprovalGranted => said("批准了", "approved it", &chosen),
             // The plain refusal is said already; one for good, or in the agent's own words, says more.
             EventKind::ApprovalDenied if chosen == PermissionKind::RejectOnce.word(l) => {

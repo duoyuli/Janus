@@ -212,6 +212,9 @@ pub enum SessionAction {
         option: Option<String>,
         #[serde(default)]
         label: Option<String>,
+        /// What the person wants changed in a plan, sent to the agent with the answer.
+        #[serde(default)]
+        note: String,
         /// Who decides, when it is not the person at the request: Janus says, a request never does.
         #[serde(skip)]
         decided: Decided,

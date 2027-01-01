@@ -14,6 +14,7 @@ mod codex_sessions;
 mod grok;
 mod opencode;
 mod pi;
+mod plan_review;
 mod profile;
 
 use anyhow::{Result, anyhow};
@@ -25,6 +26,7 @@ use serde_json::Value;
 use std::path::Path;
 
 pub use pi::PI_PROVIDER_VAR;
+pub use plan_review::PlanReview;
 pub use profile::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Fit, Goal, HttpMcp, InstructionChannel, Kept,
     Launch, NativeWait, OpeningMode, PlanCall, Profile, RecordLayout, RecordLine, Records, Retrying, SessionFolders,

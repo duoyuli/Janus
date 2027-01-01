@@ -2,6 +2,7 @@
 //! the options of a request (`offered`), and the one words pick (`picked`).
 
 use crate::json::{list, text, truthy};
+use crate::session::plan_answer::PlanAnswer;
 use janus_base::lang::Lang;
 use janus_base::text::show_hidden;
 use janus_base::tr;
@@ -63,6 +64,8 @@ pub struct PermissionOption {
     pub name: String,
     /// None for a kind ACP does not name.
     pub kind: Option<PermissionKind>,
+    /// What it does of a plan; none in any other request.
+    pub plan: Option<PlanAnswer>,
     /// What it is listed as: no two of a request's are the same (`tell_apart`).
     pub label: String,
     pub help: String,
@@ -106,8 +109,11 @@ pub fn offered(options: &Value, l: Lang) -> Vec<PermissionOption> {
         .map(|o| {
             let kind = PermissionKind::of(o);
             let name = if truthy(&o["name"]) { text(&o["name"]) } else { text(&o["optionId"]) };
-            let label = kind.map(|k| k.word(l).to_owned()).unwrap_or_else(|| name.clone());
-            let note = kind.and_then(|k| k.always_note(l));
+            let plan = PlanAnswer::of(o);
+            let word = plan.map(|p| p.word(l)).or(kind.map(|k| k.word(l)));
+            let label = word.map(str::to_owned).unwrap_or_else(|| name.clone());
+            // A plan is approved once, whatever kind the agent calls that.
+            let note = kind.filter(|_| plan.is_none()).and_then(|k| k.always_note(l));
             let own =
                 (!name.is_empty() && name != label).then(|| tr!(l, "Agent 的原话：{}", "Agent’s wording: {}", name));
             let help = note.map(str::to_owned).into_iter().chain(own).collect::<Vec<_>>().join(l.pick("。", ". "));
@@ -115,6 +121,7 @@ pub fn offered(options: &Value, l: Lang) -> Vec<PermissionOption> {
                 id: text(&o["optionId"]),
                 name: if name.is_empty() { label.clone() } else { name },
                 kind,
+                plan,
                 label,
                 help,
             }

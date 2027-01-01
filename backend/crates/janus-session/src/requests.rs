@@ -6,6 +6,7 @@ use crate::acp::client::AcpConn;
 use crate::turn::*;
 use crate::*;
 use anyhow::{Result, bail};
+use janus_agents::kinds::PlanReview;
 use janus_base::text::clip;
 use janus_base::util::now_ms;
 use janus_model::record::Actor;
@@ -33,7 +34,8 @@ impl Sessions {
         ctx: &Ctx<'_>,
         mut ctl: Option<&mut Control>,
     ) -> Result<Value> {
-        let AgentRequest { method, params } = request;
+        let AgentRequest { method, plan, .. } = request;
+        let params = request.as_permission();
         let subtask = ctx.subtask.unwrap_or_default();
         let n = ctx.attempt.unwrap_or(0);
         let elicit = method == "elicitation/create";
@@ -89,13 +91,16 @@ impl Sessions {
             if let Some(first) = &first {
                 data["firstAsked"] = json!(first);
             }
+            if let Some(plan) = plan {
+                crate::plan_mode::put_plan(&mut data, plan);
+            }
             ev(EventKind::ApprovalRequested, Actor::of(ctx.member), format!("请求批准：{}", clip(&title, 50)))
                 .data(data)
         };
         if !subtask.is_empty() {
             e = e.subtask(subtask).attempt(n);
         }
-        let wait = self.wait_for(h, &key, ctx.owner(), Ask::Request)?;
+        let wait = self.wait_for(h, &key, ctx.owner(), if plan.is_some() { Ask::Plan } else { Ask::Request })?;
         self.emit(h, e);
         if let Some(first) = &first {
             h.approval_put(&key, first);
@@ -109,6 +114,9 @@ impl Sessions {
                 biased;
                 decision = &mut wait => {
                     return Ok(match (decision?, elicit) {
+                        (Decision::Approval { allow, option, said }, _) if let Some(plan) = plan => {
+                            self.plan_answered(h, ctl, ctx, plan, (allow, option.as_deref()), said)
+                        }
                         (Decision::Input { action: InputAction::Accept, content }, true) => {
                             json!({ "action": "accept", "content": content })
                         }
@@ -142,7 +150,7 @@ impl Sessions {
                         Some(cmd @ (Steer::Interrupt(_) | Steer::Finish | Steer::Goal(_) | Steer::Retract(_))) => {
                             self.withdraw(h, &key, subtask, n, "这一轮被打断，撤回这个请求");
                             self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
-                            return Ok(cancelled_reply(method));
+                            return Ok(request.cancelled());
                         }
                         Some(Steer::Message(m) | Steer::Redirect(m)) => {
                             // The agent is blocked on this request; the message goes in after the turn.
@@ -171,6 +179,21 @@ impl Sessions {
 pub(crate) struct AgentRequest<'a> {
     pub method: &'a str,
     pub params: &'a Value,
+    /// The plan it hands over, when it does.
+    pub plan: Option<&'a PlanReview>,
+}
+
+impl AgentRequest<'_> {
+    /// It as ACP's permission request, which one that hands a plan over its own way is read as.
+    fn as_permission(&self) -> &Value {
+        self.plan.map_or(self.params, |p| &p.params)
+    }
+
+    /// The reply when nobody answers it any more.
+    fn cancelled(&self) -> Value {
+        let reply = self.plan.and_then(|p| p.reply);
+        reply.map_or_else(|| cancelled_reply(self.method), |reply| reply(None, ""))
+    }
 }
 
 /// Whether an agent's request is for someone to decide: an approval or a form.

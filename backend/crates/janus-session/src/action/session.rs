@@ -5,7 +5,9 @@
 use super::{By, Decided, SessionAction, SessionTarget};
 use crate::Sessions;
 use crate::messages::{HandedBy, OpenQuestion, ReadWith};
-use crate::{Ask, ControlVia, Decision, Holder, InputAction, Note, SendTo, Sender, SessionControl, Steer, status_ev};
+use crate::{
+    Ask, ControlVia, Decision, Holder, InputAction, Msg, Note, SendTo, Sender, SessionControl, Steer, status_ev,
+};
 use anyhow::{Result, anyhow, bail};
 use janus_base::text::joined_zh;
 use janus_base::tr;
@@ -79,7 +81,8 @@ impl Sessions {
     /// `assignee` is the agent the named subtask's session is of (none outside a subtask).
     pub fn session_action<H: Holder + ?Sized>(&self, h: &H, action: &SessionAction, assignee: &str) -> Result<()> {
         match action {
-            SessionAction::Approve { key, subtask, member, allow, option, label, decided } => {
+            SessionAction::Approve { key, .. } if self.asks_plan(h, key) => self.decide_plan(h, action, assignee),
+            SessionAction::Approve { key, subtask, member, allow, option, label, decided, .. } => {
                 let label = label.as_deref().filter(|l| !l.is_empty());
                 let text = match (label, allow) {
                     (Some(l), _) => format!("选择：{l}"),
@@ -100,7 +103,7 @@ impl Sessions {
                     subtask,
                     to,
                     ev(kind, decided.by.actor(), text).data(data),
-                    Decision::Approval { allow: *allow, option: option.clone() },
+                    Decision::Approval { allow: *allow, option: option.clone(), said: None },
                 )?;
                 if decided.more.is_empty() {
                     return Ok(());
@@ -208,7 +211,7 @@ impl Sessions {
 
     /// An agent's approval or form is decided: recorded as `e`, then handed to the
     /// session waiting on `key`, the session of `to`.
-    fn decide<H: Holder + ?Sized>(
+    pub(crate) fn decide<H: Holder + ?Sized>(
         &self,
         h: &H,
         key: &str,
@@ -222,14 +225,21 @@ impl Sessions {
     }
 
     /// What whoever decided an approval said beyond it, for `member`'s session (`subtask`) that asked.
-    fn add_to_decision<H: Holder + ?Sized>(
+    fn add_to_decision<H: Holder + ?Sized>(&self, h: &H, decided: &Decided, subtask: &str, member: &str) -> Result<()> {
+        let m = self.said_deciding(h, decided, subtask, member);
+        let to = SessionTarget { member: member.into(), subtask: subtask.into() };
+        self.send_steer(h, to.send_to(), Steer::Message(m))
+    }
+
+    /// What `add_to_decision` passes on, on record as a message on its way.
+    pub(crate) fn said_deciding<H: Holder + ?Sized>(
         &self,
         h: &H,
         Decided { by, name, more }: &Decided,
         subtask: &str,
         member: &str,
-    ) -> Result<()> {
-        let m = match HandedBy::new(*by, name).filter(|_| subtask.is_empty()) {
+    ) -> Msg {
+        match HandedBy::new(*by, name).filter(|_| subtask.is_empty()) {
             Some(from) => self.post_from_dispatcher(h, from, more),
             None => {
                 let (l, more) = (h.hub().lang, quoted(more));
@@ -241,9 +251,7 @@ impl Sessions {
                 );
                 self.post_message(h, Sender::Janus, member, subtask, &words, &[])
             }
-        };
-        let to = SessionTarget { member: member.into(), subtask: subtask.into() };
-        self.send_steer(h, to.send_to(), Steer::Message(m))
+        }
     }
 
     /// The answer to question `key` of the session `of` names (its subtask and member), the person's or `by` another:
@@ -291,7 +299,7 @@ pub struct Reply<'a> {
 
 /// Whose session an approval or a form is decided for: the agent the subtask's session is of,
 /// else the member it names, else the lead.
-fn decided_by<'a>(assignee: &'a str, member: &'a str) -> &'a str {
+pub(crate) fn decided_by<'a>(assignee: &'a str, member: &'a str) -> &'a str {
     if !assignee.is_empty() {
         assignee
     } else if member.is_empty() {

@@ -671,6 +671,10 @@ impl Words {
                 o.title = self.your_call(st, &janus_base::text::clip(&o.question, 160));
                 o.actions = self.answers(o, "", true);
             }
+            PendingKind::Approval if o.approval.as_ref().is_some_and(|a| a.plan.is_some()) => {
+                o.title = tr!(l, "「{}」写好了计划，等你定", "{} has a plan for you to review", who);
+                o.actions = self.approval_actions(o, &subtask);
+            }
             PendingKind::Approval => {
                 o.title = tr!(l, "「{}」等你拍板", "{} needs your call", who);
                 o.actions = self.approval_actions(o, &subtask);
@@ -898,6 +902,7 @@ impl Words {
                 deny: false,
                 body,
                 kind: None,
+                plan: None,
             }
         };
         let suggested = q.choices.iter().find(|c| c.agent == q.suggested);
@@ -944,6 +949,7 @@ impl Words {
                     deny: Some(i) == deny,
                     body,
                     kind: p.kind,
+                    plan: p.plan,
                 }
             })
             .collect()
@@ -966,6 +972,7 @@ impl Words {
                     deny: false,
                     body,
                     kind: None,
+                    plan: None,
                 }
             })
             .collect()

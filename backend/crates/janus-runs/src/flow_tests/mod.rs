@@ -125,6 +125,40 @@ async fn agent_requests_reach_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A team has no plan mode: an employee with it among its settings opens in none, and no session of a run can be
+/// switched to it, the lead's included.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_in_a_team_plans() {
+    let h = harness("no-plan", &[("lead", false), ("m1", false)], json!({ "T1": ["hold:go"] }));
+    let mut agent = h.runs.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    agent["options"]["plan"] = json!({ "control": "mode", "at": 1, "option": { "value": "plan", "name": "Plan" } });
+    h.runs.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
+    for who in ["lead", "m1"] {
+        let mut employee = h.runs.k.db.get_config(ConfigKind::Employee, who).unwrap().unwrap();
+        employee["session"] = json!({ "mode": "plan" });
+        h.runs.k.db.put_config(ConfigKind::Employee, who, &employee, now_ms()).unwrap();
+    }
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "the work", |e| has(e, "attempt.started")).await;
+    let members =
+        janus_kernel::records::RecordsDb::record(&h.runs.k.db, &run).unwrap().unwrap().snapshot["members"].clone();
+    assert!(!members.to_string().contains("\"plan\""), "{members}");
+    for subtask in ["", "T1"] {
+        let before = data_of(&events(&h.runs, &run), "session.control").len();
+        act(
+            &h,
+            &run,
+            json!({ "type": "control", "member": if subtask.is_empty() { "lead" } else { "m1" }, "subtask": subtask, "id": "mode", "value": "plan", "via": "config" }),
+        );
+        wait_until(&h.runs, &run, "the refusal", |e| data_of(e, "session.control").len() > before).await;
+        let said = data_of(&events(&h.runs, &run), "session.control").pop().unwrap();
+        assert_eq!(said["failed"], true, "{said}");
+    }
+    assert!(!h.calls().contains("\"plan\""), "no agent is told: {}", h.calls());
+    std::fs::write(h.dir.join("fake/go"), "").unwrap();
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// An agent that asks before calling the board's own tool is allowed once at once: the request
 /// never reaches the person.
 #[tokio::test(flavor = "multi_thread")]

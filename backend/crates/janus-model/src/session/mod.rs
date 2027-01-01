@@ -11,6 +11,7 @@ pub mod goal_settle;
 pub mod message;
 pub mod number;
 pub mod permission;
+pub mod plan_answer;
 pub mod status;
 pub mod withdrawal;
 

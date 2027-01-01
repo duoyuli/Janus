@@ -14,6 +14,7 @@ use janus_model::pending::Approval;
 use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction};
 use janus_model::record::{LogOwner, RecordKind};
 use janus_model::session::first_asked::Returned;
+use janus_model::session::plan_answer::PlanAnswer;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -27,6 +28,9 @@ janus_base::wire_enum! {
         Decision = "decision",
         /// An agent's permission request, answered with one of its own options.
         Approval = "approval",
+        /// A plan an agent made before it starts, approved with one of its own options, or sent back with what
+        /// to change.
+        Plan = "plan",
         /// A form to finish elsewhere: a link to open.
         Link = "link",
         /// A form built from the agent's JSON Schema.
@@ -90,7 +94,8 @@ pub struct RequestCard {
     /// The conversation a session's card opens (`subtask:<id>` or `member:<id>`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session: String,
-    /// How the person's answer is sent; none for an approval, whose `actions` carry their bodies.
+    /// How the person's answer is sent; none for an approval, whose `actions` carry their bodies, as a plan's
+    /// do beside what is to change in it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply: Option<Reply>,
     /// It can be answered now (`answerable`); a client draws its controls disabled otherwise.
@@ -417,15 +422,19 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
                 .find(|o| o.seq == Some(r.seq) && o.kind == PendingKind::Approval)
                 .map(|o| o.actions.clone())
                 .unwrap_or_default();
-            c.impact = l
-                .pick(
-                    "Agent 在等你选择；选项由 Agent 提供，按它自己的含义生效。",
-                    "The Agent waits for your choice; the options are its own and work as it means them.",
-                )
-                .into();
-            let always = c.actions.iter().filter(|a| a.kind == Some(PermissionKind::AllowAlways) && !a.disabled);
-            let always = always.map(|a| tr!(l, "「{}」：{}", "“{}”: {}", a.label, a.help));
-            c.always = always.collect::<Vec<_>>().join("\n");
+            if let Some(plan) = ask.plan {
+                as_plan(&mut c, plan, l);
+            } else {
+                c.impact = l
+                    .pick(
+                        "Agent 在等你选择；选项由 Agent 提供，按它自己的含义生效。",
+                        "The Agent waits for your choice; the options are its own and work as it means them.",
+                    )
+                    .into();
+                let always = c.actions.iter().filter(|a| a.kind == Some(PermissionKind::AllowAlways) && !a.disabled);
+                let always = always.map(|a| tr!(l, "「{}」：{}", "“{}”: {}", a.label, a.help));
+                c.always = always.collect::<Vec<_>>().join("\n");
+            }
         }
         RequestKind::Input => {
             c.member = r.member.clone().unwrap_or_default();
@@ -501,6 +510,32 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
         c.reason = [c.reason, returned].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
     }
     c
+}
+
+/// Makes `c`, an approval by now, the card of the `plan` it hands over: the answers that settle it as it is,
+/// and a reply that has it changed.
+fn as_plan(c: &mut RequestCard, plan: String, l: janus_base::lang::Lang) {
+    c.kind = CardKind::Plan;
+    c.pill = Pill { text: l.pick("计划", "Plan").into(), tone: Tone::Amber };
+    c.title = l.pick("计划写好了，等你定", "The plan is ready for your call").into();
+    c.text = plan;
+    c.facts.retain(|(label, _)| label == whence_label(l));
+    let revise = |a: &QuickAction| a.plan == Some(PlanAnswer::Revise);
+    if let Some(a) = c.actions.iter().find(|a| revise(a)) {
+        let mut reply = Reply::new(a.body.clone());
+        reply.text = "note".into();
+        c.reply = Some(reply.need(&["note"], l.pick("要改什么", "What to change")));
+    }
+    // An agent without an answer that gives the plan up just stops when it is sent back with nothing said.
+    if c.actions.iter().any(|a| a.plan == Some(PlanAnswer::Drop)) {
+        c.actions.retain(|a| !revise(a));
+    }
+    for a in c.actions.iter_mut().filter(|a| a.kind.is_some_and(|k| !k.allows())) {
+        a.label = PlanAnswer::Drop.word(l).into();
+        a.help = l.pick("不按这份计划做，这一轮到此为止", "Leaves the plan; this turn ends here").into();
+        a.deny = true;
+    }
+    c.footnote = l.pick("同意之前，它不会动手。", "It starts nothing before you approve.").into();
 }
 
 /// The fields of a form's schema in name order: single and multiple choices (`oneOf`, `anyOf`,

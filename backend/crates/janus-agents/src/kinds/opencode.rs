@@ -80,6 +80,8 @@ pub(super) static PROFILE: Profile = Profile {
     mode_settings: &[],
     lists_modes: true,
     opening_modes: &[],
+    plan_unlisted: false,
+    plan_review: None,
     // It has a `/goal`, but calls MCP tools from a script of its own, so Janus cannot tell a lead's
     // board calls. Not worked around with a plugin run inside OpenCode, by turning its scripts off, or
     // by loosening the loop detection for every lead.

@@ -20,6 +20,8 @@ use serde_json::Value;
 pub struct Needs {
     /// One of them leads: only an Agent that can lead a goal will do.
     pub lead: bool,
+    /// One of them is in a chat in its plan mode: another Agent without one would start changing things.
+    pub plan: bool,
     /// The models they picked, for saying which of them the other Agent does not offer.
     pub models: Vec<String>,
 }
@@ -34,6 +36,7 @@ pub fn choices(k: &Kernel, out: &str, needs: &Needs, l: Lang) -> Result<Vec<Quot
             && a.out_of_quota_at.is_none()
             && a.phase(logged_in(k, a) == Some(true)) == AgentPhase::Ok
             && (!needs.lead || a.kind.profile().can_lead())
+            && (!needs.plan || crate::plan_mode::has_plan_mode(a))
     };
     let mut found: Vec<QuotaChoice> = agents
         .iter()
@@ -226,7 +229,7 @@ mod tests {
         let models = json!({ "options": { "controls": [], "model": { "options": [{ "value": "gpt-5" }] } } });
         let app = over("quota-lines", &[("x", "codex", json!({})), ("y", "codex", models)]);
         let line = |m: &str| {
-            let needs = Needs { lead: false, models: vec![m.into()] };
+            let needs = Needs { models: vec![m.into()], ..Default::default() };
             choices(&app.k, "x", &needs, Lang::Zh).unwrap()[0].line.clone()
         };
         assert!(line("gpt-5").contains("模型和设置都不变") && line("").contains("模型和设置都不变"));

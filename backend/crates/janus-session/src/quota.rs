@@ -56,7 +56,8 @@ pub fn needs<M: Borrow<Member>>(members: &[M], owner: LogOwner) -> Needs {
     let mut models: Vec<String> = members.iter().map(|m| m.borrow().model.clone()).filter(|m| !m.is_empty()).collect();
     models.sort();
     models.dedup();
-    Needs { lead: owner == LogOwner::Run && members.iter().any(|m| m.borrow().lead), models }
+    let plan = members.iter().any(|m| janus_agents::plan_mode::plans(&m.borrow().session));
+    Needs { lead: owner == LogOwner::Run && members.iter().any(|m| m.borrow().lead), plan, models }
 }
 
 /// The Agent session `sid` of member `id` lives with, when it changed Agents since the session was
@@ -392,7 +393,8 @@ fn kept_on(
 ) -> (String, String, serde_json::Value) {
     let keeps = agent.kind == kind;
     let (model, effort, session) = was;
-    let session = member_session(if keeps { session } else { &serde_json::Value::Null }, agent);
+    let kept = member_session(if keeps { session } else { &serde_json::Value::Null }, agent);
+    let session = janus_agents::plan_mode::in_plan_mode(kept, agent, janus_agents::plan_mode::plans(session));
     if keeps && agent.offers_model(model) {
         return (model.to_string(), effort.to_string(), session);
     }
@@ -423,7 +425,7 @@ fn ran_out<M: Borrow<Member>>(members: &[M], agent: &str, error: &str) -> Option
 }
 
 /// Snapshot `kept` with `changed` in place of the members of the same ids.
-fn with_members(kept: &serde_json::Value, changed: &[Member]) -> serde_json::Value {
+pub(crate) fn with_members(kept: &serde_json::Value, changed: &[Member]) -> serde_json::Value {
     let mut snapshot = kept.clone();
     for m in snapshot["members"].as_array_mut().into_iter().flatten() {
         if let Some(new) = changed.iter().find(|c| m["id"] == c.id.as_str()) {

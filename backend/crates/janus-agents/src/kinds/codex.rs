@@ -88,6 +88,8 @@ pub(super) static PROFILE: Profile = Profile {
     ],
     lists_modes: true,
     opening_modes: &[],
+    plan_unlisted: false,
+    plan_review: Some(super::plan_review::codex),
     // Under the AIR metadata of the official runtimes, sent to a client that declares AIR.
     goal: Some(Goal {
         report: AIR_GOAL,

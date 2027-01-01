@@ -275,7 +275,7 @@ pub(crate) fn choices(o: &PendingFact, l: Lang) -> Vec<String> {
         PendingKind::Approval => o
             .actions
             .iter()
-            .map(|a| match a.kind.and_then(|k| k.always_note(l)) {
+            .map(|a| match a.kind.filter(|_| a.plan.is_none()).and_then(|k| k.always_note(l)) {
                 _ if a.disabled => tr!(l, "{}（不能选：{}）", "{} (not available: {})", a.label, a.help),
                 None => a.label.clone(),
                 Some(note) => tr!(l, "{}（{note}）", "{} ({note})", a.label),
