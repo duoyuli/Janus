@@ -168,6 +168,9 @@ wire_enum! {
         /// A member that changed Agents opened its session there: the same one goes on, or a new
         /// one was told where things stand (`quota::Moved`).
         SessionMoved = "session.moved",
+        /// The agent was to forget the message the person took back: its session goes on as if it had not been sent,
+        /// or it did not manage to (`data.done`).
+        SessionRewind = "session.rewind",
         // Requests that wait on someone
         QuestionAsked = "question.asked",
         /// A question for the person. One Janus passes on from a collaborator has only its key and
@@ -320,6 +323,7 @@ mod tests {
             ("quota.settled", "decisions"),
             ("quota.ran_out", "messages"),
             ("session.moved", "messages"),
+            ("session.rewind", "messages"),
             ("session.notice", "messages"),
             ("session.compaction", "messages"),
             ("turn.stopped", "progress"),

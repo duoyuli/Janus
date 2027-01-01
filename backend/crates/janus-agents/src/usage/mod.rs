@@ -205,12 +205,13 @@ pub struct Context {
 }
 
 impl Context {
-    /// One `usage_update`. A `used` of 0 or less says nothing yet, as on the session card.
-    fn snapshot(&mut self, used: Option<i64>, size: Option<i64>) {
+    /// One context reading, with the fullest the context was since the one before (`peak`), when that is not
+    /// this one. A `used` of 0 or less says nothing yet, as on the session card.
+    fn snapshot(&mut self, used: Option<i64>, peak: Option<i64>, size: Option<i64>) {
         self.reports += 1;
         if let Some(u) = used.filter(|u| *u > 0) {
             self.used = Some(u);
-            self.peak = Some(self.peak.map_or(u, |p| p.max(u)));
+            self.peak = self.peak.max(peak).max(Some(u));
         }
         if let Some(s) = size.filter(|s| *s > 0) {
             self.size = Some(s);
@@ -644,7 +645,8 @@ pub struct Waited {
 #[derive(Clone)]
 struct Wait {
     by: Holder,
-    ms: i64,
+    since: i64,
+    until: i64,
     subtask: Option<String>,
     actor: String,
 }
@@ -660,7 +662,7 @@ struct OpenWait {
 
 impl OpenWait {
     fn until(self, ts: i64) -> Wait {
-        Wait { by: self.by, ms: ts.saturating_sub(self.since), subtask: self.subtask, actor: self.actor }
+        Wait { by: self.by, since: self.since, until: ts, subtask: self.subtask, actor: self.actor }
     }
 }
 
@@ -1012,7 +1014,7 @@ impl Scan {
             s.spend.push(x);
         }
         if used.is_some() || size.is_some() {
-            s.context.snapshot(used, size);
+            s.context.snapshot(used, data["peak"].as_i64(), size);
         }
         if let Some((currency, amount)) = cost {
             *s.cost.entry(currency.clone()).or_default() += amount;
@@ -1087,14 +1089,24 @@ impl Scan {
         }
         // A request nobody answered yet waits until the last event.
         self.waits.extend(std::mem::take(&mut self.open_waits).into_values().map(|open| open.until(end)));
-        let waits = &self.waits;
+        // A session may have several requests out at once: the time they share is waited once.
+        self.waits.sort_by_key(|w| w.since);
+        let mut waits: Vec<Wait> = vec![];
+        for w in self.waits {
+            let same = |x: &&mut Wait| (&x.by, &x.actor, &x.subtask) == (&w.by, &w.actor, &w.subtask);
+            match waits.iter_mut().rev().find(same) {
+                Some(x) if w.since <= x.until => x.until = x.until.max(w.until),
+                _ => waits.push(w),
+            }
+        }
         // The person's first, then whoever else had one, the longest first.
         let wait_of = |pred: &dyn Fn(&Wait) -> bool| -> Vec<Waited> {
             let mut by: Vec<Waited> = vec![];
             for w in waits.iter().filter(|w| pred(w)) {
+                let ms = w.until.saturating_sub(w.since);
                 match by.iter_mut().find(|x| x.by == w.by) {
-                    Some(x) => x.ms += w.ms,
-                    None => by.push(Waited { by: w.by.clone(), ms: w.ms }),
+                    Some(x) => x.ms += ms,
+                    None => by.push(Waited { by: w.by.clone(), ms }),
                 }
             }
             by.sort_by_key(|w| (w.by != Holder::Person, -w.ms));

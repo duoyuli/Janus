@@ -48,7 +48,7 @@
       { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "s1" } },
       { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "totalTokens": 900 } },
       { "seq": 4, "ts": 3000, "type": "attempt.started", "actor": "janus", "to": "m2", "subtask": "T2", "attempt": 1, "data": { "session": "s2" } },
-      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m2", "subtask": "T2", "attempt": 1, "data": { "used": 18000, "size": 200000 } }
+      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m2", "subtask": "T2", "attempt": 1, "data": { "used": 18000, "peak": 21000, "size": 200000 } }
     ],
     "expect": {
       "runTotal": 900,

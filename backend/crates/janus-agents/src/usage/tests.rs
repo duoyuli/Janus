@@ -210,6 +210,18 @@ fn context_snapshots_never_become_tokens_even_when_repeated() {
     assert!(line.contains("上下文 52,000 / 200,000（26%） · 峰值 61,000"), "{line}");
 }
 
+/// A reading that stands for a turn's says how full it was at its fullest, when that is not how it ended.
+#[test]
+fn a_turns_reading_brings_its_peak() {
+    let mut e = vec![];
+    created(&mut e);
+    started(&mut e, 2, 2_000, "m1", "T1", 1, "s1");
+    usage(&mut e, 3, 3_000, "m1", Some("T1"), Some(1), json!({ "used": 40000, "peak": 180000, "size": 200000 }));
+    usage(&mut e, 4, 4_000, "m1", Some("T1"), Some(1), json!({ "used": 50000, "size": 200000 }));
+    let context = ledger(&e).run.context;
+    assert_eq!((context.used, context.peak), (Some(50000), Some(180000)));
+}
+
 /// A subtask's detail shows the context of its latest session alone: an earlier session's
 /// snapshot or peak never stands in for a latest session that reported none.
 #[test]
@@ -399,6 +411,24 @@ fn waits_are_kept_apart_from_the_wall_clock() {
         )
     );
     assert!(l.subtask_lines("T1", &Names::new(), Lang::Zh)[0].contains("（其中等用户 30 秒）"));
+}
+
+/// Two requests of one session out at once are waited for once: from the first asked to the last answered.
+#[test]
+fn requests_out_at_once_are_waited_for_once() {
+    let mut e = vec![];
+    created(&mut e);
+    started(&mut e, 2, 2_000, "m1", "T1", 1, "s1");
+    let mut at = |seq: i64, ts: i64, kind: &str, who: &str, key: &str| {
+        e.push(ev(seq, ts, kind, who, Some("T1"), Some(1), json!({ "key": key, "options": [] })))
+    };
+    at(3, 3_000, "approval.requested", "m1", "a1");
+    at(4, 3_500, "approval.requested", "m1", "a2");
+    at(5, 8_000, "approval.granted", "user", "a2");
+    at(6, 13_000, "approval.denied", "user", "a1");
+    at(7, 20_000, "approval.requested", "m1", "a3");
+    at(8, 22_000, "approval.granted", "user", "a3");
+    assert_eq!(ledger(&e).run.waits, vec![Waited { by: Holder::Person, ms: 12_000 }]);
 }
 
 /// What the lead, or whoever dispatched the run, had is not time waited for the person: each has its own, and a

@@ -8,7 +8,7 @@ of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file wit
 thing it did not get done), "no-basis" (hands in one without a basis, which is refused), "interface" (writes api.rs and
 hands in what the next subtask needs to know of it, with one thing not tested), "permission" (announces a pending tool call,
 then asks session/request_permission about it with three options and AIR's title and description),
-"permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "permission-two-always" (the same with two options that allow for good), "permission-marks" (the same about a command with what looks like Markdown in it), "permission-janus" (the same about a call to the board's
+"permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "permission-two-always" (the same with two options that allow for good), "permission-two" (asks about two calls at once, `fake_work.ask_two`, and hands in what came of each), "permission-marks" (the same about a command with what looks like Markdown in it), "permission-janus" (the same about a call to the board's
 `submit`, named as Antigravity names an MCP call), "opencode-asks" (runs scripts as OpenCode does where the project has it ask before every tool, `opencode_script`, and hands in how often each asked), "elicit" (asks elicitation/create with a form), "elicit-choices" (the same with choices, a number and a yes or no), "loop" (makes the same tool call five times
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "mute" (ends the turn with a few
@@ -73,6 +73,7 @@ With a `commands` file in FAKE_DIR it announces its slash commands as Claude Cod
 response to session/new or session/load (compact and its own mcp; a load first replays an older list and an old
 reply, then announces "after-load" too), and half a second after each prompt response, between turns
 ("found-skill" added, as a skill found while working).
+With a `context-after` file it says between turns how full its context is, and a session it runs beside then says its own.
 With a `steer` file in FAKE_DIR it declares `_session/steering`: a steer that arrives during
 a prompt is logged ("steer <text>") and answered "injected" (never answered with a `steer-mute` file, answered
 with a JSON-RPC error with a `steer-refuse` file). While an `open-hold` file exists, a
@@ -90,7 +91,7 @@ lines, one chunk every 0.15 s, as an agent writing a long answer does; "[plan]" 
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
 "[calls]" first runs short commands one after another without a pause, hundreds a second, each on record at once, until FAKE_DIR/chat-go exists, which it then removes;
 "[change <file>,<file>]" first edits those files in its directory and reports each edit with its lines; "[ask-diff]" first asks to approve writing a 300-line file; "[ask-run]" first
-announces the command `git push origin main` and asks to approve it, says how it went, and stays at work until FAKE_DIR/ask-run-go exists, which it then removes; "[run-long]" first runs a command for
+announces the command `git push origin main` and asks to approve it, says how it went, and stays at work until FAKE_DIR/ask-run-go exists, which it then removes; "[ask-two]" asks about two commands at once (`fake_work.ask_two`), "[ask-once]" about one, and ends the turn when refused; "[run-long]" first runs a command for
 about 16 s whose output streams in; "[computer:works|denied|down]" first calls the program that operates this Mac as
 Codex reports it: answered, turned down by macOS, or not started at all; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
@@ -140,6 +141,8 @@ what Janus's launcher would hand Pi (`as_pi`); a new session's response names a 
 API in JANUS_PI_PROVIDER is logged with its key left out ("pi provider <api> <baseUrl> <model> key"). "[pi-fail:<name>]"
 in a chat's message fails the turn as Pi's model did (`PI_ERRORS`), "[pi-retry]" asks it once more and then answers; while FAKE_DIR/pi-fails exists, every turn fails as the one it names.
 
+With a `rewind` file in FAKE_DIR it remembers each session's prompts and can forget the last ones, as its kind does (fake_rewind.py).
+
 Started to sign in to an account it is fake_login.py.
 """
 
@@ -160,10 +163,12 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 if "login" in sys.argv:
     import fake_login
     fake_login.run()
+import fake_rewind  # noqa: E402
 import fake_work  # noqa: E402
 
 # @project-doc docs/operations/20261031-testing.md#fake_agent
 DIR = os.environ["FAKE_DIR"]
+HERE = sys.modules[__name__]
 # What Janus's launcher would have handed Pi: the session's opening.
 PI = json.loads(os.environ["JANUS_PI_LAUNCH"]) if os.environ.get("JANUS_PI_LAUNCH") else None
 # Pi's custom API, as Janus's launcher would take it out of the environment.
@@ -217,7 +222,8 @@ def announce(sid, *extra):
 
 def say(sid, text):
     send({"jsonrpc": "2.0", "method": "session/update", "params": {
-        "sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}}}})
+        "sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text},
+                                     **fake_rewind.message_id(HERE, sid)}}})
 
 
 def snapshot(sid, used, size, cost=None):
@@ -1046,6 +1052,10 @@ def prompt(msg):
             update({"sessionUpdate": "tool_call_update", "toolCallId": "ask-run", "status": "completed" if r["outcome"].get("optionId") == "a1" else "failed"})
             if held("ask-run-go"):
                 return {"stopReason": "cancelled"}
+        if "[ask-once]" in text and fake_work.ask_once(here, sid):
+            return {"stopReason": "cancelled"}
+        if "[ask-two]" in text and fake_work.ask_two(here, sid) is None:
+            return {"stopReason": "cancelled"}
         if "[team]" in text and os.path.isfile(os.path.join(DIR, "team.json")):
             # As 招聘顾问 does: the team it designed, handed to the person to create.
             with open(os.path.join(DIR, "team.json")) as f:
@@ -1416,6 +1426,12 @@ def prompt(msg):
             "status": "completed" if picked in ("a1", "a2", "a3") else "failed"}}})
         hand_in(sid, result(summary=f"picked {picked}"))
         return {"stopReason": "end_turn"}
+    if outcome == "permission-two":
+        picked = fake_work.ask_two(sys.modules[__name__], sid)
+        if picked is None:
+            return {"stopReason": "cancelled"}
+        hand_in(sid, result(summary=f"picked {picked['two-1']} {picked['two-2']}"))
+        return {"stopReason": "end_turn"}
     if outcome == "opencode-asks":
         answers = [opencode_script(sid, f"s{i}", tools) for i, tools in enumerate([
             [("{janus}", "submit")], [("{janus}", "board_post"), ("{janus}", "ask")], [("janus_ask", "user")], [("mine", "submit")],
@@ -1610,6 +1626,16 @@ def answered(text):
     """The answer in a prompt telling the agent its question was answered, in either language; None otherwise."""
     m = re.search(r"回答了你的问题：\n(.*)|answered your question:\n(.*)", text)
     return (m.group(1) if m.group(1) is not None else m.group(2)).removeprefix("> ") if m else None
+
+
+def forked(sid, new):
+    """Session `new` goes on from `sid` as that one was opened."""
+    for of in (JANUS, BUNDLE, SYSTEM):
+        if sid in of:
+            of[new] = of[sid]
+    if sid in CHATS:
+        CHATS.add(new)
+        open(os.path.join(DIR, f"chat-{new}"), "w").close()
 
 
 def remember_janus(sid, params):
@@ -1817,6 +1843,7 @@ for line in STDIN:
             res = {"protocolVersion": 1, "agentInfo": {"name": "fake"}, "agentCapabilities": caps}
             if os.path.exists(os.path.join(DIR, "steer")):
                 res["_meta"] = {"steering": {"supported": True}}
+            fake_rewind.declare(HERE, res)
         elif method == "session/new":
             msg["params"] = as_kind(msg["params"])
             if lead_session(msg["params"]):
@@ -1865,6 +1892,7 @@ for line in STDIN:
                 # The replayed history, with the list the session had before.
                 announce(sid, "before-load")
                 say(sid, "回放的旧回复")
+            fake_rewind.loaded(HERE, sid)
             res = {"sessionId": sid, "configOptions": config_options()}
         elif method == "session/set_config_option":
             CONFIG[msg["params"]["configId"]] = msg["params"]["value"]
@@ -1896,6 +1924,7 @@ for line in STDIN:
                 log("links " + " ".join(b["name"] for b in links))
                 for b in links:
                     log(f'link {b["uri"]}')
+            fake_rewind.prompted(HERE, msg["params"]["sessionId"], msg["params"]["prompt"][0]["text"])
             try:
                 res = prompt(msg)
             finally:
@@ -1904,8 +1933,11 @@ for line in STDIN:
                 continue
             if GROK:
                 res = grok_turn_over(msg["params"]["sessionId"], res)
-        else:
+        elif method == "session/close":
+            log(f"close {msg['params']['sessionId']}")
             res = {}
+        else:
+            res = fake_rewind.answer(HERE, method, msg["params"]) or {}
         if PI is not None and method == "session/new":
             res["_meta"] = {"piAcp": {"startupInfo": PI_BANNER}}
         send({"jsonrpc": "2.0", "id": mid, "result": res})
@@ -1915,6 +1947,10 @@ for line in STDIN:
             announce(res["sessionId"])
         elif method == "session/load":
             announce(msg["params"]["sessionId"], "after-load")
+        elif method == "session/prompt" and os.path.exists(os.path.join(DIR, "context-after")):
+            later = threading.Timer(0.5, lambda sid: (snapshot(sid, 77000, 200000), snapshot("beside", 1000, 200000)), [msg["params"]["sessionId"]])
+            later.daemon = True
+            later.start()
         elif method == "session/prompt" and os.path.exists(os.path.join(DIR, "commands")):
             later = threading.Timer(0.5, announce, (msg["params"]["sessionId"], "found-skill"))
             later.daemon = True
