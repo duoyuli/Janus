@@ -982,6 +982,9 @@
 "下一个请求" = "Next Request";
 "在对话里看" = "Show in Conversation";
 "滚到对话里它要批准的那一步" = "Scroll to the step it asks you to approve";
+"滚到对话里的计划" = "Scroll to the plan in the conversation";
+"要改什么" = "What to change";
+"让它改" = "Ask for Changes";
 "输入框空着时按 ⌘↩" = "⌘↩ while the message box is empty";
 "输入框空着时按 ⌘⌫" = "⌘⌫ while the message box is empty";
 "选建议的回答" = "Choose the Suggested Answer";

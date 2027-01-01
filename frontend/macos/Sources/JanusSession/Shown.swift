@@ -283,7 +283,7 @@ package struct AskedCard: View {
             }
             .font(.note)
             if !asked.from.isEmpty { PlaceLine(spans: asked.from, doors: doors).font(.note).foregroundStyle(Color.dim) }
-            if !asked.text.isEmpty { Written(text: asked.text, markdown: asked.markdown).fontWeight(.medium) }
+            if !asked.text.isEmpty { Written(text: asked.text, markdown: asked.markdown).fontWeight(asked.plan ? nil : .medium) }
             if !asked.command.isEmpty { CodeBlock(text: asked.command, maxHeight: 160) }
             if asked.answer.isEmpty, !asked.options.isEmpty {
                 Text(verbatim: L.text("可选：\(asked.options.map { $0 == asked.recommend ? L.text("\($0)（建议）") : $0 }.joined(separator: " / "))"))
@@ -326,6 +326,7 @@ struct AskedRow: View {
 
     var body: some View {
         switch Self.place(asked, in: st, docked: docked) {
+        case .docked where asked.plan: AskedCard(asked: asked, person: person ?? run.who(asked.by).person, doors: run.doors)
         case .docked(let card):
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Image(systemName: "hand.point.down").font(.icon(.small)).accessibilityHidden(true)

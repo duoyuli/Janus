@@ -109,6 +109,8 @@ package enum Shown {
         /// The work it is of, when that is another record.
         package let from: [Span]
         package let text: String
+        /// It is a plan, which `text` has whole; empty when the agent's reply right above it says it.
+        package let plan: Bool
         /// `text` is Markdown; an approval's names a step, a command or a path as it is written.
         package let markdown: Bool
         /// What an approval would run, to the letter.
@@ -135,6 +137,7 @@ package enum Shown {
             line = j["line"].str
             from = j["from"].array.map(Span.init)
             text = j["text"].str
+            plan = j["plan"].truthy
             markdown = j["markdown"].truthy
             command = j["command"].str
             options = j["options"].strings
