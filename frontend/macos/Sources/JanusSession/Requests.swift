@@ -194,6 +194,8 @@ struct ApprovalAsk: View {
             if !card.warning.isEmpty { Text(card.warning).font(.note).foregroundStyle(Color.you).fixedSize(horizontal: false, vertical: true) }
             if !card.command.isEmpty { CodeBlock(text: card.command).background(Color.pane, in: RoundedRectangle(cornerRadius: Radius.control)) }
             ForEach(diffs.indices, id: \.self) { i in
+                // Over it: what is not there is to be known before the end of a long change is reached.
+                if diffs[i].rest > 0 { Text(L.text("下面的改动还有 \(diffs[i].rest) 行没有显示")).font(.note).foregroundStyle(Color.you) }
                 InlineDiff(file: diffs[i].path, path: L.inTeam(diffs[i].path, card.of?.folder ?? st.run.workdir), lines: diffs[i].lines).equatable()
             }
         } controls: {

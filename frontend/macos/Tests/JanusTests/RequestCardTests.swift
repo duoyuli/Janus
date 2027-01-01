@@ -72,6 +72,18 @@ private func long(_ lines: Int) -> JSON { JSON((1...lines).map { "第 \($0) 行"
     }
 }
 
+/// A change too long to be sent whole says so over it, before the person approves it.
+@Test @MainActor func anApprovalSaysWhatItLeavesOut() throws {
+    func height(rest: Int) throws -> CGFloat {
+        let (run, _) = waiting()
+        let st = Served.Record(["run": ["status": "running", "goal": "x"], "diffs": ["1": [["path": "/w/a.py", "added": 700, "removed": 0, "rest": JSON(rest), "lines": [["mark": "+", "text": "x", "line": 1]]]]],
+                                "cards": [["key": "a1", "seq": 1, "ts": 1000, "member": "lead", "title": "等你", "kind": "approval", "answerable": true, "actions": [["label": "允许", "prominent": true, "body": [:]]]]]])
+        let card = try #require(st.cards.first)
+        return NSHostingView(rootView: ApprovalAsk(run: run, st: st, card: card, docked: false, showAsked: nil).frame(width: 500)).fittingSize.height
+    }
+    #expect(try height(rest: 100) > height(rest: 0) + 10)
+}
+
 /// An approval that whoever handed the work out left to the person says so on its card, as a question does.
 @Test @MainActor func aCardSaysWhyItCameToThePerson() {
     func height(_ kind: String, _ reason: String) -> CGFloat {

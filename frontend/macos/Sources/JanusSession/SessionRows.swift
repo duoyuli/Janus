@@ -475,7 +475,10 @@ struct EditedFileRow: View {
             if open {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(file.changes.enumerated()), id: \.offset) { _, c in
-                        if let list = diffs[c.seq], c.index < list.count { InlineDiff(file: list[c.index].path, lines: list[c.index].lines).equatable() }
+                        if let list = diffs[c.seq], c.index < list.count {
+                            InlineDiff(file: list[c.index].path, lines: list[c.index].lines).equatable()
+                            if list[c.index].rest > 0 { LinesLeftOut(count: list[c.index].rest) }
+                        }
                     }
                 }
                 .padding(.bottom, 8)
