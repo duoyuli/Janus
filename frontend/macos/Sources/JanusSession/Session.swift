@@ -287,8 +287,8 @@ struct ComposerArea: View {
         guard canTakeBack, let r = info.retract else { return false }
         let key = target
         Task {
-            guard await run.act(.retract(key, id: r.id)) else { return }
-            await run.putBack(r.text, images: r.images, in: key)
+            guard let pictures = await run.pictures(r.images, for: key), await run.act(.retract(key, id: r.id)) else { return }
+            run.putBack(r.text, images: pictures, in: key)
         }
         return true
     }

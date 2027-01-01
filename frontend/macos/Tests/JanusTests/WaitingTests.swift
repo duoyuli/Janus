@@ -1,6 +1,8 @@
 import AppKit
 @testable import JanusBase
+@testable import JanusDesign
 @testable import JanusSession
+@testable import JanusShell
 @testable import JanusState
 @testable import JanusWire
 import SwiftUI
@@ -24,15 +26,28 @@ private let waitingSession = Served.Session([
 
 @MainActor
 struct WaitingTests {
-    /// The words come back before what was typed meanwhile; an image the service no longer has is left out.
+    /// The words come back before what was typed meanwhile; anything of it that would be lost keeps it in the queue.
     @Test func aMessageTakenBackGoesBeforeWhatWasTyped() async {
         let run = RecordModel(id: "put-back", owner: .solo, store: testStore)
         let lead = SessionTarget.member("lead")
-        await run.putBack("第一条", images: [], in: lead)
+        run.putBack("第一条", images: [], in: lead)
         #expect(run.sessionDrafts[lead] == "第一条")
         run.sessionDrafts[lead] = "写了一点"
-        await run.putBack("第二条", images: [], in: lead)
+        run.putBack("第二条", images: [], in: lead)
         #expect(run.sessionDrafts[lead] == "第二条\n写了一点" && run.sessionImages[lead]?.isEmpty == true)
+    }
+
+    /// A message is taken back with all its images or not at all.
+    @Test func aMessageWhoseImagesWouldBeLostStays() async {
+        let store = AppStores.forTests().root
+        let run = RecordModel(id: "put-back", owner: .solo, store: store), lead = SessionTarget.member("lead")
+        #expect(await run.pictures([], for: lead)?.isEmpty == true)
+        #expect(await run.pictures(["/h/gone.png"], for: lead) == nil)
+        #expect(store.toast == L.text("这条消息的图片读不出来，它还在原处"))
+        run.sessionImages[lead] = Array(repeating: PastedImage(data: Data(), mimeType: "image/png", name: "a.png"), count: Attach.maxImages)
+        #expect(await run.pictures(["/h/a.png"], for: lead) == nil)
+        #expect(store.toast == L.text("输入框里最多放 \(Attach.maxImages) 张图片，先去掉几张"))
+        #expect(await run.pictures([], for: lead)?.isEmpty == true, "one without images takes no room")
     }
 
     /// The line under a reply takes the same room whether it shows or not, some of it from the space before what follows;

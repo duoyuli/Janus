@@ -80,6 +80,12 @@ struct WaitingTray: View {
         guard asked[m.id] == nil else { return }
         asked[m.id] = act
         Task {
+            var pictures: [PastedImage] = []
+            if act == .edit {
+                // Before it leaves the queue: what cannot be had back stays there.
+                guard let had = await run.pictures(m.images, for: target) else { asked[m.id] = nil; return }
+                pictures = had
+            }
             let done = switch act {
             case .sendNow: await run.act(.sendNow(target, id: m.id))
             case .edit, .delete: await run.act(.unsend(target, id: m.id))
@@ -89,7 +95,7 @@ struct WaitingTray: View {
             guard act != .sendNow else { return }
             gone.insert(m.id)
             if act == .edit {
-                await run.putBack(m.text, images: m.images, in: target)
+                run.putBack(m.text, images: pictures, in: target)
                 edited()
             }
         }
@@ -97,16 +103,29 @@ struct WaitingTray: View {
 }
 
 extension RecordModel {
+    /// The images of a message on its way back into the composer of `target`, read before it is taken back; nil, and the person
+    /// told why, where one of them would be lost.
+    func pictures(_ paths: [String], for target: SessionTarget) async -> [PastedImage]? {
+        guard paths.isEmpty || paths.count + (sessionImages[target] ?? []).count <= Attach.maxImages else {
+            store.show(L.text("输入框里最多放 \(Attach.maxImages) 张图片，先去掉几张"))
+            return nil
+        }
+        var pics: [PastedImage] = []
+        for path in paths {
+            guard let p = Attach.prepare(await store.picture(imageURL(path)), name: (path as NSString).lastPathComponent) else {
+                store.show(L.text("这条消息的图片读不出来，它还在原处"))
+                return nil
+            }
+            pics.append(p)
+        }
+        return pics
+    }
+
     /// The words and images of a message the person took back, in the composer of `target` to change and send again;
     /// anything typed there meanwhile stays after them.
-    func putBack(_ text: String, images: [String], in target: SessionTarget) async {
-        var pics: [PastedImage] = []
-        for path in images {
-            let data = await store.picture(imageURL(path))
-            if let p = Attach.prepare(data, name: (path as NSString).lastPathComponent) { pics.append(p) }
-        }
+    func putBack(_ text: String, images: [PastedImage], in target: SessionTarget) {
         let typed = sessionDrafts[target] ?? ""
         sessionDrafts[target] = typed.isEmpty ? text : text + "\n" + typed
-        sessionImages[target] = Array((pics + (sessionImages[target] ?? [])).prefix(Attach.maxImages))
+        sessionImages[target] = images + (sessionImages[target] ?? [])
     }
 }
