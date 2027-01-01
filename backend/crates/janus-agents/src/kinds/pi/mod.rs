@@ -114,6 +114,7 @@ pub(super) static PROFILE: Profile = Profile {
     own_server: None,
     trusts_workspaces: false,
     loads_elsewhere: false,
+    rewind: None,
     loads_with_options: true,
     loads_new_skills: true,
     loads_new_servers: true,
