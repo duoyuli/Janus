@@ -48,6 +48,19 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 - 用户的话优先插进正在进行的一轮，插不进去就排到这一轮结束。十几秒没等到答复时，Agent 可能已经收到，所以不重发也不排队，只告诉用户没有确认（[`Sessions::steer_into_turn`](../../backend/crates/janus-session/src/steering.rs)）。
 - 斜杠命令和新目标总是单独作为一条提示：和别的话拼在一起，Agent 只把它当文字读（[`Sessions::take_queued`](../../backend/crates/janus-session/src/messages.rs)）。
 
+<a id="rewind"></a>
+## 撤回
+
+用户在对话和值班里撤回 Agent 已经读到的消息时，让 Agent 在自己的会话里忘掉它：同一个会话接着用，之前的内容都在，下一条消息原样发出（[`Sessions::forget_taken_back`](../../backend/crates/janus-session/src/rewind.rs)）。每种 Agent 的办法是 [`Rewind`](../../backend/crates/janus-agents/src/kinds/profile.rs)，能不能用以 `initialize` 的声明为准；Grok 没有声明，按试过的版本认定。
+
+- **忘不掉就说出来，不悄悄留着。** Agent 没有这个能力、拒绝、超时或已经退出时，用户的下一条消息前面写明撤回了哪一句、以新的为准。结果记在 `session.rewind`。
+- **只撤这一条独占的一轮。** 插进别的消息那一轮的、和别的话一起发出去的，撤掉整轮会带走别的内容，所以只在下一条消息里说明。
+- **宁可不撤，不多撤。** 撤回点必须对得上这一条：分叉只从紧挨着的前一轮之后开始，前一轮没有留下消息就不用；两轮说的是同一句话，又只能从回放里认时，也不用。
+- **第一条前面没有撤回点**，就在同一个进程里新开一个会话，系统层和用户切换过的选项照旧。会话 id 变了的，之后只恢复新的。
+- **文件不还原。** 只用不动文件的办法，消息下面写明 Agent 改过的文件没有还原。
+- 会话关着时撤回，或撤回时 Agent 退出了，下次打开后先忘掉，再读新消息。
+- 任务的会话可以由用户接管，仍用下一条消息说明。
+
 <a id="session_view"></a>
 ## 会话里能看到什么
 

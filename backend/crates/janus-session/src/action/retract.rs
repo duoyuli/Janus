@@ -11,7 +11,7 @@ use janus_kernel::records::RecordsDb;
 use janus_kernel::records::solos::SolosDb;
 use janus_kernel::told::Happened;
 use janus_model::record::events::EventKind;
-use janus_model::session::message::{MsgView, Retraction};
+use janus_model::session::message::MsgView;
 
 impl Sessions {
     /// The person takes back their newest message to a session (`aside::retractable` says which,
@@ -91,12 +91,15 @@ impl Sessions {
         Ok((said.msg, said.first && titled))
     }
 
-    /// The message the person took back from session `to` after its agent read it, while it is
-    /// still the newest they wrote there: its id and text, for their next message
-    /// (`post_from_person`).
+    /// The message the person took back from session `to` that its agent still has, while the newest they
+    /// wrote there is one they took back: its id and text, for their next message (`post_from_person`). None
+    /// when the agent never read it, or forgot it (`rewind`), and it replaced none the agent still has.
     pub(crate) fn read_and_taken_back(&self, record_id: &str, to: &SessionTarget) -> Result<Option<(String, String)>> {
         let (subtask, member) = to.conversation();
         let said = self.said.last_said(record_id, subtask, member)?;
-        Ok(said.map(|s| s.msg).filter(|m| m.retracted == Some(Retraction::Read)).map(|m| (m.id, m.text)))
+        match said.map(|s| s.msg).filter(|m| m.retracted.is_some()) {
+            Some(m) => self.taken_back_and_had(record_id, &m.id),
+            None => Ok(None),
+        }
     }
 }

@@ -80,7 +80,7 @@ fn left_since(events: &[Event], id: &str, sid: &str) -> bool {
 /// The events since session `sid` was last opened; none when it never was.
 fn since_opened<'a>(events: &'a [Event], sid: &str) -> &'a [Event] {
     let opened = events.iter().rposition(|e| {
-        matches!(e.kind(), EventKind::AttemptStarted | EventKind::MemberStatus)
+        matches!(e.kind(), EventKind::AttemptStarted | EventKind::MemberStatus | EventKind::SessionRewind)
             && e.data.as_ref().is_some_and(|d| d["session"] == sid)
     });
     opened.map_or(&[], |at| &events[at..])

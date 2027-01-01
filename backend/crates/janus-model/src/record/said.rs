@@ -55,6 +55,19 @@ fn what_stopped(e: &Event) -> Option<Stopped> {
     }
 }
 
+/// Whether the agent forgot the message the person took back (`session.rewind`), and why not.
+pub fn rewound(d: &Value, l: Lang) -> String {
+    if d["done"] == true {
+        return l.pick("Agent 已忘掉撤回的消息", "The Agent forgot the message taken back").into();
+    }
+    let why = text(&d["reason"]);
+    tr!(
+        l,
+        "Agent 没能忘掉撤回的消息，你的下一条消息会告诉它不再照做：{why}",
+        "The Agent could not forget the message taken back; your next message will tell it not to act on it: {why}"
+    )
+}
+
 /// What an event says in `l`, for the kinds whose words are worked out from their data rather
 /// than kept in the log: a request to approve or to fill in, an attempt, a run or a turn after its delivery
 /// that failed or a restart interrupted, a run or a chat the person renamed, an Agent out of quota, a Loop's session
@@ -117,6 +130,7 @@ pub fn said(e: &Event, l: Lang) -> String {
         EventKind::RunInterrupted => AfterRestart::said(d, l).unwrap_or_else(|| e.text.clone()),
         EventKind::QuotaRanOut => RanOut::deserialize(d).map_or_else(|_| e.text.clone(), |q| q.text(l)),
         EventKind::QuotaSettled => Settled::deserialize(d).map_or_else(|_| e.text.clone(), |q| q.text(l)),
+        EventKind::SessionRewind => rewound(d, l),
         EventKind::SessionMoved => Moved::deserialize(d).map_or_else(|_| e.text.clone(), |m| m.text(l)),
         // One from before it said why reads as written.
         EventKind::LoopHandedOver => HandedOver::deserialize(d).map_or_else(|_| e.text.clone(), |h| h.text(l)),

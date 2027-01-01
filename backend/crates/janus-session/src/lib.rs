@@ -44,6 +44,7 @@ mod records;
 mod recover;
 pub mod registry;
 pub mod requests;
+mod rewind;
 pub mod router;
 pub mod serve;
 mod snapshot;

@@ -7,6 +7,7 @@
 use super::{HubState, Msg, Note, Sender};
 use crate::messages::HandedBy;
 use crate::messages::OpenQuestion;
+use crate::rewind::{forgotten, still_has};
 use janus_base::lang::Lang;
 use janus_base::text::{capitalized, clip};
 use janus_base::tr;
@@ -50,6 +51,8 @@ pub fn recent_exchanges(events: &[Event], speakers: Speakers<'_>, lang: Lang) ->
     // A message still waiting for the agent is not history: it is the prompt the new session gets.
     // One the person took back is not either: they wanted it gone.
     let taken = taken_back(events);
+    // What the agent said to one it forgot went with it.
+    let gone = forgotten(events);
     let waiting = |i: usize, e: &Event| {
         e.kind() == EventKind::UserMessage
             && e.data
@@ -61,7 +64,10 @@ pub fn recent_exchanges(events: &[Event], speakers: Speakers<'_>, lang: Lang) ->
         .iter()
         .enumerate()
         .rev()
-        .filter(|&(i, e)| e.subtask.is_none() && e.attempt.is_none() && !waiting(i, e))
+        .filter(|&(i, e)| {
+            let of_it = || gone.iter().any(|g| g.contains(&e.seq)) && e.kind() == EventKind::MemberMessage;
+            e.subtask.is_none() && e.attempt.is_none() && !waiting(i, e) && !of_it()
+        })
         .filter_map(|(_, e)| match e.kind() {
             EventKind::MemberMessage if !e.text.trim().is_empty() => {
                 let said = clip(e.text.trim(), 500);
@@ -137,12 +143,6 @@ pub fn reached_at(id: &str, later: &[Event]) -> Option<usize> {
 pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], named: &dyn Fn(&str) -> String, lang: Lang) {
     let taken = taken_back(events);
     let open = open_lead_questions(events);
-    let said_in = |id: &str| {
-        events.iter().find_map(|e| {
-            let d = e.data.as_ref()?;
-            (e.kind() == EventKind::UserMessage && d["id"] == id).then(|| text_of(d))
-        })
-    };
     for (i, e) in events.iter().enumerate() {
         let Some(member) = e.to.as_deref() else {
             continue;
@@ -153,7 +153,7 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], named: &dyn Fn(&
         }
         let Some(id) = d["id"].as_str() else { continue };
         if !reached_agent(id, &events[i + 1..]) && !taken.contains(id) {
-            let taken = d["replaces"].as_str().and_then(said_in);
+            let taken = d["replaces"].as_str().and_then(|id| still_has(events, id)).map(|(_, text)| text);
             let carried = d["questions"].as_array().cloned().unwrap_or_default();
             let questions: Vec<OpenQuestion> = open
                 .iter()
@@ -162,7 +162,7 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], named: &dyn Fn(&
                 .collect();
             let from = HandedBy::of(&d);
             let said = from.map_or_else(|| text_of(&d), |from| from.as_read(&text_of(&d), lang));
-            let text = crate::messages::as_read(&said, taken.as_deref(), &questions, lang);
+            let text = crate::messages::as_read(&said, taken, &questions, lang);
             let from = match e.actor() {
                 Actor::Lead => Sender::Lead,
                 Actor::Janus if d["handed"].is_object() => Sender::Dispatched,
