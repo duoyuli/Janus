@@ -217,9 +217,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     }
 
     /// <summary>The last lines a running command wrote, as its terminal ends.</summary>
-    internal static Border Tail(string output)
+    internal static Border Tail(string output, int shown = 16)
     {
-        const int shown = 16;
         var lines = output.TrimEnd().Split('\n');
         var text = Parts.Text(string.Join('\n', lines.TakeLast(shown)), Face.MonoText, Theme.Dim);
         text.IsTextSelectionEnabled = true;

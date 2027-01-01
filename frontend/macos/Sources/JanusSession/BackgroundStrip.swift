@@ -42,7 +42,7 @@ struct BackgroundStrip: View {
                                     Spacer(minLength: 0)
                                     if only == nil { StopBackground(run: run, target: target, command: c) }
                                 }
-                                BackgroundOutput(run: run, target: target, id: c.id)
+                                BackgroundOutput(run: run, target: target, id: c.id, lines: only == nil ? 6 : 16)
                             }
                         }
                     }
@@ -98,13 +98,15 @@ private struct BackgroundOutput: View {
     let run: RecordModel
     let target: SessionTarget
     let id: String
+    /// Few where there are several, for all of them to be in view.
+    let lines: Int
 
     var body: some View {
         let output = run.preview[target.label]?.background[id] ?? ""
         if output.isEmpty {
             Text(L.text("还没有输出")).font(.fine).foregroundStyle(Color.faint)
         } else {
-            LiveOutput(output: output)
+            LiveOutput(output: output, lines: lines)
         }
     }
 }

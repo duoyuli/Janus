@@ -11,6 +11,9 @@ namespace Janus.Session;
 /// last. A command its agent can stop alone has a button of its own, on the line itself when there is only that one.</summary>
 public sealed partial class BackgroundStrip : View
 {
+    /// <summary>How many lines each shows where there are several, for all of them to be in view.</summary>
+    private const int Few = 6;
+
     private readonly RecordModel run;
     private readonly Conversation talk;
     private readonly Dictionary<string, ContentControl> outputs = [];
@@ -63,7 +66,7 @@ public sealed partial class BackgroundStrip : View
         foreach (var (id, held) in outputs)
         {
             var output = talk.Preview?.Background[id].Str ?? "";
-            held.Content = output.Length == 0 ? Parts.Text(L.Text("还没有输出"), Face.Fine, Theme.Faint) : RowPainter.Tail(output);
+            held.Content = output.Length == 0 ? Parts.Text(L.Text("还没有输出"), Face.Fine, Theme.Faint) : RowPainter.Tail(output, outputs.Count > 1 ? Few : 16);
         }
     }
 }

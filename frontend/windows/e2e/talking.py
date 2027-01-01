@@ -524,7 +524,7 @@ def background(ctx, c):
     c(drawn(app.picture("background-open")) and drawn(app.picture("background-dark")), "展开的后台命令，浅色和深色（background-open.png、background-dark.png）")
     app.do("click 停止「run web」")
     app.until(lambda s: shows(s) and [x["command"] for x in shows(s)["commands"]] == ["run jobs"] and one in s["clickable"], "只停了 web，jobs 照常运行", show=lead)
-    how = lambda: {e["data"]["command"]: e["data"]["how"] for e in ctx.api("GET", ctx.at(talk))["events"] if e["type"] == "background.ended"}  # noqa: E731
+    how = lambda: {e["data"]["input"]: e["data"]["how"] for e in ctx.api("GET", ctx.at(talk))["events"] if e["type"] == "background.ended"}  # noqa: E731
     c(how() == {"run web": "stopped"}, f"记录里写着它被停止（{how()}）")
     ctx.fake.touch("bg-jobs", "0")
     app.until(lambda s: shows(s) is None and one not in s["clickable"], "跑完后那一行消失", show=lead)

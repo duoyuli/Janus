@@ -29,7 +29,7 @@ def background(ctx, c):
         return int(re.search(rf"bg {name} pid (\d+)", t.fake.calls()).group(1))
 
     def ended(name):
-        return next((e["data"] for e in h.has("background.ended") if e["data"]["command"] == f"run {name}"), None)
+        return next((e["data"] for e in h.has("background.ended") if e["data"]["input"] == f"run {name}"), None)
 
     say("[bg:web] [bg:jobs:20000] 都开起来")
     wait(lambda: len(running()["commands"]) == 2 and ctx.replied(chat, "[bg:web] [bg:jobs:20000] 都开起来"), "两个命令都在后台运行，这一轮已经结束", 60)
@@ -44,6 +44,7 @@ def background(ctx, c):
         c(len(shows(st["run"])["commands"][1]["output"]) < 20_000, "两万行输出只带最后一段")
         ctx.app.until(lambda s: {"停止「run web」", "停止「run jobs」"} <= set(s["clickable"]), "展开后每个命令有自己的停止", f"click {now['title']}", f"shot {chat}-background")
         c(drawn(ctx.app.picture(f"{chat}-background")), f"应用：展开的后台命令画出来了（{chat}-background.png）")
+        ctx.app.do("appearance dark", f"shot {chat}-background-dark", "appearance light")
         ctx.app.do("click 停止「run web」")
     else:
         h.act("stopBackground", member="lead", id=now["commands"][0]["id"])
