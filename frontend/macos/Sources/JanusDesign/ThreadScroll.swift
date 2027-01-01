@@ -1,42 +1,57 @@
 import AppKit
-import JanusDesign
 import SwiftUI
 
-/// Where the conversation with the steward is scrolled to. The scroll view alone holds that: it is moved from
-/// where it is at that moment, in the very layout that made the conversation taller. SwiftUI's own ways
-/// (`ScrollPosition`, `scrollTo`, an anchor for a new size) fix the place to go to and scroll there on a later
-/// turn of the main queue: a step swiped in between was taken back.
-@MainActor
-final class ThreadScroll {
-    enum Heading: Equatable {
-        case end, draft(String)
+/// Where a conversation is scrolled to. The scroll view alone holds that: it is moved from where it is at that
+/// moment, in the very layout that made the conversation taller. SwiftUI's own ways (`ScrollPosition`, `scrollTo`, an
+/// anchor for a new size) fix the place to go to and scroll there on a later turn of the main queue: a step swiped in
+/// between was taken back. Its anchor at the end also lets go once the view is a point above it, and rows put in above
+/// then moved what is read by their height.
+@MainActor @Observable
+package final class ThreadScroll {
+    package enum Heading: Equatable {
+        case end
+        /// To what `marks` has under the name, at the top of the view or in its middle.
+        case mark(String, middle: Bool)
     }
 
-    /// Where each draft's card is among what is built.
-    var drafts: [String: CGRect] = [:]
+    /// The end is in view, or all but: what the person is shown as being at the newest. Told a turn later, as it may
+    /// change in the middle of a layout.
+    package private(set) var near = true
 
-    private weak var scroll: NSScrollView?
-    private weak var finder: ThreadScrollFinder.Finder?
+    /// Where what can be gone to is among what is built.
+    @ObservationIgnored package var marks: [String: CGRect] = [:] {
+        didSet { if case .mark(let name, _)? = heading, marks[name] != oldValue[name] { head() } }
+    }
+
+    @ObservationIgnored private weak var scroll: NSScrollView?
+    @ObservationIgnored private weak var finder: ThreadScrollFinder.Finder?
     /// Where it was when last looked at: how tall what is built is, and how far down the view's top.
-    private var height: CGFloat = 0, top: CGFloat = 0
-    /// The end is in view, and stays there as what is said gets longer. Further up, what is read stays.
-    private var atEnd = true
-    /// Messages were put in above and are not laid out yet.
-    private var adding = false
+    @ObservationIgnored private var height: CGFloat = 0
+    @ObservationIgnored private var top: CGFloat = 0
+    /// The very end is in view, and stays there as what is said gets longer. Further up, what is read stays.
+    @ObservationIgnored package private(set) var atEnd = true
+    /// The first of what is built is another one, and that is not laid out yet.
+    @ObservationIgnored private var adding = false
     /// A look at whether more or fewer are to be built is due.
-    private var looking = false
+    @ObservationIgnored private var looking = false
     /// Where the view is being taken, until it is there or the person scrolls.
-    private var heading: Heading?
+    @ObservationIgnored private var heading: Heading?
+    @ObservationIgnored private var animated = true
     /// How many times it was sent somewhere: only the last one arrives.
-    private var sent = 0
+    @ObservationIgnored private var sent = 0
     /// The person's fingers, or what they set going, move the view.
-    private var swiped = false
+    @ObservationIgnored private var swiped = false
+
+    /// How close to the end still counts as being there.
+    package static let slack: CGFloat = 32
+
+    package init() {}
 
     /// Takes the view there, also as that place moves meanwhile.
-    func go(to place: Heading) {
+    package func go(to place: Heading, animated: Bool = true) {
         // At the end it stays there by itself.
         if place == .end, atEnd, heading == nil { return }
-        heading = place
+        (heading, self.animated) = (place, animated)
         // Once what it goes to is laid out.
         DispatchQueue.main.async { [self] in head() }
     }
@@ -57,6 +72,9 @@ final class ThreadScroll {
         }
         resized()
     }
+
+    /// Others are put in above what was built, or taken out there: the next change of the height is theirs.
+    fileprivate func firstChanged() { adding = true }
 
     /// What is built, or the view, has another size.
     @objc private func resized() {
@@ -100,7 +118,9 @@ final class ThreadScroll {
         look()
     }
 
-    private var end: CGFloat { max(0, height - (scroll?.contentView.bounds.height ?? 0)) }
+    /// The view's top when the first line, or the last, is in view with the margin around them.
+    private var start: CGFloat { -(scroll?.contentInsets.top ?? 0) }
+    private var end: CGFloat { max(start, height + (scroll?.contentInsets.bottom ?? 0) - (scroll?.contentView.bounds.height ?? 0)) }
 
     private func put(_ y: CGFloat) {
         guard let scroll else { return }
@@ -115,10 +135,14 @@ final class ThreadScroll {
         guard let heading, let scroll else { return }
         let clip = scroll.contentView
         var to = end
-        if case .draft(let id) = heading, let card = drafts[id] { to = min(end, max(0, card.midY - clip.bounds.height / 2)) }
+        if case .mark(let name, let middle) = heading {
+            // It goes there once that is laid out (`marks`).
+            guard let mark = marks[name] else { return }
+            to = min(end, max(start, middle ? mark.midY - clip.bounds.height / 2 : mark.minY + start))
+        }
         sent += 1
         let this = sent
-        guard abs(clip.bounds.minY - to) >= 1, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return arrive(to) }
+        guard animated, abs(clip.bounds.minY - to) >= 1, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return arrive(to) }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.seconds
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -145,7 +169,10 @@ final class ThreadScroll {
         looking = true
         DispatchQueue.main.async { [self] in
             looking = false
-            guard let scroll, let finder, heading == nil, !adding else { return }
+            guard let scroll, let finder else { return }
+            let close = heading == .end || end - top <= Self.slack
+            if near != close { near = close }
+            guard heading == nil, !adding else { return }
             let view = scroll.contentView.bounds.height
             if atEnd, !swiped, let fewer = finder.fewer {
                 fewer()
@@ -157,28 +184,36 @@ final class ThreadScroll {
     }
 }
 
-/// Inside the conversation's scroll view, to find it by, and what it has built.
-struct ThreadScrollFinder: NSViewRepresentable {
+/// Inside the conversation's scroll view, behind all that is built, to find it by.
+package struct ThreadScrollFinder: NSViewRepresentable {
     let thread: ThreadScroll
-    /// Builds the messages before those built; nil when all are.
+    /// The first of what is built, by its id.
+    let first: AnyHashable?
+    /// Builds those before it, as the person comes near them; nil when all are, or when they ask for them.
     let older: (() -> Void)?
     /// Lets go of those far above the end; nil when there are few.
     let fewer: (() -> Void)?
 
-    func makeNSView(context: Context) -> Finder { Finder() }
+    package init(thread: ThreadScroll, first: AnyHashable?, older: (() -> Void)? = nil, fewer: (() -> Void)? = nil) {
+        (self.thread, self.first, self.older, self.fewer) = (thread, first, older, fewer)
+    }
 
-    func updateNSView(_ view: Finder, context: Context) {
-        (view.thread, view.older, view.fewer) = (thread, older, fewer)
+    package func makeNSView(context: Context) -> Finder { Finder() }
+
+    package func updateNSView(_ view: Finder, context: Context) {
+        if view.thread != nil, view.first != first { thread.firstChanged() }
+        (view.thread, view.first, view.older, view.fewer) = (thread, first, older, fewer)
         thread.found(by: view)
         thread.look()
     }
 
     /// Holds what builds them, not `ThreadScroll`, which that holds in turn.
-    final class Finder: NSView {
+    package final class Finder: NSView {
         fileprivate var thread: ThreadScroll?
+        fileprivate var first: AnyHashable?
         fileprivate var older: (() -> Void)?, fewer: (() -> Void)?
 
-        override func viewDidMoveToWindow() {
+        override package func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             thread?.found(by: self)
         }

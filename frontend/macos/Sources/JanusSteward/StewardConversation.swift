@@ -119,7 +119,7 @@ private struct StewardThread: View {
                 }
                 ForEach(drafts, id: \.["id"].str) { d in
                     DraftCard(store: store, steward: steward, draft: d, sought: steward.stewardPanels.draftSought == d["id"].str)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { thread.drafts[d["id"].str] = $0 }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { thread.marks[d["id"].str] = $0 }
                 }
                 ForEach(steward.stewardPanels.declined, id: \.id) { DeclinedDraft(steward: steward, id: $0.id, title: $0.title) }
                 ForEach(proposals, id: \.["n"].int) { RoutineProposal(steward: steward, proposal: $0) }
@@ -141,6 +141,7 @@ private struct StewardThread: View {
             .coordinateSpace(.named(Self.space))
             .background(ThreadScrollFinder(
                 thread: thread,
+                first: messages.indices.contains(start) ? messages[start]["id"].str : nil,
                 older: start > 0 ? { from = StewardWindow.earlier(messages, from: from) } : nil,
                 fewer: messages.count - start > StewardWindow.kept ? { from = nil } : nil))
         }
@@ -148,8 +149,8 @@ private struct StewardThread: View {
         .onChange(of: messages.count) { was, _ in from = StewardWindow.held(messages, from: from, was: was) }
         .onChange(of: messages.count + drafts.count + proposals.count) { thread.go(to: .end) }
         .task(id: steward.stewardPanels.draftSought) {
-            guard let id = steward.stewardPanels.draftSought else { return }
-            thread.go(to: .draft(id))
+            guard let id = steward.stewardPanels.draftSought, drafts.contains(where: { $0["id"].str == id }) else { return }
+            thread.go(to: .mark(id, middle: true))
             try? await Task.sleep(for: .seconds(1.2))
             guard !Task.isCancelled else { return }
             withAnimation(Motion.quick) { steward.stewardPanels.draftSought = nil }

@@ -1522,7 +1522,7 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("ChatScroll", "SessionScroll", false),
     ("ChatDensity", "SessionDensity", false),
     ("ChatWindow", "SessionWindow", false),
-    ("ChatFollow", "SessionFollow", false),
+    ("ChatFollow", "ThreadScroll", false),
     ("ChatProbe", "SessionProbe", false),
     ("janus.chatDensity", "janus.sessionDensity", false),
     ("WorkLogBar", "SessionBar", false),

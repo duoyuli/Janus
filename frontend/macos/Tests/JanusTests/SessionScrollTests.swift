@@ -17,23 +17,72 @@ var screenLocked: Bool {
 }
 
 extension RealWindow {
-    /// The lead's conversation in a real window: scrolled up, new replies leave the view where the
-    /// person put it; at the bottom, the view follows them.
-    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
-    @MainActor func aConversationKeepsThePlaceThePersonScrolledTo() async throws {
-        func reply(_ n: Int) -> Event {
-            // Messages to the lead alternate with its replies, so each is its own row. Some replies
-            // are much longer, so rows differ in height as a real session's do.
+    /// The lead's conversation in a real window: the person's messages and its replies, some much longer than others, so
+    /// that rows differ in height as a real session's do.
+    @MainActor private final class SessionPage {
+        let run = RecordModel(id: "scroll", owner: .run, store: testStore)
+        let host = NSHostingView(rootView: AnyView(EmptyView()))
+        let probes = DriverProbes()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        private var events = [Event(["seq": 1, "ts": 1000, "type": "run.created", "actor": "user", "text": "", "data": ["goal": "长对话"]])]
+        /// The lead is writing (`write`); a replay shows none of that.
+        let live: Bool
+        /// No reply is long: it takes many to fill the view.
+        let short: Bool
+        private var written = 0
+
+        /// Opened by going to row `to`, when there is one.
+        init(_ last: Int, live: Bool = false, short: Bool = false, to: Int? = nil) {
+            (self.live, self.short) = (live, short)
+            run.jump = to.map { RecordModel.Jump(target: .member("lead"), row: $0, n: 1) }
+            window.contentView = host
+            // Deliver display cycles as well as layout passes while other main-actor tests run.
+            // Synthetic swipes go straight to the scroll view; real pointer input must not enter.
+            window.isReleasedWhenClosed = false
+            window.ignoresMouseEvents = true
+            window.alphaValue = 0
+            window.orderFrontRegardless()
+            events += (2...last).map(reply)
+            show()
+            host.layoutSubtreeIfNeeded()
+        }
+
+        /// Messages to the lead alternate with its replies, so each is its own row.
+        private func reply(_ n: Int) -> Event {
             n % 2 == 0
                 ? Event(["seq": JSON(n), "ts": JSON(n * 1000), "type": "user.message", "actor": "user", "to": "lead", "text": "", "data": ["text": JSON("第 \(n) 条消息"), "delivery": "prompt"]])
-                : Event(["seq": JSON(n), "ts": JSON(n * 1000), "type": "member.message", "actor": "lead", "text": "", "data": ["text": JSON("第 \(n) 条回复\n\n" + Array(repeating: "- 一行", count: n % 7 == 1 ? 40 : 2).joined(separator: "\n"))]])
+                : Event(["seq": JSON(n), "ts": JSON(n * 1000), "type": "member.message", "actor": "lead", "text": "", "data": ["text": JSON("第 \(n) 条回复\n\n" + Array(repeating: "- 一行", count: n % 7 == 1 && !short ? 40 : 2).joined(separator: "\n"))]])
         }
-        var events = [Event(["seq": 1, "ts": 1000, "type": "run.created", "actor": "user", "text": "", "data": ["goal": "长对话"]])]
-        events += (2...200).map(reply)
-        let run = RecordModel(id: "scroll", owner: .run, store: testStore)
-        func view() -> AnyView {
-            run.replay = events.count
-            // The view the server serves at the replayed position: everything is the lead's conversation.
+
+        func arrives(_ n: Int = 1) {
+            for _ in 0..<n { events.append(reply(events.count + 1)) }
+            show()
+        }
+
+        /// One more line of what the lead is writing.
+        func write() {
+            written += 1
+            run.received(live: ["seq": 0, "previews": ["member:lead": ["text": JSON((1...written).map { "正在写的第 \($0) 行" }.joined(separator: "\n\n"))]]])
+        }
+
+        /// The end is in view, as the person is told.
+        var follows: Bool { probes.conversation["following"].bool ?? false }
+        /// How far down the button back to the newest is.
+        var backAt: CGFloat { host.bounds.height - chat.convert(NSPoint(x: 0, y: chat.isFlipped ? chat.bounds.height - 22 : 22), to: nil).y }
+
+        func click(_ x: CGFloat, _ y: CGFloat) throws {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: host.bounds.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+        }
+
+        /// What the conversation's rows are known by.
+        private(set) var rowIds: [Int] = []
+
+        private func show() {
+            run.replay = live ? nil : events.count
+            // The view the server serves at that position: everything is the lead's conversation.
             // The server words each message in a bubble (`lines`); a reply is the agent's own text.
             let lines = JSON.object(Dictionary(uniqueKeysWithValues: events.filter { $0.type == .userMessage }.map { e in
                 (String(e.seq), ["kind": "bubbles", "items": [["text": e.data["text"], "images": [], "via": "作为新一轮发送", "insert": false]]] as JSON)
@@ -49,72 +98,223 @@ extension RealWindow {
                              "start": JSON(n * 1000), "end": JSON((n + 1) * 1000), "stats": "", "summary": "工作了 1 秒", "gap": "block"])
                 rows.append(["kind": "text", "id": JSON(n + 1), "events": [JSON(n + 1)], "reply": true, "turn": JSON(n), "fold": false, "gap": "block"])
             }
+            rowIds = rows.map { $0["id"].int! } + [SessionScroll.liveId]
             let st = Served.Record(["run": ["status": "running", "goal": "长对话"], "lines": lines,
                                "sessions": ["member:lead": ["events": .array(events.map { JSON($0.seq) }), "open": true, "composer": "replay",
                                                            "rows": .array(rows)]]], events: events)
-            return AnyView(SessionCard(run: run, st: st, title: "负责人", info: st.session(.member("lead")), target: .member("lead")).frame(width: 700, height: 600))
+            host.rootView = AnyView(SessionCard(run: run, st: st, title: "负责人", info: st.session(.member("lead")), target: .member("lead")).frame(minWidth: 700, minHeight: 300).environment(\.probes, probes))
         }
-        let host = NSHostingView(rootView: view())
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = host
-        // Deliver display cycles as well as layout passes while other main-actor tests run.
-        // Synthetic swipes below go straight to the scroll view; real pointer input must not enter.
-        window.isReleasedWhenClosed = false
-        window.ignoresMouseEvents = true
-        window.alphaValue = 0
-        window.orderFrontRegardless()
-        defer { window.close() }
-        // Waits by giving the main actor up: a nested run loop inside a main-actor test does not run
-        // the main queue, where SwiftUI's updates and the view's own follow-up scrolls are queued.
+
+        /// How far under the view's top a row that is built is.
+        func under(_ id: Int) -> Int? {
+            let shown = probes.conversation, row = shown["rows"].array.first { $0["id"].int == id }
+            return row?["top"].int.map { $0 - (shown["offset"].int ?? 0) }
+        }
+
+        /// Waits by giving the main actor up: a nested run loop inside a main-actor test does not run
+        /// the main queue, where SwiftUI's updates and the view's own follow-up scrolls are queued.
         func settle() async {
             for _ in 0..<10 {
                 host.layoutSubtreeIfNeeded()
                 try? await Task.sleep(nanoseconds: 30_000_000)
             }
         }
+
+        /// The conversation's scroll view is the one with the tallest content (the composer has one too).
+        var chat: NSScrollView {
+            func scrollViews(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? [] + v.subviews.flatMap(scrollViews) }
+            return scrollViews(host).max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }!
+        }
+        var height: CGFloat { chat.documentView?.frame.height ?? 0 }
+        var top: CGFloat { chat.contentView.bounds.minY }
+        /// How far the end, with its margin, is below the view.
+        var below: CGFloat { height + chat.contentInsets.bottom - chat.contentView.bounds.maxY }
+
+        /// Settles until the end is in view: a slow machine measures the rows over more passes.
+        func settleAtEnd() async {
+            let deadline = Date().addingTimeInterval(4)
+            repeat { await settle() } while below >= 2 && Date() < deadline
+        }
+
+        /// Settled at its end. A swipe on a view with nothing to scroll is taken as a navigation swipe, whose tracking waits
+        /// for gesture events that never come: this fails instead of hanging there.
+        func opened() async throws {
+            await settleAtEnd()
+            // The opening builds rows until they fill the window twice over (`SessionWindow.fills`).
+            try #require(SessionWindow.fills(content: height, view: chat.contentView.bounds.height),
+                         "the conversation must be much taller than its window (the fixture's rows were not drawn)")
+            #expect(below < 2, "a conversation opens at its newest item")
+        }
+    }
+
+    /// The lead's conversation in a real window: scrolled up, new replies leave the view where the
+    /// person put it; at the bottom, the view follows them.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
+    @MainActor func aConversationKeepsThePlaceThePersonScrolledTo() async throws {
+        let page = SessionPage(200)
+        defer { page.window.close() }
         var mainQueueAdvanced = false
         DispatchQueue.main.async { mainQueueAdvanced = true }
-        await settle()
+        await page.settle()
         try #require(mainQueueAdvanced, "the fixture must run deferred scrolls before checking their result")
-        // The conversation's scroll view is the one with the tallest content (the composer has one too).
-        func scrollViews(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? [] + v.subviews.flatMap(scrollViews) }
-        let chat = try #require(scrollViews(host).max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) })
-        let clip = chat.contentView
-        func gapBelow() -> CGFloat { (chat.documentView?.frame.height ?? 0) - clip.bounds.maxY }
-        /// Settles until the end is in view, for as long as the view keeps going after it
-        /// (`SessionFollow.landingTime`): a slow machine measures the rows over more passes.
-        func settleAtEnd() async {
-            let deadline = Date().addingTimeInterval(SessionFollow.landingTime + 1)
-            repeat { await settle() } while gapBelow() >= 2 && Date() < deadline
-        }
-        await settleAtEnd()
-        // A swipe on a view with nothing to scroll is taken as a navigation swipe, whose tracking waits
-        // for gesture events that never come: fail here instead of hanging below.
-        // The opening builds rows until they fill the window twice over (`SessionWindow.fills`).
-        try #require(SessionWindow.fills(content: chat.documentView?.frame.height ?? 0, view: clip.bounds.height),
-                     "the conversation must be much taller than its window (the fixture's rows were not drawn)")
-        #expect(gapBelow() < 2, "a conversation opens at its newest item")
+        try await page.opened()
 
         func swipe(_ dy: Int32) async throws {
-            try await RealWindow.swipe(chat, dy)
-            await settle()
+            try await RealWindow.swipe(page.chat, dy)
+            await page.settle()
         }
 
         // Scroll up and let replies arrive: the view stays.
         for _ in 0..<5 { try await swipe(400) }
-        #expect(!run.scrolling, "a scroll that ended lets the live run's updates in again")
-        let place = clip.bounds.origin.y
-        for n in 201...204 { events.append(reply(n)); host.rootView = view(); await settle() }
-        #expect(abs(clip.bounds.origin.y - place) < 2, "scrolled up, new replies do not move the view")
-        #expect(gapBelow() > 100)
+        #expect(!page.run.scrolling, "a scroll that ended lets the live run's updates in again")
+        let place = page.top
+        for _ in 201...204 { page.arrives(); await page.settle() }
+        #expect(abs(page.top - place) < 2, "scrolled up, new replies do not move the view")
+        #expect(page.below > 100)
 
         // Back down to the end, and the next replies are followed. Swipe until the end, with a cap
         // far above what the content needs: a slow machine lays the rows out over more passes.
-        for _ in 0..<300 where gapBelow() > 1 { try await swipe(-400) }
-        #expect(gapBelow() < 2)
-        for n in 205...208 { events.append(reply(n)); host.rootView = view(); await settle() }
-        await settleAtEnd()
-        #expect(gapBelow() < 2, "at the bottom, new replies are followed")
+        for _ in 0..<300 where page.below > 1 { try await swipe(-400) }
+        #expect(page.below < 2)
+        for _ in 205...208 { page.arrives(); await page.settle() }
+        await page.settleAtEnd()
+        #expect(page.below < 2, "at the bottom, new replies are followed")
+    }
+
+    /// The ways a person swipes: the steps of the fingers, and for how many more the view runs on.
+    private static let swipes: [(String, [Int32], Int)] = [("two steps", [200, 200], 0), ("slowly", Array(repeating: 12, count: 40), 0), ("flung", [40, 120, 220, 260], 40)]
+
+    /// Swiped up while the lead is writing, or right as a reply of its came: once the fingers moved the view, it goes as far as
+    /// they take it and never back down to what is new.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"), arguments: [true, false])
+    @MainActor func swipingUpWhileTheAgentWorksLosesNoStep(writes: Bool) async throws {
+        for (what, fingers, glide) in Self.swipes {
+            for wait in [0, 12] {
+                let page = SessionPage(60, live: true)
+                defer { page.window.close() }
+                for _ in 0..<3 { page.write() }
+                try await page.opened()
+                let writing = Task { while writes && !Task.isCancelled { page.write(); try? await Task.sleep(for: .milliseconds(25)) } }
+                defer { writing.cancel() }
+                if writes { try? await Task.sleep(for: .milliseconds(200)) } else { page.arrives(); page.arrives() }
+                if wait > 0 { try? await Task.sleep(for: .milliseconds(wait)) }
+                let places = Places(page.chat)
+                try await RealWindow.swipe(page.chat, fingers: fingers, glide: glide) { page.host.layoutSubtreeIfNeeded() }
+                try? await Task.sleep(for: .milliseconds(250))
+                let all = CGFloat(fingers.reduce(0, +)), (back, went) = places.up()
+                #expect(back < 2 && (glide > 0 ? went > all + 200 : abs(went - all) < 2), "\(what), \(wait) ms: back \(back), \(went) of \(all): \(places.said)")
+            }
+        }
+    }
+
+    /// Swiped as the conversation opens, while the rows above come in by themselves.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
+    @MainActor func swipingUpAsAConversationOpensLosesNoStep() async throws {
+        for wait in 0..<8 {
+            let page = SessionPage(200, short: true), until = ContinuousClock.now + .seconds(3)
+            defer { page.window.close() }
+            let view = page.chat.contentView.bounds.height
+            while page.height < view + 200 || page.below > 1, ContinuousClock.now < until { page.host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(1)) }
+            try? await Task.sleep(for: .milliseconds(wait))
+            page.host.layoutSubtreeIfNeeded()
+            let opened = page.height
+            var trail = Trail(page.chat) { page.height - page.top }
+            let from = trail.last
+            try await RealWindow.swipe(page.chat, fingers: Array(repeating: 10, count: 20), apart: .milliseconds(8)) {
+                trail.step()
+            }
+            for _ in 0..<20 { try? await Task.sleep(for: .milliseconds(10)); trail.step() }
+            #expect(trail.back > -2 && trail.most < 700 && abs(trail.last - from - 200) < 2, "\(wait), \(opened) tall: \(trail.said)")
+        }
+    }
+
+    /// Swiped on right after the older rows were asked for.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
+    @MainActor func swipingUpAsOlderRowsComeLosesNoStep() async throws {
+        for (what, fingers, glide) in Self.swipes {
+            for wait in [0, 12] {
+                let page = SessionPage(400)
+                defer { page.window.close() }
+                try await page.opened()
+                for _ in 0..<60 where page.top > 0 { try await RealWindow.swipe(page.chat, 1200) }
+                await page.settle()
+                let target = SessionTarget.member("lead"), was = page.height
+                var trail = Trail(page.chat) { page.height - page.top }
+                let from = trail.last
+                page.run.sessionFrom[target] = SessionWindow.earlier(page.rowIds, from: page.run.sessionFrom[target])
+                if wait > 0 { try? await Task.sleep(for: .milliseconds(wait)) }
+                try await RealWindow.swipe(page.chat, fingers: fingers, glide: glide) { trail.step() }
+                for _ in 0..<20 { try? await Task.sleep(for: .milliseconds(10)); trail.step() }
+                let all = CGFloat(fingers.reduce(0, +)), went = trail.last - from
+                #expect(page.height > was + 1000 && trail.back > -2 && trail.most < 700, "\(what), \(wait) ms: \(trail.said)")
+                #expect(glide > 0 ? went > all + 200 : abs(went - all) < 2, "\(what), \(wait) ms, \(went) of \(all): \(trail.said)")
+            }
+        }
+    }
+
+    /// A conversation stays where the person left it, a few points above the end too, until they go back to the
+    /// newest; at the end it stays there, also as the view gets another size or older rows are let go; and it goes to the row
+    /// it is taken to.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
+    @MainActor func aConversationIsWhereThePersonOrTheEndPutIt() async throws {
+        let page = SessionPage(200), target = SessionTarget.member("lead")
+        defer { page.window.close() }
+        try await page.opened()
+        #expect(page.follows)
+        try await RealWindow.swipe(page.chat, fingers: [10, 10])
+        await page.settle()
+        #expect(abs(page.below - 20) < 2 && page.follows, "all but at the end")
+        var top = page.top
+        page.arrives(8)
+        await page.settle()
+        #expect(abs(page.top - top) < 2 && page.below > 200 && !page.follows, "what is new does not move it: \(page.top), \(top)")
+
+        try page.click(350, page.backAt)
+        await page.settle()
+        #expect(page.below < 1 && page.follows, "back at the newest: \(page.below)")
+        page.arrives(8)
+        await page.settle()
+        #expect(page.below < 1 && page.follows, "which is followed again: \(page.below)")
+
+        for height in [420, 600] as [CGFloat] {
+            page.window.setContentSize(NSSize(width: 700, height: height))
+            await page.settle()
+            #expect(page.below < 1 && page.follows, "at the end, \(height) high: \(page.below)")
+        }
+
+        try await RealWindow.swipe(page.chat, 400)
+        await page.settle()
+        let toEnd = page.height - page.top, was = page.height
+        page.run.sessionFrom[target] = SessionWindow.earlier(page.rowIds, from: page.run.sessionFrom[target])
+        await page.settle()
+        #expect(page.height > was + 1000 && abs(page.height - page.top - toEnd) < 1, "older rows come above what is read: \(page.height - page.top), \(toEnd)")
+        top = page.top
+        page.window.setContentSize(NSSize(width: 700, height: 420))
+        await page.settle()
+        #expect(abs(page.top - top) < 1, "further up, another size leaves it")
+        page.window.setContentSize(NSSize(width: 700, height: 600))
+
+        // One that is not built yet.
+        page.run.jump = RecordModel.Jump(target: target, row: 21, n: 1)
+        await page.settle()
+        #expect((0..<40).contains(page.under(21) ?? -1) && !page.follows, "taken to a row: \(page.under(21) ?? -1) under the top")
+
+        try page.click(350, page.backAt)
+        await page.settle()
+        #expect(page.below < 1 && page.follows, "and back: \(page.below)")
+        let tall = page.height
+        page.arrives(90)
+        await page.settle()
+        #expect(page.below < 1 && page.height < tall + 9000, "the oldest are let go: \(page.height) after \(tall)")
+    }
+
+    /// Opened by going to a row, of the newest batch or before it, it opens there and not at its newest.
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"), arguments: [21, 171])
+    @MainActor func aConversationOpensAtTheRowItIsOpenedFor(row: Int) async throws {
+        let page = SessionPage(200, to: row)
+        defer { page.window.close() }
+        for _ in 0..<4 { await page.settle() }
+        #expect((0..<40).contains(page.under(row) ?? -1) && !page.follows, "\(page.under(row) ?? -1) under the top, \(page.height) tall")
     }
 
     /// What the running turn is at stands at the end of the page once the turn's own line went out of view, and

@@ -35,6 +35,58 @@ import Testing
     }
 }
 
+/// How far up what is read went at each step, for a swipe that goes wrong to say what happened.
+@MainActor struct Trail {
+    let scroll: NSScrollView
+    /// Where what is read is, further up being more, by what does not change as the content does: from its end when more
+    /// comes in above, from its start when more comes below.
+    let at: () -> CGFloat
+    var last: CGFloat, back: CGFloat = 0, most: CGFloat = 0, steps: [String] = []
+
+    init(_ scroll: NSScrollView, at: @escaping () -> CGFloat) {
+        (self.scroll, self.at, last) = (scroll, at, at())
+    }
+
+    mutating func step() {
+        scroll.window?.contentView?.layoutSubtreeIfNeeded()
+        // Pulled past the first line, the view springs back to it.
+        let top = scroll.contentView.bounds.minY, now = at() + min(0, top), moved = now - last
+        (back, most, last) = (min(back, moved), max(most, moved), now)
+        steps.append("\(Int(moved)) (\(Int(top)) of \(Int(scroll.documentView?.frame.height ?? 0)))")
+    }
+
+    var said: String { "went back down by \(-back), up by \(most) at most; each step (where the view's top was then): \(steps.suffix(80).joined(separator: ", "))" }
+}
+
+/// Every place the view was put at, in order, for one that is taken back between two looks at it.
+@MainActor final class Places: NSObject {
+    private let clip: NSClipView
+    /// How far down the view's top was, and how tall the content.
+    private(set) var all: [(top: CGFloat, height: CGFloat)] = []
+
+    init(_ scroll: NSScrollView) {
+        clip = scroll.contentView
+        super.init()
+        all = [now]
+        clip.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: clip)
+    }
+
+    private var now: (CGFloat, CGFloat) { (clip.bounds.minY, clip.documentView?.frame.height ?? 0) }
+    @objc private func moved() { if now.0 != all.last?.top { all.append(now) } }
+
+    /// From where the first step up took it, once `there`: how far it went back down at most, and how far up in all. Not
+    /// counting the spring back from above the first line.
+    func up(once there: (CGFloat, CGFloat) -> Bool = { _, _ in true }) -> (back: CGFloat, went: CGFloat) {
+        let all = Array(all.drop { !there($0.top, $0.height) })
+        guard let first = all.indices.dropFirst().first(where: { all[$0].top < all[$0 - 1].top }) else { return (0, 0) }
+        let tops = all[(first - 1)...].map { max(0, $0.top) }
+        return (max(0, zip(tops, tops.dropFirst()).map { $1 - $0 }.max() ?? 0), tops[0] - tops.last!)
+    }
+
+    var said: String { all.suffix(60).map { "\(Int($0.top)) of \(Int($0.height))" }.joined(separator: ", ") }
+}
+
 /// The refreshes of the screen a view is on.
 @MainActor private final class Refreshes: NSObject {
     private var left: Int

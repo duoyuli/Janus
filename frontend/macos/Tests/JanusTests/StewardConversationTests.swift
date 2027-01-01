@@ -122,27 +122,6 @@ extension RealWindow {
         return page
     }
 
-    /// How far up what is read went at each step, for a swipe that goes wrong to say what happened.
-    @MainActor private struct Trail {
-        let page: StewardConversationTests.Page
-        var last: CGFloat, back: CGFloat = 0, most: CGFloat = 0, steps: [String] = []
-
-        init(_ page: StewardConversationTests.Page) {
-            self.page = page
-            last = page.toEnd
-        }
-
-        mutating func step() {
-            page.host.layoutSubtreeIfNeeded()
-            // Pulled past the first one, the view springs back to it.
-            let now = min(page.toEnd, page.height), moved = now - last
-            (back, most, last) = (min(back, moved), max(most, moved), now)
-            steps.append("\(Int(moved)) (\(Int(page.scroll.contentView.bounds.minY)) of \(Int(page.height)))")
-        }
-
-        var said: String { "went back down by \(-back), up by \(most) at most; each step (where the view's top was then): \(steps.suffix(80).joined(separator: ", "))" }
-    }
-
     /// Swiped up, the older messages come in under the person's fingers: what is read goes down as far as
     /// they swiped, never back up, and never by the height of what came in. By small steps and by large ones, and
     /// while the view runs on by itself.
@@ -155,7 +134,7 @@ extension RealWindow {
             await page.show(StewardConversationTests.messages(40))
             try #require(page.below < 1 && page.height > 1400)
             let opened = page.height
-            var trail = Trail(page)
+            var trail = Trail(page.scroll) { page.toEnd }
             for n in 0..<60 where page.scroll.contentView.bounds.minY > 0 {
                 let was = trail.last, all = CGFloat(fingers.reduce(0, +))
                 try await RealWindow.swipe(page.scroll, fingers: fingers, glide: glide) { trail.step() }
@@ -175,7 +154,7 @@ extension RealWindow {
             defer { page.window.close() }
             await page.show(StewardConversationTests.messages(60), turns: turns)
             page.host.layoutSubtreeIfNeeded()
-            var trail = Trail(page)
+            var trail = Trail(page.scroll) { page.toEnd }
             for _ in 0..<6 { try await RealWindow.swipe(page.scroll, 400) { trail.step() } }
             await page.settle(6)
             trail.step()
