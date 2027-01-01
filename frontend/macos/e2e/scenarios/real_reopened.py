@@ -8,8 +8,9 @@ import os
 import secrets
 import shutil
 
+from lib import wait
 from scenarios import scenario
-from scenarios.real import LABELS, add_agents, drive, forget_agents
+from scenarios.real import LABELS, add_agents, forget_agents
 
 KINDS = ("claude", "codex", "pi")
 ASK = "我最开始告诉你的暗号是什么？不要用任何工具，只回复暗号本身。"
@@ -85,12 +86,15 @@ class Chat:
         return self.answered()
 
     def answered(self):
-        """The turn it is in is over; its last words."""
+        """The turn of the message just sent is over; its last words. A chat reads as interrupted after a restart
+        until it is open again, so only what came since that message counts."""
         self.turns += 1
 
-        def over(events):
+        def over():
+            events = self.api("GET", f"/api/solos/{self.id}")["events"]
             asked = [e["seq"] for e in events if e["type"] == "user.message"]
-            return len(asked) >= self.turns and any(e["type"] == "member.status" and e["seq"] > asked[-1] and e["data"].get("status") == "waiting_for_input" for e in events)
-        status = drive(self.api, self.id, self.c, 3 * 60, until=over, at="/api/solos")
-        self.c.must(status is None, f"{self.name}：第 {self.turns} 句答完（{status or '等你说话'}）")
+            since = [e for e in events if len(asked) >= self.turns and e["seq"] > asked[-1]]
+            return next((e for e in since if e["type"] == "run.failed" or e["type"] == "member.status" and e["data"].get("status") == "waiting_for_input"), None)
+        end = wait(over, f"{self.name}：第 {self.turns} 句答完", 180, every=1)
+        self.c.must(end["type"] != "run.failed", f"{self.name}：第 {self.turns} 句答完（{end['text'][:200]}）")
         return self.events("member.message")[-1]["data"].get("text", "")
