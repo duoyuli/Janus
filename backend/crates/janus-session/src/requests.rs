@@ -243,7 +243,8 @@ impl Sessions {
                 let gone = self.withdraw_all(h, out, ctx, "这一轮被打断，撤回这个请求");
                 self.send_now(h, session, c, false, m, ctx).await?;
                 for r in gone {
-                    conn.respond(r.id, cancelled_reply(&r.method)).await?;
+                    let reply = r.withdrawn();
+                    conn.respond(r.id, reply).await?;
                 }
             }
             cmd @ (Steer::Interrupt(_) | Steer::Finish | Steer::Goal(_) | Steer::Retract(_)) => {
