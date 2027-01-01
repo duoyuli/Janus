@@ -35,7 +35,10 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 ## 模型、模式和权限
 
 - 会话打开后，按数字员工的选择设模型、强度和各控制项（[`configure_session`](../../backend/crates/janus-session/src/open.rs)）。Agent 不提供选定的模型时报错，不悄悄换一个；强度没有就用当前的。
-- 不用计划模式：打开时关掉，也不列给用户选。
+- **计划模式只在对话里用**，和 Agent 的其他模式列在一起，叫法用它自己的（[`plan_mode.rs`](../../backend/crates/janus-agents/src/plan_mode.rs)）。团队和值班不列，会话以它打开时先换掉：计划要等人同意才往下做，团队和值班里没有人在等；Codex 在里面还会停掉 `/goal` 的续推。
+- 计划模式在哪里，各家不同：Claude Code、OpenCode 和 Antigravity 是模式里的一项，Codex 是单独的控制。会话里没有列出来的（Grok，和不请求批准的 Antigravity），Janus 给一个开关，用 `session/set_mode` 切换。Pi 没有。
+- Agent 交出的计划是一条审批，全文和每个选项的意思由 [`Profile`](../../backend/crates/janus-agents/src/kinds/profile.rs) 认出来（[`plan_review.rs`](../../backend/crates/janus-agents/src/kinds/plan_review.rs)）。带意见退回时，能随回复带回去的随回复带，不能的等这一轮停下后作为下一条消息发。OpenCode 和 Antigravity 不发审批，计划写在回复里，用户照它们原来的用法接着说。
+- 同意之前不改文件由 Agent 自己保证，Janus 不校验。OpenCode 的计划模式只拦编辑工具，不拦 Shell。
 - 有的权限模式只在打开会话时生效（`Profile::opening_modes`），这样打开的会话中途不能切换模式。
 - Janus 自己的工具在每种 Agent 里都要不经询问就能调用，不然选了会询问的模式，协作者连结果都交不上来。做法各不相同：请求里认得出工具的由 Janus 直接允许（[`janus_own`](../../backend/crates/janus-session/src/calls.rs)），认不出的写进 Agent 自己的规则（OpenCode 的 `launch_opening`）。
 - 其他批准和表单原样交给用户，选项一个不少，回复的是 Agent 自己的选项。用户拒绝而 Agent 没给拒绝的选项时，回复「已取消」，绝不退成某个允许的选项（[`Sessions::user_request`](../../backend/crates/janus-session/src/requests.rs)）。Agent 进程在等回答时退出，请求跟着撤回。
