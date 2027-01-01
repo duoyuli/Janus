@@ -4,6 +4,8 @@ use super::super::sessions::SessionView;
 use super::super::turns::Row;
 use super::super::waiting::WaitingAct;
 use super::*;
+use janus_model::session::SessionKey;
+use janus_model::session::now::Now;
 
 /// The chat's conversation at `log`'s end, as read in `l`.
 fn lead(log: &Log, live: bool, l: Lang) -> SessionView {
@@ -85,4 +87,24 @@ fn replies_say_when_they_were_said() {
     log.add(ev("session.prompt").to("lead").data(json!({ "channel": "followup", "prompt": "再改" })));
     log.add(ev("member.message").actor("lead").data(json!({ "text": "正在写" })));
     assert_eq!(lead(&log, true, Lang::Zh).said_at.keys().collect::<Vec<_>>(), [row], "none for the turn at work");
+}
+
+/// While a chat works, its composer says when what is written goes in, and the button with it: into the turn where the agent takes
+/// that, after the turn where it does not.
+#[test]
+fn a_chat_at_work_says_when_a_message_goes_in() {
+    let mut log = chatting();
+    log.add(ev("session.prompt").to("lead").data(json!({ "channel": "followup", "prompt": "再改" })));
+    let says = |steers: bool, l: Lang| {
+        let mut words = Words::of(l, &json!({}), jiff::tz::TimeZone::UTC);
+        words.now =
+            vec![Now { session: SessionKey::Lead, member: "lead".into(), heard: 0, context: None, call: None, steers }];
+        let mode = fold(&log.events).view(true, false, &words, Layout::default()).sessions["member:lead"].mode.clone();
+        (mode.placeholder, mode.buttons.last().unwrap().label.clone())
+    };
+    let said = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(says(true, Lang::Zh), said("补充或更正，会插入正在进行的这一轮", "插话"));
+    assert_eq!(says(false, Lang::Zh), said("补充或更正，这一轮结束后发送", "排队"));
+    assert_eq!(says(true, Lang::En), said("Add or correct something; it joins the turn in progress", "Steer"));
+    assert_eq!(says(false, Lang::En), said("Add or correct something; it is sent after this turn", "Queue"));
 }

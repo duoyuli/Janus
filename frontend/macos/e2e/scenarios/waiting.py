@@ -38,6 +38,8 @@ def waiting(ctx, c):
     c([a["act"] for a in first["acts"]] == ["sendNow", "edit", "delete"] and "这一轮结束后发送" in first["label"],
       f"服务端：排队的消息写着什么时候送到，能立即发送、编辑、删除（{first}）")
     c(len(second["images"]) == 1, "服务端：排队的消息带着它的图片")
+    mode = session()["mode"]
+    c(mode["placeholder"] == "补充或更正，这一轮结束后发送" and mode["buttons"][-1]["label"] == "排队", f"服务端：Agent 不支持插话，输入框如实说这一轮结束后发送（{mode['placeholder']}）")
     en = ctx.api("GET", f"{ctx.at(chat)}/view?session=member:lead&lang=en")["sessions"]["member:lead"]["pending"][0]
     c([a["label"] for a in en["acts"]] == ["Send now", "Edit", "Delete"], f"服务端：英文的按钮（{en['acts']}）")
 

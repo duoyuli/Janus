@@ -239,7 +239,7 @@ def writing(ctx, c):
     c(len(waiting()) == 1, "服务端也只剩一条在等")
     app.do("draft member:lead ")
     st = app.do("size 720x640", "shot narrow")
-    c("停止这一轮" in st["clickable"] and "插话" in st["texts"] and not st["beyond"], f"最窄的窗口里，设置让出地方，按钮都看得到（narrow.png，{st['beyond']}）")
+    c("停止这一轮" in st["clickable"] and "排队" in st["texts"] and not st["beyond"], f"最窄的窗口里，设置让出地方，按钮都看得到；Agent 不支持插话，写的是「排队」（narrow.png，{st['beyond']}）")
     app.do("size 1100x720")
     open(os.path.join(ctx.fake.dir, "chat-go"), "w").close()
     app.until(lambda s: len(replies(s)) == 4, "这一轮结束，那条消息也有了回复", show=replies)

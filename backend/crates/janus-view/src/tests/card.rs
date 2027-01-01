@@ -378,6 +378,7 @@ fn a_member_shows_the_call_its_session_is_in() {
         heard: 5,
         context: None,
         call: Some(InCall { id: "c1".into(), phase: MemberStatus::RunningTest, title: "cargo test".into() }),
+        steers: true,
     }];
     let (phase, line) = row(&log, &words);
     assert!(phase == MemberStatus::RunningTest && line.contains("cargo test"), "{line}");

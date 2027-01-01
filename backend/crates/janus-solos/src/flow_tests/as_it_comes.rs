@@ -96,6 +96,22 @@ async fn a_turns_context_is_on_record_once() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// An open session says whether its agent takes a message into the running turn, as the agent declared it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_says_whether_its_agent_steers() {
+    for steers in [true, false] {
+        let h = harness(&format!("steers-{steers}"), &[("lead", false), ("m1", true)], json!({}));
+        if steers {
+            std::fs::write(h.dir.join("fake/steer"), "").unwrap();
+        }
+        let id = chat(&h.solos, "m1", "你好").await;
+        let now = || h.solos.solo(&id).and_then(|s| s.hub.now().first().map(|n| n.steers));
+        eventually("its session open", || now().is_some()).await;
+        assert_eq!(now(), Some(steers));
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
+}
+
 /// What its session says of its context between turns (Codex does once it is back in a session) is shown, and
 /// what another session of the same agent's says is not taken for it.
 #[tokio::test(flavor = "multi_thread")]
