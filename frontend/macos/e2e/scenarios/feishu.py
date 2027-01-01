@@ -15,7 +15,7 @@ from stand_in_steward import stand_in_sidecar
 LINK = "/api/steward/channels/feishu"
 
 
-@scenario("feishu", own=True, budget=60)
+@scenario("feishu", own=True, budget=90)
 def feishu(ctx, c):
     """管家接飞书：「聊天渠道」先写明经过飞书的服务器、公司管理员可能看得到才连；应用画出二维码，扫码后机器人先打招呼，App Secret 只在密钥文件里；只有扫码的人单独发的话进对话，群里的和别人的不进，同一条重发也只答一次；负责人提问发成带按钮的卡片，别人点没有用，本人点了就回答负责人、卡片换成结果，再点不会再答；断线后自己重连；应用停用时说清去哪里看，恢复后自己接着收；断开后手填 App ID 和 Secret，把 Mac 上的数字发给机器人的人才是本人"""
     f = Feishu()

@@ -316,10 +316,6 @@ impl Feishu {
             .append_pair("source", "janus")
             .append_pair("tp", "sdk")
             .append_pair("name", l.pick("Janus 管家", "Janus Steward"))
-            .append_pair(
-                "desc",
-                l.pick("在这里和你电脑上的 Janus 管家说话", "Talk to the Janus steward on your computer"),
-            )
             .append_pair("addons", &addons()?)
             .append_pair("createOnly", "true");
         let page = page.to_string();
