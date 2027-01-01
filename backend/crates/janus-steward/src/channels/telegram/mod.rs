@@ -443,12 +443,12 @@ impl Channel for Telegram {
                 Err(f) => return Polled::Failed(f.why()),
             };
             let in_album = |got: &[Value]| got.last().is_some_and(|u| u["message"]["media_group_id"].is_string());
-            while in_album(&got)
-                && let Some(next) = api::after(&got)
-            {
+            while in_album(&got) {
                 tokio::time::sleep(ALBUM).await;
-                match self.api.updates(&c.token, &next, Duration::ZERO).await {
-                    Ok(more) if !more.is_empty() => got.extend(more),
+                // From where these were asked for, so they come again with the rest: asked for what is after
+                // them, Telegram drops them, and they are not kept yet.
+                match self.api.updates(&c.token, cursor, Duration::ZERO).await {
+                    Ok(more) if more.len() > got.len() => got = more,
                     // Those here are kept all the same.
                     _ => break,
                 }

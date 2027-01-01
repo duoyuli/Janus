@@ -56,6 +56,7 @@
 - 只连 `api.telegram.org`，走系统代理；连不上后重新读一次代理设置。
 - 回答里的 Markdown 转成 Telegram 的 HTML（[`format.rs`](../../backend/crates/janus-steward/src/channels/telegram/format.rs)），Telegram 不收时原样发纯文本。
 - 别人写的、用户转发来的话，前面标上「转发」，不当成用户自己说的。
+- **先存下再要后面的**：用更大的编号去要，Telegram 就删掉前面的，所以一组图片没到齐时，从原来的位置重新要一遍。
 - Telegram 没有防重复的发送编号：发出去了、回应却没收到时，同一段会再发一次。
 
 自动测试都对着替身跑，没有连过真实的 Telegram。要在开发版里连真实的机器人：不设 `JANUS_TELEGRAM_URL`，用一个临时的 `JANUS_HOME` 启动，设置好管家，再到「设置 › 管家 › 聊天渠道」按界面上的步骤连。用专门建的机器人，试完在 @BotFather 那里删掉。

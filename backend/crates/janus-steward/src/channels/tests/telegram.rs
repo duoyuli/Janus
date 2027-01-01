@@ -284,6 +284,35 @@ async fn pictures_come_with_their_words_and_an_album_is_one_message() {
     assert_eq!(words(&app).len(), before);
 }
 
+/// Telegram drops what a later number is asked for after: the first of an album is not let go before the
+/// album is kept, or Janus stopping meanwhile would lose it.
+#[tokio::test]
+async fn an_album_is_not_let_go_before_it_is_kept() {
+    let t = Telegram::start().await;
+    let app = ready("album", &t, "");
+    t.connect(&app).await;
+    t.script().picture = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-a-photo".to_vec();
+    let calls = t.script().calls.len();
+    let kept = || app.k.db.channel_link(ChannelKind::Telegram).unwrap().unwrap().cursor;
+    let from = kept().parse::<i64>().unwrap_or(0);
+    t.message(ME, ME, json!({ "photo": [{ "file_id": "a" }], "media_group_id": "g", "caption": "一组" }));
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    t.message(ME, ME, json!({ "photo": [{ "file_id": "b" }], "media_group_id": "g" }));
+    until("answered", || became(&app, "一组") == Some(Delivery::Sent)).await;
+    let album = app.k.db.messages(0).unwrap().into_iter().find(|m| m.text == "一组").unwrap();
+    assert_eq!(album.images.len(), 2);
+    let end = kept().parse::<i64>().unwrap();
+    let offsets: Vec<i64> = t.script().calls[calls..]
+        .iter()
+        .filter(|(m, _)| m == "getUpdates")
+        .map(|(_, b)| b["offset"].as_i64().unwrap_or(0))
+        .collect();
+    assert!(
+        offsets.iter().all(|o| *o <= from || *o == end),
+        "asked from within the album: {offsets:?}, kept {from} then {end}"
+    );
+}
+
 /// Formatting is shown; refused, the words go all the same. A long answer goes in parts, whole.
 #[tokio::test]
 async fn an_answer_is_formatted_or_plain_and_cut_when_long() {
