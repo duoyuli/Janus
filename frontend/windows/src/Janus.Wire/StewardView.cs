@@ -33,7 +33,7 @@ public sealed class StewardView(Json j) : Served(j)
     public StewardBrief? Brief { get; } = j["brief"].IsNull ? null : new(j["brief"]);
     /// <summary>What is said where there is no brief.</summary>
     public string NoBrief { get; } = j["noBrief"].Str;
-    public StewardWechat Wechat { get; } = new(j["wechat"]);
+    public StewardChannels Channels { get; } = new(j["channels"]);
     public WikiView Wiki { get; } = new(j["wiki"]);
     public Many<StewardSource> Sources { get; } = [.. j["sources"].Array.Select(s => new StewardSource(s))];
     public Many<StewardSourcePart> Parts { get; } = [.. j["setup"]["parts"].Array.Select(p => new StewardSourcePart(p))];
@@ -142,7 +142,7 @@ public sealed class StewardMessage(Json j) : Served(j)
     public string Detail { get; } = j["detail"].Str;
 }
 
-/// <summary>How a message went back to WeChat.</summary>
+/// <summary>How a message went back to the chat app it was asked in.</summary>
 public sealed record StewardDelivery(string Text, bool Ok)
 {
     public static StewardDelivery? Of(Json j) => j["text"].String is { } text ? new(text, j["ok"].Truthy) : null;

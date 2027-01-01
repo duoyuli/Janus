@@ -501,7 +501,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::SessionPrompt => "→",
         K::ResultAmended => "✎",
         K::RunRecovered => "↻",
-        K::MessageRouted | K::SessionMoved | K::LoopHandedOver | K::LoopRetuned => "↪",
+        K::MessageRouted | K::SessionMoved | K::SessionReplaced | K::LoopHandedOver | K::LoopRetuned => "↪",
         K::DecisionWithdrawn => "↩",
         K::MemberMessage => "❝",
         K::UserMessage => "✎",

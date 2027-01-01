@@ -147,6 +147,7 @@ private struct StewardThread: View {
         }
         // What is built holds as more is said: a new message takes none away at the top.
         .onChange(of: messages.count) { was, _ in from = StewardWindow.held(messages, from: from, was: was) }
+        .environment(\.threadScroll, thread)
         .onChange(of: messages.count + drafts.count + proposals.count) { thread.go(to: .end) }
         .task(id: steward.stewardPanels.draftSought) {
             guard let id = steward.stewardPanels.draftSought, drafts.contains(where: { $0["id"].str == id }) else { return }
@@ -364,7 +365,7 @@ private struct StewardMessage: View {
     }
 }
 
-/// How a message went back to WeChat, in the server's words.
+/// How a message went back to the chat app it was asked in, in the server's words.
 private struct DeliveryLine: View {
     let delivery: JSON
 

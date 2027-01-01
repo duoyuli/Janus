@@ -163,20 +163,20 @@ package enum RuntimeJob {
     }
 }
 
-/// The WeChat connection as the steward view gives it (`steward/wechat.rs`, `wechat_view`).
-package enum WechatState: String, CaseIterable {
+/// A chat channel's connection as the steward view gives it (`stands` in `backend/crates/janus-steward/src/channels/view.rs`).
+package enum ChannelState: String, CaseIterable {
     case off, binding, connected, lapsed
 
-    /// Of the view's `wechat`; a state this app does not know reads as not connected.
-    package static func of(_ w: JSON) -> WechatState { WechatState(rawValue: w["state"].str) ?? .off }
+    /// Of a row of the view's `channels`; a state this app does not know reads as not connected.
+    package static func of(_ w: JSON) -> ChannelState { ChannelState(rawValue: w["state"].str) ?? .off }
 
     /// Connected once, whether or not the connection still holds.
     package var linked: Bool { self == .connected || self == .lapsed }
 }
 
-/// Where binding WeChat is (`binding.step` of the view; `Step` in `backend/crates/janus-steward/src/wechat/mod.rs`).
-package enum WechatStep: String, CaseIterable {
-    case starting, scan, scanned, code
+/// Where binding a channel is (`binding.step` of the view; `Step` in `backend/crates/janus-steward/src/channels/bind.rs`).
+package enum ChannelStep: String, CaseIterable {
+    case starting, scan, scanned, code, confirm
 }
 
 /// How the person answers an agent's form (`InputAction` in `backend/crates/janus-session/src/ask.rs`):

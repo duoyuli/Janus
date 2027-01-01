@@ -21,6 +21,8 @@ public abstract record Block
     /// <summary><paramref name="From"/>: the number it starts with; null for one with dots.</summary>
     public sealed record List(int? From, Many<Item> Items) : Block;
     public sealed record Code(string Language, string Text) : Block;
+    /// <summary>A Mermaid code block with its end: while it is being written it is code.</summary>
+    public sealed record Diagram(string Source) : Block;
     public sealed record Quote(Many<Block> Blocks) : Block;
     public sealed record Table(Many<Align> Aligned, Many<Many<Span>> Head, Many<Many<Many<Span>>> Rows) : Block;
     /// <summary>A picture by itself, with the words that stand for it.</summary>

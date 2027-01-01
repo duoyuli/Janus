@@ -655,7 +655,7 @@ impl Runs {
             old_session.as_deref().map_or(Brought::Stayed, |sid| self.sessions.bring_session(&events, &lead, sid));
         let old = previous_system(&events, old_session.as_deref().filter(|_| brought != Brought::Left), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
-        let Conversation { conn, mut rx, mut ctl, session, loaded, resources } = self
+        let Conversation { conn, mut rx, mut ctl, session, loaded, lost, resources } = self
             .sessions
             .open_conversation(
                 &**run,
@@ -702,6 +702,9 @@ impl Runs {
             self.sessions.watch_session(run, &owner.session, 0);
             let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: lead.kind.profile().goal.as_ref() };
             self.sessions.record_moved(&**run, &ctx, &lead, brought, loaded);
+            if let (Some(sid), Some(why)) = (&old_session, lost) {
+                self.sessions.record_replaced(&**run, &ctx, &lead, &events, (sid, why, from_chat.is_some()));
+            }
             // A loaded session may not return its options: keep the ones on record then.
             if !loaded || has_controls(&controls) {
                 self.sessions.show(run, (EventKind::SessionControls, "会话选项".into(), controls), &ctx);

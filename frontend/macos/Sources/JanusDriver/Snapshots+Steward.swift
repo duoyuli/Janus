@@ -39,7 +39,7 @@ extension Snapshots {
         case "steward-name": await steward.setStewardName(arg)
         // The daily brief's time, with the channels it also goes to switched on, and the organizing
         // interval and the nightly review's hour, as the briefs page's panel and the wiki save them
-        // (`steward-brief-at 07:45`, `on`, `off`, `off briefWechat`; `steward-organize-minutes 30`, `0`;
+        // (`steward-brief-at 07:45`, `on`, `off`, `off briefPush`; `steward-organize-minutes 30`, `0`;
         // `steward-revisit-at 05:00`).
         case "steward-brief-at":
             let p = arg.split(separator: " ").map(String.init)
@@ -56,15 +56,26 @@ extension Snapshots {
         // (`steward-drop-brief <id>`, `steward-clear`).
         case "steward-drop-brief": await steward.dropStewardBrief(arg)
         case "steward-clear": await steward.clearStewardMessages()
-        // WeChat as its tab's buttons do (`steward-wechat connect`, `cancel`, `disconnect` once
-        // confirmed, `pin 123456`).
-        case "steward-wechat":
+        // A chat channel as its buttons do (`steward-channel wechat open`, `way <id>` for another way to connect,
+        // `connect`, with what is filled in as `connect token=…`, `cancel`, `confirm`, `disconnect` once confirmed, `pin 123456`), and where reminders go
+        // (`steward-channel wechat push`).
+        case "steward-channel":
             let p = arg.split(separator: " ").map(String.init)
-            switch p.first {
-            case "connect": await steward.connectWechat()
-            case "cancel": await steward.cancelWechat()
-            case "disconnect": await steward.disconnectWechat()
-            case "pin": await steward.wechatPin(p.count > 1 ? p[1] : "")
+            guard p.count > 1 else { return }
+            switch p[1] {
+            case "open": steward.stewardPanels.channelOpen = p[0]
+            case "way": steward.stewardPanels.channelWay[p[0]] = p.count > 2 ? p[2] : nil
+            case "connect":
+                let given = p.dropFirst(2).compactMap { f -> (String, String)? in
+                    guard let at = f.firstIndex(of: "=") else { return nil }
+                    return (String(f[..<at]), String(f[f.index(after: at)...]))
+                }
+                await steward.connectChannel(p[0], way: steward.stewardPanels.channelWay[p[0]], given: Dictionary(given) { $1 })
+            case "confirm": await steward.confirmChannel(p[0])
+            case "push": await steward.setPushChannel(p[0])
+            case "cancel": await steward.cancelChannel(p[0])
+            case "disconnect": await steward.disconnectChannel(p[0])
+            case "pin": await steward.channelPin(p[0], p.count > 2 ? p[2] : "")
             default: break
             }
         // Connecting an account as its sheet does: opened from the add menu (`steward-connect

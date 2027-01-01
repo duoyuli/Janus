@@ -28,6 +28,8 @@ public interface ISystemEffects
     Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types);
     /// <summary>Let the person say where to save a file called <paramref name="name"/>; null when they do not.</summary>
     Task<string?> PickSave(string name);
+    /// <summary>Draws the diagrams in what agents write; null where nothing does, and they stay as they are written.</summary>
+    Diagrams? Diagrams => null;
     /// <summary>Ask something that needs a yes, over the page. Whether they said it.</summary>
     Task<bool> Ask(Question question);
 }

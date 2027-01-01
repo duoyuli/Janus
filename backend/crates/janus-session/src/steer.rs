@@ -3,6 +3,7 @@
 
 use super::Owner;
 use super::holder::Holder;
+use super::waiting::Waiting;
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
 use janus_model::dispatch::Stopper;
@@ -37,6 +38,8 @@ pub enum Steer {
     /// The person takes back their message with this id: still queued, it leaves the queue; the
     /// agent already has it, the running turn stops (`Sessions::retract`).
     Retract(String),
+    /// The person takes a message that waits out of the queue, or sends it now.
+    Waiting(Waiting),
 }
 
 /// A control the person switches in an open session: its id, the new value, and how the agent
@@ -98,11 +101,13 @@ impl Sender {
 pub struct Note {
     pub msg: Msg,
     pub subtask: Option<String>,
+    /// A session starting has read it, to begin with it (`Sessions::peek_notes`).
+    pub peeked: bool,
 }
 
 impl Note {
     pub fn new(msg: Msg, subtask: &str) -> Self {
-        Note { msg, subtask: (!subtask.is_empty()).then(|| subtask.to_string()) }
+        Note { msg, subtask: (!subtask.is_empty()).then(|| subtask.to_string()), peeked: false }
     }
 
     /// Whether this note goes into a session working on `subtask` (`None`: not on a subtask, the lead).
@@ -203,6 +208,9 @@ pub struct Control {
     /// What the person's next message begins with, as the agent still has the one they took back: one sent
     /// before that was on record does not say it yet (`Control::owed_in`).
     pub(crate) owed: Option<String>,
+    /// The waiting message that was given those words, by its id, and the words: they are owed again once it is
+    /// taken out of the queue.
+    pub(crate) owed_by: Option<(String, String)>,
     /// What a message sent meanwhile says of one the agent forgot since.
     pub(crate) unsaid: Option<crate::rewind::Unsaid>,
     pub owner: Owner,
@@ -221,6 +229,7 @@ impl Control {
             goal: None,
             taken_back: false,
             owed: None,
+            owed_by: None,
             unsaid: None,
             owner,
         }
@@ -233,14 +242,29 @@ impl Control {
 
     /// `m` with what the person's next message has to say first (`owed`).
     pub(crate) fn owed_in(&mut self, mut m: Msg) -> Msg {
+        self.say_owed(&mut m);
+        m
+    }
+
+    fn say_owed(&mut self, m: &mut Msg) {
         if m.from == Sender::User
             && !janus_base::text::is_command(&m.text)
             && let Some(owed) = self.owed.take()
-            && !m.text.starts_with(&owed)
         {
-            m.text.insert_str(0, &owed);
+            if !m.text.starts_with(&owed) {
+                m.text.insert_str(0, &owed);
+            }
+            self.owed_by = Some((m.id.clone(), owed));
         }
-        m
+    }
+
+    /// The message that said `owed` is out of the queue: the next of the person's that waits says it, else the next
+    /// they send.
+    pub(crate) fn owe(&mut self, owed: String) {
+        self.owed = Some(owed);
+        let (mut queued, mut word) = (std::mem::take(&mut self.queued), std::mem::take(&mut self.word));
+        queued.iter_mut().chain(&mut word).for_each(|m| self.say_owed(m));
+        (self.queued, self.word) = (queued, word);
     }
 
     /// `m` waits for the turn to end: the person's own message in a turn they hold is their word

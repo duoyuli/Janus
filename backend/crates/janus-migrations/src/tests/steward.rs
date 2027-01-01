@@ -606,3 +606,61 @@ fn what_the_steward_wrote_before_is_on_the_briefs_page() {
         assert_eq!(apply(&tx, step, &given(None)).unwrap(), 0, "a second run changes nothing");
     }
 }
+
+/// Version 178: what was kept of WeChat is WeChat's among the channels: still connected where it was, what it
+/// saw not taken again, what waited still waiting; briefs still go to it. A second run changes nothing.
+#[test]
+fn wechat_becomes_one_of_the_channels() {
+    let path = temp_path("channels");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 177);
+    conn.execute_batch(
+        r#"INSERT INTO steward_wechat VALUES ('wx1', 'bot', 'me', 'https://a.qq.com', '2.4.10', 1, 2, 'cur', 3, 'paused', 4);
+           INSERT INTO steward_wechat_seen VALUES ('bot/7', 5);
+           INSERT INTO steward_wechat_outbox VALUES ('u1', 'answer', 'r1', 'sending', 6), ('b1', 'brief', NULL, 'pending', 7);
+           INSERT INTO steward_troubles (kind, subject, part, since) VALUES ('wechat', '', '', 8), ('signed_out', 'cx', '', 9);
+           DELETE FROM configs WHERE kind = 'steward';
+           INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'app', '{"briefWechat":true}', 0);"#,
+    )
+    .unwrap();
+    drop(conn);
+    open_db(&path).unwrap();
+    let mut conn = Connection::open(&path).unwrap();
+    let rows = |conn: &Connection, sql: &str| -> Vec<String> {
+        conn.prepare(sql).unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+    };
+    let line =
+        |conn: &Connection, what: &str, from: &str| rows(conn, &format!("SELECT concat_ws('|', {what}) FROM {from}"));
+    let now = |conn: &Connection| {
+        [
+            line(
+                conn,
+                "channel, id, bot_id, bot_name, user_id, user_name, base_url, protocol, consented_at, connected_at, cursor, last_in, lapse, lapsed_at",
+                "steward_channels",
+            ),
+            line(conn, "channel, id, at", "steward_channel_seen"),
+            line(conn, "message, channel, kind, reply, outcome, at, sent_as", "steward_outbox ORDER BY at"),
+            line(conn, "kind, subject, since", "steward_troubles ORDER BY since"),
+        ]
+        .concat()
+    };
+    let want = [
+        "wechat|wx1|bot||me||https://a.qq.com|2.4.10|1|2|cur|3|paused|4",
+        "wechat|bot/7|5",
+        "u1|wechat|answer|r1|sending|6",
+        "b1|wechat|brief|pending|7",
+        "channel|wechat|8",
+        "signed_out|cx|9",
+    ];
+    assert_eq!(now(&conn), want);
+    let settings = config(&conn, "steward", "app");
+    assert_eq!((&settings["briefPush"], &settings["pushTo"]), (&json!(true), &json!(null)));
+    assert_eq!(settings.get("briefWechat"), None);
+    assert!(rows(&conn, "SELECT name FROM sqlite_master WHERE name LIKE 'steward_wechat%'").is_empty());
+    let tx = conn.transaction().unwrap();
+    for step in MIGRATIONS.iter().find(|m| m.version == 178).unwrap().steps {
+        assert_eq!(apply(&tx, step, &given(None)).unwrap(), 0, "a second run changes nothing");
+    }
+    assert_eq!(now(&tx), want);
+}

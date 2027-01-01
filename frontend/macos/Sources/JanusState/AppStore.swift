@@ -48,8 +48,8 @@ package enum SettingsSection: String, Hashable {
     case feedback
     /// 权限 › 本机环境: what of the home folder agents may use.
     case hostEnv
-    /// 管家 › 微信.
-    case wechat
+    /// 管家 › 聊天渠道.
+    case channels
     /// 管家 › 隐私: 「关于你」, who the person is, and the consent.
     case privacy
     /// 管家 › Wiki: how often it organizes, and the Git repository the wiki syncs to.
@@ -59,7 +59,7 @@ package enum SettingsSection: String, Hashable {
         switch self {
         case .updates, .feedback: .about
         case .hostEnv: .permissions
-        case .wechat, .privacy, .stewardWiki: .steward
+        case .channels, .privacy, .stewardWiki: .steward
         }
     }
 }
@@ -333,7 +333,10 @@ package final class AppStore {
             byAgent = s["byAgent"]
         } catch { if !readOrder.superseded("setup", n) { fail(error, context: L.text("读取设置失败"), reading: "setup") } }
         // The pictures are shared by every store: the demonstration's would take the person's away.
-        if !touring { await services.avatars.sync(employees, api: api) }
+        if !touring {
+            services.diagrams.reads { [api] in try? await api.text("/api/diagram-page") }
+            await services.avatars.sync(employees, api: api)
+        }
         // How each employee's subtasks went in recent runs; the list works without it.
         employeeStats = (try? await api.get("/api/employees/stats")) ?? .null
     }

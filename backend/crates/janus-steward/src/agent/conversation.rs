@@ -1,5 +1,5 @@
 //! The conversation's agent: one sidecar process that stays, its context going on from one
-//! message to the next. Every message the person writes, in the app or on WeChat, and Janus's
+//! message to the next. Every message the person writes, in the app or in a chat channel, and Janus's
 //! daily ask for the brief wait in one line and are given to it in turn: when it is at nothing,
 //! as a new run (`prompt`); while it answers, put into that run (`steer`). Each answer it
 //! finishes is kept as the answer to the newest message it had taken in; the messages before it
@@ -18,7 +18,7 @@ use crate::held::{Flag, Raised};
 use crate::sidecar::{Ended, Process, Talk};
 use crate::store::StewardDb;
 use crate::store::projects::StewardProjectsDb;
-use crate::store::{Message, MessageKind};
+use crate::store::{Message, MessageKind, Via};
 use crate::{ModelAsked, ThinkingLevel};
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;
@@ -181,7 +181,8 @@ impl Talk for RunTalk<'_> {
     async fn next(&mut self) -> Value {
         loop {
             let came = self.app.state.talking.came.notified();
-            if let Some(mut a) = self.app.next_asking(true) {
+            let with: Vec<Via> = self.given.iter().chain(&self.sent).map(|a| a.said.via).collect();
+            if let Some(mut a) = self.app.next_asking(Some(&with)) {
                 // Gone (cleared) or no longer wanted: not put in. A clear waits for the run.
                 if !self.app.still_asked(&a) {
                     a.settle(Ok(None));
@@ -284,7 +285,7 @@ impl RunTalk<'_> {
 
     /// The run failed with something done since its last answer (it `began` then): a reply says so, for what
     /// it did to show under it. Not for one that was stopped, whose conversation is gone. It answers no
-    /// message: those are told what went wrong, and WeChat gets that alone.
+    /// message: those are told what went wrong, and a channel gets that alone.
     fn keep_done(&mut self, began: i64) -> Result<()> {
         let app = self.app;
         let Some(by) = self.wake.by.clone() else { return Ok(()) };
@@ -319,7 +320,7 @@ impl RunTalk<'_> {
 
 impl Steward {
     /// Answer the person's message `said`, once kept: the one way any message is answered, from
-    /// the app or WeChat. Decided once its turn comes: none when the conversation was cleared
+    /// the app or a channel. Decided once its turn comes: none when the conversation was cleared
     /// meanwhile or the caller no longer wants it (`still`).
     pub(crate) async fn steward_answer(
         self: &Arc<Self>,
@@ -364,14 +365,19 @@ impl Steward {
     }
 
     /// The next message in line that needs the agent: one answered by Janus (words for a draft or a
-    /// proposed routine) is settled on the way. With the agent at a run (`joining`), such words wait for it to
-    /// end: they may answer what it is writing.
-    fn next_asking(self: &Arc<Self>, joining: bool) -> Option<Asking> {
+    /// proposed routine) is settled on the way. With the agent at a run for messages that came by `joining`, such
+    /// words wait for it to end: they may answer what it is writing. So does a message from another chat
+    /// channel than one of those: answered together, each channel would get what the other asked.
+    fn next_asking(self: &Arc<Self>, joining: Option<&[Via]>) -> Option<Asking> {
         loop {
             let mut a = {
                 let mut line = self.state.talking.line.lock().unwrap();
                 let to_janus = |m: &Message| crate::projects::to_drafts(m) || crate::routines::to_routines(m);
-                if joining && line.front().is_some_and(|a| !a.is_brief() && to_janus(&a.said)) {
+                let waits = |a: &Asking, with: &[Via]| {
+                    let other = |v: &Via| *v != Via::App && a.said.via != Via::App && *v != a.said.via;
+                    !a.is_brief() && (to_janus(&a.said) || with.iter().any(other))
+                };
+                if joining.is_some_and(|with| line.front().is_some_and(|a| waits(a, with))) {
                     return None;
                 }
                 line.pop_front()?
@@ -433,7 +439,7 @@ impl Steward {
     /// message starts the line again.
     async fn drive_conversation(self: Arc<Self>, driving: Raised) {
         loop {
-            let first = self.next_asking(false);
+            let first = self.next_asking(None);
             let Some(first) = first else {
                 drop(driving);
                 if !self.state.talking.line.lock().unwrap().is_empty() {
@@ -442,7 +448,7 @@ impl Steward {
                 return;
             };
             let mut batch = vec![first];
-            while let Some(a) = self.next_asking(true) {
+            while let Some(a) = self.next_asking(Some(&batch.iter().map(|a| a.said.via).collect::<Vec<_>>())) {
                 batch.push(a);
             }
             if let Err(e) = self.conversation_run(batch).await {

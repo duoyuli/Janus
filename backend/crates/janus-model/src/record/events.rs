@@ -180,6 +180,9 @@ wire_enum! {
         /// A member that changed Agents opened its session there: the same one goes on, or a new
         /// one was told where things stand (`quota::Moved`).
         SessionMoved = "session.moved",
+        /// A member went on in a new session, its agent unable to go back into the earlier one
+        /// (`replaced::Replaced`).
+        SessionReplaced = "session.replaced",
         /// The agent was to forget the message the person took back: its session goes on as if it had not been sent,
         /// or it did not manage to (`data.done`).
         SessionRewind = "session.rewind",
@@ -336,6 +339,7 @@ mod tests {
             ("quota.settled", "decisions"),
             ("quota.ran_out", "messages"),
             ("session.moved", "messages"),
+            ("session.replaced", "messages"),
             ("session.rewind", "messages"),
             ("session.notice", "messages"),
             ("session.compaction", "messages"),

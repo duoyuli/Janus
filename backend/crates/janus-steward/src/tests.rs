@@ -44,7 +44,7 @@ async fn a_body_of_the_wrong_shape_is_refused() {
     let tick = format!("/api/steward/follow-ups/{f}");
     let pass = format!("/api/steward/follow-ups/{f}/send");
     for (m, path, body) in [
-        (M::PUT, "/api/steward/settings", json!({ "briefWechat": "yes" })),
+        (M::PUT, "/api/steward/settings", json!({ "briefPush": "yes" })),
         (M::PUT, "/api/steward/settings", json!({ "organizeMinutes": "30" })),
         (M::PUT, "/api/steward/settings", json!({ "revisitAt": 180 })),
         (M::PUT, "/api/steward/settings", json!({ "autoDispatch": { "ws": "always" } })),

@@ -8,6 +8,7 @@
 //! employee has another.
 
 use super::background;
+use super::refusal::{self, NotReopened, Refusal};
 use super::{
     Account, AccountLogin, ApiCheck, CompactionSaid, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept,
     OpeningMode, Place, Profile, Rewind, Said, SessionFolders, TurnUsage,
@@ -147,6 +148,8 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: None,
     own_server: None,
     trusts_workspaces: false,
+    refuses,
+    reopens_gone: false,
     // Tried on 1.0.116: in another folder it fails with "Path not found"; it answers with its options, and
     // the next turn runs on the model and effort then picked; it does not tell its model of a plugin the
     // session did not open with, but does of the MCP servers, a changed one's instructions included.
@@ -166,6 +169,14 @@ pub(super) static PROFILE: Profile = Profile {
     session_dirs: &["sessions"],
     session_folders: Some(SessionFolders { dir: "sessions", within: project_within }),
 };
+
+/// A session is a folder of its own, which it does not find.
+fn refuses(r: &Refusal) -> NotReopened {
+    match r.data["code"].as_str() {
+        Some("FS_NOT_FOUND") if r.code == refusal::INTERNAL => NotReopened::Gone,
+        _ => refusal::as_acp(r),
+    }
+}
 
 /// Whether folder `name` in `sessions` is that of `path` or of a directory below it: Grok (1.0.116) names one
 /// after the directory, URL-encoded. One too long for a folder's name gets a short name of its own, and

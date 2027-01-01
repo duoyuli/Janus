@@ -3,6 +3,7 @@
 //! the person wrote, the follow-ups noted for the person, and when it last changed each page
 //! and the person last opened it (the pages it changed that they have not seen).
 
+use super::channels::{ChannelKind, Delivery, OutboxKind, put_outbox_in};
 use crate::settling::Resettle;
 use janus_store::Db;
 
@@ -353,14 +354,9 @@ pub trait WikiDb {
     fn follow_ups_due(&self, now: i64, after: i64) -> Result<Vec<FollowUp>>;
 
     /// Write `m`, telling the person each follow-up of `due` (its id and due time) is due, into the
-    /// conversation (and the WeChat outbox as `wechat`), once for those due times: whether it was
+    /// conversation (and the outbox, to go to `to`), once for those due times: whether it was
     /// written. One of them settled or told of meanwhile, nothing is.
-    fn add_due_note(
-        &self,
-        m: &super::Message,
-        due: &[(&str, i64)],
-        wechat: Option<crate::store::wechat::WechatDelivery>,
-    ) -> Result<bool>;
+    fn add_due_note(&self, m: &super::Message, due: &[(&str, i64)], to: Option<ChannelKind>) -> Result<bool>;
 
     fn follow_up(&self, id: &str) -> Result<Option<FollowUp>>;
 
@@ -603,12 +599,7 @@ impl WikiDb for Db {
         )
     }
 
-    fn add_due_note(
-        &self,
-        m: &super::Message,
-        due: &[(&str, i64)],
-        wechat: Option<crate::store::wechat::WechatDelivery>,
-    ) -> Result<bool> {
+    fn add_due_note(&self, m: &super::Message, due: &[(&str, i64)], to: Option<ChannelKind>) -> Result<bool> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         for (id, due) in due {
@@ -622,8 +613,8 @@ impl WikiDb for Db {
             }
         }
         crate::store::add_message_in(&tx, m)?;
-        if let Some(w) = wechat {
-            super::wechat::put_outbox_in(&tx, &m.id, crate::store::wechat::OutboxKind::Due, w, m.at)?;
+        if let Some(to) = to {
+            put_outbox_in(&tx, &m.id, to, OutboxKind::Due, Delivery::Pending, m.at)?;
         }
         tx.commit()?;
         Ok(true)

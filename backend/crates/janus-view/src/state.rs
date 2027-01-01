@@ -14,7 +14,7 @@ use janus_model::pending::Approval;
 use janus_model::record::Actor;
 use janus_model::record::crew::CrewChanged;
 use janus_model::record::quota::RanOut;
-use janus_model::record::status::{AfterRestart, RunOrigin};
+use janus_model::record::status::{AfterRestart, RecordFailure, RunOrigin};
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::critique::{Critique, Critiques};
 use janus_model::run::event_data::ReopenReason;
@@ -279,6 +279,9 @@ pub struct RunInfo {
     /// A restart cut off a turn after its delivery, which `error` has no words for.
     #[serde(skip)]
     pub cut_off: bool,
+    /// It failed going back into its session, which is still there (`RecordFailure::NotReopened`).
+    #[serde(skip)]
+    pub still_there: bool,
     /// What `error` or `cut_off` means for the person; the view fills it in (`Words::problems`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<Problem>,
@@ -1226,6 +1229,7 @@ impl RunState {
             EventKind::RunFailed => {
                 self.run.move_to(RecordStatus::Failed);
                 self.run.cut_off = false;
+                self.run.still_there = RecordFailure::of(d) == RecordFailure::NotReopened;
                 self.run.error = d["error"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
             }
             // What it delivered stands, and why the turn after it came to nothing with it.
@@ -1498,6 +1502,7 @@ impl RunState {
                 work: Work::None,
                 handed: janus_model::dispatch::HandedBack::deserialize(&d["handed"]).ok(),
                 of_steward: By::steward_said(d),
+                of_page: By::page_said(d),
                 passed: Passed::of(d),
                 of_chat: By::chat_said(d),
                 of_loop: By::loop_said(d).then(|| text(&d["byName"])),

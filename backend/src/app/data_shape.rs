@@ -77,7 +77,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             back::<janus_steward::Settings>,
             vec![json!({
                 "name": "", "api": "openai", "baseUrl": "", "model": "m", "thinking": "high", "consentedAt": 1, "briefOn": true, "briefAt": 510,
-                "briefWechat": false, "organizeMinutes": 30, "revisitAt": 180, "keyVersion": "k", "autoDispatch": [], "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
+                "briefPush": false, "pushTo": "wechat", "organizeMinutes": 30, "revisitAt": 180, "keyVersion": "k", "autoDispatch": [], "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
                 "aboutYou": true, "sessionsUntold": false, "chatsUntold": false,
             })],
         ),

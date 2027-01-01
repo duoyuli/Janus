@@ -69,16 +69,13 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(ConnectorPreset.allCases.map(\.rawValue)) == (try backendEnum("Preset")))
     #expect(Set(RuntimeJob.State.allCases.map(\.rawValue)) == (try backendEnum("JobState")))
     #expect(Set(RuntimeJob.Action.allCases.map(\.rawValue)) == (try backendEnum("JobAction")))
-    // The WeChat view's states are written where the view is built.
-    let wechat = try String(contentsOf: backend.appendingPathComponent("crates/janus-steward/src/wechat/mod.rs").standardizedFileURL, encoding: .utf8)
-    let states = Set(wechat.matches(of: try Regex(#"view\["state"\] = json!\("(\w+)"\)"#)).compactMap { $0.output[1].substring.map(String.init) })
-    #expect(Set(WechatState.allCases.map(\.rawValue)) == states)
-    #expect(WechatState.of(["state": "lapsed"]).linked && WechatState.of(["state": "新的"]) == .off)
+    #expect(Set(ChannelState.allCases.map(\.rawValue)) == (try backendEnum("State", in: "crates/janus-steward/src/channels/view.rs")))
+    #expect(ChannelState.of(["state": "lapsed"]).linked && ChannelState.of(["state": "新的"]) == .off)
     #expect(Set(RoutineAct.allCases.map(\.rawValue)) == (try backendEnum("RoutineAct")))
     let routines = "crates/janus-steward/src/store/routines.rs"
     #expect(Set(RoutineTrigger.allCases.map(\.rawValue)) == (try backendVariants(routines, "Trigger")))
     #expect(Set(BriefKind.allCases.map(\.rawValue)) == (try backendEnum("BriefKind")))
-    #expect(Set(WechatStep.allCases.map(\.rawValue)) == (try backendEnum("Step", in: "crates/janus-steward/src/wechat/mod.rs")))
+    #expect(Set(ChannelStep.allCases.map(\.rawValue)) == (try backendEnum("Step", in: "crates/janus-steward/src/channels/bind.rs")))
 }
 
 /// The kinds the app tells apart by name: an agent's phase, sign-in method and check steps, a
@@ -164,6 +161,11 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(Served.Session.JanusCommand.allCases.map(\.rawValue)) == (try backendEnum("JanusCommand")))
 }
 
+/// What the person does to a message that waits.
+@Test func waitingActsMatchTheBackend() throws {
+    #expect(Set(Served.Session.WaitingAct.allCases.map(\.rawValue)) == (try backendEnum("WaitingAct")))
+}
+
 /// What a conversation's rows and lines are.
 @Test func conversationKindsMatchTheBackend() throws {
     #expect(Set(Served.Session.RowKind.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-view/src/turns.rs", "Row")))
@@ -197,7 +199,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 
 /// How a message went into a session, which the app also knows as `pending` before the server said.
 @Test func deliveriesMatchTheBackend() throws {
-    #expect(Set(MessageDelivery.allCases.map(\.rawValue)) == (try backendEnum("Delivery")).union(["pending"]))
+    #expect(Set(MessageDelivery.allCases.map(\.rawValue)) == (try backendEnum("Delivery", in: "crates/janus-model/src/session/delivery.rs")).union(["pending"]))
 }
 
 /// Every action the app sends is one the server takes (`RecordAction::name` and `SessionAction::name`
@@ -210,7 +212,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     // Answers to the person's requests: the bodies the server laid out (`ServedCard.Reply`, `QuickAction`).
     let all: [RunAction] = [.served(["type": "answer"]), .served(["type": "approve"]),
                             .served(["type": "input"]), .message(lead, text: "hi", images: []),
-                            .retract(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .stopBackground(lead, id: "b1"), .takeOver(lead), .handBack(lead), .finish(lead),
+                            .retract(lead, id: "m1"), .unsend(lead, id: "m1"), .sendNow(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .stopBackground(lead, id: "b1"), .takeOver(lead), .handBack(lead), .finish(lead),
                             .pause, .resume, .start, .cancel, .resumeRun, .open, .rename("周报"),
                             // Where the result goes: the body the server writes (`page.git`).
                             .served(["type": "mergeTarget", "branch": "janus/r1"]),

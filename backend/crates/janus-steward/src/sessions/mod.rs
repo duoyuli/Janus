@@ -235,8 +235,8 @@ impl Steward {
     }
 
     /// Tell the person, once, that whole sessions are kept from now on, when they agreed before that was
-    /// so: a line of Janus's in the conversation, without the model, and to WeChat while it is
-    /// connected. Only when their sessions are about to be read: not while the source is paused.
+    /// so: a line of Janus's in the conversation, without the model, and to the channel that gets
+    /// such, if any. Only when their sessions are about to be read: not while the source is paused.
     fn tell_sessions_kept(&self) -> Result<()> {
         let _acting = self.state.acting.lock().unwrap();
         if !self.steward_settings()?.sessions_untold || self.sessions_allowed()?.is_none() {
@@ -258,9 +258,9 @@ impl Steward {
     }
 
     /// Tell what an upgrade changed (`what`) as `text`, and keep that it was told, in one write: a line
-    /// of Janus's in the conversation, without the model, and to WeChat while it is connected.
+    /// of Janus's in the conversation, without the model, and to the channel that gets such.
     fn tell_upgrade(&self, what: Untold, text: String) -> Result<()> {
-        let wechat = self.wechat_takes()?;
+        let to = self.push_news_to()?;
         let m = Message {
             id: new_id("j"),
             kind: MessageKind::Upgrade,
@@ -272,10 +272,10 @@ impl Steward {
             calls: vec![],
             pages: vec![],
         };
-        if self.k.db.tell_upgrade(what, &m, wechat)? {
-            if wechat.is_some() {
+        if self.k.db.tell_upgrade(what, &m, to)? {
+            if let Some(to) = to {
                 // Written already: what could not be lined up now goes with the person's next message.
-                logged(self.queue_wechat_waiting(), "telling of an upgrade in WeChat");
+                logged(self.queue_waiting(to), "telling of an upgrade in a channel");
             }
             self.steward_changed();
         }

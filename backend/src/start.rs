@@ -108,7 +108,7 @@ pub async fn main(build: Build) -> Result<()> {
         }
         Some("--help" | "-h") => {
             println!(
-                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus employee`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_REFERENCE (run_token_reference), JANUS_HOST_HOME.\nFor tests only: JANUS_WECHAT_URL (wechat_url), JANUS_CONNECTORS_URL (connectors_url), JANUS_MAIL_URL (mail_url), JANUS_COMPUTER_USE_URL (computer_use_url), JANUS_APPLE_HELPER (apple_helper), JANUS_TRASH_DIR (trash_dir), JANUS_LOCAL_REMOTES (local_remotes), JANUS_OTHER_DEVICES_HOST (other_devices_host) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
+                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus employee`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_REFERENCE (run_token_reference), JANUS_HOST_HOME.\nFor tests only: JANUS_WECHAT_URL (wechat_url), JANUS_TELEGRAM_URL (telegram_url), JANUS_CONNECTORS_URL (connectors_url), JANUS_MAIL_URL (mail_url), JANUS_COMPUTER_USE_URL (computer_use_url), JANUS_APPLE_HELPER (apple_helper), JANUS_TRASH_DIR (trash_dir), JANUS_LOCAL_REMOTES (local_remotes), JANUS_OTHER_DEVICES_HOST (other_devices_host) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
                 janus_base::config::version()
             );
             return Ok(());
@@ -155,6 +155,7 @@ pub async fn main(build: Build) -> Result<()> {
             wait_notice_after: janus_session::watch::WAIT_NOTICE_AFTER,
             goal_settle: janus_model::session::goal_settle::SETTLE,
             steer_timeout: janus_session::STEER_TIMEOUT,
+            startup_timeout: janus_session::config::STARTUP_TIMEOUT,
             idle_after: janus_session::config::IDLE_AFTER,
             max_agent_sessions: settings.max_agent_sessions,
             max_open_chats: settings.max_open_chats,
@@ -178,6 +179,7 @@ pub async fn main(build: Build) -> Result<()> {
             tick: janus_steward::agent::work::TICK,
             fold_after: janus_steward::agent::work::FOLD_AFTER,
             wechat_url: settings.wechat_url.clone(),
+            telegram_url: settings.telegram_url.clone(),
             connectors_url: settings.connectors_url.clone(),
             mail_url: settings.mail_url.clone(),
             apple_helper: settings.apple_helper.clone(),
@@ -280,8 +282,8 @@ pub async fn main(build: Build) -> Result<()> {
     app.steward.watch_team_messages();
     // The inbox's marks of entries that are gone: forgotten as runs move on, never while reading.
     app.holding.watch_inbox_marks();
-    // The steward's WeChat: receive again if it is connected.
-    janus_base::config::logged(app.steward.wechat_resume(), "WeChat not resumed");
+    // The steward's chat channels: receive again in those connected.
+    janus_base::config::logged(app.steward.channels_resume(), "the chat channels not resumed");
     // Model prices: check every hour, download models.dev's list again once a day.
     periodic(
         &app,

@@ -219,6 +219,7 @@ extension Snapshots {
                 case .served(let url): ["served": JSON(url)]
                 case .attachment(let id): ["attachment": JSON(id.uuidString)]
                 case .file(let path): ["file": JSON(path)]
+                case .diagram(let source): ["diagram": JSON(source)]
                 }
             } ?? .null,
             "stewardScheduleOpen": JSON(steward.stewardPanels.scheduleOpen), "stewardTest": steward.stewardTest ?? .null,
@@ -500,13 +501,15 @@ extension Snapshots {
                         // Where that panel and the composer are on the screen.
                         "panelLayout": r.janusPanel[target] == nil ? .null : probes.panelLayout(target.label),
                         // The messages that wait above the composer to be read.
-                        "pending": JSON.array(info.pending.map { ["text": JSON($0.text), "label": JSON($0.label)] }),
                         // What runs in the background, over the composer, with the last lines each wrote.
                         "background": info.background.map { b in
                             ["title": JSON(b.title), "commands": JSON.array(b.commands.map {
                                 ["id": JSON($0.id), "command": JSON($0.command), "canStop": JSON($0.canStop), "output": JSON(live?.background[$0.id] ?? "")]
                             })]
                         } ?? .null,
+                        "pending": JSON.array(info.pending.map { ["text": JSON($0.text), "label": JSON($0.label), "images": JSON($0.images.count), "acts": JSON($0.acts.map(\.label))] }),
+                        // When each finished reply was said, by its row, in the conversation's order.
+                        "replies": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).compactMap { row in info.saidAt[row.id].map { ["row": JSON(row.id), "said": JSON($0)] } }),
                         // The message Esc takes back, and the label under each message bubble shown.
                         "retract": info.retract.map { JSON($0.id) } ?? .null,
                         "bubbles": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
@@ -724,6 +727,7 @@ extension Snapshots {
         case .para: return "para"
         case .list(let ordered, _, _): return ordered ? "ordered" : "list"
         case .code(let lang, _): return "code:" + lang
+        case .diagram: return "diagram"
         case .quote: return "quote"
         case .table(let header, _, _): return "table:" + header.joined(separator: ",")
         case .rule: return "rule"

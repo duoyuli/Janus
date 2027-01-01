@@ -9,7 +9,7 @@ use super::turns::{self, EditedFile, Row};
 use super::{RunState, SessionTurn, Words, text, turn_over};
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
-use janus_base::text::joined_zh;
+use janus_base::text::{Clock, joined_zh};
 use janus_base::tr;
 use janus_model::dispatch::Stopper;
 use janus_model::record::Actor;
@@ -73,6 +73,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::SessionCompaction,
     // The member's session as it changed Agents: the same one, or a new one.
     EventKind::SessionMoved,
+    // Its agent could not go back into its session: a new one, and why.
+    EventKind::SessionReplaced,
     EventKind::ResultSubmitted,
     EventKind::AttemptFailed,
     EventKind::LeadEdited,
@@ -374,6 +376,8 @@ pub struct SessionView {
     /// The person's message Esc in the composer takes back (`aside::retractable`), while the
     /// composer takes a message; `None` when there is none.
     pub retract: Option<Retract>,
+    /// When each reply was said, by its row's id (`waiting::reply_times`).
+    pub said_at: BTreeMap<i64, String>,
     /// The conversation in turns (`turns`).
     pub rows: Vec<Row>,
     /// In a chat, which has no diff of its own: the files its turns changed (`turns::edited_files`).
@@ -397,6 +401,7 @@ pub(super) struct Drawn<'a> {
     pub member: &'a dyn Fn(&str) -> String,
     /// Whose a message is that waits to go in (`SentBy::of`).
     pub words: &'a Words,
+    pub clock: &'a Clock,
     /// `Words::loop_stopped`.
     pub stopped: Option<&'a str>,
     /// The one session laid out in full (`Layout::session`); the others keep their state only.
@@ -513,6 +518,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             };
         }
         let retract = if mode.enabled { aside::retractable(st, subtask, member).map(Retract::of) } else { None };
+        let place = (!replaying).then_some(super::waiting::Place { open: f.open && live, writes: mode.enabled });
         let rows = turns::rows(&shown, &options);
         let requests = aside::requests(&evs, st, &rows);
         let plan = aside::plan(&evs);
@@ -548,9 +554,10 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 notes,
                 mode,
                 background,
-                pending: aside::pending(st, subtask, member, drawn.words),
+                pending: aside::pending(st, subtask, member, place, drawn.words),
                 requests,
                 retract,
+                said_at: super::waiting::reply_times(&rows, drawn.events, drawn.clock, l),
                 edited: if f.chat { turns::edited_files(&rows) } else { vec![] },
                 rows,
                 events,

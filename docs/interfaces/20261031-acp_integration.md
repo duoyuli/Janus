@@ -2,7 +2,7 @@
 
 Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 stdio 用 ACP v1 和它说话。协议的收发由官方 Rust SDK 做，进程和握手在 [`AcpConn`](../../backend/crates/janus-session/src/acp/client.rs)。运行组件怎样安装见[运行组件](../architecture/20261031-runtimes.md)，权限模式的规则见[权限模式](../domains/20261031-agents_and_employees.md#permission_modes)，为什么这样选见[决策：支持哪些 Agent，程序从哪来](../decisions/20261223-agent_runtimes.md)。
 
-**单个 Agent 的事以 ACP 和 Agent 自己的会话为准**，用起来要和直接用它基本一样：ACP 做得到的就用 ACP，不拿 Janus 记的事件另拼一份。SQLite 里的事件供审计、多 Agent 协同和重开页面用，不追着 Agent 的每次更新写。
+**单个 Agent 的事，以 ACP 和 Agent 自己的会话为准**，用起来要和直接用它基本一样。恢复会话、历史、命令这些，协议或 Agent 已经能做的就用它的，Janus 不另拼一份。SQLite 里的事件供审计和多 Agent 协同用，看板、交接、管家、导出和重开页面都读它，不追着 Agent 的每次更新写。只有 Agent 自己的会话没了，才拿事件里的最近对话告诉新会话。
 
 <a id="kinds_differ"></a>
 ## 各种 Agent 的差异
@@ -11,14 +11,14 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 
 - 差异只写在每种 Agent 自己的 [`Profile`](../../backend/crates/janus-agents/src/kinds/profile.rs) 和 [`Driver`](../../backend/crates/janus-agents/src/kinds/mod.rs) 里，会话层不按类型分支。实测到的怪癖写成字段旁的注释，带上试过的版本。
 - 能力没试过就按没有处理。`loads_elsewhere`、`loads_new_skills` 这类字段，用真实的运行组件试过才打开：有的 Agent 不报错，却在旧文件夹里继续干活。
-- 协议本身能声明的（能不能加载会话、连 HTTP MCP、插话、收图片、报额度），读 `initialize` 的回答，不写死。
+- 协议本身能声明的（能不能恢复或加载会话、连 HTTP MCP、插话、收图片、报额度），读 `initialize` 的回答，不写死。
 
 <a id="opening"></a>
 ## 会话的开场
 
 一个会话一个进程，进程只属于这个会话。环境变量只来自 Janus 拼好的 [`AgentSpec`](../../backend/crates/janus-session/src/acp/client.rs)，不继承 Janus 自己的；进程自成一组，结束会话时整组关掉，不留下它启动的命令。
 
-开场（[`Opening`](../../backend/crates/janus-session/src/open.rs)）是 MCP 服务器、Skill 和系统层，`session/new` 和 `session/load` 给的一样，恢复的会话才不会丢东西。
+开场（[`Opening`](../../backend/crates/janus-session/src/open.rs)）是 MCP 服务器、Skill 和系统层，`session/new`、`session/resume` 和 `session/load` 给的一样，恢复的会话才不会丢东西。
 
 - Codex 的系统层在启动进程时的配置里。Pi 的整个开场，OpenCode 的 Skill 和系统层，也要在启动时给（[`Opening::at_launch`](../../backend/crates/janus-session/src/open.rs)）。
 - 会话的令牌不放在 Agent 运行的命令读得到的地方：它的命令继承进程的环境变量。所以 Pi 的启动器读完就删掉变量，OpenCode 的变量里不写 MCP 地址。
@@ -30,8 +30,19 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 整个会话都有效的话放在系统层，依次是 Janus 的说明（协作机制、共享资料、项目记忆）、「关于你」、之前的对话、用户的长期要求（Agent 的自定义提示词和数字员工的指令）。工具和 Skill 的用法不写在这里，由工具说明和 Agent 自己的机制给出。
 
 - **恢复的会话拿回它原来那一份，一个字不改**（[`recorded_system`](../../backend/crates/janus-session/src/converse.rs)）。内容一变，Agent 就会当成新指令再收一遍。所以改了数字员工的指令，旧对话和进行中的任务仍用原来的，之后新建的才用新的（值班除外，见[快照](../architecture/20261031-data_model.md#snapshots)）；周围变了而它必须知道的事，另用一条提示告诉它（`Conversant::changed_since`）。
-- 系统层在启动时就定下的 Agent（`Profile::system_at_launch`），加载失败要新开会话时得换一个进程（[`Sessions::open_conversation`](../../backend/crates/janus-session/src/converse.rs)）。
-- 会话的文件夹变了，Agent 又不能在别处加载，就新开会话，带上最近的对话。
+- 系统层在启动时就定下的 Agent（`Profile::system_at_launch`），原来的会话没了、要新开时得换一个进程（[`Sessions::open_conversation`](../../backend/crates/janus-session/src/converse.rs)）。
+
+<a id="reopening"></a>
+## 恢复会话
+
+恢复由 Agent 自己做（[`reopen`](../../backend/crates/janus-session/src/reopen.rs)）：声明了 `session/resume` 的用它，不重放历史；没有的用 `session/load`。
+
+- **以 Agent 的答复为界，不等固定的时间。** 答复之前来的都是历史，不记成新内容，只留下最后一份命令列表和用量；之后来的都算新的。答复之前提出的请求当场拒绝，不然两边会互相等；之后提出的照常交给用户。
+- **只有两种情况新开会话**：Agent 说没有这个会话，或者文件夹变了而它不能在别处加载。新会话带上最近的对话，并写一条说明告诉用户换了和为什么（[`Replaced`](../../backend/crates/janus-model/src/record/replaced.rs)）。一句话都没说过的会话没有可丢的，不说明。
+- **其他失败都保留原来的会话**：登录失效、额度用完、进程起不来、超时都不说明会话没了。原因告诉用户，再发一条消息会再试。
+- 各种 Agent 说「没有这个会话」的方式不同，由它的 `Profile::refuses` 读错误码和结构化的字段来认（[`Refusal`](../../backend/crates/janus-agents/src/kinds/refusal.rs)）。认不出的按会话还在处理：多试一次没有损失，误判会丢掉整段上下文。
+- Codex 和 Pi 的会话记录被删之后，恢复照样报成功，却什么都不记得（`Profile::reopens_gone`）。所以记录文件不在时改用 `session/load`，重放里也没有任何对话，才算没了。
+- 上一个进程没退干净时，会话还被占着，隔一会儿再试，最多等十几秒。关会话时等整组进程都退出，平时就碰不到。
 
 <a id="settings"></a>
 ## 模型、模式和权限
@@ -49,18 +60,17 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 - `session/prompt` 返回不等于目标做完。目标还在进行时，主会话继续跟随 Agent 的输出：它可能自己再开一轮。
 - 负责人等看板时不占着一轮反复查，各种 Agent 有自己的等法（[`NativeWait`](../../backend/crates/janus-agents/src/kinds/profile.rs)），由 `Run::lead_waits_by` 按当时的情况选。
 - 用户的话优先插进正在进行的一轮，插不进去就排到这一轮结束。十几秒没等到答复时，Agent 可能已经收到，所以不重发也不排队，只告诉用户没有确认（[`Sessions::steer_into_turn`](../../backend/crates/janus-session/src/steering.rs)）。
+- 排着的消息，用户能改、能删、能立即发送，都由会话自己的循环裁决：它取走消息和答复这些请求在同一处，所以一条消息要么拿得回来，要么已经送出，不会两样都成（[`Sessions::on_waiting`](../../backend/crates/janus-session/src/waiting.rs)）。立即发送先试插话，插不进去就打断这一轮。
 - 斜杠命令和新目标总是单独作为一条提示：和别的话拼在一起，Agent 只把它当文字读（[`Sessions::take_queued`](../../backend/crates/janus-session/src/messages.rs)）。
 
 <a id="background"></a>
 ## 后台命令，和 Agent 自己开始的一轮
 
-只有用户自己开的对话放开后台命令（[`Conversant::keeps_background`](../../backend/crates/janus-session/src/converse.rs)）。任务、值班和派出去的对话按一轮的结束判断活做完没有，一轮结束后还有东西在跑，这个判断就不成立，所以那里关着；Codex 没有开关，留着的命令不跟踪，随会话结束。
+只有用户自己开的对话放开后台命令（[`Conversant::keeps_background`](../../backend/crates/janus-session/src/converse.rs)）。别处以一轮的结束为活的结束，所以关着；Codex 没有开关，留下的命令随会话结束。
 
-- **怎么说后台的事，各家不同，只在 [`Background`](../../backend/crates/janus-agents/src/kinds/background.rs) 里翻译成同一种消息**：开始、写到哪个文件、结束、自己开始了一轮、那一轮结束。某家没有的能力留空，界面跟着少一个按钮，不模拟：OpenCode 不能单独停，也不说命令何时结束，只能看进程还在不在。
-- **两轮之间也在读 Agent 说的话**（[`Sessions::between_turns`](../../backend/crates/janus-session/src/background.rs)）。Claude Code 和 Grok 在命令或子 Agent 结束后自己接着做，那是正常的一轮：照样显示、入库、能停、能审批，只是没有谁的话开头（`turn.began`）。这时用户发来的话排在它后面，两边都不丢。OpenCode 不说这一轮何时结束，安静一阵就算结束。
-- **停下一轮不停后台命令**，和各家自己的命令行一样；只有一轮结束后子 Agent 还在做时，那个按钮才两样一起停，并写明停的是什么。停止或删除对话、关掉会话、退出 Janus 才一起结束，不留孤儿进程。
-- 有命令在跑的对话算在干活：不为腾位置关掉它，退出应用前先问。
-- 命令的输出只留末尾。跑着的时候是实时帧，结束时写成一条事件；Janus 重启后，没写结束的补记成「已经不在了」。
+- **各家说法不同，只在 [`Background`](../../backend/crates/janus-agents/src/kinds/background.rs) 里翻译成同一种消息。** 没有的能力留空，不模拟。
+- **两轮之间也在读**（[`Sessions::between_turns`](../../backend/crates/janus-session/src/background.rs)）。命令结束后，Claude Code 和 Grok 自己接着做，那也是一轮，只是没有谁的话开头（`turn.began`）。
+- **停下一轮不停后台命令**，和各家的命令行一样。会话结束它们就结束，不留孤儿进程。
 
 <a id="rewind"></a>
 ## 撤回
@@ -92,9 +102,9 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 
 ACP v1 没有子 Agent，各种 Agent 各报各的：怎样听懂、怎样读回全程，写在 [`kinds/subagents.rs`](../../backend/crates/janus-agents/src/kinds/subagents.rs)，没填的就是没有。Antigravity 只说派出过，不说过程和结果，所以没有「打开」。
 
-- 带子会话 id 的更新只进这个子 Agent，绝不写进主会话（[`InTurn`](../../backend/crates/janus-session/src/subagents/mod.rs)）。它放到后台的命令例外，和会话自己的[一起跟踪](#background)：命令可能比它活得久。
+- 带子会话 id 的更新只进这个子 Agent，绝不写进主会话（[`InTurn`](../../backend/crates/janus-session/src/subagents/mod.rs)）。它放到后台的命令和会话自己的[一起跟踪](#background)。
 - SQLite 里一个子 Agent 只有两条事件：派出（名字、任务、它的会话 id）和结束（状态、用时、调用次数、最后的话），另有它要过的审批。全程留在 Agent 自己的会话里，打开时才读（[`Sessions::subagent_whole`](../../backend/crates/janus-session/src/subagents/replay.rs)）：还在跑的读内存，结束了又不在内存里的起一个临时进程回放。代价是 Agent 删了自己的记录，就只剩派出和结果。
-- 停下这一轮，它们也停。有的 Agent（OpenCode）的子 Agent 不跟着主会话停，要另外逐个请求（`Subagents::stop`）；它们也可能在这一轮结束后接着做，这时会话不因空闲关闭，用户可以单独停掉它们。
+- 停下这一轮，它们也停。有的 Agent（OpenCode）的子 Agent 不跟着主会话停，要另外逐个请求（`Subagents::stop`）；它们也可能在这一轮结束后接着做，这时会话不因空闲关闭，用户可以停掉它们，后台命令一起停。
 - 它不是团队成员：没有数字员工，不进看板，也不能和它说话。
 
 <a id="new_kind"></a>

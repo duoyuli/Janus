@@ -8,7 +8,8 @@ use crate::Sessions;
 use crate::acp::client::AcpConn;
 use crate::converse::{Conversant, recorded_system};
 use crate::messages::after_retract;
-use crate::open::{configure_session, load_session, new_session};
+use crate::open::{configure_session, new_session};
+use crate::reopen::load_again;
 use crate::*;
 use anyhow::{Context, Result, bail};
 use janus_agents::kinds::Rewind;
@@ -100,7 +101,7 @@ impl Sessions {
             bail!("Agent 进程已退出");
         }
         if took.is_ok() {
-            ctl.owed = None;
+            (ctl.owed, ctl.owed_by) = (None, None);
             let before = replaced(&events, turn.id).and_then(|id| still_has(&events, id));
             ctl.unsaid = Some(Unsaid {
                 words: after_retract(said_in(&events, turn.id).unwrap_or_default(), lang),
@@ -152,7 +153,7 @@ impl Sessions {
             Some(prompt) => prompt,
             // Opened again since: loading it once more, the agent says where its prompts are.
             None if conn.capabilities["loadSession"] == true => {
-                load_session(conn, session.rx, opening.load_params(sid, cwd), sid).await?;
+                load_again(conn, session.rx, &opening, cwd, sid).await?;
                 find().context("the agent does not say where the prompt is in its session")?
             }
             None => bail!("the agent cannot say where the prompt is in its session"),

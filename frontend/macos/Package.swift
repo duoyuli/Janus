@@ -24,7 +24,7 @@ let package = Package(
         // This Mac: the service, updates, notifications, permissions.
         .target(name: "JanusPlatform", dependencies: ["JanusBase"]),
         // Components that take values and closures.
-        .target(name: "JanusDesign", dependencies: ["JanusBase"], resources: [.copy("AgentLogos"), .copy("Fonts")]),
+        .target(name: "JanusDesign", dependencies: ["JanusBase"], resources: [.copy("AgentLogos"), .copy("CodeLanguages"), .copy("Fonts")]),
         // What every page shares: the root store, the global stream, navigation and sheets, the
         // open record, the guide and the demonstration's playback. `Tour` is the demonstration's
         // recording (`just tour`), played back by 「观看演示」.

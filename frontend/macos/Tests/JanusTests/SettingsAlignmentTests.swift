@@ -88,7 +88,7 @@ private let reach: CGFloat = 220
                   "thinkings": [["id": "high", "label": "高"]], "thinking": "high", "thinkingNote": "级别越高越慢",
                   "aboutYou": ["label": "把「关于你」给大家", "note": "对话和任务都看得到", "on": true],
                   "privacy": ["me": [["text": "me@example.com", "auto": true, "from": "Gmail"]]], "actsNote": "不再逐件问你"],
-        "wechat": ["state": "connected", "title": "已连接", "disconnect": "断开", "rows": [["label": "连接时间", "value": "昨天"]], "about": ["text": "同一段对话"]],
+        "channels": ["rows": [["id": "wechat", "state": "connected", "title": "微信 · 已连接", "disconnect": "断开", "rows": [["label": "连接时间", "value": "昨天"]], "about": ["text": "同一段对话"]]]],
         "wiki": ["status": ["note": "有新内容才归纳", "revisitNote": "每天回看一遍"], "remote": ["line": "还没有同步", "action": "连接仓库"]],
     ])
     return stores

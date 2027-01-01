@@ -267,7 +267,6 @@ private struct MDBlock: View {
     let node: MDDoc.Node
     let base: URL?
     let style: MDStyle
-    @Environment(\.copy) private var copy
 
     /// Between a list's mark and its words, and how far a quote's words stand from its bar.
     private static let markGap: CGFloat = 6, quoteInset: CGFloat = 14
@@ -299,18 +298,9 @@ private struct MDBlock: View {
                 }
             }
         case .code(let lang, let text):
-            ScrollView(.horizontal) {
-                Text(text).font(.mono).padding(12).fixedSize()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.dim.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
-            .overlay(alignment: .topTrailing) {
-                HStack(spacing: 6) {
-                    if !lang.isEmpty { Text(lang).font(.fine).foregroundStyle(.secondary) }
-                    IconButton(symbol: "doc.on.doc", label: L.text("复制代码"), size: .small) { copy(text) }
-                }
-                .padding(6)
-            }
+            MarkdownCode(language: lang, text: text) {}
+        case .diagram(let source):
+            DiagramBlock(source: source)
         case .quote(let nodes):
             AnyView(MDBlocks(nodes: nodes, base: base, style: style.inset(Self.quoteInset)))
                 .foregroundStyle(.secondary)

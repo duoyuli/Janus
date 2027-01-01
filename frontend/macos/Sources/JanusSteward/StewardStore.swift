@@ -230,23 +230,36 @@ package final class StewardStore {
         await root.mutate(.delete, "/api/steward/sources/\(API.q(s["id"].str))", failed: L.text("没移除"), then: loadSteward)
     }
 
-    /// Start connecting WeChat: the server fetches a code to scan, and the stream brings each step.
-    package func connectWechat() async {
-        await root.mutate(.post, "/api/steward/wechat/connect", failed: L.text("没开始连接"), then: loadSteward)
+    /// Start connecting a chat app the way the person chose (the server's first when none), with what they filled
+    /// in for it; the stream brings each step.
+    package func connectChannel(_ channel: String, way: String? = nil, given: [String: String] = [:]) async {
+        let ask: JSON = ["way": way.map { JSON($0) } ?? .null, "given": JSON(any: given)]
+        await root.mutate(.post, "/api/steward/channels/\(API.q(channel))/connect", ask, failed: L.text("没开始连接"), then: loadSteward)
     }
 
-    /// The number WeChat shows on the phone, when the server asks for it.
-    package func wechatPin(_ code: String) async {
-        await root.mutate(.post, "/api/steward/wechat/pin", ["code": JSON(code)], failed: L.text("没提交上"), then: loadSteward)
+    /// The account that answered is the person's.
+    package func confirmChannel(_ channel: String) async {
+        await root.mutate(.post, "/api/steward/channels/\(API.q(channel))/confirm", failed: L.text("没提交上"), then: loadSteward)
     }
 
-    package func cancelWechat() async {
-        await root.mutate(.post, "/api/steward/wechat/cancel", failed: L.text("没取消"), then: loadSteward)
+    /// Which chat app gets what nobody asked for, one of the view's `channels.push.choices`.
+    @discardableResult
+    package func setPushChannel(_ channel: String) async -> Bool {
+        await saveStewardSettings(["pushTo": JSON(channel)])
     }
 
-    /// Disconnect WeChat, once the person confirmed (the button asks first).
-    package func disconnectWechat() async {
-        await root.mutate(.delete, "/api/steward/wechat", failed: L.text("没断开"), then: loadSteward)
+    /// The number the chat app shows on the phone, when the server asks for it.
+    package func channelPin(_ channel: String, _ code: String) async {
+        await root.mutate(.post, "/api/steward/channels/\(API.q(channel))/pin", ["code": JSON(code)], failed: L.text("没提交上"), then: loadSteward)
+    }
+
+    package func cancelChannel(_ channel: String) async {
+        await root.mutate(.post, "/api/steward/channels/\(API.q(channel))/cancel", failed: L.text("没取消"), then: loadSteward)
+    }
+
+    /// Disconnect it, once the person confirmed (the button asks first).
+    package func disconnectChannel(_ channel: String) async {
+        await root.mutate(.delete, "/api/steward/channels/\(API.q(channel))", failed: L.text("没断开"), then: loadSteward)
     }
 
     /// Read which agent sessions are kept, the first `most`; 0 for a page of them.
@@ -798,6 +811,10 @@ package final class StewardPanels {
     package var skippedOpen: Set<String> = []
     /// When the daily brief is written and where it goes, open over the briefs.
     package var scheduleOpen = false
+    /// The chat app the person is about to connect: what to know before shows under it.
+    package var channelOpen: String?
+    /// The way to connect it they chose (`ways`), by chat app; the first until they choose.
+    package var channelWay: [String: String] = [:]
 
     func write() { writes += 1 }
 

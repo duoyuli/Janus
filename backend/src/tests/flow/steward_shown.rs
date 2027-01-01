@@ -222,7 +222,7 @@ async fn a_draft_not_wanted_is_put_back() {
     let lapsed = said().await;
     assert_eq!(lapsed.0, ["没有派出「修白屏」 · 等了 24 小时没有确认，已经过期"], "nobody decided it");
     created(25 * 3_600_000);
-    h.app.steward.send_steward_draft(&id, typed(json!({}))).unwrap();
+    h.app.steward.send_steward_draft(&id, typed(json!({})), janus_steward::store::Via::App).unwrap();
     let (status, sent) = post(&h.app, &at("reopen"), json!({})).await;
     assert!(status >= 400 && sent.to_string().contains("不用放回来"), "{sent}");
     let _ = std::fs::remove_dir_all(&h.dir);

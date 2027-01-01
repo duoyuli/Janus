@@ -31,6 +31,9 @@ public sealed record JanusHome(string Path)
     /// <summary>The app's own settings (`Defaults`), by <paramref name="name"/>.</summary>
     public string Settings(string name) => At("data", "app", name + ".json");
 
+    /// <summary>What the web view that draws diagrams keeps while it runs: `tmp` is emptied when the service starts.</summary>
+    public string WebView => At("tmp", "webview");
+
     private string LocalToken => At("data", "secrets", "local-token");
 
     /// <summary>The local token the service makes when it starts (`Layout::local_token`): sent with every request, it is

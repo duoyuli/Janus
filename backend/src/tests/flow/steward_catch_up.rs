@@ -74,7 +74,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     assert_eq!(card["parts"]["src"], "期间有 2 件事", "{card}");
     assert!(card["parts"]["open"].is_null() && card["parts"]["run"].is_null(), "{card}");
     // Each keeps its own number to answer by, in that one message.
-    let (second, _, _) = app2.k.db.team_message_numbered(2).unwrap().unwrap();
+    let (second, _) = app2.k.db.team_message_numbered(2).unwrap().unwrap();
     assert_eq!((second.run.as_str(), second.message.as_str()), (run.as_str(), got[0].id.as_str()));
 
     // Started twice more from before: what was written is not written again.

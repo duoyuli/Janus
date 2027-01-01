@@ -41,6 +41,11 @@ fn says(evs: &[Event], words: &str) -> bool {
     evs.iter().filter(|e| e.kind() == EventKind::MemberMessage).any(|e| text(e).contains(words))
 }
 
+/// Whether a message waits for the turn to end.
+fn queued(evs: &[Event]) -> bool {
+    data_of(evs, "message.routed").iter().any(|d| d["delivery"] == "queued")
+}
+
 fn idle(evs: &[Event]) -> bool {
     evs.iter()
         .rev()
@@ -154,7 +159,7 @@ async fn a_message_during_its_own_turn_loses_neither() {
         wait_until(&h.solos, &id, "its own turn", |e| has(e, "turn.began")).await;
         assert!(h.solos.solo(&id).unwrap().hub.st.lock().unwrap().main.in_turn(), "{kind}");
         act(&h, &id, json!({ "type": "message", "member": "lead", "text": "顺便看看" }));
-        wait_until(&h.solos, &id, "the message queued", |e| has(e, "message.routed")).await;
+        wait_until(&h.solos, &id, "the message queued", queued).await;
         std::fs::remove_file(h.dir.join("fake/own-hold")).unwrap();
         wait_until(&h.solos, &id, "both", |e| says(e, "我看过结果了。") && replied(e, "顺便看看") && idle(e)).await;
 

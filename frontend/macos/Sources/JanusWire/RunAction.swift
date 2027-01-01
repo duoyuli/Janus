@@ -9,6 +9,8 @@ package enum RunAction: Equatable {
     case message(SessionTarget, text: String, images: [JSON])
     /// Take back the person's newest message to a session (`Served.Session.retract`), to edit and send again.
     case retract(SessionTarget, id: String)
+    /// Take a message that waits out of the queue (`Served.Session.Pending`), or send it now.
+    case unsend(SessionTarget, id: String), sendNow(SessionTarget, id: String)
     /// A new goal for the lead, which it takes up from its next turn.
     case goal(String)
     /// Switch one of an open session's controls.
@@ -38,6 +40,8 @@ package enum RunAction: Equatable {
         switch self {
         case .message: return "message"
         case .retract: return "retract"
+        case .unsend: return "unsend"
+        case .sendNow: return "sendNow"
         case .goal: return "goal"
         case .control: return "control"
         case .interrupt: return "interrupt"
@@ -74,7 +78,7 @@ package enum RunAction: Equatable {
             b = to.body
             b["text"] = JSON(text)
             if !images.isEmpty { b["images"] = .array(images) }
-        case let .retract(to, id), let .stopBackground(to, id):
+        case let .retract(to, id), let .unsend(to, id), let .sendNow(to, id), let .stopBackground(to, id):
             b = to.body
             b["id"] = JSON(id)
         case .goal(let text):

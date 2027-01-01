@@ -11,7 +11,7 @@ pub mod session;
 pub mod store;
 pub use session::{Reply, Said};
 
-use crate::{ControlVia, InputAction};
+use crate::{ControlVia, InputAction, OnWaiting};
 use axum::http::StatusCode;
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
@@ -96,6 +96,11 @@ impl By {
     /// Whether the steward said it for the person, as the data of its event has it.
     pub fn steward_said(d: &Value) -> bool {
         d["by"] == By::Steward.as_str()
+    }
+
+    /// Whether it came from a page the session published, as the data of its event has it.
+    pub fn page_said(d: &Value) -> bool {
+        d["by"] == By::Page.as_str()
     }
 
     /// Whether the Loop that dispatched the record said it, as the data of its event has it.
@@ -188,6 +193,19 @@ pub enum RecordAction {
     /// Where the result goes from the next merge-back on (`Runs::set_merge_target`).
     MergeTarget {
         branch: String,
+    },
+    /// The person takes their message `id`, which waits to go in, out of the queue: to change it in the composer,
+    /// or to drop it. Refused once it went in (`Sessions::on_waiting`).
+    Unsend {
+        id: String,
+        #[serde(flatten)]
+        to: SessionTarget,
+    },
+    /// Their waiting message `id` goes in now.
+    SendNow {
+        id: String,
+        #[serde(flatten)]
+        to: SessionTarget,
     },
     /// One of the record's sessions, done the same way for a run and a Solo.
     #[serde(untagged)]
@@ -323,6 +341,15 @@ impl RecordAction {
         }
     }
 
+    /// The waiting message it is about, and what it does to it.
+    pub fn on_waiting(&self) -> Option<(OnWaiting, &str, &SessionTarget)> {
+        match self {
+            RecordAction::Unsend { id, to } => Some((OnWaiting::Unsend, id, to)),
+            RecordAction::SendNow { id, to } => Some((OnWaiting::SendNow, id, to)),
+            _ => None,
+        }
+    }
+
     /// The action's name, as `type` spells it, for messages and the command record.
     pub fn name(&self) -> &'static str {
         match self {
@@ -340,6 +367,8 @@ impl RecordAction {
             RecordAction::MergeTarget { .. } => "mergeTarget",
             RecordAction::Project { .. } => "project",
             RecordAction::Crew { .. } => "crew",
+            RecordAction::Unsend { .. } => "unsend",
+            RecordAction::SendNow { .. } => "sendNow",
             RecordAction::Session(a) => a.name(),
         }
     }

@@ -28,6 +28,7 @@ use janus_model::solo::ops::SoloWhy;
 use janus_session::SendTo;
 use janus_session::converse::{Conversant, Next};
 use janus_session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
+use janus_session::reopen::StillThere;
 use janus_session::{Ask, Cancelled, Member, Msg, Owner, Steer, status_ev};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -66,7 +67,11 @@ impl Solos {
             }
             solos.kinds.of(solo.kind).broke_off(&solos, &solo, &error);
             solos.registry.remove(&solo.hub.id);
-            solos.sessions.emit(&*solo, RecordFailure::SessionEnded.event(&error));
+            let why = match err.is::<StillThere>() {
+                true => RecordFailure::NotReopened,
+                false => RecordFailure::SessionEnded,
+            };
+            solos.sessions.emit(&*solo, why.event(&error));
             janus_base::config::logged(solos.sessions.set_status(&*solo, RecordStatus::Failed), "failing a Solo");
             janus_base::config::log(format!("conversation {} ended: {error}", solo.hub.id));
             solos.waits_for_quota(&solo, &agent, &error);

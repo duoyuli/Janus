@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::connectors::Fault;
-use crate::store::wechat::{Lapsed, OutboxKind};
+use crate::store::channels::{Lapsed, OutboxKind};
 use crate::testkit::link_wechat;
 use crate::tests::{folder, ready};
 use janus_agents::quota::account::{AgentQuota, QuotaWindow, Refused};
@@ -377,7 +377,7 @@ async fn several_are_one_message_and_wechat_gets_it_while_it_is_so() {
     assert_eq!(all.len(), 1, "{all:?}");
     assert!(all[0].starts_with("Janus 有 2 件事要你知道：\n- ") && all[0].lines().count() == 3, "{all:?}");
     let id = app.k.db.messages(0).unwrap().pop().unwrap().id;
-    let (kind, m) = app.k.db.outbox_to_go(&id).unwrap().expect("waits to go to WeChat");
+    let (kind, m) = app.k.db.outbox_to_go(&id, ChannelKind::Wechat).unwrap().expect("waits to go to WeChat");
     assert_eq!((kind, m.text), (OutboxKind::Trouble, all[0].clone()));
     assert!(app.trouble_current(&id).unwrap());
     agent(&app, json!({}));
@@ -391,9 +391,9 @@ async fn wechat_lapsed_for_good_is_told_in_the_app_only() {
     let (app, _d) = ready("health-lapsed");
     link_wechat(&app);
     let lapse = |how| {
-        let mut link = app.k.db.wechat_link().unwrap().unwrap();
+        let mut link = app.k.db.channel_link(ChannelKind::Wechat).unwrap().unwrap();
         link.lapse = Some(Lapsed { how, at: 1 });
-        app.k.db.put_wechat_link(&link).unwrap();
+        app.k.db.put_channel_link(&link).unwrap();
     };
     lapse(Lapse::Paused);
     assert!(told(&app).is_empty());
@@ -401,7 +401,7 @@ async fn wechat_lapsed_for_good_is_told_in_the_app_only() {
     let all = told(&app);
     assert!(all.len() == 1 && all[0].contains("重新扫码"), "{all:?}");
     let id = app.k.db.messages(0).unwrap().pop().unwrap().id;
-    assert!(app.k.db.outbox_to_go(&id).unwrap().is_none());
+    assert!(app.k.db.outbox_to_go(&id, ChannelKind::Wechat).unwrap().is_none());
 }
 
 /// No consent, nothing told; all the steward's data deleted, nothing kept.

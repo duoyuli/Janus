@@ -13,6 +13,7 @@ use agent_client_protocol::{
 };
 use anyhow::{Context, Result, anyhow, bail};
 use janus_agents::kinds::background::Background;
+use janus_agents::kinds::refusal::Refusal;
 use janus_agents::quota::account::QuotaReporter;
 use janus_base::process::{Family, StartAsync};
 use janus_base::zh;
@@ -411,18 +412,58 @@ impl AcpConn {
             };
             match waited {
                 Err(limit) => Exchange::Unknown(anyhow!("{method}: ACP 请求超时（{} 秒）", limit.as_secs())),
-                Ok(Ok(result)) => Exchange::Answered(result),
-                Ok(Err(err)) if is_incoming_transport_closed(&err) || is_connection_terminated(&err) => {
-                    Exchange::Unknown(anyhow!("{method}: Agent 进程已退出"))
-                }
-                Ok(Err(err)) => {
-                    if let Some(quota) = quota.filter(|_| i32::from(err.code) == QUOTA_EXCEEDED) {
-                        quota.refused(err.data.as_ref().unwrap_or(&Value::Null));
-                    }
-                    Exchange::Failed(request_error(&method, err))
-                }
+                Ok(answer) => answered(&method, answer, quota.as_deref()),
             }
         }
+    }
+
+    /// A request whose answer parts what the agent sent before it from what it sends after: the first goes to
+    /// `before`, each update as it comes, and nothing of the second is read while the returned `NotYet` is
+    /// there, so what is put back meanwhile is ahead of it. What the agent asks before it answers is
+    /// declined: it may wait for that.
+    pub(crate) async fn exchange_apart(
+        &self,
+        method: &str,
+        params: Value,
+        rx: &mut mpsc::UnboundedReceiver<Incoming>,
+        mut before: impl FnMut(Incoming),
+    ) -> (Exchange, NotYet) {
+        let (not_yet, held) = oneshot::channel::<()>();
+        let not_yet = NotYet(not_yet);
+        self.prompts.sent(method, &params);
+        let sent = match UntypedMessage::new(method, params) {
+            Ok(msg) => self.cx.send_request(msg),
+            Err(err) => return (Exchange::Failed(err.into()), not_yet),
+        };
+        let (answer_tx, mut answer) = oneshot::channel();
+        let registered = sent.on_receiving_result(async move |result| {
+            let _ = answer_tx.send(result);
+            let _ = held.await;
+            Ok(())
+        });
+        if let Err(err) = registered {
+            return (Exchange::Unknown(err.into()), not_yet);
+        }
+        // Read first, so all that came before the answer is taken once it is there.
+        let result = loop {
+            tokio::select! {
+                biased;
+                Some(msg) = rx.recv() => match msg {
+                    Incoming::Request { id, .. } => {
+                        let _ = self.respond_error(id, "session is still loading").await;
+                    }
+                    Incoming::Notification { .. } => before(msg),
+                    // No answer comes any more; whoever reads `rx` next finds it ended.
+                    Incoming::Closed => {}
+                },
+                result = &mut answer => break result,
+            }
+        };
+        let exchange = match result {
+            Ok(answer) => answered(method, answer, self.quota.as_deref()),
+            Err(_) => Exchange::Unknown(anyhow!("{method}: Agent 进程已退出")),
+        };
+        (exchange, not_yet)
     }
 
     pub async fn respond(&self, id: RequestId, result: Value) -> Result<()> {
@@ -458,7 +499,8 @@ impl AcpConn {
         drop(self.computer_use.lock().unwrap().take());
         let mut child = self.child.lock().await;
         // The agent does not outlive its runtime (AT-02), even when the runtime goes first.
-        if child.id().is_some() {
+        let stopping = child.id().is_some();
+        if stopping {
             self.family.stop();
         }
         let last = std::time::Duration::from_secs(3);
@@ -468,6 +510,12 @@ impl AcpConn {
             let _ = tokio::time::timeout(last, child.wait()).await;
         }
         drop(child);
+        // The agent its runtime started may hold the session a little longer: closed means it can be gone
+        // back into.
+        let until = tokio::time::Instant::now() + janus_base::process::STOP_GRACE + last;
+        while stopping && self.family.is_running() && tokio::time::Instant::now() < until {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
         self.seat.lock().unwrap().take();
     }
 }
@@ -491,6 +539,9 @@ fn air(spec: &AgentSpec) -> Value {
     json!({ "version": 1, "capabilities": takes })
 }
 
+/// Keeps what the agent sent after an answer unread (`AcpConn::exchange_apart`) until it is dropped.
+pub(crate) struct NotYet(#[expect(dead_code, reason = "held for its drop")] oneshot::Sender<()>);
+
 /// How a request ended (`AcpConn::exchange`).
 pub(crate) enum Exchange {
     /// The agent's result.
@@ -501,13 +552,20 @@ pub(crate) enum Exchange {
     Unknown(anyhow::Error),
 }
 
-/// The error the agent answered with.
-fn request_error(method: &str, err: AcpError) -> anyhow::Error {
-    let detail = err
-        .data
-        .as_ref()
-        .and_then(|data| data["details"].as_str())
-        .or_else(|| (!err.message.is_empty()).then_some(err.message.as_str()))
-        .unwrap_or("unknown error");
-    anyhow!("{method}: {detail}")
+/// How the agent's answer to `method` ended the request, its account's quota told when that is why.
+fn answered(method: &str, answer: Result<Value, AcpError>, quota: Option<&QuotaReporter>) -> Exchange {
+    match answer {
+        Ok(result) => Exchange::Answered(result),
+        Err(err) if is_incoming_transport_closed(&err) || is_connection_terminated(&err) => {
+            Exchange::Unknown(anyhow!("{method}: Agent 进程已退出"))
+        }
+        Err(err) => {
+            let code = i32::from(err.code);
+            let data = err.data.unwrap_or_default();
+            if let Some(quota) = quota.filter(|_| code == QUOTA_EXCEEDED) {
+                quota.refused(&data);
+            }
+            Exchange::Failed(Refusal { method: method.into(), code, message: err.message, data }.into())
+        }
+    }
 }

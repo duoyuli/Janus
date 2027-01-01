@@ -60,6 +60,8 @@ impl Solos {
             | RecordAction::Rename { .. }
             | RecordAction::Project { .. }
             | RecordAction::Crew { .. }
+            | RecordAction::Unsend { .. }
+            | RecordAction::SendNow { .. }
             | RecordAction::Quota { .. } => {
                 unreachable!("{} does not go through a live Solo", action.name())
             }
@@ -104,6 +106,10 @@ impl Solos {
         // Settled on the record, whether its session is open or not.
         if let RecordAction::Quota { key, to, always } = action {
             return Ok(self.answer_quota(&row.id, key, to.as_deref(), *always).await?);
+        }
+        // A message that waits is its session's to give back, or the log's when there is none.
+        if let Some((what, id, to)) = action.on_waiting() {
+            return Ok(self.sessions.on_waiting(&self.registry, &row.id, what, id, to).await?);
         }
         // A message to one whose settings changed meets it as it is now, as its next wake would.
         if let (RecordAction::Message { .. }, Some(kind)) = (action, row.kind.solo()) {

@@ -247,6 +247,7 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::MessageRouted
         | EventKind::MessageDelivered
         | EventKind::SessionMoved
+        | EventKind::SessionReplaced
         | EventKind::LoopHandedOver
         | EventKind::LoopRetuned => "route",
         EventKind::MemberMessage => "quote",

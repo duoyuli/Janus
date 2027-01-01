@@ -23,6 +23,7 @@ fn sessions(st: &RunState, live: bool, replaying: bool) -> BTreeMap<String, Sess
             reports: false,
             member: &|id| id.to_string(),
             words: &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC),
+            clock: &janus_base::text::Clock { now: 0, zone: jiff::tz::TimeZone::UTC },
             stopped: None,
             only: None,
         },
@@ -263,15 +264,18 @@ fn a_run_whose_lead_can_lead_no_more_asks_for_nothing() {
 /// Loop when it goes on. A team's run says only what went wrong.
 #[test]
 fn a_failed_session_says_that_it_ended() {
-    let said = |kind: &str| {
+    let said = |kind: &str, reason: &str| {
         let mut log = Log::default();
         log.add(ev("run.created").data(json!({ "kind": kind, "workdir": "/w", "git": false })));
-        log.add(ev("run.failed").data(json!({ "error": "claude 退出了" })));
+        log.add(ev("run.failed").data(json!({ "error": "claude 退出了", "reason": reason })));
         log.view_in(Lang::Zh, false, &json!({})).state.run.problem.expect("what went wrong").context
     };
-    assert_eq!(said("chat").as_deref(), Some("会话已结束"));
-    assert_eq!(said("loop").as_deref(), Some("会话已结束，下次开工时再接上"));
-    assert_eq!(said("goal"), None);
+    assert_eq!(said("chat", "session_ended").as_deref(), Some("会话已结束"));
+    assert_eq!(said("loop", "session_ended").as_deref(), Some("会话已结束，下次开工时再接上"));
+    assert_eq!(said("goal", "failed"), None);
+    // One that could not be gone back into did not end.
+    assert_eq!(said("chat", "not_reopened").as_deref(), Some("没能回到原来的会话，它还在"));
+    assert_eq!(said("loop", "not_reopened").as_deref(), Some("没能回到原来的会话，它还在"));
 }
 
 /// A Loop that has stopped does not say when it goes on, wherever its session's page would: under the
@@ -290,6 +294,24 @@ fn a_stopped_loops_session_says_so_and_not_when_it_goes_on() {
     let ended = "会话已结束，下次开工时再接上".to_string();
     assert_eq!(said(None), (ended.clone(), ended));
     assert_eq!(said(Some("值班停了：没有项目主控")), ("值班停了：没有项目主控".into(), "会话已结束".into()));
+}
+
+/// Looking at a chat whose session cannot be gone back into tries again each time: why is said once, until the
+/// person writes or the reason is another.
+#[test]
+fn a_session_not_gone_back_into_is_said_once() {
+    let mut log = chat_opened();
+    let fails = |log: &mut Log, error: &str| {
+        log.add(ev("run.failed").data(json!({ "error": error, "reason": "not_reopened" })));
+        let view = log.view_in(Lang::Zh, true, &json!({}));
+        let rows = serde_json::to_value(&view.sessions["member:lead"].rows).unwrap();
+        let shown = |e: &&Event| rows.as_array().unwrap().iter().any(|r| r["seq"] == e.seq);
+        log.events.iter().filter(|e| e.kind == "run.failed").filter(shown).count()
+    };
+    assert_eq!([fails(&mut log, "signed out"), fails(&mut log, "signed out")], [1, 1]);
+    assert_eq!(fails(&mut log, "timed out"), 2);
+    log.add(ev("user.message").to("lead").data(json!({ "id": "m9", "text": "还在吗", "delivery": "note" })));
+    assert_eq!(fails(&mut log, "timed out"), 3);
 }
 
 /// Why a chat's last turn failed stays over its composer when the chat is only opened again, and goes once a

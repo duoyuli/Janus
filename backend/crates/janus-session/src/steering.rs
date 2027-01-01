@@ -85,7 +85,7 @@ impl Sessions {
 
     /// Offer message `m` to the running turn when `offered`: whether the agent has it (taken in, or
     /// maybe taken, unconfirmed); if not, it is the caller's to place.
-    async fn steer_in<H: Holder + ?Sized>(
+    pub(crate) async fn steer_in<H: Holder + ?Sized>(
         &self,
         h: &H,
         conn: &AcpConn,
@@ -237,6 +237,11 @@ impl Sessions {
                 c.taken_back = true;
                 c.owed = self.owed_after(h, &id);
                 stopped?;
+            }
+            Steer::Waiting(w) => {
+                if let Some(m) = self.take_waiting(h, c, ctx, w) {
+                    self.send_now(h, (conn, sid), c, true, m, ctx).await?;
+                }
             }
             // In a turn the session is not idle.
             Steer::Park(_) => {}

@@ -81,11 +81,6 @@ CREATE TABLE "steward_activity" (
 CREATE TABLE "steward_notification_cursors" (
                  source TEXT PRIMARY KEY, delivered REAL NOT NULL, rec_id INTEGER NOT NULL, file INTEGER NOT NULL,
                  at INTEGER NOT NULL);
-CREATE TABLE "steward_wechat" (
-                     id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL,
-                     protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL,
-                     cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER);
-CREATE TABLE "steward_wechat_seen" (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE "steward_dispatches" (
                      id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL,
                      words TEXT NOT NULL, goal TEXT NOT NULL, state TEXT NOT NULL, code INTEGER, run_id TEXT,
@@ -101,8 +96,6 @@ CREATE TABLE "steward_suggestions" (
                  text TEXT NOT NULL, why TEXT NOT NULL, refs TEXT NOT NULL, state TEXT NOT NULL,
                  created_at INTEGER NOT NULL, decided_at INTEGER);
 CREATE TABLE steward_wiki_marks (page TEXT PRIMARY KEY, changed_at INTEGER NOT NULL, seen_at INTEGER);
-CREATE TABLE "steward_wechat_outbox" (
-             message TEXT PRIMARY KEY, kind TEXT NOT NULL, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE steward_tidy_plans (
                    id TEXT PRIMARY KEY, source TEXT NOT NULL, path TEXT NOT NULL, title TEXT NOT NULL,
                    why TEXT NOT NULL, changes TEXT NOT NULL, state TEXT NOT NULL,
@@ -201,6 +194,16 @@ CREATE TABLE steward_routine_runs (
 CREATE TABLE request_numbers (
            place TEXT NOT NULL, n INTEGER NOT NULL, record_id TEXT NOT NULL, key TEXT NOT NULL,
            PRIMARY KEY (place, n), UNIQUE (place, record_id, key));
+CREATE TABLE steward_channels (
+                 channel TEXT PRIMARY KEY, id TEXT NOT NULL, bot_id TEXT NOT NULL, bot_name TEXT NOT NULL DEFAULT '',
+                 user_id TEXT NOT NULL, user_name TEXT NOT NULL DEFAULT '', base_url TEXT NOT NULL,
+                 protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL,
+                 cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER);
+CREATE TABLE steward_channel_seen (
+                 channel TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (channel, id));
+CREATE TABLE steward_outbox (
+                 message TEXT PRIMARY KEY, channel TEXT NOT NULL, kind TEXT NOT NULL, reply TEXT,
+                 outcome TEXT NOT NULL, at INTEGER NOT NULL, sent_as TEXT);
 CREATE INDEX runs_loop ON runs (loop_id) WHERE loop_id IS NOT NULL;
 CREATE INDEX memory_revisions_memory ON memory_revisions (memory_id, seq);
 CREATE INDEX memory_revisions_changed_in ON memory_revisions (changed_in);
@@ -209,7 +212,6 @@ CREATE INDEX steward_items_at ON steward_items (at);
 CREATE INDEX steward_suggestions_open ON steward_suggestions (state, created_at);
 CREATE INDEX steward_tidy_plans_open ON steward_tidy_plans (state, created_at);
 CREATE INDEX steward_skips_at ON steward_skips (at);
-CREATE INDEX steward_wechat_outbox_kind ON steward_wechat_outbox (kind, outcome);
 CREATE INDEX steward_dispatches_run_id ON steward_dispatches (run_id);
 CREATE INDEX steward_activity_at ON steward_activity (at);
 CREATE INDEX solos_listed ON solos (kind, created_at, id);
@@ -234,10 +236,11 @@ CREATE INDEX solos_heads
            ON solos (kind, CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, created_at, id, status, chat_id);
 CREATE INDEX runs_chat ON runs (chat_id) WHERE chat_id IS NOT NULL;
 CREATE INDEX solos_chat ON solos (chat_id) WHERE chat_id IS NOT NULL;
+CREATE INDEX steward_outbox_channel ON steward_outbox (channel, kind, outcome);
 INSERT INTO "configs" VALUES('other_devices','app','{"enabled":true}',0);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
 DELETE FROM sqlite_sequence;
 INSERT INTO sqlite_sequence VALUES('steward_messages',0);
-PRAGMA user_version = 177;
+PRAGMA user_version = 178;
 COMMIT;

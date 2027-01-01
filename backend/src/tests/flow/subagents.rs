@@ -122,6 +122,29 @@ fn restart_service(h: &Harness) -> Arc<App> {
     served_app(&h.dir, |_| {})
 }
 
+/// The chat goes on in its session after a restart: the lines of before stay and still open to all they did.
+#[tokio::test(flavor = "multi_thread")]
+async fn subagents_still_open_once_the_session_is_gone_back_into() {
+    let mut h = harness("kids-reopened", &[("lead", false), ("m1", true)], json!({}));
+    let id = at_work(&h, "[kids:two] 查一下", 2).await;
+    release(&h, "kids-go", "");
+    wait_until(&h.app, &id, "the reply", |e| replied(e, "[kids:two]")).await;
+    let lines = kids(&h, &id).await;
+    let first = lines[0]["id"].as_str().unwrap().to_string();
+    let whole = said(&opened(&h, &id, &first).await);
+
+    stop(&h.app).await;
+    h.app = restart_service(&h);
+    let body = json!({ "type": "message", "member": "lead", "text": "还在吗" });
+    h.app.holding.request_action(&id, &req(body)).await.unwrap();
+    wait_until(&h.app, &id, "the reply after reopening", |e| replied(e, "还在吗")).await;
+    assert!(h.calls().contains("asked session/resume"));
+    assert!(on_record(&h, &id, "session.replaced").is_empty());
+    assert_eq!(kids(&h, &id).await, lines, "nothing added, nothing gone");
+    assert_eq!(said(&opened(&h, &id, &first).await), whole);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Its agent cannot replay it any more: the page says so and has what it was told and its answer.
 #[tokio::test(flavor = "multi_thread")]
 async fn one_its_agent_lost_shows_what_is_on_record() {

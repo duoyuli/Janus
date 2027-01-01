@@ -1,0 +1,58 @@
+//! The steward's chat channels: WeChat, the first, was stored as if it were the only one.
+
+use anyhow::Result;
+use rusqlite::{OptionalExtension, Transaction};
+use serde_json::json;
+
+/// Version 178: what was kept of WeChat is kept of a channel, which each row names: the connection
+/// (`steward_channels`, with the names of the bot and of the person, empty for the one there), the
+/// messages seen (`steward_channel_seen`) and the outbox (`steward_outbox`, with the channel's id of a
+/// message whose buttons still do something, `sent_as`). The trouble that WeChat lapsed is one of
+/// a channel; the setting that sends the brief to WeChat (`briefWechat`) sends it to the channel
+/// the person has things sent to (`briefPush`), which is none of their choosing yet (`pushTo`): the one
+/// connected first. Run again, it changes nothing.
+pub fn wechat_is_one_of_the_channels(tx: &Transaction) -> Result<usize> {
+    let mut changed = 0;
+    let old: Option<String> = tx
+        .query_row("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'steward_wechat'", [], |r| r.get(0))
+        .optional()?;
+    if old.is_some() {
+        let kept = "SELECT (SELECT COUNT(*) FROM steward_wechat) + (SELECT COUNT(*) FROM steward_wechat_outbox)";
+        changed += tx.query_row(kept, [], |r| r.get::<_, i64>(0))? as usize;
+        tx.execute_batch(
+            "CREATE TABLE steward_channels (
+                 channel TEXT PRIMARY KEY, id TEXT NOT NULL, bot_id TEXT NOT NULL, bot_name TEXT NOT NULL DEFAULT '',
+                 user_id TEXT NOT NULL, user_name TEXT NOT NULL DEFAULT '', base_url TEXT NOT NULL,
+                 protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL,
+                 cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER);
+             INSERT OR REPLACE INTO steward_channels
+                 (channel, id, bot_id, user_id, base_url, protocol, consented_at, connected_at, cursor, last_in, lapse, lapsed_at)
+               SELECT 'wechat', id, bot_id, user_id, base_url, protocol, consented_at, connected_at, cursor, last_in, lapse, lapsed_at
+               FROM steward_wechat;
+             CREATE TABLE steward_channel_seen (
+                 channel TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (channel, id));
+             INSERT INTO steward_channel_seen (channel, id, at) SELECT 'wechat', id, at FROM steward_wechat_seen;
+             CREATE TABLE steward_outbox (
+                 message TEXT PRIMARY KEY, channel TEXT NOT NULL, kind TEXT NOT NULL, reply TEXT,
+                 outcome TEXT NOT NULL, at INTEGER NOT NULL, sent_as TEXT);
+             INSERT INTO steward_outbox (message, channel, kind, reply, outcome, at)
+               SELECT message, 'wechat', kind, reply, outcome, at FROM steward_wechat_outbox;
+             DROP TABLE steward_wechat;
+             DROP TABLE steward_wechat_seen;
+             DROP TABLE steward_wechat_outbox;
+             CREATE INDEX steward_outbox_channel ON steward_outbox (channel, kind, outcome);",
+        )?;
+    }
+    changed +=
+        tx.execute("UPDATE steward_troubles SET kind = 'channel', subject = 'wechat' WHERE kind = 'wechat'", [])?;
+    changed += super::super::edit_configs(tx, "steward", |_, o| {
+        let was = o.remove("briefWechat");
+        if was.is_none() && o.contains_key("briefPush") && o.contains_key("pushTo") {
+            return false;
+        }
+        o.entry("briefPush").or_insert(was.unwrap_or(json!(false)));
+        o.entry("pushTo").or_insert(json!(null));
+        true
+    })?;
+    Ok(changed)
+}
