@@ -373,9 +373,7 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
     /// <summary>The person reads further up in <paramref name="talk"/>. A view that is on its way was asked for before that: once more, for what is held open.</summary>
     public void Hold(Conversation talk)
     {
-        var open = talk.Opened.Count();
-        talk.Hold();
-        if (talk.Opened.Count() > open) News();
+        if (talk.Hold()) News();
     }
 
     /// <summary>What the person was writing on <paramref name="card"/>, which waits no more, goes into the field they write in now, after what is there.</summary>

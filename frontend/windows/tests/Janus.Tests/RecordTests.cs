@@ -1014,6 +1014,30 @@ public sealed class RecordTests
         Assert.Equal("folded Text Edits", Kinds(chat));
     }
 
+    /// <summary>A turn that only says something has a line while it runs, and the newest reply is whole until there is a newer one: both stay while the person reads further up.</summary>
+    [Fact]
+    public void Neither_the_line_of_a_turn_nor_the_reply_being_read_goes_while_the_person_reads_further_up()
+    {
+        static RecordView At(int seq, bool running, bool newer) => new(Json.Parse($$$$"""
+            {"seq":{{{{seq}}}},"live":true,"run":{"kind":"chat","status":"running"},
+             "events":[{"seq":2,"type":"member.message","data":{"text":"很长的回复"}},{"seq":5,"type":"member.message","data":{"text":"下一条"}}],
+             "sessions":{"member:lead":{"rows":[
+               {"kind":"text","id":2,"events":[2],"reply":true,"turn":1,"open":{{{{(newer ? "false" : "null")}}}},"summary":"很长"},
+               {"kind":"head","id":-9,"turn":2,"member":"lead","running":{{{{(running ? "true" : "false")}}}},"summary":"用了 3 秒"}{{{{(newer ? "," : "")}}}}
+               {{{{(newer ? """{"kind":"text","id":5,"events":[5],"reply":true,"turn":2}""" : "")}}}}]}}}
+            """));
+        static string Said(Conversation chat) => string.Join('|', chat.Rows.OfType<Row.Text>().Select(t => t.Words));
+        var chat = new Conversation(SessionTarget.Lead);
+        chat.Take(At(4, running: true, newer: false));
+        Assert.True(chat.Hold());
+        // Already held: nothing else to read.
+        Assert.False(chat.Hold());
+        chat.Take(At(5, running: false, newer: true));
+        Assert.Equal(("很长的回复|下一条", true), (Said(chat), chat.Holds(-9)));
+        chat.Release();
+        Assert.Equal(("很长|下一条", false), (Said(chat), chat.Holds(-9)));
+    }
+
     [Fact]
     public void A_change_shows_its_beginning_with_the_number_of_each_line()
     {

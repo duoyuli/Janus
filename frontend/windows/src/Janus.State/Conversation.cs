@@ -10,7 +10,8 @@ public sealed class Conversation(SessionTarget target) : Observable
     public const int Batch = 60;
 
     private readonly Dictionary<int, bool> hand = [];
-    /// <summary>The turns that ran in view while the person read further up: each stays open once it is over, so that what they read does not move, until they are back.</summary>
+    /// <summary>The turns that ran in view while the person read further up, and the replies that were the newest: each stays as it is once it is over, or there is a newer one, so
+    /// that what they read does not move, until they are back.</summary>
     private readonly HashSet<int> held = [];
     /// <summary>The person reads further up.</summary>
     private bool away;
@@ -159,7 +160,10 @@ public sealed class Conversation(SessionTarget target) : Observable
     /// <summary>The rows opened by hand or held open, which the view has to bring whole.</summary>
     public IEnumerable<int> Opened => Hand.Where(h => h.Value).Select(h => h.Key).Order();
 
-    /// <summary>The rows open or folded otherwise than they start: as the person left them, and the turns held open.</summary>
+    /// <summary>Whether the turn <paramref name="id"/> ran while the person read further up: its line stays, also where it did nothing to fold.</summary>
+    public bool Holds(int id) => held.Contains(id);
+
+    /// <summary>The rows open or folded otherwise than they start: as the person left them, and those held open.</summary>
     private Dictionary<int, bool> Hand
     {
         get
@@ -193,14 +197,15 @@ public sealed class Conversation(SessionTarget target) : Observable
         Tell(nameof(Rows));
     }
 
-    /// <summary>The person reads further up: rows that arrive at the end no longer push the oldest out at the top.</summary>
-    public void Hold()
+    /// <summary>The person reads further up: rows that arrive at the end no longer push the oldest out at the top. Whether a turn is held open now that was not.</summary>
+    public bool Hold()
     {
         away = true;
-        HoldOpen();
-        if (made.Held || Rows.Count == 0) return;
+        var more = HoldOpen();
+        if (made.Held || Rows.Count == 0) return more;
         made.Reach(Rows, Start);
         Tell(nameof(Rows));
+        return more;
     }
 
     /// <summary>Back at the newest: only the newest batch is made from now on.</summary>
@@ -216,10 +221,12 @@ public sealed class Conversation(SessionTarget target) : Observable
         else Tell(nameof(Rows));
     }
 
-    /// <summary>A turn that runs in view while the person reads further up does not fold over what they read.</summary>
-    private void HoldOpen()
+    /// <summary>Neither a turn that runs in view while the person reads further up folds over what they read, nor the newest reply once there is a newer one. Whether a turn is held
+    /// that was not: a reply is whole in every view, and needs no other.</summary>
+    private bool HoldOpen()
     {
-        if (Rows.LastOrDefault(r => r is Row.Head { Running: true }) is Row.Head { Open: true } head) held.Add(head.Id);
+        if (Rows.LastOrDefault(r => r is Row.Text { Reply: true, Whole: null }) is { } reply) held.Add(reply.Id);
+        return Rows.LastOrDefault(r => r is Row.Head { Running: true }) is Row.Head { Open: not false } head && held.Add(head.Id);
     }
 
     /// <summary>The line of the turn that went on at <paramref name="at"/> (ms); null while there is no turn.</summary>

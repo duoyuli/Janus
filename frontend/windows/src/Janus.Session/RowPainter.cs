@@ -47,7 +47,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         // What the row shows besides itself, so that it is drawn again when that changes.
         object? beside = row switch
         {
-            Row.Head head => (Whose(head), head.Running ? talk.Session.Quiet : null, Called(head.Step)),
+            Row.Head head => (Whose(head), head.Running ? talk.Session.Quiet : null, Called(head.Step), talk.Holds(head.Id)),
             Row.Activity activity => new Many<Json>([.. activity.Calls.Select(Called)]),
             Row.Post post => PostView.Drawn(run, post.News, talk),
             Row.Item { Piece.Line: Line.Dispatched given } => View.Dispatched.Item(given.Id),
@@ -93,7 +93,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     {
         FrameworkElement Line() => head.Running ? Going(head) : Parts.Text(head.Summary, Face.Note, Theme.Faint);
         return Parts.Column(6, SpeakerLine.Of(run.Root, Whose(head)),
-            head.Open is { } open ? Parts.FoldLine(Line(), open ? L.Text("收起这一轮的工作过程") : L.Text("展开这一轮的工作过程"), open, () => run.Set(talk, head.Id, !open)) : head.Running ? Line() : null);
+            head.Open is { } open ? Parts.FoldLine(Line(), open ? L.Text("收起这一轮的工作过程") : L.Text("展开这一轮的工作过程"), open, () => run.Set(talk, head.Id, !open)) : head.Running || talk.Holds(head.Id) ? Line() : null);
     }
 
     /// <summary>What the turn is at, a light passing over it; after a while without a word from the agent, that too.</summary>
