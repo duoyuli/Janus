@@ -100,6 +100,12 @@ fn in_bundle(dir: &Path, name: &str) -> Option<PathBuf> {
     AgentKind::ALL.iter().map(at).find(|d| d.join("SKILL.md").is_file())
 }
 
+/// The `code.js` of skill `name` as it is in bundle `dir`: what a member goes on with once the library changed
+/// or deleted the skill.
+pub fn bundled_code(dir: &Path, name: &str) -> Option<String> {
+    crate::skill::store::code(&in_bundle(dir, name)?)
+}
+
 /// Write the bundle of `routed` into `dir`: each from the store, or from bundle `kept` when the store
 /// no longer has it.
 fn fill(

@@ -11,7 +11,7 @@ use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::tr;
 use janus_base::zh;
-use janus_kernel::records::RecordRow;
+use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_kernel::told::Happened;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Event, ev};
@@ -129,7 +129,7 @@ impl Runs {
         });
         let events = adopted.inspect_err(|_| {
             // The chat is still a chat: its files go back where it looks for them.
-            self.move_chat_back(&moved, snapshot.worktree.as_ref());
+            self.move_chat_back(&row.id, snapshot.worktree.as_ref());
         })?;
         self.k.tell(Happened::BecameGoal(&row.id));
         for e in events {
@@ -158,7 +158,7 @@ impl Runs {
             let from = RecordKind::Solo(SoloKind::Chat).copy_dir(&self.k.cfg.layout, id);
             if from.exists() {
                 let gone = janus_model::worktrees::move_copy(&copy.repo, &from, &goal.work);
-                gone.inspect_err(|_| self.move_chat_back(&moved, None))?;
+                gone.inspect_err(|_| self.move_chat_back(id, Some(copy)))?;
                 moved.push((from, goal.work));
             }
         }
@@ -173,14 +173,39 @@ impl Runs {
         Ok(moved)
     }
 
-    /// What `move_chat_files` moved goes back.
-    fn move_chat_back(&self, moved: &[(PathBuf, PathBuf)], copy: Option<&WorktreeSnap>) {
-        for (from, to) in moved {
-            let back = janus_base::sys::rename(to, from).map_err(Into::into);
-            janus_base::config::logged(back, "putting a chat back");
-        }
-        if let (Some(copy), Some((root, _))) = (copy, moved.get(1)) {
-            janus_base::git::repair_worktree(&copy.repo, root);
+    /// What `move_chat_files` moved of chat `id`, whichever of it that is, goes back: its data last, by which a
+    /// restart knows there is more to put back (`recover_chats`).
+    fn move_chat_back(&self, id: &str, copy: Option<&WorktreeSnap>) {
+        let layout = &self.k.cfg.layout;
+        let chat = RecordKind::Solo(SoloKind::Chat).dirs(layout, id);
+        let goal = RecordKind::Goal.dirs(layout, id);
+        let back = |from: &Path, to: &Path| {
+            if from.exists() {
+                let moved = match copy.filter(|_| from == goal.work) {
+                    Some(copy) => janus_model::worktrees::move_copy(&copy.repo, from, to),
+                    None => janus_base::sys::rename(from, to).map_err(Into::into),
+                };
+                janus_base::config::logged(moved, "putting a chat back");
+            }
+        };
+        back(&goal.data.join("chat-work"), &chat.work);
+        back(&goal.logs, &chat.logs);
+        back(&goal.work, &RecordKind::Solo(SoloKind::Chat).copy_dir(layout, id));
+        back(&goal.data, &chat.data);
+    }
+
+    /// After a restart: the chats the service stopped in while their files moved to where a goal run's are. The
+    /// database has them as chats, so the files go back.
+    pub(crate) fn recover_chats(&self) {
+        let Ok(entries) = std::fs::read_dir(RecordKind::Goal.dirs(&self.k.cfg.layout, "").data) else { return };
+        for entry in entries.flatten() {
+            let id = entry.file_name().to_string_lossy().into_owned();
+            let row = janus_base::config::logged(self.k.db.record(&id), &format!("reading {id}")).flatten();
+            let Some(row) = row.filter(|r| r.kind == RecordKind::Solo(SoloKind::Chat)) else { continue };
+            let snapshot = janus_base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading chat {id}"));
+            let Some(snapshot) = snapshot else { continue };
+            let _writing = self.worktree_writes.take();
+            self.move_chat_back(&id, snapshot.worktree.as_ref());
         }
     }
 

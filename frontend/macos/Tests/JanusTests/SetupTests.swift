@@ -44,7 +44,7 @@ struct SetupTests {
     }
 
     /// A team with no lead is led by the first the server lists of those in it, and whoever leads
-    /// already goes on. One who can lead no more stays, and it says who could instead.
+    /// already goes on. One who can lead no more stays, and it says why.
     @Test func whoLeadsATeamIsTheServersOrder() {
         let s = self.stores().root
         s.leads = [.employee("pm"), .agent("a"), .agent("b")]
@@ -58,18 +58,17 @@ struct SetupTests {
     /// The team of a preset kept when its lead still could: nobody takes over unasked.
     @Test func aLeadWhoCanLeadNoMoreStaysUntilThePersonPicksAnother() {
         let s = self.stores().root
-        s.agents = [["id": "gk", "name": "Grok", "kind": "grok"], ["id": "cx", "name": "Codex", "kind": "codex"], ["id": "pi", "name": "Pi", "kind": "pi"]]
+        let why = "「Grok」是 Grok，不能担任负责人，可以换成 Codex"
+        s.agents = [["id": "gk", "name": "Grok", "kind": "grok", "leadNote": JSON(why)], ["id": "cx", "name": "Codex", "kind": "codex"], ["id": "pi", "name": "Pi", "kind": "pi"]]
         s.leads = [.agent("cx")]
         let gk = One.agent("gk"), cx = One.agent("cx"), pi = One.agent("pi")
         let kept = Crew(lead: gk, seats: [Seat(who: gk), Seat(who: cx, clones: 2)], preset: "duo")
         #expect(s.settled(kept) == kept)
-        #expect(s.leadProblem(kept) == L.text("\("Grok") 不能当负责人，可以把 \("Codex") 设为负责人"))
+        #expect(s.leadProblem(kept) == why, "in the server's words")
         let more = s.toggled(pi, in: kept)
         #expect(more.lead == gk && more.has(pi), "someone joining changes nothing of who leads")
-        #expect(s.leadProblem(s.toggled(cx, in: more)) == L.text("\("Grok") 不能当负责人，要加一位能当的，比如 \("Codex")"))
-        s.leads = []
-        #expect(s.leadProblem(kept) == L.text("\("Grok") 不能当负责人，要加一位能当的"))
-        s.leads = [cx]
+        let gone = One.agent("x")
+        #expect(s.leadProblem(Crew(lead: gone, seats: [Seat(who: gone), Seat(who: cx)])) == L.text("已删除"))
         #expect(s.toggled(gk, in: more).lead == cx, "they are out of it")
         // Alone, one leads nobody: whoever joins can.
         let alone = s.settled(Crew(lead: gk, seats: [Seat(who: gk)]))

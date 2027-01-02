@@ -1,7 +1,7 @@
 //! GitHub's API addresses and the pages they stand for. Its notifications give only the API's; the
-//! person opens the page. Only addresses whose page is certain from the address itself are read:
-//! a release by its number (its page is under its tag) or a comment (its page is under what it is
-//! on) has none here.
+//! person opens the page. Only addresses whose page is certain from the address itself are read: a
+//! release by its number, as its notification has it, is found on the repository's releases (its own page
+//! is under its tag); a comment (its page is under what it is on) has none here.
 
 const API: &str = "https://api.github.com/";
 const API_REPOS: &str = "https://api.github.com/repos/";
@@ -41,6 +41,9 @@ pub(super) fn is_api(address: &str) -> bool {
 /// The page the API's `address` stands for.
 pub(super) fn page_of(address: &str) -> Option<String> {
     let (repo, kind, id) = parts(address.strip_prefix(API_REPOS)?)?;
+    if kind == "releases" && is_number(id) {
+        return Some(format!("{PAGES}{repo}/releases"));
+    }
     let Kind { page, is, .. } = KINDS.iter().find(|k| k.api == kind)?;
     is(id).then(|| format!("{PAGES}{repo}/{page}/{id}"))
 }

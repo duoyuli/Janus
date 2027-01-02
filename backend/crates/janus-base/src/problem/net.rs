@@ -79,6 +79,9 @@ pub fn reach(raw: &str, what: Option<&str>, l: Lang) -> Option<Problem> {
             "connection error",
             "fetch failed",
             "connect error",
+            // curl, as git tells of it.
+            "could not connect to server",
+            "couldn't connect to server",
             "broken pipe",
         ],
     ) {
@@ -123,6 +126,10 @@ mod tests {
                 .starts_with("代理")
         );
         assert!(reach("fetch failed", Some("模型接口"), Lang::Zh).unwrap().title == "连不上模型接口");
+        let git = "fatal: unable to access 'https://github.com/a/b.git/': Failed to connect to github.com port 443 after 75003 ms: Couldn't connect to server";
+        for raw in [git, &git.replace("Couldn't", "Could not")] {
+            assert_eq!(reach(raw, Some("GitHub"), Lang::Zh).unwrap().title, "连不上 GitHub", "{raw}");
+        }
         assert!(reach("目标不能为空", None, Lang::Zh).is_none());
     }
 }

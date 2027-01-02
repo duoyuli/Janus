@@ -95,7 +95,7 @@ package struct LoopEditor: View {
 
     private var subtitle: String {
         let how = L.text("在 \(store.project(original["project"].str)?.name ?? "") 里，项目主控按时间来看一眼。它自己不改文件，要改的事派出去。")
-        return original["status"]["watchesFiles"] == .bool(false) ? L.text("\(how)这里不是 Git 仓库，它真改了什么 Janus 看不出来。") : how
+        return [how, original["filesNote"].string].compactMap { $0 }.joined(separator: "\n")
     }
 
     // MARK: When

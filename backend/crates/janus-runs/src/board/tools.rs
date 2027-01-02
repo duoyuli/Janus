@@ -280,21 +280,38 @@ pub(super) fn orchestration_schema(lang: Lang) -> Value {
     })
 }
 
-/// The fields of `given` that `schema` does not name, as an error on `label` saying which there are.
-/// Passed over, a dependency under another name would start its subtask at once.
-pub(super) fn unknown_fields(given: &Value, schema: &Value, label: &str, lang: Lang) -> Option<String> {
-    let known = schema["properties"].as_object()?;
+/// What of `given` `schema` does not take, as errors on `label`: the fields it does not name, and those written as
+/// something else than it says. Passed over, a dependency under another name, or not in an array, would start its
+/// subtask at once.
+pub(super) fn misfits(given: &Value, schema: &Value, label: &str, lang: Lang) -> Vec<String> {
+    let (Some(given), Some(known)) = (given.as_object(), schema["properties"].as_object()) else { return vec![] };
     let quoted = |names: Vec<&String>| names.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(lang.list_sep());
-    let extra: Vec<&String> = given.as_object()?.keys().filter(|k| !known.contains_key(*k)).collect();
-    if extra.is_empty() {
-        return None;
+    let mut errors = vec![];
+    let extra: Vec<&String> = given.keys().filter(|k| !known.contains_key(*k)).collect();
+    if !extra.is_empty() {
+        let (extra, known) = (quoted(extra), quoted(known.keys().collect()));
+        errors.push(tr!(
+            lang,
+            "{label}：不认识的字段 {extra}，可用的字段：{known}",
+            "{label}: unknown field {extra}; the fields are {known}"
+        ));
     }
-    let (extra, known) = (quoted(extra), quoted(known.keys().collect()));
-    Some(tr!(
-        lang,
-        "{label}：不认识的字段 {extra}，可用的字段：{known}",
-        "{label}: unknown field {extra}; the fields are {known}"
-    ))
+    for (name, value) in given.iter().filter(|(_, v)| !v.is_null()) {
+        let wanted = match known.get(name).and_then(|f| f["type"].as_str()) {
+            Some("string") if !value.is_string() => lang.pick("字符串", "a string"),
+            Some("boolean") if !value.is_boolean() => lang.pick(" true 或 false", "true or false"),
+            Some("array") if known[name]["items"]["type"] == "string" && !all_strings(value) => {
+                lang.pick("字符串数组，例如 [\"…\"]", "an array of strings, such as [\"…\"]")
+            }
+            _ => continue,
+        };
+        errors.push(tr!(lang, "{label}：{name} 要写成{wanted}", "{label}: {name} must be {wanted}"));
+    }
+    errors
+}
+
+fn all_strings(v: &Value) -> bool {
+    v.as_array().is_some_and(|a| a.iter().all(Value::is_string))
 }
 
 /// What `wait` does: how long a call holds, at most what the lead's agent allows.
@@ -512,7 +529,7 @@ pub fn validate_orchestration(
     let lang = run.hub.lang;
     let schema = orchestration_schema(lang);
     let whole = lang.pick("整份编排", "The orchestration");
-    let mut errors: Vec<String> = unknown_fields(args, &schema, whole, lang).into_iter().collect();
+    let mut errors = misfits(args, &schema, whole, lang);
     let existing: Vec<String> = board.iter().map(|(d, _)| d.id.clone()).collect();
     let items = match &args["subtasks"] {
         Value::Null => &[][..],
@@ -533,7 +550,7 @@ pub fn validate_orchestration(
         } else {
             tr!(lang, "子任务 {id}", "Subtask {id}")
         };
-        errors.extend(unknown_fields(t, &schema["properties"]["subtasks"]["items"], &label, lang));
+        errors.extend(misfits(t, &schema["properties"]["subtasks"]["items"], &label, lang));
         if id.is_empty() || id.len() > 32 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
             errors.push(tr!(
                 lang,
@@ -560,7 +577,7 @@ pub fn validate_orchestration(
             errors.push(not_collaborator(&label, &member, &members, lang));
         }
         let accept = strings(&t["accept"]);
-        if accept.is_empty() {
+        if accept.is_empty() && (t["accept"].is_null() || all_strings(&t["accept"])) {
             errors.push(tr!(lang, "{label}：缺少 accept", "{label}: accept is missing"));
         }
         let owns = janus_model::run::subtasks::read_owns(&t["owns"], &label, &mut errors, lang);

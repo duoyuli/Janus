@@ -60,7 +60,7 @@ impl Redo {
                 errors.push(tr!(lang, "redo 第 {n} 项：缺少 id", "redo #{n}: id is missing"));
                 continue;
             };
-            errors.extend(unknown_fields(item, schema, &format!("redo {id}"), lang));
+            errors.extend(misfits(item, schema, &format!("redo {id}"), lang));
             if all.iter().any(|r| r.id == id) {
                 errors.push(tr!(lang, "redo 里 {id} 写了两次", "redo lists {id} twice"));
                 continue;

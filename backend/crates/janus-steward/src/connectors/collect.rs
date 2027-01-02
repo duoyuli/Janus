@@ -675,9 +675,12 @@ mod tests {
             }
             assert_eq!(keys, [from.clone(), from], "one item, whichever way it was given");
         }
-        // A release by its number says nothing of the tag its page is under; a comment, nothing
-        // of what it is on.
-        for rest in ["releases/9912", "issues/comments/77", "pulls/482/files", "pulls/latest"] {
+        // A release by its number says nothing of the tag its page is under: where the repository's are.
+        let given = json!({ "key": "n-9001234", "link": format!("{api}/releases/9912") });
+        let (said, kept) = keep(&app, &[&answer("releases/9912")], given).await;
+        assert_eq!((said.unwrap().as_str(), &kept[0].link), ("收了。", &format!("{page}/releases")));
+        // A comment says nothing of what it is on.
+        for rest in ["releases/latest", "issues/comments/77", "pulls/482/files", "pulls/latest"] {
             let from = format!("{api}/{rest}");
             let (said, kept) = keep(&app, &[&answer(rest)], json!({ "key": "n-9001234", "link": from })).await;
             assert!(said.unwrap().contains("换不出网页地址") && kept[0].link.is_empty(), "{rest}");

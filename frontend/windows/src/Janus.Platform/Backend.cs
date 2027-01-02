@@ -292,7 +292,9 @@ public sealed partial class Backend : Observable
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Home.OwnService)!);
-            return new(Home.OwnService, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            // Shared for reading: another app writes it and is refused all the same, while a virus scanner or an
+            // indexer that happens to read it would refuse this one, and the service would be nobody's.
+            return new(Home.OwnService, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

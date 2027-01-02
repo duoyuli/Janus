@@ -85,7 +85,7 @@ def sizes(measured):
 
 
 # 小基准和哪个比才公平：滚动比空的列表，排版比同样的字一行一个 `Text`。
-LEAST = {"chat.scroll": "list.floor", "diff.scroll": "list.floor", "markdown.layout": "markdown.floor"}
+LEAST = {"chat.scroll": "list.floor", "sidebar.scroll": "list.floor", "diff.scroll": "list.floor", "markdown.layout": "markdown.floor"}
 
 
 def least(measured):

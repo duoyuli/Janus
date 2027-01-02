@@ -54,6 +54,11 @@ pub fn shown(mut view: Value, stopped: Option<&Problem>, lang: Lang, clock: &Clo
     view["stopped"] = json!(stopped);
     // A wake asked for while it works only queues another: 「现在开工」 waits for it to rest.
     let working = phase == Some(LoopPhase::Awake);
+    // Outside a repository Janus cannot tell what it changed.
+    view["filesNote"] = json!((s["watchesFiles"] == false).then(|| l.pick(
+        "这里不是 Git 仓库，它改了什么 Janus 看不出来，也没法提醒你。",
+        "This isn't a Git repository, so Janus can't see what it changes or tell you."
+    )));
     view["canWake"] = json!(!working && stopped.is_none());
     view["wakeNote"] = json!(match (working, stopped) {
         (true, _) => Some(l.pick("它正在看", "It's looking right now")),
@@ -89,6 +94,9 @@ mod tests {
         assert_eq!(en["whenText"], "Weekdays at 09:00, wakes today at 18:00");
         let in_line = json!({ "schedule": null, "status": { "phase": "sleeping", "waiting": true } });
         assert_eq!(shown(in_line, None, Lang::Zh, &clock)["wakes"], "排队中，轮到就开工");
+        assert!(v["filesNote"].is_null(), "not known before it woke");
+        let no_git = json!({ "schedule": null, "status": { "phase": "sleeping", "watchesFiles": false } });
+        assert!(shown(no_git, None, Lang::Zh, &clock)["filesNote"].as_str().unwrap().contains("不是 Git 仓库"));
         let paused = shown(
             json!({ "schedule": null, "status": { "phase": "paused", "nextWakeAt": 5 } }),
             None,

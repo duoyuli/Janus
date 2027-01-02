@@ -5,7 +5,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { copyFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { comeBack, data, frame, goOn, linkOf, openPage, publish, publishPage, service, settled, shot, told } from "./helpers.ts";
+import { comeBack, data, frame, goOn, linkOf, openPage, publish, publishPage, reached, service, settled, shot, told } from "./helpers.ts";
 
 const tool = (page: Page, name: string) => page.getByRole("toolbar").getByRole("button", { name });
 const drawer = (page: Page) => page.getByRole("complementary", { name: "评论" });
@@ -258,6 +258,7 @@ test("switch between the versions of a page and look into them", async ({ page, 
   await expect(page).toHaveTitle("季度报告 · v2");
   await expect(page.locator(".toast")).toHaveText("已更新到 v2");
   await expect(inner.locator("#clicks")).toHaveText("1");
+  await reached(page, inner);
   await inner.locator("#more").click();
   await expect(inner.locator("#clicks")).toHaveText("2");
   await publish(request, at, 3);
@@ -695,6 +696,7 @@ test("a page's table, diagram and React component work as they are usually writt
   await expect(page).toHaveTitle(`测试页 · v${next}`);
   const filled = JSON.stringify({ name: "王五", note: "两行\n字", plan: "B", agree: true, size: "大" });
   await expect(inner.locator("#state")).toHaveText(filled);
+  await reached(page, inner);
   await inner.getByRole("button", { name: "再画一次" }).click();
   await expect(inner.getByRole("button", { name: "再画一次" })).toHaveText("再画一次 1");
   await expect(inner.locator("[name=name]")).toHaveValue("王五");

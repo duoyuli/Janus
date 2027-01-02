@@ -15,6 +15,7 @@ use janus_library::employee::usage::Usage;
 use janus_library::employee::{Employee, EmployeeView};
 use janus_library::preset::Preset;
 use janus_library::project::Project;
+use janus_model::who::One;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -544,6 +545,7 @@ pub fn setup(
                 .collect();
             SetupEmployee {
                 unavailable: readiness::unavailable(employee, &agents, lang),
+                lead_note: readiness::lead_note(&One::Employee(employee.id.clone()), &employees, &agents, lang),
                 perm_label: readiness::perm_label(employee, &agents, lang),
                 setup_line: readiness::setup_line(employee, &agents, lang),
                 member_choice: readiness::member_choice(employee, &agents),
@@ -594,6 +596,12 @@ pub fn setup(
             )));
             c["quota"] = json!(view.quota.as_ref().and_then(|q| janus_agents::quota::view::shown(q, lang)));
             c["unavailable"] = json!(readiness::unavailable(&bare, &agents, lang));
+            let note = readiness::lead_note(&One::Agent(view.agent.id.clone()), &employees, &agents, lang);
+            c["duty"] = json!(match &note {
+                None => lang.pick("Agent 本身，不带额外指令", "The agent itself, with no extra instructions"),
+                Some(_) => lang.pick("Agent 本身，不能当负责人", "The agent itself; it cannot lead"),
+            });
+            c["leadNote"] = json!(note);
             c["permLabel"] = json!(readiness::perm_label(&bare, &agents, lang));
             c["deleteNote"] = json!(delete_note(&view.agent.id, &employees, lang));
             c
@@ -622,6 +630,8 @@ struct SetupEmployee<'a> {
     #[serde(flatten)]
     employee: &'a EmployeeView,
     unavailable: Option<String>,
+    /// Why it cannot lead a team (`readiness::lead_note`).
+    lead_note: Option<String>,
     perm_label: String,
     setup_line: String,
     member_choice: bool,

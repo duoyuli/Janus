@@ -296,6 +296,15 @@ impl Fold {
             Some(RecordStatus::Failed) => Some(words.resume_note(false, false)),
             _ => None,
         };
+        let queue_note = match status {
+            Some(RecordStatus::Queued) => Some(words.queue_note(true)),
+            Some(RecordStatus::Cancelled)
+                if self.state.run.kind == RecordKind::Goal && self.state.members.is_empty() =>
+            {
+                Some(words.queue_note(false))
+            }
+            _ => None,
+        };
         // Janus paused the run itself: why, above the run card, with 「继续」.
         let pause_note = board
             .pending
@@ -360,6 +369,7 @@ impl Fold {
             title: String::new(),
             read_only,
             resume_note,
+            queue_note,
             pause_note,
             token_note: None,
             consolidated: self.consolidated.as_ref().map(|d| Consolidated::of(d, words)),
@@ -558,6 +568,9 @@ pub struct RecordView {
     /// Above the run card while it stopped short and can go on: what happened and what to do.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resume_note: Option<String>,
+    /// Of a run in the dispatch queue, or stopped while it was there: what it waits for, or that nobody had begun.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub queue_note: Option<String>,
     /// Above the run card while Janus has paused the run itself: who broke off again, why, and
     /// 「继续」 (`Words::paused_problem`).
     #[serde(skip_serializing_if = "Option::is_none")]

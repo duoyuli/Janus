@@ -105,8 +105,17 @@ pub struct SuggestionView {
     pub why: String,
     /// The button that accepts it.
     pub action: String,
+    /// What to ask before it is accepted, saying all it changes; none for one that changes little.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<Confirm>,
     #[serde(flatten)]
     pub change: ChangeView,
+}
+
+#[derive(Serialize)]
+pub struct Confirm {
+    pub title: String,
+    pub text: String,
 }
 
 #[derive(Serialize)]
@@ -265,6 +274,10 @@ impl Library {
                         TidyChange::Archive(_) => lang.pick("归档", "Archive"),
                     }
                     .into(),
+                    confirm: match &o.change {
+                        TidyChange::Merge(m) => Some(merge_confirm(m, &employees, lang)),
+                        TidyChange::Archive(_) => None,
+                    },
                     change: match o.change {
                         TidyChange::Merge(m) => ChangeView::Merge {
                             from: m.from.iter().map(face).collect(),
@@ -508,6 +521,27 @@ fn title(change: &TidyChange, employees: &[Employee], lang: Lang) -> String {
             }
         }
     }
+}
+
+/// What merging changes, said before it is done: who takes whose place where, and the duty it writes.
+fn merge_confirm(m: &Merge, employees: &[Employee], lang: Lang) -> Confirm {
+    let from = m.from.iter().map(|id| name_of(employees, id)).collect::<Vec<_>>().join(lang.list_sep());
+    let into = name_of(employees, &m.into);
+    let mut text = tr!(
+        lang,
+        "团队预设、项目和值班里的{from}都换成{into}。{from}归档，随时能恢复。",
+        "In team presets, projects and Loops, {into} takes the place of {from}. {from} will be archived; restore any time."
+    );
+    if let Some(duty) = &m.duty {
+        text += "\n\n";
+        text += &tr!(lang, "{into}的职责改成：\n{duty}", "The duty of {into} becomes:\n{duty}");
+        let now = employees.iter().find(|e| e.id == m.into).map_or("", |e| &e.duty);
+        if !now.is_empty() {
+            text += "\n\n";
+            text += &tr!(lang, "原来是：\n{now}", "It was:\n{now}");
+        }
+    }
+    Confirm { title: tr!(lang, "把{from}并进{into}？", "Merge {from} into {into}?"), text }
 }
 
 fn name_of<'a>(employees: &'a [Employee], id: &'a str) -> &'a str {

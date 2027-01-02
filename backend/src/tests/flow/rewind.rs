@@ -170,6 +170,20 @@ async fn taking_back_the_first_message_starts_the_session_over() {
     }
 }
 
+/// Taken back just as the agent begins a turn by itself, the first message takes that turn along: the session it is
+/// in closes, which is all there is to hear of it, and the chat waits for the person.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_that_began_in_the_session_left_is_not_waited_for() {
+    let h = forgets("rewind-began", "claude", json!({ "begins": true }));
+    let id = chat(&h.app.solos, "m1", "记住甲").await;
+    wait_until(&h.app, &id, "the first reply", |e| replied(e, "记住甲")).await;
+    assert_eq!(take_back(&h, &id, "记住甲").await["done"], true);
+    say(&h, &id, "记住乙").await;
+    assert_eq!(remembers(&h), ["记住乙"]);
+    assert!(!has(&events(&h.app, &id), "turn.began"));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// An agent that turns it down still has the message: the next one says to go by it instead, as for an agent that
 /// cannot forget. Of two taken back one after the other, only the one it still has is spoken of.
 #[tokio::test(flavor = "multi_thread")]

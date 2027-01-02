@@ -52,7 +52,7 @@ impl Runs {
                 self.sessions.emit(run, janus_model::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
                 self.sessions.move_status(run, &mut st, RecordStatus::Failed)
             };
-            self.registry.remove(&run.hub.id);
+            self.registry.leave(run);
             if let Some(moved) = janus_base::config::logged(moved, "failing a run") {
                 self.sessions.status_moved(run, RecordStatus::Failed, moved);
             }

@@ -12,11 +12,14 @@ public sealed partial class AppStore
 
     /// <summary>What they are for, under their name.</summary>
     public string Duty(One one) => one.What == One.Kind.Employee ? Employee(one.Id)?.Duty ?? ""
-        : Agent(one.Id) is null || CanLead(one) ? L.Text("Agent 本身，不带额外指令") : L.Text("Agent 本身，不能当负责人");
+        : Agent(one.Id)?["duty"].String ?? L.Text("Agent 本身，不带额外指令");
 
     /// <summary>Why they can't work now; null when they can.</summary>
     public string? Unavailable(One one) => one.What == One.Kind.Employee ? Employee(one.Id) is { } employee ? employee.Unavailable : L.Text("已删除")
         : Agent(one.Id) is { } agent ? agent["unavailable"].String : L.Text("已删除");
+
+    /// <summary>Why they cannot lead a team, in the server's words; null when they can.</summary>
+    private string? LeadNote(One one) => one.What == One.Kind.Employee ? Employee(one.Id)?.LeadNote : Agent(one.Id)?["leadNote"].String;
 
     public bool CanLead(One one) => Known.Leads.Contains(one);
 
@@ -62,15 +65,9 @@ public sealed partial class AppStore
         return crew with { Lead = lead, Seats = [.. crew.Seats.Select(s => s.Who == lead ? s with { Clones = 1 } : s)] };
     }
 
-    /// <summary>Why no work can go to <paramref name="crew"/> under its lead, and who could lead instead; null when it can.</summary>
-    public string? LeadProblem(Crew crew)
-    {
-        if (crew.Lead is not { } lead) return L.Text("队伍里要有一位能当负责人的");
-        if (CanLead(lead)) return null;
-        var name = Person(lead).Name;
-        if (Known.Leads.FirstOrDefault(crew.Has) is { } other) return L.Text($"{name} 不能当负责人，可以把 {Person(other).Name} 设为负责人");
-        return Known.Leads is [var any, ..] ? L.Text($"{name} 不能当负责人，要加一位能当的，比如 {Person(any).Name}") : L.Text($"{name} 不能当负责人，要加一位能当的");
-    }
+    /// <summary>Why no work can go to <paramref name="crew"/> under its lead; null when it can. Worked out here, for the person sees it as they put the team together: who can lead and why one cannot are
+    /// the server's.</summary>
+    public string? LeadProblem(Crew crew) => crew.Lead is not { } lead ? L.Text("队伍里要有一位能当负责人的") : CanLead(lead) ? null : LeadNote(lead) ?? Unavailable(lead);
 
     /// <summary>What work goes to with <paramref name="crew"/>: the preset itself when it is one unchanged, the one person when it is one, else the team.</summary>
     public Who WhoOf(Crew crew) => crew.Sessions == 1 ? new Who.Single(crew.Seats[0].Who)

@@ -814,6 +814,32 @@ fn every_place_names_one_node_floor() {
 /// sessions' MCP servers.
 const APART: &[(&str, &[&str])] = &[("backend/crates/janus-solos/src/solo", &["chat", "loops", "memory"])];
 
+/// The oldest macOS Janus opens on is one everywhere it is written: what the app is built for, what it says it
+/// needs, what an update asks for (and is taken to ask for when it does not say), and what people are told.
+#[test]
+fn every_place_names_one_oldest_macos() {
+    let read = |path: &str| fs::read_to_string(root().join(path)).unwrap();
+    let package = read("frontend/macos/Package.swift");
+    let (_, rest) = package.split_once(".macOS(\"").expect("Package.swift names the oldest macOS");
+    let oldest = rest.split('"').next().unwrap();
+    let major = oldest.split('.').next().unwrap();
+    for (path, says) in [
+        ("frontend/macos/Info.plist", format!("<key>LSMinimumSystemVersion</key><string>{oldest}</string>")),
+        ("frontend/macos/scripts/sign-app.sh", format!("\"minimumSystemVersion\":\"{oldest}\"")),
+        (
+            "frontend/macos/Sources/JanusPlatform/Updater.swift",
+            format!("[\"minimumSystemVersion\"].string ?? \"{oldest}\""),
+        ),
+        (".github/scripts/release_page.py", format!("macOS {major} 以上")),
+        (".github/scripts/release_page.py", format!("macOS {major} or later")),
+        ("README.md", format!("macOS {major} or later")),
+        ("README.zh-CN.md", format!("macOS {major} 以上")),
+        ("docs/operations/20261031-deployment.md", format!("macOS {major} 及以上")),
+    ] {
+        assert!(read(path).contains(&says), "Package.swift builds for macOS {oldest}; {path} does not say: {says}");
+    }
+}
+
 #[test]
 fn a_run_and_a_solo_do_not_name_each_other() {
     let mut crossed = Vec::new();

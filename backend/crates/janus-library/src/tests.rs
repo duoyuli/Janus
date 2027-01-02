@@ -445,7 +445,7 @@ async fn sources_with_news_update_on_their_own() {
     let mut dressed = app.library_view().unwrap()["sources"][0].clone();
     assert!(!dressed["updateError"].as_str().unwrap().is_empty(), "a check does not clear it: {dressed}");
     crate::view::dress_source(&mut dressed, janus_base::lang::Lang::Zh);
-    assert!(dressed["problem"].to_string().contains("自动更新失败"), "{dressed}");
+    assert!(dressed["problem"].to_string().contains("更新失败"), "{dressed}");
     assert_eq!(app.library_view().unwrap()["autoUpdate"], false);
     assert!(app.save_library_settings(&json!({ "autoUpdate": "yes" })).is_err());
     let mut changes = app.k.changes.subscribe();
@@ -497,6 +497,9 @@ async fn an_update_that_did_not_reach_every_skill_still_waits() {
     sh(&upstream, &["commit", "-q", "-m", "v2"]);
     let why = app.update_source(&id).await.unwrap_err().to_string();
     assert!(why.starts_with("1 个 Skill 没能更新：b：") && why.contains("20MB"), "{why}");
+    let mut shown = app.library_view().unwrap()["sources"][0].clone();
+    crate::view::dress_source(&mut shown, janus_base::lang::Lang::Zh);
+    assert!(shown["problem"]["detail"].as_str().is_some_and(|d| d.contains("20MB")), "why, beside the source: {shown}");
     let half = revisions(&app);
     assert!(half["a"] != first["a"] && half["b"] == first["b"] && half["c"] != first["c"], "one holds back no other");
 

@@ -20,7 +20,7 @@ public sealed class ProposalTests
     private static void With(Func<AppStore, FakeService, Task> test) => Run(async () =>
     {
         var service = new FakeService();
-        service.Says("/api/setup", """{"agents":[{"id":"off","phase":"failed"},{"id":"claude","phase":"ok"}],"employees":[{"id":"w","name":"文案"}],"projects":[],"presets":[]}""");
+        service.Says("/api/setup", """{"agents":[{"id":"off","phase":"failed"},{"id":"claude","phase":"ok"}],"defaultWho":{"agent":"claude"},"employees":[{"id":"w","name":"文案"}],"projects":[],"presets":[]}""");
         service.Says(Path, Four);
         var root = service.Store();
         await root.LoadSetup();

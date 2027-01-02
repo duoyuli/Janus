@@ -57,6 +57,8 @@ public sealed class Employee(Json j) : Served(j)
     public bool Archived { get; } = j["archived"].Truthy;
     /// <summary>Why it cannot run now, as the server says; null when it can.</summary>
     public string? Unavailable { get; } = j["unavailable"].String;
+    /// <summary>Why it cannot lead a team; null when it can.</summary>
+    public string? LeadNote { get; } = j["leadNote"].String;
     /// <summary>Its name in the other language, for a default one the person gave no name; null for everyone else.</summary>
     public string? OtherName { get; } = j["otherName"].String;
     /// <summary>The group it is listed under; empty for none.</summary>

@@ -215,6 +215,110 @@ test("a fold between runs that failed is not tried again, and the conversation g
   assert.equal(s.err.split("summary asked").length, 2, "asked once");
 });
 
+// A conversation that waits out what passes by itself, for no longer than `ms`, from `firstMs` on.
+const patient = (ms = 10_000, firstMs = 40) => ({ ...START, key: "k-SECRET", conversation: true, patience: { ms, firstMs } });
+// The lines of a run that is told `text`, its calls and its answer taken.
+async function lines(s, text, id = "u1") {
+  s.send({ type: "prompt", system: "s", tools: [TOOL], messages: [{ id, text }] });
+  for (const all = []; ; ) {
+    const line = await s.next();
+    all.push(line);
+    if (line.type === "tool" || line.type === "reply") s.send({ type: "result", id: line.id, text: "r", error: false });
+    if (line.type === "done" || line.type === "error") return all;
+  }
+}
+
+test("a 502, a broken answer and a 429 are waited out: one answer, and the tool called once", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send(patient());
+  const begun = performance.now();
+  const all = await lines(s, "call read_item fails 502,cut,429");
+  assert.deepEqual(all.map((l) => l.type), ["tool", "waiting", "working", "waiting", "waiting", "working", "reply", "done"]);
+  const waits = all.filter((l) => l.type === "waiting");
+  assert.deepEqual(waits.map((w) => [w.tries, w.status, w.passing]), [[1, 502, true], [2, undefined, true], [3, 429, true]]);
+  assert.deepEqual(waits.map((w) => w.reason), ["502", "Anthropic stream ended before message_stop", "429 rate_limit_error"]);
+  assert.ok(waits[1].ms > waits[0].ms && waits[0].ms <= 40, "longer each time");
+  assert.equal(waits[2].ms, 150, "as long as the provider says");
+  assert.ok(performance.now() - begun > 150 + waits[0].ms + waits[1].ms - 5);
+  // Asked from where it stood: the tool's result there, nothing of the half answer.
+  const sent = JSON.parse(all.find((l) => l.type === "reply").text);
+  assert.deepEqual(sent.map(([role]) => role), ["system", "user", "toolResult"]);
+  assert.deepEqual((await lines(s, "next", "u2")).map((l) => l.type), ["reply", "done"], "and the conversation goes on");
+});
+
+for (const [how, reason] of [
+  ["key", "401 authentication_error"],
+  ["quota", "429 insufficient_quota"],
+  ["balance", "429 1113"],
+  ["invalid", "400 invalid_request_error"],
+  ["long", "413"],
+]) {
+  test(`what no wait helps is said at once: ${how}`, LIMIT, async (t) => {
+    const s = sidecar(t);
+    s.send(patient());
+    const [error, ...more] = await lines(s, `fails ${how}`);
+    assert.deepEqual([error.type, error.passing, error.tries, error.reason, more], ["error", false, 1, reason, []]);
+  });
+}
+
+test("it gives up in time, and says how often it asked and what the last one failed with", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send(patient(300));
+  const all = await lines(s, `fails ${"502,".repeat(20)}502`);
+  const last = all.pop();
+  assert.ok(all.length >= 2 && all.every((l) => l.type === "waiting"));
+  assert.deepEqual([last.type, last.status, last.passing, last.tries], ["error", 502, true, all.length + 1]);
+  assert.ok(all.reduce((sum, w) => sum + w.ms, 0) <= 300);
+});
+
+test("a provider that asks for more time than there is ends it at once, and how much is said", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send(patient());
+  const [error] = await lines(s, "fails hour");
+  assert.deepEqual([error.type, error.ms, error.tries], ["error", 3_600_000, 1]);
+});
+
+test("a failure with no words is a failure, and a log is told nothing of what was said", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send({ ...patient(), patience: undefined });
+  assert.deepEqual(await lines(s, "fails silent"), [{ type: "error", message: "500 (no body)", status: 500, passing: true, tries: 1, reason: "500" }]);
+  const [cut] = await lines(s, "fails midline", "u2");
+  assert.equal(cut.passing, true);
+  assert.match(cut.reason, /^Could not parse Anthropic SSE event content_block_delta/);
+  assert.doesNotMatch(cut.reason + s.err, /SECRET/);
+});
+
+test("a wake of its own waits too, and its summaries; a message put in meanwhile is taken", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send({ ...START, prompt: "fails 502,cut", patience: { ms: 10_000, firstMs: 20 } });
+  assert.deepEqual([(await s.next()).type, (await s.next()).type, (await s.next()).type, (await s.next()).type], ["waiting", "working", "waiting", "working"]);
+  assert.equal((await s.next()).type, "done");
+
+  const c = sidecar(t);
+  c.send(patient(10_000, 400));
+  c.send({ type: "prompt", system: "s", messages: [{ id: "u1", text: "fails 502" }] });
+  assert.equal((await c.next()).type, "waiting");
+  c.send({ type: "steer", message: { id: "u2", text: "more" } });
+  assert.deepEqual(await c.next(), { type: "steered", id: "u2", ok: true });
+});
+
+test("a summary written while nobody asks is waited out too, and Janus hears nothing of it", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send({ ...folding("fails 502,cut say 之前说过的"), patience: { ms: 10_000, firstMs: 20 } });
+  await run(s, first);
+  assert.deepEqual(await s.next(), { type: "compacted", summary: "之前说过的", through: "u1" });
+});
+
+test("a message gives up a summary that waits for the provider", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send({ ...folding("fails 502 say 不该有"), patience: { ms: 60_000, firstMs: 30_000 } });
+  await run(s, first);
+  await s.unread(200);
+  const sent = await run(s, { messages: [{ id: "u2", text: "next" }] });
+  assert.deepEqual([sent[1], sent.at(-1)], [["user", LONG], ["user", "next"]]);
+  assert.doesNotMatch(s.err, /failed/);
+});
+
 for (const [what, line] of [
   ["is cut short", '{"type":"prompt","messages":[{"text":"SECRET'],
   ["is not an object", "null"],

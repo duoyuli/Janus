@@ -12,7 +12,6 @@ package struct RootView: View {
 
     package init(model: AppModel) {
         self.model = model
-        Typeface.register()
     }
 
     package var body: some View {

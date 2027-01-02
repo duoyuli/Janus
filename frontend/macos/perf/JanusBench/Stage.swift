@@ -28,10 +28,19 @@ import SwiftUI
     }
 
     /// Frames until what the view reads and does as it appears is done.
-    func settle() {
-        for _ in 0..<20 {
+    func settle(_ frames: Int = 20) {
+        for _ in 0..<frames {
             frame()
             RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005))
+        }
+    }
+
+    /// Frames until `done`, with nothing waited for in between.
+    func wait(_ done: () -> Bool) {
+        frame()
+        while !done() {
+            RunLoop.main.run(mode: .default, before: .distantPast)
+            frame()
         }
     }
 

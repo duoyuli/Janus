@@ -25,7 +25,7 @@ extension AppStore {
     /// What they are for, under their name.
     package func duty(_ one: One) -> String {
         switch one {
-        case .agent(let id): agent(id) == nil || canLead(one) ? L.text("Agent 本身，不带额外指令") : L.text("Agent 本身，不能当负责人")
+        case .agent(let id): agent(id)?["duty"].string ?? L.text("Agent 本身，不带额外指令")
         case .employee(let id): employee(id)?.duty ?? ""
         }
     }
@@ -35,6 +35,14 @@ extension AppStore {
         switch one {
         case .agent(let id): agent(id).map { $0["unavailable"].string } ?? L.text("已删除")
         case .employee(let id): employee(id).map(\.unavailable) ?? L.text("已删除")
+        }
+    }
+
+    /// Why they cannot lead a team, in the server's words; nil when they can.
+    private func leadNote(_ one: One) -> String? {
+        switch one {
+        case .agent(let id): agent(id)?["leadNote"].string
+        case .employee(let id): employee(id)?.leadNote
         }
     }
 
@@ -149,14 +157,11 @@ extension AppStore {
         return crew
     }
 
-    /// Why no work can go to `crew` under its lead, and who could lead instead; nil when it can.
+    /// Why no work can go to `crew` under its lead; nil when it can. Worked out here, for the person sees it as
+    /// they put the team together: who can lead (`leads`) and why one cannot are the server's.
     package func leadProblem(_ crew: Crew) -> String? {
         guard let lead = crew.lead else { return L.text("队伍里要有一位能当负责人的") }
-        if canLead(lead) { return nil }
-        let name = person(lead).name
-        if let other = leads.first(where: crew.has) { return L.text("\(name) 不能当负责人，可以把 \(person(other).name) 设为负责人") }
-        guard let other = leads.first else { return L.text("\(name) 不能当负责人，要加一位能当的") }
-        return L.text("\(name) 不能当负责人，要加一位能当的，比如 \(person(other).name)")
+        return canLead(lead) ? nil : leadNote(lead) ?? unavailable(lead)
     }
 
     /// What work goes to with `crew`: the preset itself when it is one unchanged, the one person

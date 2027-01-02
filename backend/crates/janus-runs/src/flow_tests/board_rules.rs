@@ -530,6 +530,40 @@ async fn an_unknown_field_refuses_the_orchestration() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A field written as something else than its schema says refuses the orchestration too, saying how to write it: a
+/// dependency given as a string is not none.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_field_of_the_wrong_type_refuses_the_orchestration() {
+    let h = harness("orch-types", &[("lead", false), ("m1", true), ("m2", true)], json!({}));
+    let run = start(&h, json!([subtask("T0", "m1", json!({}))])).await;
+    let args = json!({
+        "subtasks": [
+            subtask("T1", "m1", json!({ "deps": null, "owns": "src/a.rs" })),
+            subtask("T2", "m2", json!({ "deps": "T1", "accept": "能跑", "critique": "true", "continues": ["T1"] })),
+            subtask("T3", "m2", json!({ "deps": [1] })),
+        ],
+        "redo": [{ "id": "T0", "session": "new", "note": "重来", "accept": "能跑" }]
+    });
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", args).await;
+    assert!(err, "{text}");
+    let array = "要写成字符串数组，例如 [\"…\"]";
+    for want in [
+        &format!("- 子任务 T1：owns {array}\n"),
+        &format!("- 子任务 T2：deps {array}\n"),
+        &format!("- 子任务 T2：accept {array}\n"),
+        "- 子任务 T2：critique 要写成 true 或 false\n",
+        "- 子任务 T2：continues 要写成字符串\n",
+        &format!("- 子任务 T3：deps {array}"),
+        &format!("- redo T0：accept {array}"),
+    ] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+    assert!(!text.contains("T1：deps") && !text.contains("缺少 accept"), "{text}");
+    assert_eq!(h.runs.run(&run).unwrap().hub.st.lock().unwrap().subtasks.len(), 1, "nothing went on the board");
+    finish_lead(&h);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// What `orchestrate` answers names each subtask's assignee and the dependencies in effect: those
 /// `continues` adds are among them, and a subtask with none says so. In the run's
 /// language.

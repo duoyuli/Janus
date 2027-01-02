@@ -11,7 +11,14 @@ import Testing
 }
 
 /// What the person hears of the pointer, by name.
-@MainActor final class Heard { var said: [String] = [] }
+@MainActor final class Heard {
+    var said: [String] = []
+    /// What was heard since the last look.
+    var taken: [String] {
+        defer { said = [] }
+        return said
+    }
+}
 
 extension RealWindow {
     /// A window on the screen with `content`, laid out and drawn.
@@ -27,33 +34,88 @@ extension RealWindow {
     /// The pointer is heard as it comes and goes; not through what lies over a view, and again once it is beside that.
     @Test @MainActor func thePointerIsHeardWhereNothingLiesOver() async throws {
         let heard = Heard()
-        func row(_ name: String) -> some View { Color.clear.frame(height: 100).onPointer { heard.said.append("\(name) \($0 ? "in" : "out")") } }
+        func row(_ name: String) -> some View { Color.clear.frame(height: 100).hears(heard, as: name) }
         let window = await shown(ZStack(alignment: .topTrailing) {
             VStack(spacing: 0) { row("under"); row("free") }
             row("over").frame(width: 200).overOthers()
-        }, NSSize(width: 400, height: 200))
+        }.janusLook(), NSSize(width: 400, height: 200))
         defer { window.close() }
-        let content = try #require(window.contentView)
-        let views = find(PointerView.self, in: content)
-        #expect(views.count == 3)
-        func tell(_ x: CGFloat, _ down: CGFloat, _ event: NSEvent.EventType) throws {
-            let at = NSPoint(x: x, y: 200 - down)
-            for v in views where v.convert(v.bounds, to: nil).contains(at) {
-                if event == .mouseMoved {
-                    v.mouseMoved(with: try #require(NSEvent.mouseEvent(with: event, location: at, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)))
-                } else {
-                    let e = try #require(NSEvent.enterExitEvent(with: event, location: at, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
-                    event == .mouseEntered ? v.mouseEntered(with: e) : v.mouseExited(with: e)
-                }
-            }
+        let pointer = try Pointer(in: window)
+        try pointer.go(50, 150)
+        pointer.leave()
+        #expect(heard.taken == ["free in", "free out"])
+        try pointer.go(300, 50)
+        #expect(heard.taken == ["over in"], "not what it lies over")
+        try pointer.go(50, 50)
+        #expect(heard.taken == ["over out", "under in"], "beside it")
+    }
+
+    /// What lies over others can lie over each other: only the one in front hears, and what is in it.
+    @Test @MainActor func thePointerIsHeardByWhatIsInFront() async throws {
+        let heard = Heard()
+        let window = await shown(ZStack {
+            Color.clear.hears(heard, as: "page")
+            Color.clear.hears(heard, as: "settings").overOthers()
+            Color.clear.frame(width: 100, height: 100).hears(heard, as: "notice").overOthers()
+        }.janusLook(), NSSize(width: 400, height: 200))
+        defer { window.close() }
+        let pointer = try Pointer(in: window)
+        try pointer.go(200, 100)
+        #expect(heard.taken == ["notice in"])
+        try pointer.go(20, 100)
+        #expect(heard.taken == ["notice out", "settings in"])
+    }
+
+    /// A row that scrolls under a pointer at rest hears it, and the one it takes the place of hears it leave; what is
+    /// scrolled out of sight does not hear the pointer where it would be.
+    @Test @MainActor func thePointerAtRestIsHeardAsTheListMoves() async throws {
+        let heard = Heard()
+        let window = await shown(VStack(spacing: 0) {
+            Color.clear.frame(height: 100).hears(heard, as: "bar")
+            ScrollView { LazyVStack(spacing: 0) { ForEach(0..<40, id: \.self) { n in Color.clear.frame(height: 50).hears(heard, as: "\(n)") } } }
+        }.janusLook(), NSSize(width: 400, height: 300))
+        defer { window.close() }
+        let pointer = try Pointer(in: window), content = try #require(window.contentView)
+        let list = try #require(find(NSScrollView.self, in: content).first)
+        func scroll(to y: CGFloat) async {
+            list.contentView.setBoundsOrigin(NSPoint(x: 0, y: y))
+            list.reflectScrolledClipView(list.contentView)
+            try? await Task.sleep(for: .milliseconds(200))
         }
-        try tell(50, 150, .mouseEntered)
-        try tell(50, 150, .mouseExited)
-        #expect(heard.said == ["free in", "free out"])
-        heard.said = []
-        try tell(300, 50, .mouseEntered)
-        #expect(heard.said == ["over in"], "not what it lies over")
-        try tell(50, 50, .mouseMoved)
-        #expect(heard.said == ["over in", "under in"], "beside it")
+        try pointer.go(200, 125)
+        #expect(heard.taken == ["0 in"])
+        await scroll(to: 50)
+        #expect(heard.taken == ["0 out", "1 in"])
+        await scroll(to: 1000)
+        #expect(heard.taken == ["1 out", "20 in"])
+        // Rows 18 and 19 would be there, had the list no edge.
+        try pointer.go(200, 50)
+        #expect(heard.taken == ["20 out", "bar in"])
+    }
+}
+
+private extension View {
+    func hears(_ heard: Heard, as name: String) -> some View { onPointer { heard.said.append("\(name) \($0 ? "in" : "out")") } }
+}
+
+/// The pointer over a window, which the window server tells of: here the one view that tracks it is told.
+@MainActor private struct Pointer {
+    let window: NSWindow
+    let track: PointerView
+
+    init(in window: NSWindow) throws {
+        let content = try #require(window.contentView), all = find(PointerView.self, in: content)
+        #expect(all.count == 1, "a window tracks the pointer once, however much of it hears it")
+        (self.window, track) = (window, try #require(all.first))
+    }
+
+    /// At `x`, `down` from the top left.
+    func go(_ x: CGFloat, _ down: CGFloat) throws {
+        let at = NSPoint(x: x, y: window.contentLayoutRect.height - down)
+        track.mouseMoved(with: try #require(NSEvent.mouseEvent(with: .mouseMoved, location: at, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)))
+    }
+
+    func leave() {
+        NSEvent.enterExitEvent(with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil).map(track.mouseExited)
     }
 }

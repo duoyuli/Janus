@@ -39,7 +39,7 @@ extension AppStore {
         }
         let kept = proposalDrafts[run.id].flatMap { $0.proposal.id == p.id ? $0 : nil }
         var sheet = kept
-            ?? ProposalSheet(chat: run.id, proposal: p, agent: okAgents.first?["id"].str ?? "",
+            ?? ProposalSheet(chat: run.id, proposal: p, agent: defaultAgent ?? "",
                              picked: Set(p.employees.filter { !$0.existing && $0.change?.gone != true }.map(\.n)))
         sheet.proposal = p
         sheet.focus = edit

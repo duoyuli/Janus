@@ -359,3 +359,30 @@ async fn the_conversation_after_delivery_goes_on() {
     assert_eq!(h.runs.run(&run).unwrap().lead_agent(), "fake");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The lead's conversation after delivery ran out and left, and the person opened the run again just before the
+/// stand-in goes on: it goes on in the session they opened, which stays. On one thread, so that what goes on
+/// by itself starts once they have.
+#[tokio::test]
+async fn a_stand_in_goes_on_in_the_conversation_opened_meanwhile() {
+    let h = team("quota-opened-again", json!({}));
+    account(&h, "third", "claude");
+    h.runs.sessions.agents.stand_in("fake", "third").unwrap();
+    let run = delivered_run(&h).await;
+    lead_idle(&h.runs, &run).await;
+    let old = h.runs.run(&run).unwrap();
+    let conn = old.hub.st.lock().unwrap().sessions.values().next().unwrap().conn.clone();
+    conn.kill().await;
+    let left = settle(&h.runs, Duration::from_secs(20), || h.runs.run(&run).is_none()).await;
+    assert!(left, "the session that broke off leaves");
+
+    h.runs.conversation_broke_off(&old, "fake", "usage limit reached", false);
+    let new = h.runs.resume_run(&run).await.unwrap();
+    wait_until(&h.runs, &run, "told to go on", |e| {
+        e.iter().any(|e| e.kind == "session.prompt" && e.data.as_ref().unwrap()["channel"] == "followup")
+    })
+    .await;
+    assert!(Arc::ptr_eq(&h.runs.run(&run).unwrap(), &new), "the session opened meanwhile stays");
+    assert_eq!(new.lead_agent(), "third");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

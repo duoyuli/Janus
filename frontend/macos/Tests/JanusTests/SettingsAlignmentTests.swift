@@ -100,7 +100,6 @@ private let reach: CGFloat = 220
 /// on the page's one line, and the page ends as far in at the right. A glyph has up to two points of
 /// room on its own left.
 @Test @MainActor func everythingInTheSettingsStartsOnOneLine() throws {
-    Typeface.register()
     let stores = filled(), s = stores.root
     func check(_ page: String, _ view: some View, width: CGFloat = 720) throws {
         let m = try marks(view, width: width)

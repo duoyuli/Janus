@@ -89,7 +89,7 @@ public sealed partial class LoopsPage : View
             },
         };
         return Parts.Column(0, Lines.Title(loop.Title, action: Parts.Tag(loop.Pill.Text, loop.Pill.Tone)), prompt, facts,
-            loop.WatchesFiles ? null : new Border { Child = Parts.Text(L.Text("这里不是 Git 仓库，它改了什么 Janus 看不出来，也没法提醒你。"), color: Theme.Dim, wrap: true), Margin = new(0, 0, 0, 12) }, can);
+            loop.FilesNote is not { } note ? null : new Border { Child = Parts.Text(note, color: Theme.Dim, wrap: true), Margin = new(0, 0, 0, 12) }, can);
     }
 
     /// <summary>What the Loop picked did, wake by wake, each opening what it handed out.</summary>

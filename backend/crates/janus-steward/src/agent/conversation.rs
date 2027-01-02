@@ -11,12 +11,14 @@
 //! messages after it.
 
 use crate::Steward;
+use crate::agent::model_error::{Fault, ModelFailure};
 use crate::agent::prompts;
 use crate::agent::stops::Stops;
 use crate::agent::work::{Job, Task, Wake};
 use crate::held::{Flag, Raised};
 use crate::sidecar::{Ended, Process, Talk};
 use crate::store::StewardDb;
+use crate::store::channels::ChannelKind;
 use crate::store::projects::StewardProjectsDb;
 use crate::store::{Message, MessageKind, Via};
 use crate::{ModelAsked, ThinkingLevel};
@@ -27,7 +29,7 @@ use janus_base::util::{new_id, now_ms};
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
-use tokio::sync::{Notify, oneshot};
+use tokio::sync::{Notify, oneshot, watch};
 
 /// How long after a message a bare yes still answers what was said to it.
 const YES_WITHIN: i64 = crate::projects::DRAFT_LIFE;
@@ -92,6 +94,17 @@ pub(crate) struct Talking {
     /// Each time the agent must end (`end_steward_conversation`): a run under way stops at once, and
     /// an agent started before is not used again.
     pub(crate) stops: Stops,
+    /// The run's wait for the model's provider; over with the run (`awake`).
+    pub(crate) waits: watch::Sender<Waits>,
+}
+
+/// Whether the run under way waits for the model's provider, and who was told.
+#[derive(Default)]
+pub(crate) struct Waits {
+    /// What it waits to be over; none while it works.
+    pub fault: Option<Fault>,
+    /// The chat channels told of it in this run: each once.
+    pub told: Vec<ChannelKind>,
 }
 
 impl Talking {
@@ -128,6 +141,8 @@ struct RunTalk<'a> {
     app: &'a Arc<Steward>,
     wake: Wake,
     l: Lang,
+    /// The model asked, as the settings name it.
+    model: String,
     /// The messages given to it this run, in order.
     given: Vec<Asking>,
     /// Messages put in, not yet taken in or turned away.
@@ -177,6 +192,16 @@ impl Talk for RunTalk<'_> {
             self.given.push(a);
         } else {
             self.late.push(a);
+        }
+    }
+
+    fn waits(&mut self, failure: Option<&ModelFailure>) {
+        // Any error the sidecar waits out is the provider's when nothing more is known of it.
+        let fault = failure.map(|f| f.fault(&self.model).unwrap_or(Fault::Server(None)));
+        let changed =
+            self.app.state.talking.waits.send_if_modified(|w| std::mem::replace(&mut w.fault, fault) != fault);
+        if changed {
+            self.app.steward_changed();
         }
     }
 
@@ -502,7 +527,8 @@ impl Steward {
         let mut wake = Wake::new(task_of(&batch), Some(new_id("a")), said);
         wake.era = era;
         let began = now_ms();
-        let mut talk = RunTalk { app: self, wake, l, given: batch, sent: vec![], late: vec![], replies: vec![] };
+        let model = settings.model.clone();
+        let mut talk = RunTalk { app: self, wake, l, model, given: batch, sent: vec![], late: vec![], replies: vec![] };
         let ended = self.conversation_turn(&settings, l, &mut talk).await;
         let mut back: Vec<Asking> = talk.sent.drain(..).chain(talk.late.drain(..)).collect();
         let outcome = match ended {
@@ -591,7 +617,12 @@ impl Steward {
                     .sidecar_start(
                         settings,
                         &key,
-                        json!({ "conversation": true, "summary": summary, "compaction": compaction }),
+                        json!({
+                            "conversation": true,
+                            "summary": summary,
+                            "compaction": compaction,
+                            "patience": crate::sidecar::patience(),
+                        }),
                     )
                     .await;
                 process.send(&start).await;

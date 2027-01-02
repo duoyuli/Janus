@@ -19,6 +19,7 @@ use crate::store::files::Receipt;
 use crate::store::{Message, Via};
 use anyhow::Result;
 use janus_base::here;
+use janus_base::problem::{Owner, Problem};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use std::sync::{Arc, OnceLock};
@@ -28,6 +29,8 @@ use tokio::sync::{mpsc, watch};
 /// The pause after a failed poll, and after three in a row.
 pub(super) const RETRY: Duration = if cfg!(test) { Duration::from_millis(20) } else { Duration::from_secs(2) };
 const BACK_OFF: Duration = if cfg!(test) { Duration::from_millis(100) } else { Duration::from_secs(30) };
+/// How long the answer waits for the model's provider before the person is told.
+const TELL_WAIT: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(10) };
 /// How many times a reply is tried when the channel cannot be reached: where it goes only for a while
 /// (`Traits::window`), and where it may go any time, once receiving works all the same.
 const SEND_TRIES: u32 = 3;
@@ -534,12 +537,12 @@ impl Steward {
         let kind = conn.kind();
         let ticket = OnceLock::new();
         let answered = {
-            let typing = self.keep_typing(conn, to, &ticket);
+            let beside = async { tokio::join!(self.keep_typing(conn, to, &ticket), self.tell_wait(conn, to)) };
             let answer = asked.answer();
-            tokio::pin!(typing, answer);
+            tokio::pin!(beside, answer);
             tokio::select! {
                 a = &mut answer => a,
-                () = &mut typing => answer.await,
+                _ = &mut beside => answer.await,
             }
         };
         if let Some(ticket) = ticket.get()
@@ -575,14 +578,47 @@ impl Steward {
                     return Some(Delivery::Disconnected);
                 }
                 let l = self.k.language();
-                let text = here!(
-                    l,
-                    "这次没能回答，原因写在 Mac 上管家的页面里。",
-                    "I could not answer this time; the reason is on the steward's page on the Mac."
-                );
+                // What only time helps is said here whole; what is to be set right is on the Mac.
+                let text = match e.downcast_ref::<Problem>().filter(|p| p.owner == Owner::Wait) {
+                    Some(p) => tr!(l, "这次没能回答：{}。{}", "I could not answer this time: {}. {}", p.title, p.fix),
+                    None => here!(
+                        l,
+                        "这次没能回答，原因写在 Mac 上管家的页面里。",
+                        "I could not answer this time; the reason is on the steward's page on the Mac."
+                    ),
+                };
                 self.send_plain(conn, &text, to).await;
                 Some(Delivery::Failed)
             }
+        }
+    }
+
+    /// Tell the person, once a run, that the answer waits for the model's provider, when it does for a while:
+    /// "typing" alone would look stuck.
+    async fn tell_wait(&self, conn: &Conn, to: &ReplyTo) {
+        let waits = &self.state.talking.waits;
+        let mut seen = waits.subscribe();
+        loop {
+            if seen.wait_for(|w| w.fault.is_some()).await.is_err() {
+                return;
+            }
+            if let Ok(Ok(_)) = tokio::time::timeout(TELL_WAIT, seen.wait_for(|w| w.fault.is_none())).await {
+                continue;
+            }
+            let mut fault = None;
+            waits.send_if_modified(|w| {
+                if !w.told.contains(&conn.kind()) {
+                    fault = w.fault;
+                    w.told.extend(fault.map(|_| conn.kind()));
+                }
+                false
+            });
+            if let Some(fault) = fault
+                && self.why_not_send(conn, to.at).is_none()
+            {
+                self.send_plain(conn, &fault.told_waiting(self.k.language()), to).await;
+            }
+            return;
         }
     }
 

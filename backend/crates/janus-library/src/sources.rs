@@ -51,8 +51,8 @@ pub struct Source {
     pub check_error: String,
     #[serde(default)]
     pub checked_at: i64,
-    /// Why the last update made on its own failed; empty once an update goes through. A check
-    /// leaves it alone: the update still waits.
+    /// Why the last update failed; empty once one goes through, or a check finds none waiting. A check
+    /// that finds one leaves it alone.
     #[serde(default)]
     pub update_error: String,
     pub offers: Vec<Offer>,
@@ -321,8 +321,21 @@ impl Library {
     /// Fetch a source again and give each skill imported from it the content the repository has
     /// now. An item the repository no longer offers is kept as it is and reported. The source is at
     /// the new commit only once every item is: cut off or failed halfway, the update still waits,
-    /// and doing it again brings the rest there too. A skill that fails holds back no other.
+    /// and doing it again brings the rest there too. A skill that fails holds back no other. Why one
+    /// failed is kept as the source's update error, so the app shows it beside the source.
     pub async fn update_source(&self, id: &str) -> Result<Value> {
+        let done = self.fetch_again(id).await;
+        if let Err(e) = &done {
+            let _guard = self.state.lock.lock().await;
+            if let Ok(mut s) = self.source(id) {
+                s.update_error = format!("{e:#}");
+                janus_base::config::logged(self.put_source(&s), "storing a source's update error");
+            }
+        }
+        done
+    }
+
+    async fn fetch_again(&self, id: &str) -> Result<Value> {
         let _guard = self.state.lock.lock().await;
         let mut s = self.source(id)?;
         let dir = self.source_dir(id)?;
@@ -386,8 +399,7 @@ impl Library {
     }
 
     /// Update every source whose remote moved on, one after another; the names of the items that
-    /// changed. A failed update is kept as the source's update error, so the app shows it beside the
-    /// update still waiting and the person can try by hand.
+    /// changed. One that fails still waits, and the person can try by hand.
     pub(super) async fn update_waiting_sources(&self) -> Vec<String> {
         let waiting: Vec<Source> = self.sources().unwrap_or_default().into_iter().filter(Source::has_news).collect();
         let mut updated = vec![];
@@ -398,11 +410,6 @@ impl Library {
                 }
                 Err(e) => {
                     janus_base::config::log(format!("来源 {} 没能自动更新：{e:#}", s.url));
-                    let _guard = self.state.lock.lock().await;
-                    if let Ok(mut s) = self.source(&s.id) {
-                        s.update_error = format!("{e:#}");
-                        janus_base::config::logged(self.put_source(&s), "storing a source's update error");
-                    }
                 }
             }
         }
@@ -433,6 +440,9 @@ impl Library {
                 Ok(None) => (String::new(), format!("远端没有 {target}")),
                 Err(e) => (String::new(), format!("{e:#}")),
             };
+            if !s.latest.is_empty() && !s.has_news() {
+                s.update_error.clear();
+            }
             self.put_source(&s)?;
         }
         drop(_guard);

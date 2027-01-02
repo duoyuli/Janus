@@ -377,7 +377,7 @@ impl Sessions {
                 return;
             }
         };
-        match self.heard_of_background(h, conn, (method, params), ctx, Some(&*s.turn)) {
+        match self.heard_of_background(h, (conn, s.sid), (method, params), ctx, Some(&*s.turn)) {
             background::Heard::Pass => {}
             background::Heard::Taken => return,
             background::Heard::TurnOver { done, answer } => {

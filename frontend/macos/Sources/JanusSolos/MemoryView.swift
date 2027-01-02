@@ -30,7 +30,7 @@ package struct MemoryView: View {
                     AsyncButton(L.text("现在整理")) { await memory.consolidate(project.id) }
                         .controlSize(.small)
                         .disabled(!can)
-                        .help(can ? L.text("补上漏记的，合并重复的，改正过时的，删掉没用的") : L.text("上次整理以来没有新的事可以整理"))
+                        .help(can ? L.text("补上漏记的，合并重复的，改正过时的，删掉没用的") : view["consolidation"]["startNote"].str)
                 }
             }
             ScrollPage(width: 820) {

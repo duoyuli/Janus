@@ -235,6 +235,11 @@ fn the_persons_items_come_first() {
 fn a_long_wait_on_the_queue_opens_until_the_run_starts() {
     let mut log = Log::default();
     log.add(ev("run.queued").actor("user").data(json!({ "goal": "上线支付页" })));
+    let note = |log: &Log| log.view_in(Lang::Zh, false, &json!({})).queue_note;
+    assert!(note(&log).unwrap().contains("已经到上限"), "why it waits");
+    let mut stopped = log.clone();
+    stopped.add(ev("run.cancelled").actor("user"));
+    assert_eq!(note(&stopped).as_deref(), Some("排队时就停下了，没有人开始做。"));
     let wait = json!({ "waitedMs": 40 * 60_000, "ahead": 2, "running": 8, "maxRunning": 8 });
     log.add(ev("run.queue_waited").to("user").data(wait.clone()));
     let v = log.view();

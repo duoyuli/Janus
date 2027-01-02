@@ -76,8 +76,8 @@ private struct LoopDetail: View {
                 Text(LoopText.when(loop)).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.vertical, 14)
-            if loop["status"]["watchesFiles"] == .bool(false) {
-                Text(L.text("这里不是 Git 仓库，它改了什么 Janus 看不出来，也没法提醒你。")).foregroundStyle(Color.dim)
+            if let note = loop["filesNote"].string {
+                Text(note).foregroundStyle(Color.dim)
                     .fixedSize(horizontal: false, vertical: true).padding(.bottom, 12)
             }
             FlowLayout {

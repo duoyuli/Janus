@@ -185,3 +185,34 @@ async fn a_run_goes_on_in_the_copy_of_the_chat_it_was() {
     assert!(h.app.k.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap().is_empty());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Janus killed while a chat others were brought into moved to where a goal run's files are, its record still a
+/// chat's: after the restart all of it is where the chat looks for it, and the chat goes on in its copy.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_cut_off_on_the_way_to_a_run_is_a_chat_again() {
+    let mut h = harness("copy-crew-cut-off", &[("lead", false), ("m1", true)], json!({}));
+    let id = talked(&h, "m1", "[write agent.md] 改一下").await;
+    left_is(&h, &id, 2).await;
+    stop(&h.app).await;
+    let layout = h.app.k.cfg.layout.clone();
+    let (chat, goal) = (RecordKind::Solo(SoloKind::Chat).dirs(&layout, &id), RecordKind::Goal.dirs(&layout, &id));
+    let copy = layout.chat_copy(&id);
+    std::fs::create_dir_all(&chat.data).unwrap();
+    std::fs::write(chat.data.join("kept"), "").unwrap();
+    for (from, to) in [(&chat.data, &goal.data), (&copy, &goal.work), (&chat.logs, &goal.logs)] {
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::rename(from, to).unwrap();
+    }
+    sh(&h.repo, &["worktree", "repair", &goal.work.written()]);
+
+    h.app = served_app(&h.dir, |_| {});
+    h.app.recover().unwrap();
+    assert!(chat.data.join("kept").exists() && chat.logs.exists() && copy.join("agent.md").exists());
+    assert!(!goal.data.exists() && !goal.work.exists() && !goal.logs.exists());
+    assert!(!git_out(&copy, &["status", "--porcelain"]).is_empty(), "git reads the copy");
+    let body = json!({ "type": "message", "member": "lead", "text": "还在吗" });
+    h.app.holding.request_action(&id, &serde_json::from_value(body).unwrap()).await.unwrap();
+    wait_until(&h.app, &id, "the reply after the restart", |e| replied(e, "还在吗")).await;
+    stop(&h.app).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -74,6 +74,7 @@ private struct TourLayer: View {
                 if card, let owner = tour.owner {
                     // Beside the target even when it is in the other column.
                     TourCard(owner: owner, tour: tour, waiting: step.action != nil && target != nil)
+                        .overOthers()
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
                         .position(place(size, by: target, in: geo.size))
                 }

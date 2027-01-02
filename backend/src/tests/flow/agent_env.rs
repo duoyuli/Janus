@@ -25,9 +25,9 @@ fn holding(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Saved over HTTP, checked and chatted with: the settings, the lists, the global stream, and every
-/// file of the home (the database with its events, the logs) but the agent's own secrets file are
-/// without the value.
+/// Saved over HTTP, checked (all at once, as agents that share an account are after a login) and chatted
+/// with: the settings, the lists, the global stream, and every file of the home (the database with its
+/// events, the logs) but the agent's own secrets file are without the value.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_key_in_an_agents_environment_is_nowhere_but_in_its_secrets_file() {
     let h = harness("agent-env", &[("lead", false), ("m1", true)], json!({}));
@@ -53,7 +53,12 @@ async fn a_key_in_an_agents_environment_is_nowhere_but_in_its_secrets_file() {
         assert!(!saved.contains(KEY), "{kind:?}: the answer to saving it: {saved}");
         let check = http.post(format!("{base}/api/agents/{id}/check")).send().await.unwrap();
         assert_eq!(check.status(), 200);
-        eventually("the check passes", || stored_agent(&h, &id)["status"] == "ok").await;
+    }
+    for kind in AgentKind::ALL {
+        let id = format!("env-{}", kind.as_str());
+        settle(&h.app, Duration::from_secs(60), || stored_agent(&h, &id)["status"] != "checking").await;
+        let checked = stored_agent(&h, &id);
+        assert_eq!(checked["status"], "ok", "{kind:?}: {}", checked["check"]);
 
         let env: Value = serde_json::from_str(&read(&format!("/api/agents/{id}/env")).await).unwrap();
         assert_eq!(env["env"]["MY_GATEWAY_KEY"], KEY, "{kind:?}: its editor shows it");
