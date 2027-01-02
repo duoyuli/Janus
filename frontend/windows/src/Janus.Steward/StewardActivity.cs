@@ -11,26 +11,34 @@ namespace Janus.Steward;
 internal sealed partial class StewardActivity : View
 {
     private readonly StewardStore store;
-    private readonly KeyedPanel days = new();
+    private readonly KeyedPanel rows = new() { First = StewardPanel.InView };
 
     public StewardActivity(StewardStore store)
     {
         this.store = store;
-        Content = Parts.Column(0, Parts.Intro(L.Text("管家做的每件事都记在这里，能撤销的在这里撤销。")), days);
+        Content = rows;
         Watch(store, Draw, nameof(StewardStore.Read));
     }
 
     private void Draw()
     {
-        if (store.View is not { } view) return;
-        days.Show(view.Activity.Count == 0 ? [new("none", null, () => Parts.Empty(L.Text("还没有。")))] : view.Activity.Select(d => new Keyed(d.Day, d, () => Day(d))));
+        if (store.View is { } view) rows.Show(Rows(view));
     }
 
-    private StackPanel Day(StewardDay day)
+    private IEnumerable<Keyed> Rows(StewardView view)
     {
-        var column = Parts.Column(0, [Lines.Title(day.Day), .. day.Rows.Select(Row)]);
-        column.Margin = new(0, 8, 0, 14);
-        return column;
+        yield return new("intro", null, () => Parts.Intro(L.Text("管家做的每件事都记在这里，能撤销的在这里撤销。")));
+        if (view.Activity.Count == 0) yield return new("none", null, () => Parts.Empty(L.Text("还没有。")));
+        foreach (var (at, day) in view.Activity.Index())
+        {
+            yield return new($"day {day.Day}", at == 0, () =>
+            {
+                var title = Lines.Title(day.Day);
+                title.Margin = new(0, at == 0 ? 8 : 22, 0, 6);
+                return title;
+            });
+            foreach (var act in day.Rows) yield return new($"act {act.Id}", act, () => Row(act));
+        }
     }
 
     private FrameworkElement Row(StewardAct act)

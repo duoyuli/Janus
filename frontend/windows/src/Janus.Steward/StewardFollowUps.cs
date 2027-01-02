@@ -15,7 +15,7 @@ namespace Janus.Steward;
 internal sealed partial class StewardFollowUps : View
 {
     private readonly StewardStore store;
-    private readonly KeyedPanel rows = new();
+    private readonly KeyedPanel rows = new() { First = StewardPanel.InView };
 
     public StewardFollowUps(StewardStore store)
     {
