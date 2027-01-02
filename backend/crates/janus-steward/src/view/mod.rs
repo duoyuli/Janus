@@ -6,6 +6,7 @@ mod activity;
 mod briefs;
 mod calls;
 mod delivery;
+mod files;
 mod handed;
 
 pub(crate) use delivery::{brief_delivery, note_delivery};
@@ -137,7 +138,11 @@ impl Steward {
         // What became of the person's messages: how the answer went back to a channel, under the answer;
         // that there is none, under the message.
         let (mut sent, mut unanswered) = (std::collections::HashMap::new(), std::collections::HashMap::new());
+        let mut waits = std::collections::HashSet::new();
         for o in self.k.db.answer_outcomes(since)? {
+            if o.reply.is_none() && matches!(o.outcome, Delivery::Pending | Delivery::Again) {
+                waits.insert(o.message.clone());
+            }
             match o.reply {
                 Some(r) => sent.insert(r, o.via.channel().and_then(|kind| delivery(kind, o.outcome, l))),
                 None => unanswered.insert(o.message, unanswered_because(o.via, o.outcome, l)),
@@ -193,6 +198,8 @@ impl Steward {
                         "mimeType": p.mime_type,
                         "size": p.size,
                     })).collect::<Vec<_>>(),
+                    // The files they sent with it from a chat channel.
+                    "files": self.files_sent_in(m, waits.contains(&m.id), l),
                     // A run's note's parts, the brief a brief's line opens, or the routine a draft is
                     // of; null for the others.
                     "parts": match m.kind {
@@ -234,7 +241,7 @@ impl Steward {
                     "Folded {}. The conversation grew long, so the steward folded its older part into this summary and answers from it and what follows; clearing the conversation clears it too.",
                     c.date_time_within(sum.at, l)
                 ),
-                "kept": [], "images": [], "looked": [], "calls": null, "pages": null, "parts": null,
+                "kept": [], "images": [], "files": [], "looked": [], "calls": null, "pages": null, "parts": null,
             });
             messages.insert(at.unwrap_or(messages.len()), row);
         }

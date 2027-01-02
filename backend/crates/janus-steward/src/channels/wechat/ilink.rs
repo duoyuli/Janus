@@ -1,11 +1,11 @@
 //! Tencent's iLink Bot API, the way `@tencent-weixin/openclaw-weixin` 2.4.10 speaks it (its
 //! `docs/protocol_zh_CN.md` and `src/api/api.ts`): HTTPS and JSON, long polls started from here.
-//! Only what the steward needs: binding by QR code, receiving, fetching a picture sent to it,
+//! Only what the steward needs: binding by QR code, receiving, fetching a picture or a file sent to it,
 //! sending text, typing, and the start and stop notices. No token, context token, confirmation
 //! code, picture address or key ever goes into an error: errors drop the URL (`without_url`),
 //! and nothing here logs a request.
 
-use crate::channels::{Incoming, Media};
+use crate::channels::{Attached, Incoming, Media, Taking, Unfetched};
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use serde_json::{Value, json};
@@ -32,8 +32,6 @@ pub const TEXT_MAX: usize = 4000;
 /// Where pictures are fetched from when a message names no full address (openclaw-weixin's
 /// `CDN_BASE_URL`).
 const CDN: &str = "https://novac2c.cdn.weixin.qq.com/c2c";
-/// How long fetching one picture may take.
-const PICTURE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// `base_info.channel_version`: the protocol, then which host speaks it.
 fn channel_version() -> String {
@@ -57,9 +55,9 @@ pub fn address_ok(url: &str, start: &str) -> bool {
     }
 }
 
-/// Whether a picture may be fetched from `url`: as `address_ok`, but its query is what names
-/// the picture, so one is allowed.
-fn picture_ok(url: &str, start: &str) -> bool {
+/// Whether a picture or a file may be fetched from `url`: as `address_ok`, but its query is what names
+/// it, so one is allowed.
+fn media_ok(url: &str, start: &str) -> bool {
     let Ok(mut u) = reqwest::Url::parse(url) else { return false };
     u.set_query(None);
     address_ok(u.as_str(), start)
@@ -106,24 +104,55 @@ fn media_of(item: &Value) -> Option<Media> {
     Some(Media { at: url, key })
 }
 
-/// Undo AES-128-ECB with PKCS7 padding, as the CDN keeps pictures; an error when the length or
-/// the padding is wrong (a wrong key, mostly).
-pub fn decrypt(data: &[u8], key: &[u8; 16]) -> Result<Vec<u8>> {
-    use aes::cipher::{BlockCipherDecrypt, KeyInit};
-    if data.is_empty() || !data.len().is_multiple_of(16) {
-        bail!("解密失败");
+/// Undoes AES-128-ECB with PKCS7 padding, as the CDN keeps what is sent, as it comes: an error when the length or the
+/// padding is wrong (a wrong key, mostly).
+struct Unsealing {
+    cipher: aes::Aes128,
+    /// What is not yet given on: less than a block, or the block that may be the last.
+    held: Vec<u8>,
+}
+
+impl Unsealing {
+    fn new(key: &[u8; 16]) -> Unsealing {
+        use aes::cipher::KeyInit;
+        Unsealing { cipher: aes::Aes128::new(key.into()), held: vec![] }
     }
-    let cipher = aes::Aes128::new(key.into());
-    let mut out = data.to_vec();
-    for block in out.as_chunks_mut::<16>().0 {
-        cipher.decrypt_block(block.into());
+
+    /// What can be given on once `bytes` came too.
+    fn more(&mut self, bytes: &[u8]) -> Vec<u8> {
+        use aes::cipher::BlockCipherDecrypt;
+        self.held.extend_from_slice(bytes);
+        let whole = self.held.len().saturating_sub(1) / 16 * 16;
+        let rest = self.held.split_off(whole);
+        let mut out = std::mem::replace(&mut self.held, rest);
+        for block in out.as_chunks_mut::<16>().0 {
+            self.cipher.decrypt_block(block.into());
+        }
+        out
     }
-    let pad = *out.last().unwrap_or(&0) as usize;
-    if !(1..=16).contains(&pad) || out[out.len() - pad..].iter().any(|&b| b as usize != pad) {
-        bail!("解密失败");
+
+    /// The last of it, without the padding.
+    fn end(self) -> Result<Vec<u8>> {
+        use aes::cipher::BlockCipherDecrypt;
+        let Ok(mut last) = <[u8; 16]>::try_from(self.held.as_slice()) else { bail!("解密失败") };
+        self.cipher.decrypt_block((&mut last).into());
+        let pad = usize::from(last[15]);
+        if !(1..=16).contains(&pad) || last[16 - pad..].iter().any(|&b| usize::from(b) != pad) {
+            bail!("解密失败");
+        }
+        Ok(last[..16 - pad].to_vec())
     }
-    out.truncate(out.len() - pad);
-    Ok(out)
+}
+
+/// A file or a video of a message, as openclaw-weixin finds it: one without its key cannot be read, and is not
+/// fetched (`fetch_media` refuses an empty address).
+fn attached(item: &Value, name: &str) -> Attached {
+    let media = media_of(item).filter(|m| m.key.is_some());
+    Attached {
+        name: item["file_name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or(name).to_string(),
+        size: item["len"].as_str().and_then(|n| n.parse().ok()),
+        media: media.unwrap_or(Media { at: String::new(), key: None }),
+    }
 }
 
 /// A message iLink delivered. Its key is its `message_id` written out exactly (a 64-bit number),
@@ -148,6 +177,14 @@ pub(in crate::channels) fn incoming(v: &Value) -> Incoming {
         .filter_map(|it| media_of(&it["image_item"]))
         .take(janus_model::attachments::MAX_IMAGES)
         .collect();
+    let files = items
+        .iter()
+        .filter_map(|it| match it["type"].as_i64() {
+            Some(4) => Some(attached(&it["file_item"], "")),
+            Some(5) => Some(attached(&it["video_item"], "video.mp4")),
+            _ => None,
+        })
+        .collect();
     Incoming {
         key,
         // `message_type`: 1 for a person's message, 2 for a bot's.
@@ -156,6 +193,7 @@ pub(in crate::channels) fn incoming(v: &Value) -> Incoming {
         context: v["context_token"].as_str().unwrap_or_default().to_string(),
         text,
         pictures,
+        files,
     }
 }
 
@@ -196,31 +234,19 @@ impl Ilink {
         Ok(Ilink { http, start: start.trim_end_matches('/').to_string() })
     }
 
-    /// Fetch a picture of a message and decrypt it: only from Tencent's addresses
-    /// (`picture_ok`), no redirect followed, at most the largest picture taken and a block of
-    /// padding. Errors say which step failed, never where from.
-    pub async fn fetch_picture(&self, m: &Media) -> Result<Vec<u8>> {
-        if !picture_ok(&m.at, &self.start) {
-            bail!("地址不是微信的");
+    /// Fetch a picture or a file of a message into `into`, decrypted: only from Tencent's addresses
+    /// (`media_ok`), no redirect followed. Errors say which step failed, never where from.
+    pub async fn fetch_media(&self, m: &Media, into: &mut Taking<'_>) -> Result<(), Unfetched> {
+        if !media_ok(&m.at, &self.start) {
+            return Err(anyhow::anyhow!("地址不是微信的").into());
         }
-        let max = janus_model::attachments::MAX_IMAGE_BYTES + 16;
-        let fetch = async {
-            let mut res =
-                self.http.get(&m.at).send().await.ok().filter(|r| r.status().is_success()).context("下载失败")?;
-            let mut data = vec![];
-            while let Some(chunk) = res.chunk().await.ok().context("下载失败")? {
-                data.extend_from_slice(&chunk);
-                if data.len() > max {
-                    bail!("图片太大");
-                }
-            }
-            Ok(data)
-        };
-        let data = tokio::time::timeout(PICTURE_TIMEOUT, fetch).await.ok().context("下载超时")??;
-        match &m.key {
-            Some(key) => decrypt(&data, key),
-            None => Ok(data),
-        }
+        let sent = tokio::time::timeout(API_TIMEOUT, self.http.get(&m.at).send()).await.ok().context("下载超时")?;
+        let res = sent.ok().filter(|r| r.status().is_success()).context("下载失败")?;
+        let Some(key) = &m.key else { return into.pour(res, 0, |into, bytes| into.take(bytes)).await };
+        let mut sealed = Unsealing::new(key);
+        // Padded, it is up to a block longer.
+        into.pour(res, 16, |into, bytes| into.take(&sealed.more(bytes))).await?;
+        into.take(&sealed.end()?)
     }
 
     /// Where binding starts.
@@ -483,22 +509,61 @@ mod tests {
         assert_eq!((m.text, m.pictures.len()), (None, 1));
     }
 
+    /// `data` unsealed, as it comes `step` bytes at a time.
+    fn unsealed(data: &[u8], key: &[u8; 16], step: usize) -> Result<Vec<u8>> {
+        let mut u = Unsealing::new(key);
+        let mut out: Vec<u8> = data.chunks(step).flat_map(|c| u.more(c)).collect();
+        out.extend(u.end()?);
+        Ok(out)
+    }
+
+    /// However it is cut on the way, and whether or not its length is a whole number of blocks.
+    #[test]
+    fn what_comes_in_pieces_is_unsealed_whole() {
+        use aes::cipher::{BlockCipherEncrypt, KeyInit};
+        let key = *b"0123456789abcdef";
+        for len in [0, 1, 15, 16, 17, 32, 1000] {
+            let plain: Vec<u8> = (0..len).map(|i| i as u8).collect();
+            let pad = 16 - len % 16;
+            let mut sealed = [plain.clone(), vec![pad as u8; pad]].concat();
+            for block in sealed.as_chunks_mut::<16>().0 {
+                aes::Aes128::new((&key).into()).encrypt_block(block.into());
+            }
+            for step in [1, 7, 16, 33, 4096] {
+                assert_eq!(unsealed(&sealed, &key, step).unwrap(), plain, "{len} in {step}s");
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_is_listed_with_its_name_and_one_without_its_key_is_not_fetched() {
+        let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+        let media = json!({ "full_url": "https://a.qq.com/x", "aes_key": b64(b"0123456789abcdef") });
+        let m = incoming(&json!({ "item_list": [
+            { "type": 4, "file_item": { "media": media, "file_name": "需求.pdf", "len": "1234" } },
+            { "type": 5, "video_item": { "media": media } },
+            { "type": 4, "file_item": { "media": { "full_url": "https://a.qq.com/y" }, "file_name": "b.txt" } },
+        ] }));
+        let of: Vec<_> = m.files.iter().map(|f| (f.name.as_str(), f.size, f.media.at.is_empty())).collect();
+        assert_eq!(of, [("需求.pdf", Some(1234), false), ("video.mp4", None, false), ("b.txt", None, true)]);
+    }
+
     #[test]
     fn pictures_come_only_from_tencent_and_decrypt_only_with_their_key() {
         let start = "https://ilinkai.weixin.qq.com";
-        assert!(picture_ok("https://novac2c.cdn.weixin.qq.com/c2c/download?encrypted_query_param=x", start));
-        assert!(!picture_ok("https://example.com/c2c/download?encrypted_query_param=x", start));
-        assert!(!picture_ok("http://novac2c.cdn.weixin.qq.com/c2c/download?x=1", start), "not over plain HTTP");
-        assert!(!picture_ok("https://u:p@novac2c.cdn.weixin.qq.com/x", start));
-        assert!(!picture_ok("http://127.0.0.1:9/x?y=1", start), "the loopback only for a stand-in");
-        assert!(picture_ok("http://127.0.0.1:9/x?y=1", "http://127.0.0.1:9"));
+        assert!(media_ok("https://novac2c.cdn.weixin.qq.com/c2c/download?encrypted_query_param=x", start));
+        assert!(!media_ok("https://example.com/c2c/download?encrypted_query_param=x", start));
+        assert!(!media_ok("http://novac2c.cdn.weixin.qq.com/c2c/download?x=1", start), "not over plain HTTP");
+        assert!(!media_ok("https://u:p@novac2c.cdn.weixin.qq.com/x", start));
+        assert!(!media_ok("http://127.0.0.1:9/x?y=1", start), "the loopback only for a stand-in");
+        assert!(media_ok("http://127.0.0.1:9/x?y=1", "http://127.0.0.1:9"));
 
         use aes::cipher::{BlockCipherEncrypt, KeyInit};
         let key = *b"0123456789abcdef";
         let mut block = *b"hello\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b";
         aes::Aes128::new((&key).into()).encrypt_block((&mut block).into());
-        assert_eq!(decrypt(&block, &key).unwrap(), b"hello");
-        assert!(decrypt(&block, b"fedcba9876543210").is_err(), "a wrong key leaves no good padding");
-        assert!(decrypt(&block[..15], &key).is_err() && decrypt(&[], &key).is_err());
+        assert_eq!(unsealed(&block, &key, 16).unwrap(), b"hello");
+        assert!(unsealed(&block, b"fedcba9876543210", 16).is_err(), "a wrong key leaves no good padding");
+        assert!(unsealed(&block[..15], &key, 16).is_err() && unsealed(&[], &key, 16).is_err());
     }
 }

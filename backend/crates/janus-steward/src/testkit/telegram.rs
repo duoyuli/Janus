@@ -40,12 +40,23 @@ pub struct Script {
     pub calls: Vec<(String, Value)>,
     /// Each message the bot sent, as it stands now, by its number.
     pub sent: BTreeMap<i64, Value>,
-    /// What a picture is.
+    /// What a picture or a file is.
     pub picture: Vec<u8>,
+    /// How the next of them goes wrong half way.
+    pub cut: Option<Cut>,
     /// What was sent to the bot and no poll moved past yet.
     updates: Vec<Value>,
     /// The last number given to an update or a message.
     last: i64,
+}
+
+/// What stops a file half way.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Cut {
+    /// The connection is dropped.
+    Dropped,
+    /// Nothing more of it comes.
+    Silent,
 }
 
 impl Script {
@@ -180,7 +191,16 @@ async fn file(State(t): State<Telegram>, Path((bot, path)): Path<(String, String
     if bot != format!("bot{TOKEN}") || s.down {
         return StatusCode::NOT_FOUND.into_response();
     }
-    s.picture.clone().into_response()
+    let (whole, Some(cut)) = (s.picture.clone(), s.cut.take()) else { return s.picture.clone().into_response() };
+    let half = Bytes::copy_from_slice(&whole[..whole.len() / 2]);
+    let body = futures_util::stream::unfold(Some(half), move |half| async move {
+        match (half, cut) {
+            (Some(half), _) => Some((Ok::<_, std::io::Error>(half), None)),
+            (None, Cut::Dropped) => Some((Err(std::io::Error::other("dropped")), None)),
+            (None, Cut::Silent) => std::future::pending().await,
+        }
+    });
+    axum::body::Body::from_stream(body).into_response()
 }
 
 impl Telegram {

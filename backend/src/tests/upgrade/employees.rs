@@ -484,6 +484,7 @@ fn employees_begin_their_history() {
         assert_eq!(serde_json::from_str::<Value>(&snapshot).unwrap()["members"][0]["employeeVersion"], Value::Null);
     }
 
+    before_files(&conn);
     conn.pragma_update(None, "user_version", 119).unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();

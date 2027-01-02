@@ -163,6 +163,7 @@ async fn words_to_an_approval_do_not_agree_to_a_proposal() {
             at: janus_base::util::now_ms(),
             via: crate::store::Via::App,
             images: vec![],
+            files: vec![],
             looked: vec![],
             calls: vec![],
             pages: vec![],

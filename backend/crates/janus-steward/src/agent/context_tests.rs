@@ -23,6 +23,7 @@ fn old(id: &str, kind: MessageKind, text: &str, at: i64) -> Message {
         at,
         via: Via::App,
         images: vec![],
+        files: vec![],
         looked: vec![],
         calls: vec![],
         pages: vec![],

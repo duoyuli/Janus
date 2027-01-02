@@ -13,10 +13,10 @@ mod register;
 mod socket;
 
 use super::{
-    Batch, BindError, Bound, Channel, ChannelKind, Code, Creds, Desk, Later, Media, Part, Polled, ReplyTo, Stage,
-    Traits, Unsent, Words,
+    Batch, BindError, Bound, Channel, ChannelKind, Code, Creds, Desk, Later, MB, Media, Part, Polled, ReplyTo, Stage,
+    Taking, Traits, Unfetched, Unsent, Words,
 };
-use anyhow::{Context, Result};
+use anyhow::Result;
 use api::{Api, App, Trouble};
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
@@ -42,6 +42,9 @@ pub(super) static TRAITS: Traits = Traits {
     // Sent by mistake, maybe: an app does not come back.
     lapse_retry: Some(3600 * 1000),
     long_poll: Duration::from_secs(60),
+    // What it gives in one piece (`im-v1/message-resource/get`), and what it takes (`im-v1/file/create`).
+    take_max: 100 * MB,
+    give_max: Some(30 * MB),
     words,
     stage,
 };
@@ -91,7 +94,7 @@ fn words(l: Lang) -> Words {
             "It tried again after an hour, in vain. Connect again."
         ),
         reconnect: tr!(l, "重新连接", "connect again"),
-        not_text: tr!(l, "暂时只能看文字和图片。", "For now I can only read text and pictures."),
+        not_text: tr!(l, "暂时只能看文字、图片和文件。", "For now I can only read text, pictures and files."),
     }
 }
 
@@ -409,11 +412,8 @@ impl Channel for Feishu {
         })
     }
 
-    fn picture<'a>(&'a self, c: &'a Creds, m: &'a Media) -> Later<'a, Result<Vec<u8>>> {
-        Box::pin(async move {
-            let (message, key) = m.at.split_once('/').context("没有图片的编号")?;
-            self.api.picture(&app(c), message, key).await
-        })
+    fn fetch<'a>(&'a self, c: &'a Creds, m: &'a Media, into: &'a mut Taking<'_>) -> Later<'a, Result<(), Unfetched>> {
+        Box::pin(async move { self.api.fetch(&app(c), &m.at, into).await })
     }
 
     fn send<'a>(

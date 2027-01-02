@@ -2,7 +2,7 @@
 //! message the platform shows. An event comes from outside: every field is looked for, none is trusted to be
 //! there, and an id that goes into an address is checked.
 
-use crate::channels::{Button, Incoming, Look, Media, Part, Press};
+use crate::channels::{Attached, Button, Incoming, Look, Media, Part, Press};
 use serde_json::{Value, json};
 
 /// The longest text sent as one message, as `measure` counts it: a post is 30 KB at most, with
@@ -74,7 +74,7 @@ fn said(event: &Value) -> Option<Incoming> {
     let alone = m["chat_type"] == "p2p" && event["sender"]["sender_type"] == "user";
     let from = id(&event["sender"]["sender_id"]["open_id"]).filter(|_| alone).map(str::to_string);
     let at = m["create_time"].as_str().and_then(|t| t.parse().ok()).unwrap_or_else(janus_base::util::now_ms);
-    let (mut text, mut pictures) = (None, vec![]);
+    let (mut text, mut pictures, mut files) = (None, vec![], vec![]);
     if from.is_some() {
         let content: Value = m["content"].as_str().and_then(|c| serde_json::from_str(c).ok()).unwrap_or_default();
         match m["message_type"].as_str().unwrap_or_default() {
@@ -82,6 +82,8 @@ fn said(event: &Value) -> Option<Incoming> {
             "post" => (text, pictures) = post(&content),
             "image" => pictures.extend(id(&content["image_key"]).map(str::to_string)),
             // The platform's own transcript, which it sends along in some organisations.
+            "file" => files.extend(attached(message, &content, "file")),
+            "media" => files.extend(attached(message, &content, "video.mp4")),
             "audio" => text = content["speech_to_text"].as_str().map(str::to_string),
             _ => {}
         }
@@ -95,7 +97,22 @@ fn said(event: &Value) -> Option<Incoming> {
         context: message.to_string(),
         text,
         // A picture is asked for with the message it is in.
-        pictures: pictures.into_iter().map(|p| Media { at: format!("{message}/{p}"), key: None }).collect(),
+        pictures: pictures.into_iter().map(|p| media(message, &p, "image")).collect(),
+        files,
+    })
+}
+
+/// Where `key` of message `message` is (`Api::fetch`): a picture (`image`), or anything else (`file`).
+fn media(message: &str, key: &str, kind: &str) -> Media {
+    Media { at: format!("{message}/resources/{key}?type={kind}"), key: None }
+}
+
+/// The file or video that is message `message`; `name` when it has none of its own.
+fn attached(message: &str, content: &Value, name: &str) -> Option<Attached> {
+    Some(Attached {
+        name: content["file_name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or(name).to_string(),
+        size: None,
+        media: media(message, id(&content["file_key"])?, "file"),
     })
 }
 
@@ -304,7 +321,7 @@ mod tests {
         assert_eq!((m.key.as_deref(), m.from.as_deref(), m.at), (Some("om_1"), Some("ou_me"), 1609073151345));
         assert_eq!((m.text.as_deref(), m.context.as_str()), (Some("问一下 @小明"), "om_1"));
         let m = read(&event("image", json!({ "image_key": "img_v3_a" }))).unwrap();
-        assert_eq!((m.text, m.pictures[0].at.as_str()), (None, "om_1/img_v3_a"));
+        assert_eq!((m.text, m.pictures[0].at.as_str()), (None, "om_1/resources/img_v3_a?type=image"));
         let m = read(&event(
             "post",
             json!({ "title": "标题", "content": [
@@ -316,7 +333,7 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(m.text.as_deref(), Some("标题\n看 [这里](https://a.test)\n```\na\n```"));
-        assert_eq!(m.pictures.iter().map(|p| p.at.as_str()).collect::<Vec<_>>(), ["om_1/img_1"]);
+        assert_eq!(m.pictures.iter().map(|p| p.at.as_str()).collect::<Vec<_>>(), ["om_1/resources/img_1?type=image"]);
         assert_eq!(
             read(&event("audio", json!({ "speech_to_text": "到家了" }))).unwrap().text.as_deref(),
             Some("到家了")

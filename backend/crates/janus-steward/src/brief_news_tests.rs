@@ -79,6 +79,7 @@ fn briefed(name: &str) -> (Arc<Steward>, PathBuf, i64) {
         at: last + WRITING,
         via: Via::App,
         images: vec![],
+        files: vec![],
         looked: vec![],
         calls: vec![],
         pages: vec![],

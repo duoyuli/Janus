@@ -14,7 +14,7 @@ use janus_model::dispatch::Passed;
 /// Whether `said` may be words to the drafts, which Janus answers, not the model: read in their
 /// turn, after what came before them.
 pub(crate) fn to_drafts(said: &Message) -> bool {
-    said.images.is_empty() && draft_words(&said.text).is_some()
+    said.only_words() && draft_words(&said.text).is_some()
 }
 
 /// What the person's words say to the drafts: send or not (`true` sends), the draft numbered, or
@@ -451,6 +451,7 @@ impl Steward {
             at: now_ms(),
             via: from,
             images: vec![],
+            files: vec![],
             looked: vec![],
             calls: vec![],
             pages: vec![],
@@ -536,7 +537,7 @@ impl Steward {
         before: Option<&str>,
         still: impl Fn() -> bool,
     ) -> Result<Option<Message>> {
-        let Some((go, code)) = draft_words(&said.text).filter(|_| said.images.is_empty()) else { return Ok(None) };
+        let Some((go, code)) = draft_words(&said.text).filter(|_| said.only_words()) else { return Ok(None) };
         // Under `doing`'s lock, as clearing the conversation is: the message is there from this
         // check until its answer is kept.
         let _doing = self.state.doing.lock().unwrap();
@@ -581,6 +582,7 @@ impl Steward {
             at,
             via: said.via,
             images: vec![],
+            files: vec![],
             looked: vec![],
             calls: vec![],
             pages: vec![],

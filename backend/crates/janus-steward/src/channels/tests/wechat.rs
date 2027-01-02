@@ -57,8 +57,8 @@ pub(super) struct Script {
     stop_delays: VecDeque<u64>,
     notices: Vec<&'static str>,
     /// What the CDN serves for a picture, and the query of each fetch.
-    picture: Vec<u8>,
-    fetched: Vec<String>,
+    pub(super) picture: Vec<u8>,
+    pub(super) fetched: Vec<String>,
 }
 
 pub(super) type Shared = Arc<Mutex<Script>>;
@@ -173,7 +173,7 @@ pub(super) async fn stand_in() -> (String, Shared) {
 }
 
 /// A steward set up (model, key, consent, the stand-in sidecar) whose WeChat starts at `url`.
-fn ready(name: &str, url: &str) -> Arc<Steward> {
+pub(super) fn ready(name: &str, url: &str) -> Arc<Steward> {
     let home = janus_base::testkit::scratch::dir(&format!("wechat-{name}")).join("home");
     let url = url.to_string();
     let app = test_app_with(&home, |c| c.steward.wechat_url = url);
@@ -403,15 +403,15 @@ async fn a_message_fetched_again_is_answered_once_and_receiving_resumes_from_the
 }
 
 #[tokio::test]
-async fn files_are_not_read_and_a_late_answer_stays_on_the_mac() {
+async fn what_cannot_be_read_is_said_so_and_a_late_answer_stays_on_the_mac() {
     let (url, s) = stand_in().await;
     let app = ready("late", &url);
     connected(&app, &url, &s).await;
-    let mut file = said(11, "me", "", "ctx");
-    file["item_list"] = json!([{ "type": 4, "file_item": { "file_name": "合同.pdf" } }]);
-    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [file] }));
+    let mut odd = said(11, "me", "", "ctx");
+    odd["item_list"] = json!([{ "type": 9, "place_item": {} }]);
+    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [odd] }));
     until("said so", || s.lock().unwrap().sent.len() == 1).await;
-    assert!(s.lock().unwrap().sent[0].to_string().contains("暂时只能看文字、语音和图片"));
+    assert!(s.lock().unwrap().sent[0].to_string().contains("暂时只能看文字、语音、图片和文件"));
     assert!(app.k.db.messages(0).unwrap().is_empty(), "nothing woke the steward");
 
     let mut old = said(12, "me", "昨天的问题", "ctx");
@@ -1164,7 +1164,7 @@ async fn forgetting_while_a_binding_completes_leaves_no_token() {
 }
 
 /// `data` encrypted the way the CDN keeps pictures: AES-128-ECB, PKCS7 padding.
-fn encrypted(data: &[u8], key: &[u8; 16]) -> Vec<u8> {
+pub(super) fn encrypted(data: &[u8], key: &[u8; 16]) -> Vec<u8> {
     use aes::cipher::{BlockCipherEncrypt, KeyInit};
     let pad = 16 - data.len() % 16;
     let mut out = data.to_vec();
@@ -1638,6 +1638,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         at: janus_base::util::now_ms(),
         via: Via::Channel(ChannelKind::Wechat),
         images: vec![],
+        files: vec![],
         looked: vec![],
         calls: vec![],
         pages: vec![],

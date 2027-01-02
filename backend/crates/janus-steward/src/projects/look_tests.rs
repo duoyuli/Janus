@@ -25,6 +25,7 @@ fn asking() -> Wake {
         at: 1,
         via: Via::App,
         images: vec![],
+        files: vec![],
         looked: vec![],
         calls: vec![],
         pages: vec![],

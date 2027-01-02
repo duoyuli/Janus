@@ -9,11 +9,13 @@
 //! its place, in order, for as long as the channel still takes it.
 
 use super::buttons::{Button, Press};
+use super::files::{self, Attached};
 use super::{Channel, Creds, Told, Traits, Trouble, WAITS_FOR};
 use crate::Steward;
 use crate::agent::conversation::Asked;
 use crate::store::StewardDb;
 use crate::store::channels::{ChannelIn, ChannelKind, ChannelsDb, Delivery, Lapse, Lapsed, OutboxKind};
+use crate::store::files::Receipt;
 use crate::store::{Message, Via};
 use anyhow::Result;
 use janus_base::here;
@@ -48,9 +50,11 @@ pub(crate) struct Incoming {
     pub text: Option<String>,
     /// The pictures in it, to fetch when it is answered.
     pub pictures: Vec<Media>,
+    /// The files in it, as well.
+    pub files: Vec<Attached>,
 }
 
-/// Where a channel has a picture of a message and the key it is encrypted with. Never written down,
+/// Where a channel has a picture or a file of a message and the key it is encrypted with. Never written down,
 /// logged or shown: `Debug` names nothing of it.
 #[derive(Clone)]
 pub(crate) struct Media {
@@ -138,9 +142,9 @@ impl Conn {
 
 /// What to send to the person: back for one message they wrote, or what waits to go.
 pub(super) enum Reply {
-    /// Their words or pictures, kept in the conversation: fetch the pictures, then answer.
-    Answer { said: Message, pictures: Vec<Media>, to: ReplyTo },
-    /// A file or video: say what can be read for now.
+    /// Their words, pictures or files, kept in the conversation: fetch the pictures and the files, then answer.
+    Answer { said: Message, pictures: Vec<Media>, files: Vec<Media>, to: ReplyTo },
+    /// A sticker, a place: say what can be read for now.
     NotText { to: ReplyTo },
     /// What row `id` of the outbox has to go (a brief, a run's note, an answer kept before a
     /// restart), by the person's latest message (`send`).
@@ -287,8 +291,11 @@ impl Steward {
                 continue;
             }
             last_in = last_in.max(Some(m.at));
-            let said =
-                Steward::steward_said(m.text.as_deref().unwrap_or_default(), Via::Channel(kind), m.pictures.len());
+            let more = m.pictures.len() + m.files.len();
+            let mut said = Steward::steward_said(m.text.as_deref().unwrap_or_default(), Via::Channel(kind), more);
+            if let Some(said) = &mut said {
+                said.files = files::listed(&m.files);
+            }
             // Seen per bot: nothing says message ids are unique across them.
             let key = m.key.as_ref().map(|k| format!("{}/{k}", link.bot_id));
             kept.push((key, said, m));
@@ -321,7 +328,10 @@ impl Steward {
                 latest = Some(to.clone());
             }
             replies.push(match said {
-                Some(said) => Reply::Answer { said, pictures: m.pictures, to },
+                Some(said) => {
+                    let files = m.files.into_iter().map(|f| f.media).collect();
+                    Reply::Answer { said, pictures: m.pictures, files, to }
+                }
                 None => Reply::NotText { to },
             });
         }
@@ -363,13 +373,14 @@ impl Steward {
                         kind.log(format!("攒下的任务消息没发：{e:#}"));
                     }
                 }
-                Reply::Answer { mut said, pictures, to } => {
-                    if !self.fetch_pictures(&conn, &mut said, &pictures).await {
-                        let text = tr!(
-                            l,
-                            "图片没收下来，再发一次试试。",
-                            "The picture did not come through; try sending it again."
-                        );
+                Reply::Answer { mut said, pictures, files, to } => {
+                    // What comes after waits until they are here: it may be what is to be done with them.
+                    let words = !said.text.trim().is_empty();
+                    self.fetch_pictures(&conn, &mut said, &pictures).await;
+                    self.take_files(&conn, &mut said, &files).await;
+                    let kept = !said.images.is_empty() || said.files.iter().any(|f| f.state == Receipt::Kept);
+                    if !words && !kept {
+                        let text = files::nothing_kept(kind, &said, !pictures.is_empty(), l);
                         self.send_plain(&conn, &text, &to).await;
                         self.answered(kind, &said.id, Some(Delivery::Failed));
                         continue;
@@ -401,17 +412,15 @@ impl Steward {
     }
 
     /// Fetch the pictures of `said` and keep them with it, each one that did not come through
-    /// named in its words (which step failed, never where from). Whether there is anything to
-    /// answer: words, or at least one picture.
-    async fn fetch_pictures(&self, conn: &Conn, said: &mut Message, pictures: &[Media]) -> bool {
+    /// named in its words (which step failed, never where from), when it has any or a file.
+    async fn fetch_pictures(&self, conn: &Conn, said: &mut Message, pictures: &[Media]) {
         if pictures.is_empty() {
-            return true;
+            return;
         }
         let l = self.k.language();
-        let words = !said.text.trim().is_empty();
         let (mut kept, mut notes) = (vec![], vec![]);
         for (i, m) in pictures.iter().enumerate() {
-            match conn.channel.picture(&conn.creds, m).await.and_then(|b| janus_model::attachments::check(b, i + 1)) {
+            match self.take_picture(conn, m, i + 1).await {
                 Ok(c) => kept.push(c),
                 Err(e) => notes.push(tr!(l, "（一张图片没收下来：{e}）", "(A picture did not come through: {e})")),
             }
@@ -429,7 +438,6 @@ impl Steward {
             Ok(None) => {}
             Err(e) => conn.kind().log(format!("没记下图片：{e:#}")),
         }
-        words || !said.images.is_empty()
     }
 
     /// Wait for the answer to message `said` (`asked`) and send it back: what became

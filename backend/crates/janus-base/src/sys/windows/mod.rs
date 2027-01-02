@@ -244,6 +244,13 @@ pub fn file_number(path: &Path) -> io::Result<i64> {
     Ok(identity(path)?.1 as i64)
 }
 
+/// The mark a browser puts on what it downloads: beside the file's content, that it came from the internet.
+pub fn mark_downloaded(file: &Path) -> io::Result<()> {
+    let mut beside = file.as_os_str().to_owned();
+    beside.push(":Zone.Identifier");
+    std::fs::write(beside, "[ZoneTransfer]\r\nZoneId=3\r\n")
+}
+
 pub fn names_of(file: &File) -> io::Result<u64> {
     Ok(about(file)?.nNumberOfLinks.into())
 }

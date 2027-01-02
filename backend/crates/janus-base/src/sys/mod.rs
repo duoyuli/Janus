@@ -266,6 +266,11 @@ pub fn create_private(path: &Path) -> io::Result<File> {
     imp::create_private(path)
 }
 
+/// Mark `file` as come from somebody else over the network, so the system asks before it opens it as a program.
+pub fn mark_downloaded(file: &Path) -> io::Result<()> {
+    imp::mark_downloaded(file)
+}
+
 /// Let `file` be run as a program. On Windows its name says that (`.exe`), and nothing is to do.
 pub fn make_executable(file: &Path) -> io::Result<()> {
     imp::set_mode(file, 0o755)

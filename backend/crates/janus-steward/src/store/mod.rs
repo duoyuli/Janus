@@ -4,6 +4,7 @@
 
 pub mod activity;
 pub mod channels;
+pub mod files;
 pub mod notifications;
 pub mod projects;
 pub mod routines;
@@ -280,6 +281,8 @@ pub struct Message {
     pub via: Via,
     /// The pictures the person sent with it, in `Layout::steward_images` under its id.
     pub images: Vec<Picture>,
+    /// The files the person sent with it from a chat channel, in `Layout::steward_files` under its id.
+    pub files: Vec<files::Received>,
     /// The connectors a reply looked into, and how often; empty for the others.
     pub looked: Vec<Looked>,
     /// The wiki pages (paths) Janus gave the reply's run, found by the names the person said in
@@ -288,6 +291,13 @@ pub struct Message {
     /// The collaboration tools its run called before it, in order; empty for the others, and for the
     /// replies from before they were kept.
     pub calls: Vec<Called>,
+}
+
+impl Message {
+    /// Whether nothing came with its words.
+    pub(crate) fn only_words(&self) -> bool {
+        self.images.is_empty() && self.files.is_empty()
+    }
 }
 
 /// Where the conversation the steward answers from begins, and how much of it is folded into a
@@ -365,6 +375,7 @@ pub(crate) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
         looked: json(r, 6)?,
         pages: json(r, 7)?,
         calls: json(r, 8)?,
+        files: json(r, 9)?,
     })
 }
 
@@ -388,6 +399,8 @@ pub enum Untold {
     Sessions,
     /// `Settings::chats_untold`.
     Chats,
+    /// `Settings::files_untold`.
+    Files,
 }
 
 impl Untold {
@@ -396,6 +409,7 @@ impl Untold {
         match self {
             Untold::Sessions => "$.sessionsUntold",
             Untold::Chats => "$.chatsUntold",
+            Untold::Files => "$.filesUntold",
         }
     }
 }
@@ -974,7 +988,7 @@ impl StewardDb for Db {
 
     fn messages(&self, since: i64) -> Result<Vec<Message>> {
         self.rows(
-            "SELECT id, kind, text, at, via, images, looked, pages, calls FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
+            "SELECT id, kind, text, at, via, images, looked, pages, calls, files FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
             params![since],
             message_of,
         )
@@ -984,7 +998,7 @@ impl StewardDb for Db {
         let conn = self.conn();
         Ok(conn
             .query_row(
-                "SELECT id, kind, text, at, via, images, looked, pages, calls FROM steward_messages WHERE id = ?1",
+                "SELECT id, kind, text, at, via, images, looked, pages, calls, files FROM steward_messages WHERE id = ?1",
                 params![id],
                 message_of,
             )
@@ -1033,7 +1047,7 @@ impl StewardDb for Db {
         let conn = self.conn();
         let (upto_at, upto_id) = c.summary.as_ref().map_or((i64::MIN, ""), |s| (s.upto_at, s.upto_id.as_str()));
         let mut stmt = conn.prepare(
-            "SELECT id, kind, text, at, via, images, looked, pages, calls FROM steward_messages
+            "SELECT id, kind, text, at, via, images, looked, pages, calls, files FROM steward_messages
              WHERE at >= ?1 AND (at, id) > (?2, ?3) ORDER BY at, id",
         )?;
         let rows = stmt.query_map(params![c.since, upto_at, upto_id], message_of)?;
@@ -1043,9 +1057,9 @@ impl StewardDb for Db {
     fn numbered_messages(&self) -> Result<Vec<(i64, Message)>> {
         let since = self.conversation()?.since;
         self.rows(
-            "SELECT id, kind, text, at, via, images, looked, pages, calls, n FROM steward_messages WHERE at >= ?1 ORDER BY n",
+            "SELECT id, kind, text, at, via, images, looked, pages, calls, files, n FROM steward_messages WHERE at >= ?1 ORDER BY n",
             params![since],
-            |r| Ok((r.get(9)?, message_of(r)?)),
+            |r| Ok((r.get(10)?, message_of(r)?)),
         )
     }
 
@@ -1136,6 +1150,7 @@ impl StewardDb for Db {
         )?;
         tx.execute("DELETE FROM steward_messages WHERE kind <> ?1", params![MessageKind::Brief.as_str()])?;
         tx.execute("DELETE FROM steward_outbox WHERE kind = ?1", params![OutboxKind::Answer.as_str()])?;
+        tx.execute("DELETE FROM steward_sent_files", [])?;
         // The briefs stay, and go.
         tx.execute(
             "UPDATE steward_outbox SET outcome = ?1 WHERE kind <> ?2 AND outcome = ?3",
@@ -1157,6 +1172,7 @@ impl StewardDb for Db {
                     at: r.get(2)?,
                     via: Via::App,
                     images: vec![],
+                    files: vec![],
                     looked: vec![],
                     calls: vec![],
                     pages: vec![],
@@ -1295,7 +1311,7 @@ impl StewardDb for Db {
             "DELETE FROM steward_items;
              DELETE FROM steward_follow_ups; DELETE FROM steward_citations; DELETE FROM steward_suggestions; DELETE FROM steward_wiki_marks; DELETE FROM steward_messages; DELETE FROM steward_activity;
              DELETE FROM steward_notification_cursors;
-             DELETE FROM steward_channels; DELETE FROM steward_channel_seen; DELETE FROM steward_outbox;
+             DELETE FROM steward_channels; DELETE FROM steward_channel_seen; DELETE FROM steward_outbox; DELETE FROM steward_sent_files;
              DELETE FROM steward_dispatches; DELETE FROM steward_team_messages; DELETE FROM steward_skips;
              DELETE FROM steward_tidy_plans; DELETE FROM steward_troubles; DELETE FROM steward_conversation;
              DELETE FROM steward_routine_runs; DELETE FROM steward_routines;",
@@ -1403,8 +1419,8 @@ fn stored<T: Serialize>(list: &[T]) -> String {
 
 pub(crate) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result<()> {
     conn.execute(
-        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages, calls, seen)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages, calls, seen, files)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             m.id,
             m.kind.as_str(),
@@ -1416,7 +1432,8 @@ pub(crate) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result
             stored(&m.pages),
             stored(&m.calls),
             // A brief is new to the person until they look at it (`RoutineDb::brief_seen`).
-            m.kind != MessageKind::Brief
+            m.kind != MessageKind::Brief,
+            stored(&m.files)
         ],
     )?;
     Ok(())

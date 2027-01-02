@@ -317,6 +317,9 @@ pub struct Settings {
     /// 166) and is yet to be told so: none is read until then (`Steward::tell_chats_read`). Never so
     /// for one who consents now.
     pub chats_untold: bool,
+    /// The person connected a chat channel before files went through it (data version 182) and is yet to be
+    /// told so: none is sent there until then (`Steward::tell_files_sent`).
+    pub files_untold: bool,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -343,6 +346,7 @@ impl Default for Settings {
             about_you: true,
             sessions_untold: false,
             chats_untold: false,
+            files_untold: false,
         }
     }
 }
@@ -1103,6 +1107,8 @@ impl Steward {
             remove_kept(&self.k.cfg.layout.steward_key())?;
             remove_kept(&self.k.cfg.layout.steward_sources_secrets())?;
             remove_kept(&self.k.cfg.layout.steward_images())?;
+            remove_kept(&self.k.cfg.layout.steward_files())?;
+            remove_kept(&self.k.cfg.layout.steward_outgoing())?;
             self.forget_sessions()?;
             let _wiki = self.state.wiki.lock().unwrap();
             remove_kept(&self.k.cfg.layout.steward_wiki())?;

@@ -63,6 +63,16 @@ pub(super) fn why_unsent(to: ChannelKind, d: Delivery, l: Lang) -> Option<String
         Delivery::Disconnected => tr!(l, "{name}已断开", "{name} was disconnected"),
         Delivery::Interrupted => tr!(l, "Janus 中途停了", "Janus stopped meanwhile"),
         Delivery::Failed => tr!(l, "管家出错了", "the steward failed"),
+        Delivery::TooBig => match to.traits().give_max {
+            Some(max) => {
+                let max = max / crate::channels::MB;
+                tr!(l, "{name}里最多发 {max} MB", "files there can be up to {max} MB")
+            }
+            None => tr!(l, "文件太大，{name}不收", "{name} does not take a file this large"),
+        },
+        Delivery::NotAllowed => {
+            tr!(l, "你在{name}里的机器人还不能发文件", "your bot in {name} may not send files yet")
+        }
     })
 }
 

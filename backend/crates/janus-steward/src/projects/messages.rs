@@ -703,6 +703,7 @@ impl Steward {
             at: now_ms(),
             via: to.map_or(Via::App, Via::Channel),
             images: vec![],
+            files: vec![],
             looked: vec![],
             calls: vec![],
             pages: vec![],

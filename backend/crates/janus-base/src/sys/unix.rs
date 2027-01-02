@@ -147,6 +147,21 @@ pub fn create_private(path: &Path) -> io::Result<File> {
     std::fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(path)
 }
 
+/// The mark the system's own browser puts on what it downloads (`com.apple.quarantine`): not looked at by the
+/// person yet, since when, and by which program.
+#[cfg(target_os = "macos")]
+pub fn mark_downloaded(file: &Path) -> io::Result<()> {
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let mark = format!("0081;{at:08x};Janus;");
+    let flags = rustix::fs::XattrFlags::empty();
+    Ok(rustix::fs::setxattr(file, "com.apple.quarantine", mark.as_bytes(), flags)?)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn mark_downloaded(_: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 pub fn set_mode(file: &Path, mode: u32) -> io::Result<()> {
     std::fs::set_permissions(file, Permissions::from_mode(mode))
 }

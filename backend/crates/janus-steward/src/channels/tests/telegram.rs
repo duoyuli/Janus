@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// A steward set up whose Telegram is `t` and whose WeChat is at `wechat`.
-fn over(home: &Path, t: &Telegram, wechat: &str) -> Arc<Steward> {
+pub(super) fn over(home: &Path, t: &Telegram, wechat: &str) -> Arc<Steward> {
     let app = steward_with(home, |c| {
         c.steward.telegram_url = t.url.clone();
         if !wechat.is_empty() {
@@ -29,7 +29,7 @@ fn over(home: &Path, t: &Telegram, wechat: &str) -> Arc<Steward> {
     app
 }
 
-fn ready(name: &str, t: &Telegram, wechat: &str) -> Arc<Steward> {
+pub(super) fn ready(name: &str, t: &Telegram, wechat: &str) -> Arc<Steward> {
     let app = over(&janus_base::testkit::scratch::dir(&format!("telegram-{name}")).join("home"), t, wechat);
     crate::testkit::set_up(&app, json!({}));
     app
@@ -51,18 +51,18 @@ async fn ended(app: &Steward) -> String {
     page(app)["problem"].to_string()
 }
 
-fn words(app: &Steward) -> Vec<String> {
+pub(super) fn words(app: &Steward) -> Vec<String> {
     app.k.db.messages(0).unwrap().into_iter().map(|m| m.text).collect()
 }
 
 /// What became of the answer to the person's message `text`.
-fn became(app: &Steward, text: &str) -> Option<Delivery> {
+pub(super) fn became(app: &Steward, text: &str) -> Option<Delivery> {
     let m = app.k.db.messages(0).unwrap().into_iter().find(|m| m.text == text)?;
     app.k.db.outbox(&m.id).unwrap().map(|s| s.outcome)
 }
 
 /// Stop receiving, as the end of the process does.
-fn stop(app: &Steward) {
+pub(super) fn stop(app: &Steward) {
     let old = app.state.channels.of(ChannelKind::Telegram).receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
@@ -390,8 +390,8 @@ async fn pictures_come_with_their_words_and_an_album_is_one_message() {
     // What cannot be read is answered by Janus alone.
     let before = words(&app).len();
     t.message(ME, ME, json!({ "voice": { "file_id": "v" } }));
-    t.message(ME, ME, json!({ "document": { "file_id": "d", "mime_type": "application/pdf" } }));
-    let said = || t.script().texts().iter().filter(|m| m.contains("暂时只能看文字和图片")).count();
+    t.message(ME, ME, json!({ "sticker": { "file_id": "d" } }));
+    let said = || t.script().texts().iter().filter(|m| m.contains("暂时只能看文字、图片和文件")).count();
     until("said so twice", || said() == 2).await;
     assert_eq!(words(&app).len(), before);
 }

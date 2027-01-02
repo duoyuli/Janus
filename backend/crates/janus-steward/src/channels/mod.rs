@@ -20,6 +20,7 @@
 mod bind;
 mod buttons;
 mod feishu;
+pub(crate) mod files;
 mod receive;
 mod send;
 mod telegram;
@@ -31,6 +32,7 @@ pub(crate) mod wechat;
 pub use bind::ConnectAsk;
 pub(crate) use bind::{BindError, Bound, Code, Desk, Stage};
 pub(crate) use buttons::{Button, Look, Press};
+pub(crate) use files::{Attached, Taking, Unfetched};
 pub(crate) use receive::{Batch, Incoming, Media, Part, Polled, ReplyTo, Unsent};
 
 use crate::Steward;
@@ -50,6 +52,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
+
+/// A megabyte, as the channels count their limits.
+pub(crate) const MB: u64 = 1024 * 1024;
 
 /// How long what was not asked for waits to go, in any channel: older, it stays in the app only.
 pub(crate) const WAITS_FOR: i64 = 24 * 3600 * 1000;
@@ -81,6 +86,10 @@ pub(crate) struct Traits {
     pub lapse_retry: Option<i64>,
     /// How long one wait for new messages may take, until the channel says otherwise.
     pub long_poll: Duration,
+    /// The largest file the channel lets a bot fetch, or Janus takes, in bytes.
+    pub take_max: u64,
+    /// The largest file it lets a bot send; none where it does not say, and its answer is what counts.
+    pub give_max: Option<u64>,
     pub words: fn(Lang) -> Words,
     /// What the person does at a stage of binding, with what it shows them: what to do, and a line under it.
     pub stage: fn(&Stage, &Code, Lang) -> (String, String),
@@ -146,7 +155,7 @@ pub(crate) struct Words {
     pub stopped: String,
     /// What the person does to connect again, as a sentence goes on.
     pub reconnect: String,
-    /// To a message that is neither words nor a picture.
+    /// To a message with nothing in it that can be read or kept.
     pub not_text: String,
 }
 
@@ -163,8 +172,8 @@ pub(crate) trait Channel: Send + Sync {
     /// New messages after `cursor`, waited for up to `wait`.
     fn poll<'a>(&'a self, c: &'a Creds, cursor: &'a str, wait: Duration) -> Later<'a, Polled>;
 
-    /// A picture of a message. Its error says which step failed.
-    fn picture<'a>(&'a self, c: &'a Creds, m: &'a Media) -> Later<'a, Result<Vec<u8>>>;
+    /// Fetch a picture or a file of a message. Its error says which step failed.
+    fn fetch<'a>(&'a self, c: &'a Creds, m: &'a Media, into: &'a mut Taking<'_>) -> Later<'a, Result<(), Unfetched>>;
 
     /// Send `part` to the person, in answer to `to`; `id` names it, the same on every try of it. What
     /// the channel calls the message sent, where it can be changed after.

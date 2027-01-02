@@ -530,7 +530,10 @@ impl Steward {
                 bail!("它正在回复，等回完再清空");
             }
             self.k.db.clear_conversation()?;
-            janus_base::layout::remove(&self.k.cfg.layout.steward_images());
+            let layout = &self.k.cfg.layout;
+            for kept in [layout.steward_images(), layout.steward_files(), layout.steward_outgoing()] {
+                janus_base::layout::remove(&kept);
+            }
         }
         // Its agent ends with it: the next message begins anew.
         self.end_steward_conversation();
@@ -587,6 +590,7 @@ impl Steward {
             at: now_ms(),
             via,
             images: vec![],
+            files: vec![],
             looked: vec![],
             calls: vec![],
             pages: vec![],

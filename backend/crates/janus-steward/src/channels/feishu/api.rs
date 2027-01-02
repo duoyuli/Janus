@@ -1,10 +1,11 @@
 //! Feishu's and Lark's open platform over HTTPS, as the steward needs it: the app's token, sending,
-//! a picture, a reaction, and the address of the long connection. Two platforms with one API and
+//! pictures and files, a reaction, and the address of the long connection. Two platforms with one API and
 //! nothing in common otherwise (`Site`); an app is on one of them, and its secret goes to no other.
 //!
 //! No secret, token, address with a ticket in it, or word of the person's goes into an error: errors
 //! name the step and the platform's code, and leave out what it says with it.
 
+use crate::channels::{Taking, Unfetched};
 use anyhow::{Context, Result, bail};
 use reqwest::{Method, StatusCode, Url};
 use serde_json::{Value, json};
@@ -15,8 +16,7 @@ use tokio::time::Instant;
 /// The release of `@larksuiteoapi/node-sdk` whose long connection and registration Janus speaks.
 pub(super) const PROTOCOL: &str = "node-sdk 1.77.0";
 const API_TIMEOUT: Duration = Duration::from_secs(15);
-const PICTURE_TIMEOUT: Duration = Duration::from_secs(30);
-/// The largest answer read, a picture's aside.
+/// The largest answer read, a picture's or a file's aside.
 const ANSWER_MAX: usize = 1 << 20;
 /// A token is renewed this long before it ends: the platform gives a new one from half an hour before.
 const TOKEN_MARGIN: Duration = Duration::from_secs(5 * 60);
@@ -167,6 +167,9 @@ const TOKEN_GONE: [i64; 6] = [99991661, 99991663, 99991664, 99991665, 99991668, 
 /// Too much asked at once, of sending too; or the try before, under the same id, is still on its way
 /// (230049), and asked again a moment later says what became of it.
 const LIMITED: [i64; 6] = [230020, 99991400, 11232, 11233, 11247, 230049];
+
+/// A file of a message larger than what is given in one piece (`im-v1/message-resource/get`).
+const FETCHED_TOO_BIG: i64 = 234037;
 
 /// What `code` in an answer with `status` means; none when it is an answer.
 fn trouble(status: StatusCode, code: Option<i64>, reset: Option<u64>) -> Option<Trouble> {
@@ -354,24 +357,30 @@ impl Api {
         }
     }
 
-    /// The picture `key` of message `message`: at most the largest one taken. With a new token once, as
-    /// `call`: after sleep the one there is may be over though `Token::until`, whose clock stood still, is not.
-    pub(super) async fn picture(&self, app: &App, message: &str, key: &str) -> Result<Vec<u8>> {
-        let path = format!("/open-apis/im/v1/messages/{message}/resources/{key}?type=image");
+    /// Fetch `what` (`<message>/resources/<key>?type=…`), a picture or a file of a message, into `into`. With a new
+    /// token once, as `call`: after sleep the one there is may be over though `Token::until`, whose clock stood
+    /// still, is not.
+    pub(super) async fn fetch(&self, app: &App, what: &str, into: &mut Taking<'_>) -> Result<(), Unfetched> {
         let mut gone: Option<String> = None;
         loop {
             let token = self.token(app, gone.as_deref()).await.map_err(|t| anyhow::anyhow!("{t}"))?;
-            let req = self.http().get(format!("{}{path}", app.base)).bearer_auth(&token).timeout(PICTURE_TIMEOUT);
-            let (status, _, body) = self.answer(req, janus_model::attachments::MAX_IMAGE_BYTES).await?;
+            let req = self.http().get(format!("{}/open-apis/im/v1/messages/{what}", app.base)).bearer_auth(&token);
+            let sent = tokio::time::timeout(API_TIMEOUT, req.send()).await.ok().context("下载超时")?;
+            let res = sent.ok().context("下载失败")?;
+            let status = res.status();
             if status.is_success() {
-                return Ok(body);
+                return into.pour(res, 0, |into, bytes| into.take(bytes)).await;
             }
-            let code = serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["code"].as_i64());
-            if gone.is_none() && code.is_some_and(|c| TOKEN_GONE.contains(&c)) {
-                gone = Some(token);
-                continue;
+            let said = tokio::time::timeout(API_TIMEOUT, res.bytes()).await.ok().and_then(Result::ok);
+            let said = said.filter(|b| b.len() <= ANSWER_MAX).and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+            match said.and_then(|v| v["code"].as_i64()) {
+                Some(code) if gone.is_none() && TOKEN_GONE.contains(&code) => gone = Some(token),
+                Some(FETCHED_TOO_BIG) => return Err(Unfetched::TooBig),
+                code => {
+                    let code = code.unwrap_or(i64::from(status.as_u16()));
+                    return Err(anyhow::anyhow!("下载失败（{code}）").into());
+                }
             }
-            bail!("下载失败（{}）", code.unwrap_or(i64::from(status.as_u16())));
         }
     }
 }

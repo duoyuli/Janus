@@ -3,11 +3,13 @@
 
 use crate::Reads;
 use crate::Source;
+use crate::store::Message;
 use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::sys::Words;
 use janus_base::tr;
 use janus_model::quote::quoted;
+use std::path::Path;
 
 /// The system prompt of every wake: with the time (`now`) in one of its own; the conversation's gets
 /// it with each run instead (`now`).
@@ -288,14 +290,18 @@ pub fn test(l: Lang) -> String {
     tr!(l, "只回答「好的」两个字。", "Answer with just the word OK.")
 }
 
-/// A message's words with how many pictures came with it, as the model reads them: only the
-/// pictures of the message being answered are shown to it, those of earlier ones are named.
-pub fn with_pictures(l: Lang, text: &str, images: usize) -> String {
-    match (images, text.is_empty()) {
-        (0, _) => text.to_string(),
-        (n, true) => tr!(l, "[图片 {n} 张]", "[{n} picture(s)]"),
-        (n, false) => tr!(l, "{text}\n[图片 {n} 张]", "{text}\n[{n} picture(s)]"),
+/// A message's words with what came with it, as the model reads them: only the pictures of the message
+/// being answered are shown to it, those of earlier ones are counted; the files are named, and where they
+/// are (`at`) told of the message being answered.
+pub(crate) fn with_attached(l: Lang, m: &Message, at: Option<&Path>) -> String {
+    let words = m.text.trim();
+    let mut lines: Vec<String> = (!words.is_empty()).then(|| words.to_string()).into_iter().collect();
+    match m.images.len() {
+        0 => {}
+        n => lines.push(tr!(l, "[图片 {n} 张]", "[{n} picture(s)]")),
     }
+    lines.extend(crate::channels::files::told(m, at, l));
+    lines.join("\n")
 }
 
 /// A run's or a chat's message Janus wrote into the conversation, as the model reads it among what came
@@ -330,11 +336,11 @@ pub fn cut_off_notice(l: Lang, done: &str) -> String {
     )
 }
 
-/// The prompt of an answer to the person's message `text`, said `via` the app or a chat channel: from
-/// one that shows no Markdown, it is asked to answer in plain text.
-pub fn reply(l: Lang, text: &str, via: crate::store::Via, images: usize) -> String {
-    let text = with_pictures(l, text, images);
-    let Some(channel) = via.channel() else { return text };
+/// The prompt of an answer to the person's message `said`, its files at `at`: to one from a chat channel
+/// that shows no Markdown, it is asked to answer in plain text.
+pub(crate) fn reply(l: Lang, said: &Message, at: &Path) -> String {
+    let text = with_attached(l, said, Some(at));
+    let Some(channel) = said.via.channel() else { return text };
     let name = channel.name(l);
     let text = match text.starts_with(crate::channels::FORWARDED) {
         true => tr!(

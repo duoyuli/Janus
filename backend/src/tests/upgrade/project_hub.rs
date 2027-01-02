@@ -166,6 +166,7 @@ fn the_liaison_is_the_project_hub_everywhere() {
     conn.execute("DELETE FROM solos WHERE id = 'torn'", []).unwrap();
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 
+    before_files(&conn);
     conn.pragma_update(None, "user_version", 172).unwrap();
     drop(conn);
     let (_, again) = open_db(&path).unwrap();

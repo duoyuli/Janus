@@ -268,6 +268,7 @@ impl Steward {
             at: now_ms(),
             via: Via::App,
             images: vec![],
+            files: vec![],
             looked: vec![],
             calls: vec![],
             pages: vec![],

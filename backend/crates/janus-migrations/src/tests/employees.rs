@@ -298,6 +298,7 @@ fn nobody_on_grok_is_marked_to_lead() {
     boss["lead"] = json!(false);
     assert_eq!(read(2), boss);
 
+    crate::testkit::before_files(&conn);
     conn.pragma_update(None, "user_version", 175).unwrap();
     open_db(&path).unwrap();
     assert_eq!((history(), teams()), (kept, before), "run again, it changes nothing");

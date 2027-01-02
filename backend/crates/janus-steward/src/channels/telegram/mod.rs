@@ -7,8 +7,8 @@ mod format;
 
 use super::bind::{BIND_LIMIT, BIND_STEP};
 use super::{
-    Batch, BindError, Bound, Button, Channel, Code, Creds, Desk, FORWARDED, Incoming, Input, Later, Look, Media, Part,
-    Polled, Press, ReplyTo, Stage, Told, Traits, Unsent, Way, Words,
+    Attached, Batch, BindError, Bound, Button, Channel, Code, Creds, Desk, FORWARDED, Incoming, Input, Later, Look, MB,
+    Media, Part, Polled, Press, ReplyTo, Stage, Taking, Told, Traits, Unfetched, Unsent, Way, Words,
 };
 use anyhow::{Result, anyhow};
 use api::{Api, Fault};
@@ -49,6 +49,9 @@ pub(super) static TRAITS: Traits = Traits {
     typing_every: if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(4) },
     lapse_retry: None,
     long_poll: Duration::from_secs(if cfg!(test) { 0 } else { 30 }),
+    // https://core.telegram.org/bots/api#getfile and #senddocument.
+    take_max: 20 * MB,
+    give_max: Some(50 * MB),
     words,
     stage,
 };
@@ -127,7 +130,7 @@ fn words(l: Lang) -> Words {
             "Get a new token from @BotFather, then connect again."
         ),
         reconnect: tr!(l, "用新的令牌重新连接", "connect again with a new token"),
-        not_text: tr!(l, "暂时只能看文字和图片。", "For now I can only read text and pictures."),
+        not_text: tr!(l, "暂时只能看文字、图片和文件。", "For now I can only read text, pictures and files."),
     }
 }
 
@@ -213,12 +216,32 @@ fn called(user: &Value, l: Lang) -> String {
     }
 }
 
+/// Whether the file `d` of a message is a picture the model can be shown.
+fn is_picture(d: &Value) -> bool {
+    matches!(d["mime_type"].as_str(), Some("image/png" | "image/jpeg" | "image/gif" | "image/webp"))
+        && d["file_size"].as_u64().is_none_or(|n| n <= janus_model::attachments::MAX_IMAGE_BYTES as u64)
+}
+
+/// The file of `m`, a video or a piece of music too; none for a picture, and for what was said into the phone.
+fn file_of(m: &Value) -> Option<Attached> {
+    let (f, name) = [("document", "file"), ("video", "video.mp4"), ("audio", "audio.mp3")]
+        .into_iter()
+        .map(|(kind, name)| (&m[kind], name))
+        .find(|(f, _)| f.is_object())
+        .filter(|(f, _)| !is_picture(f))?;
+    Some(Attached {
+        name: f["file_name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or(name).to_string(),
+        size: f["file_size"].as_u64(),
+        media: Media { at: f["file_id"].as_str()?.to_string(), key: None },
+    })
+}
+
 /// The pictures of `m`: the largest size taken of a photo, or a file that is one.
 fn picture_of(m: &Value) -> Option<Media> {
     let fits =
         |p: &&Value| p["file_size"].as_u64().is_none_or(|n| n <= janus_model::attachments::MAX_IMAGE_BYTES as u64);
     let photo = m["photo"].as_array().and_then(|sizes| sizes.iter().rfind(fits).or(sizes.first()));
-    let file = Some(&m["document"]).filter(|d| d["mime_type"].as_str().is_some_and(|t| t.starts_with("image/")));
+    let file = Some(&m["document"]).filter(|d| is_picture(d));
     let at = photo.or(file)?["file_id"].as_str()?.to_string();
     Some(Media { at, key: None })
 }
@@ -231,7 +254,11 @@ fn incoming(updates: &[Value]) -> Vec<Incoming> {
         let from = sender(m);
         let text = m["text"].as_str().or(m["caption"].as_str()).filter(|t| !t.trim().is_empty());
         // What somebody else wrote is not the person's word: said with it, as they may not have read it as one.
-        let text = text.map(|t| if m["forward_origin"].is_object() { format!("{FORWARDED}\n{t}") } else { t.into() });
+        let forwarded = m["forward_origin"].is_object();
+        let text = text.map(|t| if forwarded { format!("{FORWARDED}\n{t}") } else { t.into() });
+        let file = file_of(m);
+        // A file somebody else sent them says so too, though it comes without words.
+        let bare = (forwarded && file.is_some()).then(|| FORWARDED.to_string());
         let album = m["media_group_id"].as_str();
         if let (Some(_), Some((last, one))) = (album, out.last_mut())
             && *last == album
@@ -239,14 +266,16 @@ fn incoming(updates: &[Value]) -> Vec<Incoming> {
         {
             one.pictures.extend(picture_of(m));
             one.pictures.truncate(janus_model::attachments::MAX_IMAGES);
-            one.text = one.text.take().or(text);
+            one.files.extend(file);
+            one.text = text.or(one.text.take()).or(bare);
             continue;
         }
         let sent = m["date"].as_i64().map_or_else(now_ms, |s| (s * 1000 + 999).min(now_ms()));
         let at = out.last().map_or(sent, |(_, before)| sent.max(before.at + 1));
         let key = Some(format!("{}/{}", m["chat"]["id"], m["message_id"]));
         let pictures = picture_of(m).into_iter().collect();
-        out.push((album, Incoming { key, from, at, context: String::new(), text, pictures }));
+        let (text, files) = (text.or(bare), file.into_iter().collect());
+        out.push((album, Incoming { key, from, at, context: String::new(), text, pictures, files }));
     }
     out.into_iter().map(|(_, m)| m).collect()
 }
@@ -503,8 +532,8 @@ impl Channel for Telegram {
         })
     }
 
-    fn picture<'a>(&'a self, c: &'a Creds, m: &'a Media) -> Later<'a, Result<Vec<u8>>> {
-        Box::pin(self.api.picture(&c.token, &m.at))
+    fn fetch<'a>(&'a self, c: &'a Creds, m: &'a Media, into: &'a mut Taking<'_>) -> Later<'a, Result<(), Unfetched>> {
+        Box::pin(self.api.fetch(&c.token, &m.at, into))
     }
 
     fn send<'a>(

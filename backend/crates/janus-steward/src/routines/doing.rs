@@ -305,6 +305,7 @@ impl Steward {
             at: end.at,
             via: r.via,
             images: vec![],
+            files: vec![],
             looked: vec![],
             calls: vec![],
             pages: vec![],

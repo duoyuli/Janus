@@ -6,6 +6,7 @@
 //! (`without_url`), what they say is looked over for the token once more (`hidden`), and nothing here logs
 //! a request.
 
+use crate::channels::{Taking, Unfetched};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -16,8 +17,6 @@ use std::time::Duration;
 pub const TELEGRAM: &str = "https://api.telegram.org";
 /// How long a call waits for its answer, beyond the long poll it asks for.
 const ANSWER: Duration = Duration::from_secs(15);
-/// How long fetching one picture may take.
-const PICTURE_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long is waited when Telegram says to wait and not how long.
 const WAIT: Duration = Duration::from_secs(5);
 
@@ -162,27 +161,19 @@ impl Api {
         Ok(got.as_array().cloned().unwrap_or_default())
     }
 
-    /// The picture Telegram calls `file_id`, no more of it than the largest taken. Errors say which
-    /// step failed, never where from.
-    pub async fn picture(&self, token: &str, file_id: &str) -> Result<Vec<u8>> {
+    /// Fetch what Telegram calls `file_id` into `into`. Errors say which step failed, never where from.
+    pub async fn fetch(&self, token: &str, file_id: &str, into: &mut Taking<'_>) -> Result<(), Unfetched> {
         let file = self.call(token, "getFile", &json!({ "file_id": file_id }), Duration::ZERO).await;
-        let file = file.map_err(|f| anyhow::anyhow!("取不到图片的地址（{}）", f.why()))?;
+        let file = file.map_err(|f| match f {
+            Fault::Refused(why) if why.contains("too big") => Unfetched::TooBig,
+            f => anyhow::anyhow!("取不到文件的地址（{}）", f.why()).into(),
+        })?;
         let path = file["file_path"].as_str().filter(|p| !p.is_empty() && !p.contains("..") && !p.contains(['?', '#']));
-        let path = path.context("取不到图片的地址")?;
-        let max = janus_model::attachments::MAX_IMAGE_BYTES;
-        let fetch = async {
-            let sent = self.http().get(format!("{}/file/bot{token}/{path}", self.start)).send().await;
-            let mut res = sent.ok().filter(|r| r.status().is_success()).context("下载失败")?;
-            let mut data = vec![];
-            while let Some(chunk) = res.chunk().await.ok().context("下载失败")? {
-                data.extend_from_slice(&chunk);
-                if data.len() > max {
-                    bail!("图片太大");
-                }
-            }
-            Ok(data)
-        };
-        tokio::time::timeout(PICTURE_TIMEOUT, fetch).await.ok().context("下载超时")?
+        let path = path.context("取不到文件的地址")?;
+        let asked = self.http().get(format!("{}/file/bot{token}/{path}", self.start)).send();
+        let sent = tokio::time::timeout(ANSWER, asked).await.ok().context("下载超时")?;
+        let res = sent.ok().filter(|r| r.status().is_success()).context("下载失败")?;
+        into.pour(res, 0, |into, bytes| into.take(bytes)).await
     }
 }
 
@@ -247,7 +238,9 @@ mod tests {
             assert!(matches!(f, Fault::Failed(_)), "nothing of it says the token is bad: {f:?}");
             clean(format!("{f:?} {}", f.why()));
             clean(format!("{:?}", api.updates(token, "", Duration::ZERO).await.unwrap_err()));
-            clean(format!("{:?}", api.picture(token, "f").await.unwrap_err()));
+            let (mut to, still) = (vec![], || true);
+            let fetched = api.fetch(token, "f", &mut Taking::new(&mut to, 9, &still)).await;
+            clean(format!("{:?}", fetched.unwrap_err()));
         }
     }
 }

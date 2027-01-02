@@ -164,7 +164,7 @@ impl Steward {
             if !self.ask_again(&said, again, to.at)? {
                 continue;
             }
-            if r.tx.send(Reply::Answer { said, pictures: vec![], to }).is_err() {
+            if r.tx.send(Reply::Answer { said, pictures: vec![], files: vec![], to }).is_err() {
                 kind.log("等着回答的消息没排上");
             }
         }

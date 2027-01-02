@@ -350,6 +350,7 @@ async fn a_draft_goes_only_when_the_person_says_so() {
         at: janus_base::util::now_ms(),
         via: janus_steward::store::Via::App,
         images: vec![],
+        files: vec![],
         looked: vec![],
         calls: vec![],
         pages: vec![],
