@@ -85,9 +85,14 @@ async fn a_file_is_kept_under_its_number_and_told_to_the_steward_as_material() {
     assert!(!held.contains(SECRET) && !held.contains("file_1.png"), "where Telegram has it is nowhere");
 
     // Without words it is answered all the same; the next message is told of the earlier one without its path.
-    t.message(ME, ME, json!({ "document": pdf("单独.pdf") }));
+    // Its name is one Windows gives no file.
+    let odd = r#"单独: "终版"?.pdf"#;
+    t.message(ME, ME, json!({ "document": pdf(odd) }));
     until("answered", || t.script().texts().len() == 2).await;
-    assert!(prompt(&app).contains("「单独.pdf」"));
+    assert!(prompt(&app).contains(&format!("「{odd}」")));
+    let m = app.k.db.messages(0).unwrap().into_iter().find(|m| m.files.iter().any(|f| f.name == odd)).unwrap();
+    assert_eq!(states(&m), [Receipt::Kept]);
+    assert!(app.received_file(&m, 1).unwrap().0.ends_with("1.pdf"));
 }
 
 /// Somebody else's file says so, though it came without words.
@@ -228,7 +233,8 @@ async fn a_restart_names_the_files_that_never_came() {
     again.conversation_resume().unwrap();
     assert!(kept(&again).is_empty(), "{:?}", kept(&again));
     until("both said", || t.script().texts().len() == 2).await;
-    assert_eq!(telegram::became(&again, "看看这个"), Some(Delivery::Sent));
+    // Noted once Telegram has it.
+    until("noted", || telegram::became(&again, "看看这个") == Some(Delivery::Sent)).await;
     assert!(prompt(&again).contains("「半.pdf」没收下：没下载下来，再发一次试试"), "{}", prompt(&again));
     assert!(t.script().texts().iter().any(|m| m.contains("「后.pdf」没收下")), "{:?}", t.script().texts());
     assert_eq!(app.k.db.messages(0).unwrap().iter().filter(|m| m.via == Via::App).count(), 0);

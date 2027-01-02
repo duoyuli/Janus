@@ -96,10 +96,10 @@ async fn call(app: &Arc<Steward>, mut w: Wake, args: Value) -> (String, bool) {
 #[tokio::test]
 async fn a_file_asked_for_follows_the_answer_and_is_shown_under_it() {
     let (t, app, me) = bot("sent").await;
-    let file = write(me.join("文档/报价 \"终版\".xlsx"), b"a\r\n--b\0c");
+    let file = write(me.join("文档/报价 '终版' (1).xlsx"), b"a\r\n--b\0c");
     t.says(&ask(&at(&file)));
     until("sent", || rows(&app).first().is_some_and(|(_, note)| note == "已发到 Telegram")).await;
-    assert_eq!(t.script().given, [("报价 '终版'.xlsx".to_string(), b"a\r\n--b\0c".to_vec())]);
+    assert_eq!(t.script().given, [("报价 '终版' (1).xlsx".to_string(), b"a\r\n--b\0c".to_vec())]);
     let asked = t.script().asked("sendDocument").remove(0);
     assert_eq!(asked["chat_id"], ME.to_string(), "to the person bound, and nobody else");
     let order: Vec<String> =
@@ -114,10 +114,22 @@ async fn a_file_asked_for_follows_the_answer_and_is_shown_under_it() {
         row["path"].as_str().map(Path::new),
         Some(janus_base::sys::RealPath::real_path(&*file).unwrap().as_path())
     );
-    assert!(copies(&app).is_empty(), "the copy is gone");
+    // Noted before it, as the activity is.
+    until("the copy gone", || copies(&app).is_empty()).await;
     let log = app.k.db.activity(10).unwrap().into_iter().find(|a| a.kind() == ActivityKind::GaveFile).unwrap();
     assert!(matches!(&log.data, ActivityData::GaveFile(g) if g.channel == ChannelKind::Telegram), "{log:?}");
     assert_eq!(log.by.as_deref(), answers(&app)[0]["id"].as_str(), "under the answer it went with");
+}
+
+/// A name that would end the part of the upload it stands in, which Windows gives no file.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_quote_in_a_name_does_not_break_the_upload() {
+    let (t, app, me) = bot("quoted").await;
+    let file = write(me.join("报价 \"终版\".xlsx"), "内容");
+    t.says(&ask(&at(&file)));
+    until("sent", || rows(&app).first().is_some_and(|(_, note)| note == "已发到 Telegram")).await;
+    assert_eq!(t.script().given, [("报价 '终版'.xlsx".to_string(), "内容".as_bytes().to_vec())]);
 }
 
 /// What was checked is what goes, whatever is put in its place since.
@@ -512,7 +524,7 @@ async fn a_restart_sends_what_was_still_to_go() {
     until("sent", || t.script().given.len() == 1).await;
     assert_eq!(t.script().given[0], ("a.txt".to_string(), "内容".as_bytes().to_vec()));
     until("noted", || rows(&again) == [("a.txt".into(), "已发到 Telegram".into())]).await;
-    assert!(copies(&again).is_empty(), "{:?}", copies(&again));
+    until("the copies gone", || copies(&again).is_empty()).await;
     assert_eq!(t.script().texts().len(), 1, "the answer is not sent again");
 }
 
