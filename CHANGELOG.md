@@ -8,16 +8,16 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 **Mac**
 
-- 修复：打开和切换对话时会卡一下，长回复里中文越多越明显。现在排版快了两倍多。
-- 修复：Agent 边写边显示时，对话越长越慢。现在只处理新写出来的部分，前面写好的不再重算；对话里来了新消息时也一样。
-- 修复：在长对话里打开、关闭设置时会卡一下，现在快了约一倍。
+- 修复：打开和切换对话时会卡一下，长回复里中文越多越明显。现在最长的一次卡顿少了三到六成。
+- 修复：Agent 边写边显示时，对话越长越慢。现在只解析新写出来的部分，对话里来了新消息时，没变的消息也不再重画。
+- 优化：在长对话里打开设置，少做了约两成的事。
 - 修复：回复里同时标了粗体和斜体的字，以前看上去和普通的字一样，现在显示成粗体。
 
 **Mac**
 
-- Fixed: opening a conversation and switching between conversations hitched, the more so the more Chinese its replies held. They are laid out more than twice as fast.
-- Fixed: the longer a conversation was, the slower it got while an Agent wrote. Only what is new is worked on now, and what was written before stays as it is, also when a new message comes in.
-- Fixed: opening and closing the settings over a long conversation hitched. It takes about half as long.
+- Fixed: opening a conversation and switching between conversations hitched, the more so the more Chinese its replies held. The longest hitch is a third to three fifths shorter.
+- Fixed: the longer a conversation was, the slower it got while an Agent wrote. Only what is new is parsed now, and when a new message comes in, those that did not change are not drawn again.
+- Improved: opening the settings over a long conversation takes about a fifth less work.
 - Fixed: words marked both bold and italic in a reply looked like any other. They are bold now.
 
 ## 2027.01.02.1
