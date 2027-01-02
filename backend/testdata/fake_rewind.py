@@ -7,8 +7,8 @@ stay with the session in FAKE_DIR/remembered.json, for the process that loads it
 Kept as the real ones do: the first prompt of a session has no cursor.
 
 The `rewind` file may hold JSON: {"late": <n>} fails the next <n> requests to forget as an agent still putting a stopped
-turn away does, {"refuse": "<reason>"} turns them all down, {"exit": true} ends the process at one. With {"begins": true} a session that is closed has just
-begun a turn by itself, of which nothing more is said (Claude Code 0.120.1)."""
+turn away does, {"refuse": "<reason>"} turns them all down, {"exit": true} ends the process at one. With {"begins": true} a session
+that is closed has just begun a turn by itself, of which nothing more is said (Claude Code 0.120.1)."""
 import json
 import os
 import time
@@ -106,9 +106,11 @@ def unwilling(here):
 
 
 def closing(here, sid):
+    """The answer to closing session `sid`."""
     if on(here) and asked_for(here).get("begins"):
         update(here, sid, {"sessionUpdate": "async_task_spawned", "asyncTaskId": "autonomous-turn-1", "name": "Claude is working",
                            "taskType": "turn"})
+    return {}
 
 
 def answer(here, method, params):

@@ -1973,8 +1973,7 @@ for line in STDIN:
         elif method == "session/close":
             log(f"close {msg['params']['sessionId']}")
             fake_subagents.CLOSED.add(msg["params"]["sessionId"])
-            fake_rewind.closing(HERE, msg["params"]["sessionId"])
-            res = {}
+            res = fake_rewind.closing(HERE, msg["params"]["sessionId"])
         else:
             res = fake_rewind.answer(HERE, method, msg["params"]) or {}
         if PI is not None and method == "session/new":
