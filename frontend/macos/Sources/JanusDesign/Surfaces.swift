@@ -90,7 +90,7 @@ package struct Crumb: View {
         HStack(spacing: 6) {
             Button(action: action) { Text(title).foregroundStyle(over ? Color.ink : .dim).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
-                .onHover { over = $0 }
+                .onPointer { over = $0 }
             Text(verbatim: "/").foregroundStyle(Color.faint).accessibilityHidden(true)
         }
         .fixedSize()

@@ -495,6 +495,7 @@ struct FileLine: View {
     var note = ""
     let open: Bool
     let action: () -> Void
+    @Local private var probe = UUID()
 
     var body: some View {
         FoldLine(open: open, action: action) {
@@ -504,6 +505,7 @@ struct FileLine: View {
             Spacer(minLength: 8)
             if note.isEmpty { Counts(added: added, removed: removed) } else { Text(note).font(.fine) }
         }
+        .probedButton(path, id: probe, action: action)
         .padding(.vertical, 7)
         .overlay(alignment: .top) { Color.line.frame(height: 1) }
     }

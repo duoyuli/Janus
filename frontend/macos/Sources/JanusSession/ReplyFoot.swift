@@ -31,7 +31,7 @@ struct ReplyFoot: ViewModifier {
             }
         }
         .contentShape(Rectangle())
-        .onHover { if over != $0 { over = $0 } }
+        .onPointer { if over != $0 { over = $0 } }
         .padding(.bottom, said == nil ? 0 : -Self.within)
     }
 }

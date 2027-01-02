@@ -44,7 +44,7 @@ struct MemberHover: ViewModifier {
     func body(content: Content) -> some View {
         content
             .contentShape(Rectangle())
-            .onHover { inside in
+            .onPointer { inside in
                 wait?.cancel()
                 if inside {
                     wait = Task { @MainActor in

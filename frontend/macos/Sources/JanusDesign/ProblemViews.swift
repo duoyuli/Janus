@@ -263,6 +263,7 @@ struct NoticeCard<Content: View>: View {
         .padding(.horizontal, 14).padding(.vertical, 12)
         .background(.regularMaterial, in: shape)
         .overlay(shape.strokeBorder(color.opacity(0.45)))
+        .overOthers()
         .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
     }
 }

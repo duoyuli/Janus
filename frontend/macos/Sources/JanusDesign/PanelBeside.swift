@@ -31,7 +31,7 @@ package struct PanelBeside<Main: View, Panel: View>: View {
                 .padding(.trailing, open && !narrow ? side + 6 : 0)
                 .opacity(covered ? 0 : 1).disabled(covered).accessibilityHidden(covered)
             if open {
-                panel.frame(width: full ? width : side)
+                panel.frame(width: full ? width : side).overOthers()
                     .shadow(color: .black.opacity(narrow && !full ? 0.28 : 0), radius: 22, y: 6)
             }
         }
