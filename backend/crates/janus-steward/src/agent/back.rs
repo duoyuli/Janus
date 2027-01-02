@@ -12,6 +12,7 @@
 //! the wake under way is stopped, and a job that ends after it writes nothing more.
 
 use crate::Steward;
+use crate::agent::model_error::ModelFailure;
 use crate::agent::stops::Stops;
 use crate::agent::work::{Task, Wake};
 use crate::held::{Flag, Raised};
@@ -78,6 +79,9 @@ pub(crate) struct Back {
     current: Mutex<Option<BackJob>>,
     /// Raised while a task does the queue.
     running: Flag,
+    /// What the wake under way waits for the model's provider to be over; none while it works. Over with
+    /// the wake (`awake`).
+    pub(crate) waits: tokio::sync::watch::Sender<Option<ModelFailure>>,
     /// Each ends the wake under way at once, and a job begun before it writes nothing after it.
     pub(crate) stops: Stops,
 }
@@ -90,6 +94,31 @@ impl Back {
 }
 
 impl Steward {
+    /// The background's place (`busy`), for work the person waits for. What is at it may itself be waiting for
+    /// the model's provider, longer than the person's request goes on: then, what the provider fails with.
+    pub(crate) async fn back_for_person(&self) -> Result<tokio::sync::MutexGuard<'_, ()>> {
+        let mut waits = self.state.back.waits.subscribe();
+        tokio::select! {
+            biased;
+            one = self.state.busy.lock() => Ok(one),
+            Ok(failure) = async { waits.wait_for(Option::is_some).await.map(|f| f.clone()) } => {
+                Err(self.waited_out(failure.unwrap_or_default())?)
+            }
+        }
+    }
+
+    /// What the background waits for the model's provider to be over, if it does now, as the person reads it.
+    pub(crate) fn back_waits(&self) -> Result<Option<anyhow::Error>> {
+        let failure = self.state.back.waits.borrow().clone();
+        failure.map(|f| self.waited_out(f)).transpose()
+    }
+
+    /// `failure`, which the background waits out, for a person who does not.
+    fn waited_out(&self, failure: ModelFailure) -> Result<anyhow::Error> {
+        let failure = ModelFailure { ms: None, ..failure };
+        Ok(self.steward_settings()?.model_error(&failure, self.k.language()).into())
+    }
+
     /// Queue `job` for the background, as the minute's check does, unless it is queued or under
     /// way already.
     pub(crate) fn queue_back(self: &Arc<Self>, job: BackJob) {

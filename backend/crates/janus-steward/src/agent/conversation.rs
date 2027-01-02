@@ -16,7 +16,7 @@ use crate::agent::prompts;
 use crate::agent::stops::Stops;
 use crate::agent::work::{Job, Task, Wake};
 use crate::held::{Flag, Raised};
-use crate::sidecar::{Ended, Process, Talk};
+use crate::sidecar::{Ended, PATIENCE, Process, Talk};
 use crate::store::StewardDb;
 use crate::store::channels::ChannelKind;
 use crate::store::projects::StewardProjectsDb;
@@ -29,6 +29,7 @@ use janus_base::util::{new_id, now_ms};
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::sync::{Notify, oneshot, watch};
 
 /// How long after a message a bare yes still answers what was said to it.
@@ -64,6 +65,8 @@ struct Asking {
     still: Box<dyn Fn() -> bool + Send + Sync>,
     tx: Option<oneshot::Sender<Result<Option<Answer>>>>,
     held: Option<Raised>,
+    /// How long it may wait for the model's provider: its run waits no longer than any it answers.
+    patience: Duration,
 }
 
 impl Asking {
@@ -215,7 +218,9 @@ impl Talk for RunTalk<'_> {
                     a.settle(Ok(None));
                     continue;
                 }
-                let line = json!({ "type": "steer", "message": self.app.said_line(&a.said, self.l) });
+                let message = self.app.said_line(&a.said, self.l);
+                let line =
+                    json!({ "type": "steer", "message": message, "patience": crate::sidecar::patience(a.patience) });
                 self.sent.push(a);
                 return line;
             }
@@ -356,23 +361,24 @@ impl Steward {
         said: &Message,
         still: impl Fn() -> bool + Send + Sync + 'static,
     ) -> Result<Option<Answer>> {
-        self.steward_ask(said, still, None).answer().await
+        self.steward_ask(said, still, None, PATIENCE).answer().await
     }
 
     /// Put `said`, once kept, in line for the conversation's agent: the one way any message is answered,
     /// from the app or a channel. At once, so messages keep the order they came in, however long the
     /// wait for each answer; decided once its turn comes: none when the conversation was cleared
     /// meanwhile or the caller no longer wants it (`still`). What it `held` is let go once it is
-    /// answered or leaves the line.
+    /// answered or leaves the line. `patience`: how long it may wait for the model's provider.
     // @project-doc docs/domains/20261202-steward.md#context
     pub(crate) fn steward_ask(
         self: &Arc<Self>,
         said: &Message,
         still: impl Fn() -> bool + Send + Sync + 'static,
         held: Option<Raised>,
+        patience: Duration,
     ) -> Asked {
         let (tx, rx) = oneshot::channel();
-        let asking = Asking { said: said.clone(), still: Box::new(still), tx: Some(tx), held };
+        let asking = Asking { said: said.clone(), still: Box::new(still), tx: Some(tx), held, patience };
         self.state.talking.line.lock().unwrap().push_back(asking);
         self.state.talking.came.notify_one();
         self.drive_conversation_if_idle();
@@ -621,7 +627,8 @@ impl Steward {
                             "conversation": true,
                             "summary": summary,
                             "compaction": compaction,
-                            "patience": crate::sidecar::patience(),
+                            // For its folds between runs; each run says its own.
+                            "patience": crate::sidecar::patience(PATIENCE),
                         }),
                     )
                     .await;
@@ -674,7 +681,8 @@ impl Steward {
         }
         let messages: Vec<Value> = talk.given.iter().map(|a| self.said_line(&a.said, l)).collect();
         session.known.extend(given);
-        let prompt = json!({ "type": "prompt", "system": system, "tools": tools, "before": before, "now": now, "messages": messages });
+        let patience = crate::sidecar::patience(talk.given.iter().map(|a| a.patience).min().unwrap_or(PATIENCE));
+        let prompt = json!({ "type": "prompt", "system": system, "tools": tools, "before": before, "now": now, "messages": messages, "patience": patience });
         let stops = &self.state.talking.stops;
         let ended = if stops.stopped(era) {
             Err(anyhow!("已停止"))

@@ -950,13 +950,16 @@ impl Steward {
 
     /// The collection of connector `c` of source `id` to begin at `pace`, when it is due: its
     /// `every` since the last one that went well or that Janus began, one missed or failed made up
-    /// for once as Janus is opened; or now but not twice in a minute.
+    /// for once as Janus is opened; or now but not twice in a minute, of which the person's own asking counts
+    /// only one that went well.
     pub(crate) fn connector_due(&self, id: &str, c: &Connector, pace: Pace) -> Result<Option<Try>> {
         let now = janus_base::util::now_ms();
         let at_once = Try { slot: now, at: now, made_up: false };
         let check = || Ok::<_, anyhow::Error>(self.k.db.checks()?.remove(id));
         Ok(match pace {
             Pace::First => Some(at_once),
+            // One that came to nothing is tried again when the person asks.
+            Pace::Asked => check()?.and_then(|c| c.went).is_none_or(|at| now - at >= 60_000).then_some(at_once),
             Pace::Now => {
                 let kept = check()?.map(|c| c.went.unwrap_or(0).max(c.tried.at));
                 let last = self.state.collected.lock().unwrap().get(id).map(|c| c.at).max(kept);
@@ -1140,7 +1143,11 @@ mod tests {
         assert!(!due(Pace::WhenDue));
         assert!(due(Pace::Now));
         collected(10_000);
-        assert!(!due(Pace::Now));
+        assert!(!due(Pace::Now) && !due(Pace::Asked));
+        collected(2 * 60_000);
+        let at = janus_base::util::now_ms();
+        app.k.db.note_check("s", &Try { slot: at, at, made_up: false }).unwrap();
+        assert!(!due(Pace::Now) && due(Pace::Asked), "the last came to nothing");
     }
 
     /// A preview reads for no source: an OAuth one not signed in yet is refused before anything

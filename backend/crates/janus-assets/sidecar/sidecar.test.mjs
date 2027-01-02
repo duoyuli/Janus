@@ -314,6 +314,27 @@ for (const [how, reason] of [
   });
 }
 
+test("a run waits no longer than its prompt says, nor than a message put into it; the next as it did", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send(patient(60_000, 100));
+  const many = `fails ${"502,".repeat(30)}502`;
+  const waited = async (patience) => {
+    const begun = performance.now();
+    for (let n = 1; ; n++) {
+      const line = await s.next();
+      if (line.type === "error") return performance.now() - begun;
+      if (n === 1 && patience) s.send({ type: "steer", message: { id: "s", text: "" }, patience });
+    }
+  };
+  s.send({ type: "prompt", system: "s", messages: [{ id: "u1", text: many }], patience: { ms: 300, firstMs: 100 } });
+  assert.ok((await waited()) < 2_000);
+  s.send({ type: "prompt", system: "s", messages: [{ id: "u2", text: `${many},502` }] });
+  assert.ok((await waited({ ms: 300, firstMs: 100 })) < 2_000, "one put in is not kept waiting longer");
+  s.send({ type: "prompt", system: "s", messages: [{ id: "u3", text: `${many},502,502` }] });
+  assert.ok((await s.next()).type === "waiting");
+  assert.ok((await s.unread(1_500)).every((l) => l.type !== "error"), "the run after waits as long as ever");
+});
+
 test("a wake of its own waits too, and its summaries; a message put in meanwhile is taken", LIMIT, async (t) => {
   const s = sidecar(t);
   s.send({ ...START, prompt: "fails 502,cut", patience: { ms: 10_000, firstMs: 20 } });

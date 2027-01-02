@@ -20,13 +20,13 @@
 // Janus kept ("summary":"…"|null), and each run begins with
 //
 //   {"type":"prompt","system":"…","tools":[…],"before":[{"id":"…","role":"user"|"assistant"|"notice","text":"…"}],
-//    "now":"…","messages":[{"id":"…","text":"…","images":[…]}]}
+//    "now":"…","messages":[{"id":"…","text":"…","images":[…]}],"patience":{…}|absent}
 //
 // (`before`: what came into the conversation since, the agent's own words aside; a `notice` is what
 // Janus wrote in, such as a team's message: neither the person's words nor the agent's; `now`: how
 // things stand, in Janus's words, for this run alone, put before its messages in a mark that no
 // other text the model is sent can carry: `forModel`). A message the
-// person writes while a run goes is put into it ({"type":"steer","message":{…}}), answered with
+// person writes while a run goes is put into it ({"type":"steer","message":{…},"patience":{…}|absent}), answered with
 // {"type":"steered","id":"…","ok":true|false} (false once the run is over: Janus prompts it next).
 // Each answer the model finishes goes to Janus as {"type":"reply","id":"…","to":"<message id>",
 // "text":"…"} and waits for its id ({"type":"result","id":"…","text":"<reply id>"}); the run ends
@@ -42,7 +42,8 @@
 // an answer goes nowhere. Before each wait goes {"type":"waiting","ms":…,"tries":…,"message":"…",
 // "status":…,"reason":"…"}, and {"type":"working"} once the model writes again. Past `patience.ms` in
 // all, or for an error that stays, it ends as an `error` that says the same of its last request
-// (`failureOf`). With no `patience` nothing is waited out.
+// (`failureOf`). With no `patience` nothing is waited out. A `prompt` may say its run's own, and a
+// `steer` a shorter one for what is left of it: somebody waits for that answer who cannot see the wait.
 //
 // A line it cannot make out is never passed over, which would leave Janus waiting for an answer
 // to it: it says {"type":"unreadable"} and exits. What the line held is said nowhere.
@@ -338,6 +339,8 @@ async function run(start) {
   // and the last failure. A request that goes well ends it.
   const calm = () => ({ since: null, tries: 0, last: null });
   let trouble = calm();
+  // How long the run under way waits that out.
+  let patience = start.patience;
   // Ask the model through pi, and again while what went wrong passes by itself (`passes`): after as
   // long as the provider says, else longer each time. pi's own `retryAssistantCall` does not hear how
   // long a provider says, and counts tries where a run has so much time. `told`: Janus hears of it,
@@ -362,8 +365,9 @@ async function run(start) {
         const passing = !isContextOverflow(m, chosen.contextWindow) && passes(m, status);
         const last = { message: m.errorMessage, status, passing, tries: trouble.tries, reason: reasonOf(m, response, start.key) };
         trouble.last = last;
-        if (!start.patience || !passing) return m;
-        const { ms: most, firstMs } = start.patience;
+        const whole = told ? patience : start.patience;
+        if (!whole || !passing) return m;
+        const { ms: most, firstMs } = whole;
         const asked = askedToWait(response?.headers ?? {}, m.errorMessage);
         const own = Math.min(firstMs * 2 ** (trouble.tries - 1), LONGEST_WAIT_MS) * (1 - Math.random() * 0.25);
         const ms = Math.round(Number.isNaN(asked) ? own : Math.max(asked, firstMs));
@@ -561,10 +565,12 @@ async function run(start) {
     if (msg.type === "steer") {
       const ok = open;
       if (ok) agent.steer(said(msg.message));
+      if (ok && msg.patience && patience) patience = { ...patience, ms: Math.min(patience.ms, msg.patience.ms) };
       send({ type: "steered", id: msg.message?.id, ok });
       return;
     }
     open = true;
+    patience = msg.patience ?? start.patience;
     giveUp();
     runs = runs.then(async () => {
       // The system message is the run's own; the conversation after it stays as it is, but for

@@ -20,6 +20,7 @@ use super::{Connector, ReadFor, Secrets, ToolInfo, Use, Way, call, github, mail}
 use crate::agent::prompts;
 use crate::agent::tools::tool;
 use crate::agent::work::{Task, Wake};
+use crate::sidecar::NeededBy;
 use crate::sources::Pace;
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData, CollectedLog};
@@ -50,10 +51,10 @@ const NEEDLE_MIN: usize = 6;
 const NEW: &str = "new";
 
 /// How a collection runs: a preview, for the person, in no lane; or in the background lane it
-/// holds.
+/// holds, for who waits for it.
 enum CollectionRun<'a> {
     Preview,
-    Background(&'a tokio::sync::MutexGuard<'a, ()>),
+    Held(NeededBy, &'a tokio::sync::MutexGuard<'a, ()>),
 }
 
 /// One account a collection reads.
@@ -78,6 +79,13 @@ impl Reading {
     /// How the agent names it: its source's id, or `new` in a preview.
     fn tag(&self) -> &str {
         self.whose.source().unwrap_or(NEW)
+    }
+}
+
+/// The collection of `reading` is over: its servers are not reached any more.
+fn end_servers(reading: &[Reading]) {
+    for b in reading.iter().filter_map(|r| r.server.as_ref()) {
+        b.stop();
     }
 }
 
@@ -434,18 +442,14 @@ impl Steward {
         let prompt = prompts::collect_now(l, matches!(run, CollectionRun::Preview));
         let mut wake = Wake::new(Task::Collect(Collecting { reading }), None, None);
         let woke = match run {
-            CollectionRun::Background(one) => self.wake_held(one, &mut wake, prompt).await,
-            CollectionRun::Preview => self.run_wake(&mut wake, prompt, crate::sidecar::NeededBy::Person).await,
+            CollectionRun::Held(by, one) => self.wake_held_for(by, one, &mut wake, prompt).await,
+            CollectionRun::Preview => self.run_wake(&mut wake, prompt, NeededBy::Person, std::future::pending()).await,
         };
         let reading = match wake.task {
             Task::Collect(c) => c.reading,
             _ => vec![],
         };
-        for r in &reading {
-            if let Some(b) = &r.server {
-                b.stop();
-            }
-        }
+        end_servers(&reading);
         (reading, woke)
     }
 
@@ -470,7 +474,8 @@ impl Steward {
     /// Collect the accounts that are due at `pace` (`accounts_due`; only
     /// source `only` when given) in one run of the collection agent, and keep what it kept and
     /// left. How each account went is noted before it is let go (`note_collected`, whose answers
-    /// come back): between the two, one just collected would look like one cut off. None are
+    /// come back): between the two, one just collected would look like one cut off. Asked for by the
+    /// person, a run of the agent that failed is an error, for them to read. None are
     /// collected while the steward is not set up, and one being collected already is not collected
     /// twice.
     // @project-doc docs/domains/20261206-steward_sources.md#collect
@@ -492,18 +497,39 @@ impl Steward {
                 due.push((s, c));
             }
         }
+        let by = if pace == Pace::Asked { NeededBy::Person } else { NeededBy::Background };
+        // One being collected already may be waiting for the model's provider: no answer to the person yet.
+        if by == NeededBy::Person && due.is_empty() {
+            let accounts = self.connector_sources()?;
+            if accounts.iter().any(|(s, _)| self.state.sources.is_held(&s.id))
+                && let Some(why) = self.back_waits()?
+            {
+                return Err(why);
+            }
+        }
         let mut went = vec![];
-        for (id, result) in self.collect_held(due).await? {
+        let (each, failed) = self.collect_held(due, by).await?;
+        for (id, result) in each {
             went.extend(self.note_collected(&id, result.map(Some))?);
         }
         drop(held);
-        Ok(went)
+        match failed.filter(|_| by == NeededBy::Person) {
+            Some(e) => {
+                self.steward_changed();
+                Err(e)
+            }
+            None => Ok(went),
+        }
     }
 
     /// Collect the accounts `due`, held by the caller, in one run of the collection agent. Each
     /// one's outcome: how many items are new or changed, or what went wrong reaching it or running
-    /// the agent.
-    async fn collect_held(self: &Arc<Self>, due: Vec<(Source, Connector)>) -> Result<Vec<(String, Result<usize>)>> {
+    /// the agent; and what the agent's run failed with, if it did.
+    async fn collect_held(
+        self: &Arc<Self>,
+        due: Vec<(Source, Connector)>,
+        by: NeededBy,
+    ) -> Result<(Vec<(String, Result<usize>)>, Option<anyhow::Error>)> {
         let l = self.k.language();
         let mut out: Vec<(String, Result<usize>)> = vec![];
         let mut reading = vec![];
@@ -518,12 +544,22 @@ impl Steward {
             }
         }
         if reading.is_empty() {
-            return Ok(out);
+            return Ok((out, None));
         }
-        let one = self.state.busy.lock().await;
-        let (reading, woke) = self.run_collection(CollectionRun::Background(&one), reading).await;
-        drop(one);
-        let failed = woke.err().map(|e| format!("{e:#}"));
+        let one = match by {
+            NeededBy::Background => Ok(self.state.busy.lock().await),
+            NeededBy::Person => self.back_for_person().await,
+        };
+        let (reading, failed) = match one {
+            Ok(one) => {
+                let (reading, woke) = self.run_collection(CollectionRun::Held(by, &one), reading).await;
+                (reading, woke.err())
+            }
+            Err(e) => {
+                end_servers(&reading);
+                (reading, Some(e))
+            }
+        };
         for r in reading {
             let (kept, skipped) = (r.kept.len(), r.skipped.len());
             let ReadFor::Source(id) = r.whose else { continue };
@@ -535,13 +571,13 @@ impl Steward {
             // What it kept before the agent failed stays; the card says it failed.
             let result = match (&failed, new) {
                 (_, Err(e)) => Err(e),
-                (Some(why), Ok(_)) => Err(anyhow::anyhow!("{why}")),
+                (Some(why), Ok(_)) => Err(janus_base::problem::copied(why)),
                 (None, Ok(n)) => Ok(n),
             };
             out.push((id, result));
         }
         self.k.db.expire_skipped(now_ms() - SKIPPED_MS)?;
-        Ok(out)
+        Ok((out, failed))
     }
 
     /// What a collection of connector `c` would bring in as the person set it, signed in with

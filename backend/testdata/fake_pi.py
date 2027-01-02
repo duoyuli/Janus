@@ -31,7 +31,8 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
   empty ones; Gmail's primary and sent conversations, leaving promotions and GitHub's own mail,
   each kept one read; a server of the person's own searched for 「发布」. Anything whose title
   the account's wants name is kept whatever it is; wants holding 「编一条」 first try to keep
-  something no tool returned, which Janus refuses.
+  something no tool returned, which Janus refuses; wants holding 「服务商出错」 find the model's provider
+  failing with a 502, which is waited out for as long as `patience` says, then told.
 - The wake ends with `done`, its text the answers it got, one a line (or `收到` with none).
 - With a lines file as its argument (a JSON list of `{"when", "calls", "say"}`), a prompt holding
   some `when` calls that entry's tools (`[name, args]` each) and answers with its `say` instead:
@@ -52,7 +53,7 @@ Asked which thinking levels pi's catalog gives a model (`levels` in place of `st
 answers as `thinkingOf` would for a few names and exits.
 
 The start line is written to `start.json` in the working directory, for tests to read; in the
-conversation, for each message: the start line with the run's system prompt, tools, what Janus says of now (`now`), the message
+conversation, for each message: the start line with the run's system prompt, tools, `patience` (or that of the message, put in), what Janus says of now (`now`), the message
 (`prompt`, `images`), the context before it (`history`), the summary and its process id.
 """
 import json
@@ -123,7 +124,7 @@ def converse(start, lines_file):
         if msg is not None and msg.get("type") == "steer":
             ok = run["open"]
             if ok:
-                steered.append(msg["message"])
+                steered.append({**msg["message"], "patience": msg.get("patience")})
                 # For tests to wait on: taken in, it is answered in this run.
                 with open("steered", "a") as f:
                     f.write(msg["message"]["id"] + "\n")
@@ -164,6 +165,7 @@ def converse(start, lines_file):
                 prompt = m["text"]
                 with open("start.json", "w") as f:
                     json.dump({**start, "system": p.get("system"), "now": p.get("now"), "tools": p.get("tools"), "prompt": prompt,
+                               "patience": m.get("patience") or p.get("patience"),
                                "images": m.get("images") or [], "history": list(context), "summary": summary,
                                "pid": os.getpid()}, f, ensure_ascii=False)
                 said_lines, said_early = prompt.splitlines(), None
@@ -376,6 +378,13 @@ for entry in lines:
         send({"type": "done", "text": entry["say"]})
         sys.exit(0)
 if "收集他连接的账号" in start.get("system", ""):
+    if "服务商出错" in start["system"]:
+        down = {"message": "502 <html>", "status": 502, "passing": True, "tries": 1, "reason": "502"}
+        if start.get("patience"):
+            send({"type": "waiting", **down, "ms": start["patience"]["ms"]})
+            time.sleep(start["patience"]["ms"] / 1000)
+        send({"type": "error", **down})
+        sys.exit(0)
     collect(start["system"])
     sys.exit(0)
 if "归纳新收进的内容" in prompt and not calls_in(prompt):
