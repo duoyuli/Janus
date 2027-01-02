@@ -740,7 +740,7 @@ struct UpdateBadge: View {
         switch updater.state {
         case .available:
             Button(status.title) { store.openSettings(.updates) }.buttonStyle(.textLink)
-                .help(L.text("去「设置 › 关于」看更新内容、下载更新"))
+                .help(L.text("去「设置 › 通用」看更新内容、下载更新"))
         case .downloading(let progress):
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {

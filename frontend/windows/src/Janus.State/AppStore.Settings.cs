@@ -4,14 +4,14 @@ using Janus.Wire;
 namespace Janus.State;
 
 /// <summary>The pages of the settings, in their order: the app's; who does the work; what they share.</summary>
-public enum SettingsTab { General, Permissions, About, Agents, Employees, Steward, Library, Usage }
+public enum SettingsTab { General, Permissions, Agents, Employees, Steward, Library, Usage }
 
 /// <summary>A part of a page of the settings that other places open.</summary>
 public enum SettingsSection
 {
-    /// <summary>关于, at its top: the version and its updates.</summary>
+    /// <summary>通用, at its top: the version and its updates.</summary>
     Updates,
-    /// <summary>关于 › 反馈问题.</summary>
+    /// <summary>通用 › 反馈问题.</summary>
     Feedback,
     /// <summary>权限 › 不带给 Agent 的路径: what of the person's folder agents do not see.</summary>
     HostEnv,
@@ -34,7 +34,7 @@ public sealed partial class AppStore
         }
     }
 
-    /// <summary>The page of the settings. The last one opened comes back.</summary>
+    /// <summary>The page of the settings. The last one opened comes back, or 通用 in place of one there no longer is.</summary>
     public SettingsTab SettingsTab { get; private set => Set(ref field, value); } = ((Json)services.Defaults.String(TabKey)).Named(SettingsTab.General);
 
     /// <summary>The part to bring on screen once its page shows; the page takes it (`TakeSection`).</summary>
@@ -58,7 +58,7 @@ public sealed partial class AppStore
         SettingsSection = section;
         OpenSettings(section switch
         {
-            State.SettingsSection.Updates or State.SettingsSection.Feedback => SettingsTab.About,
+            State.SettingsSection.Updates or State.SettingsSection.Feedback => SettingsTab.General,
             State.SettingsSection.HostEnv => SettingsTab.Permissions,
             _ => SettingsTab.Steward,
         });

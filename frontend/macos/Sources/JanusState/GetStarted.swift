@@ -22,7 +22,7 @@ extension AppStore {
         show(L.text("需要时从「帮助 › 开始使用清单」再打开"))
     }
 
-    /// The list, as the Help menu and Settings › 关于 open it: with the settings closed and the
+    /// The list, as the Help menu and Settings › 通用 open it: with the settings closed and the
     /// sidebar open, where it is.
     package func showGetStarted() async {
         guard await openGetStarted(true) else { return }

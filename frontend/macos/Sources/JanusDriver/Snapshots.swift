@@ -32,9 +32,9 @@ import SwiftUI
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft subtask:<id>|member:<id> <text> | janus-panel subtask:<id>|member:<id> mcp|skills|closed
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     unattach <id> (an image about to be sent, as its ×) | large-image open served:<url>|attachment:<id> | large-image close | large-image in|out|fit|toggle (a picture shown large: a click on its thumbnail, Esc, ⌘+ ⌘- ⌘0, a double-click)
-///     send-key commandReturn|return | letters <text> (typed in the composer that has the cursor) | press return|shift-return|command-return|escape|tab|up|down|left|right (into the first composer) | press-sheet escape (into the open sheet, as its Cancel or Close takes it) | update-channel stable|rc | auto-update on|off | check-updates (「检查更新…」 in the menus)
+///     send-key commandReturn|return | letters <text> (typed in the composer, or else the text box, that has the cursor) | press return|shift-return|command-return|escape|tab|up|down|left|right (into the first composer) | press-sheet escape (into the open sheet, as its Cancel or Close takes it) | update-channel stable|rc | auto-update on|off | check-updates (「检查更新…」 in the menus)
 ///     launch-at-login on|off (Settings › 通用 › 开机时打开, kept in memory while a test drives the app)
-///     feedback (Settings › 关于 › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
+///     feedback (Settings › 通用 › 反馈问题) | feedback-send <text> (as its button sends it, with version and system info)
 ///     runtime-menu <id> install|use|reinstall (the first such entry of that runtime's 「版本」 menu)
 ///     agent-login <id> | agent-login-cancel <id> (「登录 …」 and 「取消登录」 of that agent's card)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
@@ -469,9 +469,9 @@ package final class Snapshots {
         case "time-zone-search":
             store.timeZonePick.query = arg
             store.timeZonePick.open = !arg.isEmpty
-        // 反馈: open 关于 at it as Help › 反馈问题… does, or send text as its button does (no browser while a test drives).
+        // 反馈: open 通用 at it as Help › 反馈问题… does, or send text as its button does (no browser while a test drives).
         case "feedback": store.openSettings(.feedback)
-        // The guide as its buttons drive it: opened again from Settings › 关于 (`guide`), closed
+        // The guide as its buttons drive it: opened again from Settings › 通用 (`guide`), closed
         // (`guide-close`), its language switch (`guide-language zh-Hans|en`). Copying is left out:
         // it writes the person's clipboard.
         case "guide": store.replayGuide()
@@ -537,7 +537,7 @@ package final class Snapshots {
         case "send-key": model.services.sendKey.value = SendKey(rawValue: arg) ?? .standard
         // The login item switch, as Settings › 通用 sets it.
         case "launch-at-login": try? model.services.launchAtLogin.set(arg != "off")
-        // The automatic update switch, as Settings › 关于 › 更新 saves it.
+        // The automatic update switch, as Settings › 通用 saves it.
         case "auto-update": model.services.updater.automatic = arg != "off"
         // 「检查更新…」 in the menus; what follows is clicked (`click 重启并更新`).
         case "check-updates": store.checkForUpdates()
@@ -552,7 +552,7 @@ package final class Snapshots {
             let (key, code) = keys[arg] ?? ("\r", 36)
             if let v = focusedComposer() ?? composer() { press(key, code, flags, in: v) }
         // Words typed where the cursor is; nowhere while no composer has it.
-        case "letters": focusedComposer()?.insertText(arg, replacementRange: NSRange(location: NSNotFound, length: 0))
+        case "letters": (focusedComposer() ?? NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first)?.insertText(arg, replacementRange: NSRange(location: NSNotFound, length: 0))
         // Esc in the sheet over the main window: the button that has it as its shortcut runs.
         case "press-sheet":
             if arg == "escape", let sheet = NSApp.windows.lazy.compactMap(\.attachedSheet).first,

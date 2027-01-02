@@ -164,7 +164,7 @@ AREAS = (
     Area("团队任务", r"janus-runs/|model/src/run/|JanusRuns/|Janus\.Runs/|goalsheet|auditlog|lanes", ("goal-claude", "goal-codex", "controls"), ("team-task", "team-asks", "team-said")),
     Area("项目的顺序和撤销", r"janus-library/src/order|projectdrag|projectmover|projectorder|sidebar\.order|undo(step|stack)", ("project-order", "undo-order"), ("project-order", "undo-order")),
     Area("项目和侧栏", r"janus-holding/|project|sidebar|recordline|recordspart|morerecords|recordpager|folderfield", ("new-projects", "navigation"), ("project", "window")),
-    Area("Agent 和设置", r"janus-(agents|setup)/|src/api/setup|agent(s|edit|setup)|settings|setup(line)?\.|generalpage|aboutpage|preferencesstore|feedback", ("setup", "setup-settings", "setup-editors"),
+    Area("Agent 和设置", r"janus-(agents|setup)/|src/api/setup|agent(s|edit|setup)|settings|setup(line)?\.|generalpage|shortcut|helpblock|preferencesstore|feedback", ("setup", "setup-settings", "setup-editors", "general"),
          ("agent-editor", "settings", "preferences")),
     Area("对话", r"janus-solos/|model/src/(solo|chat)|JanusSolos/|Janus\.Solos/|start(page|view|store|draft)", ("chats", "project-chats"), ("first-path",)),
     Area("后台命令", r"background", ("background",), ("background",)),

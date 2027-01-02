@@ -56,17 +56,17 @@ struct NavigationTests {
         #expect(s.screen == .start(.anywhere))
     }
 
-    /// A section opens the pane it is in: updates and feedback in 关于, a digital
+    /// A section opens the pane it is in: updates and feedback in 通用, a digital
     /// employee on its own page of 团队, a new one in the sheet over it.
     @Test func aSectionOpensItsPane() {
         let stores = self.stores()
         let s = stores.root
         s.openSettings(SettingsSection.feedback)
-        #expect(s.settingsTab == .about && s.settingsSection == .feedback)
+        #expect(s.settingsTab == .general && s.settingsSection == .feedback)
         #expect(s.feedbackOpen && s.feedbackTyping, "unfolded, with the caret in it")
         s.leaveFeedback()
         s.openSettings(SettingsSection.updates)
-        #expect(s.settingsTab == .about && !s.feedbackOpen)
+        #expect(s.settingsTab == .general && !s.feedbackOpen)
         s.openSettings(SettingsSection.hostEnv)
         #expect(s.settingsTab == .permissions)
         s.settingsPeople = .presets

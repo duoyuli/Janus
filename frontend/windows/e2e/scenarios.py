@@ -297,11 +297,12 @@ def settings(ctx, c):
     app = ctx.open()
     app.ready()
     st = app.do("open project:ledger", "click 设置", "shot settings")
-    kinds = {"通用", "关于", "Agent", "团队", "管家", "资源库", "用量"}
+    kinds = {"通用", "权限", "Agent", "团队", "管家", "资源库", "用量"}
     c(st["settings"] and st["settingsTab"] == "general" and kinds <= set(st["clickable"]) and "账本" not in st["clickable"], "设置占满窗口，左侧是七个分类，侧栏让开")
+    c("关于" not in st["texts"], "没有「关于」，它的内容在通用里")
     c({"应用", "谁来做", "共用"} <= set(st["texts"]), "分类按「应用」「谁来做」「共用」分组")
     c(drawn(app.picture("settings")), "设置（settings.png）")
-    app.do("appearance light", "mouse 用量", "shot-frame settings-by-mouse", "mouse 关于", "key tab", "key shift-tab", "shot-frame settings-by-keyboard")
+    app.do("appearance light", "mouse 用量", "shot-frame settings-by-mouse", "mouse 权限", "key tab", "key shift-tab", "shot-frame settings-by-keyboard")
     by_mouse, by_keyboard = dark(app.picture("settings-by-mouse")), dark(app.picture("settings-by-keyboard"))
     c(by_keyboard > by_mouse + 400, f"用鼠标点分类没有焦点框，用键盘时有（深色像素 {by_mouse}、{by_keyboard}；settings-by-mouse.png、settings-by-keyboard.png）")
     st = app.do("click 用量", "back")

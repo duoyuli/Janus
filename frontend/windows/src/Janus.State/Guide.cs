@@ -10,7 +10,7 @@ public sealed partial class AppStore
     /// <summary>The person has closed the guide on this computer: it does not open by itself again.</summary>
     internal const string GuideKey = "janus.guideSeen";
 
-    /// <summary>The guide, as 关于 and the menu open it.</summary>
+    /// <summary>The guide, as 通用 and the menu open it.</summary>
     public void ReplayGuide()
     {
         ShowingSettings = false;

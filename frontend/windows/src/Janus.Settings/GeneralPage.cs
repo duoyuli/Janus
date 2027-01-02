@@ -8,18 +8,21 @@ using Windows.System;
 
 namespace Janus.Settings;
 
-/// <summary>Settings › 通用: the app's preferences: language, time zone, appearance, the send key, and opening with Windows.</summary>
+/// <summary>Settings › 通用: the app itself: its version and how it updates (`UpdatesView`); its preferences: opening with Windows, language, appearance and time zone; its keys (`KeysPart`); and help (`HelpPart`).</summary>
 public sealed partial class GeneralPage : View
 {
     private readonly AppStore root;
     private readonly PreferencesStore store;
     private readonly KeyedPanel rows = new();
+    private readonly HelpPart help;
 
     public GeneralPage(AppStores stores)
     {
         (root, store) = (stores.Root, stores.Preferences);
-        Content = Parts.Page(L.Text("通用"), rows);
+        help = new(root);
+        Content = Parts.Page(L.Text("通用"), Parts.Column(0, new UpdatesView(root), Parts.Block(L.Text("偏好"), rows), new KeysPart(store), help));
         Watch(store, Draw);
+        Watch(root, Section, nameof(AppStore.SettingsSection));
         Loaded += (_, _) =>
         {
             store.LoadAtLogin();
@@ -39,20 +42,26 @@ public sealed partial class GeneralPage : View
         front = sender.IsHostVisible;
     }
 
+    /// <summary>The part another place opened the page at: what is new at its top, or the field to write feedback in.</summary>
+    private void Section()
+    {
+        if (root.SettingsSection is not (SettingsSection.Feedback or SettingsSection.Updates) || !IsLoaded) return;
+        if (root.TakeSection() == SettingsSection.Feedback) help.Open();
+        else this.Descendant<ScrollViewer>(_ => true)?.ChangeView(null, 0, null, disableAnimation: true);
+    }
+
     private void Draw()
     {
         var look = Appearance.Saved(root.Services.Defaults);
         List<Keyed> all =
         [
             new("language", null, Speaks),
-            new("zone", store.TimeZoneShown, () => Parts.Setting(L.Text("时区"), L.Text("值班、简报和界面上的时间都按它"), Zone())),
             new("look", null, () => Parts.Setting(L.Text("外观"), "", new Segmented<string>(L.Text("外观"), Appearance.Choices.Select(c => (c.Kept, c.Title)), look,
                 kept => Appearance.Choose(kept, (FrameworkElement)XamlRoot.Content, root.Services.Defaults)))),
-            new("send", store.SendKey, () => Parts.Setting(L.Text("发送消息"), store.SendKey == SendKey.Enter ? L.Text("现在 Shift+Enter 换行，Ctrl+Enter 也能发送。") : L.Text("现在 Enter 换行。"),
-                new Segmented<SendKey>(L.Text("发送消息"), [(SendKey.Enter, L.Text("Enter 发送")), (SendKey.ControlEnter, L.Text("Ctrl+Enter 发送"))], store.SendKey, key => store.SendKey = key))),
+            new("zone", store.TimeZoneShown, () => Parts.Setting(L.Text("时区"), L.Text("值班、简报和界面上的时间都按它"), Zone(), last: true)),
         ];
         // An app run from source has nothing for Windows to open.
-        if (store.AtLogin is { } now) all.Add(new("login", now, () => AtLogin(now)));
+        if (store.AtLogin is { } now) all.Insert(0, new("login", now, () => AtLogin(now)));
         rows.Show(all);
     }
 

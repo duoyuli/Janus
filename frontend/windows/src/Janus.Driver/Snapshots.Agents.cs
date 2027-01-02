@@ -4,7 +4,7 @@ using Janus.Wire;
 
 namespace Janus.Driver;
 
-/// <summary>Settings › Agent, 通用 and 关于 as a test drives them, by the Mac driver's names.</summary>
+/// <summary>Settings › Agent and 通用 as a test drives them, by the Mac driver's names.</summary>
 public sealed partial class Snapshots
 {
     /// <summary>False for a command that is none of these.</summary>

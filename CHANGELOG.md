@@ -12,6 +12,8 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 **Mac 和 Windows**
 
+- 新功能：「设置 › 通用」里有「快捷键」一段，点开「全部快捷键」能查到应用里的每个快捷键和什么时候能用；「发送消息」也移到这里。
+- 改进：「设置 › 关于」并进了「设置 › 通用」。最上面一行是版本和更新，点「自动更新 · 稳定版」改自动更新和更新渠道；下面依次是偏好、快捷键和帮助，新手引导、开始使用清单和反馈问题都在帮助里。
 - 数据版本升到 180。升级前照常自动备份。
 
 **Mac**
@@ -20,6 +22,8 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 **Mac and Windows**
 
+- New: Settings › General has a Keyboard Shortcuts part. Open All Shortcuts to look up every shortcut in the app and when it works; Send Messages has moved there too.
+- Improved: Settings › About is now part of Settings › General. The version and updates are in one row at the top; press "Automatic Updates · Stable" to change automatic updates and the update channel. Preferences, Keyboard Shortcuts and Help follow; the guide, the Get Started checklist and Report a Problem are all in Help.
 - The data version is now 180. A backup is made before the upgrade, as always.
 
 ## 2027.01.01

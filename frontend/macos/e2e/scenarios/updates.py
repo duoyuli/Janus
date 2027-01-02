@@ -1,4 +1,4 @@
-"""Settings › 关于 › 更新, from a stand-in for GitHub's
+"""The update at the top of Settings › 通用, from a stand-in for GitHub's
 releases (`releases.Releases`) to a stand-in for the installed app: everything but the swap is real."""
 
 import json
@@ -111,7 +111,7 @@ def walk(ctx, c, source, installed):
     app.do("size 1200x900", "appearance dark", "auto-update off", "check-updates")
     st = until(lambda u: u["title"].startswith("已是最新，今天 "), "查过，已是最新")
     c(st["title"].endswith(" 检查过") and st["note"] == "" and st["action"] == "检查更新", f"写着什么时候查过，旁边能再查（{st['title']}）")
-    c(st["channelNote"] == "", "跟着稳定版时，更新渠道下面不写说明")
+    c(st["channelNote"] == "" and "手动更新 · 稳定版" in app.do()["clickable"], "最上面写着「手动更新 · 稳定版」，跟着稳定版时不写说明")
     shot("updates-latest")
     w, kinds, said = notes("点「更新内容」，看得到现在这一版更新了什么", "click 更新内容")
     c(w["versions"] == [OLD] and w["shown"] == OLD and {k: len(v) for k, v in kinds.items()} == {"改进": 2, "修复": 1},
@@ -120,7 +120,7 @@ def walk(ctx, c, source, installed):
     shot("updates-notes-current")
     at = app.do()["mainLayout"]["sheet"]
     # The middle of 「关闭」, at the trailing end of the footer.
-    closed("点「关闭」关上，回到关于页", f"click-at {at['x'] + at['width'] - 45},{at['y'] + at['height'] - 29}")
+    closed("点「关闭」关上，回到通用页", f"click-at {at['x'] + at['width'] - 45},{at['y'] + at['height'] - 29}")
 
     # A newer one, downloaded by hand: automatic updates are off.
     total = source.publish(NEW, NEW_NOTES)
@@ -211,10 +211,16 @@ def channels(app, c, source, until, shot, downloads):
     """Each channel sees its own releases alone; leaving one drops what it had downloaded. Starts and
     ends on stable with NEW found."""
     # RC with no candidate newer than what runs: no update, only word that the stable version is out.
-    st = until(lambda u: u["title"].startswith("还没有比它新的测试版，"), "测试版渠道没有新的", "update-channel rc", "open settings:updates")
+    # Each pressed once: `until` would press it again and undo it.
+    app.do("open settings:updates", "click 手动更新 · 稳定版")
+    app.until(lambda s: "测试版（RC）" in s["clickable"], "点开更新方式")
+    st = until(lambda u: u["title"].startswith("还没有比它新的测试版，"), "测试版渠道没有新的", "click 测试版（RC）")
+    c("手动更新 · 测试版" in app.do()["clickable"], "在面板里换了渠道，外面写的跟着变")
     c(st["action"] == "检查更新" and st["latest"] is None and st["problem"] is None, "测试版渠道看不到更新的稳定版，没有测试版也不算出错")
     c(f"稳定版已经有 {NEW}" in st["channelNote"], f"说明想用稳定版就换渠道（{st['channelNote']}）")
     shot("updates-rc-none")
+    app.do("click 手动更新 · 测试版")
+    app.until(lambda s: "测试版（RC）" not in s["clickable"], "收起面板")
 
     source.publish(CANDIDATE, NEW_NOTES)
     until(lambda u: u["latest"] == CANDIDATE, "测试版渠道发现测试版", "click 检查更新")

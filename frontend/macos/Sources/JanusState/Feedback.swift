@@ -74,7 +74,7 @@ extension AppStore {
         feedbackTyping = true
     }
 
-    /// 关于 is left: the box folds, unless there are words in it that were not sent.
+    /// 通用 is left: the box folds, unless there are words in it that were not sent.
     package func leaveFeedback() {
         feedbackOpen = !feedbackText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         feedbackTyping = false

@@ -33,7 +33,7 @@ public sealed class GuideTests
         store.Close();
         store = await Booted(service, defaults);
         Assert.Null(store.Sheet);
-        store.OpenSettings(SettingsTab.About);
+        store.OpenSettings(SettingsTab.General);
         store.ReplayGuide();
         Assert.True(store is { Sheet: GuideSheet, ShowingSettings: false });
         store.CopySetupLine();
