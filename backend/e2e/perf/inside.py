@@ -175,6 +175,9 @@ def main():
             say(f"  第 {count[0]} 次打开，{title(version)}，{len(got)} 个场景（{time.time() - t:.0f} 秒）")
             return got
         with Awake():
+            # 先各空开一次：程序刚装好时要从磁盘读，第一次打开慢几倍。
+            for side in sides.values():
+                side.ask(do="round", names=[])
             if a.then:
                 found, first, again = compare.compare(measure, names, say)
             else:

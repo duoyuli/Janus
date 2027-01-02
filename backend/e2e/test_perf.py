@@ -358,7 +358,7 @@ class SceneTest(unittest.TestCase):
                 self.assertLessEqual(set(metrics), set(judge.JUDGED), scene.name)
 
     def test_what_was_not_told_is_missing_not_zero(self):
-        self.assertIsNone(scenes.kept("scroll 1,1", {"work50": 1.0})["work95"])
+        self.assertIsNone(scenes.kept("do page changes", {"cpu": 1.0})["longest"])
 
     def test_every_floor_is_measured_with_what_stands_on_it(self):
         names, need = inside.chosen(["改动-打开"], False)

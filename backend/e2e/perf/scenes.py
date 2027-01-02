@@ -75,6 +75,10 @@ class Scene:
     only: str = ""
 
     @property
+    def repeats(self):
+        return 3 if self.how.startswith("type") else 1
+
+    @property
     def names(self):
         return (self.name, self.other) if self.back else (self.name,)
 
@@ -373,7 +377,9 @@ class Side:
     def once(self, scene):
         """量一遍：{场景名: 应用说的}。"""
         if not scene.back:
-            return {scene.name: self.smooth(scene.how, then=scene.then)[0]}
+            # 打字几秒就做完，同样连做几遍取最少的。
+            every = self.smooth(*(scene.how,) * scene.repeats, then=scene.then)
+            return {scene.name: min(every, key=lambda said: said.get("cpu", 0))}
         # 第一次打开做的是以后不用再做的事，不算；也在这时看它真的打开、真的关上了。
         self.smooth(scene.how, then=scene.then)
         self.smooth(scene.back, then=scene.undone)
@@ -406,7 +412,8 @@ class Side:
                     failed[name] = why[:600]
                 if self.app.proc.poll() is not None:
                     self.open()
-            if self.count == 1:
+            # 第一次是空开。
+            if self.count == 2:
                 self.lib.say(f"  {scene.name}（{time.time() - t:.1f} 秒）")
         self.shut()
         return {"metrics": got, "seen": seen, "failed": failed}
@@ -442,7 +449,7 @@ class Side:
         self.shut(asked=True)
         if not os.path.exists(file):
             raise self.lib.Failure(f"没有采到 {name} 的栈{'' if WINDOWS else '：' + sampler.stderr.read()[-300:]}")
-        return {"file": file, "times": times, "between": between, "both": scene.names}
+        return {"file": file, "times": times * (1 if scene.back else scene.repeats), "between": between, "both": scene.names}
 
 
 def forward(pid):
