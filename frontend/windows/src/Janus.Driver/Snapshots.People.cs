@@ -30,6 +30,7 @@ public sealed partial class Snapshots
             "space" => 0x20,
             "enter" => 0x0D,
             "escape" => 0x1B,
+            "end" => 0x23,
             "comma" => 0xBC,
             [>= '0' and <= '9' or >= 'a' and <= 'z'] one => char.ToUpperInvariant(one[0]),
             _ => throw new InvalidOperationException($"no key {name}"),

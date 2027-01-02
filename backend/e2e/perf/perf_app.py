@@ -159,7 +159,7 @@ def on_windows(commits, flags, out):
     todo.append(tests.Step("perf", "量", [([tests.PYTHON, INSIDE, *sides, "--out", f"{tests.OUT}/perf", *flags], "")], tuple(s.name for s in todo), limit=90 * 60, window=True))
     # 两种虚拟机各排各的队；同时开着，谁也量不准。
     machine_lock("just perf-app --windows")
-    with tests.machine(tests.MEMORY_GB, "--force", "--reset", holder="Janus 的性能测量"):
+    with tests.machine(tests.MEMORY_GB, "--force", "--reset", holder="Janus 的性能测量", cpus=CPUS):
         tests.put_checkout(commits[NOW])
         if THEN in commits:
             with tempfile.TemporaryDirectory(prefix="janus-perf-push-") as tmp:

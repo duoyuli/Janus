@@ -457,6 +457,41 @@ def steward_follow_ups(ctx, c):
     c(not wrong, f"没有不认的命令，执行中没有出错（{wrong}）")
 
 
+@scenario("steward-long-tabs")
+def steward_long_tabs(ctx, c):
+    """管家的「跟进」和「记录」有几十行时，先出来一屏，其余的接着补上：一条不少，次序不变；补着的时候点了「选择」、按了 End，就是最后一条，焦点不丢；Tab 一直走到最后一条，Shift+空格选中全部；「记录」里第一件能撤销"""
+    server = begin(ctx)
+    set_up(ctx)
+    n = 60
+    text = "第 {:02d} 条：周五前把第三季度营收报表发给王总，附上和上季度的对比".format
+    for at in range(0, n, 20):
+        ask_steward(ctx.api, "\n".join(call("add_follow_up", {"text": text(i)}) for i in range(at, at + 20)))
+    app = ctx.open(size="1280x860")
+    app.ready()
+    app.until(lambda s: s["screen"] == "steward", "管家页", "appearance light", "open steward")
+    order = [f["text"] for f in server.view()["followUps"]["open"]]
+    boxes = lambda s: [t for t in s["clickable"] if t in order]  # noqa: E731
+    app.do("steward-tab followUps", "click 选择", "key end")
+    st = app.until(lambda s: len(boxes(s)) == n and order[-1] in s["whole"], f"{n} 条都补上了，End 到最后一条", show=lambda s: (len(boxes(s)), s["whole"]))
+    c([t for t in st["texts"] if t in order] == order and st["focused"] == order[0], f"次序不变，焦点在第一条（{st['focused']}）")
+    app.do("key space", f"key tab {n - 1}")
+    app.until(lambda s: s["focused"] == order[-1], "Tab 一直走到最后一条", show=lambda s: s["focused"])
+    app.do("key shift-space", "shot steward-long-picked")
+    app.until(lambda s: len(s["stewardPicked"] or []) == n, "Shift+空格从第一条选到最后一条", show=lambda s: s["stewardPicked"])
+    app.do("key escape", "steward-tab activity")
+    every = rows(server.view())
+    lines = [r["line"] for r in every]
+    st = app.until(lambda s: lines[-1] in s["texts"], "「记录」补到第一件")
+    c([t for t in st["texts"] if t in lines] == lines, f"{len(lines)} 件一件不少，次序不变")
+    first = f"{every[-1]['undo']['do']}：{lines[-1]}"
+    app.do(f"bring {first}", "shot steward-long-activity", f"click {first}")
+    app.until(lambda s: next(r for r in rows(s["steward"]) if r["id"] == every[-1]["id"])["undone"], "撤销了它记下的第一条")
+    c([f["text"] for f in server.view()["followUps"]["open"]] == order[1:], "服务端只少了这一条")
+    c(all(drawn(app.picture(p)) for p in ("steward-long-picked", "steward-long-activity")), "全部选中、「记录」最下面（steward-long-picked.png、steward-long-activity.png）")
+    wrong = app.do()["unknown"]
+    c(not wrong, f"没有不认的命令，执行中没有出错（{wrong}）")
+
+
 @scenario("undo-order")
 def undo_order(ctx, c):
     """Ctrl+Z 按做的先后撤销，不管是在侧栏移动项目还是删除跟进，也不管焦点在哪边：最近做的先撤，再按一次撤前一件；倒过来做也一样；菜单写着会撤哪一件；换了栏、离开管家页，跟进就不再撤，移动过的项目还能撤；收起侧栏、按状态分组，移动也不再撤；打开设置，两件都不再撤；在输入框里归输入框"""

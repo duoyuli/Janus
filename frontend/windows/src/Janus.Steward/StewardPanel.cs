@@ -9,6 +9,9 @@ namespace Janus.Steward;
 /// <summary>The panel beside the conversation: its tabs, a way to give it the page or close it, and the tab shown.</summary>
 internal sealed partial class StewardPanel : View
 {
+    /// <summary>More rows than a tab has room for in most windows.</summary>
+    internal const int InView = 14;
+
     private readonly StewardStore store;
     private readonly Beside beside;
     private readonly Segmented<StewardTab> tabs;

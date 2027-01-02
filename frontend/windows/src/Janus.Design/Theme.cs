@@ -182,7 +182,7 @@ public static class Theme
 public sealed record Face(double Size, FontWeight Weight, bool Mono = false)
 {
     /// <summary>Windows' own text face, with its Chinese one where that has no glyph.</summary>
-    public static readonly FontFamily Sans = new("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI");
+    public static readonly FontFamily Sans = new("Segoe UI Variable Text, Microsoft YaHei UI");
     public static readonly FontFamily Code = new("Cascadia Mono, Consolas, Microsoft YaHei UI");
     public static readonly FontFamily Symbols = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
