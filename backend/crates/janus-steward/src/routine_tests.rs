@@ -165,6 +165,8 @@ async fn words_to_an_approval_do_not_agree_to_a_proposal() {
             via: crate::store::Via::App,
             images: vec![],
             files: vec![],
+            passed_on: None,
+            note: String::new(),
             looked: vec![],
             calls: vec![],
             pages: vec![],

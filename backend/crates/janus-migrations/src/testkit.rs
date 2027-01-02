@@ -170,10 +170,15 @@ fn before_message_numbers(conn: &Connection) {
 /// The steward's messages as they were before files went through the chat channels (version 182).
 pub fn before_files(conn: &Connection) {
     conn.execute_batch("DROP TABLE IF EXISTS steward_sent_files;").unwrap();
-    for table in ["steward_messages", "steward_dispatches"] {
-        let there = format!("SELECT COUNT(*) > 0 FROM pragma_table_info('{table}') WHERE name = 'files'");
+    for (table, column) in [
+        ("steward_messages", "files"),
+        ("steward_messages", "passed_on"),
+        ("steward_messages", "note"),
+        ("steward_dispatches", "files"),
+    ] {
+        let there = format!("SELECT COUNT(*) > 0 FROM pragma_table_info('{table}') WHERE name = '{column}'");
         if conn.query_row(&there, [], |r| r.get::<_, bool>(0)).unwrap() {
-            conn.execute_batch(&format!("ALTER TABLE {table} DROP COLUMN files;")).unwrap();
+            conn.execute_batch(&format!("ALTER TABLE {table} DROP COLUMN {column};")).unwrap();
         }
     }
 }

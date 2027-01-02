@@ -1256,8 +1256,9 @@ async fn a_picture_is_fetched_from_the_cdn_decrypted_and_shown_with_its_message(
     assert_eq!(s.lock().unwrap().fetched.len(), 2, "nothing is fetched off Tencent's addresses");
     let last = app.k.db.messages(0).unwrap().into_iter().last().unwrap();
     assert!(last.images.is_empty());
-    assert!(last.text.contains("解密失败") && last.text.contains("地址不是微信的"), "{}", last.text);
-    assert!(!last.text.contains("example.com") && !last.text.contains("p2"), "{}", last.text);
+    assert_eq!(last.text, "", "none of it is the person's word");
+    assert!(last.note.contains("解密失败") && last.note.contains("地址不是微信的"), "{}", last.note);
+    assert!(!last.note.contains("example.com") && !last.note.contains("p2"), "{}", last.note);
     assert!(!app.k.cfg.layout.steward_images().join(&last.id).exists());
 }
 
@@ -1675,6 +1676,8 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         via: Via::Channel(ChannelKind::Wechat),
         images: vec![],
         files: vec![],
+        passed_on: None,
+        note: String::new(),
         looked: vec![],
         calls: vec![],
         pages: vec![],

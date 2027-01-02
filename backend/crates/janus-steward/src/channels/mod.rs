@@ -63,7 +63,7 @@ pub(crate) const MB: u64 = 1024 * 1024;
 pub(crate) const WAITS_FOR: i64 = 24 * 3600 * 1000;
 
 /// Before the words of a message the person passed on, which somebody else wrote, where the channel says
-/// so. One with these before it typed by hand only does less.
+/// so: how `Message::passed_on` is shown.
 pub(crate) const FORWARDED: &str = "[转发 / Forwarded]";
 
 /// What a channel can do, as it says itself: what the shared code goes by.

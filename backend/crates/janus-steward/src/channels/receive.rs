@@ -46,8 +46,11 @@ pub(crate) struct Incoming {
     pub at: i64,
     /// What a reply to it carries (`ReplyTo`); empty where replies carry nothing.
     pub context: String,
-    /// Its words, a voice message's as the channel heard them; none when it has none to read.
+    /// The words the person wrote themselves, a voice message's as the channel heard them; none when it has
+    /// none to read.
     pub text: Option<String>,
+    /// What of it somebody else wrote, where the channel says so (`Message::passed_on`).
+    pub passed_on: Option<String>,
     /// The pictures in it, to fetch when it is answered.
     pub pictures: Vec<Media>,
     /// The files in it, as well.
@@ -297,10 +300,12 @@ impl Steward {
                 continue;
             }
             last_in = last_in.max(Some(m.at));
-            let more = m.pictures.len() + m.files.len();
+            let passed = m.passed_on.as_deref().is_some_and(|t| !t.trim().is_empty());
+            let more = m.pictures.len() + m.files.len() + usize::from(passed);
             let mut said = Steward::steward_said(m.text.as_deref().unwrap_or_default(), Via::Channel(kind), more);
             if let Some(said) = &mut said {
                 said.files = files::listed(&m.files);
+                said.passed_on.clone_from(&m.passed_on);
             }
             // Seen per bot: nothing says message ids are unique across them.
             let key = m.key.as_ref().map(|k| format!("{}/{k}", link.bot_id));
@@ -382,7 +387,7 @@ impl Steward {
                 }
                 Reply::Answer { mut said, pictures, files, to } => {
                     // What comes after waits until they are here: it may be what is to be done with them.
-                    let words = !said.text.trim().is_empty();
+                    let words = said.has_words();
                     self.fetch_pictures(&conn, &mut said, &pictures).await;
                     self.take_files(&conn, &mut said, &files).await;
                     self.read_files(&said).await;
@@ -420,7 +425,7 @@ impl Steward {
     }
 
     /// Fetch the pictures of `said` and keep them with it, each one that did not come through
-    /// named in its words (which step failed, never where from), when it has any or a file.
+    /// noted under its words (which step failed, never where from).
     async fn fetch_pictures(&self, conn: &Conn, said: &mut Message, pictures: &[Media]) {
         if pictures.is_empty() {
             return;
@@ -433,7 +438,6 @@ impl Steward {
                 Err(e) => notes.push(tr!(l, "（一张图片没收下来：{e}）", "(A picture did not come through: {e})")),
             }
         }
-        let note = (!notes.is_empty()).then(|| notes.join("\n"));
         let images = match self.keep_steward_images(&said.id, kept) {
             Ok(images) => images,
             Err(e) => {
@@ -441,7 +445,7 @@ impl Steward {
                 vec![]
             }
         };
-        match self.k.db.set_message_pictures(&said.id, &images, note.as_deref()) {
+        match self.k.db.set_message_pictures(&said.id, &images, &notes.join("\n")) {
             Ok(Some(m)) => *said = m,
             Ok(None) => {}
             Err(e) => conn.kind().log(format!("没记下图片：{e:#}")),

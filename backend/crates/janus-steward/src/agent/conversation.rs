@@ -232,6 +232,8 @@ impl RunTalk<'_> {
                 via: crate::store::Via::App,
                 images: vec![],
                 files: vec![],
+                passed_on: None,
+                note: String::new(),
                 looked: looked.clone(),
                 pages: vec![],
                 calls: vec![],
@@ -255,6 +257,8 @@ impl RunTalk<'_> {
                 via: to.via,
                 images: vec![],
                 files: vec![],
+                passed_on: None,
+                note: String::new(),
                 looked,
                 pages,
                 calls,
@@ -606,7 +610,7 @@ impl Steward {
         // The items it read in runs before stay citable.
         talk.wake.read.extend(std::mem::take(&mut session.read));
         let (system, tools) = self.steward_system(talk.wake.job(), settings, l).await?;
-        let words: Vec<&str> = talk.given.iter().filter(|a| !a.is_brief()).map(|a| a.said.text.as_str()).collect();
+        let words: Vec<String> = talk.given.iter().filter(|a| !a.is_brief()).map(|a| a.said.words()).collect();
         let (now, pages) = self.conversation_now(&words.join("\n"), l)?;
         talk.wake.pages = pages;
         let given: HashSet<String> = talk.given.iter().map(|a| a.said.id.clone()).collect();

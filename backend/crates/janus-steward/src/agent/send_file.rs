@@ -119,7 +119,7 @@ impl Steward {
         };
         let mut spoke = false;
         for id in &wake.unanswered {
-            // The ask for the brief is no message of theirs.
+            // The ask for the brief is no message of theirs; what Janus noted under one is not in its `text`.
             let Some(m) = self.k.db.message(id)? else { continue };
             if forwarded(&m) {
                 bail!(tr!(

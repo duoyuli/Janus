@@ -331,7 +331,9 @@ async fn only_the_persons_own_chat_is_answered() {
 
     // What somebody else wrote, passed on, is told from the person's own words.
     t.message(ME, ME, json!({ "text": "好", "forward_origin": { "type": "user" } }));
-    until("answered", || became(&app, "[转发 / Forwarded]\n好") == Some(Delivery::Sent)).await;
+    until("answered", || t.script().texts().len() == 2).await;
+    let shown = app.steward_view(Lang::Zh, None).unwrap()["messages"][2]["text"].clone();
+    assert_eq!(shown, "[转发 / Forwarded]\n好");
 
     // Starting it again is answered by Janus alone.
     let before = words(&app).len();

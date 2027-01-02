@@ -227,6 +227,8 @@ pub(in crate::channels) fn incoming(v: &Value) -> Incoming {
         at: sent.unwrap_or_else(janus_base::util::now_ms),
         context: v["context_token"].as_str().unwrap_or_default().to_string(),
         text,
+        // iLink does not say when a message was passed on.
+        passed_on: None,
         pictures,
         files,
     }

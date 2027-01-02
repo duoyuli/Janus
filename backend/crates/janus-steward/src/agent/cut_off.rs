@@ -25,6 +25,8 @@ pub(super) fn cut_off(by: String, why: String, at: i64) -> Message {
         via: Via::App,
         images: vec![],
         files: vec![],
+        passed_on: None,
+        note: String::new(),
         looked: vec![],
         pages: vec![],
         calls: vec![],
@@ -65,7 +67,7 @@ impl Steward {
     /// (`again`: it was already), so a message that brings Janus down does not do it at every start;
     /// and only a while after `at`, from when the person waits for it.
     pub(crate) fn ask_again(&self, said: &Message, again: bool, at: i64) -> Result<bool> {
-        let empty = said.text.trim().is_empty() && said.images.is_empty() && said.files.is_empty();
+        let empty = !said.has_words() && said.images.is_empty() && said.files.is_empty();
         let ask = !again && !empty && now_ms() - at <= WAITS_FOR;
         let noted = if ask { Delivery::Again } else { Delivery::Interrupted };
         self.k.db.set_outbox(&said.id, said.via, noted, now_ms())?;

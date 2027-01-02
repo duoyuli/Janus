@@ -390,8 +390,43 @@ fn who_is_connected_is_told_of_files_and_old_messages_have_none() {
         };
         assert_eq!(untold(&tx), connected, "{case}");
         tx.execute("UPDATE configs SET data = json_set(data, '$.filesUntold', json('false'))", []).unwrap();
-        assert_eq!(apply(&tx, &steps[1], &given(None)).unwrap(), 0, "{case}");
+        assert_eq!(apply(&tx, &steps[2], &given(None)).unwrap(), 0, "{case}");
         assert!(!untold(&tx), "{case}");
+    }
+}
+
+/// What was passed on and what Janus noted are taken out of the person's words, of their messages from a chat
+/// channel alone; again, nothing changes.
+#[test]
+fn words_passed_on_and_notes_are_apart_from_the_persons_own() {
+    let path = temp_path("words-apart");
+    drop(crate::testkit::open_db(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    crate::testkit::before_files(&conn);
+    let missed = "（一张图片没收下来：下载失败）";
+    let missed_en = "(A picture did not come through: too large)";
+    let (own, none) = (String::new(), None::<&str>);
+    for (id, kind, via, was, text, passed, note) in [
+        ("a", "user", "telegram", "在吗".into(), "在吗", none, own.clone()),
+        ("b", "user", "telegram", "[转发 / Forwarded]\n好\n的".into(), "", Some("好\n的"), own.clone()),
+        ("c", "user", "wechat", format!("看看\n{missed}\n{missed}"), "看看", none, format!("{missed}\n{missed}")),
+        ("d", "user", "feishu", missed_en.to_string(), "", none, missed_en.to_string()),
+        ("e", "user", "telegram", format!("[转发 / Forwarded]\n图\n{missed}"), "", Some("图"), missed.to_string()),
+        ("f", "user", "app", "[转发 / Forwarded]\n好".into(), "[转发 / Forwarded]\n好", none, own.clone()),
+        ("g", "reply", "telegram", missed.into(), missed, none, own.clone()),
+    ] {
+        let sql = "INSERT INTO steward_messages (id, kind, text, at, via) VALUES (?1, ?2, ?3, 1, ?4)";
+        conn.execute(sql, [id, kind, &was, via]).unwrap();
+        let steps = MIGRATIONS.iter().find(|m| m.version == 182).unwrap().steps;
+        let tx = conn.transaction().unwrap();
+        for step in steps {
+            apply(&tx, step, &given(None)).unwrap();
+        }
+        let sql = "SELECT text, passed_on, note FROM steward_messages WHERE id = ?1";
+        let is: (String, Option<String>, String) =
+            tx.query_row(sql, [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        assert_eq!(is, (text.to_string(), passed.map(str::to_string), note), "{id}");
+        assert_eq!(apply(&tx, &steps[1], &given(None)).unwrap(), 0, "{id}");
     }
 }
 

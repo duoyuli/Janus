@@ -95,7 +95,7 @@ fn answering(wake: &Wake) -> Result<&Message> {
 
 /// Whether the person passed `said` on and somebody else wrote it.
 pub(crate) fn forwarded(said: &Message) -> bool {
-    said.text.starts_with(crate::channels::FORWARDED)
+    said.passed_on.is_some()
 }
 
 /// `answering`, for what only the person's own words decide: what they passed on does not.
@@ -299,6 +299,8 @@ mod tests {
             via: Via::App,
             images: vec![],
             files: vec![],
+            passed_on: None,
+            note: String::new(),
             looked: vec![],
             calls: vec![],
             pages: vec![],

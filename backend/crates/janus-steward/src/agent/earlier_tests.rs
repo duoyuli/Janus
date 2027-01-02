@@ -34,6 +34,8 @@ fn keep_at(app: &Steward, id: &str, kind: MessageKind, text: &str, at: i64) {
         via: Via::App,
         images: vec![],
         files: vec![],
+        passed_on: None,
+        note: String::new(),
         looked: vec![],
         calls: vec![],
         pages: vec![],

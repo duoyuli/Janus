@@ -185,7 +185,7 @@ impl Steward {
         }
         let mut d = Dispatch {
             id: new_id("d"),
-            asked: Asked::Message(Said { id: said.id.clone(), via: said.via, at: said.at, words: said.text.clone() }),
+            asked: Asked::Message(Said { id: said.id.clone(), via: said.via, at: said.at, words: said.words() }),
             to,
             goal: goal.to_string(),
             state: DispatchState::Draft,
@@ -470,6 +470,8 @@ impl Steward {
             via: from,
             images: vec![],
             files: vec![],
+            passed_on: None,
+            note: String::new(),
             looked: vec![],
             calls: vec![],
             pages: vec![],
@@ -600,6 +602,8 @@ impl Steward {
             via: said.via,
             images: vec![],
             files: vec![],
+            passed_on: None,
+            note: String::new(),
             looked: vec![],
             calls: vec![],
             pages: vec![],

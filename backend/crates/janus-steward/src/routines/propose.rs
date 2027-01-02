@@ -275,6 +275,8 @@ impl Steward {
             via: said.via,
             images: vec![],
             files: vec![],
+            passed_on: None,
+            note: String::new(),
             looked: vec![],
             calls: vec![],
             pages: vec![],

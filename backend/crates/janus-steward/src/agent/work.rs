@@ -589,10 +589,11 @@ impl Steward {
     }
 
     /// What the person said `via` the app or a channel, as a message of the conversation to keep,
-    /// its pictures (`images` of them) kept after; none when it has neither words nor pictures.
-    pub(crate) fn steward_said(text: &str, via: Via, images: usize) -> Option<Message> {
+    /// what else came in it (`more` things: pictures, files, words passed on) kept after; none when it has
+    /// neither words nor any of these.
+    pub(crate) fn steward_said(text: &str, via: Via, more: usize) -> Option<Message> {
         let text = text.trim();
-        (!text.is_empty() || images > 0).then(|| Message {
+        (!text.is_empty() || more > 0).then(|| Message {
             id: new_id("u"),
             kind: MessageKind::User,
             text: text.to_string(),
@@ -600,6 +601,8 @@ impl Steward {
             via,
             images: vec![],
             files: vec![],
+            passed_on: None,
+            note: String::new(),
             looked: vec![],
             calls: vec![],
             pages: vec![],

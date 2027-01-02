@@ -4,7 +4,6 @@
 
 use super::{feishu, telegram, wechat};
 use crate::Steward;
-use crate::channels::FORWARDED;
 use crate::store::channels::{ChannelKind, Delivery};
 use crate::store::files::{FilesDb, Receipt, Received};
 use crate::store::{Message, StewardDb, Via};
@@ -98,7 +97,7 @@ async fn a_file_passed_on_is_not_the_persons_word() {
     let from = json!({ "type": "hidden_user", "sender_user_name": "谁" });
     t.message(ME, ME, json!({ "document": pdf("a.pdf"), "forward_origin": from }));
     until("answered", || t.script().texts().len() == 1).await;
-    assert_eq!(states(&message(&app, FORWARDED)), [Receipt::Kept]);
+    assert_eq!(states(&message(&app, "")), [Receipt::Kept]);
     assert!(prompt(&app).contains("用户转发来的话"), "{}", prompt(&app));
 }
 

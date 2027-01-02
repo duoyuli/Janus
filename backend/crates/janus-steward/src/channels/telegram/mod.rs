@@ -7,8 +7,8 @@ mod format;
 
 use super::bind::{BIND_LIMIT, BIND_STEP};
 use super::{
-    Attached, Batch, BindError, Bound, Button, Channel, Code, Creds, Desk, FORWARDED, Giving, Incoming, Input, Later,
-    Look, MB, Media, Part, Polled, Press, ReplyTo, Stage, Taking, Told, Traits, Unfetched, Unsent, Way, Words,
+    Attached, Batch, BindError, Bound, Button, Channel, Code, Creds, Desk, Giving, Incoming, Input, Later, Look, MB,
+    Media, Part, Polled, Press, ReplyTo, Stage, Taking, Told, Traits, Unfetched, Unsent, Way, Words,
 };
 use anyhow::{Result, anyhow};
 use api::{Api, Fault};
@@ -253,13 +253,14 @@ fn incoming(updates: &[Value]) -> Vec<Incoming> {
     let mut out: Vec<(Option<&str>, Incoming)> = vec![];
     for m in updates.iter().map(|u| &u["message"]).filter(|m| m.is_object()) {
         let from = sender(m);
-        let text = m["text"].as_str().or(m["caption"].as_str()).filter(|t| !t.trim().is_empty());
-        // What somebody else wrote is not the person's word: said with it, as they may not have read it as one.
-        let forwarded = m["forward_origin"].is_object();
-        let text = text.map(|t| if forwarded { format!("{FORWARDED}\n{t}") } else { t.into() });
+        let words = m["text"].as_str().or(m["caption"].as_str()).filter(|t| !t.trim().is_empty()).map(str::to_string);
         let file = file_of(m);
-        // A file somebody else sent them says so too, though it comes without words.
-        let bare = (forwarded && file.is_some()).then(|| FORWARDED.to_string());
+        // Somebody else wrote it, a picture or a file without a word too: passed on, or made by a bot they called
+        // on in the chat (`@bot …`).
+        let (text, passed_on) = match m["forward_origin"].is_object() || m["via_bot"].is_object() {
+            true => (None, Some(words.unwrap_or_default())),
+            false => (words, None),
+        };
         let album = m["media_group_id"].as_str();
         if let (Some(_), Some((last, one))) = (album, out.last_mut())
             && *last == album
@@ -268,15 +269,16 @@ fn incoming(updates: &[Value]) -> Vec<Incoming> {
             one.pictures.extend(picture_of(m));
             one.pictures.truncate(janus_model::attachments::MAX_IMAGES);
             one.files.extend(file);
-            one.text = text.or(one.text.take()).or(bare);
+            one.text = text.or(one.text.take());
+            one.passed_on = passed_on.filter(|t| !t.is_empty() || one.passed_on.is_none()).or(one.passed_on.take());
             continue;
         }
         let sent = m["date"].as_i64().map_or_else(now_ms, |s| (s * 1000 + 999).min(now_ms()));
         let at = out.last().map_or(sent, |(_, before)| sent.max(before.at + 1));
         let key = Some(format!("{}/{}", m["chat"]["id"], m["message_id"]));
         let pictures = picture_of(m).into_iter().collect();
-        let (text, files) = (text.or(bare), file.into_iter().collect());
-        out.push((album, Incoming { key, from, at, context: String::new(), text, pictures, files }));
+        let (context, files) = (String::new(), file.into_iter().collect());
+        out.push((album, Incoming { key, from, at, context, text, passed_on, pictures, files }));
     }
     out.into_iter().map(|(_, m)| m).collect()
 }

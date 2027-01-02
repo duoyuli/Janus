@@ -308,14 +308,14 @@ impl Steward {
         {
             self.room_for(d, &row.id)?;
         }
-        let words = quoted(&said.text, said.via, said.at, &self.k.clock(), l);
+        let words = quoted(&said.words(), said.via, said.at, &self.k.clock(), l);
         let message = tr!(
             l,
             "来自用户的管家，转述用户的话：{text}\n\n用户的原话：{words}",
             "From the person's steward, passing on their words: {text}\n\nTheir own words: {words}"
         );
         let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-        let passed = Passed { text: with_names(text, files, l), words: said.text.trim().to_string() };
+        let passed = Passed { text: with_names(text, files, l), words: said.words() };
         // One that never started has no session to hear anything: it only starts again.
         let broke_off = matches!(row.status, RecordStatus::Failed | RecordStatus::Interrupted);
         let again =
@@ -425,7 +425,7 @@ impl Steward {
             .with_context(|| format!("#{n} 已经有人处理过了，或者对方撤回了"))?;
         let e = self.k.db.events_of_kinds(&row.id, asked)?.into_iter().find(|e| e.seq == note.seq);
         let subtask = e.as_ref().and_then(|e| e.subtask.clone()).unwrap_or_default();
-        let words = quoted(&said.text, said.via, said.at, &self.k.clock(), l);
+        let words = quoted(&said.words(), said.via, said.at, &self.k.clock(), l);
         // Their own words say which request they answer: its number, or, with only that one
         // still open, a short reply that holds the answer. Whatever a run wrote into the
         // conversation is not their words.
@@ -452,7 +452,7 @@ impl Steward {
                     "来自用户的管家，转述用户的补充：{more}\n\n用户的原话：{words}",
                     "From the person's steward, passing on what they added: {more}\n\nTheir own words: {words}"
                 );
-                (text, Passed { text: more.to_string(), words: said.text.trim().to_string() })
+                (text, Passed { text: more.to_string(), words: said.words() })
             })
         };
         let with = |what: String, more: &str| match more {

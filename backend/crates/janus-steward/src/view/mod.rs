@@ -180,7 +180,7 @@ impl Steward {
                             "Wrote {}",
                             crate::briefs::title(m.at, &c, l).to_lowercase()
                         ),
-                        _ => m.text.clone(),
+                        _ => m.shown(),
                     },
                     "at": c.time(m.at),
                     "day": c.day(m.at, l),
