@@ -9,6 +9,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 **Mac**
 
 - 修复：点开「自动更新 · 稳定版」这样的弹窗，里面的开关一打开就被选中，外面套着一个方框，用鼠标点开关也会出现。现在只有在「系统设置 › 键盘」里打开了「键盘导航」才会选中：按 Tab 走到开关，按空格切换，框贴着开关的形状。按钮、菜单和选择列表的框也贴着各自的圆角。
+- 修复：刚打开任务或对话、内容还没出来时就换界面语言，页面上的文字可能停在原来的语言，要等有新内容才变。
 
 **Mac 和 Windows**
 
@@ -18,6 +19,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 **Mac**
 
 - Fixed: in a panel such as the one behind “Automatic Updates · Stable”, the switch was picked as soon as the panel opened, with a square frame around it, and clicking it did the same. Now it is picked only with Keyboard navigation turned on in System Settings › Keyboard: Tab gets to the switch, the space bar turns it, and the frame follows its shape. The frames of buttons, menus and lists to choose from follow their rounded corners too.
+- Fixed: when you changed the language just after opening a task or a chat, before it had loaded, the page could stay in the old language until something new came in.
 
 **Mac and Windows**
 

@@ -116,6 +116,8 @@ package final class RecordModel {
     /// `early`: the live view at `path`, asked for while the run's record was still on its way
     /// (`read`); used while it is still the view the page shows.
     package func loadServed(early: (path: String, view: Task<JSON?, Never>)? = nil) {
+        if early == nil { ahead?.cancel() }
+        ahead = nil
         let until = replayedSeq
         let last = until ?? lastSeq
         viewTask?.cancel()
@@ -559,6 +561,9 @@ package final class RecordModel {
     /// When the last read of the live view set out (`Date.timeIntervalSinceReferenceDate`).
     @ObservationIgnored private var lastRead = 0.0
     @ObservationIgnored private var viewTask: Task<Void, Never>?
+    /// The view on its way ahead of the record (`read`), until a view is asked for again: that one is the newer,
+    /// and in the app's language now, which the address does not say.
+    @ObservationIgnored private var ahead: Task<JSON?, Never>?
     @ObservationIgnored private var logTask: Task<Void, Never>?
     @ObservationIgnored private var usageTask: Task<Void, Never>?
 
@@ -584,6 +589,7 @@ package final class RecordModel {
         // The view goes out with the run's record, not after it.
         let path = viewPath(shownSessions[0], until: nil)
         let early = replay == nil && within == nil ? (path: path, view: Task { [api] in try? await api.get(path) }) : nil
+        ahead = early?.view
         do {
             let data = try await api.get("\(reads)?events=0")
             runJSON = data["run"]
@@ -601,7 +607,7 @@ package final class RecordModel {
             retryTask?.cancel()
             retryTask = nil
             retrying = nil
-            if let r = replay, r > lastSeq { early?.view.cancel(); replay = nil } else { loadServed(early: early) }
+            if let r = replay, r > lastSeq { early?.view.cancel(); replay = nil } else { loadServed(early: ahead == early?.view ? early : nil) }
             // A subagent's has no stream: its record's says when it did more.
             if within == nil { subscribe() }
         } catch {

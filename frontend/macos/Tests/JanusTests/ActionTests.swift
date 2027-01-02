@@ -8,6 +8,7 @@ import Testing
 
 // What the person does to a record while its agent writes: the log moves on with every request, as it
 // does under an agent that runs one command after another, and the service judges as the real one does.
+// And what the page shows of it when the person changes the language meanwhile.
 
 /// A service on a port of this Mac, with one chat. A `ServedReplay` cannot refuse what is sent, and these tests are about that.
 private final class BusyService: @unchecked Sendable {
@@ -20,6 +21,10 @@ private final class BusyService: @unchecked Sendable {
     private var sent: [JSON] = []
     private var performed: Set<String> = []
     private let rule: @Sendable (_ nth: Int, _ body: JSON) -> Answer?
+    /// The answers of the record kept back, in the order they were asked for, while it is held.
+    private var back: [@Sendable () -> Void]?
+    /// How often its view was asked for: what each calls it.
+    private var views = 0
 
     /// `rule` answers the `nth` action (from 1) instead of the service doing it.
     init(rule: @escaping @Sendable (Int, JSON) -> Answer? = { _, _ in nil }) async throws {
@@ -62,14 +67,32 @@ private final class BusyService: @unchecked Sendable {
             if path.contains("/stream") { return link.send(content: Data("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n".utf8), completion: .idempotent) }
             let (status, json) = answer(path, (try? JSON.parse(Data(body))) ?? .null)
             let data = json.data()
-            link.send(content: Data("HTTP/1.1 \(status) x\r\nContent-Type: application/json\r\nContent-Length: \(data.count)\r\nConnection: close\r\n\r\n".utf8) + data, completion: .contentProcessed { _ in link.cancel() })
+            let say = { @Sendable in
+                link.send(content: Data("HTTP/1.1 \(status) x\r\nContent-Type: application/json\r\nContent-Length: \(data.count)\r\nConnection: close\r\n\r\n".utf8) + data, completion: .contentProcessed { _ in link.cancel() })
+            }
+            let kept = lock.withLock {
+                guard path.contains("events=0"), self.back != nil else { return false }
+                self.back?.append(say)
+                return true
+            }
+            if !kept { say() }
         }
     }
+
+    /// The record is not answered until `letGo`.
+    func hold() { lock.withLock { back = [] } }
+    func letGo() { lock.withLock { let all = back ?? []; back = nil; return all }.forEach { $0() } }
+    var held: Int { lock.withLock { back?.count ?? 0 } }
+    var viewed: Int { lock.withLock { views } }
 
     private func answer(_ path: String, _ body: JSON) -> Answer {
         lock.withLock {
             seq += 1
             guard path.hasPrefix("/api/solos/s1") else { return (200, [:]) }
+            if path.contains("/view?") {
+                views += 1
+                return (200, ["seq": JSON(seq), "live": false, "title": JSON("view \(views)")])
+            }
             guard path.contains("/actions") else {
                 return (200, ["run": ["id": "s1", "kind": "chat", "status": "running"], "seq": JSON(seq), "live": true])
             }
@@ -140,5 +163,27 @@ struct ActionTests {
         defer { run.close() }
         #expect(await run.act(.served(["type": "approve", "key": "a-1"])))
         #expect(service.actions.count == 1 && store.toast == "这个请求已经在别处回答了" && store.problems.isEmpty)
+    }
+
+    /// Another language chosen while the record is on its way: the view asked for ahead of it, in the language before,
+    /// does not take the place of the one in the new.
+    @Test func aViewAskedForInTheLanguageBeforeIsLetGo() async throws {
+        let service = try await BusyService()
+        service.hold()
+        let stores = AppStores.forTests(service.api)
+        Self.kept.append(stores)
+        stores.root.present(.solo("s1"))
+        let run = try #require(stores.root.run)
+        defer { run.close() }
+        for _ in 0..<500 where service.held < 1 || service.viewed < 1 { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(service.held == 1 && service.viewed == 1 && !run.loaded)
+        run.refreshLocalizedState()
+        for _ in 0..<500 where run.state.title.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(run.state.title == "view 2")
+        service.letGo()
+        for _ in 0..<500 where !run.loaded { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(run.loaded)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(run.state.title != "view 1", "the view in the language before")
     }
 }
