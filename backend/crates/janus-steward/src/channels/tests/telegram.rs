@@ -382,6 +382,25 @@ async fn pictures_come_with_their_words_and_an_album_is_one_message() {
     let album = app.k.db.messages(0).unwrap().into_iter().find(|m| m.text == "一组").unwrap();
     assert_eq!(album.images.len(), 2);
 
+    // Each of an album may have words, and none is lost; passed on, they are not the person's.
+    let of = |album: &str, words: Option<&str>| {
+        let picture = json!({ "file_id": "b", "mime_type": "image/png" });
+        json!({ "document": picture, "media_group_id": album, "caption": words })
+    };
+    for words in [Some("按这份合同核对"), None, Some("这是报价")] {
+        t.message(ME, ME, of("h", words));
+    }
+    until("answered", || became(&app, "按这份合同核对\n这是报价") == Some(Delivery::Sent)).await;
+    for words in [None, Some("甲"), Some("乙")] {
+        let mut m = of("i", words);
+        m["forward_origin"] = json!({ "type": "user" });
+        t.message(ME, ME, m);
+    }
+    let passed = || app.k.db.messages(0).unwrap().into_iter().find_map(|m| m.passed_on.map(|p| (m.text, p)));
+    until("here", || passed().is_some()).await;
+    assert_eq!(passed().unwrap(), (String::new(), "甲\n乙".to_string()));
+    until("answered", || became(&app, "") == Some(Delivery::Sent)).await;
+
     // Alone and not coming through, it is said so, without an address.
     let gone = json!({ "ok": false, "error_code": 400, "description": "Bad Request: file is too big" });
     t.script().answers.insert("getFile", vec![(400, gone)].into());

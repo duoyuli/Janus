@@ -247,6 +247,15 @@ fn picture_of(m: &Value) -> Option<Media> {
     Some(Media { at, key: None })
 }
 
+/// The words of two messages of an album, where each has some: a line after the other's.
+fn both(before: Option<String>, more: Option<String>) -> Option<String> {
+    match (before, more) {
+        (Some(a), Some(b)) if !a.is_empty() && !b.is_empty() => Some(format!("{a}\n{b}")),
+        (Some(a), Some(b)) => Some(a + &b),
+        (a, b) => a.or(b),
+    }
+}
+
 /// The messages of `updates`, an album one message. Their times keep the order they came in: Telegram gives
 /// only the second.
 fn incoming(updates: &[Value]) -> Vec<Incoming> {
@@ -269,8 +278,8 @@ fn incoming(updates: &[Value]) -> Vec<Incoming> {
             one.pictures.extend(picture_of(m));
             one.pictures.truncate(janus_model::attachments::MAX_IMAGES);
             one.files.extend(file);
-            one.text = text.or(one.text.take());
-            one.passed_on = passed_on.filter(|t| !t.is_empty() || one.passed_on.is_none()).or(one.passed_on.take());
+            one.text = both(one.text.take(), text);
+            one.passed_on = both(one.passed_on.take(), passed_on);
             continue;
         }
         let sent = m["date"].as_i64().map_or_else(now_ms, |s| (s * 1000 + 999).min(now_ms()));
