@@ -11,10 +11,18 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 修复：一个安全问题。在会询问的权限模式下，Agent 请求运行命令或调用你的工具时，如果在内容里写上 Janus 自己工具的名字，Janus 会不问你就同意，对话和任务记录里也不显示这一次。Claude Code 和 Antigravity 调用你的 MCP 工具时会这样；OpenCode 只在项目的 `opencode.json` 里设了要询问时会这样，命令也包括在内。从 2026.12.11.3 起就有。现在 Janus 不再看这些内容，照常来问你，也照常显示；更新前没显示的，更新后仍然不显示。
 - 修复：Claude Code 在会询问的权限模式下，到资源库里找工具（find_tools）也会来问一次。它只是查有哪些工具，现在不再问；真正调用你的工具时照旧问。
 
+**Mac**
+
+- 修复：点开「自动更新 · 稳定版」这样的弹窗，里面的开关一打开就被选中，外面套着一个方框，用鼠标点开关也会出现。现在只有在「系统设置 › 键盘」里打开了「键盘导航」才会选中：按 Tab 走到开关，按空格切换，框贴着开关的形状。按钮、菜单和选择列表的框也贴着各自的圆角。
+
 **Mac and Windows**
 
 - Fixed: a security problem. In a permission mode that asks, when an agent asked to run a command or call one of your tools and put the name of one of Janus's own tools in what it passed along, Janus agreed without asking you and left the call out of the chat and the task's record. This could happen with Claude Code and Antigravity calling your MCP tools, and with OpenCode, commands included, where a project's `opencode.json` makes it ask, since 2026.12.11.3. Janus no longer goes by any of that: it asks you and shows the call as usual. Calls left out before this update stay left out.
 - Fixed: in a permission mode that asks, Claude Code also asked before looking up tools in your library (find_tools). That only finds out which tools there are, so it no longer asks; calling one of your tools still does.
+
+**Mac**
+
+- Fixed: in a panel such as the one behind “Automatic Updates · Stable”, the switch was picked as soon as the panel opened, with a square frame around it, and clicking it did the same. Now it is picked only with Keyboard navigation turned on in System Settings › Keyboard: Tab gets to the switch, the space bar turns it, and the frame follows its shape. The frames of buttons, menus and lists to choose from follow their rounded corners too.
 
 ## 2027.01.02
 
