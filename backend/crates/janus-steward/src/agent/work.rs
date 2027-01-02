@@ -925,7 +925,7 @@ impl Steward {
             self.note_failure(Job::Organize, None);
             let _acting = self.state.acting.lock().unwrap();
             if !self.back_stopped(era) {
-                self.k.db.note_nothing_new(now_ms())?;
+                self.k.db.note_nothing(ActivityData::NothingNew(crate::store::activity::NothingNewLog {}), now_ms())?;
                 self.steward_changed();
             }
             return Ok(Looked::Over);

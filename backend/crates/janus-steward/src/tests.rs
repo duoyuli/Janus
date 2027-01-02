@@ -720,7 +720,10 @@ async fn what_the_person_settles_stays_settled() {
             )
             .unwrap();
     }
-    assert!(app.brief_materials(0, Lang::Zh).unwrap().contains("记了：给王总发报价"), "noted, so far");
+    assert!(
+        app.brief_materials(Some(0)).unwrap().words(&app.k.clock(), Lang::Zh).contains("记了：给王总发报价"),
+        "noted, so far"
+    );
 
     app.mark_follow_up(&done, FollowUpState::Done).unwrap();
     settle(&app, SettleAs::Dismissed, &[(&dismissed, FollowUpState::Open)]);
@@ -730,7 +733,7 @@ async fn what_the_person_settles_stays_settled() {
 
     app.remind_due_follow_ups().unwrap();
     assert!(app.k.db.messages(0).unwrap().iter().all(|m| m.kind != crate::store::MessageKind::Due), "no reminder");
-    let materials = app.brief_materials(0, Lang::Zh).unwrap();
+    let materials = app.brief_materials(Some(0)).unwrap().words(&app.k.clock(), Lang::Zh);
     for text in ["给王总发报价", "参加周会", "回复广告邮件"] {
         assert!(!materials.contains(text), "{text} is not brought up: {materials}");
     }
@@ -830,6 +833,7 @@ async fn the_steward_closes_and_changes_follow_ups_and_both_undo() {
 #[tokio::test]
 async fn the_brief_comes_at_its_time_once_a_day() {
     let (app, d) = ready("brief");
+    crate::brief_news_tests::open_follow_up(&app, "due", janus_base::util::now_ms() + 3_600_000);
     let f = d.join("inbox");
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("meeting.md"), "周三 15:00 和设计评审").unwrap();
@@ -1003,6 +1007,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     std::fs::remove_file(&start).unwrap();
 
     // A failed look does not hold back the day's brief.
+    crate::brief_news_tests::open_follow_up(&app, "due", janus_base::util::now_ms() + 3_600_000);
     app.state.failure.lock().unwrap().insert(
         crate::agent::work::Job::Organize,
         crate::Failure { at: 0, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) },

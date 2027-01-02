@@ -121,7 +121,7 @@ AREAS = (
     Area("管家：信息源和账号", r"steward.*(connect|source|accountdetails)|servicemarks|sourcemark|state/connectsheet", ("connectors",), ("steward-sources", "steward-accounts")),
     Area("管家：Wiki 和「关于你」", r"steward.*wiki|wikistore|wire/wiki|about_you", ("steward-wiki-sync", "about-you"), ("wiki", "wiki-sync")),
     Area("管家：收拾文件夹", r"steward.*tidy", ("steward-tidy",), ("steward-sources",)),
-    Area("管家：简报页", r"routine|steward.*brief", ("steward-routines",), ("steward-routines", "steward-briefs")),
+    Area("管家：简报页", r"routine|steward.*brief", ("steward-routines", "steward-brief"), ("steward-routines", "steward-briefs")),
     Area("管家：读会话", r"steward.*(sessions|earlier)|keptsession", ("steward-sessions",), ("steward-sources",)),
     Area("管家：自身状况", r"steward.*health", ("steward_health",), ("steward-health",)),
     Area("管家：跟进和主动告诉", r"steward.*(follow_?up|settling|held|today|undo)", ("steward-follow-ups", "steward-told", "undo-order"), ("steward-follow-ups", "steward-handoffs", "undo-order")),

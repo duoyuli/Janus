@@ -662,7 +662,7 @@ mod tests {
         use crate::store::activity::TidiedLog;
         use crate::store::activity::TidyLookedLog;
         use crate::store::activity::WikiLog;
-        use crate::store::activity::{CheckedLog, NothingNewLog, Timed, TriedLog};
+        use crate::store::activity::{BriefNothingLog, CheckedLog, NothingNewLog, Timed, TriedLog};
         use crate::store::activity::{RoutineChangedLog, RoutineDraftedLog};
         use crate::store::routines::RoutineState;
         let row = |data: ActivityData| {
@@ -706,6 +706,7 @@ mod tests {
             ),
             (ActivityData::Organized(OrganizedLog { since: 0, until: 1, count: 4 }), "Organized 4 new items"),
             (ActivityData::NothingNew(NothingNewLog {}), "Looked: nothing new"),
+            (ActivityData::BriefNothing(BriefNothingLog {}), "Looked: nothing new for a brief"),
             (ActivityData::Tried(TriedLog { what: Timed::Brief, slot: 0, made_up: false }), "Began on time"),
             (
                 ActivityData::Checked(CheckedLog { source: s("s"), slot: 0, made_up: false, went: None }),

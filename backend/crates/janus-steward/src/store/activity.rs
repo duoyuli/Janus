@@ -25,6 +25,7 @@ wire_enum! {
         Revisited = "revisited",
         Collected = "collected",
         Brief = "brief",
+        BriefNothing = "brief_nothing",
         Dispatched = "dispatched",
         Drafted = "drafted",
         Relayed = "relayed",
@@ -111,7 +112,7 @@ pub struct OrganizedLog {
 
 /// A look over what came in found nothing to look at, so the agent was not woken: the look was
 /// made all the same, and the next is an interval after it. Only the newest is kept
-/// (`StewardDb::note_nothing_new`), and where the next look reads from stays `OrganizedLog::until`.
+/// (`StewardDb::note_nothing`), and where the next look reads from stays `OrganizedLog::until`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NothingNewLog {}
 
@@ -176,6 +177,11 @@ pub struct BriefLog {
     /// How many items each source took in since the brief before.
     pub collected: Vec<SourceCount>,
 }
+
+/// A brief's time came and there was nothing new to write (`Gathered::is_news`), so the agent was not asked:
+/// the day is done all the same. Only the newest is kept (`StewardDb::note_nothing`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BriefNothingLog {}
 
 /// How many items one source took in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -495,6 +501,7 @@ activity_data! {
     Revisited(RevisitedLog),
     Collected(CollectedLog),
     Brief(BriefLog),
+    BriefNothing(BriefNothingLog),
     Dispatched(DispatchedLog),
     Drafted(DraftedLog),
     Relayed(RelayedLog),

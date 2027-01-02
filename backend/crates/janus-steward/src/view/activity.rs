@@ -41,6 +41,9 @@ pub(crate) fn activity_line(e: &Activity, l: Lang) -> String {
         },
         // The brief's title needs the clock: `log_page` writes this row.
         ActivityData::Brief(_) => String::new(),
+        ActivityData::BriefNothing(_) => {
+            tr!(l, "看过了，没有新情况", "Looked: nothing new for a brief")
+        }
         ActivityData::Dispatched(d) => tr!(l, "{}：{}", "{}: {}", d.to.goes(l), d.goal),
         ActivityData::Drafted(d) => {
             tr!(l, "起草了草稿 {}（{}）：{}", "Wrote draft {} ({}): {}", d.code, d.to.goes(l), d.goal)
@@ -201,7 +204,10 @@ pub(super) fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
         ActivityKind::FollowUp | ActivityKind::FollowUpChanged | ActivityKind::FollowUpClosed => {
             tr!(l, "跟进", "Follow-up")
         }
-        ActivityKind::Brief | ActivityKind::RoutineChanged | ActivityKind::RoutineDrafted => {
+        ActivityKind::Brief
+        | ActivityKind::BriefNothing
+        | ActivityKind::RoutineChanged
+        | ActivityKind::RoutineDrafted => {
             tr!(l, "简报", "Brief")
         }
         ActivityKind::Revisited => tr!(l, "回看", "Revisit"),

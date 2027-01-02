@@ -1,7 +1,7 @@
 //! The daily brief. At the person's time, once a look has made follow-ups and the wiki of what
 //! came in, Janus asks the conversation's agent for it, with what it gathered since the last
-//! brief (`ask_brief`): how the follow-ups changed and which are due soon, the wiki's changed
-//! pages and latest journal pages. The agent's answer to that ask is the brief: kept, logged, and
+//! brief (`ask_brief`, `brief_news`); with nothing new in it the agent is not woken, and the page says it
+//! looked (`leave_brief_out`). The agent's answer to that ask is the brief: kept, logged, and
 //! sent to a chat channel when the person chose so (`keep_brief`); it stays in the agent's context like
 //! any answer.
 //!
@@ -15,13 +15,12 @@ use crate::Steward;
 use crate::agent::conversation::Asked;
 use crate::agent::work::Job;
 use crate::store::StewardDb;
-use crate::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, SourceCount, Timed};
+use crate::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, BriefNothingLog, SourceCount, Timed};
 use crate::store::channels::ChannelsDb;
 use crate::store::wiki::FollowUpState;
 use crate::store::wiki::WikiDb;
 use crate::store::{Message, MessageKind, Via};
 use crate::view::joined;
-use crate::wiki::page::parse;
 use anyhow::{Result, bail};
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
@@ -179,21 +178,18 @@ const TITLE_WORDS: &[&str] = &[
     "dec",
 ];
 
-/// How far ahead a follow-up counts as due soon for the brief.
-const DUE_SOON_MS: i64 = 2 * DAY_MS;
-
 impl Steward {
     /// Today's brief to begin now, when it is due: its time has come, and today none was written
-    /// (even one deleted since) and none is asked for and waiting. One missed, that failed or was
-    /// cut off is made up for once when Janus is opened, while it is still that day
-    /// (`janus_kernel::when`); the next is tomorrow's, or by hand.
+    /// (even one deleted since), nor left out with nothing new, and none is asked for and waiting. One
+    /// missed, that failed or was cut off is made up for once when Janus is opened, while it is still
+    /// that day (`janus_kernel::when`); the next is tomorrow's, or by hand.
     pub(super) fn brief_due(&self, s: &crate::Settings) -> Result<Option<Try>> {
         let Some(slot) = self.brief_slot(s)?.filter(|_| !self.state.briefing.is_up()) else { return Ok(None) };
         let tried = self.k.db.last_tried(Timed::Brief)?;
         Ok(self.k.opening.due(slot, None, tried.as_ref()))
     }
 
-    /// The time of today's brief, once it has come and while none was written today.
+    /// The time of today's brief, once it has come and while today's is neither written nor left out.
     pub(super) fn brief_slot(&self, s: &crate::Settings) -> Result<Option<i64>> {
         if !s.brief_on {
             return Ok(None);
@@ -201,8 +197,33 @@ impl Steward {
         let at = s.brief_at.get();
         let (midnight, minute) = self.k.clock().today();
         // Written today, before its time too: the person asked for it early.
-        let written = self.k.db.latest_activity(ActivityKind::Brief)?.is_some_and(|e| e.at >= midnight);
-        Ok((minute >= at && !written).then_some(midnight + at * 60 * 1000))
+        let today = |kind| anyhow::Ok(self.k.db.latest_activity(kind)?.is_some_and(|e| e.at >= midnight));
+        let over = today(ActivityKind::Brief)? || today(ActivityKind::BriefNothing)?;
+        Ok((minute >= at && !over).then_some(midnight + at * 60 * 1000))
+    }
+
+    /// Whether today's brief, asked for by its time, has anything to say. What cannot be read is no
+    /// reason to leave it out.
+    pub(super) fn brief_has_news(&self) -> bool {
+        let (midnight, _) = self.k.clock().today();
+        let gathered = self.k.db.brief_before(midnight).and_then(|b| self.brief_materials(b.map(|b| b.at)));
+        janus_base::config::logged(gathered, "gathering for the brief").is_none_or(|g| g.is_news())
+    }
+
+    /// Leave today's brief out: there is nothing new to write. The day is done, and the page says so.
+    pub(super) fn leave_brief_out(&self) -> Result<()> {
+        self.k.db.note_nothing(ActivityData::BriefNothing(BriefNothingLog {}), now_ms())?;
+        self.note_failure(Job::Brief, None);
+        self.steward_changed();
+        Ok(())
+    }
+
+    /// When today's brief was left out with nothing new; none once one is written all the same.
+    pub(super) fn brief_left_out(&self) -> Result<Option<i64>> {
+        let (midnight, _) = self.k.clock().today();
+        let at = |kind| anyhow::Ok(self.k.db.latest_activity(kind)?.map(|e| e.at));
+        let written = at(ActivityKind::Brief)?;
+        Ok(at(ActivityKind::BriefNothing)?.filter(|at| *at >= midnight && written.is_none_or(|w| w < *at)))
     }
 
     /// The minute's check found the brief due: ask for it, and let the answer come on its own,
@@ -234,8 +255,8 @@ impl Steward {
         let l = self.k.language();
         // Since the brief before today's: one written again today covers the whole day again.
         let (midnight, _) = self.k.clock().today();
-        let since = self.k.db.brief_before(midnight)?.map(|b| b.at).unwrap_or_else(|| now_ms() - DAY_MS);
-        let materials = self.brief_materials(since, l)?;
+        let materials =
+            self.brief_materials(self.k.db.brief_before(midnight)?.map(|b| b.at))?.words(&self.k.clock(), l);
         let ask = Message {
             id: new_id("b"),
             kind: MessageKind::Brief,
@@ -248,86 +269,6 @@ impl Steward {
             pages: vec![],
         };
         Ok(Some(self.steward_ask(&ask, || true, Some(briefing))))
-    }
-
-    /// What Janus gathers for the brief since `since` (the last brief): how the follow-ups
-    /// changed, those due within two days or overdue, the wiki's changed pages and the latest
-    /// journal pages. A follow-up the person settled (done, ignored, deleted) is left out: it
-    /// is not brought up again.
-    pub(super) fn brief_materials(&self, since: i64, l: Lang) -> Result<String> {
-        let c = self.k.clock();
-        let now = c.now;
-        let none = || tr!(l, "- 没有", "- none");
-        let settled = |id: &str| -> Result<bool> { Ok(self.k.db.follow_up(id)?.is_none_or(|f| f.state().by_person())) };
-        let mut changed: Vec<String> = vec![];
-        for e in self.k.db.activity_between(since, now + 1)?.iter().filter(|e| e.undone_at.is_none()) {
-            let follow_up = match &e.data {
-                ActivityData::FollowUp(f) => &f.follow_up,
-                ActivityData::FollowUpChanged(f) => &f.follow_up,
-                ActivityData::FollowUpClosed(f) => &f.follow_up,
-                _ => continue,
-            };
-            if settled(follow_up)? {
-                continue;
-            }
-            changed.push(match &e.data {
-                ActivityData::FollowUp(f) => tr!(l, "- 记了：{}", "- noted: {}", f.text),
-                ActivityData::FollowUpChanged(f) => tr!(l, "- 改了：{}（{}）", "- changed: {} ({})", f.text, f.why),
-                ActivityData::FollowUpClosed(f) => tr!(l, "- 关掉了：{}（{}）", "- closed: {} ({})", f.text, f.why),
-                _ => continue,
-            });
-        }
-        let due: Vec<String> = self
-            .k
-            .db
-            .follow_ups(now)?
-            .iter()
-            .filter(|f| f.is_open() && f.due.is_some_and(|d| d <= now + DUE_SOON_MS))
-            .map(|f| {
-                let when = c.format(f.due.unwrap_or_default(), "%Y-%m-%d %H:%M");
-                match f.due.is_some_and(|d| d < now) {
-                    true => tr!(l, "- {}（截止 {when}，已过）", "- {} (due {when}, past)", f.text),
-                    false => tr!(l, "- {}（截止 {when}）", "- {} (due {when})", f.text),
-                }
-            })
-            .collect();
-        let store = self.wiki();
-        let mut seen: Vec<String> = vec![];
-        let mut pages: Vec<String> = vec![];
-        // Newest first: a page is as it stands, or as it was when it was taken out.
-        for commit in store.log_between(since, now + 1) {
-            for p in commit.pages {
-                if seen.contains(&p) {
-                    continue;
-                }
-                let text = store.read(&p).ok().flatten().map(|p| p.text);
-                let text = text.or_else(|| store.show(&format!("{}^", commit.sha), &p));
-                if !text.is_some_and(|t| parse(&t).private) {
-                    pages.push(p.clone());
-                }
-                seen.push(p);
-            }
-        }
-        let pages: Vec<String> = pages.iter().map(|p| format!("- {}", crate::wiki::store::title(p))).collect();
-        let journal: Vec<String> = [now - DAY_MS, now]
-            .map(|t| c.format(t, "%Y-%m-%d"))
-            .into_iter()
-            .filter(|d| store.pages().iter().any(|p| crate::wiki::store::title(&p.name) == *d))
-            .collect();
-        let list = |v: Vec<String>| if v.is_empty() { none() } else { v.join("\n") };
-        let journal = match journal.is_empty() {
-            true => tr!(l, "没有", "none"),
-            false => journal.join(&tr!(l, "、", ", ")),
-        };
-        Ok(tr!(
-            l,
-            "上一份简报以来（{}）跟进的变化：\n{}\n\n两天内到期或已过期的跟进：\n{}\n\nWiki 改过的页：\n{}\n\n最近的日记页（用 read_page 读）：{journal}",
-            "How the follow-ups changed since the last brief ({}):\n{}\n\nFollow-ups due within two days or past due:\n{}\n\nWiki pages changed:\n{}\n\nThe latest journal pages (read them with read_page): {journal}",
-            c.format(since, "%Y-%m-%d %H:%M"),
-            list(changed),
-            list(due),
-            list(pages)
-        ))
     }
 
     /// Keep `m`, the agent's answer to the ask for the brief, as the brief: with how much came in

@@ -214,7 +214,7 @@ fn resolved(e: &Event) -> bool {
 }
 
 /// Whether `member.status` event `e` is a lead's turn ending (a chat's agent being one).
-fn turn_ended(e: &Event) -> bool {
+pub(super) fn turn_ended(e: &Event) -> bool {
     e.subtask.is_none()
         && e.data.as_ref().and_then(|d| d["note"].as_str()).and_then(StatusNote::parse) == Some(StatusNote::TurnOver)
 }

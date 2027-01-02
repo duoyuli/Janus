@@ -11,9 +11,7 @@ pub mod tidy;
 pub mod troubles;
 pub mod wiki;
 
-use crate::store::activity::{
-    Activity, ActivityData, ActivityKind, CheckedLog, NothingNewLog, Timed, TriedLog, activity_of,
-};
+use crate::store::activity::{Activity, ActivityData, ActivityKind, CheckedLog, Timed, TriedLog, activity_of};
 use crate::store::channels::{ChannelKind, Delivery, OutboxKind, put_outbox_in};
 use anyhow::Result;
 use janus_base::wire_enum;
@@ -452,9 +450,9 @@ pub trait StewardDb {
     /// The latest activity row of `kind`.
     fn latest_activity(&self, kind: ActivityKind) -> Result<Option<Activity>>;
 
-    /// Note at `at` a look over what came in that found nothing, in place of the one before it:
-    /// a look every few minutes leaves one row, not a row each.
-    fn note_nothing_new(&self, at: i64) -> Result<()>;
+    /// Note `nothing` at `at`, that it looked and found nothing (`NothingNew`, `BriefNothing`), in place of the
+    /// one before it: a look every few minutes leaves one row, not a row each.
+    fn note_nothing(&self, nothing: ActivityData, at: i64) -> Result<()>;
 
     /// When a look over what came in was last made, whether it found anything (`Organized`) or
     /// not (`NothingNew`); none before the first.
@@ -808,8 +806,8 @@ impl StewardDb for Db {
             .optional()?)
     }
 
-    fn note_nothing_new(&self, at: i64) -> Result<()> {
-        let e = Activity::new(ActivityData::NothingNew(NothingNewLog {}), None, at);
+    fn note_nothing(&self, nothing: ActivityData, at: i64) -> Result<()> {
+        let e = Activity::new(nothing, None, at);
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM steward_activity WHERE kind = ?1", params![e.kind().as_str()])?;
@@ -1212,12 +1210,13 @@ impl StewardDb for Db {
 
     fn activity(&self, limit: usize) -> Result<Vec<Activity>> {
         self.rows(
-            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind NOT IN (?1, ?2, ?3, ?4) ORDER BY at DESC, id DESC LIMIT ?5",
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind NOT IN (?1, ?2, ?3, ?4, ?5) ORDER BY at DESC, id DESC LIMIT ?6",
             params![
                 ActivityKind::Organized.as_str(),
                 ActivityKind::NothingNew.as_str(),
                 ActivityKind::Tried.as_str(),
                 ActivityKind::Checked.as_str(),
+                ActivityKind::BriefNothing.as_str(),
                 limit as i64
             ],
             activity_of,
