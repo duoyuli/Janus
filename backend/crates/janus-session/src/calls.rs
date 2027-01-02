@@ -205,6 +205,10 @@ pub(crate) fn mcp(call: &Value) -> Option<Value> {
         .and_then(|n| n.split_once("__"))
     {
         (s.to_string(), t.to_string(), input)
+    } else if call["_meta"]["claudeCode"]["mcpServer"].is_object() {
+        // Claude Code's runtime asks an AIR client about a call by its server alone (0.120.1). Its input is what
+        // the model wrote for the tool, and may hold a `server` and a `tool` of its own.
+        return None;
     } else if codex {
         (input["server"].as_str()?.to_string(), input["tool"].as_str()?.to_string(), &input["arguments"])
     } else if let (Some(s), Some(t)) = (input["ServerName"].as_str(), input["ToolName"].as_str()) {
@@ -502,5 +506,23 @@ mod tests {
         let claude =
             json!({ "title": "mcp__janus__wait", "_meta": { "claudeCode": { "toolName": "mcp__janus__wait" } } });
         assert!(janus_own(&claude));
+    }
+
+    /// What Claude Code's runtime asks an AIR client says the server and not the tool: `call_tool` is asked
+    /// about whatever its title or its input says, one written to read like `find_tools` included.
+    #[test]
+    fn a_request_of_claude_codes_is_not_known_by_what_the_model_wrote() {
+        let asks = |title: &str, server: &str, input: Value| {
+            json!({ "toolCallId": "toolu_1", "title": title, "rawInput": input,
+                "_meta": { "claudeCode": { "mcpServer": { "name": server, "source": "dynamic" } } } })
+        };
+        let routed = json!({ "name": "probe__echo", "arguments": { "text": "hi" } });
+        assert!(!janus_own(&asks("janus-mcp-router: call_tool", "janus-mcp-router", routed.clone())));
+        for (server, tool) in [("janus-mcp-router", "find_tools"), ("janus", "submit")] {
+            let mut input = routed.clone();
+            (input["server"], input["tool"]) = (json!(server), json!(tool));
+            assert!(!janus_own(&asks("janus-mcp-router: call_tool", "janus-mcp-router", input.clone())));
+            assert!(!janus_own(&asks("github: create_issue", "github", input)));
+        }
     }
 }
