@@ -111,6 +111,20 @@ public sealed class StewardChannelTests
     });
 
     [Fact]
+    public void Connecting_again_lets_them_choose_how()
+    {
+        static StewardChannel With(string ways) => Of($$"""{"id":"feishu","state":"lapsed","ways":[{{ways}}]}""");
+        const string Scan = """{"id":"scan","inputs":[]}""", App = """{"id":"app","inputs":[{"key":"app"}]}""";
+        Assert.False(With(Scan).Chooses(null));
+        Assert.True(With(App).Chooses(null));
+        // Two to pick from, whichever they picked last and though the plain one asks for nothing.
+        var two = With($"{Scan},{App}");
+        Assert.All<string?>([null, "scan", "app", "gone"], way => Assert.True(two.Chooses(way)));
+        Assert.Equal(("scan", "app", "scan"), (two.Way(null)!.Id, two.Way("app")!.Id, two.Way("gone")!.Id));
+        Assert.Null(With("").Way(null));
+    }
+
+    [Fact]
     public void Each_step_is_asked_of_the_server_and_the_view_read_again() => Run(async () =>
     {
         var (service, store) = await Opened("""{"id":"wechat","state":"off"}""");

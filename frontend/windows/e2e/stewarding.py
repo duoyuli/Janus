@@ -1166,6 +1166,21 @@ def feishu_connected(ctx, c, f):
     app.until(lambda s: phone(s)["state"] == "connected", "认出本人，连上了", timeout=60)
     wait(lambda: len(f.sent) > greeted, "打招呼", 20)
     c(f.sent[-1]["receive_id"] == "ou_me" and os.path.exists(secret), "发来数字的人就是本人")
+
+    # No longer known there: connected again by either way, with no need to disconnect first.
+    f.off = 20002
+    f.cut()
+    app.until(lambda s: phone(s)["state"] == "lapsed" and "重新连接" in s["clickable"], "失效了，能重新连接", timeout=60)
+    app.do("click 重新连接")
+    st = app.until(lambda s: {scan["button"], by_hand["name"]} <= set(s["clickable"]), "点「重新连接」先列出两种连法")
+    c(phone(st)["state"] == "lapsed" and "断开" in st["clickable"], "还没开始扫码，也不用先断开")
+    both("steward-feishu-again", "失效后点了「重新连接」，列着两种连法")
+    f.off = None
+    app.do(f"click {by_hand['name']}", f"fill {app_id} cli_e2e", f"fill {app_secret} {APP_SECRET}", f"click {by_hand['button']}")
+    st = app.until(lambda s: phone(s)["binding"] and phone(s)["binding"]["say"], "写着要发给机器人的数字", timeout=60)
+    wait(lambda: f.conn, "等数字的长连接", 20)
+    f.hand("n3", in_feishu("om_n3", "ou_me", phone(st)["binding"]["say"]["text"]))
+    app.until(lambda s: phone(s)["state"] == "connected" and not phone(s)["problem"], "手填的应用重新连上了", timeout=60)
     leaks = [name for name, text in everything_written(ctx) if APP_SECRET.encode() in text or TICKET.encode() in text]
     c(not leaks, f"App Secret 和票据没有出现在日志和驱动写的状态里（{leaks}）")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")

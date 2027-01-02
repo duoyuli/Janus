@@ -57,7 +57,7 @@ extension Snapshots {
         case "steward-drop-brief": await steward.dropStewardBrief(arg)
         case "steward-clear": await steward.clearStewardMessages()
         // A chat channel, in its own tab, as its buttons do (`steward-channel wechat open`, `way <id>` for another way to connect,
-        // `connect`, with what is filled in as `connect token=…`, `cancel`, `confirm`, `disconnect` once confirmed, `pin 123456`), and where reminders go
+        // `connect`, with what is filled in as `connect token=…`, `again` for 「重新连接」, `cancel`, `confirm`, `disconnect` once confirmed, `pin 123456`), and where reminders go
         // (`steward-channel wechat push`).
         case "steward-channel":
             let p = arg.split(separator: " ").map(String.init)
@@ -73,6 +73,8 @@ extension Snapshots {
                     return (String(f[..<at]), String(f[f.index(after: at)...]))
                 }
                 await steward.connectChannel(p[0], way: steward.stewardPanels.channelWay[p[0]], given: Dictionary(given) { $1 })
+            case "again":
+                if let w = steward.view?["channels"]["rows"].array.first(where: { $0["id"].str == p[0] }) { await steward.connectChannelAgain(w) }
             case "confirm": await steward.confirmChannel(p[0])
             case "push": await steward.setPushChannel(p[0])
             case "cancel": await steward.cancelChannel(p[0])
