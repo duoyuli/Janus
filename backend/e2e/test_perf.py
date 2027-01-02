@@ -410,6 +410,22 @@ class LetGoTest(unittest.TestCase):
             self.assertEqual(len(m.runs), len(whole.runs), "没有一轮量了两遍")
             self.assertEqual(len(here[compare.NOW].seen["场景7"]), len([v for v, names in whole.runs if v == compare.NOW and "场景7" in names]))
 
+    def test_a_turn_gets_something_done_even_when_others_wait_all_along(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(inside, "say"):
+            asked = []
+            side = mock.Mock(ask=lambda **what: asked.append(what) or {}, took=lambda got: got)
+            before = None
+            for turn in range(3):
+                out = os.path.join(tmp, str(turn))
+                os.makedirs(out)
+                open(os.path.join(out, inside.Rounds.ASKED), "w").close()
+                rounds = inside.Rounds({compare.NOW: side}, out, before)
+                with self.assertRaises(inside.LetGo):
+                    for n in range(5):
+                        rounds.measure(compare.NOW, {f"场景{n}"})
+                before = os.path.join(out, inside.Rounds.FILE)
+                self.assertEqual(len(asked), turn + 1)
+
 
 class SceneTest(unittest.TestCase):
     def test_scenes_have_names_of_their_own(self):

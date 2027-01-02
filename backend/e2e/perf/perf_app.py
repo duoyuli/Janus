@@ -86,12 +86,12 @@ def on_mac(commits, flags, out):
         if building:
             let_go(building)
         argv = [f"{vm.CLT}/usr/bin/python3", "-I", vm.guest_dir("perf", NOW, "repo", *INSIDE.split("/")), *sides, "--out", vm.guest_dir("perf", "out"), *flags]
-        # 先构建，再排队：占着测试的锁编译，别人只能干等。
-        while True:
+        # 先构建，再排队：占着测试的锁编译，别人只能干等。还没开始时让一次，以后每次轮到都至少量完一轮。
+        lock = machine_lock("just perf-app")
+        if lock and tests_wait():
+            give_way(lock)
             lock = machine_lock("just perf-app")
-            if lock and tests_wait():
-                give_way(lock)
-                continue
+        while True:
             code = one_turn(vm, entries, argv, out, lock)
             if code != Rounds.CODE:
                 return code
@@ -103,6 +103,7 @@ def on_mac(commits, flags, out):
                 argv += ["--resume", vm.guest_dir("perf", Rounds.FILE)]
             entries[Rounds.FILE] = kept
             give_way(lock)
+            lock = machine_lock("just perf-app")
 
 
 def tests_wait():

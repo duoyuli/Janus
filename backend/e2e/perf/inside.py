@@ -119,7 +119,7 @@ def chosen(only, every):
 
 
 class LetGo(Exception):
-    """有人在等这台机器：量到这一轮为止，下次接着量。"""
+    """有人在等这台机器：量到这一轮为止，下次接着量。每次来至少量完一轮新的，不然总有人等时永远量不完。"""
 
 
 class Rounds:
@@ -129,7 +129,7 @@ class Rounds:
     CODE = 75
 
     def __init__(self, sides, out, before=None):
-        self.sides, self.out, self.done, self.at = sides, out, [], 0
+        self.sides, self.out, self.done, self.at, self.new = sides, out, [], 0, 0
         if before:
             with open(before, encoding="utf-8") as f:
                 self.done = json.load(f)
@@ -140,13 +140,14 @@ class Rounds:
             *was, got = self.done[self.at]
             if was != [version, asked]:
                 raise SystemExit("✗ 接不上以前量的：要量的场景变了")
-        elif os.path.exists(os.path.join(self.out, self.ASKED)):
+        elif self.new and os.path.exists(os.path.join(self.out, self.ASKED)):
             with open(os.path.join(self.out, self.FILE), "w", encoding="utf-8") as f:
                 json.dump(self.done, f, ensure_ascii=False)
             raise LetGo
         else:
             t, got = time.time(), side.ask(do="round", names=asked)
             self.done.append([version, asked, got])
+            self.new += 1
             say(f"  第 {len(self.done)} 次打开，{title(version)}，{len(got.get('metrics', {}))} 个场景（{time.time() - t:.0f} 秒）")
         self.at += 1
         return side.took(got)
