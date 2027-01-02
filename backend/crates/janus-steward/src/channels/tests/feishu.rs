@@ -744,6 +744,15 @@ async fn a_limit_is_waited_out_and_markdown_it_cannot_show_goes_as_words() {
     until("refused", || refused().is_some()).await;
     assert_ne!(refused().unwrap()["delivery"]["text"], "已发回飞书");
     assert_eq!(s.lock().unwrap().tried.len(), tried + 1);
+
+    // May it not send messages at all, nothing is said of files.
+    s.lock().unwrap().sends.push_back((400, json!({ "code": 99991672 }), None));
+    hand(&s, "e4", &event("om_4", ME, "answer 敏感"));
+    until("refused", || s.lock().unwrap().tried.len() == tried + 2).await;
+    until("noted", || refused().is_some_and(|m| m["delivery"]["ok"] == false)).await;
+    let why = refused().unwrap()["delivery"]["text"].as_str().unwrap().to_string();
+    assert!(why.contains("飞书没有收下") && !why.contains("文件"), "{why}");
+    assert_eq!(feishu(&app)["tone"], "green");
 }
 
 #[tokio::test]

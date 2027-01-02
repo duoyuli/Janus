@@ -242,8 +242,7 @@ fn app(c: &Creds) -> App {
 impl Feishu {
     fn unsent(&self, t: Trouble) -> Unsent {
         match t {
-            Trouble::Refused(_) => Unsent::Refused(t.to_string()),
-            Trouble::NotAllowed(_) => Unsent::NotAllowed,
+            Trouble::Refused(_) | Trouble::NotAllowed(_) => Unsent::Refused(t.to_string()),
             Trouble::Limited(wait) => Unsent::Wait(wait),
             Trouble::Away(_) => Unsent::Failed(t.to_string()),
             // Receiving finds out which, says so on the page, and pauses or stops the connection; off, it
@@ -398,7 +397,11 @@ impl Feishu {
         };
         let body = json!({ "receive_id": person, "msg_type": kind, "content": content.to_string(), "uuid": id });
         let path = "/open-apis/im/v1/messages?receive_id_type=open_id";
-        self.api.call(app, Method::POST, path, Some(&body), "发文件").await.map(drop)
+        // What is missing here is not the permission files take, which putting it there asked for.
+        self.api.call(app, Method::POST, path, Some(&body), "发文件").await.map(drop).map_err(|t| match t {
+            Trouble::NotAllowed(code) => Trouble::Refused(code),
+            t => t,
+        })
     }
 
     /// Put the reaction that shows the bot is at work on message `of`: what takes it off again. Dropped
@@ -496,6 +499,7 @@ impl Channel for Feishu {
         Box::pin(async move {
             self.post_file(&app(c), &c.link.user_id, id, file).await.map_err(|t| match t {
                 Trouble::Refused(code) if TOO_BIG.contains(&code) => Unsent::TooBig,
+                Trouble::NotAllowed(_) => Unsent::NotAllowed,
                 t => self.unsent(t),
             })
         })
