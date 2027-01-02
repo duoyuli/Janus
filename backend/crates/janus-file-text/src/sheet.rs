@@ -2,7 +2,7 @@
 
 use crate::Why;
 use crate::out::Out;
-use calamine::{Data, DataRef, DataType, Ods, OdsError, Reader, Xls, XlsError, Xlsb, Xlsx, XlsxError};
+use calamine::{Data, DataRef, DataType, Ods, OdsError, Reader, SheetType, Xls, XlsError, Xlsb, Xlsx, XlsxError};
 use std::io::Cursor;
 
 /// Cells far to the right of the last one are not kept in their column past this many.
@@ -14,18 +14,27 @@ pub fn text(bytes: &[u8], out: &mut Out) -> Result<(), Why> {
         XlsxError::Password => Why::Locked,
         _ => Why::Broken,
     })?;
-    for name in book.sheet_names() {
+    for name in names(&book) {
         if out.full() {
             break;
         }
         out.over(&name);
         // Cell by cell: one stray cell in the last row would make the whole sheet as large as it can be.
-        let Ok(mut cells) = book.worksheet_cells_reader(&name) else { continue };
+        let Ok(mut cells) = book.worksheet_cells_reader(&name) else {
+            out.miss();
+            continue;
+        };
         let mut at = At::default();
-        while let Some(c) = cells.next_cell().map_err(|_| Why::Broken)? {
-            if out.full() {
-                break;
-            }
+        while !out.full() {
+            let c = match cells.next_cell() {
+                Ok(Some(c)) => c,
+                Ok(None) => break,
+                // Where it goes on is not known: the other sheets are read.
+                Err(_) => {
+                    out.miss();
+                    break;
+                }
+            };
             let (row, col) = c.get_position();
             at.cell(row, col, c.get_value(), out);
         }
@@ -68,14 +77,21 @@ pub fn old(bytes: &[u8], out: &mut Out) -> Result<(), Why> {
     sheets(book, out)
 }
 
+/// The sheets with cells in them: a chart can be one of its own.
+fn names<'a>(book: &impl Reader<Cursor<&'a [u8]>>) -> Vec<String> {
+    let sheets = book.sheets_metadata().iter();
+    sheets.filter(|s| !matches!(s.typ, SheetType::ChartSheet | SheetType::Vba)).map(|s| s.name.clone()).collect()
+}
+
 fn sheets<'a>(mut book: impl Reader<Cursor<&'a [u8]>>, out: &mut Out) -> Result<(), Why> {
-    for name in book.sheet_names() {
+    for name in names(&book) {
         if out.full() {
             break;
         }
         out.over(&name);
-        if let Ok(range) = book.worksheet_range(&name) {
-            rows(&range, out);
+        match book.worksheet_range(&name) {
+            Ok(range) => rows(&range, out),
+            Err(_) => out.miss(),
         }
     }
     Ok(())

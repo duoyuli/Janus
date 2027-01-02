@@ -13,6 +13,14 @@ fn text_of(bytes: impl Into<Vec<u8>>) -> String {
     }
 }
 
+/// What could be read of a file that is not whole.
+fn some_of(bytes: impl Into<Vec<u8>>) -> String {
+    match read_bytes(bytes) {
+        Reading::Text { text, cut: true } => text,
+        other => panic!("{other:?}"),
+    }
+}
+
 fn zipped(parts: &[(&str, &str)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(vec![]));
     for (name, text) in parts {
@@ -119,20 +127,79 @@ fn slides_are_read_in_the_order_they_are_shown_with_their_notes() {
     assert_eq!(text_of(said), "--- 1/2 ---\n先放的\n(notes)\n讲稿\n--- 2/2 ---\n后放的");
 }
 
-fn workbook(rows: &str) -> Vec<u8> {
+fn one_slide(body: &str) -> Vec<u8> {
     zipped(&[
+        ("ppt/presentation.xml", "<p:presentation><p:sldId r:id=\"a\"/><p:sldId r:id=\"b\"/></p:presentation>"),
+        (
+            "ppt/_rels/presentation.xml.rels",
+            "<Relationships><Relationship Id=\"a\" Type=\"x/slide\" Target=\"a.xml\"/><Relationship Id=\"b\" Type=\"x/slide\" Target=\"b.xml\"/></Relationships>",
+        ),
+        ("ppt/a.xml", &format!("<p:sld>{body}</p:sld>")),
+        ("ppt/b.xml", "<p:sld><a:p><a:r><a:t>下一张</a:t></a:r></a:p></p:sld>"),
+    ])
+}
+
+/// PowerPoint writes a break with how it looks inside: what is on both sides of it stays apart.
+#[test]
+fn a_break_inside_a_paragraph_of_a_slide_ends_the_line() {
+    let said = "<a:p><a:r><a:t>2025 收入 100</a:t></a:r><a:br><a:rPr lang=\"zh-CN\"/></a:br><a:r><a:t>200 是目标</a:t></a:r></a:p>";
+    assert_eq!(text_of(one_slide(said)), "--- 1/2 ---\n2025 收入 100\n200 是目标\n--- 2/2 ---\n下一张");
+}
+
+/// What is damaged in one place costs that place, and the rest says it is not all.
+#[test]
+fn what_is_whole_in_a_damaged_file_is_read() {
+    let body = "<d><w:p><w:r><w:t>正文</w:t></w:r></w:p></d>";
+    let noted = |comments| zipped(&[("word/document.xml", body), ("word/comments.xml", comments)]);
+    assert_eq!(some_of(noted("<c><w:p></w:r>")), "正文");
+    assert_eq!(some_of(word("<w:p><w:r><w:t>前面</w:t></w:r></w:p></w:x>")), "前面");
+    let bad = one_slide("<a:p><a:r><a:t>半张</a:t></a:r></a:x>");
+    assert_eq!(some_of(bad), "--- 1/2 ---\n半张\n--- 2/2 ---\n下一张");
+
+    let cell = |at: &str, v: &str| format!("<row r=\"1\"><c r=\"{at}\"><v>{v}</v></c></row>");
+    let bad = "<row r=\"1\"><c r=\"A1\"><v>7</v></c><c r=\"B1\"><v>8</c></row>";
+    assert_eq!(
+        some_of(sheets(&[&cell("A1", "1"), bad, &cell("A1", "3")])),
+        "--- 报价 ---\n1\n--- 表2 ---\n7\n--- 表3 ---\n3"
+    );
+    let none = "<row r=\"1\"><c r=\"A1\"><v>8</c></row>";
+    assert_eq!(read_bytes(workbook(none)), Reading::Nothing(Why::Broken), "a name alone is no text");
+}
+
+fn workbook(rows: &str) -> Vec<u8> {
+    sheets(&[rows])
+}
+
+/// A workbook of sheets with `rows` each; the first is called 报价.
+fn sheets(rows: &[&str]) -> Vec<u8> {
+    let n = || 1..=rows.len();
+    let name = |i: usize| if i == 1 { "报价".to_string() } else { format!("表{i}") };
+    let named: String = n().map(|i| format!("<sheet name=\"{}\" sheetId=\"{i}\" r:id=\"s{i}\"/>", name(i))).collect();
+    let files: String = n()
+        .map(|i| format!("<Relationship Id=\"s{i}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet{i}.xml\"/>"))
+        .collect();
+    let of = |rows: &&str| {
+        format!(
+            "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>{rows}</sheetData></worksheet>"
+        )
+    };
+    let parts: Vec<(String, String)> =
+        n().map(|i| format!("xl/worksheets/sheet{i}.xml")).zip(rows.iter().map(of)).collect();
+    let (named, files) = (
+        format!(
+            "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>{named}</sheets></workbook>"
+        ),
+        format!(
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{files}</Relationships>"
+        ),
+    );
+    let mut all = vec![
         (
             "_rels/.rels",
             "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"b\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
         ),
-        (
-            "xl/workbook.xml",
-            "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"报价\" sheetId=\"1\" r:id=\"s\"/></sheets></workbook>",
-        ),
-        (
-            "xl/_rels/workbook.xml.rels",
-            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"s\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>",
-        ),
+        ("xl/workbook.xml", &named),
+        ("xl/_rels/workbook.xml.rels", &files),
         (
             "xl/styles.xml",
             "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><cellXfs><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/></cellXfs></styleSheet>",
@@ -141,13 +208,9 @@ fn workbook(rows: &str) -> Vec<u8> {
             "xl/sharedStrings.xml",
             "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><si><t>品名</t></si></sst>",
         ),
-        (
-            "xl/worksheets/sheet1.xml",
-            &format!(
-                "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>{rows}</sheetData></worksheet>"
-            ),
-        ),
-    ])
+    ];
+    all.extend(parts.iter().map(|(name, text)| (name.as_str(), text.as_str())));
+    zipped(&all)
 }
 
 #[test]
@@ -236,5 +299,8 @@ fn text_past_the_limit_is_cut_and_says_so() {
     assert!(text.len() <= MAX_TEXT && text.len() > MAX_TEXT - 3);
     // Out of time: what there is so far.
     let late = reading(workbook("<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>"), Instant::now());
-    assert_eq!(late, Reading::Text { text: String::new(), cut: true });
+    assert_eq!(late, Reading::Nothing(Why::Slow));
+    // A PDF nobody got to look into is not said to be a scan.
+    let late = reading(pdf("UniGB-UCS2-H", "GB1", &utf16("合同编号")), Instant::now());
+    assert_eq!(late, Reading::Nothing(Why::Slow));
 }

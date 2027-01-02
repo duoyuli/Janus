@@ -23,9 +23,10 @@ pub fn text(bytes: Vec<u8>, out: &mut Out) -> Result<(), Why> {
     })?;
     let cache = InterpreterCache::new();
     let pages = pdf.pages();
-    let (mut read, mut unread) = (0usize, 0usize);
+    let (mut read, mut unread, mut all) = (0usize, 0usize, true);
     for (i, page) in pages.iter().enumerate() {
         if out.full() {
+            all = false;
             break;
         }
         let at = Rect::new(0., 0., 1., 1.);
@@ -39,8 +40,12 @@ pub fn text(bytes: Vec<u8>, out: &mut Out) -> Result<(), Why> {
         out.over(&format!("{}/{}", i + 1, pages.len()));
         out.push(text);
     }
-    // Nothing, or mostly glyphs nobody can tell: as good as a picture.
-    if read <= unread { Err(Why::Pictures) } else { Ok(()) }
+    match read > unread {
+        true => Ok(()),
+        // Nothing, or mostly glyphs nobody can tell: as good as a picture, once every page was looked at.
+        false if all => Err(Why::Pictures),
+        false => Err(Why::Slow),
+    }
 }
 
 #[derive(Default)]

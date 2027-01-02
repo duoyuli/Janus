@@ -44,7 +44,7 @@ const GRACE: Duration = Duration::from_secs(5);
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reading {
-    /// Its text; `cut` when there is more than is kept.
+    /// Its text; `cut` when that is not all of it: there is more than is kept, or some could not be read.
     Text {
         text: String,
         cut: bool,
@@ -69,6 +69,8 @@ pub enum Why {
     OldOffice,
     /// No format known here: a picture, a program, a recording.
     Unknown,
+    /// Nothing of it was read by the time there is for it: there may be text.
+    Slow,
     /// It says it is one of these, and can't be read as one: damaged, or past the limits.
     Broken,
 }
@@ -93,7 +95,8 @@ pub async fn read(exe: &Path, file: std::fs::File) -> Result<Reading> {
     };
     let said = tokio::time::timeout(WAIT + GRACE, said).await;
     let _ = child.kill().await;
-    Ok(said.ok().flatten().unwrap_or(Reading::Nothing(Why::Broken)))
+    let why = if said.is_err() { Why::Slow } else { Why::Broken };
+    Ok(said.ok().flatten().unwrap_or(Reading::Nothing(why)))
 }
 
 /// The helper (`janus-file-text`): reads the file on its stdin and writes what it came to.
@@ -136,12 +139,16 @@ fn reading(bytes: Vec<u8>, until: Instant) -> Reading {
         plain::text(&bytes, &mut out)
     };
     match came {
-        Ok(()) => {
-            let (text, cut) = out.done();
-            Reading::Text { text, cut }
-        }
-        Err(why) => Reading::Nothing(why),
+        // Damaged somewhere: what was read before that is text all the same.
+        Err(Why::Broken) if out.said() => out.miss(),
+        Err(why) => return Reading::Nothing(why),
+        Ok(()) if out.said() => {}
+        Ok(()) if out.missed() => return Reading::Nothing(Why::Broken),
+        Ok(()) if out.full() => return Reading::Nothing(Why::Slow),
+        Ok(()) => {}
     }
+    let (text, cut) = out.done();
+    Reading::Text { text, cut }
 }
 
 #[cfg(test)]

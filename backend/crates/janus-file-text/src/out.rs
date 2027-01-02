@@ -7,11 +7,15 @@ pub struct Out {
     most: usize,
     until: Instant,
     cut: bool,
+    /// Whether some of the file could not be read.
+    missed: bool,
+    /// Whether anything of the file itself is here, beside the lines over its parts.
+    said: bool,
 }
 
 impl Out {
     pub fn new(most: usize, until: Instant) -> Out {
-        Out { text: String::new(), most, until, cut: false }
+        Out { text: String::new(), most, until, cut: false, missed: false, said: false }
     }
 
     /// For something to be put in this one later: as long, until the same time.
@@ -19,7 +23,31 @@ impl Out {
         Out::new(self.most, self.until)
     }
 
+    /// What another one, put together aside, has is in this one too, by now.
+    pub fn joined(&mut self, aside: &Out) {
+        self.cut |= aside.cut;
+        self.missed |= aside.missed;
+    }
+
+    /// Some of the file could not be read: the rest is told all the same.
+    pub fn miss(&mut self) {
+        self.missed = true;
+    }
+
+    pub fn missed(&self) -> bool {
+        self.missed
+    }
+
+    pub fn said(&self) -> bool {
+        self.said
+    }
+
     pub fn push(&mut self, s: &str) {
+        self.said |= !s.trim().is_empty();
+        self.put(s);
+    }
+
+    fn put(&mut self, s: &str) {
         let left = self.most - self.text.len();
         if s.len() > left {
             self.cut = true;
@@ -30,7 +58,7 @@ impl Out {
     /// End the line, when something stands on it.
     pub fn line(&mut self) {
         if !self.text.is_empty() && !self.text.ends_with('\n') {
-            self.push("\n");
+            self.put("\n");
         }
     }
 
@@ -44,7 +72,7 @@ impl Out {
     /// A line of its own over a page, a slide or a sheet.
     pub fn over(&mut self, what: &str) {
         self.line();
-        self.push(&format!("--- {what} ---\n"));
+        self.put(&format!("--- {what} ---\n"));
     }
 
     /// Whether there is no point in going on: full, or out of time.
@@ -54,6 +82,6 @@ impl Out {
     }
 
     pub fn done(self) -> (String, bool) {
-        (self.text.trim_end().to_string(), self.cut)
+        (self.text.trim_end().to_string(), self.cut || self.missed)
     }
 }

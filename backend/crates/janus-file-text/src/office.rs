@@ -6,14 +6,23 @@ use crate::out::Out;
 use quick_xml::Reader;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 
-/// The document, then its notes and comments.
+/// The document, then its notes and comments. One of these that is damaged costs what comes after it there.
 pub fn word(bytes: &[u8], out: &mut Out) -> Result<(), Why> {
     let mut zip = open(bytes)?;
-    paragraphs(&part(&mut zip, "word/document.xml")?, out)?;
+    let document = part(&mut zip, "word/document.xml")?;
+    if paragraphs(&document, out).is_err() {
+        out.miss();
+    }
     for more in ["footnotes", "endnotes", "comments"] {
-        let Ok(xml) = part(&mut zip, &format!("word/{more}.xml")) else { continue };
+        let name = format!("word/{more}.xml");
+        if zip.index_for_name(&name).is_none() {
+            continue;
+        }
         let mut notes = out.aside();
-        paragraphs(&xml, &mut notes)?;
+        if part(&mut zip, &name).and_then(|xml| paragraphs(&xml, &mut notes)).is_err() {
+            notes.miss();
+        }
+        out.joined(&notes);
         let (notes, _) = notes.done();
         if !notes.trim().is_empty() {
             out.over(more);
@@ -42,14 +51,19 @@ pub fn slides(bytes: &[u8], out: &mut Out) -> Result<(), Why> {
             break;
         }
         out.over(&format!("{}/{}", i + 1, order.len()));
-        let Ok(xml) = part(&mut zip, slide) else { continue };
-        paragraphs(&xml, out)?;
+        if part(&mut zip, slide).and_then(|xml| paragraphs(&xml, out)).is_err() {
+            out.miss();
+        }
         let (folder, file) = slide.rsplit_once('/').unwrap_or(("", slide));
         for r in related(&mut zip, folder, file).iter().filter(|r| r.kind.ends_with("/notesSlide")) {
-            if let Ok(xml) = part(&mut zip, &r.target) {
-                out.line();
-                out.push("(notes)\n");
-                paragraphs(&xml, out)?;
+            let Ok(xml) = part(&mut zip, &r.target) else {
+                out.miss();
+                continue;
+            };
+            out.line();
+            out.push("(notes)\n");
+            if paragraphs(&xml, out).is_err() {
+                out.miss();
             }
         }
     }
@@ -126,6 +140,8 @@ fn paragraphs(xml: &str, out: &mut Out) -> Result<(), Why> {
             Event::Start(e) => match e.local_name().as_ref() {
                 "t" => said = true,
                 "tc" => cells += 1,
+                // PowerPoint's has how the break looks in it.
+                "br" | "cr" => out.push(if cells > 0 { " " } else { "\n" }),
                 _ => {}
             },
             Event::Empty(e) => match e.local_name().as_ref() {

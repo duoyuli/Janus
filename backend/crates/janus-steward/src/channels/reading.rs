@@ -40,6 +40,10 @@ fn unread(why: Why, l: Lang) -> &'static str {
             "It is in the format of an old Office, whose text cannot be read; saved as docx or pptx it can",
         ),
         Why::Unknown => l.pick("不是能读出文字的文件", "It is not a file with text to read"),
+        Why::Slow => l.pick(
+            "太复杂，限定的时间里没读出来，可能是有文字的：要看就直接打开它",
+            "It is too complex to read in the time there is for it, and may well have text: open it to see",
+        ),
         Why::Broken => {
             l.pick("读不出文字：文件坏了，或内容太大", "Its text cannot be read: it is damaged, or too large")
         }
@@ -96,6 +100,11 @@ impl<'a> Openings<'a> {
         let whole = n == all && !cut;
         let head = match (whole, n) {
             (true, _) => tr!(l, "  {what}：", "  {what}:"),
+            (_, n) if n == all => tr!(
+                l,
+                "  {what}，不是全部，有的没读出来，要看就直接打开它：",
+                "  {what}, not all of it, as some could not be read; open it to see the rest:"
+            ),
             (false, 0) => tr!(
                 l,
                 "  {what}一共 {all} 字，用 read_item 读 {file}",
@@ -174,8 +183,8 @@ impl Steward {
         let more = match cut && from + most >= text.chars().count() {
             true => tr!(
                 l,
-                "\n\n（文件太长，后面的没有读出来：要看就直接打开它）",
-                "\n\n(The file is too long and the rest was not taken out: open it to see that)"
+                "\n\n（这不是全部：文件太长，或有几处读不出来。要看就直接打开它）",
+                "\n\n(This is not all of it: the file is too long, or some of it could not be read. Open it to see the rest)"
             ),
             false => String::new(),
         };
@@ -212,6 +221,7 @@ mod tests {
         put(7, &Reading::Nothing(Why::Locked));
         put(8, &text(String::new()));
         put(9, &Reading::Listing { text: "a.txt\t1 B".into(), cut: false });
+        put(11, &Reading::Text { text: "好的几页".into(), cut: true });
         let mut openings = Openings::of(&dir);
         let mut next = |n: usize| openings.next(n, &FileId { message: "m".into(), n }, Lang::Zh);
         assert_eq!(next(1).unwrap(), "  里面的文字：\n> 甲\n> 乙");
@@ -226,5 +236,8 @@ mod tests {
         assert!(next(8).unwrap().contains("没有文字"));
         assert!(next(9).unwrap().contains("压缩包里的文件"));
         assert_eq!(next(10), None, "not read: nothing is said of it");
+        let mut openings = Openings::of(&dir);
+        let some = openings.next(11, &FileId { message: "m".into(), n: 11 }, Lang::Zh).unwrap();
+        assert!(some.contains("不是全部") && !some.contains("read_item") && some.ends_with("> 好的几页"), "{some}");
     }
 }
