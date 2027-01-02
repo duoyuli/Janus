@@ -135,6 +135,7 @@ def scenes():
         yield Scene(f"管家-{tab}-滑动", f"scroll {PANEL}", ("steward_work",), (*steward, f"steward-tab {tab}", "wait 0.5"))
     yield Scene("管家-wiki-滑动", f"scroll {PANEL}", ("steward_work",), (*steward, "steward-tab wiki", "wait 0.5", "click 项目 39", "wait 0.5"))
     yield Scene("管家跟进-打开", "do steward-tab followUps", ("steward_work",), (*steward, "wait 0.5"), "do steward-tab", "管家跟进-关闭")
+    yield Scene("管家记录-打开", "do steward-tab activity", ("steward_work",), (*steward, "wait 0.5"), "do steward-tab", "管家记录-关闭")
 
     yield Scene("侧栏-滑动", f"scroll {SIDEBAR}", ("crowd",), (*CLEAR, "wait 0.5"))
     yield Scene("收件箱-滑动", f"scroll {PAGE}", ("crowd",), (*CLEAR, "wait 0.5"))

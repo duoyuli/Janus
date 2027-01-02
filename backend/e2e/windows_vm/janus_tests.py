@@ -167,9 +167,9 @@ def vm(*arguments):
 
 
 @contextlib.contextmanager
-def machine(memory, *stop, holder="Janus 的 Windows 测试"):
+def machine(memory, *stop, holder="Janus 的 Windows 测试", cpus=CPUS):
     """开着的虚拟机，怎样结束都停掉；停不掉就说出来，它开着别人都用不了。"""
-    vm("start", "--wait", "--for", holder, "--memory", str(memory), "--cpus", str(CPUS))
+    vm("start", "--wait", "--for", holder, "--memory", str(memory), "--cpus", str(cpus))
     try:
         yield
     except BaseException:
