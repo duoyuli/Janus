@@ -2,6 +2,8 @@
 model, when nothing is. With the stand-in sidecar (backend/testdata/fake_pi.py), on servers of their own."""
 
 import os
+import sqlite3
+import threading
 import time
 
 from lib import wait
@@ -13,7 +15,7 @@ from stand_in_steward import stand_in_sidecar
 
 @scenario("steward-brief", own=True, budget=60)
 def steward_brief(ctx, c):
-    """到了写简报的时间而没有新情况时，不叫模型，也没有简报，简报页的「每日简报」写着今天几点看过了、没有新情况；重新启动后不再看，当天有了新情况也不补写；点「现在写一份」照写，那句话就没了。另一台上有一个对话刚答完，到点照写，模型收到了是哪个对话"""
+    """到了写简报的时间而没有新情况时，不叫模型，也没有简报，简报页的「每日简报」写着今天几点看过了、没有新情况；重新启动后不再看，当天有了新情况也不补写；点「现在写一份」照写，那句话就没了。另一台上有一个对话刚答完，到点照写，模型收到了是哪个对话；再写一份，写的时候又有一个对话答完，这份里没有它，第二天照写，模型只收到后一个对话"""
     with ctx.private("steward-brief", **ctx.short_waits) as quiet:
         nothing_new(quiet, c)
     with ctx.private("steward-brief-news", **ctx.short_waits) as busy:
@@ -64,3 +66,44 @@ def something_new(ctx, c):
         given = f.read()
     c(chat.id in given and "看看发布清单还差什么" in given, "请它写的时候给了刚答完的那个对话")
     c(view()["briefRows"][0]["note"] is None, "有简报的那天不写没有新情况")
+    meanwhile(ctx, c, t, project, chat)
+
+
+def meanwhile(ctx, c, t, project, told):
+    """What comes to something while a brief is written is in the next day's."""
+    view = lambda: ctx.api("GET", "/api/steward?lang=zh")
+    tmp = os.path.join(ctx.home, "tmp", "steward")
+    first, go = view()["briefs"][0]["id"], os.path.join(ctx.path("meanwhile"), "go")
+    # The agent is at a message when the brief is asked for: gathered then, it is written once that is done.
+    ctx.api("POST", "/api/steward/messages", {"text": f"wait {go}"})
+    wait(lambda: view()["working"], "它在答一句话", 30)
+    asked = threading.Thread(target=lambda: ctx.api("POST", "/api/steward/brief", timeout=60), daemon=True)
+    asked.start()
+    wait(lambda: os.path.exists(os.path.join(tmp, "steered")), "请它写了", 30)
+    late = ctx.run(ctx.api("POST", "/api/start", {"who": {"agent": t.agent()}, "project": project, "text": "写的时候才问的"})["id"])
+    wait(lambda: [e for e in late.has("member.status") if e["data"].get("note") == "turn_over"], "写的时候又答完一个对话", 60)
+    with open(go, "w"):
+        pass
+    asked.join(60)
+    with open(os.path.join(tmp, "start.json")) as f:
+        given = f.read()
+    c(view()["briefs"][0]["id"] != first and told.id in given and late.id not in given, "再写的这份替换了前一份，材料里没有写的时候才答完的")
+
+    ctx.server.stop()
+    a_day_later(os.path.join(ctx.home, "data", "janus.db"))
+    os.remove(os.path.join(tmp, "start.json"))
+    ctx.server.start()
+    wait(lambda: len(view()["briefs"]) == 2, "第二天照写", 30)
+    with open(os.path.join(tmp, "start.json")) as f:
+        given = f.read()
+    c(late.id in given and told.id not in given, "第二天的材料里有它，没有上一份说过的那个")
+
+
+def a_day_later(db):
+    """All on record in `db` happened a day before it did."""
+    day = 24 * 3600 * 1000
+    with sqlite3.connect(db) as con:
+        for table, at in (("steward_messages", "at"), ("steward_activity", "at"), ("events", "ts")):
+            con.execute(f"UPDATE {table} SET {at} = {at} - {day}")
+        con.execute(f"UPDATE steward_activity SET data = json_set(data, '$.slot', data ->> '$.slot' - {day}) WHERE kind = 'tried'")
+    con.close()

@@ -2,13 +2,16 @@
 //! when its time comes on its own, what says whether there is anything to write (`is_news`). Both read the same
 //! gathering, so nothing wakes the agent that it is not told of. Whatever is not sure to be old is news:
 //! a brief with little in it is better than one that never came.
+//!
+//! The next begins when the last was gathered, not when it was written, so what came while the agent wrote it
+//! is in the next. What its own run did meanwhile is no news: it told of that itself, or the page shows it under it.
 
 use crate::Steward;
 use crate::connectors::Preset;
-use crate::store::activity::ActivityData;
+use crate::store::activity::{Activity, ActivityData};
 use crate::store::tidy::TidyDb;
 use crate::store::wiki::WikiDb;
-use crate::store::{Item, StewardDb};
+use crate::store::{Item, LastBrief, StewardDb};
 use crate::wiki::page::parse;
 use crate::wiki::store::title;
 use anyhow::Result;
@@ -23,7 +26,9 @@ const PART_MAX: usize = 30;
 
 /// What Janus gathers for a brief, in lines.
 pub(super) struct Gathered {
-    /// Since when: the last brief, or a day back before the first.
+    /// When it was gathered: what comes from then on is for the next brief.
+    pub(super) at: i64,
+    /// Since when: the last brief's gathering, or a day back before the first.
     since: i64,
     /// How the follow-ups changed.
     changed: Vec<String>,
@@ -79,27 +84,34 @@ impl Gathered {
 }
 
 impl Steward {
-    /// What there is for a brief since `last`, when the last one was written; none before the first.
-    pub(super) fn brief_materials(&self, last: Option<i64>) -> Result<Gathered> {
+    /// What there is for a brief since the `last` one; none before the first.
+    pub(super) fn brief_materials(&self, last: Option<&LastBrief>) -> Result<Gathered> {
         let (c, l) = (self.k.clock(), self.k.language());
-        let since = last.unwrap_or(c.now - DAY_MS);
-        let (due, due_news) = self.follow_ups_due(last, &c, l)?;
+        let since = last.map_or(c.now - DAY_MS, |b| b.gathered);
+        let own = last.map_or(Ok(vec![]), |b| self.k.db.activity_by(&b.id))?;
+        let (due, due_news) = self.follow_ups_due(last.map(|b| b.gathered), &c, l)?;
         let store = self.wiki();
         let names = store.pages();
         let journal = [c.now - DAY_MS, c.now].map(|t| c.format(t, "%Y-%m-%d"));
         let mut waits = self.waits_since(since, l)?;
+        let by_it = |did: &dyn Fn(&ActivityData) -> bool| own.iter().any(|e| did(&e.data));
         for s in self.k.db.open_suggestions()?.iter().filter(|s| s.created_at >= since) {
-            waits.push(tr!(l, "- Wiki「{}」有一条修改建议", "- a suggestion on the wiki page {}", title(&s.page)));
+            if !by_it(&|d| matches!(d, ActivityData::Suggested(g) if g.suggestion == s.id)) {
+                waits.push(tr!(l, "- Wiki「{}」有一条修改建议", "- a suggestion on the wiki page {}", title(&s.page)));
+            }
         }
         for p in self.k.db.open_tidy_plans()?.iter().filter(|p| p.created_at >= since) {
-            waits.push(tr!(l, "- 整理文件夹的方案：{}", "- a plan to tidy a folder: {}", p.title));
+            if !by_it(&|d| matches!(d, ActivityData::TidyLooked(t) if t.plan.as_ref() == Some(&p.id))) {
+                waits.push(tr!(l, "- 整理文件夹的方案：{}", "- a plan to tidy a folder: {}", p.title));
+            }
         }
         Ok(Gathered {
+            at: c.now,
             since,
-            changed: self.follow_ups_changed(since, c.now, l)?,
+            changed: self.follow_ups_changed(since, c.now, &own, l)?,
             due,
             due_news,
-            pages: self.pages_changed(since, c.now),
+            pages: self.pages_changed(since, c.now, &own),
             journal: journal.into_iter().filter(|d| names.iter().any(|p| title(&p.name) == *d)).collect(),
             work: self.came_to_since(since, l)?,
             waits,
@@ -107,12 +119,13 @@ impl Steward {
         })
     }
 
-    /// How the follow-ups changed from `since` on. One the person settled (done, ignored, deleted) is left
-    /// out: it is not brought up again.
-    fn follow_ups_changed(&self, since: i64, now: i64, l: Lang) -> Result<Vec<String>> {
+    /// How the follow-ups changed from `since` on, but for what the last brief's `own` run did. One the person
+    /// settled (done, ignored, deleted) is left out: it is not brought up again.
+    fn follow_ups_changed(&self, since: i64, now: i64, own: &[Activity], l: Lang) -> Result<Vec<String>> {
         let settled = |id: &str| -> Result<bool> { Ok(self.k.db.follow_up(id)?.is_none_or(|f| f.state().by_person())) };
         let mut changed = vec![];
-        for e in self.k.db.activity_between(since, now + 1)?.iter().filter(|e| e.undone_at.is_none()) {
+        let new = |e: &&Activity| e.undone_at.is_none() && !own.iter().any(|o| o.id == e.id);
+        for e in self.k.db.activity_between(since, now + 1)?.iter().filter(new) {
             let (id, line) = match &e.data {
                 ActivityData::FollowUp(f) => (&f.follow_up, tr!(l, "- 记了：{}", "- noted: {}", f.text)),
                 ActivityData::FollowUpChanged(f) => {
@@ -150,11 +163,12 @@ impl Steward {
     }
 
     /// The pages of the wiki, not the private ones, that read otherwise now than before `since`: one Janus put
-    /// back as it was, or wrote again the same, did not change.
-    fn pages_changed(&self, since: i64, now: i64) -> Vec<String> {
+    /// back as it was, or wrote again the same, did not change; nor one only the last brief's `own` run wrote.
+    fn pages_changed(&self, since: i64, now: i64, own: &[Activity]) -> Vec<String> {
         let store = self.wiki();
         // Git dates a commit by the second.
-        let commits = store.log_between(since - since.rem_euclid(1000), now + 1);
+        let mut commits = store.log_between(since - since.rem_euclid(1000), now + 1);
+        commits.retain(|c| !own.iter().any(|e| matches!(&e.data, ActivityData::Wiki(w) if w.commit == c.sha)));
         // Newest first: each page with its latest commit and its first.
         let mut pages: Vec<(&str, &str, &str)> = vec![];
         for commit in &commits {

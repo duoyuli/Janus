@@ -235,7 +235,8 @@ impl RunTalk<'_> {
                 pages: vec![],
                 calls: vec![],
             };
-            self.app.keep_brief(&m)?;
+            // One is asked for at a time, as of when Janus gathered what it is of.
+            self.app.keep_brief(&m, self.given[briefs[0]].said.at)?;
             for &i in &briefs {
                 self.given[i].settle(Ok(Some(Answer { reply: m.clone(), deliver: true, with: vec![] })));
             }

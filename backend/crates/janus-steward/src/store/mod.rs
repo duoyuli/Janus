@@ -11,7 +11,9 @@ pub mod tidy;
 pub mod troubles;
 pub mod wiki;
 
-use crate::store::activity::{Activity, ActivityData, ActivityKind, CheckedLog, Timed, TriedLog, activity_of};
+use crate::store::activity::{
+    Activity, ActivityData, ActivityKind, BriefLog, CheckedLog, Timed, TriedLog, activity_of,
+};
 use crate::store::channels::{ChannelKind, Delivery, OutboxKind, put_outbox_in};
 use anyhow::Result;
 use janus_base::wire_enum;
@@ -260,6 +262,13 @@ impl Serialize for Via {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         s.serialize_str(self.as_str())
     }
+}
+
+/// The brief another follows: what comes after it was gathered is for the next.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LastBrief {
+    pub id: String,
+    pub gathered: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -524,12 +533,15 @@ pub trait StewardDb {
     /// kept.
     fn keep_summary(&self, text: &str, through: Option<&str>, at: i64) -> Result<bool>;
 
-    /// The latest brief written before `at`, if any.
-    fn brief_before(&self, at: i64) -> Result<Option<Message>>;
+    /// The latest brief gathered before `at` that is still kept, if any.
+    fn brief_before(&self, at: i64) -> Result<Option<LastBrief>>;
 
-    /// Delete the briefs written from `at` on, with their activity rows and what was to take them to
-    /// a channel: a day has one brief, and the one written again takes the place of the earlier.
-    fn drop_briefs_since(&self, at: i64) -> Result<()>;
+    /// When brief `id` was gathered, and what its activity row holds.
+    fn brief_log(&self, id: &str) -> Result<Option<(i64, BriefLog)>>;
+
+    /// Keep brief `m`, gathered at `gathered`, with its activity row, in place of those gathered from
+    /// `day` on, their rows and what was to take them to a channel: a day has one brief.
+    fn put_brief(&self, m: &Message, log: BriefLog, gathered: i64, day: i64) -> Result<()>;
 
     /// Delete one brief; whether there was one.
     fn drop_brief(&self, id: &str) -> Result<bool>;
@@ -1059,45 +1071,46 @@ impl StewardDb for Db {
         Ok(n > 0)
     }
 
-    fn brief_before(&self, at: i64) -> Result<Option<Message>> {
+    fn brief_before(&self, at: i64) -> Result<Option<LastBrief>> {
         let conn = self.conn();
         Ok(conn
             .query_row(
-                "SELECT id, text, at FROM steward_messages WHERE kind = ?2 AND at < ?1 ORDER BY at DESC LIMIT 1",
-                params![at, MessageKind::Brief.as_str()],
-                |r| {
-                    Ok(Message {
-                        id: r.get(0)?,
-                        kind: MessageKind::Brief,
-                        text: r.get(1)?,
-                        at: r.get(2)?,
-                        via: Via::App,
-                        images: vec![],
-                        looked: vec![],
-                        calls: vec![],
-                        pages: vec![],
-                    })
-                },
+                "SELECT m.id, a.at FROM steward_activity a JOIN steward_messages m ON m.id = a.data ->> '$.brief'
+                 WHERE a.kind = ?2 AND a.at < ?1 ORDER BY a.at DESC LIMIT 1",
+                params![at, ActivityKind::Brief.as_str()],
+                |r| Ok(LastBrief { id: r.get(0)?, gathered: r.get(1)? }),
             )
             .optional()?)
     }
 
-    fn drop_briefs_since(&self, at: i64) -> Result<()> {
+    fn brief_log(&self, id: &str) -> Result<Option<(i64, BriefLog)>> {
+        let rows: Vec<Activity> = self.rows(
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind = ?1 AND data ->> '$.brief' = ?2",
+            params![ActivityKind::Brief.as_str(), id],
+            activity_of,
+        )?;
+        Ok(rows.into_iter().find_map(|e| match e.data {
+            ActivityData::Brief(log) => Some((e.at, log)),
+            _ => None,
+        }))
+    }
+
+    fn put_brief(&self, m: &Message, log: BriefLog, gathered: i64, day: i64) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
-        tx.execute(
-            "DELETE FROM steward_outbox WHERE message IN
-                 (SELECT id FROM steward_messages WHERE kind = ?2 AND at >= ?1)",
-            params![at, MessageKind::Brief.as_str()],
-        )?;
-        tx.execute(
-            "DELETE FROM steward_messages WHERE kind = ?2 AND at >= ?1",
-            params![at, MessageKind::Brief.as_str()],
-        )?;
+        let of = "SELECT data ->> '$.brief' FROM steward_activity WHERE kind = ?1 AND at >= ?2";
+        for (table, id) in [("steward_outbox", "message"), ("steward_messages", "id")] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE {id} IN ({of})"),
+                params![ActivityKind::Brief.as_str(), day],
+            )?;
+        }
         tx.execute(
             "DELETE FROM steward_activity WHERE kind = ?1 AND at >= ?2",
-            params![ActivityKind::Brief.as_str(), at],
+            params![ActivityKind::Brief.as_str(), day],
         )?;
+        add_message_in(&tx, m)?;
+        add_activity_in(&tx, &Activity::new(ActivityData::Brief(log), None, gathered))?;
         tx.commit()?;
         Ok(())
     }

@@ -137,11 +137,17 @@ async fn a_private_page_with_a_mark_at_its_start_reaches_nobody() {
     };
     let goal = app.follow_up_goal(&f, &app.k.clock(), l);
     assert!(!goal.contains("血压"), "{goal}");
-    let materials = app.brief_materials(Some(now_ms() - 3_600_000)).unwrap().words(&app.k.clock(), l);
+    let materials = app
+        .brief_materials(Some(&crate::brief_news_tests::since(now_ms() - 3_600_000)))
+        .unwrap()
+        .words(&app.k.clock(), l);
     assert!(materials.contains("- 张三") && !materials.contains("体检"), "{materials}");
     store.remove("主题/体检").unwrap();
     store.commit(&["主题/体检.md"], Author::Person, "gone").unwrap();
-    let materials = app.brief_materials(Some(now_ms() - 3_600_000)).unwrap().words(&app.k.clock(), l);
+    let materials = app
+        .brief_materials(Some(&crate::brief_news_tests::since(now_ms() - 3_600_000)))
+        .unwrap()
+        .words(&app.k.clock(), l);
     assert!(!materials.contains("体检"), "{materials}");
 }
 

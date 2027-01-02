@@ -2,6 +2,7 @@
 //! `testdata/fake_pi.py`), and what it may and may not do to a folder.
 
 use crate::Steward;
+use crate::brief_news_tests::since;
 use crate::made_up_tests::{looks, minutes_pass, with_an_item};
 use crate::settling::tests::settle;
 use crate::store::wiki::FollowUpState;
@@ -721,7 +722,7 @@ async fn what_the_person_settles_stays_settled() {
             .unwrap();
     }
     assert!(
-        app.brief_materials(Some(0)).unwrap().words(&app.k.clock(), Lang::Zh).contains("记了：给王总发报价"),
+        app.brief_materials(Some(&since(0))).unwrap().words(&app.k.clock(), Lang::Zh).contains("记了：给王总发报价"),
         "noted, so far"
     );
 
@@ -733,7 +734,7 @@ async fn what_the_person_settles_stays_settled() {
 
     app.remind_due_follow_ups().unwrap();
     assert!(app.k.db.messages(0).unwrap().iter().all(|m| m.kind != crate::store::MessageKind::Due), "no reminder");
-    let materials = app.brief_materials(Some(0)).unwrap().words(&app.k.clock(), Lang::Zh);
+    let materials = app.brief_materials(Some(&since(0))).unwrap().words(&app.k.clock(), Lang::Zh);
     for text in ["给王总发报价", "参加周会", "回复广告邮件"] {
         assert!(!materials.contains(text), "{text} is not brought up: {materials}");
     }
@@ -840,11 +841,11 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     folder(&app, &f);
     app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
     app.steward_tick_done().await.unwrap();
-    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none(), "turned off, no brief");
+    assert!(app.k.db.briefs().unwrap().into_iter().next().is_none(), "turned off, no brief");
     app.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
     app.steward_tick_done().await.unwrap();
-    janus_base::testkit::until("the brief", || app.k.db.brief_before(i64::MAX).unwrap().is_some()).await;
-    let brief = app.k.db.brief_before(i64::MAX).unwrap().unwrap();
+    janus_base::testkit::until("the brief", || app.k.db.briefs().unwrap().into_iter().next().is_some()).await;
+    let brief = app.k.db.briefs().unwrap().into_iter().next().unwrap();
     assert!(brief.text.starts_with("今日简报：") && brief.text.contains("meeting.md"), "{}", brief.text);
     app.steward_tick_done().await.unwrap();
     assert_eq!(app.k.db.messages(0).unwrap().len(), 1, "once a day");
@@ -853,7 +854,10 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     assert!(app.drop_steward_brief(&brief.id).unwrap());
     assert!(!app.drop_steward_brief(&brief.id).unwrap(), "no brief to delete twice");
     app.steward_tick_done().await.unwrap();
-    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none(), "a deleted brief is not written again the same day");
+    assert!(
+        app.k.db.briefs().unwrap().into_iter().next().is_none(),
+        "a deleted brief is not written again the same day"
+    );
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert!(view["briefs"].as_array().unwrap().is_empty(), "{view}");
     let row = &view["activity"][0]["rows"][0];
@@ -1015,7 +1019,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     app.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
     app.steward_tick_done().await.unwrap();
     janus_base::testkit::until("the brief is written after a failed look", || {
-        app.k.db.brief_before(i64::MAX).unwrap().is_some()
+        app.k.db.briefs().unwrap().into_iter().next().is_some()
     })
     .await;
 }
@@ -1031,7 +1035,8 @@ async fn a_brief_asked_for_by_a_request_that_went_away_does_not_hold_the_next() 
     };
     janus_base::testkit::until("the brief is asked for", || app.state.briefing.is_up()).await;
     asked.abort();
-    janus_base::testkit::until("the brief is written", || app.k.db.brief_before(i64::MAX).unwrap().is_some()).await;
+    janus_base::testkit::until("the brief is written", || app.k.db.briefs().unwrap().into_iter().next().is_some())
+        .await;
     janus_base::testkit::until("another may be asked for", || !app.state.briefing.is_up()).await;
     app.steward_brief().await.unwrap();
 }
@@ -1103,7 +1108,7 @@ async fn forgetting_the_steward_empties_the_conversation_s_line() {
     let _ = answering.await.unwrap();
     let brief = brief.await.unwrap();
     assert!(!brief.as_ref().is_ok_and(|v| !v["id"].is_null()), "not answered: {brief:?}");
-    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none());
+    assert!(app.k.db.briefs().unwrap().into_iter().next().is_none());
     janus_base::testkit::until("the next may be asked for", || !app.state.briefing.is_up()).await;
 }
 
@@ -1134,7 +1139,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     folder(&app, &f);
     app.collect_steward(SourceKind::ALL, crate::sources::Pace::Now).await.unwrap();
     app.steward_brief().await.unwrap();
-    let first = app.k.db.brief_before(i64::MAX).unwrap().unwrap();
+    let first = app.k.db.briefs().unwrap().into_iter().next().unwrap();
 
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let b = &view["brief"];

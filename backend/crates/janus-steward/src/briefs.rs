@@ -206,7 +206,7 @@ impl Steward {
     /// reason to leave it out.
     pub(super) fn brief_has_news(&self) -> bool {
         let (midnight, _) = self.k.clock().today();
-        let gathered = self.k.db.brief_before(midnight).and_then(|b| self.brief_materials(b.map(|b| b.at)));
+        let gathered = self.k.db.brief_before(midnight).and_then(|last| self.brief_materials(last.as_ref()));
         janus_base::config::logged(gathered, "gathering for the brief").is_none_or(|g| g.is_news())
     }
 
@@ -255,13 +255,12 @@ impl Steward {
         let l = self.k.language();
         // Since the brief before today's: one written again today covers the whole day again.
         let (midnight, _) = self.k.clock().today();
-        let materials =
-            self.brief_materials(self.k.db.brief_before(midnight)?.map(|b| b.at))?.words(&self.k.clock(), l);
+        let gathered = self.brief_materials(self.k.db.brief_before(midnight)?.as_ref())?;
         let ask = Message {
             id: new_id("b"),
             kind: MessageKind::Brief,
-            text: crate::agent::prompts::brief(l, &materials),
-            at: now_ms(),
+            text: crate::agent::prompts::brief(l, &gathered.words(&self.k.clock(), l)),
+            at: gathered.at,
             via: Via::App,
             images: vec![],
             looked: vec![],
@@ -271,14 +270,14 @@ impl Steward {
         Ok(Some(self.steward_ask(&ask, || true, Some(briefing))))
     }
 
-    /// Keep `m`, the agent's answer to the ask for the brief, as the brief: with how much came in
-    /// for it since the brief before today's (items go, the count stays), logged, and on its way to a channel
-    /// when the person chose so.
-    pub(super) fn keep_brief(&self, m: &Message) -> Result<()> {
-        // A day has one brief: today's written again takes the earlier one's place.
-        let (midnight, _) = self.k.clock().today();
-        self.k.db.drop_briefs_since(midnight)?;
-        let from = self.k.db.brief_before(midnight)?.map(|b| b.at).unwrap_or(m.at - DAY_MS);
+    /// Keep `m`, the agent's answer to the ask for the brief gathered at `gathered`, as the brief: with how
+    /// much came in for it since the brief before that day's (items go, the count stays), logged, and on its
+    /// way to a channel when the person chose so.
+    pub(super) fn keep_brief(&self, m: &Message, gathered: i64) -> Result<()> {
+        // A day has one brief: today's written again takes the earlier one's place. One is of the day it was
+        // gathered, though it may be written past midnight.
+        let (day, _) = Clock { now: gathered, ..self.k.clock() }.today();
+        let from = self.k.db.brief_before(day)?.map_or(gathered - DAY_MS, |b| b.gathered);
         let names: HashMap<String, String> = self
             .k
             .db
@@ -286,10 +285,11 @@ impl Steward {
             .into_iter()
             .map(|s| (s.id.clone(), s.label(self.k.language())))
             .collect();
+        // What came in as one was gathered is that one's, and not the next's too.
         let collected: Vec<SourceCount> = self
             .k
             .db
-            .item_counts(from, m.at + 1)?
+            .item_counts(from + 1, gathered + 1)?
             .into_iter()
             .map(|(source, count)| {
                 let name = names.get(&source).cloned().unwrap_or_default();
@@ -297,12 +297,8 @@ impl Steward {
             })
             .collect();
         // The page and the channels name it over its words, so a title of its own would say it twice.
-        self.k.db.add_message(&Message { text: untitled(&m.text).unwrap_or(&m.text).to_string(), ..m.clone() })?;
-        self.k.db.add_activity(&Activity::new(
-            ActivityData::Brief(BriefLog { brief: m.id.clone(), collected }),
-            None,
-            m.at,
-        ))?;
+        let m = Message { text: untitled(&m.text).unwrap_or(&m.text).to_string(), ..m.clone() };
+        self.k.db.put_brief(&m, BriefLog { brief: m.id.clone(), collected }, gathered, day)?;
         self.brief_written(&m.id)?;
         self.note_failure(Job::Brief, None);
         self.steward_changed();
@@ -324,16 +320,16 @@ impl Steward {
         };
         let b = &briefs[i];
         let (newer, older) = (i.checked_sub(1).map(|j| &briefs[j]), briefs.get(i + 1));
-        let end = newer.map(|n| n.at).unwrap_or(i64::MAX);
-        let start = older.map(|o| o.at).unwrap_or(b.at - DAY_MS);
+        // One brief's time begins when it was gathered, and ends when the next was.
+        let log =
+            |b: &Message| anyhow::Ok(self.k.db.brief_log(&b.id)?.map_or((b.at, vec![]), |(at, l)| (at, l.collected)));
+        let (gathered, collected) = log(b)?;
+        let end = newer.map(log).transpose()?.map_or(i64::MAX, |(at, _)| at);
+        let start = older.map(log).transpose()?.map_or(gathered - DAY_MS, |(at, _)| at);
 
         // What came in for it since the brief before, as its activity row kept it.
-        let collected = self.k.db.activity_between(b.at, b.at + 1)?.into_iter().find_map(|e| match e.data {
-            ActivityData::Brief(brief) if brief.brief == b.id => Some(brief.collected),
-            _ => None,
-        });
         let mut read: Vec<(String, usize)> = vec![];
-        for c in collected.unwrap_or_default() {
+        for c in collected {
             let name = names.get(c.source.as_str()).cloned().unwrap_or(c.name);
             read.push((name, c.count));
         }
@@ -351,8 +347,8 @@ impl Steward {
         let result = joined(vec![(noted, tr!(l, "记了 {noted} 条跟进", "noted {noted} follow-ups"))], l)
             .map(|s| tr!(l, "这份简报{s}", "With this brief it {s}"));
 
-        // From the brief on, with what its own run did just before it was written.
-        let since: Vec<&Activity> = after.iter().filter(alive).filter(|e| e.at >= b.at || by_it(e)).collect();
+        // From the brief on, what its own run did with it.
+        let since: Vec<&Activity> = after.iter().filter(alive).filter(|e| e.at >= gathered).collect();
         let mut lines = vec![];
         // Those the person ignored or deleted were not follow-ups.
         let noted: Vec<crate::store::wiki::FollowUp> = since

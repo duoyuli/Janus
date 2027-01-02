@@ -2,10 +2,13 @@
 //! that may be news has it written.
 
 use crate::Steward;
-use crate::store::activity::{Activity, ActivityData, ActivityKind, FollowUpClosedLog, Timed};
+use crate::store::activity::{
+    Activity, ActivityData, ActivityKind, BriefLog, FollowUpClosedLog, FollowUpLog, SuggestedLog, TidyLookedLog, Timed,
+    WikiLog,
+};
 use crate::store::tidy::{PlanState, TidyDb, TidyPlan};
-use crate::store::wiki::{FollowUp, NotedBy, Standing, WikiDb};
-use crate::store::{Message, MessageKind, StewardDb, Via};
+use crate::store::wiki::{FollowUp, NotedBy, Standing, Suggestion, SuggestionAction, SuggestionState, WikiDb};
+use crate::store::{LastBrief, Message, MessageKind, StewardDb, Via};
 use crate::testkit::typed;
 use crate::tests::ready;
 use crate::wiki::store::Author;
@@ -39,7 +42,32 @@ pub(crate) fn open_follow_up(app: &Steward, id: &str, due: i64) {
     assert!(app.k.db.add_follow_up(&f).unwrap());
 }
 
-/// A steward whose last brief was yesterday's at noon, with today's due; and when that was.
+/// Plan `p` to tidy a folder, proposed at `at`.
+fn open_plan(app: &Steward, at: i64) {
+    let plan = TidyPlan {
+        id: "p".into(),
+        source: "s".into(),
+        path: "/tmp/x".into(),
+        title: "收拾下载".into(),
+        why: String::new(),
+        changes: vec![],
+        state: PlanState::Open,
+        created_at: at,
+        decided_at: None,
+    };
+    app.k.db.add_tidy_plan(&plan).unwrap();
+}
+
+/// A brief gathered at `ms` that did nothing itself.
+pub(crate) fn since(ms: i64) -> LastBrief {
+    LastBrief { id: "b".into(), gathered: ms }
+}
+
+/// How long the agent took over the last brief of `briefed`.
+const WRITING: i64 = 10 * 60 * 1000;
+
+/// A steward whose last brief was yesterday's, gathered at noon and written `WRITING` later, with today's due;
+/// and when it was gathered.
 fn briefed(name: &str) -> (Arc<Steward>, PathBuf, i64) {
     let (app, d) = ready(name);
     app.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
@@ -48,14 +76,14 @@ fn briefed(name: &str) -> (Arc<Steward>, PathBuf, i64) {
         id: "b-last".into(),
         kind: MessageKind::Brief,
         text: "昨天的简报".into(),
-        at: last,
+        at: last + WRITING,
         via: Via::App,
         images: vec![],
         looked: vec![],
         calls: vec![],
         pages: vec![],
     };
-    app.k.db.add_message(&brief).unwrap();
+    app.k.db.put_brief(&brief, BriefLog { brief: brief.id.clone(), collected: vec![] }, last, last).unwrap();
     (app, d, last)
 }
 
@@ -103,7 +131,8 @@ async fn a_day_with_nothing_new_has_no_brief_and_says_so() {
 
     assert!(!wakes(&app).await, "the agent is not woken");
     assert!(left_out(&app));
-    let written = || app.k.db.messages(last + 1).unwrap().iter().filter(|m| m.kind == MessageKind::Brief).count();
+    let written =
+        || app.k.db.messages(last + WRITING + 1).unwrap().iter().filter(|m| m.kind == MessageKind::Brief).count();
     assert_eq!(written(), 0);
     let count = "SELECT count(*) FROM steward_outbox WHERE kind = 'brief'";
     let to_go = || app.k.db.conn().query_row(count, [], |r| r.get::<_, i64>(0)).unwrap();
@@ -114,7 +143,8 @@ async fn a_day_with_nothing_new_has_no_brief_and_says_so() {
     let said = en["text"].as_str().unwrap();
     assert!(said.starts_with("Looked today at ") && said.ends_with(": nothing new"), "{en}");
     assert_eq!((&zh["ok"], &zh["busy"]), (&json!(true), &json!(false)));
-    assert!(app.steward_view(Lang::Zh, None).unwrap()["activity"].as_array().unwrap().is_empty(), "no row of its own");
+    let activity = app.steward_view(Lang::Zh, None).unwrap()["activity"].clone();
+    assert!(activity.as_array().unwrap().len() == 1 && activity[0]["day"] == "昨天", "no row of its own: {activity}");
 
     // What comes later in the day waits for tomorrow, Janus opened again or not.
     event(&app, "c-new", chat, EventKind::MemberStatus, json!({ "note": "turn_over" }), now_ms());
@@ -137,7 +167,7 @@ async fn what_came_after_a_day_left_out_is_in_the_next() {
     event(&app, "r", RecordKind::Goal, EventKind::RunDelivered, json!({}), now_ms());
     crate::made_up_tests::minutes_pass(&app, 24 * 60);
     assert!(wakes(&app).await);
-    let messages = app.k.db.messages(last + 1).unwrap();
+    let messages = app.k.db.messages(last + WRITING + 1).unwrap();
     assert!(messages.iter().any(|m| m.kind == MessageKind::Brief), "{messages:?}");
 }
 
@@ -198,29 +228,12 @@ async fn whatever_may_be_news_has_the_brief_written() {
             },
             "- l · ",
         ),
-        (
-            "a plan that waits for the person",
-            |app, last| {
-                let plan = TidyPlan {
-                    id: "p".into(),
-                    source: "s".into(),
-                    path: "/tmp/x".into(),
-                    title: "收拾下载".into(),
-                    why: String::new(),
-                    changes: vec![],
-                    state: PlanState::Open,
-                    created_at: last + 1,
-                    decided_at: None,
-                };
-                app.k.db.add_tidy_plan(&plan).unwrap();
-            },
-            "收拾下载",
-        ),
+        ("a plan that waits for the person", |app, last| open_plan(app, last + 1), "收拾下载"),
     ];
     for (i, (what, happens, told)) in cases.iter().enumerate() {
         let (app, _d, last) = briefed(&format!("brief-news-{i}"));
         happens(&app, last);
-        let words = app.brief_materials(Some(last)).unwrap().words(&app.k.clock(), Lang::Zh);
+        let words = app.brief_materials(Some(&since(last))).unwrap().words(&app.k.clock(), Lang::Zh);
         assert!(words.contains(told), "{what}: {words}");
         assert!(wakes(&app).await && !left_out(&app), "{what}");
     }
@@ -256,9 +269,9 @@ async fn only_pages_that_read_otherwise_changed() {
     put("主题/发布", "# 发布\n\n周五发布。\n");
     put("主题/体检", "---\nprivate: true\n---\n# 体检\n\n正常。\n");
     // Git dates a commit by the second: the next one is told from these.
-    let since = (now_ms() / 1000 + 1) * 1000;
-    tokio::time::sleep(std::time::Duration::from_millis((since - now_ms()) as u64 + 5)).await;
-    let news = || app.brief_materials(Some(since)).unwrap().is_news();
+    let from = (now_ms() / 1000 + 1) * 1000;
+    tokio::time::sleep(std::time::Duration::from_millis((from - now_ms()) as u64 + 5)).await;
+    let news = || app.brief_materials(Some(&since(from))).unwrap().is_news();
     put("主题/发布", "# 发布\n\n周四发布。\n");
     assert!(news());
     put("主题/发布", "# 发布\n\n周五发布。\n");
@@ -266,7 +279,7 @@ async fn only_pages_that_read_otherwise_changed() {
     store.remove("主题/临时").unwrap();
     store.commit(&["主题/临时.md"], Author::Steward, "x").unwrap();
     put("主题/体检", "---\nprivate: true\n---\n# 体检\n\n偏高。\n");
-    assert!(!news(), "{}", app.brief_materials(Some(since)).unwrap().words(&app.k.clock(), Lang::Zh));
+    assert!(!news(), "{}", app.brief_materials(Some(&since(from))).unwrap().words(&app.k.clock(), Lang::Zh));
 }
 
 /// The day's events are in it, collected whenever: one of today, one over several days that holds it. Not
@@ -295,7 +308,7 @@ async fn an_event_today_is_news() {
         let (app, _file, _log) = ready_on_this_mac(name, &json!({ "calendar": { "events": events, "allowed": true } }));
         let id = connect_on_this_mac(&app, "calendar").await;
         first_collected(&app, &id).await;
-        let gathered = app.brief_materials(Some(now_ms())).unwrap();
+        let gathered = app.brief_materials(Some(&since(now_ms()))).unwrap();
         let words = gathered.words(&app.k.clock(), Lang::Zh);
         assert_eq!(gathered.is_news(), today.is_some(), "{name}: {words}");
         assert!(!words.contains("昨天的会") && !words.contains("明天的会"), "{words}");
@@ -303,4 +316,111 @@ async fn an_event_today_is_news() {
             assert!(words.contains(today["title"].as_str().unwrap()), "{words}");
         }
     }
+}
+
+/// What the last brief's own run did after it was gathered is no news: a follow-up it noted, a page it wrote, a
+/// change it suggests and a plan it proposed. The same done by another, as the brief was written, is.
+#[tokio::test]
+async fn what_the_last_brief_did_is_no_news_and_what_came_meanwhile_is() {
+    for (by, news) in [("b-last", false), ("a-other", true)] {
+        let (app, _d, last) = briefed(&format!("brief-own-{news}"));
+        open_follow_up(&app, "noted", last + 30 * DAY);
+        app.wiki().ensure(Lang::Zh).unwrap();
+        app.wiki().write("主题/发布", "# 发布\n\n周五发布。\n").unwrap();
+        let commit = app.wiki().commit(&["主题/发布.md"], Author::Steward, "x").unwrap().unwrap();
+        let suggestion = Suggestion {
+            id: "g".into(),
+            page: "主题/体检".into(),
+            item: None,
+            action: SuggestionAction::Update,
+            was: String::new(),
+            text: "正常".into(),
+            why: "报告".into(),
+            refs: vec![],
+            state: SuggestionState::Open,
+            created_at: last + 1,
+            decided_at: None,
+        };
+        app.k.db.put_suggestion(&suggestion).unwrap();
+        open_plan(&app, last + 1);
+        let planned = TidyLookedLog { source: "s".into(), name: "下载".into(), plan: Some("p".into()), count: 1 };
+        for data in [
+            ActivityData::FollowUp(FollowUpLog { follow_up: "noted".into(), text: "寄合同".into() }),
+            ActivityData::Wiki(WikiLog {
+                page: "主题/发布".into(), commit, author: Author::Steward, line: "x".into()
+            }),
+            ActivityData::Suggested(SuggestedLog {
+                suggestion: "g".into(), page: "体检".into(), text: "正常".into()
+            }),
+            ActivityData::TidyLooked(planned),
+        ] {
+            app.k.db.add_activity(&Activity::new(data, Some(by.into()), last + 1)).unwrap();
+        }
+        let words = app.brief_materials(Some(&LastBrief { id: "b-last".into(), gathered: last })).unwrap();
+        let words = words.words(&app.k.clock(), Lang::Zh);
+        for told in ["记了：寄合同", "- 发布", "Wiki「体检」", "收拾下载"] {
+            assert_eq!(words.contains(told), news, "{by}, {told}: {words}");
+        }
+        assert_eq!(wakes(&app).await, news, "{by}");
+    }
+}
+
+/// What comes once a brief is gathered and before it is written is in the next, and counted for it, once: for a
+/// brief asked for and for one written again the same day.
+#[tokio::test]
+async fn what_came_while_a_brief_was_written_is_in_the_next() {
+    let (app, d, last) = briefed("brief-meanwhile");
+    let inbox = d.join("inbox");
+    std::fs::create_dir_all(&inbox).unwrap();
+    crate::tests::folder(&app, &inbox);
+    let steered = app.k.cfg.layout.steward_tmp().join("steered");
+    for (i, id) in ["first", "again"].into_iter().enumerate() {
+        // The agent, started, is at another message when it is asked, so the brief waits after it was gathered.
+        crate::tests::say(&app, "在吗").await;
+        let _ = std::fs::remove_file(&steered);
+        let go = d.join(format!("go-{id}"));
+        let (a, text) = (app.clone(), format!("wait {}", go.display()));
+        let busy = tokio::spawn(async move { crate::testkit::answered(&a, typed(json!({ "text": text }))).await });
+        crate::tests::until_doing(&app, crate::agent::work::Job::Reply).await;
+        let b = app.clone();
+        let brief = tokio::spawn(async move { b.steward_brief().await });
+        janus_base::testkit::until("the brief is asked for", || steered.exists()).await;
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        event(&app, id, RecordKind::Goal, EventKind::RunDelivered, json!({}), now_ms());
+        std::fs::write(inbox.join(format!("{id}.md")), "来了一条").unwrap();
+        app.collect_steward(crate::SourceKind::ALL, crate::sources::Pace::Now).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        std::fs::write(&go, "").unwrap();
+        busy.await.unwrap().unwrap();
+        brief.await.unwrap().unwrap();
+
+        let written = app.k.db.brief_before(i64::MAX).unwrap().unwrap();
+        let (_, log) = app.k.db.brief_log(&written.id).unwrap().unwrap();
+        assert_eq!(log.collected.iter().map(|s| s.count).sum::<usize>(), i, "what came before it was gathered");
+        let next = app.brief_materials(Some(&written)).unwrap();
+        let words = next.words(&app.k.clock(), Lang::Zh);
+        assert!(next.is_news() && words.contains(&format!("- {id} · 任务")), "{words}");
+        // Written again, it is of the whole day: from yesterday's on.
+        assert!(!(id == "again" && words.contains("- first · ")), "told of in this one: {words}");
+        let today = app.k.clock().today().0;
+        assert_eq!(app.k.db.brief_before(today).unwrap(), Some(LastBrief { id: "b-last".into(), gathered: last }));
+        assert_eq!(app.k.db.briefs().unwrap().len(), 2, "one a day");
+    }
+}
+
+/// A brief gathered before midnight and written past it is that day's: the next day has its own, which begins
+/// where this one was gathered, and takes nothing from it.
+#[tokio::test]
+async fn a_brief_written_past_midnight_is_of_the_day_it_was_gathered() {
+    let (app, _d, last) = briefed("brief-midnight");
+    let midnight = app.k.clock().today().0;
+    let mut late = app.k.db.briefs().unwrap().remove(0);
+    (late.id, late.at) = ("b-late".into(), midnight + 1);
+    app.keep_brief(&late, midnight - HOUR).unwrap();
+    assert_eq!(app.k.db.briefs().unwrap().len(), 1, "in place of yesterday's");
+    event(&app, "r", RecordKind::Goal, EventKind::RunDelivered, json!({}), midnight - 1);
+    event(&app, "old", RecordKind::Goal, EventKind::RunDelivered, json!({}), last + 1);
+    assert!(wakes(&app).await);
+    let briefs = app.k.db.briefs().unwrap();
+    assert!(briefs.len() == 2 && briefs[1].id == "b-late", "{briefs:?}");
 }

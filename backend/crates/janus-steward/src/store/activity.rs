@@ -169,7 +169,8 @@ pub struct CollectedLog {
 }
 
 /// The steward wrote a brief; the row stays when the person deletes the brief, and it is what
-/// says today's brief was written.
+/// says today's brief was written. Its time is when Janus gathered what the brief is of, not when it was
+/// written (its message's): the next one begins there, so what came while it was written is not lost.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BriefLog {
     /// The brief's message.
