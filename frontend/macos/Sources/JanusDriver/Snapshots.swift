@@ -56,7 +56,7 @@ package final class Snapshots {
     /// What the app would have done outside its windows (`SystemEffects`).
     package let effects: DriverEffects
     /// What the views say of where things are and what a click runs (`Probes`).
-    package let probes = DriverProbes()
+    package let probes: DriverProbes
     /// What the app told the person, for longer than it shows.
     let notices = NoticeLog()
     /// What the app reads, for `just tour` (`ResponseTap`).
@@ -67,6 +67,7 @@ package final class Snapshots {
         guard let dir = env["JANUS_SNAPSHOT_DIR"], !dir.isEmpty else { return nil }
         self.dir = dir
         quiet = env["JANUS_E2E_VISIBLE"].map(\.isEmpty) ?? true
+        probes = DriverProbes(places: env["JANUS_E2E_SMOOTH"].map(\.isEmpty) ?? true)
         effects = DriverEffects(quiet: quiet, updates: env["JANUS_E2E_UPDATES"])
     }
 

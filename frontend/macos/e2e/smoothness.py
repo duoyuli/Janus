@@ -82,7 +82,7 @@ class Filled:
         self.server = Server(os.environ[SERVER_BUILT], home, os.path.join(report, "janus.log"), addr=addr, env=env, host_home=host)
         self.server.start()
         self.ctx = scenarios.Ctx(tmp=tmp, home=home, host_home=host, addr=addr, server=self.server, report=report, python=sys.executable)
-        self.app = App(os.environ[APP_BUILT], home, addr, os.path.join(report, "app"), os.path.join(report, "app.log"), env={"JANUS_E2E_VISIBLE": "1"})
+        self.app = App(os.environ[APP_BUILT], home, addr, os.path.join(report, "app"), os.path.join(report, "app.log"), env={"JANUS_E2E_VISIBLE": "1", "JANUS_E2E_SMOOTH": "1"})
         self.app.ready()
         self.app.do("size 1280x860")
         self.made = {}
@@ -230,6 +230,10 @@ def measures(f):
     clear = ["window", "close-sheet", "steward-tab", "open inbox"]
     swipe, do = lambda at: ("swipe", at), lambda *c: ("do", *c)  # noqa: E731
 
+    # What a step costs at least: compare the steps of the pages with it.
+    for kind in ("appkit", "swiftui"):
+        yield f"下限-{kind}", (), ("floor", kind), lambda: clear
+
     for tab in ("general", "permissions", "about", "agents", "employees", "presets", "steward", "library:skill", "library:mcp", "usage"):
         yield f"设置-{tab}", ("team", "steward"), swipe(PAGE), lambda tab=tab: [*clear, f"open settings:{tab}"]
 
@@ -285,9 +289,9 @@ def guest(a):
             for name, parts, what, before in measures(f):
                 if a.only and not any(w in name for w in a.only):
                     continue
-                for p in parts:
-                    f.part(p)
                 try:
+                    for p in parts:
+                        f.part(p)
                     found = f.measure(name, *(what or ()), before=before(), times=a.times, sample=report if a.sample else None, shot=a.shots)
                     if found:
                         results[name] = found
@@ -300,14 +304,20 @@ def guest(a):
 
 
 def table(now, then):
-    """What was measured, one to a line, with what it was before."""
-    say("\n|  | 每步微秒 | 每次刷新的工作（中位 / 95% / 最多，毫秒） | 掉帧 | 最长卡住 | 到安静 | CPU |\n| --- | --- | --- | --- | --- | --- | --- |")
-    for name, m in now.items():
-        for label, r in ((name, m), ("之前", (then or {}).get(name))):
-            if r and not r.get("missing"):
-                say(f"| {label} | {r.get('step50', '')} | {r['work50']:.1f} / {r['work95']:.1f} / {r['workMost']:.1f} | {r['dropped']:.0f} / {r['refreshes']:.0f} | {r['longest']:.0f} | {r['settled']:.0f} | {r['cpu']:.0f} |")
-            elif r:
-                say(f"| {label} | 内容没有超出一屏，不用滑 |  |  |  |  |  |")
+    """What was measured, one to a line, with what it was before: a page's steps, and what was done once."""
+    both = [(label, r) for name, m in now.items() for label, r in ((name, m), ("之前", (then or {}).get(name))) if r]
+    say("\n| 滑动 | 每步微秒（中位 / 95% / 最慢 / 平均） | 每次刷新的工作（中位 / 95%，毫秒） | 掉帧 | 固定计算微秒 |\n| --- | --- | --- | --- | --- |")
+    for label, r in both:
+        if r.get("missing"):
+            say(f"| {label} | 内容没有超出一屏，不用滑 |  |  |  |")
+        elif "step50" in r:
+            work = (f"{r['work50']:.1f} / {r['work95']:.1f}", f"{r['dropped']:.0f} / {r['refreshes']:.0f}") if "work50" in r else ("", "")
+            steps = " / ".join(f"{r[k]:.0f}" if k in r else "" for k in ("step50", "step95", "stepMost", "step"))
+            say(f"| {label} | {steps} | {work[0]} | {work[1]} | {r.get('speed', '')} |")
+    say("\n| 动作 | 最长卡住（毫秒） | 到安静 | CPU | 掉帧 |\n| --- | --- | --- | --- | --- |")
+    for label, r in both:
+        if not r.get("missing") and "step50" not in r:
+            say(f"| {label} | {r['longest']:.0f} | {r['settled']:.0f} | {r['cpu']:.0f} | {r['dropped']:.0f} / {r['refreshes']:.0f} |")
 
 
 def main():

@@ -6,6 +6,9 @@ import SwiftUI
 /// nothing; the end-to-end driver puts its own in every window's environment.
 @MainActor
 package protocol Probes: AnyObject {
+    /// Whether the views say where they are. Told at every step of a scroll, it takes longer than the step, so a test
+    /// that measures how smooth the app is goes without.
+    var places: Bool { get }
     /// Row `id` of the conversation, `order`-th in it, is at `frame` in its scroll view, measured
     /// from under the margin above the rows; nil once it left.
     func sessionRow(_ id: Int, order: Int, at frame: CGRect?)
@@ -75,7 +78,7 @@ private struct ProbedSessionRow: ViewModifier {
     @Environment(\.probes) private var probes
 
     func body(content: Content) -> some View {
-        if let probes {
+        if let probes, probes.places {
             content
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { probes.sessionRow(id, order: order, at: $0) }
                 .onDisappear { probes.sessionRow(id, order: order, at: nil) }
@@ -90,7 +93,7 @@ private struct ProbedSessionScroll: ViewModifier {
     @Environment(\.probes) private var probes
 
     func body(content: Content) -> some View {
-        if let probes {
+        if let probes, probes.places {
             content
                 .onScrollGeometryChange(for: CGRect.self) { g in CGRect(x: g.contentInsets.top, y: g.contentOffset.y, width: g.contentSize.height, height: g.visibleRect.height) } action: { _, r in
                     probes.sessionScrolled(visible: CGRect(x: 0, y: r.minY, width: 0, height: r.height), content: r.width, above: r.minX)
@@ -122,7 +125,7 @@ private struct ProbedPage: ViewModifier {
     @Environment(\.probes) private var probes
 
     func body(content: Content) -> some View {
-        if let probes {
+        if let probes, probes.places {
             content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { probes.page(part, at: $0) }
         } else {
             content
@@ -135,7 +138,7 @@ private struct ProbedComposer: ViewModifier {
     @Environment(\.probes) private var probes
 
     func body(content: Content) -> some View {
-        if let probes {
+        if let probes, probes.places {
             content
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { probes.composer(session, at: $0) }
                 .onDisappear { probes.composer(session, at: nil) }
@@ -166,10 +169,19 @@ private struct ProbedButton: ViewModifier {
                     probes.button(old, id: id, action: nil)
                     if enabled { probes.button(label, id: id, action: action) }
                 }
-                .onScrollVisibilityChange(threshold: 0.5) { probes.button(label, id: id, inView: $0) }
+                .modifier(InView(told: probes.places ? { probes.button(label, id: id, inView: $0) } : nil))
                 .onDisappear { probes.button(label, id: id, action: nil) }
         } else {
             content
         }
+    }
+}
+
+/// Whether a button is in view, for who asked.
+private struct InView: ViewModifier {
+    let told: ((Bool) -> Void)?
+
+    func body(content: Content) -> some View {
+        if let told { content.onScrollVisibilityChange(threshold: 0.5, told) } else { content }
     }
 }

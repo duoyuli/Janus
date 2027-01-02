@@ -1,11 +1,13 @@
 import AppKit
 import JanusBase
+import SwiftUI
 
 /// How smooth a page is, for `e2e/smoothness.py`: the person's scrolling over a place in the window, or what a command
 /// opens or closes, and how long the main thread was at work meanwhile. It is what a dropped frame comes from; the
 /// numbers mean something only with the windows shown (`JANUS_E2E_VISIBLE`) and the app built for release.
 extension Snapshots {
     /// `smooth <name> swipe <x,y>` (flicks down the scroll view there and back up, each a swipe of the fingers that runs on by itself; `down` stays there) |
+    /// `smooth <name> floor appkit|swiftui` (the steps alone, of a page with nothing on it) |
     /// `smooth <name> resize` (the window made narrower and wide again, as its edge is dragged) | `smooth <name> do <command>`
     /// (until the app is at rest again after it): writes `<name>.json`. In the window `window` names, else the main one. `run` runs a command.
     func smooth(_ arg: String, run: (String) async -> Void) async {
@@ -34,7 +36,12 @@ extension Snapshots {
             said["moves"] = JSON(places.count - 1)
             said["moved"] = JSON(Int(zip(places, places.dropFirst()).map { abs($1 - $0) }.reduce(0, +)))
             said["height"] = JSON(Int(scroll.documentView?.frame.height ?? 0))
-            if p[1] == "swipe" { said["step50"] = JSON(Self.step(scroll)) }
+            if p[1] == "swipe", case .object(let step) = Self.step(scroll) { for (k, v) in step { said[k] = v } }
+        case "floor":
+            let scroll = Self.empty(rest == "appkit", as: main)
+            defer { scroll.window?.close() }
+            try? await Task.sleep(for: .milliseconds(500))
+            said = Self.step(scroll)
         case "resize":
             let frame = main.frame
             work.start()
@@ -46,6 +53,9 @@ extension Snapshots {
             said = work.said
         case "do":
             try? await Task.sleep(for: .milliseconds(300))
+            // A processor that had nothing to do is slow at first, by three times and not every time.
+            let warm = MainWork.used + 80
+            while MainWork.used < warm {}
             work.start()
             await run(rest)
             await work.rest()
@@ -57,25 +67,59 @@ extension Snapshots {
     }
 
     /// What one step of a scroll costs, in microseconds of the main thread's own time: `scroll` put 14 points further and
-    /// drawn, 300 times over, the middle one, in the quickest of four rounds. It depends on neither the screen's refreshes nor
-    /// what else the machine is doing, so it tells two versions of a page apart where the swipe does not.
-    private static func step(_ scroll: NSScrollView) -> Int {
+    /// drawn, 300 times over, the middle one, all but the worst twentieth, the worst, and one with another, each in the
+    /// quickest of four rounds. It depends on neither the screen's refreshes nor what else the machine is doing, so it tells
+    /// two versions of a page apart where the swipe does not. `speed` is a sum that is always the same, taken before each
+    /// round: where two measures have it differently, the processor was not as fast.
+    private static func step(_ scroll: NSScrollView) -> JSON {
         let clip = scroll.contentView
-        func round() -> Double {
-            var took: [Double] = [], y = 0.0, way = 14.0
-            for _ in 0..<300 {
+        var y = clip.bounds.minY, way = 14.0
+        func time(_ work: () -> Void) -> Double {
+            let from = MainWork.used
+            work()
+            return (MainWork.used - from) * 1000
+        }
+        func sum() -> Double {
+            var x: UInt64 = 1
+            let took = time { for i in 0..<2_000_000 as Range<UInt64> { x = x &* 6_364_136_223_846_793_005 &+ i } }
+            return x == 0 ? 0 : took
+        }
+        func round() -> [Double] {
+            let speed = sum()
+            let took = (0..<300).map { _ in
                 let most = (scroll.documentView?.frame.height ?? 0) - clip.bounds.height
                 if y + way > most || y + way < 0 { way = -way }
                 y += way
-                let from = MainWork.used
-                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
-                scroll.reflectScrolledClipView(clip)
-                CATransaction.flush()
-                took.append(MainWork.used - from)
-            }
-            return took.sorted()[150]
+                return time {
+                    clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
+                    scroll.reflectScrolledClipView(clip)
+                    CATransaction.flush()
+                }
+            }.sorted()
+            return [took[150], took[285], took[299], took.reduce(0, +) / 300, speed]
         }
-        return Int(((0..<4).map { _ in round() }.min() ?? 0) * 1000)
+        let rounds = (0..<4).map { _ in round() }
+        func best(_ n: Int) -> JSON { JSON(Int(rounds.map { $0[n] }.min() ?? 0)) }
+        return ["step50": best(0), "step95": best(1), "stepMost": best(2), "step": best(3), "speed": best(4)]
+    }
+
+    /// A window of `main`'s size over it that scrolls 30,000 points of nothing, AppKit's own way or SwiftUI's: what a step
+    /// costs at least.
+    private static func empty(_ appKit: Bool, as main: NSWindow) -> NSScrollView {
+        let window = NSWindow(contentRect: main.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        var scroll = NSScrollView()
+        if appKit {
+            scroll.documentView = NSView(frame: NSRect(x: 0, y: 0, width: main.frame.width, height: 30_000))
+            window.contentView = scroll
+        } else {
+            let content = NSHostingView(rootView: ScrollView { Color.clear.frame(height: 30_000) }.frame(maxWidth: .infinity, maxHeight: .infinity))
+            window.contentView = content
+            content.layoutSubtreeIfNeeded()
+            scroll = Self.scroll(in: window, at: NSPoint(x: 100, y: 100)) ?? scroll
+        }
+        window.orderFront(nil)
+        return scroll
     }
 
     /// What scrolls up and down at a place in `window`.
