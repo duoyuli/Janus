@@ -4,7 +4,7 @@
 //! goal of a team's; or it is declined or runs out. In a project whose work the person lets go without asking
 //! (`Settings::auto_dispatch`) it goes at once, and waits as a draft only when it could not start.
 
-use super::handed::{names, with_names};
+use super::handed::{names, with_names, without};
 use super::*;
 use crate::store::StewardDb;
 use crate::store::files::HandedFile;
@@ -257,19 +257,26 @@ impl Steward {
             None => None,
         };
         let started = self.room_for(d, run).and_then(|()| {
-            let files = self.copy_files(&d.files, &self.dirs_of(d, run), self.k.language())?;
+            let l = self.k.language();
+            let (here, gone) = self.files_left(d)?;
+            let d = &Dispatch { files: here, ..d.clone() };
+            let files = self.copy_files(&d.files, &self.dirs_of(d, run), l)?;
+            let told = format!("{}{}", files.told, without(&gone, l));
             match d.to.target() {
-                DispatchTarget::Chat => self.start_dispatch_chat(d, run, said.as_ref(), &files.told)?,
-                DispatchTarget::Team => self.queue_dispatch(d, run, said.as_ref(), &files.told)?,
+                DispatchTarget::Chat => self.start_dispatch_chat(d, run, said.as_ref(), &told)?,
+                DispatchTarget::Team => self.queue_dispatch(d, run, said.as_ref(), &told)?,
             }
             files.taken();
-            Ok(())
+            Ok(d.files.clone())
         });
-        if let Err(e) = started {
-            janus_base::config::logged(self.k.db.reopen_draft(&d.id, now_ms() - DRAFT_LIFE), "draft not reopened");
-            return Err(e);
-        }
-        self.k.db.draft_went(&d.id)?;
+        let went = match started {
+            Ok(files) => files,
+            Err(e) => {
+                janus_base::config::logged(self.k.db.reopen_draft(&d.id, now_ms() - DRAFT_LIFE), "draft not reopened");
+                return Err(e);
+            }
+        };
+        self.k.db.draft_went(&d.id, &went)?;
         let dispatched = DispatchedLog {
             from: DispatchedFrom::Dispatch(d.id.clone()),
             run: run.to_string(),
@@ -312,9 +319,11 @@ impl Steward {
     /// What became of `d`, for the model to tell the person: its id, and where it went.
     pub(super) fn dispatch_line(&self, d: &Dispatch, l: Lang) -> Result<String> {
         let to = self.passed(d, l);
-        let place = match d.files.is_empty() {
+        // One that went has copies of its own, whatever became of the conversation since.
+        let files = if d.state == DispatchState::Draft { self.files_left(d)?.0 } else { d.files.clone() };
+        let place = match files.is_empty() {
             true => to.place(l),
-            false => tr!(l, "{}，带上文件{}", "{}, with the files {}", to.place(l), names(&d.files, l)),
+            false => tr!(l, "{}，带上文件{}", "{}, with the files {}", to.place(l), names(&files, l)),
         };
         // Asked for in a channel, it goes where what is not asked for right then goes.
         let push = if d.asked.via() == Via::App { None } else { self.push_to()? };

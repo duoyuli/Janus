@@ -272,8 +272,8 @@ pub trait StewardProjectsDb {
     /// goes. Whether it was still waiting.
     fn claim_draft(&self, d: &Dispatch, run: &str, at: i64) -> Result<bool>;
 
-    /// Draft `id`, claimed, has its run or chat: it is dispatched.
-    fn draft_went(&self, id: &str) -> Result<()>;
+    /// Draft `id`, claimed, has its run or chat, and `files` with it: it is dispatched.
+    fn draft_went(&self, id: &str, files: &[HandedFile]) -> Result<()>;
 
     /// Dispatch `id`, claimed, could not be started: it waits for the person's go, with a number
     /// (`next_draft_code`) when it has none. Not when its run or chat is there after all.
@@ -438,10 +438,15 @@ impl StewardProjectsDb for Db {
         Ok(n > 0)
     }
 
-    fn draft_went(&self, id: &str) -> Result<()> {
+    fn draft_went(&self, id: &str, files: &[HandedFile]) -> Result<()> {
         self.conn().execute(
-            "UPDATE steward_dispatches SET state = ?2 WHERE id = ?1 AND state = ?3",
-            params![id, DispatchState::Dispatched.as_str(), DispatchState::Sending.as_str()],
+            "UPDATE steward_dispatches SET state = ?2, files = ?4 WHERE id = ?1 AND state = ?3",
+            params![
+                id,
+                DispatchState::Dispatched.as_str(),
+                DispatchState::Sending.as_str(),
+                serde_json::to_string(files)?
+            ],
         )?;
         Ok(())
     }

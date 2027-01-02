@@ -67,7 +67,7 @@ package struct StewardConversation: View {
     }
 
     private func clear() {
-        if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。"), ok: L.text("清空")) {
+        if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息和收到的文件都删掉，之后问它时不再带上；还没派出的草稿留着，不再附上那些文件。它已经写下的 Wiki、跟进和简报都留着。"), ok: L.text("清空")) {
             Task { await steward.clearStewardMessages() }
         }
     }

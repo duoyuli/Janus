@@ -73,6 +73,32 @@ async fn a_file_goes_to_the_chat_it_is_for_and_stays_there() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The person clears the conversation, and its files with it, while a draft waits: the draft says it goes without
+/// them, and goes, and whoever does the work knows one is missing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_draft_goes_without_the_files_the_person_cleared() {
+    let (h, t) = connected("steward-files-cleared", &[("lead", false)], json!({})).await;
+    let file = sends(&h, &t, "合同.pdf", "甲,1").await;
+    let ask = json!({ "goal": "按合同算", "to": "fake", "files": [file] });
+    say(&h.app, &format!("算一下\ncall dispatch {ask}")).await;
+    h.app.steward.clear_steward_messages().unwrap();
+    let card = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap()["projects"]["drafts"][0].clone();
+    let files = card["files"].as_str().unwrap();
+    assert!(files.starts_with("「合同.pdf」已随对话清空，派出时不附上"), "{files}");
+
+    say(&h.app, "派1").await;
+    let chat = h.app.k.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap().remove(0);
+    wait_until(&h.app, &chat.id, "its first turn", |e| replied(e, "按合同算")).await;
+    let told = last_told(&h, &chat.id);
+    let text = told["text"].as_str().unwrap();
+    assert!(text.contains("原来还附了「合同.pdf」，开始之前已经删掉了") && !text.contains("用户发来的文件"), "{text}");
+    assert!(!told["passed"]["text"].as_str().unwrap().contains("合同.pdf"), "nothing is said to be attached: {told}");
+    assert!(!chat.kind.dirs(&h.app.k.cfg.layout, &chat.id).attachments().exists());
+    let draft = h.app.k.db.dispatch(card["id"].as_str().unwrap()).unwrap().unwrap();
+    assert!(draft.files.is_empty(), "{draft:?}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_goes_with_the_answer_to_a_question_and_with_no_approval() {
     let (h, t) = connected("steward-files-ask", &[("lead", false)], json!({})).await;

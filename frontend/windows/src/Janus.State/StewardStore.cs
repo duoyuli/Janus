@@ -109,7 +109,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
     /// <summary>Clear the conversation; what the steward wrote down stays.</summary>
     public async Task Clear()
     {
-        if (await Root.Services.Effects.Ask(new(L.Text("清空和管家的对话？"), L.Text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。"), L.Text("清空"))) && await Change(api => api.Delete("/api/steward/messages"), L.Text("没清空")) is not null)
+        if (await Root.Services.Effects.Ask(new(L.Text("清空和管家的对话？"), L.Text("对话里的消息和收到的文件都删掉，之后问它时不再带上；还没派出的草稿留着，不再附上那些文件。它已经写下的 Wiki、跟进和简报都留着。"), L.Text("清空"))) && await Change(api => api.Delete("/api/steward/messages"), L.Text("没清空")) is not null)
             Declined = [];
     }
 

@@ -405,7 +405,7 @@ mod tests {
         }
         // Once it went, nothing reopens it.
         assert!(app.k.db.claim_draft(&draft, "r1", 7).unwrap());
-        app.k.db.draft_went("d1").unwrap();
+        app.k.db.draft_went("d1", &[]).unwrap();
         app.settle_sending_drafts().unwrap();
         let went = app.k.db.dispatch("d1").unwrap().unwrap();
         assert_eq!((went.state, went.run.as_deref()), (DispatchState::Dispatched, Some("r1")));

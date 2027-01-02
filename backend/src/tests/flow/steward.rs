@@ -347,6 +347,8 @@ async fn a_draft_goes_only_when_the_person_says_so() {
         id: "a-asked".into(),
         kind: MessageKind::Reply,
         text: "另外，周报要一起写吗？".into(),
+        passed_on: None,
+        note: String::new(),
         at: janus_base::util::now_ms(),
         via: janus_steward::store::Via::App,
         images: vec![],

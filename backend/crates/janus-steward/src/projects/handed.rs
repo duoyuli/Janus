@@ -63,6 +63,19 @@ pub(super) fn names(files: &[HandedFile], l: Lang) -> String {
     named.join(l.pick("、", ", "))
 }
 
+/// What whoever does the work is told of the files the person deleted before it began.
+pub(super) fn without(gone: &[HandedFile], l: Lang) -> String {
+    if gone.is_empty() {
+        return String::new();
+    }
+    let gone = names(gone, l);
+    tr!(
+        l,
+        "\n\n用户原来还附了{gone}，开始之前已经删掉了，这里没有。需要就问用户要。",
+        "\n\nThe person had attached {gone} too and deleted it before this began; it is not here. Ask them for it if you need it."
+    )
+}
+
 /// The arguments of a tool call without `files`, which only the steward's tools take, and the files it names.
 pub(super) fn taken_apart(args: &Value, l: Lang) -> Result<(Value, Vec<String>)> {
     let mut rest = args.clone();
@@ -92,6 +105,33 @@ impl Steward {
             bail!("一次最多带 {most} 个文件");
         }
         Ok(found)
+    }
+
+    /// Which of the files that draft `d` is to have are still here, and which the person deleted since, with the
+    /// steward's conversation: clearing it is their wish, so a draft keeps none.
+    pub(super) fn files_left(&self, d: &Dispatch) -> Result<(Vec<HandedFile>, Vec<HandedFile>)> {
+        let (mut here, mut gone) = (vec![], vec![]);
+        for f in &d.files {
+            let there = self.k.db.message(&f.id.message)?.and_then(|m| self.received_file(&m, f.id.n)).is_some();
+            if there { here.push(f.clone()) } else { gone.push(f.clone()) }
+        }
+        Ok((here, gone))
+    }
+
+    /// What a draft says of its files, one for each of what goes with it and what no longer does.
+    pub(super) fn files_of_draft(&self, d: &Dispatch, l: Lang) -> Result<Option<String>> {
+        let (here, gone) = self.files_left(d)?;
+        let here = (!here.is_empty()).then(|| tr!(l, "附上文件：{}", "With the files {}", names(&here, l)));
+        let gone = (!gone.is_empty()).then(|| {
+            tr!(
+                l,
+                "{}已随对话清空，派出时不附上；要附上就重新发给管家，再让它写一份。",
+                "{} went when the conversation was cleared and will not be attached; to attach it, send it to the steward again and have it write a new draft.",
+                names(&gone, l)
+            )
+        });
+        let lines: Vec<String> = here.into_iter().chain(gone).collect();
+        Ok((!lines.is_empty()).then(|| lines.join("\n")))
     }
 
     /// Copy `files` to the record of `dirs`, in a folder of their own.
