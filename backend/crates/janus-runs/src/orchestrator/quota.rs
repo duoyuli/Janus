@@ -72,7 +72,7 @@ impl Runs {
     /// for the person like in a goal, one wait though every turn that ran out is on record; with a stand-in it goes
     /// on by itself. For any other reason they are told when something they said came to nothing with it
     /// (`unanswered`).
-    pub fn conversation_broke_off(&self, run: &Run, agent: &str, error: &str, unanswered: bool) {
+    pub fn conversation_broke_off(&self, run: &Arc<Run>, agent: &str, error: &str, unanswered: bool) {
         self.sessions.agents.broke_off(agent, error);
         if !janus_base::problem::agent::out_of_quota(error) {
             if unanswered {
@@ -89,13 +89,15 @@ impl Runs {
         let settled = self.sessions.out_of_quota(&self.registry, id, agent, wait.as_ref());
         self.k.tell(Happened::Relisted(id));
         if settled && let Some(runs) = self.me.upgrade() {
-            let id = id.to_string();
+            let run = run.clone();
             tokio::spawn(async move {
-                // The session that broke off leaves memory first: the next one opens anew.
-                if let Some(run) = runs.run(&id) {
-                    runs.forget_once_idle(&run).await;
-                }
-                janus_base::config::logged(runs.converse_on(&id).await.map(drop), "going on on the stand-in Agent");
+                // The session that broke off leaves memory first, and the next one opens anew: one the person
+                // opened meanwhile stays.
+                runs.forget_once_idle(&run).await;
+                janus_base::config::logged(
+                    runs.converse_on(&run.hub.id).await.map(drop),
+                    "going on on the stand-in Agent",
+                );
             });
         }
     }
