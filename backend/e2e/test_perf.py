@@ -235,6 +235,19 @@ def trace(*, named=True):
     return bytes(data)
 
 
+class SmallestTest(unittest.TestCase):
+    def test_a_steadier_number_shows_a_smaller_change(self):
+        cpu, strict = judge.JUDGED["cpu"], judge.strictness(40)
+        steady, wild = judge.smallest(cpu, [100, 100.5, 101, 99.5, 100.2, 99.8], strict), judge.smallest(cpu, [80, 90, 100, 110, 120, 130], strict)
+        self.assertLessEqual(steady, 0.05)
+        self.assertTrue(wild is None or wild > steady)
+        # 门槛以下的永远不报，再稳也一样。
+        self.assertGreater(judge.smallest(cpu, [100] * 6, strict), 0.02)
+
+    def test_too_few_rounds_say_nothing(self):
+        self.assertIsNone(judge.smallest(judge.JUDGED["cpu"], [100, None, 100], 0.01))
+
+
 class StacksTest(unittest.TestCase):
     def test_a_sample_of_the_mac_is_read_by_what_was_running_and_by_our_code(self):
         got = stacks.sample(SAMPLE)

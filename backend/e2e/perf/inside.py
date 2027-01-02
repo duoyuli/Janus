@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """在有桌面的那台机器里（虚拟机，或 GitHub 的 Windows）：两个版本各起一个进程（`scenes.py`），交替着量，下结论，给变慢的采样，写报告。
 
-    inside.py --now 源码 服务 应用 [--then 源码 服务 应用] --out 目录 [--only 词 …] [--all] [--sample]
+    inside.py --now 源码 服务 应用 [--then 源码 服务 应用] --out 目录 [--only 词 …] [--all] [--sample] [--blank]
 
 每个版本给它的源码在哪，和构建好的两个程序。没有 `--then` 就只量现在的。
 """
@@ -137,6 +137,7 @@ def main():
     p.add_argument("--only", action="append", default=[])
     p.add_argument("--all", action="store_true")
     p.add_argument("--sample", action="store_true")
+    p.add_argument("--blank", action="store_true")
     p.add_argument("--title", default="")
     a = p.parse_args()
     a.out = os.path.abspath(a.out)
@@ -173,6 +174,8 @@ def main():
         text = f"# 产品场景\n\n{a.title}\n\n"
         text += report.comparison(found) if found else report.numbers({n: now[n] for n in names if n in now})
         notes = [f"{title(v)} {name}：{why}" for v, side in sides.items() for name, why in side.failed.items()]
+        if a.blank:
+            text += "\n## 多大的变化报得出来\n\n" + report.smallest({key: first[key] for key in found})
         text += ("\n## 没做成的\n\n" + "".join(f"- {n}\n" for n in notes) if notes else "") + "\n## 离下限多远\n\n" + report.floors(now, floor_of())
         with open(os.path.join(a.out, "numbers.json"), "w", encoding="utf-8") as f:
             json.dump({"numbers": [{"name": n, "metric": m, "then": s[0], "now": s[1], "batch": batch} for batch, of in (("first", first), ("again", again)) for (n, m), s in of.items()],

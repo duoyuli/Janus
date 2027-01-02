@@ -157,7 +157,7 @@ def main():
     commits = {} if a.alone else {THEN: versions.laid(against, overlay)}
     commits[NOW] = versions.laid(None, overlay)
     title = "只量了工作区现在的样子。" if a.alone else "两边都是工作区现在的样子。" if a.blank else f"旧版是 {versions.git('describe', '--always', '--tags', against)}，新版是工作区现在的样子。"
-    flags = [*(x for w in a.only for x in ("--only", w)), *(["--all"] if a.all else []), *(["--sample"] if a.sample else []), "--title", title]
+    flags = [*(x for w in a.only for x in ("--only", w)), *(["--all"] if a.all else []), *(["--sample"] if a.sample else []), *(["--blank"] if a.blank else []), "--title", title]
     out = scratch("janus-perf-")
     try:
         code = (here if a.here else on_windows if a.windows else on_mac)(commits, flags, out)

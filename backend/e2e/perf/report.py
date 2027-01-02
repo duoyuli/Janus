@@ -49,6 +49,17 @@ def comparison(found):
     return "\n".join(lines) + "\n"
 
 
+def smallest(first):
+    """空对比才有：每个指标至少慢多少才报得出来。`first` 是 {(场景, 指标): (旧版的数, 新版的数)}，两边其实是同一个版本。"""
+    strict = judge.strictness(len(first))
+    lines = ["| 场景 | 指标 | 至少慢多少才报得出来 |", "| --- | --- | --- |"]
+    for (name, key), sides in sorted(first.items()):
+        if key in judge.JUDGED:
+            least = judge.smallest(judge.JUDGED[key], [*sides[0], *sides[1]], strict)
+            lines.append(f"| {name} | {judge.JUDGED[key].title} | {'翻倍也报不出来' if least is None else f'{least:.0%}'} |")
+    return "\n".join(lines) + "\n"
+
+
 def growth(sizes):
     """{规模: 花掉的} 从最后两种规模看，规模翻一倍花多少倍：2 是跟着长，4 是平方。"""
     known = sorted((n, x) for n, x in sizes.items() if x)

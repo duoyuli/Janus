@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import functools
 import math
+import random
 import statistics
 from dataclasses import dataclass
 from enum import Enum
@@ -17,6 +18,8 @@ from enum import Enum
 FALSE_ALARM = 0.01
 # 第一步每个版本几轮，第二步再加几轮。
 FIRST, AGAIN = 6, 10
+# 试着加上多少，看哪一档开始总能报出来。
+STEPS = (0.01, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.3, 0.5, 1)
 # 第一步：36 对里最多几对可以和整体的方向相反，还算可疑。6 对，就是容得下一轮被别的任务打断。
 LOOSE = 6
 
@@ -178,3 +181,16 @@ def verdict(metric, first, again, strict):
     if humps(then) or humps(now):
         notes.append("数值分成两堆，先查量法")
     return Verdict(kind, statistics.median(then), statistics.median(now), statistics.median(ratios(then, now)), between(then, now), "；".join(notes))
+
+
+def smallest(metric, values, strict, tries=100):
+    """至少慢多少才报得出来（100 次里 95 次）：`values` 是同一个版本量出来的数，从里面抽，给新版乘上去，照样走两步。翻倍也报不出来的是 None。"""
+    values, dice = read(metric, values), random.Random(0)
+    if len(values) < FIRST:
+        return None
+
+    def caught(more):
+        then, now, then_again, now_again = (dice.choices(values, k=k) for k in (FIRST, FIRST, AGAIN, AGAIN))
+        first, again = ((a, [x * (1 + more) for x in b]) for a, b in ((then, now), (then_again, now_again)))
+        return verdict(metric, first, again, strict).kind is Kind.SLOWER
+    return next((more for more in STEPS if sum(caught(more) for _ in range(tries)) >= 0.95 * tries), None)

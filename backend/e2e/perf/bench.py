@@ -142,7 +142,8 @@ def main():
     else:
         found, first_, again = compare.compare(measure, names, say, AT_ONCE)
         found = {key: v for key, v in found.items() if key[0] in names}
-        text = ("两边都是工作区现在的样子。" if a.blank else f"旧版是 {versions.git('describe', '--always', '--tags', against)}，新版是工作区现在的样子。") + "\n\n" + report.comparison(found)
+        smallest = report.smallest({key: first_[key] for key in found}) if a.blank else ""
+        text = ("两边都是工作区现在的样子。" if a.blank else f"旧版是 {versions.git('describe', '--always', '--tags', against)}，新版是工作区现在的样子。") + "\n\n" + report.comparison(found) + (f"\n## 多大的变化报得出来\n\n{smallest}" if smallest else "")
         now = {n: {} for n in names}
         for (n, k), (_, x) in first_.items():
             if n in now:
