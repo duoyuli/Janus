@@ -96,7 +96,7 @@ def scenes():
     yield Scene("设置-打开", "do open settings:steward", ("long_chat", "steward"), (*CLEAR, LONG, "page talk", "wait 1"), f"do {LONG}", "设置-关闭", {"settings": True}, {"settings": False}, core=True)
     yield Scene("管家设置-滑动", f"scroll {PAGE}", ("steward",), (*CLEAR, "open settings:steward", "wait 1"), core=True)
     yield Scene("打字", f"type {LETTERS}", ("long_chat",), (*CLEAR, LONG, "page talk", "draft member:lead ", "wait 1"), core=True)
-    yield Scene("流式回复", "watch 7", ("streaming",), (*CLEAR, OTHER, "page talk", "wait 1", "say"), core=True)
+    yield Scene("流式回复", "watch 5", ("streaming",), (*CLEAR, OTHER, "page talk", "wait 1", "say"), core=True)
 
     for tab in ("general", "permissions", "agents", "employees", "presets", "library:skill", "library:mcp", "usage"):
         yield Scene(f"设置-{tab}-滑动", f"scroll {PAGE}", ("team", "steward"), (*CLEAR, f"open settings:{tab}", "wait 1"), **mac)
@@ -135,7 +135,8 @@ def scenes():
 # 每轮打开应用就量到了，不用再做什么。
 START = "启动"
 # 每种做法里拿来下结论的数。别的（滚了多远、掉了几帧）只记下来。
-KEPT = {"scroll": ("step", "work50", "work95", "dwm"), "floor list": ("step", "work50", "work95", "dwm"), "floor page": ("work50", "work95", "dwm"),
+STEP = ("work50", "work95", "dwm") if WINDOWS else ("step",)
+KEPT = {"scroll": ("work50", "work95", "dwm") if WINDOWS else ("step", "work50", "work95"), "floor list": STEP, "floor page": STEP,
         "floor panel": ("cpu", "longest", "dwm"), "do": ("cpu", "longest", "dwm"), "resize": ("cpu", "longest"), "type": ("cpu", "longest", "dwm"),
         "watch": ("cpu", "work95", "dwm"), "rest": ("idle", "dwm"), "memory": ("memory",)}
 
@@ -400,7 +401,7 @@ class Side:
         self.shut()
         return {"metrics": got, "seen": seen, "failed": failed}
 
-    def sample(self, name, into, times=6):
+    def sample(self, name, into, times=5):
         """把 `name` 连做几遍，同时采样：{"file": 栈在哪, "times": 做了几遍, "between": 采样里的哪一段}。"""
         scene = next(s for s in scenes() if name in s.names)
         file = os.path.join(into, f"{name}-{self.a.version}" + (".nettrace" if WINDOWS else ".txt"))
@@ -416,10 +417,13 @@ class Side:
             # 虚拟机里的测试账户不能看别的进程的栈，要管理员。
             sampler = subprocess.Popen(["sudo", "-n", "sample", str(self.app.proc.pid), "600", "1", "-file", file], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
             time.sleep(1)
-        for _ in range(times):
-            if scene.how.startswith("watch"):
-                self.prepare(scene)
-            self.once(scene)
+        if scene.back:
+            self.smooth(*(scene.how, scene.back) * times)
+        else:
+            for _ in range(times):
+                if scene.how.startswith("watch"):
+                    self.prepare(scene)
+                self.once(scene)
         between = [began, time.perf_counter_ns()]
         if not WINDOWS:
             # 停下来它才写。
@@ -428,7 +432,7 @@ class Side:
         self.shut(asked=True)
         if not os.path.exists(file):
             raise self.lib.Failure(f"没有采到 {name} 的栈{'' if WINDOWS else '：' + sampler.stderr.read()[-300:]}")
-        return {"file": file, "times": times * (4 if scene.back else 1), "between": between, "both": scene.names}
+        return {"file": file, "times": times, "between": between, "both": scene.names}
 
 
 def write(path, text):

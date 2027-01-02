@@ -68,7 +68,7 @@ extension Snapshots {
             await work.rest()
             said = work.said
         case "do":
-            try? await Task.sleep(for: .milliseconds(300))
+            try? await Task.sleep(for: .milliseconds(100))
             await Self.warm()
             work.start()
             await run(rest)
@@ -321,7 +321,7 @@ extension Snapshots {
     /// Until the main thread has had nothing much to do for a while, ten seconds at most.
     func rest() async {
         let from = Self.now
-        repeat { try? await Task.sleep(for: .milliseconds(50)) } while Self.now - (stretches.last { $0.ms > 4 }.map { $0.at + $0.ms } ?? began) < 600 && Self.now - from < 10_000
+        repeat { try? await Task.sleep(for: .milliseconds(50)) } while Self.now - (stretches.last { $0.ms > 4 }.map { $0.at + $0.ms } ?? began) < 400 && Self.now - from < 10_000
     }
 
     func stop() {

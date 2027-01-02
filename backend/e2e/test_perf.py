@@ -257,6 +257,17 @@ class StacksTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "函数名"):
             stacks.nettrace(trace(named=False))
 
+    def test_the_measuring_and_the_wrappers_are_nobodys_work_and_the_systems_is_named(self):
+        whose = lambda *names: stacks.whose([stacks.Frame(n.lstrip("-"), not n.startswith("-")) for n in names])  # noqa: E731
+        self.assertEqual(whose("main", "DiffList.init(_:)", "specialized __RawDictionaryStorage.find<A>(_:)", "DYLD-STUB$$swift_retain"), "DiffList.init(_:)")
+        self.assertEqual(whose("main", "-AG::Graph::update", "-LazyStack.place", "-memcmp"), "系统：算大小和位置")
+        self.assertEqual(whose("main", "-__CFRunLoopRun"), "系统：分发刷新和事件")
+        # 驱动写状态、数每一帧都不算；它打开页面引起的活要算。
+        self.assertIsNone(whose("main", "closure #1 in Snapshots.write()", "JSON.data(pretty:)", "-memcpy"))
+        self.assertIsNone(whose("main", "thunk for @escaping (CFRunLoopObserverRef?) -> ()", "specialized static MainActor.assumeIsolated<A>(_:)"))
+        self.assertEqual(whose("main", "Snapshots.run(_:)", "RecordModel.panel.setter"), "RecordModel.panel.setter")
+        self.assertEqual(whose("main", "Api.send(_:)", "JSON.data(pretty:)"), "JSON.data(pretty:)")
+
     def test_the_difference_points_at_what_was_added(self):
         # 新版整段工作多花了两成，全在一个函数里：别的函数份数变少，花掉的没变。
         ours = lambda *parts: [(n, (stacks.Frame(f, True),)) for f, n in parts]  # noqa: E731

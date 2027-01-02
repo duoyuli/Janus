@@ -194,7 +194,18 @@ def _word(b, p):
 
 WAITING = re.compile(r"mach_msg\w*|__psynch\w+|kevent\w*|__semwait\w+|__select\w*|semaphore_wait_trap|swtch_pri|.*Application(StaticsMethods)?\.Start")
 # 测试驱动自己的：它写应用的状态、数每一帧，用户那里没有。
-DRIVER = re.compile(r"Janus\.Driver\.|(.* )?(static |closure #\d+ in |specialized |partial apply for )*(Snapshots|MainWork|EmptyPanel|DriverProbes)\.")
+DRIVER = re.compile(r"Janus\.Driver\.|(.* )?(static |closure #\d+ in |partial apply for )*(Snapshots|MainWork|EmptyPanel|DriverProbes)\.|thunk for .*CFRunLoopObserverRef")
+# 编译进 Janus 的标准库和编译器生成的包装，不是谁写的代码：算在调用它的那个函数上。
+PLUMBING = re.compile(r"DYLD-STUB\$\$|outlined |lazy protocol witness|(type )?metadata |thunk for (?!.*CFRunLoopObserverRef)|(closure #\d+ in )?(static )?(__|_[A-Z]|_?(Array|Dictionary|Set|String|ContiguousArray|Sequence|Collection|Optional|MainActor)\b)")
+# Swift 界面的活多半由系统在 `main` 下面直接做，栈里没有 Janus 的函数：按系统在做什么分，先碰到的算。
+SYSTEM = tuple((name, re.compile(of)) for name, of in (
+    ("更新悬停的跟踪区", r"TrackingArea|StructuralRegions"),
+    ("排文字", r"StyledText|ResolvedText|CTLine|CTFrame|CTTypesetter|TLine|TTypesetter|NSTextLayout|NSStringDrawing"),
+    ("算大小和位置", r"sizeThatFits|placeSubviews|LayoutEngine|LazyLayout|LazyStack|LazySubview|childGeometries|explicitAlignment"),
+    ("画", r"display_if_needed|DisplayList|CGContext|\bdrawRect|-\[\w+ display\w*\]"),
+    ("更新视图的依赖", r"AG::|GraphHost|ViewGraph"),
+    ("把这一帧交出去", r"CA::Context::commit_transaction|CA::Layer"),
+    ("分发刷新和事件", r"")))
 
 
 def busy(stacks):
@@ -202,16 +213,30 @@ def busy(stacks):
     return [(n, frames) for n, frames in stacks if frames and not WAITING.fullmatch(frames[-1].name)]
 
 
+def whose(frames):
+    """一份栈算在哪个 Janus 函数上：最里面的那个。不在 Janus 代码里的、测试驱动自己的，没有。"""
+    ours = [(at, f.name.removeprefix("@objc ").replace("specialized ", "")) for at, f in enumerate(frames) if f.ours]
+    ours = [(at, name) for at, name in ours if not PLUMBING.match(name)]
+    if not ours or DRIVER.match(ours[-1][1]):
+        return None
+    at, name = ours[-1]
+    if name.startswith("JSON.") and len(ours) > 1 and DRIVER.match(ours[-2][1]):
+        return None
+    if name != "main":
+        return name
+    return "系统：" + next(what for what, of in SYSTEM if any(of.search(f.name) for f in frames[at + 1:]))
+
+
 def spent(stacks, cost=None, ours=True):
-    """{函数: 花掉的}。`ours` 时算在最里面的那个 Janus 函数上，不在它的代码里的不算；否则算在真正在跑的那个函数上。
+    """{函数: 花掉的}。`ours` 时按 `whose` 算在 Janus 的函数上；否则算在真正在跑的那个函数上。
 
     给了 `cost`（这段工作一共花多少）就按份数分下去，两个版本才能相减；没给就是份数。Windows 只能比份数：界面线程等着的时候也在采。
     """
     found, all_ = collections.Counter(), sum(n for n, _ in stacks)
     for n, frames in stacks:
-        where = next((f for f in reversed(frames) if f.ours), None) if ours else frames[-1]
-        if where and not (ours and DRIVER.match(where.name)):
-            found[where.name] += n if cost is None else n * cost / all_
+        where = whose(frames) if ours else frames[-1].name
+        if where:
+            found[where] += n if cost is None else n * cost / all_
     return found
 
 

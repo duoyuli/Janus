@@ -183,7 +183,7 @@ def main():
         look = list({next(s.name for s in scenes.scenes() if n in s.names): n for n in reversed(look)}.values())[::-1]
         if look:
             say(f"采样：{'、'.join(look)}…")
-            text += "\n## 花在哪些函数上\n\n每做一次的毫秒数。系统自己的排版和绘制，算在引起它的那个 Janus 函数上。\n" + "".join(sampled(sides, n, a.out) for n in look)
+            text += "\n## 花在哪些函数上\n\n每做一次的毫秒数，算在最里面的那个 Janus 函数上，包括它引起的系统的活。「系统：」开头的，栈里没有 Janus 的函数，按系统在做什么分。\n" + "".join(sampled(sides, n, a.out) for n in look)
     finally:
         for side in sides.values():
             side.close()
