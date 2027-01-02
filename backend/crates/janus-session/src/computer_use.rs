@@ -2,6 +2,7 @@
 //! gets OpenAI's program as a server of its own when it opens, and what its calls showed of the
 //! program goes to the agent's line on the settings page.
 
+use crate::calls::Caller;
 use crate::ctx::Ctx;
 use crate::{Holder, Member, Sessions};
 use anyhow::{Context, Result, bail};
@@ -74,8 +75,8 @@ impl Sessions {
     /// What a finished call says of the program, when it is one of the program's or the report
     /// that it did not start.
     pub(crate) fn heed_computer_use<H: Holder + ?Sized>(&self, h: &H, call: &Value, end: CallEnd, ctx: &Ctx<'_>) {
-        let Some(seen) = seen(call, end) else { return };
         let Some(m) = h.hub().member(ctx.member).filter(|m| m.kind.profile().computer_use.is_some()) else { return };
+        let Some(seen) = seen(call, &Caller::new(m.kind, &h.hub().id), end) else { return };
         self.agents.computer_use_seen(&m.agent, seen);
     }
 }
@@ -90,12 +91,12 @@ fn same_program(i: &Resource) -> bool {
 
 /// Codex's runtime reports a server that did not start as a failed call of its own, titled
 /// `mcp__<server>__startup`.
-fn seen(call: &Value, end: CallEnd) -> Option<Seen> {
+fn seen(call: &Value, by: &Caller, end: CallEnd) -> Option<Seen> {
     let said = || crate::calls::output_text(call);
     if end == CallEnd::Failed && call["title"].as_str() == Some(&format!("mcp__{SERVER}__startup")) {
         return Some(Seen::NotStarted(said()));
     }
-    if !crate::calls::on_server(call, SERVER) {
+    if !crate::calls::on_server(call, by, SERVER) {
         return None;
     }
     if said().contains(NOT_PERMITTED) {
@@ -107,6 +108,7 @@ fn seen(call: &Value, end: CallEnd) -> Option<Seen> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use janus_agents::kinds::AgentKind;
     use serde_json::json;
 
     #[test]
@@ -116,6 +118,7 @@ mod tests {
                     "_meta": { "is_mcp_tool_call": true },
                     "content": [{ "type": "content", "content": { "type": "text", "text": text } }] })
         };
+        let seen = |call: &Value, end| super::seen(call, &Caller::new(AgentKind::Codex, "r1"), end);
         assert_eq!(seen(&call(SERVER, "Calculator"), CallEnd::Completed), Some(Seen::Works));
         for said in ["Computer Use permissions are not granted", "Computer Use permissions are still pending. Wait."] {
             assert_eq!(seen(&call(SERVER, said), CallEnd::Completed), Some(Seen::NotPermitted));

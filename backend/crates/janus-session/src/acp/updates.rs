@@ -249,11 +249,11 @@ pub(crate) fn stopped_short(res: &Value) -> Option<Shown> {
 }
 
 /// A tool call the agent just started, shown while it runs; `input` is its summary. One of an MCP
-/// server says whose, as the finished call does (`own_server` as there). `live` tells it from a call of Janus's own tools;
+/// server says whose, as the finished call does (`whose`). `live` tells it from a call of Janus's own tools;
 /// the `tool.call` of the same `callId` takes its place.
-pub(crate) fn tool_started(id: &str, entry: &Value, input: &str, own_server: &str) -> Value {
+pub(crate) fn tool_started(id: &str, entry: &Value, input: &str, by: &crate::calls::Caller) -> Value {
     let mut data = json!({ "callId": id, "tool": entry["kind"].as_str().unwrap_or("tool"), "input": input, "status": entry["status"].as_str().unwrap_or("pending"), "live": true });
-    if let Some(mcp) = crate::calls::whose(entry, own_server) {
+    if let Some(mcp) = crate::calls::whose(entry, by) {
         data["mcp"] = mcp;
     }
     data
