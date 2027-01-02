@@ -10,6 +10,23 @@ import Testing
     (view as? V).map { [$0] } ?? [] + view.subviews.flatMap { find(type, in: $0) }
 }
 
+/// A window with `content` laid out and never on the screen, so nothing in it is animated.
+@MainActor func unshown(_ content: some View, _ size: NSSize) -> NSWindow {
+    let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
+    settle(window)
+    return window
+}
+
+/// Lets `window` take in what changed.
+@MainActor func settle(_ window: NSWindow) {
+    for _ in 0..<10 {
+        window.contentView?.layoutSubtreeIfNeeded()
+        RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+    }
+}
+
 /// What the person hears of the pointer, by name.
 @MainActor final class Heard {
     var said: [String] = []
@@ -91,6 +108,64 @@ extension RealWindow {
         // Rows 18 and 19 would be there, had the list no edge.
         try pointer.go(200, 50)
         #expect(heard.taken == ["20 out", "bar in"])
+    }
+}
+
+/// With the pointer at rest, what comes under it hears it: once a row went, or what lay over it did.
+@MainActor private final class Page: ObservableObject {
+    @Published var rows = ["a", "b", "c"]
+    @Published var covered = false
+}
+
+private struct Listed: View {
+    @ObservedObject var page: Page
+    let heard: Heard
+    var body: some View {
+        ZStack {
+            VStack(spacing: 0) {
+                ForEach(page.rows, id: \.self) { Color.clear.frame(height: 50).hears(heard, as: $0) }
+                Spacer(minLength: 0)
+            }
+            if page.covered { Color.clear.hears(heard, as: "over").overOthers() }
+        }
+    }
+}
+
+@Test @MainActor func aPointerAtRestHearsWhatComesUnderIt() throws {
+    let heard = Heard(), page = Page()
+    let window = unshown(Listed(page: page, heard: heard).janusLook(), NSSize(width: 400, height: 200))
+    let pointer = try Pointer(in: window)
+    defer { pointer.leave() }
+    try pointer.go(200, 25)
+    #expect(heard.taken == ["a in"])
+    page.rows.removeFirst()
+    settle(window)
+    #expect(heard.taken.sorted() == ["a out", "b in"], "the row that took its place")
+    page.covered = true
+    settle(window)
+    #expect(heard.taken == ["b out", "over in"])
+    page.covered = false
+    settle(window)
+    #expect(heard.taken.sorted() == ["b in", "over out"], "what it lay over")
+    pointer.leave()
+    page.rows.removeFirst()
+    settle(window)
+    #expect(heard.taken == ["b out"], "nothing, once the pointer left the window")
+}
+
+extension RealWindow {
+    /// The same where the rows move up over a while: heard where they end.
+    @Test @MainActor func aPointerAtRestHearsTheRowThatMovesUp() async throws {
+        let heard = Heard(), page = Page()
+        let window = await shown(Listed(page: page, heard: heard).janusLook(), NSSize(width: 400, height: 200))
+        defer { window.close() }
+        let pointer = try Pointer(in: window)
+        defer { pointer.leave() }
+        try pointer.go(200, 75)
+        #expect(heard.taken == ["b in"])
+        withAnimation(.linear(duration: 0.3)) { page.rows.removeAll { $0 == "a" } }
+        try? await Task.sleep(for: .milliseconds(800))
+        #expect(heard.taken == ["b out", "c in"])
     }
 }
 
