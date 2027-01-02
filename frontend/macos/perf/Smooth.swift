@@ -318,10 +318,11 @@ extension Snapshots {
         each()
     }
 
-    /// Until the main thread has had nothing much to do for a while, ten seconds at most.
+    /// Until the main thread has had nothing much to do for a while: 0.6 seconds at least, so that what is counted does not
+    /// hang on whether one piece of work was just over the line, and ten at most.
     func rest() async {
         let from = Self.now
-        repeat { try? await Task.sleep(for: .milliseconds(50)) } while Self.now - (stretches.last { $0.ms > 4 }.map { $0.at + $0.ms } ?? began) < 400 && Self.now - from < 10_000
+        repeat { try? await Task.sleep(for: .milliseconds(50)) } while Self.now - (stretches.last { $0.ms > 4 }.map { $0.at + $0.ms } ?? began) < 400 && Self.now - from < 10_000 || Self.now - from < 600
     }
 
     func stop() {

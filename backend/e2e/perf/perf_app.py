@@ -106,7 +106,7 @@ def on_windows(commits, flags, out):
                 packed = os.path.join(tmp, "then.tar")
                 versions.git("archive", "-o", packed, commits[THEN])
                 winvm.scp(winvm.USER, packed, f"{tests.RUN}/then.tar")
-            winvm.powershell(winvm.USER, f"Set-Location {tests.RUN}; New-Item -ItemType Directory then | Out-Null; tar -xmf then.tar -C then; if ($LASTEXITCODE) {{ throw 'tar' }}; Remove-Item then.tar")
+            winvm.powershell(winvm.USER, f"Set-Location {tests.RUN}; New-Item -ItemType Directory then | Out-Null; tar -xmf then.tar -C then; if ($LASTEXITCODE) {{ throw 'tar' }}; Remove-Item then.tar; git init -q then")
         came = tests.run_all(todo)
         tests.collect(Path(out))
     # 和 Mac 的放在同样的地方。

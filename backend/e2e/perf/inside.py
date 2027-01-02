@@ -72,6 +72,20 @@ class Side:
             self.proc.wait(60)
 
 
+class Awake:
+    """处理器闲下来就降速，打字、流式这种断断续续的活同一件能差两三倍。量的时候每个核上有一个最低优先级的空转，不让它降速；有正事时它让开。"""
+
+    def __enter__(self):
+        code = "import os\nif hasattr(os, 'nice'): os.nice(20)\nwhile True: pass"
+        flags = {"creationflags": subprocess.IDLE_PRIORITY_CLASS} if sys.platform == "win32" else {}
+        self.spinning = [subprocess.Popen([sys.executable, "-I", "-c", code], **flags) for _ in range(os.cpu_count() or 1)]
+
+    def __exit__(self, *_):
+        for one in self.spinning:
+            one.kill()
+            one.wait()
+
+
 def title(version):
     return "旧版" if version == THEN else "新版"
 
@@ -160,14 +174,15 @@ def main():
             count[0] += 1
             say(f"  第 {count[0]} 次打开，{title(version)}，{len(got)} 个场景（{time.time() - t:.0f} 秒）")
             return got
-        if a.then:
-            found, first, again = compare.compare(measure, names, say)
-        else:
-            found, again, first = {}, {}, {}
-            for got in [measure(NOW, set(names)) for _ in range(3)]:
-                for name, metrics in got.items():
-                    for metric, x in metrics.items():
-                        first.setdefault((name, metric), ([], []))[1].append(x)
+        with Awake():
+            if a.then:
+                found, first, again = compare.compare(measure, names, say)
+            else:
+                found, again, first = {}, {}, {}
+                for got in [measure(NOW, set(names)) for _ in range(3)]:
+                    for name, metrics in got.items():
+                        for metric, x in metrics.items():
+                            first.setdefault((name, metric), ([], []))[1].append(x)
         now = {}
         for (name, metric), sidesof in first.items():
             now.setdefault(name, {})[metric] = [x for x in sidesof[1] if x is not None]

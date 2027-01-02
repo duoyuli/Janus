@@ -47,6 +47,8 @@ jobs:
       - name: Rust (backend/rust-toolchain.toml)
         run: rustup toolchain install --no-self-update
         working-directory: backend
+      # What the stand-in Agents need of Python and Windows has not.
+      - run: python backend/e2e/windows/tests.py --prepare-python
       - name: Compare
         shell: bash
         env:
