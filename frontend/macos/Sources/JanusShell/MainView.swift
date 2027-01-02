@@ -39,9 +39,9 @@ struct MainView: View {
                     .background(alignment: .top) { Color.clear.frame(height: 42).contentShape(Rectangle()).gesture(WindowDragGesture()) }
                     .tourLayer(tour, card: true)
             }
-            // The page underneath keeps its place; closing settings shows it as it was.
+            // The page underneath keeps its place; closing settings shows it as it was. Clicks do not reach it, as the settings
+            // cover it: to say so with `allowsHitTesting` had SwiftUI go through all of it, half of what opening them took.
             .opacity(store.showingSettings ? 0 : 1)
-            .allowsHitTesting(!store.showingSettings)
             .accessibilityHidden(store.showingSettings)
             if store.showingSettings {
                 SettingsView(store: store, agents: stores.agents, hostEnv: stores.hostEnv, library: stores.library) {
