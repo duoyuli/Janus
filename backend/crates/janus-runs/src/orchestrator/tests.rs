@@ -36,7 +36,9 @@ async fn sessions_open_with_the_members_resources() {
     let o = app.sessions.opening(&run, &SessionKey::Lead, &m, true, vec![board.clone()], Some("规则"));
     let bundle = app.sessions.dirs(&run).bundle(&m.id);
     assert_eq!(o.meta["claudeCode"]["options"]["plugins"], json!([{ "type": "local", "path": bundle }]));
-    assert_eq!(o.meta["claudeCode"]["options"]["settings"]["permissions"]["allow"], json!(["mcp__janus"]));
+    // Of the router only the tool that looks: what reaches the person's servers asks as the mode says.
+    let find = format!("mcp__{}__find_tools", janus_library::MCP_ROUTER);
+    assert_eq!(o.meta["claudeCode"]["options"]["settings"]["permissions"]["allow"], json!(["mcp__janus", find]));
     assert_eq!(o.meta["systemPrompt"]["append"], "规则");
     assert_eq!(o.mcp_servers, vec![app.sessions.tools_server(&run, &SessionKey::Lead), board.clone()]);
     let load = o.load_params("s1", Path::new("/w"));

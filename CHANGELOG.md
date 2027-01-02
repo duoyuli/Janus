@@ -4,6 +4,26 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2027.01.02.1
+
+**Mac 和 Windows**
+
+- 修复：一个安全问题。在会询问的权限模式下，Agent 请求运行命令或调用你的工具时，如果在内容里写上 Janus 自己工具的名字，Janus 会不问你就同意，对话和任务记录里也不显示这一次。Claude Code 和 Antigravity 调用你的 MCP 工具时会这样；OpenCode 只在项目的 `opencode.json` 里设了要询问时会这样，命令也包括在内。从 2026.12.11.3 起就有。现在 Janus 不再看这些内容，照常来问你，也照常显示；更新前没显示的，更新后仍然不显示。
+- 修复：Claude Code 在会询问的权限模式下，到资源库里找工具（find_tools）也会来问一次。它只是查有哪些工具，现在不再问；真正调用你的工具时照旧问。
+
+**Mac**
+
+- 修复：点开「自动更新 · 稳定版」这样的弹窗，里面的开关一打开就被选中，外面套着一个方框，用鼠标点开关也会出现。现在只有在「系统设置 › 键盘」里打开了「键盘导航」才会选中：按 Tab 走到开关，按空格切换，框贴着开关的形状。按钮、菜单和选择列表的框也贴着各自的圆角。
+
+**Mac and Windows**
+
+- Fixed: a security problem. In a permission mode that asks, when an agent asked to run a command or call one of your tools and put the name of one of Janus's own tools in what it passed along, Janus agreed without asking you and left the call out of the chat and the task's record. This could happen with Claude Code and Antigravity calling your MCP tools, and with OpenCode, commands included, where a project's `opencode.json` makes it ask, since 2026.12.11.3. Janus no longer goes by any of that: it asks you and shows the call as usual. Calls left out before this update stay left out.
+- Fixed: in a permission mode that asks, Claude Code also asked before looking up tools in your library (find_tools). That only finds out which tools there are, so it no longer asks; calling one of your tools still does.
+
+**Mac**
+
+- Fixed: in a panel such as the one behind “Automatic Updates · Stable”, the switch was picked as soon as the panel opened, with a square frame around it, and clicking it did the same. Now it is picked only with Keyboard navigation turned on in System Settings › Keyboard: Tab gets to the switch, the space bar turns it, and the frame follows its shape. The frames of buttons, menus and lists to choose from follow their rounded corners too.
+
 ## 2027.01.02
 
 **Mac**
@@ -278,29 +298,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: when you keep talking to the lead after a task is delivered and that turn fails, runs out of quota or is cut off by a Janus restart, the task now says why, and one more message gets it going again. The liaison, Loop or steward that handed out the work hears of it too, instead of waiting for good. The same goes for work the steward gives straight to an agent: when it fails, runs out of quota or is cut off by a restart, your conversation with the steward says why and how to get it going again.
 - The data version is now 169. A backup is made before the upgrade, as always.
 
-## 2026.12.30
-
-**Mac 和 Windows**
-
-- 改进：管家把项目里的事都交给接口人，由它弄清背景，再派给 Agent 或团队；想指定谁来做，跟管家说一声，接口人会照办。不属于任何项目的事，管家开一个临时对话，交给一个 Agent。以前管家自己选人，容易把小事派给一整支团队。打开了「让管家直接开工」的项目也一样，会直接交给接口人。
-- 改进：管家起草的草稿，在项目里只改目标和项目，在临时对话里还能换 Agent。接口人接不了活时，草稿上写着原因和去哪里处理。更新前还没派出的草稿会跟着改：项目里的交给接口人，临时对话里原来交给数字员工或团队的，换成一个 Agent。
-- 改进：跟进页的「交给…」选了项目时，默认交给接口人，仍可以换成任何人。
-- 新功能：你问起某个项目、任务或对话时，和每天写简报时，管家能读里面的内容，不管是谁开的，也不用先加「Agent 会话」信息源。问「这个项目怎样」，它把接口人、团队任务和单人对话一起说清楚。读到的内容会发给你给管家选的模型，包括 Agent 的回答和工具记录，密钥不遮。更新后管家会在对话里说明一次。你自己开的对话，它仍然只能看，不能在里面说话。
-- 修复：英文任务里，子任务和整个任务的改动说明以前是中文，现在跟随任务的语言。更新前已经存下的说明不变。
-- 数据版本升到 166。升级前照常自动备份。
-
-**Mac and Windows**
-
-- Improved: the steward now passes all work in a project to its liaison, who finds out the background and then has an agent or a team do it. To pick who does it, tell the steward, and the liaison does as you say. Work that belongs to no project goes to a temporary chat with one agent. Before, the steward picked people itself and could put a whole team on something small. Projects with "Let the steward start work directly" on work the same way: it goes straight to the liaison.
-- Improved: in a draft the steward wrote, you can change the goal and the project, and for a temporary chat the agent too. When the liaison can't take work, the draft says why and where to put it right. Drafts not sent before the update change too: those in a project go to the liaison, and those for a temporary chat with a digital employee or a team go to an agent.
-- Improved: "Pass On…" on the Follow-ups page goes to the liaison by default when a project is picked. You can still choose anyone.
-- New: when you ask about a project, a task or a chat, and when it writes the daily brief, the steward can read what is in it, whoever started it, without the "Agent sessions" source. Ask how a project is doing, and it covers the liaison, team tasks and one-on-one chats together. What it reads goes to the model you chose for it, including agents' answers and tool records, and keys are not masked. The steward tells you this once after the update. It still only looks at chats you started and can't speak in them.
-- Fixed: in an English task, the notes on what a subtask or the whole task changed were in Chinese. They now follow the task's language. Notes saved before the update stay as they are.
-- The data version is now 166. A backup is made before the upgrade, as always.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.29.3 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.30 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。Git 仓库里没有没提交的内容时直接改你的文件夹，否则用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；开始前和交付时都写明在哪里改。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么，负责人和协作者也能看到彼此的子任务做到哪了；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -313,11 +313,11 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **Agent**：接入 Codex、Claude Code、Pi、OpenCode、Antigravity 和 Grok，由 Janus 下载并核对它们的程序，可以沿用本机的配置和登录，也可以在应用里登录账号，或者填 API Key、自定义 API；程序文件坏了能重新安装；显示用量、费用和剩余额度，额度用完时先问你换成谁，也可以提前定好。Codex 能看和操作这台 Mac 上的应用。
 - **资源库**：Skill 和 MCP 服务器装一次，所有数字员工都能用，按需查找；来自 GitHub 的自动更新。
 - **Artifact**：Agent 发布报告、图表和能点的原型，你在页面上写评论、填表单，它照着改；页面里能切换版本，也能在手机或别的电脑上看。
-- **管家**：只为你工作的助理。读你选定的文件夹、Agent 会话、系统通知、日历、提醒事项、备忘录，以及 GitHub、Gmail、Notion，整理成有出处、你能改的 Wiki，可以同步到你自己的私有 Git 仓库；记下你答应过的事、到期提醒，每天写简报，你交代过的例行的事到时候写好草稿；能在所有项目里派活、推进任务，也能按方案收拾文件夹、用资源库和命令行；对话再长，也能查回早先的原话，你和 Agent 以前的会话也查得到；知道 Janus 自己好不好，登录失效、额度快用完时告诉你；可以在微信里和它说话。
+- **管家**：只为你工作的助理。读你选定的文件夹、Agent 会话、系统通知、日历、提醒事项、备忘录，以及 GitHub、Gmail、Notion，整理成有出处、你能改的 Wiki，可以同步到你自己的私有 Git 仓库；记下你答应过的事、到期提醒，每天写简报，你交代过的例行的事到时候写好草稿；能在所有项目里派活、推进任务，也能按方案收拾文件夹、用资源库和命令行；对话再长，也能查回早先的原话，你和 Agent 以前的会话也查得到；问起哪个项目、任务或对话，不管是谁开的，它都能读了再答；知道 Janus 自己好不好，登录失效、额度快用完时告诉你；可以在微信里和它说话。
 - **应用**：有 Mac 和 Windows 11 两个版本，中英文界面，应用内更新和测试版渠道，新手引导、演示和「开始使用」清单，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份，数据文件夹里有一份说明，写明每个文件夹放什么、怎样备份和恢复；用完的东西自动清掉。
 
-What 2026.12.29.3 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.30 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository with nothing uncommitted the work happens right in your folder, otherwise in a copy that is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you are told where before the start and on delivery. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what, and the lead and the collaborators can see how each other's subtasks are going. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
@@ -330,6 +330,6 @@ What 2026.12.29.3 and the versions before it added up to, leaving out what was l
 - **Agents**: Codex, Claude Code, Pi, OpenCode, Antigravity and Grok. Janus downloads and checks their programs; use the setup and sign-in on your Mac, sign in to an account inside Janus, or use an API key or a custom API; program files that broke can be installed again; usage, cost and remaining quota are shown. When an agent runs out of quota you are asked who takes over, or you can set that ahead of time. Codex can see and operate the apps on this Mac.
 - **Library**: install a skill or an MCP server once and every digital employee can find and use it as needed; those from GitHub update themselves.
 - **Artifacts**: agents publish reports, charts and clickable prototypes; you comment and fill in forms on the page, and they revise it. Switch between versions on the page, or view it on your phone or another computer.
-- **The Steward**: an assistant that works only for you. It reads the folders, agent sessions, notifications, calendars, reminders and notes you choose, and GitHub, Gmail and Notion, into a wiki that cites its sources, that you can edit, and that can sync to your own private Git repository. It keeps what you promised, reminds you when it is due, writes a daily brief, and drafts what you asked for regularly when its time comes; it can hand out work and move tasks along in all your projects, tidy folders to a plan you approve, and use the library and the shell. However long the conversation, it can look up what was said earlier, word for word, and your earlier sessions with agents too. It knows how Janus itself is, and tells you when a sign-in expires or a quota is almost used up. You can talk to it in WeChat.
+- **The Steward**: an assistant that works only for you. It reads the folders, agent sessions, notifications, calendars, reminders and notes you choose, and GitHub, Gmail and Notion, into a wiki that cites its sources, that you can edit, and that can sync to your own private Git repository. It keeps what you promised, reminds you when it is due, writes a daily brief, and drafts what you asked for regularly when its time comes; it can hand out work and move tasks along in all your projects, tidy folders to a plan you approve, and use the library and the shell. However long the conversation, it can look up what was said earlier, word for word, and your earlier sessions with agents too. Ask about any project, task or chat, whoever started it, and it reads what is in it before it answers. It knows how Janus itself is, and tells you when a sign-in expires or a quota is almost used up. You can talk to it in WeChat.
 - **The app**: for Mac and Windows 11, in Chinese and English, with updates in the app with a preview channel, a welcome guide, a demonstration and a checklist to get started, time zones, opening at login and one-click feedback; an agent in your terminal can set Janus up for you with the `janus` command.
 - **Security**: the API listens on this Mac only and asks for a token; credentials are kept apart, out of the database and the logs; agents' settings are separate from your own. Data is backed up before an upgrade; a note in the data folder says what each folder holds and how to back up and restore, and what is no longer needed is cleared away.

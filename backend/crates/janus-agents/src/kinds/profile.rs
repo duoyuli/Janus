@@ -127,6 +127,11 @@ pub struct Profile {
     /// server's tool could come to the same name as one of Janus's (`janus_settle` and
     /// `questions`, `janus` and `settle_questions`), so the server gets a name no other can begin with.
     pub own_server: Option<fn(&str) -> String>,
+    /// The tool it calls MCP tools with, for a kind whose request to run one says in its input which server and
+    /// tool it goes to. Only such a request lets Janus tell its own tools and answer by itself
+    /// (`janus_session::calls::asks_for_own`): `None` for a kind that never asks for them, or whose requests
+    /// carry what its model wrote, which may say anything.
+    pub asks_mcp_with: Option<&'static str>,
     /// The runtime runs `/goal` only in a workspace it trusts, recorded in its own config, so
     /// Janus records the trust in the agent's isolated config first.
     pub trusts_workspaces: bool,

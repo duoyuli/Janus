@@ -113,6 +113,7 @@ mod tests {
     fn a_call_says_how_the_program_stands() {
         let call = |server: &str, text: &str| {
             json!({ "title": "x", "rawInput": { "server": server, "tool": "list_apps", "arguments": {} },
+                    "_meta": { "is_mcp_tool_call": true },
                     "content": [{ "type": "content", "content": { "type": "text", "text": text } }] })
         };
         assert_eq!(seen(&call(SERVER, "Calculator"), CallEnd::Completed), Some(Seen::Works));

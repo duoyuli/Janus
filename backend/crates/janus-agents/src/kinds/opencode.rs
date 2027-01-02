@@ -107,6 +107,7 @@ pub(super) static PROFILE: Profile = Profile {
     instructions: InstructionChannel::System,
     launch_opening: Some(launch_opening),
     own_server: Some(own_server),
+    asks_mcp_with: None,
     trusts_workspaces: false,
     refuses,
     reopens_gone: false,
