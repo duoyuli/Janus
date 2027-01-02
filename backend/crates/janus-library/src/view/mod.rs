@@ -234,11 +234,11 @@ pub fn dress_source(src: &mut Value, lang: Lang) {
     src["name"] = json!(name);
     src["caption"] = json!(caption);
     src["pending"] = json!(pending);
-    // A failed check, else a failed update made on its own: what went wrong reaching the
+    // A failed check, else a failed update: what went wrong reaching the
     // repository, and what to do.
     let failed = [
         (s(&src["checkError"]), lang.pick("检查更新失败", "Checking for updates failed")),
-        (s(&src["updateError"]), lang.pick("自动更新失败", "Auto-update failed")),
+        (s(&src["updateError"]), lang.pick("更新失败", "Updating failed")),
     ];
     let problem = failed
         .into_iter()
