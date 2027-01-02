@@ -193,7 +193,9 @@ esac
 # The guard, with a lock of the test's own and a machine that is ready as soon as it runs.
 GUARD = "import os, sys; sys.path.insert(0, sys.argv[1]); import vm; vm.LOCK = sys.argv[2]; PID = vm.vm_dir(vm.NAME) + '/pid'; vm._desktop = lambda ip: os.path.exists(PID) and os.path.getsize(PID); vm.Machine.ssh = lambda m, *a, **kw: os.kill(int(open(PID).read()), 15); vm.guard(4, 8, 'base', 'someone')"
 # Whoever asks for a machine: says it has one, then waits.
-ASKER = """import subprocess, sys, time
+# Started from a script's `&`, it would be born deaf to an interrupt.
+ASKER = """import signal, subprocess, sys, time
+signal.signal(signal.SIGINT, signal.default_int_handler)
 p = subprocess.Popen([sys.executable, "-I", "-c", sys.argv[1], *sys.argv[2:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True)
 print(p.stdout.readline(), end="", flush=True)
 time.sleep(600)
@@ -329,6 +331,8 @@ class Guard(unittest.TestCase):
         # Whoever asked is still there: its end of the pipe is open.
         waits.terminate()
         self.assertEqual(waits.wait(20), 0)
+        has.stdin.close()
+        self.assertEqual(has.wait(20), 0)
 
     def test_what_a_killed_guard_left_is_cleared_before_the_next(self):
         p = self.guard()
