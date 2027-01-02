@@ -68,6 +68,14 @@ fn an_accepted_merge_takes_over_every_place() {
     );
     assert_eq!((&s["merge"]["from"][0]["id"], &s["merge"]["into"]["name"]), (&json!("web"), &json!("dev")));
     assert_eq!(s["merge"]["duty"], "写前后端代码");
+    assert_eq!(s["confirm"]["title"], "把 web 并进 dev？");
+    let asks = s["confirm"]["text"].as_str().unwrap();
+    assert!(
+        asks.starts_with(
+            "团队预设、项目和值班里的 web 都换成 dev。web 归档，随时能恢复。\n\ndev 的职责改成：\n写前后端代码"
+        ),
+        "{asks}"
+    );
     assert!(view["line"].as_str().unwrap().contains("1 条建议"), "{view}");
     assert!(!app.employee("web").unwrap().archived(), "nothing changes until it is accepted");
 

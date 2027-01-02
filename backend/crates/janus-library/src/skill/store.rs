@@ -112,6 +112,13 @@ pub(crate) fn put_text(store: &Path, files: &[(&str, &str)]) -> Result<String> {
     out
 }
 
+/// The `code.js` of the skill in folder `dir`, when it has one no larger than `SKILL_CODE_MAX`.
+pub(crate) fn code(dir: &Path) -> Option<String> {
+    let path = dir.join(crate::SKILL_CODE);
+    let meta = std::fs::metadata(&path).ok().filter(|m| m.is_file() && m.len() <= crate::SKILL_CODE_MAX);
+    meta.and_then(|_| std::fs::read_to_string(&path).ok())
+}
+
 /// Copy a stored tree to `dest` as plain files: whatever an agent does to the copy stays there.
 /// On APFS `fs::copy` clones (`fclonefileat`), so a bundle per member costs no disk until an agent
 /// writes to it, however many skills are for everyone.

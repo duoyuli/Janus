@@ -131,17 +131,20 @@ pub fn team_problems(
 ) -> Vec<Problem> {
     let who: Vec<One> = team.people().map(|s| s.who.clone()).collect();
     let mut out = problems(&who, employees, agents, lang);
-    let lead = people(std::slice::from_ref(&team.lead), employees, agents).pop().flatten();
-    let why = lead.and_then(|lead| {
-        let kind = agent(agents, &lead.agent)?.agent.kind;
-        why_not_lead(&team.lead, &lead, Some(kind), lang)
-    });
-    out.extend(why.map(|text| Problem {
+    out.extend(lead_note(&team.lead, employees, agents, lang).map(|text| Problem {
         text,
         action: lang.pick("打开数字员工设置", "Open Digital Employee Settings").into(),
         tab: FixAt::Employees,
     }));
     out
+}
+
+/// Why `one` cannot lead a team, and what to do instead; `None` for one who can, and for one who is gone or has no
+/// Agent, which `problems` says.
+pub fn lead_note(one: &One, employees: &[impl AsRef<Employee>], agents: &[AgentView], lang: Lang) -> Option<String> {
+    let person = people(std::slice::from_ref(one), employees, agents).pop().flatten()?;
+    let kind = agent(agents, &person.agent)?.agent.kind;
+    why_not_lead(one, &person, Some(kind), lang)
 }
 
 /// An employee's permission choices in its Agent's own words ("Sandbox Full access · Plan Off"): each

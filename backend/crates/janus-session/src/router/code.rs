@@ -98,7 +98,7 @@ impl Sessions {
             .into_iter()
             .filter(|i| i.kind() == ResourceKind::Skill)
             .filter_map(|i| {
-                let code = self.library.skill_code(&i)?;
+                let code = who.skill_code(self, &i)?;
                 Some(CodeSkill { name: i.name.clone(), about: i.description.clone(), code })
             })
             .collect();

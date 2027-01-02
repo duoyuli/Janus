@@ -13,7 +13,7 @@ public sealed class EmployeesTests
     private const string Old = """{"id":"old","name":"旧人","duty":"写代码","archived":true}""";
 
     private static string Setup(string lin = Lin, string rest = $"{Han},{Old}") => $$"""
-        {"agents":[{"id":"off","phase":"failed"},{"id":"claude","name":"Claude Code","phase":"ok","options":{} }],"employees":[{{lin}},{{rest}}],
+        {"agents":[{"id":"off","phase":"failed"},{"id":"pi","phase":"ok"},{"id":"claude","name":"Claude Code","phase":"ok","options":{} }],"defaultWho":{"agent":"claude"},"employees":[{{lin}},{{rest}}],
          "employeeGroups":[{"group":"研发","employees":["lin"]},{"group":"","employees":["han"]}],
          "presets":[{"id":"duo","name":"两人组","lead":{"employee":"lin"},"seats":[{"employee":"lin"},{"employee":"han"}],"deleteNote":"两个项目会改用别人。"} ] }
         """;
@@ -224,9 +224,9 @@ public sealed class EmployeesTests
     {
         service.Says("/api/employees/tidy", """{"suggestions":[]}""");
         service.Says("/api/employees/tidy/3", """{"text":"并好了"}""");
-        var merge = Json.Parse("""{"n":3,"action":"合并","merge":{"from":[{"id":"han","name":"韩松"}],"into":{"id":"lin","name":"林舟"},"duty":"写和审代码"}}""");
+        var merge = Json.Parse("""{"n":3,"action":"合并","merge":{"from":[{"id":"han","name":"韩松"}],"into":{"id":"lin","name":"林舟"},"duty":"写和审代码"},"confirm":{"title":"把韩松并进林舟？","text":"韩松归档。"}}""");
         await store.AcceptTidy(merge);
-        Assert.Contains("林舟的职责改成：\n写和审代码\n\n原来是：\n写代码", service.Effects.Asked!.Text, StringComparison.Ordinal);
+        Assert.Equal(("把韩松并进林舟？", "韩松归档。"), (service.Effects.Asked!.Title, service.Effects.Asked.Text));
         Assert.Empty(service.Sent);
         service.Effects.Yes = true;
         await store.AcceptTidy(merge);
@@ -234,7 +234,7 @@ public sealed class EmployeesTests
     });
 
     [Fact]
-    public void A_new_one_starts_on_an_agent_that_works() => With((root, _, _) =>
+    public void A_new_one_starts_on_the_default_agent() => With((root, _, _) =>
     {
         root.NewEmployee();
         var edit = Assert.IsType<EmployeeSheet>(root.Sheet).Edit;

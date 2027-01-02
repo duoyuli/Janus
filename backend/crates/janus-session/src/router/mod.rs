@@ -277,6 +277,10 @@ pub trait Reach: Send + Sync + 'static {
     /// The library items it has: a member's snapshot, or the library as it is now. Each server
     /// runs as the library has it now (`Sessions::routed_servers`).
     fn resources(&self, s: &Sessions) -> Vec<Resource>;
+    /// The `code.js` of `skill`, one of them.
+    fn skill_code(&self, s: &Sessions, skill: &Resource) -> Option<String> {
+        s.library.skill_code(skill)
+    }
     /// The working directory its servers run in, and answer `roots/list` with.
     fn workdir(&self) -> PathBuf;
     /// Open the log a server of its writes its stderr to; refused once it is closed.
@@ -307,6 +311,14 @@ impl<H: Holder + Send + Sync + 'static> Reach for Seat<H> {
 
     fn resources(&self, s: &Sessions) -> Vec<Resource> {
         session_member(&*self.run, &self.seat).map(|m| s.routed_items(&*self.run, &m).0).unwrap_or_default()
+    }
+
+    /// Changed or deleted in the library since, a skill is the member's as it was: the files it reads are, too.
+    fn skill_code(&self, s: &Sessions, skill: &Resource) -> Option<String> {
+        s.library.skill_code(skill).or_else(|| {
+            let m = session_member(&*self.run, &self.seat)?;
+            janus_library::bundled_code(&s.dirs(&*self.run).bundle(&m.id), &skill.name)
+        })
     }
 
     fn workdir(&self) -> PathBuf {

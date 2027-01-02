@@ -188,6 +188,8 @@ public sealed class RecordView(Json j) : Served(j)
     public Problem? PauseNote { get; } = Problem.Of(j["pauseNote"]);
     /// <summary>It stopped short and can go on: from where.</summary>
     public string? ResumeNote { get; } = j["resumeNote"].String;
+    /// <summary>What it waits for in the queue, or that it was stopped there.</summary>
+    public string? QueueNote { get; } = j["queueNote"].String;
     /// <summary>How much it used beside what was thought.</summary>
     public string? TokenNote { get; } = j["tokenNote"].String;
     /// <summary>The Agents out of quota someone waits on.</summary>

@@ -222,6 +222,15 @@ fn a_digital_employee_leads_before_an_agent_itself() {
     .collect();
     let out = setup(agents, employees, |_| (Usage::default(), None), vec![], vec![], Zh);
     assert_eq!(out["leads"], json!([{ "employee": "pm" }, { "agent": "cx" }]));
+    // Whoever cannot says why.
+    let note = |list: &str, i: usize| out[list][i]["leadNote"].as_str().unwrap_or_default().to_string();
+    assert!(note("employees", 0).contains("没有开启「可以担任负责人」"), "{}", out["employees"]);
+    assert_eq!((note("employees", 1), note("agents", 0)), (String::new(), String::new()));
+    assert!(note("agents", 1).contains("不能担任负责人，可以换成"), "{}", out["agents"]);
+    assert_eq!(
+        (&out["agents"][0]["duty"], &out["agents"][1]["duty"]),
+        (&json!("Agent 本身，不带额外指令"), &json!("Agent 本身，不能当负责人"))
+    );
 }
 
 /// Those most at work lately come first, in the list and in each group, whoever is in no preset

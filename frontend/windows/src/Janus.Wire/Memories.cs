@@ -54,6 +54,8 @@ public sealed class ProjectMemory(Json j) : Served(j)
     public string? Running { get; } = j["consolidation"]["running"].String;
     /// <summary>There is something new to consolidate.</summary>
     public bool CanStart { get; } = j["consolidation"]["canStart"].Truthy;
+    /// <summary>Why none can start now.</summary>
+    public string StartNote { get; } = j["consolidation"]["startNote"].Str;
     /// <summary>Its folder is a repository, whose commits can be read too.</summary>
     public bool Repository { get; } = j["consolidation"]["repository"].Truthy;
     /// <summary>The last consolidation: its session, what it came to, when.</summary>

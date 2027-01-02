@@ -151,6 +151,14 @@ fn worth_consolidating(memories: usize, runs: usize, commits: impl FnOnce() -> u
     memories > 0 || runs > 0 || commits() > 0
 }
 
+/// Why none starts, when `worth_consolidating` says there is nothing to go on.
+fn nothing_to_consolidate(lang: Lang) -> &'static str {
+    lang.pick(
+        "还没有项目记忆，上次整理以来也没有交付的任务和仓库的新提交，没有可整理的",
+        "No project memories yet, and no task delivered or commit made since the last time: nothing to consolidate",
+    )
+}
+
 impl Solos {
     /// A goal run was delivered: memories taken out long enough ago go for good, and the project's
     /// memories are consolidated once enough runs have come since the last time, and that was long
@@ -442,7 +450,7 @@ impl Solos {
         let outside = read.1;
         let runs = self.memories.delivered_runs_since(project_id, last_done(&consolidations))?;
         if !worth_consolidating(self.k.db.memories(project_id)?.len(), runs.len(), || outside.total) {
-            return Err(anyhow!("还没有项目记忆，上次整理以来也没有交付的任务和仓库的新提交，没有可整理的").into());
+            return Err(anyhow!("{}", nothing_to_consolidate(self.k.language())).into());
         }
         let employee = self.library.person(&project.kept_by())?;
         // The lead's agent, model, Skills and MCP do the consolidation, but not the employee's own
@@ -565,6 +573,7 @@ impl Solos {
                 })),
                 "deliveredSince": delivered_since,
                 "canStart": can_start,
+                "startNote": (running.is_none() && !can_start).then(|| nothing_to_consolidate(lang)),
                 "repository": commits::in_repository(root),
             },
         }))

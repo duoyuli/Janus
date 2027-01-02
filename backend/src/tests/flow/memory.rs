@@ -445,10 +445,12 @@ async fn enough_delivered_runs_start_a_consolidation() {
     };
     let state = |h: &Harness| h.app.solos.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
     assert_eq!(state(&h)["canStart"], false, "no memories and no runs: nothing to consolidate");
+    assert!(state(&h)["startNote"].as_str().unwrap().contains("没有可整理的"), "{}", state(&h));
     for i in 0..4 {
         delivered(i);
     }
     assert_eq!(state(&h)["canStart"], true, "delivered runs are enough to start one by hand");
+    assert!(state(&h)["startNote"].is_null());
     h.app.solos.run_delivered("r-done-3", RecordStatus::Delivered);
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(state(&h)["running"].is_null(), "four runs are not enough");

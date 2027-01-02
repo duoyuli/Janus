@@ -55,8 +55,8 @@ public sealed partial class AppStore
 
     public IEnumerable<Json> WorkingAgents => Known.Agents.Where(a => a["phase"].Str == "ok");
 
-    /// <summary>The first Agent that works, for a new digital employee; empty when none does.</summary>
-    private string WorkingAgent => WorkingAgents.FirstOrDefault()?["id"].Str ?? "";
+    /// <summary>The Agent a new digital employee starts on; empty while none works.</summary>
+    private string DefaultAgent => Setup?.DefaultWho?.Id ?? "";
 
     /// <summary>Show digital employee <paramref name="id"/> where it is changed.</summary>
     public void EditEmployee(string id) => _ = FromSheet(() =>
@@ -65,12 +65,12 @@ public sealed partial class AppStore
         OpenSettings(SettingsTab.Employees);
     });
 
-    /// <param name="agent">The Agent it starts on; empty for the first that works.</param>
+    /// <param name="agent">The Agent it starts on; empty for the default one.</param>
     public void NewEmployee(string agent = "")
     {
         SettingsPeople = PeoplePane.Employees;
         OpenSettings(SettingsTab.Employees);
-        Show(new EmployeeSheet(new(Json.Of(("id", ""), ("name", L.Text("新数字员工")), ("duty", ""), ("group", ""), ("agent", agent.Length > 0 ? agent : WorkingAgent), ("model", ""), ("effort", ""), ("session", Json.Of([])),
+        Show(new EmployeeSheet(new(Json.Of(("id", ""), ("name", L.Text("新数字员工")), ("duty", ""), ("group", ""), ("agent", agent.Length > 0 ? agent : DefaultAgent), ("model", ""), ("effort", ""), ("session", Json.Of([])),
             ("lead", false), ("prompt", ""), ("resources", Json.List([]))))));
     }
 

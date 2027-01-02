@@ -352,6 +352,8 @@ extension Served {
         package private(set) var consolidated: JSON = .null
         /// Above the run card while it stopped short and can go on.
         package private(set) var resumeNote: String?
+        /// What it waits for in the queue, or that it was stopped there.
+        package private(set) var queueNote: String?
         /// Above the run card while Janus has paused the run itself: who broke off, why, and 「继续」.
         package private(set) var pauseNote: Problem?
         package private(set) var tokenNote: String?
@@ -405,6 +407,7 @@ extension Served {
             consolidated = j["consolidated"]
             title = j["title"].str
             resumeNote = j["resumeNote"].string
+            queueNote = j["queueNote"].string
             pauseNote = Problem(j["pauseNote"])
             tokenNote = j["tokenNote"].string
             quota = j["board"]["pending"].array.compactMap(QuotaWait.init)

@@ -54,7 +54,7 @@ public sealed partial class MemoryPage : View
             page.Show([.. head, new("reading", reading, () => Over(18, Parts.Loaded(reading, Store, () => Memory.Load(id), _ => new Grid())))]);
             return;
         }
-        start.Show(memory.Running is not null ? [] : [new("start", memory.CanStart, () => Start(memory.CanStart))]);
+        start.Show(memory.Running is not null ? [] : [new("start", (memory.CanStart, memory.StartNote), () => Start(memory.CanStart, memory.StartNote))]);
         page.Show([.. head, new("tidying", null, () => tidying), new("list", null, () => list)]);
         if (Store.Project(id) is { } project) tidying.Show(Tidying(project, memory));
         list.Show(List(memory));
@@ -62,11 +62,11 @@ public sealed partial class MemoryPage : View
 
     private static Border Over(double room, UIElement what) => new() { Child = what, Margin = new(0, room, 0, 0) };
 
-    private Border Start(bool can)
+    private Border Start(bool can, string blocked)
     {
         var start = Parts.Plain(L.Text("现在整理"), () => _ = Memory.Consolidate(id));
         start.IsEnabled = can;
-        var why = can ? L.Text("补上漏记的，合并重复的，改正过时的，删掉没用的") : L.Text("上次整理以来没有新的事可以整理");
+        var why = can ? L.Text("补上漏记的，合并重复的，改正过时的，删掉没用的") : blocked;
         AutomationProperties.SetHelpText(start, why);
         // A button that takes no click shows no tip: what it is in does.
         var held = new Border { Child = start, Background = Theme.Clear };

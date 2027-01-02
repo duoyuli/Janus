@@ -85,17 +85,7 @@ public sealed partial class EmployeesStore
     /// <summary>Accept suggestion <paramref name="s"/>. A merge says all it changes before it is made: who takes whose place where, and the duty it writes.</summary>
     public async Task AcceptTidy(Json s)
     {
-        if (!s["merge"].IsNull)
-        {
-            var (from, into) = (string.Join(L.Text("、"), s["merge"]["from"].Array.Select(p => p["name"].Str)), s["merge"]["into"]["name"].Str);
-            var what = L.Text($"团队预设、项目和值班里的 {from} 都换成 {into}。{from} 归档，随时能恢复。");
-            if (s["merge"]["duty"].String is { } duty)
-            {
-                what += "\n\n" + L.Text($"{into} 的职责改成：\n{duty}");
-                if (root.Employee(s["merge"]["into"]["id"].Str)?.Duty is { Length: > 0 } now) what += "\n\n" + L.Text($"原来是：\n{now}");
-            }
-            if (!await root.Services.Effects.Ask(new(L.Text($"把 {from} 并进 {into}？"), what, s["action"].Str))) return;
-        }
+        if (!s["confirm"].IsNull && !await root.Services.Effects.Ask(new(s["confirm"]["title"].Str, s["confirm"]["text"].Str, s["action"].Str))) return;
         await SettleTidy(s["n"].Int ?? 0, accept: true);
     }
 
