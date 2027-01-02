@@ -28,10 +28,10 @@ package struct InboxAlert: Equatable {
 /// its run is shown in front.
 @MainActor
 package final class Notifier: NSObject, UNUserNotificationCenterDelegate {
-    /// Opens record `run`, whose it is, in the main window; set by the menu bar item, which can open
-    /// windows.
+    /// Opens record `run`, whose it is, in the main window; set by `AppModel.init`. The window itself gives
+    /// the model the way to open it (`AppModel.openWindow`).
     package var onOpen: ((_ run: String, _ owner: Owner) -> Void)?
-    /// The run the main window shows; set by the menu bar item.
+    /// The run the main window shows; set by `AppModel.init`.
     package var shown: (() -> String?)?
     /// Janus came to the front, with a page that may show what was waiting to be seen.
     package var onFront: (() -> Void)?

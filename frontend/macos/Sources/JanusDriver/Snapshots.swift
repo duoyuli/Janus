@@ -44,6 +44,7 @@ import SwiftUI
 ///     click <label> (a button on screen that is probed) | click-at <x,y> | double-click-at <x,y> | shift-click-at <x,y> | right-click <x,y> [item] (the mouse at a place in the main window, from its right and bottom edges when negative; a right click lists the menu that opens as `rightClicked`, and runs `item`) | point-at <x,y>|row:<id> (the pointer resting there, or on that row of the conversation)
 ///     drag <x,y> <x,y>… [held] (the mouse pressed at the first, over the others, let go at the last) | release <x,y> (of one held) | key option-up|option-down|up|escape|command-a|command-z|command-shift-z (in the main window, no text having the cursor)
 ///     row-menu employee:<id>|preset:<id> [item] (the menu of a row in Settings › 团队: listed as `rightClicked`, and `item` run)
+///     menu-bar [item] (the menu under the icon in the menu bar, made as when it opens: listed as `rightClicked`, and `item` run)
 ///     tour | tour-next | tour-click | tour-end [setup] | tour-mark | tour-seal | tour-save (the demonstration: Snapshots+Tour.swift)
 @MainActor
 package final class Snapshots {
@@ -78,6 +79,9 @@ package final class Snapshots {
 
     /// Windows with a sheet on them, as AppKit has it: a sheet still closing is counted.
     var sheets: Int { NSApp.windows.filter { $0.attachedSheet != nil }.count }
+
+    /// Janus's item in the menu bar, of an app that is shown (`JANUS_E2E_VISIBLE`); a quiet one has none.
+    package weak var menuBar: NSStatusItem?
 
     /// The menu the last `right-click` opened, by its items' titles.
     var rightClicked: [String] = []
@@ -579,6 +583,10 @@ package final class Snapshots {
         case "row-menu":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if let whose = p.first { rightClicked = rowMenu(whose, choose: p.count > 1 ? p[1] : nil, store: store, agents: agents) }
+        case "menu-bar":
+            guard let menu = menuBar?.menu else { rightClicked = []; break }
+            menu.delegate?.menuNeedsUpdate?(menu)
+            rightClicked = run(menu, arg.isEmpty ? nil : arg)
         case "point-at": point(at: arg)
         case "right-click":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
