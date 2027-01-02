@@ -332,7 +332,7 @@ extension View {
     /// the pointer with corners of `hover`.
     package func quietMenu(hover: CGFloat) -> some View {
         menuStyle(.button)
-            .buttonStyle(.plain)
+            .buttonStyle(.bare(hover))
             .menuIndicator(.hidden)
             .fixedSize()
             .hoverable(hover)
