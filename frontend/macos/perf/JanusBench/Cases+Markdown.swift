@@ -15,6 +15,16 @@ import SwiftUI
             stage.show(MarkdownText(text: Sample.replies(n, from: from)).id(from))
         }
     },
+    // The least those words cost: each line by itself, in the system's own font.
+    Case(name: "markdown.floor", of: "replies", sizes: [1, 4, 16]) { n in
+        let stage = Stage()
+        var from = 0
+        return {
+            from += n
+            let lines = Sample.replies(n, from: from).split(separator: "\n").map(String.init)
+            stage.show(VStack(alignment: .leading) { ForEach(lines.indices, id: \.self) { Text(lines[$0]) } }.id(from))
+        }
+    },
     Case(name: "markdown.stream", of: "replies before it", sizes: [1, 4, 16]) { n in
         let stage = Stage(), before = Sample.replies(n) + "\n\n"
         var round = 0

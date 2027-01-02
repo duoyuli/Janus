@@ -6,7 +6,10 @@ import random
 import statistics
 import struct
 import sys
+import tempfile
+import time
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "perf"))
@@ -91,10 +94,25 @@ class WholeReportTest(unittest.TestCase):
     def test_only_the_suspects_run_again_and_the_versions_take_turns(self):
         m = Machine(1, slower={("场景7", "cpu"): 1.5})
         m.compare()
-        first, again = m.runs[:2 * judge.FIRST], m.runs[2 * judge.FIRST:]
+        first, more, again = m.runs[:2 * judge.LOOK], m.runs[2 * judge.LOOK:2 * judge.FIRST], m.runs[2 * judge.FIRST:]
         self.assertEqual([v for v, _ in first[:4]], ["then", "now", "now", "then"])
-        self.assertEqual(len(again), 2 * judge.AGAIN)
-        self.assertTrue(all("场景7" in names and len(names) < 20 for _, names in again))
+        self.assertTrue(all(len(names) == 40 for _, names in first))
+        self.assertTrue(all("场景7" in names and len(names) < 35 for _, names in more))
+        self.assertTrue(all("场景7" in names and len(names) < 20 for _, names in again[:2 * judge.SOON]))
+
+    def test_what_is_clear_halfway_is_not_run_to_the_end(self):
+        slow = Machine(1, scenes=1, slower={("场景0", "cpu"): 1.5, ("场景0", "work50"): 1.5, ("场景0", "longest"): 2})
+        self.assertEqual(set(changed(slow.compare()).values()), {Kind.SLOWER})
+        self.assertEqual(len(slow.runs), 2 * (judge.FIRST + judge.SOON))
+        same = [Machine(seed, scenes=1) for seed in range(60)]
+        for m in same:
+            m.compare()
+        self.assertGreater(sum(len(m.runs) == 2 * judge.LOOK for m in same), 12)
+
+    def test_a_scene_that_fails_later_is_missing(self):
+        m = Machine(1, scenes=1, slower={("场景0", "cpu"): 1.5})
+        whole, m.measure = m.measure, lambda version, names: whole(version, names) if len(m.runs) < 2 * judge.LOOK else m.runs.append((version, names)) or {}
+        self.assertEqual(m.compare()["场景0", "cpu"].kind, Kind.MISSING)
 
     def test_a_scene_one_version_has_not_is_missing_and_not_zero(self):
         found = Machine(1, missing={("then", "场景2")}).compare()
@@ -275,6 +293,10 @@ class StacksTest(unittest.TestCase):
         self.assertEqual(whose("main", "DiffList.init(_:)", "specialized __RawDictionaryStorage.find<A>(_:)", "DYLD-STUB$$swift_retain"), "DiffList.init(_:)")
         self.assertEqual(whose("main", "-AG::Graph::update", "-LazyStack.place", "-memcmp"), "系统：算大小和位置")
         self.assertEqual(whose("main", "-__CFRunLoopRun"), "系统：分发刷新和事件")
+        # 小基准自己那一层和 `main` 一样，看系统在做什么；等别的进程时不算在跑。
+        case = "closure #1 in closure #2 in variable initialization expression of markdownCases"
+        self.assertEqual(whose("main", "specialized static Bench.main()", case, "-NSHostingView.layout()", "-XTCopyPropertiesForFont", "-CTLineCreate"), "系统：找字体")
+        self.assertEqual(whose("main", case, "MDTableLayout.makeCache(subviews:)", "-CTLineCreate"), "MDTableLayout.makeCache(subviews:)")
         # 驱动写状态、数每一帧都不算；它打开页面引起的活要算。
         self.assertIsNone(whose("main", "closure #1 in Snapshots.write()", "JSON.data(pretty:)", "-memcpy"))
         self.assertIsNone(whose("main", "thunk for @escaping (CFRunLoopObserverRef?) -> ()", "specialized static MainActor.assumeIsolated<A>(_:)"))
@@ -306,6 +328,12 @@ class ReportTest(unittest.TestCase):
         self.assertAlmostEqual(report.growth({1000: 10, 2000: 20, 4000: 40}), 2)
         self.assertAlmostEqual(report.growth({1000: 10, 2000: 40}), 4)
         self.assertIsNone(report.growth({1000: 10, 2000: None}))
+
+    def test_a_small_benchmark_is_set_against_its_floor_at_the_largest_size(self):
+        said = report.least({"markdown.layout/1": {"shown": 50}, "markdown.layout/16": {"shown": 900}, "markdown.floor/16": {"shown": 100}, "chat.scroll/60": {"shown": 5}})
+        self.assertIn("| 9.0 |", said)
+        self.assertNotIn("chat.scroll", said)
+        self.assertEqual(report.least({"view.decode/25": {"instructions": 5}}), "")
 
     def test_a_floor_not_measured_is_not_a_ratio(self):
         measured = {"面板": {"work50": [6.9, 7.1, 7.0]}, "对话": {"work50": [2.0]}, "空列表": {"work50": [3.5]}, "空视图": {"work50": [None]}}
@@ -345,6 +373,44 @@ class LaidTest(unittest.TestCase):
         self.assertEqual(before, (versions.git("status", "--porcelain"), versions.git("rev-parse", "HEAD")))
 
 
+class LetGoTest(unittest.TestCase):
+    def test_a_comparison_let_go_of_goes_on_where_it_was(self):
+        def sides(machine):
+            def side(version):
+                one = inside.Side.__new__(inside.Side)
+                one.version, one.failed, one.seen = version, {}, {}
+                one.ask = lambda do, names: {"metrics": machine.measure(version, names), "seen": {n: {"said": 1} for n in names}}
+                return one
+            return {v: side(v) for v in (compare.THEN, compare.NOW)}
+        slower = {("场景7", "cpu"): 1.5}
+        whole = Machine(1, slower=slower)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(inside, "say"):
+            want = compare.compare(inside.Rounds(sides(whole), tmp).measure, whole.names)
+            # 每量五轮就有人来等。
+            m, turns, before, seen = Machine(1, slower=slower), 0, None, {}
+            while True:
+                turns += 1
+                out = os.path.join(tmp, str(turns))
+                os.makedirs(out)
+                had, here = len(m.runs), sides(m)
+                rounds = inside.Rounds(here, out, before)
+
+                def measure(version, names, had=had, out=out, rounds=rounds):
+                    if len(m.runs) == had + 5:
+                        open(os.path.join(out, inside.Rounds.ASKED), "w").close()
+                    return rounds.measure(version, names)
+                try:
+                    got = compare.compare(measure, m.names)
+                    break
+                except inside.LetGo:
+                    before = os.path.join(out, inside.Rounds.FILE)
+                    self.assertEqual(len(m.runs), had + 5)
+            self.assertGreater(turns, 2)
+            self.assertEqual(got, want)
+            self.assertEqual(len(m.runs), len(whole.runs), "没有一轮量了两遍")
+            self.assertEqual(len(here[compare.NOW].seen["场景7"]), len([v for v, names in whole.runs if v == compare.NOW and "场景7" in names]))
+
+
 class SceneTest(unittest.TestCase):
     def test_scenes_have_names_of_their_own(self):
         names = [n for s in scenes.scenes() for n in s.names]
@@ -361,9 +427,15 @@ class SceneTest(unittest.TestCase):
         self.assertIsNone(scenes.kept("do page changes", {"cpu": 1.0})["longest"])
 
     def test_every_floor_is_measured_with_what_stands_on_it(self):
-        names, need = inside.chosen(["改动-打开"], False)
-        self.assertIn("空面板-打开", names)
-        self.assertEqual(need, ["long_chat"])
+        names, need, floors = inside.chosen(["改动-打开"], False)
+        self.assertEqual((names, need, floors), (["改动-打开"], ["team", "long_chat"], ["空面板-打开"]))
+
+    def test_a_floor_is_compared_only_when_asked_for(self):
+        for only, every in (([], False), ([], True)):
+            names, _, floors = inside.chosen(only, every)
+            self.assertFalse([n for n in names if n.startswith("空面板")])
+            self.assertIn("空面板-打开", floors)
+        self.assertIn("空面板-打开", inside.chosen(["空面板"], False)[0])
 
     def test_a_word_takes_the_rarer_scenes_only_when_asked_or_when_it_names_no_other(self):
         rare = "改动-铺满"
@@ -371,6 +443,61 @@ class SceneTest(unittest.TestCase):
         if sys.platform == "darwin":
             self.assertIn(rare, inside.chosen(["改动"], True)[0])
             self.assertIn(rare, inside.chosen(["铺满"], False)[0])
+
+    def test_there_is_always_an_agent_for_the_app_to_start_with(self):
+        self.assertIn("team", inside.chosen(["管家设置"], False)[1])
+        self.assertIn("team", inside.chosen(["内存"], False)[1])
+
+
+class Taken:
+    """A processor taken from us by so much in each of the measures that follow."""
+
+    def __init__(self, *robbed):
+        self.left = list(robbed)
+
+    def robbed(self, began, ended):
+        return self.left.pop(0)
+
+
+class CalmTest(unittest.TestCase):
+    def side(self, *robbed):
+        side = scenes.Side.__new__(scenes.Side)
+        side.meter = Taken(*robbed)
+        return side
+
+    def test_a_disturbed_measure_is_taken_again_and_the_calmest_kept(self):
+        for robbed, want in (((0.0,), 1), ((0.9, 0.0), 2), ((0.9, 0.5), 2), ((0.9, None), 1)):
+            with self.subTest(robbed=robbed), mock.patch.object(scenes, "CALM", 0.1):
+                side, took = self.side(*robbed), iter(range(1, 9))
+                got = side.calm(lambda took=took: ({"打字": {"cpu": next(took)}}, 0))
+                self.assertEqual(got, {"打字": {"cpu": want, "robbed": robbed[want - 1]}})
+                self.assertEqual(side.meter.left, [])
+
+    def test_a_measure_too_short_to_tell_is_kept(self):
+        self.assertEqual(self.side(None).calm(lambda: ({"内存": {"memory": 1}}, 0)), {"内存": {"memory": 1, "robbed": None}})
+
+    def test_the_meter_and_who_asks_it_go_by_the_same_clock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            began, meter = time.time(), scenes.Meter(os.path.join(tmp, "meter"))
+            try:
+                while not os.path.getsize(meter.at):
+                    time.sleep(0.01)
+                with open(meter.at) as f:
+                    first = float(f.readline().split()[0])
+                self.assertTrue(began - 1 <= first <= time.time())
+            finally:
+                meter.close()
+
+    def test_what_was_taken_is_told_from_the_same_sum_taking_longer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            meter = scenes.Meter.__new__(scenes.Meter)
+            meter.at = os.path.join(tmp, "meter")
+            with open(meter.at, "w") as f:
+                f.writelines(f"{n / 100} {0.002 if 100 <= n < 200 else 0.001}\n" for n in range(400))
+                f.write("4.0 0.0")
+            self.assertAlmostEqual(meter.robbed(0, 0.99), 0)
+            self.assertAlmostEqual(meter.robbed(1, 1.99), 0.5)
+            self.assertIsNone(meter.robbed(50, 60))
 
 
 if __name__ == "__main__":

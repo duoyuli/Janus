@@ -2,6 +2,7 @@
 
 机器忙闲不定，一次的数说明不了什么；指标一多，碰巧差开的也多。所以分两步：交替跑几轮，挑出可疑的；只给可疑的重新跑，用新跑的数下结论，
 不和第一批混在一起。第二步要多严，由这份报告判断了多少个指标定：两个版本完全一样时，整份报告里出现任何一处误报的机会不超过 `FALSE_ALARM`。
+两步中途都看一眼，已经清楚的不再跑。第一步里提前停的只会是「看不出来」；第二步看两次，每次只用一半的误报机会，所以停得早不会多出误报。
 比的是名次，不是平均数：个别一轮被别的任务打断，或者数值分成两堆，都不会算成变化。
 """
 
@@ -16,12 +17,15 @@ from dataclasses import dataclass
 from enum import Enum
 
 FALSE_ALARM = 0.01
-# 第一步每个版本几轮，第二步再加几轮。
-FIRST, AGAIN = 6, 10
+# 第一步每个版本几轮，第二步再加几轮；跑到 `LOOK`、`SOON` 轮时先看一眼，没有迹象的、已经定了的到此为止。
+LOOK, FIRST = 4, 6
+SOON, AGAIN = 6, 10
 # 试着加上多少，看哪一档开始总能报出来。
 STEPS = (0.01, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.3, 0.5, 1)
 # 第一步：36 对里最多几对可以和整体的方向相反，还算可疑。6 对，就是容得下一轮被别的任务打断。
 LOOSE = 6
+# 先看的那一眼：16 对里有这么多对以内和整体的方向相反，就还要再跑。
+QUIET = 4
 
 
 @dataclass(frozen=True)
@@ -37,8 +41,8 @@ class Metric:
 
 # 写在这里的才下结论，其他的只列出来。
 JUDGED = {
-    "instructions": Metric("指令数", "", 0.005),
-    # 经过窗口的：里面没有 Janus 代码的空列表，换一份构建也会差 1% 左右。
+    # 同一份代码构建两次，得到的程序也会差 0.5%；经过窗口的，连没有 Janus 代码的空列表也差 1% 左右。
+    "instructions": Metric("指令数", "", 0.01),
     "shown": Metric("指令数", "", 0.015),
     "cpuNs": Metric("CPU 时间", "ns", 0.03),
     "ready": Metric("到能用", "ms", 0.05, 30),
@@ -48,7 +52,8 @@ JUDGED = {
     "step": Metric("每步", "µs", 0.03, 10),
     "work50": Metric("每帧", "ms", 0.03, 0.1, zero=True),
     "work95": Metric("每帧 95%", "ms", 0.05, 0.3, zero=True),
-    "longest": Metric("最长卡住", "ms", 0.05, 2, zero=True),
+    # 差不到一帧（120 Hz）的看不见，而且多半只是两件小事碰巧连着做。
+    "longest": Metric("最长卡住", "ms", 0.05, 8, zero=True),
     "dwm": Metric("桌面合成", "ms", 0.05, 1, zero=True),
     "memory": Metric("内存", "MB", 0.02, 2),
 }
@@ -122,6 +127,12 @@ def suspect(metric, then, now):
     return -1 if against(now, then) <= LOOSE else 0
 
 
+def quiet(metric, first):
+    """第一步看了 `LOOK` 轮，朝哪边都没有迹象。"""
+    then, now = (read(metric, side) for side in first)
+    return min(len(then), len(now)) < LOOK or not matters(metric, then, now) or min(against(then, now), against(now, then)) > QUIET
+
+
 def suspected(metric, first):
     """要不要重跑。有一轮没读到的不重跑：它的结论是「没有」。"""
     then, now = (read(metric, side) for side in first)
@@ -134,11 +145,21 @@ def strictness(judged):
     return min(0.05, FALSE_ALARM / (max(judged, 1) * first))
 
 
-def confirmed(metric, way, then, now, strict):
-    """第二步：新跑的这些里，也朝同一个方向变了。"""
-    low, high = (then, now) if way > 0 else (now, then)
-    ratio = statistics.median(ratios(then, now))
-    return (ratio > 1) == (way > 0) and matters(metric, then, now) and chance(len(low), len(high), against(low, high)) <= strict
+def confirmed(metric, way, again, strict):
+    """第二步：新跑的这些里，也朝同一个方向变了（True）；没有再出现（False）；还要接着跑（None）。"""
+    for rounds in (SOON, AGAIN):
+        then, now = (read(metric, side[:rounds]) for side in again)
+        if min(len(then), len(now)) < rounds:
+            return None
+        low, high = (then, now) if way > 0 else (now, then)
+        other = against(low, high)
+        same = (statistics.median(ratios(then, now)) > 1) == (way > 0) and matters(metric, then, now)
+        if same and chance(len(low), len(high), other) <= strict / 2:
+            return True
+        # 有三分之一是反的，再跑也定不下来。
+        if not same or other > len(low) * len(high) / 3:
+            return False
+    return False
 
 
 def humps(values):
@@ -159,22 +180,24 @@ def read(metric, side):
 def verdict(metric, first, again, strict):
     """一个指标的结论。`first` 和 `again` 是（旧版的数，新版的数），没有重跑时 `again` 是 None。读不到的那一轮是 None，不是 0。"""
     (then, now), missing = (read(metric, side) for side in first), ""
+    asked = max(LOOK, *map(len, first))
     for title, side in (("旧版", then), ("新版", now)):
-        if len(side) < FIRST:
+        if len(side) < asked:
             missing += f"{title}只有 {len(side)} 轮；"
     if missing:
         return Verdict(Kind.MISSING, *(statistics.median(x) if x else None for x in (then, now)), note=missing.rstrip("；"))
-    way, kind, notes = suspect(metric, then, now), Kind.UNCLEAR, []
+    way, kind, notes = suspect(metric, then, now) if asked >= FIRST else 0, Kind.UNCLEAR, []
     if way and again:
         fresh = [read(metric, side) for side in again]
-        if min(map(len, fresh)) < AGAIN:
+        sure = confirmed(metric, way, again, strict)
+        if sure is None:
             notes.append("像是变了，重跑没跑完")
-        elif confirmed(metric, way, *fresh, strict):
+        elif sure:
             kind = Kind.SLOWER if way > 0 else Kind.FASTER
         else:
             notes.append("第一批像是变了，重跑没有再出现")
         # 第一批是因为差得远才挑出来的，变化的大小只按重跑的算。
-        if min(map(len, fresh)) >= AGAIN:
+        if sure is not None:
             then, now = fresh
     elif way:
         notes.append("像是变了，还没有重跑")
@@ -192,5 +215,5 @@ def smallest(metric, values, strict, tries=100):
     def caught(more):
         then, now, then_again, now_again = (dice.choices(values, k=k) for k in (FIRST, FIRST, AGAIN, AGAIN))
         first, again = ((a, [x * (1 + more) for x in b]) for a, b in ((then, now), (then_again, now_again)))
-        return verdict(metric, first, again, strict).kind is Kind.SLOWER
+        return not quiet(metric, tuple(side[:LOOK] for side in first)) and verdict(metric, first, again, strict).kind is Kind.SLOWER
     return next((more for more in STEPS if sum(caught(more) for _ in range(tries)) >= 0.95 * tries), None)

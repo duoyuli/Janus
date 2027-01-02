@@ -15,11 +15,15 @@
 
 import argparse
 import concurrent.futures
+import contextlib
 import os
+import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -30,20 +34,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
 
 import versions  # noqa: E402
-from lib import Failure, machine_lock, say, scratch  # noqa: E402
+from inside import Rounds  # noqa: E402
+from lib import Failure, let_go, machine_lock, say, scratch, waiting  # noqa: E402
 from versions import MAC, NOW, THEN, WINDOWS  # noqa: E402
 
+# 测试用的虚拟机要给用户让路，优先级最低；量速度时不行：别的会话一编译，同一件事能差一倍。所以按平常的优先级跑，处理器只占这几个。
+CPUS = 4
 INSIDE = "backend/e2e/perf/inside.py"
 # 仓库的代码规范不管盖上去的测量代码，旧版的规范也可能不同。
 PUBLISH = ["dotnet", "publish", "src/Janus", "-c", "Release", "-o", "bin/app", "-p:RunAnalyzers=false", "-p:TreatWarningsAsErrors=false"]
 
 
 def built(version, commit):
-    """Mac 上构建一个版本：(源码在哪, 服务, 应用)。服务和应用都是发布用的优化。"""
+    """Mac 上构建一个版本：(源码在哪, 服务的各个程序, 应用)。服务和应用都是发布用的优化。"""
     at = versions.checkout(version, commit)
     with concurrent.futures.ThreadPoolExecutor() as pool:
         server, app = pool.submit(versions.cargo, at), pool.submit(versions.swift, at, "Janus")
-        return at, server.result()["janus"], app.result()
+        return at, server.result(), app.result()
 
 
 def on_mac(commits, flags, out):
@@ -51,29 +58,81 @@ def on_mac(commits, flags, out):
     sys.path.insert(0, os.path.join(versions.ROOT, MAC, "e2e"))
     import vm
     from app import app_files
-    from lib import lower_priority, server_files
-    versions.hold()
+    from lib import lower_priority
+    building = versions.hold()
     lower_priority()
     say("构建（第一次要几分钟，以后只编译改过的）…")
     began = time.time()
     with concurrent.futures.ThreadPoolExecutor() as pool:
         made = dict(zip(commits, pool.map(lambda v: built(v, commits[v]), commits)))
     say(f"  构建好了（{time.time() - began:.0f} 秒）")
-    # 先构建，再排队：占着测试的锁编译，别人只能干等。
-    machine_lock("just perf-app")
-    with vm.machine() as machine, tempfile.TemporaryDirectory(prefix="janus-perf-push-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="janus-perf-push-") as tmp:
         entries, sides = {}, []
-        for version, (_, server, app) in made.items():
-            repo = os.path.join(tmp, version)
+        for version, (_, programs, app) in made.items():
+            repo = os.path.join(tmp, version, "repo")
             os.makedirs(repo)
             packed = versions.git("archive", commits[version], text=False)
             subprocess.run(["tar", "-xf", "-", "-C", repo], input=packed, check=True)
             # 测试脚本从 Git 认出仓库在哪。
             subprocess.run(["git", "init", "-q", repo], check=True)
-            entries.update({f"{version}/repo": repo, **{f"{version}/{to}": at for to, at in {**server_files(server), **app_files(app)}.items()}})
+            entries[f"{version}/repo"] = repo
+            # 服务带着哪几个程序，各个版本不一样：构建出什么就带什么。
+            for to, at in {**{f"bin/{name}": at for name, at in programs.items()}, **app_files(app)}.items():
+                entries[f"{version}/{to}"] = kept = os.path.join(tmp, version, "built", to)
+                os.makedirs(os.path.dirname(kept), exist_ok=True)
+                # 同一份数据，不占地方：构建目录就能马上还给别人。
+                subprocess.run(["cp", "-cR", at, kept], check=True)
             sides += [f"--{version}", *(vm.guest_dir("perf", version, *p) for p in (("repo",), ("bin", "janus"), ("app", "Janus")))]
+        if building:
+            let_go(building)
+        argv = [f"{vm.CLT}/usr/bin/python3", "-I", vm.guest_dir("perf", NOW, "repo", *INSIDE.split("/")), *sides, "--out", vm.guest_dir("perf", "out"), *flags]
+        # 先构建，再排队：占着测试的锁编译，别人只能干等。
+        while True:
+            lock = machine_lock("just perf-app")
+            if lock and tests_wait():
+                give_way(lock)
+                continue
+            code = one_turn(vm, entries, argv, out, lock)
+            if code != Rounds.CODE:
+                return code
+            kept = os.path.join(tmp, Rounds.FILE)
+            os.replace(os.path.join(out, Rounds.FILE), kept)
+            shutil.rmtree(out)
+            os.makedirs(out)
+            if Rounds.FILE not in entries:
+                argv += ["--resume", vm.guest_dir("perf", Rounds.FILE)]
+            entries[Rounds.FILE] = kept
+            give_way(lock)
+
+
+def tests_wait():
+    """有功能测试在等虚拟机；别的性能测量不算，免得互相让来让去。"""
+    return waiting(but=os.path.basename(__file__))
+
+
+def give_way(lock):
+    say("功能测试在等虚拟机，先让给它；它用完接着量。")
+    let_go(lock)
+    # 等它拿到锁，再排到后面。
+    time.sleep(5)
+
+
+def one_turn(vm, entries, argv, out, lock):
+    """开一台虚拟机来量，量完就关；中途有功能测试来等，量完那一轮就停，返回 `Rounds.CODE`。"""
+    with contextlib.closing(vm.start(holder="Janus 的性能测量", cpus=CPUS, first=True)) as machine:
         machine.push("perf", entries)
-        return machine.run_test("perf", [f"{vm.CLT}/usr/bin/python3", "-I", vm.guest_dir("perf", NOW, "repo", *INSIDE.split("/")), *sides, "--out", vm.guest_dir("perf", "out"), *flags], {}, out)
+        over = threading.Event()
+
+        def watch():
+            while not over.wait(10):
+                if tests_wait() and not machine.ssh(f"touch {shlex.quote(vm.guest_dir('perf', 'out', Rounds.ASKED))}", capture_output=True).returncode:
+                    return
+        if lock:
+            threading.Thread(target=watch, daemon=True).start()
+        try:
+            return machine.run_test("perf", argv, {}, out)
+        finally:
+            over.set()
 
 
 def on_windows(commits, flags, out):
@@ -171,6 +230,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # 被叫停时也走完 `finally`：关掉虚拟机和连着它的 ssh。
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         sys.exit(main())
     except Failure as e:

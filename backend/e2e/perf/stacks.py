@@ -197,8 +197,11 @@ WAITING = re.compile(r"mach_msg\w*|__psynch\w+|kevent\w*|__semwait\w+|__select\w
 DRIVER = re.compile(r"Janus\.Driver\.|(.* )?(static |closure #\d+ in |partial apply for )*(Snapshots|MainWork|EmptyPanel|DriverProbes)\.|thunk for .*CFRunLoopObserverRef")
 # 编译进 Janus 的标准库和编译器生成的包装，不是谁写的代码：算在调用它的那个函数上。
 PLUMBING = re.compile(r"DYLD-STUB\$\$|outlined |lazy protocol witness|(type )?metadata |thunk for (?!.*CFRunLoopObserverRef)|(closure #\d+ in )?(static )?(__|_[A-Z]|_?(Array|Dictionary|Set|String|ContiguousArray|Sequence|Collection|Optional|MainActor)\b)")
+# 小基准自己的：它只管叫界面排一遍，和应用的 `main` 一样。
+OUTSIDE = re.compile(r"main$|static Bench\.main|(closure #\d+ in |partial apply for )*(variable initialization expression of \w+Cases|Stage\.)")
 # Swift 界面的活多半由系统在 `main` 下面直接做，栈里没有 Janus 的函数：按系统在做什么分，先碰到的算。
 SYSTEM = tuple((name, re.compile(of)) for name, of in (
+    ("找字体", r"XTCopy|TCascade|TDescriptor|FontDescriptor|CTFontCreate|FallbackFont|CopyFontFor"),
     ("更新悬停的跟踪区", r"TrackingArea|StructuralRegions"),
     ("排文字", r"StyledText|ResolvedText|CTLine|CTFrame|CTTypesetter|TLine|TTypesetter|NSTextLayout|NSStringDrawing"),
     ("算大小和位置", r"sizeThatFits|placeSubviews|LayoutEngine|LazyLayout|LazyStack|LazySubview|childGeometries|explicitAlignment"),
@@ -222,7 +225,7 @@ def whose(frames):
     at, name = ours[-1]
     if name.startswith("JSON.") and len(ours) > 1 and DRIVER.match(ours[-2][1]):
         return None
-    if name != "main":
+    if not OUTSIDE.match(name):
         return name
     return "系统：" + next(what for what, of in SYSTEM if any(of.search(f.name) for f in frames[at + 1:]))
 

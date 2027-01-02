@@ -190,10 +190,12 @@ delete) rm -r "$vms/$2" ;;
 rename) mv "$vms/$2" "$vms/$3" ;;
 esac
 """
-# The guard, with a lock of the test's own and a machine that is ready at once.
-GUARD = "import sys; sys.path.insert(0, sys.argv[1]); import vm; vm.LOCK = sys.argv[2]; vm._desktop = lambda ip: True; vm.Machine.ssh = lambda m, *a, **kw: __import__('os').kill(int(open(vm.vm_dir(vm.NAME) + '/pid').read()), 15); vm.guard(4, 8, 'base', 'someone')"
+# The guard, with a lock of the test's own and a machine that is ready as soon as it runs.
+GUARD = "import os, sys; sys.path.insert(0, sys.argv[1]); import vm; vm.LOCK = sys.argv[2]; PID = vm.vm_dir(vm.NAME) + '/pid'; vm._desktop = lambda ip: os.path.exists(PID) and os.path.getsize(PID); vm.Machine.ssh = lambda m, *a, **kw: os.kill(int(open(PID).read()), 15); vm.guard(4, 8, 'base', 'someone')"
 # Whoever asks for a machine: says it has one, then waits.
-ASKER = """import subprocess, sys, time
+# Started from a script's `&`, it would be born deaf to an interrupt.
+ASKER = """import signal, subprocess, sys, time
+signal.signal(signal.SIGINT, signal.default_int_handler)
 p = subprocess.Popen([sys.executable, "-I", "-c", sys.argv[1], *sys.argv[2:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True)
 print(p.stdout.readline(), end="", flush=True)
 time.sleep(600)
@@ -259,6 +261,17 @@ class Guard(unittest.TestCase):
         p.terminate()
         self.assertGone(pid)
 
+    def test_only_a_machine_that_times_something_keeps_its_priority(self):
+        tells = self.args[0].replace("vm.guard(4, 8, 'base', 'someone')", "vm._lower = lambda: print('lowered', flush=True); vm.guard(4, 8, 'base', 'someone', *sys.argv[3:])")
+        for more, want in ((["first"], ["ip 192.0.2.1\n"]), ([], ["lowered\n", "ip 192.0.2.1\n"])):
+            with self.subTest(more=more):
+                self.args = [tells, *self.args[1:3], *more]
+                p = self.guard()
+                self.assertEqual([p.stdout.readline() for _ in want], want)
+                pid = self.pid()
+                p.terminate()
+                self.assertGone(pid)
+
     def test_a_second_machine_waits_for_the_first(self):
         first, second = self.guard(), self.guard()
         said = {}
@@ -318,6 +331,8 @@ class Guard(unittest.TestCase):
         # Whoever asked is still there: its end of the pipe is open.
         waits.terminate()
         self.assertEqual(waits.wait(20), 0)
+        has.stdin.close()
+        self.assertEqual(has.wait(20), 0)
 
     def test_what_a_killed_guard_left_is_cleared_before_the_next(self):
         p = self.guard()
@@ -648,6 +663,19 @@ class RunThere(unittest.TestCase):
     def test_without_one_there_is_none(self):
         self.assertEqual(set(self.results(None, [])), {"real-a"})
         self.assertEqual(set(self.results(Failure("和虚拟机的连接断了"), [])), {"启动"})
+
+
+class Interrupted(unittest.TestCase):
+    def test_the_connection_ends_with_the_run(self):
+        pids = []
+
+        def line(text):
+            pids.append(int(text))
+            raise KeyboardInterrupt
+        with mock.patch.object(vm.Machine, "_ssh", return_value=["sh", "-c", "cat > /dev/null; echo $$; exec sleep 600"]), self.assertRaises(KeyboardInterrupt):
+            vm.Machine("192.0.2.1").run("perf", ["true"], line=line)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pids[0], 0)
 
 
 def models_used(fn, given=None, seen=None):

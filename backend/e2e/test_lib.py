@@ -6,6 +6,7 @@ into the checkout).
 
 import fcntl
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -56,6 +57,27 @@ class MachineLock(unittest.TestCase):
         for kind, lock in self.LOCKS.items():
             with self.subTest(kind=kind):
                 self.assertIn(f"另一套{kind}正在运行（{HOLDER}）", self.queue({}, *lock))
+
+    def test_whoever_waits_is_seen_and_gets_it_once_let_go(self):
+        with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as tmp:
+            path, here = os.path.join(tmp, "lock"), os.path.dirname(os.path.abspath(__file__))
+            clean = {k: v for k, v in os.environ.items() if k not in ("CI", lib.E2E_LOCK_HELD)}
+            with mock.patch.dict(os.environ, clean, clear=True):
+                lock = lib.machine_lock("just perf-app", path)
+                self.assertEqual(lib.waiting(path), [], "only the one that holds it")
+                self.assertIsNone(lib.machine_lock("its own", path), "a process under it has none to let go of")
+                code = "import sys; sys.path.insert(0, sys.argv[1]); import lib; lib.machine_lock('just e2e', sys.argv[2]); print('has it')"
+                env = {k: v for k, v in os.environ.items() if k != lib.E2E_LOCK_HELD}
+                p = subprocess.Popen([sys.executable, "-c", code, here, path, "some-test"], env=env, stdout=subprocess.PIPE, text=True)
+                self.addCleanup(p.wait)
+                self.addCleanup(p.kill)
+                self.addCleanup(p.stdout.close)
+                self.assertIn("排队", p.stdout.readline())
+                self.assertEqual(lib.waiting(path), [p.pid])
+                self.assertEqual(lib.waiting(path, but="some-test"), [])
+                lib.let_go(lock)
+                self.assertEqual(p.stdout.read().splitlines()[-1], "has it")
+                self.assertNotIn(lib.E2E_LOCK_HELD, os.environ)
 
 
 if __name__ == "__main__":

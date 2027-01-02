@@ -9,9 +9,10 @@ import SwiftUI
 ///
 ///     smooth <name> <how>      writes <name>.json, in the window `window` names, else the main one
 ///
-/// How: `scroll <x,y>` (the list there flicked down and back up, then a step of it by itself) | `down <x,y>` (flicked down, and left there) |
+/// How: `scroll <x,y>` (a step of the list there, by itself) | `down <x,y>` (flicked down, and left there) |
 /// `floor list` (the steps of a list with nothing in it) | `floor panel open|close` (a panel with nothing in it) | `resize` (the window made narrower and wide
-/// again, as its edge is dragged) | `do <command>` (until the app is at rest again after it) | `type <letters>` (into the composer, one to a refresh) |
+/// again, as its edge is dragged) | `do <command>` (until the app is at rest again after it) | `press <file>` (the same, of a changed file's line, which folds it or opens it) |
+/// `type <letters>` (into the composer, one to a refresh) | `hover <x,y> <x,y>` (the pointer from the one to the other, a step to a refresh) |
 /// `watch <seconds>` (the refreshes of whatever it is at) | `rest <seconds>` (the same with no refresh asked for) | `memory` | `review` (opens what the panel reviews in its own window, and measures nothing)
 ///
 /// The numbers mean something only with the windows shown (`JANUS_E2E_VISIBLE`) and the app built for release.
@@ -24,7 +25,11 @@ extension Snapshots {
         var said: JSON = [:]
         let work = MainWork(content)
         switch p[1] {
-        case "scroll", "down":
+        case "scroll":
+            guard let (window, at) = Self.aimed(rest, in: main), let scroll = Self.scroll(in: window, at: at) else { said = ["missing": "nothing scrolls there"]; break }
+            await Self.warm()
+            said = Self.step(scroll)
+        case "down":
             guard let (window, at) = Self.aimed(rest, in: main), let scroll = Self.scroll(in: window, at: at) else { said = ["missing": "nothing scrolls there"]; break }
             // An event made here has a place on the screen and no window: with the window's corner at the screen's, both are one.
             window.setFrameOrigin(.zero)
@@ -36,13 +41,12 @@ extension Snapshots {
             var places = [clip.bounds.minY]
             work.each = { if clip.bounds.minY != places.last { places.append(clip.bounds.minY) } }
             work.start()
-            for way in (p[1] == "down" ? [-1, -1, -1] : [-1, 1]) as [Int32] { await Self.flick(window, at, way) }
+            for _ in 0..<3 { await Self.flick(window, at) }
             work.stop()
             said = work.said
             said["moves"] = JSON(places.count - 1)
             said["moved"] = JSON(Int(zip(places, places.dropFirst()).map { abs($1 - $0) }.reduce(0, +)))
             said["height"] = JSON(Int(scroll.documentView?.frame.height ?? 0))
-            if p[1] == "scroll", case .object(let step) = Self.step(scroll) { for (k, v) in step { said[k] = v } }
         case "floor" where rest == "list":
             let scroll = Self.empty(as: main)
             defer { scroll.window?.close() }
@@ -67,13 +71,35 @@ extension Snapshots {
             }
             await work.rest()
             said = work.said
-        case "do":
+        case "do", "press":
             try? await Task.sleep(for: .milliseconds(100))
             await Self.warm()
             work.start()
-            await run(rest)
+            await run(p[1] == "do" ? rest : "click \(rest)")
             await work.rest()
             said = work.said
+        case "hover":
+            let ends = rest.split(separator: " ").compactMap { Self.aimed(String($0), in: main) }.map { $0.window.convertPoint(toScreen: $0.at) }
+            guard ends.count == 2 else { said = ["missing": "the pointer goes from one place to another"]; break }
+            func move(_ part: CGFloat) {
+                let to = CGPoint(x: ends[0].x + (ends[1].x - ends[0].x) * part, y: NSScreen.screens[0].frame.maxY - ends[0].y - (ends[1].y - ends[0].y) * part)
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: to, mouseButton: .left)?.post(tap: .cghidEventTap)
+            }
+            move(0)
+            try? await Task.sleep(for: .milliseconds(400))
+            await Self.warm()
+            var heard = 0
+            let listener = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .mouseEntered, .mouseExited]) { heard += 1; return $0 }
+            work.start()
+            for n in 1...60 {
+                move(CGFloat(n) / 60)
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+            await work.rest()
+            listener.map(NSEvent.removeMonitor)
+            let at = NSEvent.mouseLocation
+            said = hypot(at.x - ends[1].x, at.y - ends[1].y) < 2 ? work.said : ["missing": "the system does not let the pointer be moved"]
+            said["heard"] = JSON(heard)
         case "type":
             func text(in v: NSView) -> NSTextView? { (v as? NSTextView).flatMap { $0.isEditable && !$0.isFieldEditor ? $0 : nil } ?? v.subviews.reversed().lazy.compactMap(text).first }
             guard let to = text(in: content), main.makeFirstResponder(to) else { said = ["missing": "nowhere to write"]; break }
@@ -161,14 +187,10 @@ extension Snapshots {
             work()
             return (MainWork.used - from) * 1000
         }
-        func sum() -> Double {
-            var x: UInt64 = 1
-            let took = time { for i in 0..<2_000_000 as Range<UInt64> { x = x &* 6_364_136_223_846_793_005 &+ i } }
-            return x == 0 ? 0 : took
-        }
         func round() -> [Double] {
-            let speed = sum()
-            let took = (0..<300).map { _ in
+            var speed = 0.0
+            let took = (0..<300).map { n in
+                if n % 10 == 0 { speed += MainWork.tick() / 30 }
                 let most = (scroll.documentView?.frame.height ?? 0) - clip.bounds.height
                 if y + way > most || y + way < 0 { way = -way }
                 y += way
@@ -182,7 +204,7 @@ extension Snapshots {
         }
         let rounds = (0..<3).map { _ in round() }
         func best(_ n: Int) -> JSON { JSON(Int(rounds.map { $0[n] }.min() ?? 0)) }
-        return ["step50": best(0), "step95": best(1), "stepMost": best(2), "step": best(3), "speed": best(4)]
+        return ["step50": best(0), "step95": best(1), "stepMost": best(2), "step": best(3), "speed": .number(rounds[0][4])]
     }
 
     /// A window of `main`'s size over it that scrolls 30,000 points of nothing: what a step costs at least.
@@ -204,8 +226,8 @@ extension Snapshots {
         return nil
     }
 
-    /// One flick of two fingers, `way` 1 up and -1 down, handed to the app as the window server's events are, one to a refresh.
-    private static func flick(_ window: NSWindow, _ at: NSPoint, _ way: Int32) async {
+    /// One flick of two fingers down the list, handed to the app as the window server's events are, one to a refresh.
+    private static func flick(_ window: NSWindow, _ at: NSPoint) async {
         func send(_ field: CGEventField, _ phase: UInt32, _ delta: Int32) async {
             guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0) else { return }
             let screen = window.convertPoint(toScreen: at)
@@ -217,13 +239,13 @@ extension Snapshots {
             try? await Task.sleep(for: .milliseconds(8))
         }
         await send(.scrollWheelEventScrollPhase, CGScrollPhase.began.rawValue, 0)
-        for d in [6, 14, 24, 32, 36, 36, 32, 30] as [Int32] { await send(.scrollWheelEventScrollPhase, CGScrollPhase.changed.rawValue, d * way) }
+        for d in [6, 14, 24, 32, 36, 36, 32, 30] as [Int32] { await send(.scrollWheelEventScrollPhase, CGScrollPhase.changed.rawValue, -d) }
         await send(.scrollWheelEventScrollPhase, CGScrollPhase.ended.rawValue, 0)
         var left = 30.0
-        await send(.scrollWheelEventMomentumPhase, CGMomentumScrollPhase.begin.rawValue, Int32(left) * way)
+        await send(.scrollWheelEventMomentumPhase, CGMomentumScrollPhase.begin.rawValue, -Int32(left))
         while left > 1 {
             left *= 0.96
-            await send(.scrollWheelEventMomentumPhase, CGMomentumScrollPhase.continuous.rawValue, Int32(left) * way)
+            await send(.scrollWheelEventMomentumPhase, CGMomentumScrollPhase.continuous.rawValue, -Int32(left))
         }
         await send(.scrollWheelEventMomentumPhase, CGMomentumScrollPhase.end.rawValue, 0)
         try? await Task.sleep(for: .milliseconds(150))
@@ -281,6 +303,15 @@ extension Snapshots {
 
     fileprivate static var used: Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1_000_000 }
 
+    /// The microseconds of the thread's time a sum takes that is always the same.
+    fileprivate static func tick() -> Double {
+        var x: UInt64 = 1
+        let from = used
+        for i in 0..<20_000 as Range<UInt64> { x = x &* 6_364_136_223_846_793_005 &+ i }
+        let took = (used - from) * 1000
+        return x == 0 ? 0 : took
+    }
+
     /// The same of all the process's threads.
     fileprivate static var process: Double { Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1_000_000 }
 
@@ -311,18 +342,19 @@ extension Snapshots {
         // What was done by now belongs to the refresh before.
         let now = Self.now
         period = link.duration > 0 ? link.duration * 1000 : period
-        if let from = busy { sum += now - from; stretches.append((from, now - from)); busy = now }
+        if let from = busy { sum += now - from; stretches.append((from, now - from)) }
         refreshes.append(now)
         worked.append(sum)
         sum = 0
         each()
+        if busy != nil { busy = Self.now }
     }
 
-    /// Until the main thread has had nothing much to do for a while: 0.6 seconds at least, so that what is counted does not
+    /// Until the main thread has had nothing much to do for a while: 0.4 seconds at least, so that what is counted does not
     /// hang on whether one piece of work was just over the line, and ten at most.
     func rest() async {
         let from = Self.now
-        repeat { try? await Task.sleep(for: .milliseconds(50)) } while Self.now - (stretches.last { $0.ms > 4 }.map { $0.at + $0.ms } ?? began) < 400 && Self.now - from < 10_000 || Self.now - from < 600
+        repeat { try? await Task.sleep(for: .milliseconds(50)) } while Self.now - (stretches.last { $0.ms > 4 }.map { $0.at + $0.ms } ?? began) < 250 && Self.now - from < 10_000 || Self.now - from < 400
     }
 
     func stop() {

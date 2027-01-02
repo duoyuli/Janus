@@ -131,6 +131,8 @@ def main():
 
     listed = {name: program for _, program in sorted(made[NOW][0].items()) for name in measured(program, None, "--list")}
     names = [n for n in listed if not a.only or any(w in n for w in a.only)]
+    # 有下限的，下限也要量。
+    names += [n for n in listed if n not in names and n.rpartition("/")[0] in {report.LEAST.get(x.rpartition("/")[0]) for x in names}]
     if not names:
         raise Failure(f"没有这样的小基准；可以选 {'、'.join(sorted({n.rpartition('/')[0] for n in listed}))}")
     out = scratch("janus-perf-")
@@ -149,15 +151,22 @@ def main():
             if n in now:
                 now[n][k] = statistics.median(v) if (v := [v for v in x if v is not None]) else None
     text = "# 小基准\n\n" + text + ("\n## 比不了的\n\n" + "".join(f"- {n}\n" for n in notes) if notes else "") + "\n## 规模\n\n" + report.sizes(now)
+    if least := report.least(now):
+        text += f"\n## 离下限多远\n\n{least}"
     if a.sample:
-        text += "\n## 花在哪些函数上\n"
+        text += "\n## 花在哪些函数上\n\n每个只采最大的规模。\n"
         for name in {n.rpartition("/")[0]: n for n in names}.values():
-            got = {}
+            got, waited = {}, ""
             for version in sides:
                 program = next((p_ for where, p_ in made[version][0].items() if (where == "Mac") == ("JanusBench" in listed[name])), None)
                 if program and (x := measured(program, [name]).get(name)):
-                    got[version] = stacks.spent(sampled(program, name), x["instructions"] or x["cpuNs"])
-            text += f"\n### {name}\n\n" + report.functions(got.get(THEN), got.get(NOW, {}))
+                    every = sampled(program, name)
+                    busy = stacks.busy(every)
+                    got[version] = stacks.spent(busy, x["instructions"] or x["cpuNs"])
+                    waits = 1 - sum(n for n, _ in busy) / max(1, sum(n for n, _ in every))
+                    if waits > 0.05:
+                        waited += f"{title(version)}有 {waits:.0%} 的时间在等系统的别的进程，不在指令数里。\n\n"
+            text += f"\n### {name}\n\n{waited}" + report.functions(got.get(THEN), got.get(NOW, {}))
     path = os.path.join(out, "report.md")
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
