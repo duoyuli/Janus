@@ -8,6 +8,7 @@ import SwiftUI
 
 package struct RootView: View {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     package init(model: AppModel) {
         self.model = model
@@ -29,6 +30,7 @@ package struct RootView: View {
                onDismiss: { model.store?.showWaiting() }) {
             MacPermissionReview(permissions: model.permissions).environment(\.noticeHost, model.store)
         }
+        .onAppear { model.openWindow = { openWindow(id: "main") } }
         .onChange(of: L.locale.identifier) {
             guard let store = model.store else { return }
             store.run?.refreshLocalizedState()

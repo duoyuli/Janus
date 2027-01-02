@@ -1,42 +1,72 @@
 import AppKit
 import JanusBase
-import SwiftUI
+import Observation
 
-/// The menu bar icon carries the number of things waiting on the person, so there is no need to
-/// open the window to check on runs that are just working. The mark is the app icon's gate, drawn
-/// as a template image so the menu bar tints it in either appearance.
-package struct MenuBarLabel: View {
-    let model: AppModel
-    @Environment(\.openWindow) private var openWindow
+/// Janus in the menu bar: the number of things waiting on the person, so there is no need to open the window to check on
+/// runs that are just working, and under it the way back to the window and what is of use with no window open. The mark is
+/// the app icon's gate, drawn as a template image so the menu bar tints it in either appearance.
+///
+/// AppKit's own item, not SwiftUI's `MenuBarExtra`: that one is drawn again, the window server waited for, whenever
+/// anything the app's menus read has changed, which took half of the time it took to open a panel.
+@MainActor package final class MenuBarIcon: NSObject, NSMenuDelegate {
+    private let model: AppModel
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
     package init(model: AppModel) {
         self.model = model
+        super.init()
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+        item.button?.image = MenuBarMark.image
+        item.button?.imagePosition = .imageLeading
+        count()
     }
 
-    package var body: some View {
-        let n = model.store?.inbox.pending.count ?? 0
-        HStack(spacing: 3) {
-            Image(nsImage: MenuBarMark.image)
-                .frame(width: 16, height: 16)
-            if n > 0 { Text("\(n)") }
-        }
-        .accessibilityLabel(n > 0 ? L.text("Janus，\(n) 件待处理") : "Janus")
-        // The label lives as long as the app, so it is where a notification click finds a way
-        // to open the window.
-        .onAppear {
-            model.services.notifier.onOpen = { run, owner in
-                openWindow(id: "main")
-                model.services.effects.activate()
-                model.stores?.endTour()
-                model.store?.open(.record(run, owner))
-            }
-            model.services.notifier.shown = { model.stores?.runInView }
-            model.services.notifier.onFront = {
-                guard let store = model.store else { return }
-                Task { await store.inbox.see(store) }
-            }
-        }
+    /// The number beside the mark, now and after each change of it.
+    private func count() {
+        let (title, words) = withObservationTracking {
+            let n = model.store?.inbox.pending.count ?? 0
+            return n > 0 ? ("\(n)", L.text("Janus，\(n) 件待处理")) : ("", "Janus")
+        } onChange: { [weak self] in Task { @MainActor in self?.count() } }
+        guard let button = item.button, button.accessibilityLabel() != words else { return }
+        button.title = title
+        button.setAccessibilityLabel(words)
     }
+
+    /// Made as it opens, of what is so then.
+    package func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        menu.autoenablesItems = false
+        let store = model.store, waiting = store?.inbox.pending.count ?? 0, active = store?.working.count ?? 0
+        func add(_ title: String, key: String = "", enabled: Bool = true, _ act: Selector?) {
+            let item = menu.addItem(withTitle: title, action: act, keyEquivalent: key)
+            (item.target, item.isEnabled) = (self, enabled)
+        }
+        add(waiting > 0 ? L.text("收件箱：\(waiting) 件待处理") : L.text("收件箱：没有待处理"), enabled: store != nil, #selector(inbox))
+        add(L.text("打开 Janus"), #selector(show))
+        if active > 0 { add(L.text("\(active) 件事在干活"), enabled: false, nil) }
+        menu.addItem(.separator())
+        add(L.text("检查更新…"), enabled: store != nil, #selector(update))
+        add(L.text("退出 Janus"), key: "q", #selector(quit))
+    }
+
+    @objc private func show() {
+        model.openWindow()
+        model.services.effects.activate()
+    }
+
+    @objc private func inbox() {
+        show()
+        model.store?.open(.inbox)
+    }
+
+    @objc private func update() {
+        show()
+        model.store?.checkForUpdates()
+    }
+
+    @objc private func quit() { NSApp.terminate(nil) }
 }
 
 /// Janus's gate as a menu bar template image: an arch with a seam and two eyes, the same mark as
@@ -76,32 +106,4 @@ enum MenuBarMark {
         img.isTemplate = true
         return img
     }()
-}
-
-/// The menu under Janus's menu bar icon: what waits, the way back to the window, and what is of use
-/// with no window open. The rest is in the window and the app's own menus.
-package struct StatusMenu: View {
-    let model: AppModel
-    @Environment(\.openWindow) private var openWindow
-
-    package init(model: AppModel) {
-        self.model = model
-    }
-
-    package var body: some View {
-        let store = model.store
-        let waiting = store?.inbox.pending.count ?? 0
-        let active = store?.working.count ?? 0
-        Button(waiting > 0 ? L.text("收件箱：\(waiting) 件待处理") : L.text("收件箱：没有待处理")) { show(); store?.open(.inbox) }.disabled(store == nil)
-        Button(L.text("打开 Janus")) { show() }
-        if active > 0 { Text(L.text("\(active) 件事在干活")) }
-        Divider()
-        Button(L.text("检查更新…")) { show(); store?.checkForUpdates() }.disabled(store == nil)
-        Button(L.text("退出 Janus")) { NSApp.terminate(nil) }.keyboardShortcut("q")
-    }
-
-    private func show() {
-        openWindow(id: "main")
-        model.services.effects.activate()
-    }
 }
