@@ -188,7 +188,11 @@ def main():
             now.setdefault(name, {})[metric] = [x for x in sidesof[1] if x is not None]
         text = f"# 产品场景\n\n{a.title}\n\n"
         text += report.comparison(found) if found else report.numbers({n: now[n] for n in names if n in now})
-        notes = [f"{title(v)} {name}：{why}" for v, side in sides.items() for name, why in side.failed.items()]
+        wrong = {}
+        for v, side in sides.items():
+            for name, why in side.failed.items():
+                wrong.setdefault((v, why), []).append(name)
+        notes = [f"{title(v)} {'、'.join(names_)}：{why}" for (v, why), names_ in wrong.items()]
         if a.blank:
             text += "\n## 多大的变化报得出来\n\n" + report.smallest({key: first[key] for key in found})
         text += ("\n## 没做成的\n\n" + "".join(f"- {n}\n" for n in notes) if notes else "") + "\n## 离下限多远\n\n" + report.floors(now, floor_of())
@@ -208,7 +212,9 @@ def main():
     with open(os.path.join(a.out, "report.md"), "w", encoding="utf-8") as f:
         f.write(text)
     say(f"\n{text}\n用了 {time.time() - began:.0f} 秒。")
+    # 快慢不算失败，没量到算。
+    return 1 if wrong else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

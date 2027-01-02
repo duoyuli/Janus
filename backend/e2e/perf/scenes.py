@@ -8,10 +8,13 @@
 
 import argparse
 import concurrent.futures
+import ctypes
+import itertools
 import json
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -136,7 +139,8 @@ def scenes():
 START = "启动"
 # 每种做法里拿来下结论的数。别的（滚了多远、掉了几帧）只记下来。
 STEP = ("work50", "work95", "dwm") if WINDOWS else ("step",)
-KEPT = {"scroll": ("work50", "work95", "dwm") if WINDOWS else ("step", "work50", "work95"), "floor list": STEP, "floor page": STEP,
+# Mac 上滑动只凭「每步」：真的滑起来那几帧翻倍也分不出来。
+KEPT = {"scroll": STEP, "floor list": STEP, "floor page": STEP,
         "floor panel": ("cpu", "longest", "dwm"), "do": ("cpu", "longest", "dwm"), "resize": ("cpu", "longest"), "type": ("cpu", "longest", "dwm"),
         "watch": ("cpu", "work95", "dwm"), "rest": ("idle", "dwm"), "memory": ("memory",)}
 
@@ -303,6 +307,10 @@ class Side:
     def open(self, env=None):
         """新开的应用，和它启动花了多少。"""
         self.shut()
+        if WINDOWS:
+            # 前面有别的程序的窗口时，Windows 不让新开的应用到前面来。
+            user = ctypes.windll.user32
+            user.ShowWindowAsync(user.GetForegroundWindow(), 6)
         self.count += 1
         at = os.path.join(self.report, f"app-{self.count}")
         more = {"JANUS_SERVER_BIN": self.a.server, "JANUS_HOST_HOME": self.ctx.host_home} if WINDOWS else {"JANUS_E2E_VISIBLE": "1"}
@@ -330,13 +338,17 @@ class Side:
         return re.sub(r"\{(\w+)\}", lambda m: str(self.part(m[1])), text)
 
     def prepare(self, scene):
-        for command in scene.before:
-            if command.startswith("wait "):
-                time.sleep(float(command.split()[1]))
-            elif command == "say":
-                self.ctx.run(self.part("streaming")).act("message", member="lead", text="接着写\n[stream]")
-            else:
-                self.checked(self.app.do(self.told(command)), command)
+        # 连着的命令一次交给应用：问一次话就要半秒。
+        for alone, commands in itertools.groupby(scene.before, lambda c: c == "say" or c.startswith("wait ")):
+            commands = list(commands)
+            if not alone:
+                self.checked(self.app.do(*map(self.told, commands), timeout=90), "；".join(commands))
+                continue
+            for command in commands:
+                if command == "say":
+                    self.ctx.run(self.part("streaming")).act("message", member="lead", text="接着写\n[stream]")
+                else:
+                    time.sleep(float(command.split()[1]))
 
     def checked(self, state, what, then=None):
         if state.get("unknown"):
@@ -367,9 +379,9 @@ class Side:
         # 第一次打开做的是以后不用再做的事，不算；也在这时看它真的打开、真的关上了。
         self.smooth(scene.how, then=scene.then)
         self.smooth(scene.back, then=scene.undone)
-        every = self.smooth(*(scene.how, scene.back) * 3, then=scene.undone)
-        # 几次里最少的，是没被别的事打断的那次。
-        return {name: {k: min(one[k] for one in every[at::2]) for k, x in every[at].items() if isinstance(x, (int, float))} for at, name in enumerate(scene.names)}
+        every = self.smooth(*(scene.how, scene.back) * 5, then=scene.undone)
+        # 花掉的取几次里最少的，是没被别的事打断的那次。最长卡住取中间的：两件事有时连着做、有时分开做，最少的那次只是碰巧分开了。
+        return {name: {k: (statistics.median if k == "longest" else min)(one[k] for one in every[at::2]) for k, x in every[at].items() if isinstance(x, (int, float))} for at, name in enumerate(scene.names)}
 
     def round(self, names):
         """开一次应用，把 `names` 里的都量一遍：{"metrics": {场景: {指标: 数}}, "seen": {场景: 全部}, "failed": {场景: 为什么}}。"""
