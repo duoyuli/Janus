@@ -13,11 +13,7 @@ package enum JSON: Hashable {
 
     // MARK: Parsing and encoding
 
-    /// Parses with JSONSerialization: event logs are large and this is much faster than Codable.
-    package static func parse(_ data: Data) throws -> JSON {
-        if data.isEmpty { return .object([:]) }
-        return JSON(any: try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]))
-    }
+    package static func parse(_ data: Data) throws -> JSON { data.isEmpty ? .object([:]) : try JSONReader.read(data) }
 
     package init(any value: Any?) {
         switch value {

@@ -44,8 +44,25 @@ enum Sample {
             rows.append(["kind": "text", "id": JSON(-said), "events": [JSON(said)], "reply": true, "turn": JSON(n), "gap": "block"])
         }
         return ["run": ["status": "running", "goal": "导出", "workdir": "/w/app", "start": 1_000_000, "now": .number(Double(1_000_000 + turns * 60_000))],
-                "seq": JSON(seq),
+                "seq": JSON(seq), "live": true,
+                "page": ["inspector": ["diffs": [["name": "改动", "path": "/w/a.diff", "kind": "run_changes"]]]],
                 "events": .array(events), "sessions": ["member:lead": ["events": .array(seqs), "composer": "managed", "open": true, "rows": .array(rows)]]]
+    }
+
+    /// What the sidebar lists: `projects` projects with four records each, one of which waits and one is at work in every tenth.
+    static func sidebar(projects: Int) -> JSON {
+        let hues = ["violet", "green", "orange", "blue"]
+        let groups: [JSON] = (0..<projects).map { p in
+            let records: [JSON] = (0..<4).map { n in
+                let waits = p % 10 == 0 && n == 0, works = p % 10 == 0 && n == 1
+                return ["id": .string("r\(p)-\(n)"), "owner": "solo", "title": .string("第 \(p * 4 + n) 个对话，把导出的列名改成中文"),
+                        "people": [["id": .string("e\(n)"), "name": "求伯君", "hue": .string(hues[n])]], "label": ["text": "摸鱼中", "tone": "gray"],
+                        "waiting": waits ? 1 : 0, "time": .string(waits ? "等你回答" : "\(n + 1) 小时前"), "atWork": .bool(works), "project": .string("p\(p)"), "projectName": .string("项目 \(p)"),
+                        "origin": "user", "delete": ["ok": true], "createdAt": 1_000_000, "workdir": "/w/app", "inCopy": n == 2 ? ["files": 3, "hint": "3 个文件还在副本里"] : .null]
+            }
+            return ["id": .string("p\(p)"), "name": .string("项目 \(p) 的名字"), "waiting": p % 10 == 0 ? 1 : 0, "working": 0, "records": .array(records), "more": 3]
+        }
+        return ["projects": .array(groups), "loose": [], "looseMore": 0, "cloning": [], "kept": [], "byState": []]
     }
 
     /// A diff of one file with `lines` lines, as the server parsed it.

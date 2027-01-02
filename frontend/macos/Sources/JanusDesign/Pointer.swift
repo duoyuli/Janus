@@ -5,43 +5,228 @@ extension View {
     /// Hears the pointer come over this view and leave it, in place of SwiftUI's own `onHover`. One `onHover`
     /// anywhere in a window has SwiftUI ask every view of it again what lies under the pointer whenever anything
     /// is laid out, which each step of a scroll is: a page with one took three times as long over a step as the
-    /// same page with none. AppKit tracks the areas itself, and tells only who the pointer came to.
-    package func onPointer(perform told: @escaping (Bool) -> Void) -> some View {
-        background(PointerArea(told: told).accessibilityHidden(true))
-    }
+    /// same page with none. Here the window tracks the pointer once (`hearsPointer()`) and asks each view
+    /// where it is as the pointer moves: with a tracked `NSView` of its own each, they were a quarter of what opening a page
+    /// of the settings took, and a view that says where it is as it moves costs every step of a scroll.
+    package func onPointer(perform told: @escaping (Bool) -> Void) -> some View { modifier(Hearing(told: told)) }
 
     /// Keeps the pointer from what this view lies over, where that takes up the same place in the window.
-    package func overOthers() -> some View { background(PointerCover().accessibilityHidden(true)) }
+    package func overOthers() -> some View { modifier(Covering()) }
+
+    /// Tracks the pointer for every `onPointer` in a window, sheet or popover; given to each by `janusLook()`.
+    func hearsPointer() -> some View { modifier(PointerRoot()) }
 }
 
-private struct PointerArea: NSViewRepresentable {
-    let told: (Bool) -> Void
+/// Where a view that hears the pointer is, and what it was told last.
+@MainActor private final class PointerSpot {
+    var told: (Bool) -> Void = { _ in }
+    /// Asked where the view is, whenever that matters.
+    var place: GeometryProxy?
+    /// What it lies in, of all that lies over others.
+    var covers = PointerCovers()
+    private(set) var inside = false
 
-    func makeNSView(context: Context) -> HearingView { HearingView() }
-    func updateNSView(_ view: HearingView, context: Context) { view.told = told }
+    /// Whether `point` of the window is on what of it is in sight.
+    func contains(_ point: CGPoint) -> Bool {
+        guard let place else { return false }
+        let frame = place.frame(in: .global)
+        guard frame.contains(point) else { return false }
+        let at = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+        return [Axis.vertical, .horizontal].allSatisfy { place.bounds(of: .scrollView(axis: $0))?.contains(at) ?? true }
+    }
 
-    final class HearingView: PointerView {
-        var told: (Bool) -> Void = { _ in }
-        private var inside = false
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func pointer(at place: NSPoint?) {
-            guard (place != nil) != inside else { return }
-            inside.toggle()
-            told(inside)
-        }
+    func tell(_ now: Bool) {
+        guard now != inside else { return }
+        inside = now
+        told(now)
     }
 }
 
-private struct PointerCover: NSViewRepresentable {
+private struct Hearing: ViewModifier {
+    let told: (Bool) -> Void
+    @Local private var spot = PointerSpot()
+    @Environment(\.pointerField) private var field
+    @Environment(\.pointerCovers) private var covers
+
+    func body(content: Content) -> some View {
+        let _ = (spot.told, spot.covers) = (told, covers)
+        content
+            .onGeometryChange(for: Place.self) { Place(asked: $0, size: $0.size) } action: { [spot, field] in
+                spot.place = $0.asked
+                field?.moved()
+            }
+            // A lazy list keeps the rows that scrolled away.
+            .onAppear { [spot, field] in field?.add(spot) }
+            .onDisappear { [spot, field] in field?.remove(spot) }
+    }
+
+    /// Another only as the size is: where it is changes at every step of a scroll.
+    private struct Place: Equatable {
+        let asked: GeometryProxy, size: CGSize
+        static func == (a: Place, b: Place) -> Bool { a.size == b.size }
+    }
+}
+
+/// The views of one window that hear the pointer.
+@MainActor private final class PointerField {
+    private var spots: [ObjectIdentifier: PointerSpot] = [:]
+    private let covers = NSHashTable<PointerCoverView>.weakObjects()
+    /// Where the pointer was last, in the window as AppKit and as SwiftUI counts; nil once it left.
+    private var pointer: (window: NSPoint, global: CGPoint)?
+    private var due = false
+
+    func add(_ spot: PointerSpot) {
+        spots[ObjectIdentifier(spot)] = spot
+        moved()
+    }
+
+    func remove(_ spot: PointerSpot) {
+        spots[ObjectIdentifier(spot)] = nil
+        spot.tell(false)
+    }
+
+    func add(_ cover: PointerCoverView) { covers.add(cover) }
+
+    /// A view that comes under a pointer at rest hears it, as one it is moved over does: once all of them are in place.
+    func moved() {
+        guard !due, pointer != nil else { return }
+        due = true
+        DispatchQueue.main.async { [weak self] in
+            self?.due = false
+            self?.look()
+        }
+    }
+
+    func pointer(at place: (window: NSPoint, global: CGPoint)?) {
+        pointer = place
+        look()
+    }
+
+    private func look() {
+        let at = pointer, top = at.flatMap { cover(at: $0.window) }
+        func hears(_ spot: PointerSpot) -> Bool {
+            guard let at, top.map(spot.covers.has) ?? true else { return false }
+            return spot.contains(at.global)
+        }
+        let all = spots.values.map { ($0, hears($0)) }
+        for (spot, now) in all where !now { spot.tell(false) }
+        for (spot, now) in all where now { spot.tell(true) }
+    }
+
+    /// The frontmost of what lies over others there.
+    private func cover(at place: NSPoint) -> PointerCover? {
+        covers.allObjects.filter { $0.window != nil && $0.convert($0.bounds, to: nil).contains(place) }
+            .max { $1.isInFront(of: $0) }?.cover
+    }
+}
+
+private struct PointerRoot: ViewModifier {
+    @Local private var field = PointerField()
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.pointerField, field)
+            .environment(\.pointerCovers, PointerCovers())
+            .background(GeometryReader { geo in PointerTrack(field: field, origin: geo.frame(in: .global).origin) }.accessibilityHidden(true))
+    }
+}
+
+private struct PointerTrack: NSViewRepresentable {
+    let field: PointerField
+    let origin: CGPoint
+
+    func makeNSView(context: Context) -> TrackView { TrackView(frame: .zero) }
+    func updateNSView(_ view: TrackView, context: Context) { (view.field, view.origin) = (field, origin) }
+
+    final class TrackView: PointerView {
+        var field: PointerField?
+        var origin = CGPoint.zero
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: nil)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        @objc private func scrolled(_ note: Notification) {
+            if let moved = note.object as? NSClipView, moved.window === window { field?.moved() }
+        }
+
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        // The whole window lies over this view: the field knows what lies over each of the others.
+        override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+        override func mouseMoved(with event: NSEvent) {
+            let at = convert(event.locationInWindow, from: nil)
+            field?.pointer(at: (event.locationInWindow, CGPoint(x: at.x + origin.x, y: at.y + origin.y)))
+        }
+        override func mouseExited(with event: NSEvent) { field?.pointer(at: nil) }
+    }
+}
+
+/// One view that lies over others (`overOthers()`).
+@MainActor private final class PointerCover {}
+
+/// What a view lies in, of all that lies over others.
+private struct PointerCovers: Equatable {
+    private var all: [PointerCover] = []
+    func has(_ cover: PointerCover) -> Bool { all.contains { $0 === cover } }
+    func with(_ cover: PointerCover) -> PointerCovers {
+        var more = self
+        more.all.append(cover)
+        return more
+    }
+    static func == (a: PointerCovers, b: PointerCovers) -> Bool { a.all.elementsEqual(b.all, by: ===) }
+}
+
+private struct Covering: ViewModifier {
+    @Local private var cover = PointerCover()
+    @Environment(\.pointerCovers) private var covers
+
+    func body(content: Content) -> some View {
+        content.environment(\.pointerCovers, covers.with(cover)).background(CoverPlace(cover: cover).accessibilityHidden(true))
+    }
+}
+
+private struct CoverPlace: NSViewRepresentable {
+    let cover: PointerCover
+    @Environment(\.pointerField) private var field
+
     func makeNSView(context: Context) -> PointerCoverView { PointerCoverView() }
-    func updateNSView(_ view: PointerCoverView, context: Context) {}
+    func updateNSView(_ view: PointerCoverView, context: Context) {
+        view.cover = cover
+        field?.add(view)
+    }
 }
 
 /// What `overOthers()` puts behind a view: it only says where that is.
 private final class PointerCoverView: NSView {
+    var cover: PointerCover?
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Whether this one is drawn after `other`, in the same window.
+    func isInFront(of other: NSView) -> Bool {
+        func path(_ view: NSView) -> [NSView] { Array(sequence(first: view, next: \.superview)).reversed() }
+        for (mine, its) in zip(path(self), path(other)) where mine !== its {
+            guard let all = mine.superview?.subviews, let a = all.firstIndex(of: mine), let b = all.firstIndex(of: its) else { return false }
+            return a > b
+        }
+        return false
+    }
+}
+
+private struct PointerFieldKey: EnvironmentKey { static let defaultValue: PointerField? = nil }
+private struct PointerCoversKey: EnvironmentKey { static let defaultValue = PointerCovers() }
+extension EnvironmentValues {
+    fileprivate var pointerField: PointerField? {
+        get { self[PointerFieldKey.self] }
+        set { self[PointerFieldKey.self] = newValue }
+    }
+    fileprivate var pointerCovers: PointerCovers {
+        get { self[PointerCoversKey.self] }
+        set { self[PointerCoversKey.self] = newValue }
+    }
 }
 
 /// A view that is told where on it the pointer is.

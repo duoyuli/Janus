@@ -275,7 +275,7 @@ enum DesignResources {
 extension View {
     /// What everything Janus draws starts from, given to each window, sheet and popover: the text
     /// font and its three greys, the buttons, switches and fields; and lines enough for what they
-    /// say, as a popover takes the one line of the bar it opens from.
+    /// say, as a popover takes the one line of the bar it opens from. The pointer is tracked here for all of it.
     package func janusLook() -> some View {
         font(.text)
             .lineLimit(nil)
@@ -283,5 +283,6 @@ extension View {
             .buttonStyle(.fill)
             .toggleStyle(.janus)
             .tint(Color.accent)
+            .hearsPointer()
     }
 }
