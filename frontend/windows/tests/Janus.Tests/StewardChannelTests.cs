@@ -47,6 +47,24 @@ public sealed class StewardChannelTests
     }
 
     [Fact]
+    public void Files_are_as_the_server_says()
+    {
+        var messages = new StewardView(Json.Parse("""
+            {"messages":[{"id":"u1","kind":"user","text":"看看","files":[{"id":"u1/1","name":"合同.pdf","size":"14 KB","path":"/h/1.pdf","ok":true,"note":null},{"id":"u1/2","name":"大.zip","size":null,"path":null,"ok":false,"note":"没收下：太大"}]},
+             {"id":"r1","kind":"reply","text":"好","files":[{"id":"sf1","name":"报告.pdf","size":"3 MB","path":"/h/报告.pdf","ok":true,"note":"已发到 Telegram"}]},{"id":"r2","kind":"reply","text":"早"}]}
+            """)).Messages;
+        Assert.Equal([new("合同.pdf", "14 KB", "/h/1.pdf", true, null), new("大.zip", null, null, false, "没收下：太大")], messages[0].Files);
+        Assert.Equal("已发到 Telegram", messages[1].Files.Single().Note);
+        Assert.Empty(messages[2].Files);
+        Assert.Equal("附上文件：「合同.pdf」", new StewardDraft(Json.Parse("""{"files":"附上文件：「合同.pdf」"}""")).Files);
+        Assert.Null(new StewardDraft(Json.Parse("""{"files":null}""")).Files);
+        // Connected, with something to be put right in the browser.
+        var barred = Of("""{"state":"connected","tone":"amber","problem":{"title":"还不能发文件","actions":[{"label":"去开通","to":{"kind":"link","url":"https://open.feishu.cn/app/a"}}]}}""");
+        Assert.Equal((ChannelState.Connected, Tone.Amber), (barred.State, barred.Tone));
+        Assert.Equal(new Problem.Target.Link(new("https://open.feishu.cn/app/a")), barred.Problem!.Actions.Single().Target);
+    }
+
+    [Fact]
     public void What_is_filled_in_shown_and_confirmed_is_as_the_server_says()
     {
         var off = Of("""{"state":"off","open":"连接","ways":[{"id":"bot","name":"用令牌","guide":["第一步"],"inputs":[{"key":"token","label":"令牌","placeholder":"123:ABC","secret":true,"choices":[]},{"key":"where","label":"哪个","choices":[{"value":"a","label":"甲"}]}],"button":"连接"}]}""");
