@@ -72,7 +72,8 @@ export async function reached(page: Page, inner: FrameLocator) {
   await expect
     .poll(async () => {
       await page.mouse.move(2 + (x ^= 1), 2);
-      return inner.locator("html").evaluate((e) => e.matches(":hover"));
+      // By its name: in a page without a doctype `:hover` alone is true of links only.
+      return inner.locator("html").evaluate((e) => e.matches("html:hover"));
     })
     .toBe(true);
 }
