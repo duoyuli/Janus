@@ -117,6 +117,7 @@ pub(super) static PROFILE: Profile = Profile {
     instructions: InstructionChannel::Developer,
     launch_opening: None,
     own_server: None,
+    asks_mcp_with: None,
     trusts_workspaces: false,
     refuses,
     // Tried on 2027-01-01: with its rollout file deleted it answers as for any session, and the next prompt

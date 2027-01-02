@@ -53,7 +53,7 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 - Agent 交出的计划是一条审批，由 [`plan_review.rs`](../../backend/crates/janus-agents/src/kinds/plan_review.rs) 认出全文和选项的意思。退回的意见随回复带回去，带不了的等这一轮停下后作为下一条消息发。OpenCode 和 Antigravity 不发审批，计划写在回复里。
 - 同意之前不改文件由 Agent 保证，Janus 不校验。OpenCode 只拦编辑工具，不拦 Shell。
 - 有的权限模式只在打开会话时生效（`Profile::opening_modes`），这样打开的会话中途不能切换模式。
-- Janus 自己的工具在每种 Agent 里都要不经询问就能调用，不然选了会询问的模式，协作者连结果都交不上来。做法各不相同：请求里认得出工具的由 Janus 直接允许（[`janus_own`](../../backend/crates/janus-session/src/calls.rs)），认不出的写进 Agent 自己的规则（OpenCode 的 `launch_opening`）。
+- Janus 自己的工具在哪种 Agent 里都不询问，否则协作者交不了结果。请求里由运行组件写明的 Janus 直接允许，模型写的不算（[`asks_for_own`](../../backend/crates/janus-session/src/calls.rs)），其余写进 Agent 规则（OpenCode 的 `launch_opening`，Claude Code 的 `open_meta`）。
 - 其他批准和表单原样交给用户，选项一个不少，回复的是 Agent 自己的选项。用户拒绝而 Agent 没给拒绝的选项时，回复「已取消」，绝不退成某个允许的选项（[`Sessions::user_request`](../../backend/crates/janus-session/src/requests.rs)）。
 - 等用户回答时，这一轮照常往下读：有的 Agent 会同时问几件事，还接着做别的。每个请求各自显示和回答（[`Requests`](../../backend/crates/janus-session/src/requests.rs)）；用户的消息排到这一轮结束；打断、会话结束或 Agent 退出，没答的全部撤回。用户拒绝后 Agent 自己停下来等新的指示，不算失败。
 
