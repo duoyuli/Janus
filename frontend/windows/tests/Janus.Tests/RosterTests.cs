@@ -12,7 +12,7 @@ public sealed class RosterTests
     private static readonly One Claude = new(One.Kind.Agent, "claude"), Pi = new(One.Kind.Agent, "pi"), Lin = new(One.Kind.Employee, "lin"), Han = new(One.Kind.Employee, "han");
 
     private const string Setup = """
-        {"agents":[{"id":"claude","name":"Claude Code","kind":"claude"},{"id":"pi","name":"Pi","kind":"pi","unavailable":"还没检查过"}],
+        {"agents":[{"id":"claude","name":"Claude Code","kind":"claude"},{"id":"pi","name":"Pi","kind":"pi","unavailable":"还没检查过","duty":"Agent 本身，不能当负责人","leadNote":"「Pi」是 Pi，不能担任负责人，可以换成 Claude Code"}],
          "employees":[{"id":"lin","name":"林舟","otherName":"Zhou","duty":"写代码","lead":true,"hue":"green"},{"id":"han","name":"韩松","duty":"审代码","unavailable":"没有绑定 Agent"},
                       {"id":"old","name":"旧人","duty":"写代码","archived":true},{"id":"recruiter","name":"招聘顾问","duty":"设计数字员工"}],
          "leads":[{"employee":"lin"},{"agent":"claude"}],"limits":{"clones":3},"projects":[],
@@ -187,9 +187,10 @@ public sealed class RosterTests
         Crew kept = new(Pi, [new(Pi), new(Claude, 2), new(Han)], "duo");
         var draft = new CrewDraft(store, store.Settled(kept));
         Assert.Equal(kept, draft.Crew);
-        Assert.Equal("Pi 不能当负责人，可以把 Claude Code 设为负责人", draft.LeadNote);
+        const string Why = "「Pi」是 Pi，不能担任负责人，可以换成 Claude Code";
+        Assert.Equal(Why, draft.LeadNote);
         draft.Toggle(Claude);
-        Assert.Equal((Pi, "Pi 不能当负责人，要加一位能当的，比如林舟"), (draft.Crew.Lead, draft.LeadNote));
+        Assert.Equal((Pi, Why), (draft.Crew.Lead, draft.LeadNote));
         draft.Toggle(Lin);
         Assert.Equal(Pi, draft.Crew.Lead);
         draft.Lead(Lin);

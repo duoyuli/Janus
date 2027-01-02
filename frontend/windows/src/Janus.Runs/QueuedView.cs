@@ -31,10 +31,10 @@ public sealed partial class QueuedView : View
         var (waits, may) = (team.Status == "queued", team.May("start"));
         rows.Show([
             new("goal", (run.View.Goal, run.View.GoalImages, run.View.GoalBy), () => SaidBubble.Of(run, new(run.View.Goal, run.View.GoalImages, "", run.View.GoalBy))),
-            new("standing", (run.View.Label, waits, may, team.WhyNot("start")), () => new Border
+            new("standing", (run.View.Label, run.View.QueueNote, waits, may, team.WhyNot("start")), () => new Border
             {
                 Child = Parts.Column(10, Parts.Text(run.View.Label.Text, Face.Strong),
-                    Parts.Text(waits ? L.Text("同时做的任务已经到上限，前面的做完或暂停后，这个会自动开始。") : L.Text("排队时就停下了，没有人开始做。"), color: Theme.Dim, wrap: true),
+                    Parts.Text(run.View.QueueNote ?? "", color: Theme.Dim, wrap: true),
                     waits ? Parts.Line(8, Start(team, may), Parts.Plain(L.Text("取消任务"), () => _ = run.Stop())) : null),
                 Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14),
             }),

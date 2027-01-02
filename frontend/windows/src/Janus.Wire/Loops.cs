@@ -23,8 +23,8 @@ public sealed class Loop(Json j) : Served(j)
     public bool CanWake { get; } = j["canWake"].Truthy;
     /// <summary>Why it cannot; null when it can.</summary>
     public string? WakeNote { get; } = j["wakeNote"].String;
-    /// <summary>Janus sees what it changes in the project's files: false where the folder is no Git repository.</summary>
-    public bool WatchesFiles { get; } = j["status"]["watchesFiles"].Bool != false;
+    /// <summary>That Janus cannot see what it changes in the project's files, where the folder is no Git repository; null where it can.</summary>
+    public string? FilesNote { get; } = j["filesNote"].String;
     /// <summary>Its cron expression; null for one that looks only when called.</summary>
     public string? Cron { get; } = j["schedule"]["cron"].String;
     /// <summary>The shape the server reads that in, for the form.</summary>

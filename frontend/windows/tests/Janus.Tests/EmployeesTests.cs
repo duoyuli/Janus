@@ -224,9 +224,9 @@ public sealed class EmployeesTests
     {
         service.Says("/api/employees/tidy", """{"suggestions":[]}""");
         service.Says("/api/employees/tidy/3", """{"text":"并好了"}""");
-        var merge = Json.Parse("""{"n":3,"action":"合并","merge":{"from":[{"id":"han","name":"韩松"}],"into":{"id":"lin","name":"林舟"},"duty":"写和审代码"}}""");
+        var merge = Json.Parse("""{"n":3,"action":"合并","merge":{"from":[{"id":"han","name":"韩松"}],"into":{"id":"lin","name":"林舟"},"duty":"写和审代码"},"confirm":{"title":"把韩松并进林舟？","text":"韩松归档。"}}""");
         await store.AcceptTidy(merge);
-        Assert.Contains("林舟的职责改成：\n写和审代码\n\n原来是：\n写代码", service.Effects.Asked!.Text, StringComparison.Ordinal);
+        Assert.Equal(("把韩松并进林舟？", "韩松归档。"), (service.Effects.Asked!.Title, service.Effects.Asked.Text));
         Assert.Empty(service.Sent);
         service.Effects.Yes = true;
         await store.AcceptTidy(merge);

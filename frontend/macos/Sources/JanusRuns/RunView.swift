@@ -160,7 +160,7 @@ package struct QueuedWork: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(verbatim: runLabel(run.runJSON).0).font(.strong)
                     let waits = st.run.status == .queued
-                    Text(waits ? L.text("同时做的任务已经到上限，前面的做完或暂停后，这个会自动开始。") : L.text("排队时就停下了，没有人开始做。"))
+                    Text(st.queueNote ?? "")
                         .foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
                     if waits {
                         HStack(spacing: 8) {

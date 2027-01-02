@@ -596,6 +596,20 @@ impl Words {
         Some(tr!(self.lang, "Token 用量参考值：{n}", "Token usage reference: {n}"))
     }
 
+    /// Of a run that `waits` in the dispatch queue: what for; of one stopped there: that nobody had begun.
+    pub fn queue_note(&self, waits: bool) -> String {
+        let l = self.lang;
+        if waits {
+            l.pick(
+                "同时做的任务已经到上限，前面的做完或暂停后，这个会自动开始。",
+                "As many tasks as allowed are running. This one starts by itself once one ahead finishes or is paused.",
+            )
+        } else {
+            l.pick("排队时就停下了，没有人开始做。", "It was stopped while it waited. Nobody had started.")
+        }
+        .into()
+    }
+
     /// Above the run card of a run that stopped short: a restart interrupted it (`interrupted`),
     /// while the person had it `paused` or not, or it failed; either way it goes on from where it
     /// stopped.

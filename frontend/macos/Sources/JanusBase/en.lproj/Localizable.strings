@@ -1595,9 +1595,6 @@
 "还是用 %@" = "Use %@ Anyway";
 "改用 %@" = "Use %@ Instead";
 "队伍里要有一位能当负责人的" = "The team needs someone who can lead";
-"%@ 不能当负责人，要加一位能当的" = "%@ can't lead. Add someone who can";
-"%@ 不能当负责人，要加一位能当的，比如 %@" = "%1$@ can't lead. Add someone who can, such as %2$@";
-"%@ 不能当负责人，可以把 %@ 设为负责人" = "%1$@ can't lead. You can put %2$@ in charge";
 "没有开始" = "Did not start";
 "新建项目" = "New Project";
 "一个项目就是你电脑上的一个文件夹。" = "A project is a folder on your computer.";
@@ -1660,7 +1657,6 @@
 "没有这样的人。" = "No one matches.";
 "已删除的 Agent" = "Deleted agent";
 "Agent 本身，不带额外指令" = "The agent itself, with no extra instructions";
-"Agent 本身，不能当负责人" = "The agent itself; it cannot lead";
 "已删除" = "Deleted";
 "已删除的预设" = "Deleted preset";
 "%@（改过）" = "%@ (changed)";
@@ -1763,7 +1759,6 @@
 "前后 12 小时。竖线是现在，空心方块是看过没事，实心是派出了活，圆圈是还没到。" = "Twelve hours each way. The line is now, a hollow square is a look that found nothing, a solid one handed out work, a circle is still to come.";
 "%@橙色的那次没看成。" = "%@ The orange one failed.";
 "另外" = "Also";
-"这里不是 Git 仓库，它改了什么 Janus 看不出来，也没法提醒你。" = "This isn't a Git repository, so Janus can't see what it changes or tell you.";
 "现在看一次" = "Look Now";
 "不等时间到，现在就去看一次" = "Look now instead of waiting for its time";
 "和它说话" = "Talk to It";
@@ -1774,7 +1769,6 @@
 "时间表、它的会话和记录一起删掉，找不回来；派出去的事都留着。" = "Its schedule, session and log are deleted for good. The work it handed out stays.";
 "修改值班" = "Edit Loop";
 "在 %@ 里，项目主控按时间来看一眼。它自己不改文件，要改的事派出去。" = "The project hub looks in on %@ on a schedule. It doesn't change files itself; what needs changing is handed out.";
-"%@这里不是 Git 仓库，它真改了什么 Janus 看不出来。" = "%@ This isn't a Git repository, so Janus couldn't see it if it did.";
 "比如：看 CI。不写就用下面的第一行" = "Such as: Watch CI. Left empty, the first line below is used";
 "看什么，遇到什么情况怎么办" = "What to look at, and what to do about it";
 "每次都照这段话看。写清楚看哪里、什么情况派出去、什么情况问你、什么情况只告诉你。" = "It follows this every time. Say where to look, what to hand out, what to ask you, and what to just tell you.";
@@ -1803,7 +1797,6 @@
 "做完 5 个任务、离上次又过了一天，就自动整理一次。整理改了什么可以逐条看、整次撤销，删掉的 30 天内能恢复。" = "After 5 finished runs and a day since the last time, it is consolidated on its own. You can look at each change, undo the whole of it, and bring back what it removed within 30 days.";
 "从提交记录里学时，只读每次提交的说明、日期和改了哪些文件，不读代码改动和作者。" = "Learning from the commits reads only each commit's message, date and changed files, never the code changes or the authors.";
 "补上漏记的，合并重复的，改正过时的，删掉没用的" = "Add what was missed, merge duplicates, correct what is outdated, remove what is useless";
-"上次整理以来没有新的事可以整理" = "Nothing new to consolidate since the last time";
 "开始整理失败" = "Couldn't Start the Consolidation";
 "由谁整理" = "Consolidated by";
 "隔一阵把重复的合并、过时的改掉" = "Merges duplicates and corrects what is outdated every so often";
@@ -1958,10 +1951,6 @@
 "不再出现在选人的名单里，随时能恢复" = "No longer offered when you pick people; restore it whenever you like";
 "%@ 的更多操作" = "More for %@";
 "在哪些预设" = "In presets";
-"把 %@ 并进 %@？" = "Merge %1$@ into %2$@?";
-"团队预设、项目和值班里的 %@ 都换成 %@。%@ 归档，随时能恢复。" = "In team presets, projects and Loops, %2$@ takes the place of %1$@. %3$@ will be archived; restore any time.";
-"%@ 的职责改成：\n%@" = "The duty of %@ becomes:\n%@";
-"原来是：\n%@" = "It was:\n%@";
 "没有" = "None";
 "历史版本也会删掉，找不回来。只是不常用的话，归档就行。" = "Its earlier versions are deleted too and can't be brought back. If you just don't use it much, archive it.";
 "看建议" = "See Suggestions";
@@ -2008,7 +1997,6 @@
 "加人或换人" = "Add or Change People";
 "发给 %@。要和别人说，点时间线上那个人的一段" = "To %@. For someone else, click their row above";
 "只读，当时的状态" = "Read only, as it was then";
-"同时做的任务已经到上限，前面的做完或暂停后，这个会自动开始。" = "As many tasks as allowed are running. This one starts by itself once one ahead finishes or is paused.";
 "告诉负责人" = "Tell the Lead";
 "回放" = "Replay";
 "回答" = "Answer";
@@ -2033,7 +2021,6 @@
 "换成哪个 Agent" = "Which Agent to switch to";
 "接着做" = "and go on";
 "接着派活（⇧⌘P）" = "Hand out work again (⇧⌘P)";
-"排队时就停下了，没有人开始做。" = "It was stopped while it waited. Nobody had started.";
 "改完告诉负责人：它把这当作新的目标；正在忙的话，先打断这一轮再交给它。" = "Your lead takes it as the new goal. If it is busy, this turn is interrupted first.";
 "看整段目标，或者改了告诉负责人" = "See the whole goal, or change it and tell the lead";
 "%@\n点一下改名字，目标不变" = "%@\nClick to rename; the goal stays the same";

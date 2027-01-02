@@ -62,7 +62,7 @@ public sealed partial class LoopEditor : SheetFrame
     private static string Subtitle(AppStore store, LoopSheet sheet)
     {
         var how = L.Text($"在 {store.Project(sheet.Project)?.Name ?? ""} 里，项目主控按时间来看一眼。它自己不改文件，要改的事派出去。");
-        return sheet.Loop is { WatchesFiles: false } ? L.Text($"{how}这里不是 Git 仓库，它真改了什么 Janus 看不出来。") : how;
+        return sheet.Loop?.FilesNote is { } note ? $"{how}\n{note}" : how;
     }
 
     /// <summary>Ready-made ones: a name for the button and the whole of what it fills in.</summary>
