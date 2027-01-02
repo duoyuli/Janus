@@ -4,6 +4,24 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2027.01.02.2
+
+**Windows**
+
+- 修复：打开「看改动」慢、滑动卡。现在打开时应用要做的事少了一半，滑动也更顺；写评论、复制一行和键盘的用法不变。
+
+**Mac 和 Windows**
+
+- 修复：几千行的文件改动很多时，改动出来得慢，行数越多慢得越厉害。现在八千行的文件只要原来三分之一左右的时间，显示的改动和以前逐行相同。
+
+**Windows**
+
+- Fixed: opening changes was slow and scrolling through them stuttered. Opening them now takes half the work, and scrolling is smoother. Commenting on a line, copying it and the keyboard work as before.
+
+**Mac and Windows**
+
+- Fixed: when a file of thousands of lines had changed a lot, its changes were slow to appear, and the more lines, the worse it got. A file of eight thousand lines now takes about a third of the time, and the changes shown are the same, line for line.
+
 ## 2027.01.02
 
 **Mac**
