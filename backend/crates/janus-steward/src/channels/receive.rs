@@ -23,7 +23,7 @@ use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 /// The pause after a failed poll, and after three in a row.
 pub(super) const RETRY: Duration = if cfg!(test) { Duration::from_millis(20) } else { Duration::from_secs(2) };
@@ -147,21 +147,36 @@ impl Conn {
     }
 }
 
-/// What to send to the person: back for one message they wrote, or what waits to go.
+/// What a connection has to see to, in the order it came.
 pub(super) enum Reply {
-    /// Their words, pictures or files, kept in the conversation: fetch the pictures and the files, then answer.
-    Answer { said: Message, pictures: Vec<Media>, files: Vec<Media>, to: ReplyTo },
-    /// A sticker, a place: say what can be read for now.
+    Answer(Ask),
+    Say(Say),
+    /// The files lined up for the answer to message `asked`, whose words went before a restart (`give`).
+    Files {
+        asked: String,
+        to: ReplyTo,
+    },
+    /// A button the person pressed.
+    Pressed(Press),
+}
+
+/// The person's words, pictures or files, kept in the conversation: fetch the pictures and the files, then answer.
+pub(super) struct Ask {
+    pub said: Message,
+    pub pictures: Vec<Media>,
+    pub files: Vec<Media>,
+    pub to: ReplyTo,
+}
+
+/// What to say to the person without asking the steward.
+pub(super) enum Say {
+    /// A sticker, a place: what can be read for now.
     NotText { to: ReplyTo },
     /// What row `id` of the outbox has to go (a brief, a run's note, an answer kept before a
     /// restart), by the person's latest message (`send`).
     Waiting { id: String, to: ReplyTo },
-    /// The files lined up for the answer to message `asked`, whose words went before a restart (`give`).
-    Files { asked: String, to: ReplyTo },
     /// The runs' notes of rows `ids`, which waited together: one message saying what they are.
     Digest { ids: Vec<String>, to: ReplyTo },
-    /// A button the person pressed.
-    Pressed(Press),
 }
 
 impl Steward {
@@ -341,9 +356,9 @@ impl Steward {
             replies.push(match said {
                 Some(said) => {
                     let files = m.files.into_iter().map(|f| f.media).collect();
-                    Reply::Answer { said, pictures: m.pictures, files, to }
+                    Reply::Answer(Ask { said, pictures: m.pictures, files, to })
                 }
-                None => Reply::NotText { to },
+                None => Reply::Say(Say::NotText { to }),
             });
         }
         // The person wrote: their latest message is kept for the briefs and the runs' notes to go
@@ -360,56 +375,115 @@ impl Steward {
         Ok(Some(replies))
     }
 
-    /// Answer what comes in `rx` for connection `conn`, in order: each message is put in line as
-    /// it comes and its answer waited for on its own, ended with this task.
+    /// See to what comes in `rx` for connection `conn`, each kind in a line of its own, so that fetching or
+    /// uploading a file, which takes as long as it takes, holds up no button pressed and nothing that waits to go.
+    /// A message, and the files of an answer, still come only after what was to go before them went.
+    // @project-doc docs/domains/20261206-steward_channels.md#channels_outbox
     pub(super) async fn answer_channel(self: Arc<Self>, conn: Arc<Conn>, mut rx: mpsc::UnboundedReceiver<Reply>) {
+        let (to_go, going) = mpsc::unbounded_channel();
+        let (to_answer, answering) = mpsc::unbounded_channel();
+        let (to_upload, uploading) = mpsc::unbounded_channel();
+        let (to_press, pressing) = mpsc::unbounded_channel();
+        // How many of those to go went.
+        let (went, gone) = watch::channel(0usize);
+        let sorted = async move {
+            let mut before = 0;
+            while let Some(r) = rx.recv().await {
+                // The lines end after this one does.
+                let _ = match r {
+                    Reply::Answer(ask) => to_answer.send((ask, before)).ok(),
+                    Reply::Files { asked, to } => to_upload.send((asked, to, before)).ok(),
+                    Reply::Pressed(p) => to_press.send(p).ok(),
+                    Reply::Say(say) => {
+                        before += 1;
+                        to_go.send(say).ok()
+                    }
+                };
+            }
+        };
+        tokio::join!(
+            sorted,
+            self.say_in_line(&conn, going, &went),
+            self.answer_in_line(&conn, answering, gone.clone()),
+            self.upload_in_line(&conn, uploading, gone),
+            self.press_in_line(&conn, pressing),
+        );
+    }
+
+    /// Send what is to go in `rx`, one after another, and count them in `went`.
+    async fn say_in_line(&self, conn: &Conn, mut rx: mpsc::UnboundedReceiver<Say>, went: &watch::Sender<usize>) {
+        let kind = conn.kind();
+        while let Some(say) = rx.recv().await {
+            let sent = match say {
+                Say::NotText { to } => {
+                    self.send_plain(conn, &kind.words(self.k.language()).not_text, &to).await;
+                    Ok(())
+                }
+                Say::Waiting { id, to } => self.send_waiting(conn, &id, &to).await,
+                Say::Digest { ids, to } => self.send_digest(conn, &ids, &to).await,
+            };
+            if let Err(e) = sent {
+                kind.log(format!("等着发的消息没发：{e:#}"));
+            }
+            went.send_modify(|n| *n += 1);
+        }
+    }
+
+    /// Do what the buttons pressed in `rx` say, one after another: a second press of the same finds the first done.
+    async fn press_in_line(self: &Arc<Self>, conn: &Conn, mut rx: mpsc::UnboundedReceiver<Press>) {
+        while let Some(p) = rx.recv().await {
+            self.press(conn, &p).await;
+        }
+    }
+
+    /// Send the files in `rx` of answers that went before a restart, each once what was before it went.
+    async fn upload_in_line(
+        &self,
+        conn: &Conn,
+        mut rx: mpsc::UnboundedReceiver<(String, ReplyTo, usize)>,
+        mut gone: watch::Receiver<usize>,
+    ) {
+        while let Some((asked, to, before)) = rx.recv().await {
+            let _ = gone.wait_for(|n| *n >= before).await;
+            self.send_files(conn, &[&asked], Delivery::Sent, &to).await;
+        }
+    }
+
+    /// Answer the messages in `rx` in order, each once what was before it went: put in line as it comes, with
+    /// what came in it fetched, and its answer waited for on its own, ended with this task.
+    async fn answer_in_line(
+        self: &Arc<Self>,
+        conn: &Arc<Conn>,
+        mut rx: mpsc::UnboundedReceiver<(Ask, usize)>,
+        mut gone: watch::Receiver<usize>,
+    ) {
         let kind = conn.kind();
         let mut answering = tokio::task::JoinSet::new();
-        while let Some(r) = rx.recv().await {
+        while let Some((Ask { mut said, pictures, files, to }, before)) = rx.recv().await {
             while answering.try_join_next().is_some() {}
-            let l = self.k.language();
-            match r {
-                Reply::NotText { to } => {
-                    self.send_plain(&conn, &kind.words(l).not_text, &to).await;
-                }
-                // One after another: a second press of the same finds the first done.
-                Reply::Pressed(p) => self.press(&conn, &p).await,
-                Reply::Waiting { id, to } => {
-                    if let Err(e) = self.send_waiting(&conn, &id, &to).await {
-                        kind.log(format!("等着发的消息没发：{e:#}"));
-                    }
-                }
-                Reply::Files { asked, to } => self.send_files(&conn, &[&asked], Delivery::Sent, &to).await,
-                Reply::Digest { ids, to } => {
-                    if let Err(e) = self.send_digest(&conn, &ids, &to).await {
-                        kind.log(format!("攒下的任务消息没发：{e:#}"));
-                    }
-                }
-                Reply::Answer { mut said, pictures, files, to } => {
-                    // What comes after waits until they are here: it may be what is to be done with them.
-                    let words = said.has_words();
-                    self.fetch_pictures(&conn, &mut said, &pictures).await;
-                    self.take_files(&conn, &mut said, &files).await;
-                    self.read_files(&said).await;
-                    let kept = !said.images.is_empty() || said.files.iter().any(|f| f.state == Receipt::Kept);
-                    if !words && !kept {
-                        let text = files::nothing_kept(kind, &said, !pictures.is_empty(), l);
-                        self.send_plain(&conn, &text, &to).await;
-                        self.answered(kind, &said.id, Some(Delivery::Failed));
-                        continue;
-                    }
-                    // In line at once, in the order it came; answered on its own, so the next
-                    // message is taken in while the steward answers this one.
-                    let era = conn.era;
-                    let app = self.clone();
-                    let asked = self.steward_ask(&said, move || app.channel_live(kind, era), None);
-                    let (app, conn) = (self.clone(), conn.clone());
-                    answering.spawn(async move {
-                        let outcome = app.answer_one(&conn, &said.id, asked, &to).await;
-                        app.answered(kind, &said.id, outcome);
-                    });
-                }
+            // What comes after waits until they are here: it may be what is to be done with them.
+            let words = said.has_words();
+            self.fetch_pictures(conn, &mut said, &pictures).await;
+            self.take_files(conn, &mut said, &files).await;
+            self.read_files(&said).await;
+            let _ = gone.wait_for(|n| *n >= before).await;
+            let kept = !said.images.is_empty() || said.files.iter().any(|f| f.state == Receipt::Kept);
+            if !words && !kept {
+                let text = files::nothing_kept(kind, &said, !pictures.is_empty(), self.k.language());
+                self.send_plain(conn, &text, &to).await;
+                self.answered(kind, &said.id, Some(Delivery::Failed));
+                continue;
             }
+            // In line at once, in the order it came; answered on its own, so the next
+            // message is taken in while the steward answers this one.
+            let era = conn.era;
+            let app = self.clone();
+            let asked = self.steward_ask(&said, move || app.channel_live(kind, era), None);
+            let (app, conn) = (self.clone(), conn.clone());
+            answering.spawn(async move {
+                let outcome = app.answer_one(&conn, &said.id, asked, &to).await;
+                app.answered(kind, &said.id, outcome);
+            });
         }
         while answering.join_next().await.is_some() {}
     }

@@ -63,6 +63,8 @@ pub enum Cut {
     Dropped,
     /// Nothing more of it comes.
     Silent,
+    /// A file fetched comes a byte at a time, and never ends.
+    Dripping,
 }
 
 impl Script {
@@ -151,7 +153,7 @@ async fn asked(
                 let gone = tokio_stream::once(Err::<Bytes, _>(std::io::Error::other("dropped")));
                 axum::body::Body::from_stream(gone).into_response()
             }
-            Cut::Silent => {
+            Cut::Silent | Cut::Dripping => {
                 let _held = (body, Held::new(&t));
                 std::future::pending().await
             }
@@ -250,6 +252,10 @@ async fn file(State(t): State<Telegram>, Path((bot, path)): Path<(String, String
             (Some(half), _) => Some((Ok::<_, std::io::Error>(half), None)),
             (None, Cut::Dropped) => Some((Err(std::io::Error::other("dropped")), None)),
             (None, Cut::Silent) => std::future::pending().await,
+            (_, Cut::Dripping) => {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                Some((Ok(Bytes::from_static(b"x")), None))
+            }
         }
     });
     axum::body::Body::from_stream(body).into_response()

@@ -454,6 +454,15 @@ async fn one_that_does_not_go_is_said_so() {
         assert!(said.contains(file.file_name().unwrap().to_str().unwrap()) && !said.contains(SECRET), "{said}");
         assert!(rows(&app).last().unwrap().1.contains(why), "{:?}", rows(&app));
     }
+    // Out of reach for the file alone, after the words that it follows.
+    let down = json!({ "ok": false, "error_code": 502, "description": "Bad Gateway" });
+    t.script().answers.insert("sendDocument", std::iter::repeat_n((502, down), 10).collect());
+    let before = t.script().texts().len();
+    t.says(&ask(&at(&file)));
+    until("said so", || t.script().texts().len() == before + 2).await;
+    let said = t.script().texts().pop().unwrap();
+    assert!(said.contains("没发出去的文件") && said.contains("连不上 Telegram"), "{said}");
+
     assert!(copies(&app).is_empty());
     t.says("刚才的呢");
     until("answered", || telegram::became(&app, "刚才的呢") == Some(Delivery::Sent)).await;
@@ -505,6 +514,43 @@ async fn a_restart_sends_what_was_still_to_go() {
     until("noted", || rows(&again) == [("a.txt".into(), "已发到 Telegram".into())]).await;
     assert!(copies(&again).is_empty(), "{:?}", copies(&again));
     assert_eq!(t.script().texts().len(), 1, "the answer is not sent again");
+}
+
+/// Stopped before the answer, it is asked again and lines its files up anew: the copies from before are gone.
+#[tokio::test]
+async fn a_restart_before_the_answer_leaves_no_copy() {
+    let (t, app, me) = bot("restart-early").await;
+    let (file, go) = (write(me.join("a.txt"), "内容"), me.join("go"));
+    let asked = at_work(&t, &app, "把 a.txt 发我", &go).await;
+    assert!(!call(&app, wake(Job::Reply, Some(&asked), &[]), at(&file)).await.1);
+    assert_eq!(copies(&app).len(), 1);
+    telegram::stop(&app);
+    let again = over(&me, &t);
+    again.conversation_resume().unwrap();
+    assert!(copies(&again).is_empty(), "{:?}", copies(&again));
+    write(go, "");
+    until("answered", || t.script().texts().len() == 1).await;
+}
+
+/// Files still to go after a restart hold up nothing else, however long they take.
+#[tokio::test]
+async fn what_is_still_to_upload_after_a_restart_holds_nothing_up() {
+    let (t, app, me) = bot("restart-upload").await;
+    let file = write(me.join("a.txt"), "内容");
+    t.script().cut_given = Some(Cut::Silent);
+    t.says(&ask(&at(&file)));
+    until("uploading", || t.script().asked("sendDocument").len() == 1).await;
+    telegram::stop(&app);
+    t.script().cut_given = Some(Cut::Silent);
+    let again = over(&me, &t);
+    again.conversation_resume().unwrap();
+    until("uploading again", || t.script().asked("sendDocument").len() == 2).await;
+    t.says("在吗");
+    t.press(ME, 1, "x");
+    until("answered", || telegram::became(&again, "在吗") == Some(Delivery::Sent)).await;
+    until("pressed", || !t.script().asked("answerCallbackQuery").is_empty()).await;
+    assert!(t.script().given.is_empty(), "before the file is through");
+    until("sent", || t.script().given.len() == 1).await;
 }
 
 /// Who connected before files went through a chat app is told whose servers they go through first, once.

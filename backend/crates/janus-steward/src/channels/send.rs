@@ -7,7 +7,7 @@
 //! person next writes, the latest brief still waiting goes first. It goes in the queue the answers
 //! go in.
 
-use super::receive::{Conn, Part, Reply, ReplyTo, parts};
+use super::receive::{Ask, Conn, Part, Reply, ReplyTo, Say, parts};
 use super::{ChannelKind, WAITS_FOR};
 use crate::Steward;
 use crate::store::channels::{ChannelLink, ChannelsDb, Delivery, Lapse, OutboxKind};
@@ -160,7 +160,7 @@ impl Steward {
         let files = self.files_to_go(kind, &unanswered.iter().map(|(m, _)| m.id.clone()).collect())?;
         for id in self.k.db.channel_answers_to_go(kind)? {
             let to = by(&id)?;
-            if r.tx.send(Reply::Waiting { id, to }).is_err() {
+            if r.tx.send(Reply::Say(Say::Waiting { id, to })).is_err() {
                 kind.log("写好的回答没排上发送");
             }
         }
@@ -176,7 +176,7 @@ impl Steward {
             if !self.ask_again(&said, again, to.at)? {
                 continue;
             }
-            if r.tx.send(Reply::Answer { said, pictures: vec![], files: vec![], to }).is_err() {
+            if r.tx.send(Reply::Answer(Ask { said, pictures: vec![], files: vec![], to })).is_err() {
                 kind.log("等着回答的消息没排上");
             }
         }
@@ -185,7 +185,7 @@ impl Steward {
 
     /// What waits to go to `kind` now, by the person's message `to`: the latest brief (older ones no
     /// longer go), then the runs' notes (several waiting together go as one message,
-    /// `Reply::Digest`, but for those the channel can put buttons under), the follow-ups said due, what Janus told of itself or of an upgrade, and the
+    /// `Say::Digest`, but for those the channel can put buttons under), the follow-ups said due, what Janus told of itself or of an upgrade, and the
     /// routines' drafts, oldest first. None that waited longer than `WAITS_FOR`.
     pub(super) fn waiting(&self, kind: ChannelKind, to: &ReplyTo) -> Vec<Reply> {
         let now = now_ms();
@@ -195,13 +195,13 @@ impl Steward {
                 Ok(mut ids) if what == OutboxKind::Team && ids.len() > 1 => {
                     if kind.traits().buttons {
                         let asking = ids.extract_if(.., |id| self.asks_with_choices(id));
-                        out.extend(asking.map(|id| Reply::Waiting { id, to: to.clone() }));
+                        out.extend(asking.map(|id| Reply::Say(Say::Waiting { id, to: to.clone() })));
                     }
                     if !ids.is_empty() {
-                        out.push(Reply::Digest { ids, to: to.clone() });
+                        out.push(Reply::Say(Say::Digest { ids, to: to.clone() }));
                     }
                 }
-                Ok(ids) => out.extend(ids.into_iter().map(|id| Reply::Waiting { id, to: to.clone() })),
+                Ok(ids) => out.extend(ids.into_iter().map(|id| Reply::Say(Say::Waiting { id, to: to.clone() }))),
                 Err(e) => kind.log(format!("没找到要补发的消息（{what}）：{e:#}")),
             }
         }

@@ -15,6 +15,7 @@ use janus_base::tr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use tokio::time::Instant;
 
 /// At most this many files of one message are taken, as of its pictures.
 pub(crate) const MAX_FILES: usize = janus_model::attachments::MAX_IMAGES;
@@ -24,6 +25,10 @@ const LISTED: usize = 30;
 const NAME_MAX: usize = 120;
 /// How long a download may bring nothing before it is given up.
 pub(super) const QUIET: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 60 });
+
+/// How slow a download may be from its start to its end, in bytes a second, beside `QUIET`: what comes after its
+/// message waits for it. The largest that is taken gets a quarter of an hour.
+const SLOWEST: u64 = if cfg!(test) { u64::MAX } else { 128 * 1024 };
 
 /// What a file ends in while it comes.
 pub(super) const PART: &str = "part";
@@ -64,13 +69,15 @@ impl From<anyhow::Error> for Unfetched {
 pub(crate) struct Taking<'a> {
     to: &'a mut (dyn Write + Send),
     left: u64,
+    /// When it is given up, however it moves.
+    until: Instant,
     /// Whether it is still wanted: not once the connection it came by ended.
     still: &'a (dyn Fn() -> bool + Sync),
 }
 
 impl<'a> Taking<'a> {
     pub(super) fn new(to: &'a mut (dyn Write + Send), max: u64, still: &'a (dyn Fn() -> bool + Sync)) -> Taking<'a> {
-        Taking { to, left: max, still }
+        Taking { to, left: max, until: Instant::now() + QUIET + Duration::from_secs(max / SLOWEST), still }
     }
 
     /// Take `bytes`, the next of it; an error once it is more than may come, or no longer wanted.
@@ -94,7 +101,8 @@ impl<'a> Taking<'a> {
             return Err(Unfetched::TooBig);
         }
         loop {
-            let next = tokio::time::timeout(QUIET, res.chunk()).await.ok().context("下载超时")?;
+            let wait = self.until.min(Instant::now() + QUIET);
+            let next = tokio::time::timeout_at(wait, res.chunk()).await.ok().context("下载超时")?;
             match next.ok().context("下载失败")? {
                 Some(chunk) => take(self, &chunk)?,
                 None => return Ok(()),

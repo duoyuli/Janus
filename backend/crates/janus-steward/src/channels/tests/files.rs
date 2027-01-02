@@ -14,6 +14,7 @@ use janus_base::paths::Written;
 use janus_base::testkit::until;
 use serde_json::{Value, json};
 use std::sync::Arc;
+use std::time::Duration;
 
 fn message(app: &Steward, text: &str) -> Message {
     app.k.db.messages(0).unwrap().into_iter().find(|m| m.text == text).unwrap()
@@ -136,6 +137,31 @@ async fn one_too_large_or_not_coming_through_is_said_so_and_leaves_nothing() {
         assert!(row["note"].as_str().unwrap().contains("没下载下来"), "{row}");
     }
     assert!(kept(&app).is_empty(), "{:?}", kept(&app));
+}
+
+/// A file that takes its time holds up the messages after it and nothing else, and not for good: one that never
+/// falls silent and never ends is given up too.
+#[tokio::test]
+async fn while_a_file_comes_the_rest_goes_on_and_messages_keep_their_order() {
+    let (t, app) = bot("files-slow").await;
+    t.script().picture = vec![b'x'; 1000];
+    t.script().cut = Some(Cut::Dripping);
+    let began = std::time::Instant::now();
+    t.message(ME, ME, json!({ "document": pdf("慢.pdf"), "caption": "先看这个" }));
+    until("coming", || app.k.db.messages(0).unwrap().len() == 1).await;
+    t.says("再说这个");
+    t.press(ME, 1, "x");
+    t.message(ME, ME, json!({ "voice": { "file_id": "v" } }));
+    until("pressed", || !t.script().asked("answerCallbackQuery").is_empty()).await;
+    until("said", || t.script().texts().iter().any(|m| m.contains("暂时只能看"))).await;
+    assert_eq!(states(&message(&app, "先看这个")), [Receipt::Coming], "all that while it comes");
+    assert_eq!(telegram::became(&app, "再说这个"), Some(Delivery::Pending), "after the one before it");
+    // Together, or one after the other.
+    let answered = |words: &str| telegram::became(&app, words) == Some(Delivery::Sent);
+    until("both answered", || answered("先看这个") && answered("再说这个")).await;
+    assert!(began.elapsed() < Duration::from_secs(10), "{:?}", began.elapsed());
+    assert_eq!(states(&message(&app, "先看这个")), [Receipt::Failed]);
+    assert!(kept(&app).is_empty());
 }
 
 #[tokio::test]

@@ -271,9 +271,13 @@ impl Steward {
                 let _ = janus_base::sys::remove_file(&at);
             }
             self.steward_changed();
-            if there
-                && matches!(f.outcome, Delivery::TooBig | Delivery::NotAllowed | Delivery::Refused | Delivery::Failed)
-            {
+            let told = match f.outcome {
+                Delivery::TooBig | Delivery::NotAllowed | Delivery::Refused | Delivery::Failed => there,
+                // The words before it went: only the file did not get through.
+                Delivery::Network => there && text != Delivery::Network,
+                _ => false,
+            };
+            if told {
                 unsent.push(f);
             }
         }
@@ -322,6 +326,9 @@ impl Steward {
     pub(super) fn files_to_go(&self, kind: ChannelKind, asked_again: &HashSet<String>) -> Result<Vec<String>> {
         let mut left = self.k.db.files_waiting(kind)?;
         for asked in left.extract_if(.., |id| asked_again.contains(id)) {
+            for f in self.k.db.sent_files(&[&asked])? {
+                let _ = janus_base::sys::remove_file(self.k.cfg.layout.steward_outgoing().join(&f.id));
+            }
             self.k.db.drop_sent_files(&asked)?;
         }
         Ok(left)
