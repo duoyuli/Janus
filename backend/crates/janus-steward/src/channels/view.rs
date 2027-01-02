@@ -247,6 +247,7 @@ fn intro(name: &str, window: bool, words: &Words, other_runs: &str, l: Lang) -> 
         "Janus 自己出了要你处理的事（Agent 登录失效、信息源连不上、Wiki 同步停了），Agent 的额度快用完、用完了，或者升级改变了管家存下、发出的内容，也会发到{name}。",
         "Trouble with Janus itself that needs you (an Agent's sign-in expired, a source out of reach, wiki sync stopped), an Agent's quota almost or all used up, and an upgrade that changes what the steward keeps or sends, are sent to {name} too."
     ));
+    intro.push(files_line(name, l));
     intro.push(words.only.clone());
     intro.push(here!(
         l,
@@ -270,6 +271,18 @@ fn intro(name: &str, window: bool, words: &Words, other_runs: &str, l: Lang) -> 
         "While this Mac sleeps or is off it does not answer; it catches up when it wakes."
     ));
     intro
+}
+
+/// Whose servers files go through in `name`, and where they are kept: before connecting, and to who connected before
+/// files went there.
+pub(crate) fn files_line(name: &str, l: Lang) -> String {
+    here!(
+        l,
+        "你在{}里发给它的文件，和你让它发给你的文件，都经过{}的服务器，也可能存在那里。收下的存在这台 Mac 上，清空对话时一起删。",
+        "Files you send it in {}, and files you ask it to send you, go through {}'s servers and may be stored there. Those it takes are kept on this Mac and deleted when you clear the conversation.",
+        name,
+        name
+    )
 }
 
 /// Why a connected channel receives nothing for now, and what to do. It goes on trying by itself.
