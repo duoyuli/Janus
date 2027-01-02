@@ -111,15 +111,16 @@ def scenes():
     yield Scene("打字", f"type {LETTERS}", ("long_chat",), (*CLEAR, LONG, "page talk", "draft member:lead ", "wait 0.5"), core=True)
     yield Scene("流式回复", "watch 4", ("streaming",), (*CLEAR, OTHER, "page talk", "wait 0.5", "say"), core=True)
 
-    for tab in ("general", "permissions", "agents", "employees", "presets", "library:skill", "library:mcp", "usage"):
+    for tab in ("general", "agents", "employees"):
         yield Scene(f"设置-{tab}-滑动", f"scroll {PAGE}", ("team", "steward"), (*CLEAR, f"open settings:{tab}", "wait 0.5"), **mac)
+    # 这几页一屏放得下，滑不动，只量打开。
+    for tab in ("permissions", "presets", "library:skill", "library:mcp", "usage"):
+        yield Scene(f"设置-换到{tab}", f"do open settings:{tab}", ("team", "steward"), (*CLEAR, "open settings:general", "wait 0.5"), "do open settings:general", f"设置-从{tab}换回", **mac)
     deep = (*CHANGES, *(w for n in (1, 2, 3) for w in (f"click src/part0{n}.py", "wait 0.5")), f"smooth there down {PANEL}")
     yield Scene("改动很深-关闭", "do page talk", ("long_chat",), (*deep, *[f"smooth there down {PANEL}"] * 8), **mac)
     yield Scene("改动-铺满", "do page full", ("long_chat",), deep, **mac)
     yield Scene("改动-换到计划", "do page plan", ("long_chat",), CHANGES, **mac)
     yield Scene("改动-拖窗口", "resize", ("long_chat",), CHANGES, **mac)
-    for tab in ("plan", "files", "audit"):
-        yield Scene(f"对话-{tab}-滑动", f"scroll {PANEL}", ("long_chat",), (*CLEAR, LONG, f"page {tab}", "wait 0.5"), **mac)
     yield Scene("对话-拖窗口", "resize", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 0.5"), **mac)
     yield Scene("新建项目-打开", "do new-project", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 0.5"), "do close-sheet", "新建项目-关闭", **mac)
     yield Scene("审阅窗口-滑动", "scroll 400,400", ("long_chat",), (*CHANGES, "smooth there review", "wait 2", "window 审阅"), **mac)
@@ -127,7 +128,7 @@ def scenes():
 
     run = ("window", "doc close:{document}", *CLEAR, "open run:{run_page}")
     yield Scene("任务-滑动", f"scroll {TALK}", ("run_page", "document"), (*run, "page talk", "wait 0.5"), **mac)
-    for tab in ("plan", "files", "audit", "subtask:S1"):
+    for tab in ("plan", "files", "audit"):
         yield Scene(f"任务-{tab}-滑动", f"scroll {PANEL}", ("run_page", "document"), (*run, f"page {tab}", "wait 0.5"), **mac)
 
     steward = (*CLEAR, "open steward")
@@ -135,7 +136,7 @@ def scenes():
     # 别的几页就几行，滑不动。
     for tab in ("followUps", "activity"):
         yield Scene(f"管家-{tab}-滑动", f"scroll {PANEL}", ("steward_work",), (*steward, f"steward-tab {tab}", "wait 0.5"))
-    yield Scene("管家-wiki-滑动", f"scroll {PANEL}", ("steward_work",), (*steward, "steward-tab wiki", "wait 0.5", "click 项目 39", "wait 0.5"))
+    yield Scene("管家-wiki-滑动", f"scroll {PANEL}", ("steward_work",), (*steward, "steward-tab wiki", "wait 0.5", "click 项目 39" if WINDOWS else "steward-wiki-open 项目 39", "wait 0.5"))
     yield Scene("管家跟进-打开", "do steward-tab followUps", ("steward_work",), (*steward, "wait 0.5"), "do steward-tab", "管家跟进-关闭")
 
     yield Scene("侧栏-滑动", f"scroll {SIDEBAR}", ("crowd",), (*CLEAR, "wait 0.5"))
@@ -400,8 +401,8 @@ class Side:
         """一个团队的任务，做完了十二个子任务。"""
         t = self.part("team")
         run = t.run("把导出做成流式的")
-        run.orchestrate(*({"id": f"S{n}", "title": f"第 {n} 步：导出改成分页", "instructions": "改 billing/export.py，金额按两位小数输出，时区统一用 UTC。" * 4,
-                           "assignee": t.member("m1" if n % 2 else "m2"), "acceptance": ["测试通过", "列名不变"]} for n in range(12)))
+        run.orchestrate(*({"id": f"S{n}", "title": f"第 {n} 步：导出改成分页", "description": "改 billing/export.py，金额按两位小数输出，时区统一用 UTC。" * 4,
+                           "member": t.member("m1" if n % 2 else "m2"), "accept": ["测试通过", "列名不变"]} for n in range(12)))
         self.lib.wait(lambda: len({e["subtask"] for e in run.has("subtask.succeeded")}) >= 12, "十二个子任务都做完", 180)
         return run.id
 
