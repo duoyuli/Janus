@@ -35,6 +35,7 @@ namespace Janus.Driver;
 ///     part changes run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; | row &lt;key&gt; (press a row of the diff) | shot-review &lt;name&gt; (the diff's own window)
 ///     undrawable (put a part in the window that fails as it is drawn again)
 ///     part delivery run:&lt;id&gt; &lt;session&gt; | doc &lt;path&gt; (a document of the record on screen, in its window) | doc-link &lt;target&gt; | doc-click &lt;label&gt; | shot-doc &lt;name&gt;
+///     smooth &lt;name&gt; down [across]|idle|do &lt;command&gt; (what the frames of it cost, to &lt;name&gt;.json: `Smooth`; `across` is where in the window's width the list is, 0.5) | floor on|off (a list of empty rows over the page, the least a list costs)
 ///     legible &lt;field&gt; (fails when what is written in it is too close to its ground to read)
 /// </summary>
 // @project-doc docs/operations/20261227-windows.md#app
@@ -180,6 +181,8 @@ public sealed partial class Snapshots
             case "reload": await root.ReadAll(); break;
             case "sidebar": Sidebar(stores.Sidebar, arg); break;
             case "part": Part(root, arg); break;
+            case "smooth": await Measure(arg); break;
+            case "floor": Floor(arg == "on"); break;
             case "undrawable": ((Grid)window.Page).Children.Add(new Undrawable(root)); break;
             case "row": await (bench ?? throw new InvalidOperationException("no part on screen")).Press(arg); break;
             case "shot-review": await Picture.Of((bench ?? throw new InvalidOperationException("no part on screen")).Window, Path.Combine(dir, arg + ".png")); break;
@@ -247,6 +250,34 @@ public sealed partial class Snapshots
         bench = new(root, id, Owners.Of(owner), session, what);
         Grid.SetRow(bench, 1);
         page.Children.Add(bench);
+    }
+
+    private async Task Measure(string arg)
+    {
+        var (name, of) = Cut(arg, ' ');
+        var (how, rest) = Cut(of, ' ');
+        var smooth = new Smooth(window);
+        Write(name, how switch
+        {
+            "down" => await smooth.Down(rest.Length > 0 ? double.Parse(rest, CultureInfo.InvariantCulture) : 0.5),
+            "idle" => await smooth.Idle(),
+            "do" => await smooth.Do(() => Run(rest)),
+            _ => throw new InvalidOperationException($"no way to measure 「{how}」"),
+        });
+    }
+
+    private ListView? floor;
+
+    private void Floor(bool on)
+    {
+        var page = (Grid)window.Page;
+        if (floor is not null) page.Children.Remove(floor);
+        floor = null;
+        if (!on) return;
+        floor = new() { ItemsSource = Enumerable.Range(0, 4000).ToList(), SelectionMode = ListViewSelectionMode.None, Background = Theme.Pane, ItemContainerTransitions = [],
+            ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load("""<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border Height="20"/></DataTemplate>""") };
+        Grid.SetRow(floor, 1);
+        page.Children.Add(floor);
     }
 
     private static Screen? To(string what, string id) => what switch
