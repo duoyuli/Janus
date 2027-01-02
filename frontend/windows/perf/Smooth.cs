@@ -307,18 +307,19 @@ internal sealed partial class Smooth(MainWindow window)
 
     private static ulong ThreadCycles() => QueryThreadCycleTime(GetCurrentThread(), out var cycles) ? cycles : throw new InvalidOperationException("Windows counts no cycles of this thread");
 
-    /// <summary>The cycles of this process and of all `dwm` so far. They come from the list of processes: `dwm` is another account's and cannot be opened.</summary>
+    private static byte[] processList = new byte[1 << 20];
+
+    /// <summary>The cycles of this process and of all `dwm` so far. They come from the list of processes: `dwm` is another account's and cannot be opened.
+    /// They are read into the same place each time: a new one of this size has the collector stop the app in the middle of what is measured.</summary>
     private static unsafe (ulong Own, ulong Compositor) Spent()
     {
         const int processes = 5, tooSmall = unchecked((int)0xC0000004);
-        var size = 1 << 20;
         while (true)
         {
-            var list = new byte[size];
-            fixed (byte* start = list)
+            fixed (byte* start = processList)
             {
-                var status = NtQuerySystemInformation(processes, start, size, out _);
-                if (status == tooSmall) { size *= 2; continue; }
+                var status = NtQuerySystemInformation(processes, start, processList.Length, out _);
+                if (status == tooSmall) { processList = new byte[processList.Length * 2]; continue; }
                 if (status != 0) throw new InvalidOperationException($"no list of processes ({status:x})");
                 ulong own = 0, compositor = 0;
                 for (var at = start; ; at += *(uint*)at)
