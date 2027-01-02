@@ -96,7 +96,7 @@ async fn a_message_from_the_app_is_answered_after_a_restart_and_told_what_was_do
     assert!(shown(&next, &id)["delivery"].is_null(), "on its way: nothing says it is not answered");
     until("told of what was done", || !notices(&next).is_empty()).await;
     let told = notices(&next).concat();
-    assert!(told.contains("记了一条跟进：回复老王") && told.contains("运行了 echo 发出去了"), "{told}");
+    assert!(told.contains("记了一条跟进：回复老王") && told.contains("运行了 echo 发出去了：退出码 0"), "{told}");
     assert!(told.contains("不要再做一遍"), "{told}");
     // The person sees it too, above the answer to come, with what it did under it.
     let [cut] = cut_offs(&next).try_into().unwrap();

@@ -89,6 +89,7 @@ RISKS = (
     Risk("管家收发的文字", rf"{CRATE}(assets/sidecar/|steward/src/(sidecar/|agent/work\.rs)|base/src/text\.rs)", ("real-steward-lines",)),
     Risk("管家折叠长对话", rf"{CRATE}(assets/sidecar/|steward/src/(sidecar/|agent/(back|conversation|work)\.rs))", ("real-steward-fold",)),
     Risk("管家的提示词和 Wiki", rf"{CRATE}steward/src/(wiki/|sources/|agent/prompts\.rs)", ("real-steward-wiki",)),
+    Risk("管家重启后接着答", rf"{CRATE}steward/src/(agent/(cut_off|prompts|shell)|view/activity)\.rs", ("real-steward-cut-off",)),
     Risk("管家的提示词和对话历史", rf"{CRATE}(assets/sidecar/context\.mjs|steward/src/agent/(conversation|earlier|prompts)\.rs)", ("real-steward-long",)),
     Risk("路径、进程、运行组件和 Agent 的环境",
          rf"{CRATE}(base/src/(sys/|git/|(process|paths|files)\.rs)|agents/src/(runtimes/|(host_env|sandbox|environment|env_text|local_config)\.rs)|session/src/launch\.rs|model/src/worktrees/)",

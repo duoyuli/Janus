@@ -141,9 +141,19 @@ fn ran_line(r: &RanLog, l: Lang) -> String {
     ran(&command_line(&r.command), r, l)
 }
 
-/// What one command did, all of it written out.
+/// What one command did, all of it written out, for the model to go on from: that it ended well too, which a
+/// row leaves to be understood.
 pub(crate) fn ran_whole(r: &RanLog, l: Lang) -> String {
-    ran(r.command.trim(), r, l)
+    let command = r.command.trim();
+    match r.end {
+        Some(RanEnd::Exited { code: 0 }) => ran_code(command, 0, r.ms, l),
+        _ => ran(command, r, l),
+    }
+}
+
+fn ran_code(command: &str, code: i32, ms: i64, l: Lang) -> String {
+    let secs = (ms + 500) / 1000;
+    tr!(l, "运行了 {command}：退出码 {code}（{secs} 秒）", "Ran {command}: exit code {code} ({secs}s)")
 }
 
 fn ran(command: &str, r: &RanLog, l: Lang) -> String {
@@ -151,9 +161,7 @@ fn ran(command: &str, r: &RanLog, l: Lang) -> String {
     match r.end {
         None => tr!(l, "运行 {command}：没有记下结果", "Ran {command}: no result on record"),
         Some(RanEnd::Exited { code: 0 }) => tr!(l, "运行了 {command}（{secs} 秒）", "Ran {command} ({secs}s)"),
-        Some(RanEnd::Exited { code }) => {
-            tr!(l, "运行了 {command}：退出码 {code}（{secs} 秒）", "Ran {command}: exit code {code} ({secs}s)")
-        }
+        Some(RanEnd::Exited { code }) => ran_code(command, code, r.ms, l),
         Some(RanEnd::Signaled) => tr!(l, "运行了 {command}：被信号结束", "Ran {command}: ended by a signal"),
         Some(RanEnd::TimedOut) => tr!(l, "运行了 {command}：超时，停掉了", "Ran {command}: timed out and stopped"),
         Some(RanEnd::Stopped) => tr!(l, "运行了 {command}：中途停掉了", "Ran {command}: stopped midway"),

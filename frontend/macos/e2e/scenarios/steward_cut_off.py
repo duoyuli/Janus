@@ -54,7 +54,7 @@ def run(ctx, c):
     wait(lambda: len([r for d in view()["activity"] for r in d["rows"]]) == 2, "它做了两件，还没答完", 30)
     killed()
     wait(lambda: view()["working"] == "正在想…" and "不要再做一遍" in told(), "重新启动后接着答", 30)
-    c("运行了 echo 办好一件" in told() and "记了一条跟进：回复老王" in told(), f"接着答的模型知道停之前做了什么（{told()}）")
+    c("运行了 echo 办好一件：退出码 0" in told() and "记了一条跟进：回复老王" in told(), f"接着答的模型知道停之前做了什么（{told()}）")
     c(len(of(text)) == 1 and of(text)[0]["delivery"] is None, "那句话还在对话里，只有一遍，没有写成没回答")
     cut = [m for m in view()["messages"] if m["text"].startswith("Janus 中途停了")]
     c(len(cut) == 1 and [k["label"] for k in cut[0]["kept"]] == ["Shell", "跟进"], f"对话里写明停之前做了什么（{cut}）")
