@@ -129,7 +129,8 @@ impl Family {
     }
 
     /// Whether anything of it still runs. Ask once its first process was waited for: until then that one
-    /// counts, even when it has exited.
+    /// counts, even when it has exited. On Windows the last of it may be a few milliseconds from gone when nothing
+    /// counts any more, and hold its files as long: what moves or removes them waits for that (`sys::once_free`).
     pub fn is_running(&self) -> bool {
         self.0.is_running()
     }
@@ -175,11 +176,25 @@ mod tests {
         (head, family, line.trim().parse().unwrap())
     }
 
-    fn gone(pid: u32) -> bool {
-        (0..50).any(|_| {
+    /// Whether `ended` comes to hold. What was ended is gone a moment later, and on Windows its family is over
+    /// before it is: each is waited for by itself, neither is held against the other.
+    fn comes(ended: impl Fn() -> bool) -> bool {
+        (0..100).any(|_| {
             std::thread::sleep(Duration::from_millis(100));
-            !is_running(pid)
+            ended()
         })
+    }
+
+    /// The first goes alone: what it started is still of the family, until that is gone too (AT-02).
+    /// Nobody stopped the family, so nothing of it ends while it is looked at.
+    #[test]
+    fn what_a_head_started_is_of_its_family_after_it() {
+        let (mut head, family, other) = family(false);
+        crate::testkit::system::end(head.id());
+        head.wait().unwrap();
+        assert!(is_running(other) && family.is_running(), "what it started is still of it");
+        crate::testkit::system::end(other);
+        assert!(comes(|| !family.is_running()), "nothing is left of it");
     }
 
     /// The first goes when asked; what it started does not listen and is still ended (AT-02).
@@ -190,13 +205,10 @@ mod tests {
         let asked = std::time::Instant::now();
         family.stop_after(grace);
         head.wait().unwrap();
-        // On a busy machine the grace can be over before this looks; only within it does
-        // "still there" say TERM did not end it. Windows does not ask.
-        let alive = is_running(other);
-        assert_eq!(family.is_running(), alive || is_running(other), "what it started is still of it");
-        assert!(alive || cfg!(windows) || asked.elapsed() >= grace, "TERM alone should not end it");
-        assert!(gone(other), "what ignored TERM is ended");
-        assert!(!family.is_running(), "nothing is left of it");
+        assert!(comes(|| !is_running(other)), "what ignored TERM is ended");
+        // However late this looks, it was not ended before the grace was over. Windows does not ask.
+        assert!(cfg!(windows) || asked.elapsed() >= grace, "TERM alone should not end it");
+        assert!(comes(|| !family.is_running()), "nothing is left of it");
     }
 
     /// Ending one family leaves another alone, and one let go runs on.
@@ -205,7 +217,7 @@ mod tests {
         let ((mut a, stopped, of_a), (mut b, kept, of_b)) = (family(false), family(false));
         stopped.stop();
         a.wait().unwrap();
-        assert!(gone(of_a) && is_running(b.id()) && is_running(of_b));
+        assert!(comes(|| !is_running(of_a)) && is_running(b.id()) && is_running(of_b));
         kept.let_go();
         std::thread::sleep(Duration::from_millis(300));
         assert!(is_running(b.id()) && is_running(of_b));
