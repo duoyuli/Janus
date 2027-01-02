@@ -5,4 +5,5 @@ mod files;
 mod give;
 mod telegram;
 mod view;
+mod waits;
 mod wechat;

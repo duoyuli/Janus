@@ -85,7 +85,8 @@ def gist(lines):
 class Proxy:
     """The model by another name: `answer` set, that is what it says; else the request goes on
     to the model. `folds` counts the summaries asked for, `folding` those under way, and `asked` is
-    when each request came: what it was for, when it was answered, and what with (`gist`)."""
+    when each request came: what it was for, when it was answered, and what with (`gist`). `failed`: what the
+    model's server failed with, each time, as it came to the sidecar."""
 
     NAME = "gpt-4o"  # a window of 128K in pi's catalog
 
@@ -121,8 +122,12 @@ class Proxy:
                 proxy.folding += fold
                 try:
                     entry[3] = gist(self.pass_on(raw))
-                except OSError:
+                except BrokenPipeError:
                     pass  # given up by the sidecar, which says so itself when it matters
+                except (OSError, http.client.HTTPException, ValueError) as e:
+                    # The model's server broke off: so does this, and the sidecar asks again.
+                    proxy.failed.append(type(e).__name__)
+                    self.close_connection = True
                 finally:
                     entry[2] = time.time()
                     proxy.folding -= fold
@@ -182,7 +187,9 @@ def real_steward_long(ctx, c):
                 time.sleep(0.6)
                 if proxy.folding:
                     wait(lambda: not proxy.folding, "趁空闲写完摘要", timeout=300)
-            c.must(not proxy.failed, f"模型没有报错（{proxy.failed}）")
+            # What passes by itself the steward waits out: every line above was answered all the same.
+            stays = [f for f in proxy.failed if isinstance(f, int) and f < 500 and f not in (408, 429)]
+            c.must(not stays, f"模型没有报要人处理的错（{stays}）；临时出错 {len(proxy.failed)} 次，都自己接着做完了（{proxy.failed}）")
             c(proxy.folds >= 2 and slowest[0] < 3, f"对话折叠了 {proxy.folds} 次，都在用户没说话时；最慢的是第 {slowest[1]} 句，等了 {slowest[0]:.1f} 秒（这期间的请求：{slowest[2]}）")
 
             proxy.answer, wrong = None, []
@@ -194,7 +201,7 @@ def real_steward_long(ctx, c):
                     came = " → ".join(g for *_, g in proxy.asked[before:])
                     wrong.append(f"[{q['kind']}] {q['ask']} → {text[:200]}（模型的返回：{came}）")
             asked = len(case["questions"])
-            c(len(wrong) <= WRONG_MAX, f"{asked} 题答对 {asked - len(wrong)} 题" + "".join(f"\n    错：{w}" for w in wrong))
+            c(len(wrong) <= WRONG_MAX, f"{asked} 题答对 {asked - len(wrong)} 题；模型前后临时出错 {len(proxy.failed)} 次（{proxy.failed}），每一句都有回答" + "".join(f"\n    错：{w}" for w in wrong))
         finally:
             proxy.httpd.shutdown()
             # The key goes, --keep or not.

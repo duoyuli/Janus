@@ -322,7 +322,8 @@ async fn the_briefs_page_says_why_one_failed() {
     app.act_on_routine(n, RoutineAct::Run).unwrap();
     app.back_done().await;
     let settings = app.steward_settings().unwrap();
-    let error = std::sync::Arc::new(settings.model_error(&why[5..], Lang::Zh).into());
+    let said = crate::agent::model_error::ModelFailure { message: why[5..].into(), ..Default::default() };
+    let error = std::sync::Arc::new(settings.model_error(&said, Lang::Zh).into());
     let failure = crate::Failure { at: janus_base::util::now_ms(), error };
     app.state.failure.lock().unwrap().insert(crate::agent::work::Job::Brief, failure);
     let rows = |l| app.steward_view(l, None).unwrap()["briefRows"].as_array().unwrap().clone();

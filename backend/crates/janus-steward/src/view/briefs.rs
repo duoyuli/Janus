@@ -118,8 +118,9 @@ impl Steward {
     fn daily_stands(&self, c: &Clock, l: Lang) -> Result<Option<crate::routines::Stands>> {
         let front = self.state.doing.lock().unwrap().front_job();
         if self.state.briefing.is_up() {
-            let text = match front {
-                Some(Job::Brief) => tr!(l, "正在写…", "Writing…"),
+            let text = match (front, self.state.talking.waits.borrow().fault) {
+                (Some(Job::Brief), Some(fault)) => fault.waiting(l).into(),
+                (Some(Job::Brief), None) => tr!(l, "正在写…", "Writing…"),
                 _ => tr!(l, "排着，就要写了…", "In line…"),
             };
             return Ok(Some(crate::routines::Stands { text, failed: false, busy: true }));

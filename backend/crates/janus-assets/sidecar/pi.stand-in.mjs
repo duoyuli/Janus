@@ -1,15 +1,17 @@
 // A stand-in for the pi SDK in the sidecar's tests (`sidecar.test.mjs`), every package of it at once.
-// Its agent asks no model: a message 「call <tool>」 calls that tool, and each run is answered with the
-// texts a model would have been sent, as JSON: `[[role, text], …]`. Asked for a summary, it says so on
+// A message 「call <tool>」 calls that tool, and the model answers each run with the texts it was sent, as
+// JSON: `[[role, text], …]`. Asked for a summary, it says so on
 // stderr (「summary asked」) and does what the last line of what it was asked says: 「say <words>」
 // writes that, 「fail」 fails, 「hang」 writes nothing until it is given up (「summary given up」), and
-// 「late <words>」 writes that all the same once it is.
+// 「late <words>」 writes that all the same once it is. A last line (of a message: after 「call <tool>」)
+// that begins with 「fails <how>,<how>…」 has the next requests fail first, each as its `how` says (`FAILS`).
 
 const text = (m) => (typeof m.content === "string" ? m.content : m.content.map((c) => c.text ?? "").join(""));
 
 export class Agent {
-  constructor({ initialState, convertToLlm }) {
+  constructor({ initialState, convertToLlm, streamFn }) {
     this.sent = convertToLlm;
+    this.ask = streamFn;
     this.state = { ...initialState };
     if (initialState.systemPrompt) this.state.messages = [createInitialSystemMessage(initialState.systemPrompt), ...initialState.messages];
   }
@@ -18,10 +20,12 @@ export class Agent {
   }
   async add(message) {
     this.state.messages.push(message);
+    if (message.stopReason === "error") this.state.errorMessage = message.errorMessage;
     await this.listener({ type: "message_end", message });
   }
   async prompt(given) {
     const messages = typeof given === "string" ? [{ role: "user", content: given }] : given;
+    this.state.errorMessage = undefined;
     for (const m of messages) await this.add(m);
     const tool = /^call (\w+)/.exec(text(messages.at(-1)))?.[1];
     if (tool) {
@@ -39,15 +43,60 @@ export class Agent {
     this.wordless ??= Number(/^wordless (\d)/.exec(text(messages.at(-1)))?.[1] ?? 0);
     if (this.wordless-- > 0) return this.add({ role: "assistant", stopReason: "stop", content: [{ type: "thinking", thinking: "the answer" }] });
     this.wordless = undefined;
-    // Asked for it, half an emoji: what a model that is cut off can write.
-    const half = text(messages.at(-1)) === "half" ? "\ud83d" : "";
-    const sent = JSON.stringify(this.sent(this.state.messages).map((m) => [m.role, text(m)])) + half;
-    await this.add({ role: "assistant", stopReason: "stop", content: [{ type: "text", text: sent }] });
+    const answer = await this.ask(this.state.model, { messages: this.sent(this.state.messages) }, {});
+    for await (const _ of answer);
+    await this.add(await answer.result());
   }
+  steer() {}
   hasQueuedMessages() {
     return false;
   }
   clearAllQueues() {}
+}
+
+const wrote = (words) => ({ role: "assistant", stopReason: "stop", content: [{ type: "text", text: words }] });
+const failed = (errorMessage) => ({ role: "assistant", stopReason: "error", errorMessage, content: [] });
+
+// How a request can fail: the HTTP error it is answered with, if it is, its headers, and pi's words for it.
+const FAILS = {
+  502: { status: 502, says: "502 <html>Bad Gateway</html>" },
+  "429": { status: 429, headers: { "retry-after-ms": "150" }, says: '429 {"error":{"type":"rate_limit_error","message":"slow down"}}' },
+  hour: { status: 429, headers: { "retry-after": "3600" }, says: '429 {"error":{"type":"rate_limit_error"}}' },
+  // The answer breaks off: what was written of it is in the message that failed.
+  cut: { writes: "half an ans", says: "Anthropic stream ended before message_stop" },
+  key: { status: 401, says: '401 {"error":{"type":"authentication_error","message":"invalid x-api-key: k-SECRET"}}' },
+  quota: { status: 429, says: '429 {"error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}' },
+  balance: { status: 429, says: '429 {"error":{"code":"1113","message":"余额不足或无可用资源包,请充值。"}}' },
+  // A request that is wrong, whose words hold a number that looks like a passing status.
+  invalid: { status: 400, says: '400 {"error":{"type":"invalid_request_error","message":"at most 500 tools"}}' },
+  long: { status: 413, says: "413 too long" },
+  silent: { status: 500, says: "" },
+  midline: { says: 'Could not parse Anthropic SSE event content_block_delta: Unexpected token, "SECRET is not JSON; data={"text":"SECRET' },
+};
+let fails = [];
+// Whose 「fails …」 these are: asked again, the same message has no more of them.
+let seen;
+
+async function asked(context, { signal, onResponse }, event) {
+  const last = context.messages.at(-1).role === "toolResult" ? context.messages.at(-2) : context.messages.at(-1);
+  const [, hows, ...rest] = /(?:^|\n)(?:call \w+ )?fails (\S+) ?(.*)$/.exec(text(last)) ?? [];
+  if (hows && seen !== text(last)) {
+    fails = hows.split(",");
+    seen = text(last);
+  }
+  const how = FAILS[fails.shift()];
+  if (how) {
+    if (how.status) onResponse?.({ status: how.status, headers: how.headers ?? {} });
+    else onResponse?.({ status: 200, headers: {} });
+    if (how.writes) event({ type: "start" });
+    return { ...failed(how.says), content: how.writes ? [{ type: "text", text: how.writes }] : [] };
+  }
+  onResponse?.({ status: 200, headers: {} });
+  event({ type: "start" });
+  if ("systemPrompt" in context) return summary(rest[0] ?? text(last), signal);
+  // Asked for it, half an emoji: what a model that is cut off can write.
+  const half = text(last) === "half" ? "\ud83d" : "";
+  return wrote(JSON.stringify(context.messages.map((m) => [m.role, text(m)])) + half);
 }
 
 async function summary(asked, signal) {
@@ -57,13 +106,15 @@ async function summary(asked, signal) {
     await new Promise((r) => signal.addEventListener("abort", r));
     process.stderr.write("summary given up\n");
   }
-  if (how === "say" || how === "late") return { stopReason: "stop", content: [{ type: "text", text: words }] };
-  return { stopReason: how === "hang" ? "aborted" : "error", errorMessage: "no summary", content: [] };
+  if (how === "say" || how === "late") return wrote(words);
+  return how === "hang" ? { stopReason: "aborted", content: [] } : failed("no summary");
 }
 
 export const createInitialSystemMessage = (content) => ({ role: "system", content });
 export const toToolDeclaration = (tool) => tool;
-export const isContextOverflow = () => false;
+export const isContextOverflow = (m) => m.errorMessage?.startsWith("413");
+// A few of the words pi goes by (its `utils/retry.js`).
+export const isRetryableAssistantError = (m) => !/insufficient_quota/.test(m.errorMessage) && /\b(429|5\d\d)\b|stream ended|fetch failed/.test(m.errorMessage);
 export const clampThinkingLevel = (_model, level) => level;
 export const getSupportedThinkingLevels = () => ["off", "high"];
 export const getBuiltinProviders = () => [];
@@ -74,7 +125,16 @@ export function createModels() {
   return {
     setProvider: (p) => (provider = p),
     getModel: (_provider, id) => provider.models.find((m) => m.id === id),
-    streamSimple: (_model, context, { signal }) => ({ result: () => summary(text(context.messages.at(-1)), signal) }),
+    streamSimple: (_model, context, options) => {
+      const events = [];
+      const message = asked(context, options, (e) => events.push(e));
+      const all = async function* () {
+        const m = await message;
+        yield* events;
+        if (m.stopReason === "error") yield { type: "error", error: m };
+      };
+      return { [Symbol.asyncIterator]: all, result: () => message };
+    },
   };
 }
 export const anthropicMessagesApi = () => ({});

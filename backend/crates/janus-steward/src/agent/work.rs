@@ -11,7 +11,7 @@
 //!
 
 use crate::Steward;
-use crate::agent::conversation::Answer;
+use crate::agent::conversation::{Answer, Waits};
 use crate::agent::{prompts, tools};
 use crate::sidecar::NeededBy;
 use crate::sources::Pace;
@@ -317,7 +317,10 @@ impl Steward {
             {
                 let mut doing = app.state.doing.lock().unwrap();
                 match front {
-                    true => doing.front = None,
+                    true => {
+                        doing.front = None;
+                        app.state.talking.waits.send_replace(Waits::default());
+                    }
                     false => doing.back = None,
                 }
             }
@@ -394,6 +397,7 @@ impl Steward {
                     "tools": tools,
                     // How a context past the model's window is folded into a summary.
                     "compaction": prompts::compaction(l, false),
+                    "patience": crate::sidecar::patience(),
                 }),
             )
             .await;
@@ -659,7 +663,8 @@ impl Steward {
 
     /// Try the model settings with one short answer, in a process of its own with no tools: the
     /// answer, and how long it took, to the tenth of a second, so the person sees how fast the
-    /// model is. Neither lane waits for it, and what went wrong is only said here.
+    /// model is. An error that may pass is said at once too, not waited out: the person is there to try
+    /// again. Neither lane waits for it, and what went wrong is only said here.
     pub async fn test_steward(self: &Arc<Self>) -> Result<Value> {
         let l = self.k.language();
         let settings = self.steward_set_up()?;
