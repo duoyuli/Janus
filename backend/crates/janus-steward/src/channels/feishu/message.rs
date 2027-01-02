@@ -81,9 +81,9 @@ fn said(event: &Value) -> Option<Incoming> {
             "text" => text = content["text"].as_str().map(str::to_string),
             "post" => (text, pictures) = post(&content),
             "image" => pictures.extend(id(&content["image_key"]).map(str::to_string)),
-            // The platform's own transcript, which it sends along in some organisations.
             "file" => files.extend(attached(message, &content, "file")),
             "media" => files.extend(attached(message, &content, "video.mp4")),
+            // The platform's own transcript, which it sends along in some organisations.
             "audio" => text = content["speech_to_text"].as_str().map(str::to_string),
             _ => {}
         }
