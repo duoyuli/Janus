@@ -39,10 +39,11 @@ import SwiftUI
         let stores = App.stores(showing: "chat-40"), run = stores.root.run!
         let stage = Stage(measuredWindow(stores).inApp(), width: 1280, height: 860)
         return {
+            // The diff is read again each time it opens: all of it in the time that is counted, not some in the next.
             run.panel = .changes
-            stage.settle(3)
+            stage.settle()
             run.panel = nil
-            stage.frame()
+            stage.settle()
         }
     },
 ] + panes
