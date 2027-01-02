@@ -4,7 +4,7 @@ using Janus.Wire;
 
 namespace Janus.State;
 
-/// <summary>Settings › 通用: what of the preferences is not the window's own look: the time zone, the send key, opening with Windows, and other devices.</summary>
+/// <summary>Settings › 通用: what of the preferences is not the window's own look: the time zone, the send key, and opening with Windows.</summary>
 public sealed class PreferencesStore(AppStore root) : Observable, IStreamListener
 {
     /// <summary>The time zone Janus keeps time in (`GET /api/time-zone`): the one chosen, the system's, and those there are.</summary>
@@ -57,14 +57,6 @@ public sealed class PreferencesStore(AppStore root) : Observable, IStreamListene
         }
     }
 
-    /// <summary>Whether other devices may open the Artifact pages, and what the server says of it (`GET /api/other-devices`); null where Janus does not do that on this system.</summary>
-    public Json? OtherDevices { get; private set => Set(ref field, value); }
-
-    public Task LoadOtherDevices() => !root.Has("otherDevices") ? Task.CompletedTask : root.Read("other-devices", "/api/other-devices", L.Text("读取设置失败"), j => OtherDevices = j);
-
-    /// <summary>Whether it was kept.</summary>
-    public async Task<bool> SetOtherDevices(bool on) => await root.Mutate(a => a.Put("/api/other-devices", Json.Of(("enabled", on))), L.Text("改这项设置失败"), LoadOtherDevices) is not null;
-
     /// <summary>Whether Windows opens Janus when the person signs in; null where it cannot (an app run from source).</summary>
     public Startup? AtLogin { get; private set => Set(ref field, value); } = root.Services.Startup?.Now;
 
@@ -87,9 +79,5 @@ public sealed class PreferencesStore(AppStore root) : Observable, IStreamListene
 
     public Task Heard(IReadOnlyList<StreamNotice> notices) => notices.Any(n => n is StreamNotice.Thing { What: StreamNotice.Things.TimeZone }) ? LoadTimeZone() : Task.CompletedTask;
 
-    public async Task ReadAll()
-    {
-        await LoadTimeZone();
-        if (OtherDevices is not null) await LoadOtherDevices();
-    }
+    public Task ReadAll() => LoadTimeZone();
 }

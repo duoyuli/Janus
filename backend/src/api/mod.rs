@@ -91,7 +91,6 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/start/suggest", post(start::suggest))
         .merge(records(&app))
         .route("/api/diagram-page", get(async || axum::response::Html(janus_artifact_kit::diagram::page())))
-        .route("/api/other-devices", get(other_devices::setting).put(other_devices::choose))
         .merge(artifacts::pages())
         .merge(artifacts::this_mac())
         .fallback(async || ApiError::not_found("没有这个接口"))

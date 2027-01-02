@@ -323,7 +323,7 @@ def preferences(ctx, c):
     c(st["settingsTab"] == "general" and "时区" in st["clickable"], "页面按新的时区重画过，还在通用页")
     c(ctx.api("GET", "/api/time-zone")["zone"] == "Asia/Tokyo", "搜到的时区按 Enter 选中，存到服务端")
     st = app.do("open settings:general")
-    c(not ctx.api("GET", "/api/meta")["system"]["features"]["otherDevices"] and not st["otherDevices"] and "别的设备" not in texts(st) + "\n".join(st["beyond"]),
+    c(not ctx.api("GET", "/api/meta")["system"]["features"]["otherDevices"] and "别的设备" not in texts(st) + "\n".join(st["beyond"]),
       "Windows 上还不能让别的设备看 Artifact，通用页不提它")
 
     ctx.api("GET", "/api/usage?period=week")

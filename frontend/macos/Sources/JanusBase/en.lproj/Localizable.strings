@@ -802,7 +802,6 @@
 "从源码运行的 Janus 不能开机时打开，用 just app 打包后可以" = "Janus run from source can't open at login; a build from just app can";
 "这个 Janus 不能开机时打开" = "This Janus can't open at login";
 "没能设好开机时打开" = "Couldn't change Open at Login";
-"在别的设备上看 Artifact" = "View Artifacts on Other Devices";
 "在别的设备上打开" = "Open on another device";
 "复制链接" = "Copy Link";
 "复制链接，%@，%@" = "Copy link, %@, %@";
@@ -810,7 +809,6 @@
 "没复制上：剪贴板正被别的程序占用，稍后再试" = "Not copied: another program is using the clipboard. Try again in a moment.";
 "没读到内容：剪贴板正被占用，或提供内容的程序没有响应，再试一次" = "Couldn't read it: the clipboard is in use, or the program it comes from isn't responding. Try again.";
 "没能拿到链接" = "Couldn't get the links";
-"改这项设置失败" = "Couldn't change this setting";
 "排队中" = "Queued";
 "排队中 · 第 %lld 位" = "Queued · #%lld";
 "取消任务" = "Cancel Run";

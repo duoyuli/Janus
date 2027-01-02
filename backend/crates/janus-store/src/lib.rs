@@ -67,9 +67,6 @@ wire_enum! {
         LibrarySettings = "library_settings",
         /// The time zone Janus keeps time in (`zone`), one row; none follows the system.
         TimeZone = "time_zone",
-        /// Whether other devices may open the Artifact pages (`janus_access::other_devices`), one
-        /// row; none means they may.
-        OtherDevices = "other_devices",
         /// Whether the first steps show (`janus_holding::get_started::Setting`), one row; none means
         /// until they are done.
         GetStarted = "get_started",

@@ -8,7 +8,7 @@ using Windows.System;
 
 namespace Janus.Settings;
 
-/// <summary>Settings › 通用: the app's preferences: language, time zone, appearance, the send key, opening with Windows, and whether other devices may open the Artifact pages.</summary>
+/// <summary>Settings › 通用: the app's preferences: language, time zone, appearance, the send key, and opening with Windows.</summary>
 public sealed partial class GeneralPage : View
 {
     private readonly AppStore root;
@@ -22,7 +22,7 @@ public sealed partial class GeneralPage : View
         Watch(store, Draw);
         Loaded += (_, _) =>
         {
-            ReadAgain();
+            store.LoadAtLogin();
             _ = store.LoadTimeZone();
             XamlRoot.Changed += OnRoot;
             front = XamlRoot.IsHostVisible;
@@ -32,23 +32,16 @@ public sealed partial class GeneralPage : View
 
     private bool front;
 
-    /// <summary>What Windows and the network decide, read again whenever the window comes back on screen.</summary>
+    /// <summary>What Windows decides, read again whenever the window comes back on screen.</summary>
     private void OnRoot(XamlRoot sender, XamlRootChangedEventArgs args)
     {
-        if (sender.IsHostVisible && !front) ReadAgain();
+        if (sender.IsHostVisible && !front) store.LoadAtLogin();
         front = sender.IsHostVisible;
-    }
-
-    private void ReadAgain()
-    {
-        store.LoadAtLogin();
-        _ = store.LoadOtherDevices();
     }
 
     private void Draw()
     {
         var look = Appearance.Saved(root.Services.Defaults);
-        var (login, others) = (store.AtLogin, store.OtherDevices);
         List<Keyed> all =
         [
             new("language", null, Speaks),
@@ -59,10 +52,7 @@ public sealed partial class GeneralPage : View
                 new Segmented<SendKey>(L.Text("发送消息"), [(SendKey.Enter, L.Text("Enter 发送")), (SendKey.ControlEnter, L.Text("Ctrl+Enter 发送"))], store.SendKey, key => store.SendKey = key))),
         ];
         // An app run from source has nothing for Windows to open.
-        if (login is { } now) all.Add(new("login", now, () => AtLogin(now)));
-        // Nor is there a switch where other devices are not let in.
-        if (others is not null) all.Add(new("others", others, () => Parts.Setting(L.Text("在别的设备上看 Artifact"), others["detail"].Str,
-            new Switch(L.Text("在别的设备上看 Artifact"), others["enabled"].Truthy, store.SetOtherDevices))));
+        if (store.AtLogin is { } now) all.Add(new("login", now, () => AtLogin(now)));
         rows.Show(all);
     }
 

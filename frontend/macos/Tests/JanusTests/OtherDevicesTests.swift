@@ -33,20 +33,6 @@ struct OtherDevicesTests {
         s.hideLinks(card: "two")
         #expect(s.artifactLinks == nil)
     }
-
-    /// Turned off while Settings was still being read: the switch stays as the person put it.
-    @Test func aReadFromBeforeDoesNotTurnTheSwitchBack() async {
-        let server = SlowServer(slow: "/api/other-devices")
-        let s = store(server)
-        let read = Task { await s.loadOtherDevices() }
-        await server.asked()
-        await s.setOtherDevices(false)
-        let chosen = s.otherDevices
-        #expect(chosen != nil)
-        server.go()
-        await read.value
-        #expect(s.otherDevices == chosen && s.otherDevices?["enabled"].bool != true)
-    }
 }
 
 /// Answers a path with `slow` in it only when told to (`go`), any other at once.
@@ -71,7 +57,7 @@ private final class SlowServer: ServedReplay, @unchecked Sendable {
             came.signal()
             _ = release.wait(timeout: .now() + 10)
         }
-        return ["enabled": true, "detail": "", "about": "", "list": []]
+        return ["about": "", "list": []]
     }
 
     func wrote(_ method: String, _ path: String, _ body: JSON) {}

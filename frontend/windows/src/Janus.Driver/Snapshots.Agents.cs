@@ -30,7 +30,6 @@ public sealed partial class Snapshots
             case "host-defaults": await stores.HostEnv.Defaults(); break;
             case "host-try": await stores.HostEnv.Try(arg); break;
             case "time-zone": await stores.Preferences.SetTimeZone(arg); break;
-            case "other-devices": await stores.Preferences.SetOtherDevices(arg == "on"); break;
             case "launch-at-login": stores.Preferences.OpenAtLogin(arg != "off"); break;
             default: return false;
         }

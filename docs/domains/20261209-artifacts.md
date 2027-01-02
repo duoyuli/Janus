@@ -73,7 +73,7 @@ Agent 从空白写一页又慢又容易难看，从网上加载的库断网就�
 - 这些设备连的是另一个监听，上面只有 Artifact 的页面（[`other_devices.rs`](../../backend/src/api/other_devices.rs)），Janus 的其他接口在那里没有路由。
 - 只能看，不能评论，也看不到已有的评论。写评论、读评论、看源代码、对比和导出的路由只在这台 Mac 的监听上（[`this_mac`](../../backend/src/api/artifacts/frame.rs)），外壳也不给它们钥匙。
 - 链接就是权限：拿到一版的链接，就能看这个 Artifact 的每一版。链接只在这台 Mac 上拿得到。
-- 默认打开，在「设置 › 通用」关掉后立即生效。Windows 上还没有这项，见[网络边界](../operations/20261206-security_network.md#other_devices)。
+- 在 Mac 上一直能用，没有开关。这台 Mac 没连上网络、端口被占或被防火墙拦下时，拿链接的地方写着原因（[`OtherDevices::reach`](../../backend/crates/janus-access/src/other_devices.rs)）。Windows 上还没有这项，见[网络边界](../operations/20261206-security_network.md#other_devices)。
 
 <a id="issues_page"></a>
 ## 没解决的问题那一页

@@ -18,7 +18,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Router};
 use janus_access::guard::same_secret;
-use janus_access::other_devices::{CameFrom, Switch};
+use janus_access::other_devices::CameFrom;
 use janus_artifact_kit::libs;
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -184,7 +184,7 @@ pub(super) async fn shell(
     if mac {
         data["key"] = json!(frame_key(&app.access.local_token()?, &row.id, &artifact));
         // The links for other devices are asked for on this Mac, where the person passes them on.
-        data["devices"] = json!(app.other_devices.switch() != Switch::Missing);
+        data["devices"] = json!(app.other_devices.offered());
     }
     let nonce = janus_base::util::hex(&janus_base::util::random_bytes::<16>()?);
     // Inside a <script>, `<` is written as an escape so no text of the page's ends the element.

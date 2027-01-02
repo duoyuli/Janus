@@ -206,7 +206,7 @@ def comments(ctx, c, fake, h, artifact, link):
 
 
 def other_devices(ctx, c, chat, link, newest):
-    """Another device: the pages by their links and nothing else, for as long as the switch is on; nothing at all
+    """Another device: the pages by their links and nothing else, with nothing to turn it off; nothing at all
     where the system has no such feature. The listener for it is kept off the network in tests (`Server`), at the
     server's own port."""
     base = f"{ctx.at(chat)}/artifacts/{newest.split('/')[4]}"
@@ -244,27 +244,13 @@ def other_devices(ctx, c, chat, link, newest):
         if links["list"]:
             st = ctx.app.do("artifact-link-copy 0")
             c(st["feedback"]["clipboard"] == links["list"][0]["url"] and not st["artifactLinks"], "应用：点「复制链接」后链接在剪贴板上，弹层收起")
-        st = ctx.app.until(lambda s: (s.get("otherDevices") or {}).get("enabled") is True, "设置里读到开关", "open settings:general")
-        c(st["otherDevices"] == ctx.api("GET", "/api/other-devices?lang=zh"), f"应用：「在别的设备上看 Artifact」默认打开，说明和服务端一致（{st['otherDevices']}）")
-        ctx.app.do("shot other-devices")
-        c(drawn(ctx.app.picture("other-devices")), "应用：设置 › 通用里的这一行画出来了（other-devices.png）")
-        st = ctx.app.do("other-devices off")
-        c(st["otherDevices"]["enabled"] is False, "应用：关掉开关")
-    else:
-        ctx.api("PUT", "/api/other-devices", {"enabled": False})
-    c(there("GET", newest) is None and ask(ctx.addr, "GET", newest, raw=True, local=False)[0] == 200, "关掉后别的设备连不上，这台 Mac 照常打开")
-    off = ctx.api("GET", f"{base}/devices?lang=zh")
-    c(off["list"] == [] and "设置 › 通用" in off["about"], f"关掉后没有链接，写明在哪里打开（{off}）")
-    if ctx.app:
-        ctx.app.do("other-devices on", "close-sheet", f"open {ctx.owner(chat)}:{chat}")
-    else:
-        ctx.api("PUT", "/api/other-devices", {"enabled": True})
-    c(there("GET", newest) == 200, "再打开就又能看")
+    off = ctx.api_error("PUT", "/api/other-devices", {"enabled": False})[0]
+    c(off == 404 and there("GET", newest) == 200, f"没有能关掉它的接口（{off}），别的设备照样打得开")
 
 
 @scenario("artifacts")
 def artifacts(ctx, c):
-    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；地址打开的是 Janus 的外壳，页面在外壳里的沙箱 iframe 中，带着 Janus 放进去的脚本；地址不带本机令牌也能打开，换个版本号打不开；卡片只有「打开」，在浏览器里打开；在 v1 基础上再发布一次得到 v2，也自动打开，旧卡片写着最新的是 v2，点「打开」打开的也是 v2，外壳列出两版各自的地址，旧版的写着正在看第几版；在一处、框出的一块和整个页面上写的评论存在服务端，攒着的和表单一起作为一条消息发给发布它的 Agent，也能写一条发一条；Agent 逐条回答、标为已解决，可以带着新版本，也可以只回答；正在处理、没处理成、没有回答都写明；最新一版开在面前时，新版本和回答直接到那里，应用不再多开；能看源代码、对比两版、导出；页面自己的脚本、别的网站和没有钥匙的读写不了评论；别的设备有链接就能看，够不到别的接口、看不到也写不了评论，卡片上能复制给它的链接，在设置里关掉后连不上；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开；还有子任务时卡片照常显示负责人的结论；页面引用的自带库从 Janus 加载，发布的回答带着自检发现的问题（浏览器里的评论和表单见 Artifact 页面测试）"""
+    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；地址打开的是 Janus 的外壳，页面在外壳里的沙箱 iframe 中，带着 Janus 放进去的脚本；地址不带本机令牌也能打开，换个版本号打不开；卡片只有「打开」，在浏览器里打开；在 v1 基础上再发布一次得到 v2，也自动打开，旧卡片写着最新的是 v2，点「打开」打开的也是 v2，外壳列出两版各自的地址，旧版的写着正在看第几版；在一处、框出的一块和整个页面上写的评论存在服务端，攒着的和表单一起作为一条消息发给发布它的 Agent，也能写一条发一条；Agent 逐条回答、标为已解决，可以带着新版本，也可以只回答；正在处理、没处理成、没有回答都写明；最新一版开在面前时，新版本和回答直接到那里，应用不再多开；能看源代码、对比两版、导出；页面自己的脚本、别的网站和没有钥匙的读写不了评论；别的设备有链接就能看，够不到别的接口、看不到也写不了评论，卡片上能复制给它的链接，没有能关掉它的设置；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开；还有子任务时卡片照常显示负责人的结论；页面引用的自带库从 Janus 加载，发布的回答带着自检发现的问题（浏览器里的评论和表单见 Artifact 页面测试）"""
     t = ctx.team("artifacts", members=("m1",))
     h = ctx.open_chat(t.member("m1"))
     chat = h.id

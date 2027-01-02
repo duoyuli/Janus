@@ -340,7 +340,7 @@ pub async fn main(build: Build) -> Result<()> {
         janus_base::config::version(),
         app.k.cfg.layout.home().display()
     ));
-    crate::api::other_devices::follow(&app).await;
+    crate::api::other_devices::listen(&app).await;
     let service = crate::api::router(app).into_make_service_with_connect_info::<SocketAddr>();
     if let Some(twin) = twin {
         let service = service.clone();

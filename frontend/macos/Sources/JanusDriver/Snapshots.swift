@@ -40,7 +40,6 @@ import SwiftUI
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
 ///     artifact-open [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens its newest version in the browser; the card of that version when given)
 ///     artifact-links [version] (the links for other devices of that card, as its phone button shows them) | artifact-link-copy <n> (「复制链接」 of the nth, from 0)
-///     other-devices on|off (Settings › 通用 › 在别的设备上看 Artifact)
 ///     report-open [issues] (the first page on the open run's delivery card, or the one that lists what is unresolved, as its 「打开」 opens it in the browser)
 ///     click <label> (a button on screen that is probed) | click-at <x,y> | double-click-at <x,y> | shift-click-at <x,y> | right-click <x,y> [item] (the mouse at a place in the main window, from its right and bottom edges when negative; a right click lists the menu that opens as `rightClicked`, and runs `item`) | point-at <x,y>|row:<id> (the pointer resting there, or on that row of the conversation)
 ///     drag <x,y> <x,y>… [held] (the mouse pressed at the first, over the others, let go at the last) | release <x,y> (of one held) | key option-up|option-down|up|escape|command-a|command-z|command-shift-z (in the main window, no text having the cursor)
@@ -390,7 +389,6 @@ package final class Snapshots {
             }
         case "artifact-link-copy":
             if let list = store.artifactLinks?.list, let n = Int(arg), list.indices.contains(n) { store.copy(list[n]) }
-        case "other-devices": await store.setOtherDevices(arg == "on")
         case "report-open":
             if let r = store.run, let report = arg == "issues" ? r.state.page.issuesPage : r.state.page.reports.first {
                 await store.openArtifact(run: r.id, owner: r.owner, artifact: report.artifact)

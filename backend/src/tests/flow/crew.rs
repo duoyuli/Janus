@@ -319,7 +319,7 @@ async fn a_chats_artifact_links_open_it_once_it_is_a_run() {
         r.json::<Value>().await.unwrap()["path"].as_str().unwrap().to_string()
     };
     let v2 = link("solos").await;
-    crate::api::other_devices::follow(&h.app).await;
+    crate::api::other_devices::listen(&h.app).await;
     let elsewhere = format!("http://[::1]:{}", h.app.other_devices.reach(Default::default()).await.port);
     let browser = reqwest::Client::builder().no_proxy().build().unwrap();
     let got = async |base: &str, path: &str| {
