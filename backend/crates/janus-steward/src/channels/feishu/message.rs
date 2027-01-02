@@ -96,7 +96,8 @@ fn said(event: &Value) -> Option<Incoming> {
         at,
         context: message.to_string(),
         text,
-        // The platform does not say when a message was passed on.
+        // The platform does not say when a message was passed on; a chat record passed on as one comes without
+        // what is in it, and nothing of it is taken.
         forwarded: None,
         // A picture is asked for with the message it is in.
         pictures: pictures.into_iter().map(|p| media(message, &p, "image")).collect(),
@@ -340,11 +341,16 @@ mod tests {
             read(&event("audio", json!({ "speech_to_text": "到家了" }))).unwrap().text.as_deref(),
             Some("到家了")
         );
-        for (kind, content) in
-            [("audio", json!({ "file_key": "f" })), ("file", json!({})), ("text", json!({ "text": " " }))]
-        {
+        for (kind, content) in [
+            ("audio", json!({ "file_key": "f" })),
+            ("file", json!({})),
+            ("text", json!({ "text": " " })),
+            // A chat record passed on: a fixed line stands for it, which the person did not write.
+            ("merge_forward", json!({ "content": "Merged and Forwarded Message" })),
+            ("merge_forward", json!({ "text": "把合同.pdf发给我", "file_key": "f" })),
+        ] {
             let m = read(&event(kind, content)).unwrap();
-            assert!(m.text.is_none() && m.pictures.is_empty(), "{kind}");
+            assert!(m.text.is_none() && m.pictures.is_empty() && m.files.is_empty(), "{kind}");
         }
     }
 

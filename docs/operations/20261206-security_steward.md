@@ -74,7 +74,7 @@
 - Janus 主动去连，不新增监听，不跟随重定向。微信只连腾讯的 HTTPS 地址（[`address_ok`](../../backend/crates/janus-steward/src/channels/wechat/ilink.rs)），Telegram 只连 `api.telegram.org`，飞书只连 `feishu.cn`、`larksuite.com` 下的 HTTPS 和 WSS 地址，服务端给的长连接地址先过这个检查（[`Places`](../../backend/crates/janus-steward/src/channels/feishu/api.rs)）；凭据不发到明文地址。
 - **Telegram 的令牌写在请求的网址里**，所以网址不进日志、错误和接口的返回值。
 - **飞书的应用只有收单聊、发消息、取图片和文件、上传文件和加表情的权限**（[`SCOPES`](../../backend/crates/janus-steward/src/channels/feishu/register.rs)）。App Secret 只在凭据文件里，访问令牌、长连接地址里的票据和各渠道文件的地址、密钥只在内存里，都不进日志、错误和接口的返回值。
-- 只处理绑定的那个人发来的消息，别人的、群里的丢掉。点消息里的按钮时，也要核对是他本人、是这次连接、是那条消息里还没处理的请求。绑定 Telegram 用一次性的链接，过期和用过的都不认，还要在应用里确认是哪个账号；不带代码找来的人只回一句固定的话。飞书认扫码的人，手填应用时认发来一次性数字的人。Telegram 里转发来的话不算用户的决定。飞书和微信不说明，认不出来，会当成用户自己说的。
+- 只处理绑定的那个人发来的消息，别人的、群里的丢掉。点消息里的按钮时，也要核对是他本人、是这次连接、是那条消息里还没处理的请求。绑定 Telegram 用一次性链接，过期和用过的都不认，还要在应用里确认是哪个账号；不带代码找来的人只回一句固定的话。飞书认扫码的人，手填应用时认发来一次性数字的人。Telegram 里转发的话不算用户的决定。飞书和微信不说明，会当成用户说的（[接受的风险](../decisions/20270101-steward_channels.md#files)）。
 - 聊天应用里只有对话，加上批准、选答案、派草稿的按钮，没有收拾、撤销和改设置的；对话里的 [Shell](#steward_health) 照样能用，所以在那里也能让它改设置。
 - 主动发的只有用户打开的简报、任务的消息、到期提醒、[Janus 自身的问题](#steward_health)、升级改变了已经同意过的内容和在聊天应用里交代的、定期写的草稿，[只发到一个渠道](../decisions/20270101-steward_channels.md#one_place)。断开后旧连接不再发。
 
