@@ -14,6 +14,7 @@ import argparse
 import concurrent.futures
 import json
 import os
+import re
 import statistics
 import subprocess
 import sys
@@ -50,7 +51,7 @@ def programs(version, ref):
             found["Mac"] = versions.swift(at, "JanusBench", "--product", "JanusBench")
             return
         except versions.Broken as e:
-            groups = {f.rpartition("Cases+")[2].removesuffix(".swift") for f in e.files if "Cases+" in f} | {"Diff" for f in e.files if f.endswith("/Measured.swift")}
+            groups = {f.rpartition("Cases+")[2].removesuffix(".swift") for f in e.files if "Cases+" in f} | {m[1] for f in e.files if (m := re.search(r"/Measured(\w+)\.swift$", f))}
             if not groups - without:
                 missing.append(f"Mac 的小基准在{title(version)}上编译不过，比不了：{first(e)}")
                 return
@@ -134,7 +135,7 @@ def main():
     # 有下限的，下限也要量。
     names += [n for n in listed if n not in names and n.rpartition("/")[0] in {report.LEAST.get(x.rpartition("/")[0]) for x in names}]
     if not names:
-        raise Failure(f"没有这样的小基准；可以选 {'、'.join(sorted({n.rpartition('/')[0] for n in listed}))}")
+        raise Failure(f"没有这样的小基准；可以选 {'、'.join(sorted({n.rpartition('/')[0] for n in listed}))}" + "".join(f"\n{n}" for n in notes))
     out = scratch("janus-perf-")
     if a.alone:
         # 三轮取最少的：多出来的都是别的任务带来的。

@@ -52,15 +52,18 @@ def mac_app():
             (r"\n *\.onScrollVisibilityChange\(threshold: 0\.5\) \{ probes\.button\(label, id: id, inView: \$0\) \}", "", 1)]})
 
 
+# 量页面里面的那几组，各要从哪个模块递出来（`perf/<组>.swift` 盖进去）。
+INSIDE = {"Diff": "JanusSession", "Shell": "JanusShell"}
+
+
 def mac_bench(without=()):
     """不开窗口的小基准，一个只在这里有的程序。`without` 里的几组在这个版本上编译不过。"""
     here = os.path.join(ROOT, MAC, "perf", "JanusBench")
     groups = {m[1]: name for name in sorted(os.listdir(here)) if (m := re.fullmatch(r"Cases\+(\w+)\.swift", name)) and m[1] not in without}
     files = {f"{BENCH}/{name}": f"{MAC}/perf/JanusBench/{name}" for name in os.listdir(here) if "+" not in name or name in groups.values()}
-    if "Diff" in groups:
-        files[f"{MAC}/Sources/JanusSession/Measured.swift"] = f"{MAC}/perf/Diff.swift"
+    files |= {f"{MAC}/Sources/{module}/Measured{group}.swift": f"{MAC}/perf/{group}.swift" for group, module in INSIDE.items() if group in groups}
     target = ('\npackage.targets.append(.executableTarget(name: "JanusBench", dependencies: [' + ", ".join(
-        f'"Janus{m}"' for m in ("Base", "Design", "Platform", "Session", "State", "Wire")) + "]))\n")
+        f'"Janus{m}"' for m in ("Base", "Design", "Platform", "Session", "Settings", "Shell", "State", "Steward", "Wire")) + "]))\n")
     return Overlay(files, {f"{BENCH}/All.swift": f"@MainActor let cases = {' + '.join(f'{g[0].lower()}{g[1:]}Cases' for g in groups)}\n"},
                    {f"{MAC}/Package.swift": [(r"\Z", target.replace("\\", r"\\"), 1)]})
 
