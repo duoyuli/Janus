@@ -252,6 +252,7 @@ impl Runs {
     /// the session layer what every record shares (`Sessions::recover`).
     // @project-doc docs/domains/20261223-runs.md#recovery
     pub fn recover(&self) -> Result<()> {
+        self.recover_chats();
         for (run_id, subtask, n) in self.k.db.orphaned_attempts()? {
             janus_base::config::logged(
                 self.k.db.update_attempt(
