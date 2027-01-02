@@ -14,11 +14,11 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 wire_enum! {
     /// A chat app the person can talk to the steward in. What each can do is its own to say
-    /// (`ChannelKind::traits`).
+    /// (`ChannelKind::traits`). They are listed in this order everywhere.
     pub enum ChannelKind {
         Wechat = "wechat",
-        Telegram = "telegram",
         Feishu = "feishu",
+        Telegram = "telegram",
     }
 }
 

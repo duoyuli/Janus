@@ -244,7 +244,7 @@ pub(super) fn said(id: u64, from: &str, text: &str, context: &str) -> Value {
 async fn binding_shows_the_code_then_keeps_the_token_secret_and_receives() {
     let (url, s) = stand_in().await;
     let app = ready("bind", &url);
-    assert_eq!((wechat(&app)["state"].as_str(), wechat(&app)["tone"].as_str()), (Some("off"), Some("gray")));
+    assert_eq!((wechat(&app)["state"].as_str(), wechat(&app)["mark"].is_null()), (Some("off"), true));
     let intro = wechat(&app)["intro"].as_array().unwrap().clone();
     assert!(intro.len() >= 4, "what goes through WeChat is said before connecting");
     assert!(
@@ -253,13 +253,14 @@ async fn binding_shows_the_code_then_keeps_the_token_secret_and_receives() {
     );
     app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     step_is(&app, "scan").await;
-    assert_eq!(wechat(&app)["tone"], "blue");
+    assert!(wechat(&app)["mark"].is_null(), "not connected yet");
     assert_eq!(wechat(&app)["binding"]["qr"], "https://qr.test/1", "the app draws what iLink gave");
     s.lock().unwrap().statuses.push_back(json!({ "status": "scaned" }));
     step_is(&app, "scanned").await;
     s.lock().unwrap().statuses.push_back(confirmed(&url, "me"));
     until("connected", || wechat(&app)["state"] == "connected").await;
-    assert_eq!(wechat(&app)["tone"], "green");
+    assert_eq!(wechat(&app)["mark"], json!({ "tone": "gray", "label": "已连接" }));
+    assert!(wechat(&app)["line"].as_str().unwrap().contains("你在微信里发一句后，24 小时内能回你"));
     until("receiving", || s.lock().unwrap().notices.contains(&"start")).await;
 
     let link = app.k.db.channel_link(ChannelKind::Wechat).unwrap().unwrap();
@@ -392,7 +393,7 @@ async fn only_the_person_who_scanned_is_answered_in_wechat() {
     assert_eq!(msgs[0]["viaLabel"], "微信");
     assert_eq!(msgs[1]["delivery"]["text"], "已发回微信");
     assert_eq!(app.k.db.channel_link(ChannelKind::Wechat).unwrap().unwrap().cursor, "c1");
-    assert!(wechat(&app)["rows"][2]["value"].as_str().unwrap().contains("24 小时内能回你"));
+    assert!(wechat(&app)["line"].as_str().unwrap().contains("，之后 24 小时内能回你"));
 }
 
 fn wechat_messages(app: &Steward) -> Vec<Value> {
@@ -488,7 +489,9 @@ async fn a_lapsed_token_pauses_an_hour_then_stops_after_one_more_try() {
     connected(&app, &url, &s).await;
     s.lock().unwrap().updates.push_back(json!({ "ret": -14, "errmsg": "session timeout" }));
     until("lapsed", || wechat(&app)["state"] == "lapsed").await;
-    assert!(wechat(&app)["note"].as_str().unwrap().contains("一小时后"));
+    let problem = wechat(&app)["problem"].clone();
+    assert!(problem["fix"].as_str().unwrap().contains("一小时后会自动再试"), "{problem}");
+    assert_eq!(problem["actions"][0]["to"]["kind"], "retry");
     let polled = s.lock().unwrap().cursors.len();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(s.lock().unwrap().cursors.len(), polled, "nothing is asked during the hour");
@@ -508,7 +511,7 @@ async fn a_lapsed_token_pauses_an_hour_then_stops_after_one_more_try() {
     let polled = s.lock().unwrap().cursors.len();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(s.lock().unwrap().cursors.len(), polled, "stopped for good");
-    assert!(wechat(&app)["note"].as_str().unwrap().contains("仍然失效"));
+    assert!(wechat(&app)["problem"]["fix"].as_str().unwrap().contains("仍然失效"));
 
     // Connecting again replaces it.
     connected(&app, &url, &s).await;

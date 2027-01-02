@@ -718,10 +718,13 @@ async fn a_file_goes_to_feishu_as_what_it_is() {
     // What the app lacks is asked for where the person is, and on its page until a file goes.
     let page = format!("{url}/app/cli_a/auth?q=im:resource:upload&op_from=openapi&token_type=tenant");
     assert!(feishu::words(&s, 7).1.contains(&page), "{:?}", feishu::words(&s, 7));
-    until("noted", || feishu::feishu(&app)["tone"] == "amber").await;
+    until("noted", || feishu::feishu(&app)["mark"]["tone"] == "amber").await;
     let shown = feishu::feishu(&app);
-    assert_eq!((shown["state"].as_str(), shown["title"].as_str()), (Some("connected"), Some("飞书 · 还不能发文件")));
+    assert_eq!(
+        (shown["state"].as_str(), shown["problem"]["title"].as_str()),
+        (Some("connected"), Some("机器人缺少发文件的权限"))
+    );
     assert_eq!(shown["problem"]["actions"][0]["to"], json!({ "kind": "link", "url": page }));
     feishu::hand(&s, "e9", &feishu::event("om_9", feishu::ME, &format!("开好了\n{}", calls[0])));
-    until("sent", || feishu::feishu(&app)["tone"] == "green").await;
+    until("sent", || feishu::feishu(&app)["mark"]["tone"] == "gray").await;
 }

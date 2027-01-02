@@ -4,32 +4,48 @@ using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Shapes;
 
 namespace Janus.Steward;
 
-/// <summary>Settings › 管家 › 聊天渠道: the chat apps the person can talk to the steward in, each connected on its own.</summary>
+/// <summary>Settings › 管家 › 聊天渠道: the chat apps the person can talk to the steward in, a tab each, each connected on its own. Their order, which is in sight at first and every mark and line are the server's.</summary>
 internal sealed partial class ChannelsSection : View
 {
     private readonly StewardStore store;
-    private readonly KeyedPanel channels = new();
+    private readonly KeyedPanel rows = new();
+    /// <summary>Each one's part, kept while another is in sight: what is open and filled in there stays.</summary>
+    private readonly Dictionary<string, ChannelSection> parts = [];
+    private Segmented<string>? tabs;
+    /// <summary>The one in sight: the server's first as the person comes, then the one they pick, whatever becomes of any of them.</summary>
+    private string? at;
     /// <summary>Counts the picks the server did not take: the field goes back to what is saved.</summary>
     private int refused;
 
     public ChannelsSection(StewardStore store)
     {
         this.store = store;
-        Content = channels;
+        Content = rows;
         Watch(store, Draw, nameof(StewardStore.Read));
+        Unloaded += (_, _) => { if (!IsLoaded) at = null; };
     }
 
     private void Draw()
     {
-        if (store.View is not { } view) return;
-        channels.Show([
-            .. view.Channels.Rows.Select(c => new Keyed(c.Id, null, () => new ChannelSection(store, c.Id))),
-            .. view.Channels.Push is { } push ? [new Keyed("push", (push, refused), () => Push(push))] : Array.Empty<Keyed>(),
+        if (store.View is not { Channels: { Rows.Count: > 0 } channels }) return;
+        at ??= channels.First;
+        var names = new Many<(string, string)>([.. channels.Rows.Select(c => (c.Id, c.Name))]);
+        rows.Show([
+            new("tabs", names, () => tabs = new(L.Text("聊天渠道"), names, at, Turn) { Margin = new(0, 4, 0, 0) }),
+            new("channel", at, () => parts.TryGetValue(at, out var made) ? made : parts[at] = new(store, at)),
+            .. channels.Push is { } push ? [new Keyed("push", (push, refused), () => Push(push))] : Array.Empty<Keyed>(),
         ]);
+        foreach (var c in channels.Rows) tabs!.Mark(c.Id, c.Mark is { } mark ? (mark.Tone, mark.Label) : null);
+        tabs!.Show(at);
+    }
+
+    private void Turn(string channel)
+    {
+        at = channel;
+        Draw();
     }
 
     /// <summary>Which chat app gets what nobody asked for: picked where several are connected.</summary>
@@ -86,13 +102,13 @@ internal sealed partial class ChannelSection : View
 
     private IEnumerable<Keyed> Rows(StewardChannel w)
     {
-        yield return new("head", (w.State, w.Tone, w.Title, w.Line, w.Connect, open), () => Head(w));
         if (w.State != ChannelState.Binding && w.Problem is { } problem)
         {
             // One still connected goes on by itself, and connecting it again is refused.
             Func<Task>? again = w.State == ChannelState.Connected ? null : () => Again(w);
             yield return new("problem", (problem, w.State), () => ProblemView.Note(problem, store.Root, again));
         }
+        yield return new("head", (w.State, w.Title, w.Line, open), () => Head(w));
         if (w.Binding is { } b)
         {
             if (b.Confirm is { } confirm) yield return new("confirm", b, () => Parts.Line(8, Asks(Parts.Primary, confirm, () => store.ConfirmChannel(w))));
@@ -100,11 +116,9 @@ internal sealed partial class ChannelSection : View
             else yield return new("scan", b, () => Scan(b));
             yield break;
         }
-        if (w.Rows.Count > 0) yield return new("rows", w.Rows, () => Parts.Facts([.. w.Rows.Select(r => (r.Label, (UIElement?)Parts.Text(r.Value, Face.Note, wrap: true)))]));
-        if (!w.Linked && !open) yield break;
-        var notes = w.Linked ? w.Notes : w.Intro;
-        yield return new("notes", notes, () => Quiet(notes));
-        if (open && Way(w) is { } now) yield return new("connect", (now, w.Ways), () => Connecting(w, now));
+        if (!open) yield break;
+        if (!w.Linked) yield return new("intro", w.Intro, () => Quiet(w.Intro));
+        if (Way(w) is { } now) yield return new("connect", (now, w.Ways), () => Connecting(w, now));
     }
 
     /// <summary>The way to connect it they chose, the plain one until they do.</summary>
@@ -153,14 +167,13 @@ internal sealed partial class ChannelSection : View
     {
         var connect = w.State switch
         {
-            ChannelState.Off or ChannelState.Lapsed when w.Connect.Length == 0 => Parts.Plain(open ? w.Cancel : w.Open, () => Open(!open)),
-            ChannelState.Lapsed => Asks(Parts.Primary, w.Connect, () => store.ConnectChannel(w)),
+            ChannelState.Off => Parts.Plain(open ? w.Cancel : w.Open, () => Open(!open)),
+            // What connects it again is with the problem over it.
+            ChannelState.Lapsed when open => Parts.Plain(w.Cancel, () => Open(false)),
             _ => null,
         };
         var end = w.State == ChannelState.Binding ? Asks(Parts.Plain, w.Cancel, () => store.CancelChannel(w)) : w.Linked ? Asks(Parts.Plain, w.Disconnect, () => store.DisconnectChannel(w)) : null;
-        var dot = w.Linked ? new Ellipse { Width = 7, Height = 7, Fill = w.Tone.Brush(), VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 7, 0, 0) } : null;
-        // The dot stands at the first of the two lines, and goes with them where the buttons are taller.
-        var words = Parts.Row(8, 1, dot, Lines.Two(w.Title, w.Line));
+        var words = Lines.Two(w.Title, w.Line);
         var acts = Parts.Line(8, connect, end);
         (words.VerticalAlignment, acts.VerticalAlignment) = (VerticalAlignment.Center, VerticalAlignment.Center);
         return Parts.Row(8, 0, words, acts);

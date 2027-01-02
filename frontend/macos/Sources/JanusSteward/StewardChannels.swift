@@ -4,17 +4,27 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-/// Settings › 管家 › 聊天渠道: the chat apps the person can talk to the steward in, each connected on
-/// its own (the server's `channels` view).
+/// Settings › 管家 › 聊天渠道: the chat apps the person can talk to the steward in, a tab each, each connected
+/// on its own (the server's `channels` view: their order, which is in sight at first, and every mark and line).
 struct StewardChannels: View {
     let store: AppStore
     let steward: StewardStore
     /// The view's `channels`.
     let channels: JSON
+    /// What they filled in for each, here so that another tab can be looked at meanwhile.
+    @Local private var drafts: [String: ChannelDraft] = [:]
 
     var body: some View {
+        let rows = channels["rows"].array, tab = steward.stewardPanels.channelTab ?? channels["first"].str
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(channels["rows"].array, id: \.["id"].str) { StewardChannel(store: store, steward: steward, w: $0) }
+            Segmented(rows.map { $0["id"].str }, selection: Binding(get: { tab }, set: { steward.stewardPanels.channelTab = $0 }), label: L.text("聊天渠道"), mark: { id in
+                let mark = row(id)["mark"]
+                return mark.isNull ? nil : SegmentMark(mark.tone(), mark["label"].str)
+            }) { row($0)["name"].str }
+                .padding(.top, 6)
+            if let w = rows.first(where: { $0["id"].str == tab }) {
+                StewardChannel(store: store, steward: steward, w: w, draft: Binding(get: { drafts[tab] ?? ChannelDraft() }, set: { drafts[tab] = $0 })).id(tab)
+            }
             let push = channels["push"]
             if !push.isNull {
                 SettingsRow(push["label"].str, push["line"].str) {
@@ -29,7 +39,31 @@ struct StewardChannels: View {
                 }
             }
         }
+        // It stays where it was as they came, whatever becomes of any of them, until they pick another.
+        .onAppear { steward.stewardPanels.channelTab = tab }
+        .onDisappear { steward.stewardPanels.channelTab = nil }
+        .onChange(of: rows.map(ChannelState.of)) { before, now in
+            for (w, (was, state)) in zip(rows, zip(before, now)) where was != state { moved(w["id"].str, to: state) }
+        }
     }
+
+    private func row(_ id: String) -> JSON { channels["rows"].array.first { $0["id"].str == id } ?? .null }
+
+    /// Connecting `channel` got further, or it was let go: what was open under it is done with.
+    private func moved(_ channel: String, to state: ChannelState) {
+        steward.stewardPanels.channelOpen.remove(channel)
+        drafts[channel]?.code = ""
+        // Kept while it did not connect: tried again, it need not be filled in again.
+        if state == .connected { (steward.stewardPanels.channelWay[channel], drafts[channel]) = (nil, nil) }
+    }
+}
+
+/// What the person filled in to connect a chat app.
+private struct ChannelDraft {
+    /// For the way to connect it they chose (`ways`), by each line's key.
+    var given: [String: String] = [:]
+    /// The number the phone shows.
+    var code = ""
 }
 
 /// One chat app: connect a bot of the person's to the steward. Where it stands (not connected,
@@ -40,38 +74,36 @@ private struct StewardChannel: View {
     let steward: StewardStore
     /// Its row of the view's `channels`.
     let w: JSON
-    @Local private var code = ""
-    /// What they filled in for the way to connect it they chose (`ways`), by each line's key.
-    @Local private var given: [String: String] = [:]
+    @Binding var draft: ChannelDraft
+    @Local private var id = UUID()
     @Environment(\.openURL) private var openURL
     @Environment(\.copy) private var copy
 
     private var channel: String { w["id"].str }
     /// The person chose to connect it: what to know before is shown, with the button that says they read it.
-    private var open: Bool { steward.stewardPanels.channelOpen == channel }
+    private var open: Bool { steward.stewardPanels.channelOpen.contains(channel) }
 
     var body: some View {
         let state = ChannelState.of(w)
         VStack(alignment: .leading, spacing: 14) {
+            if state != .binding, let p = Problem(w["problem"]) {
+                // One still connected goes on by itself, and connecting it again is refused.
+                if state == .connected { ProblemNote(problem: p, store: store) } else { ProblemNote(problem: p, store: store) { await again() } }
+            }
             HStack(spacing: 20) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    if state.linked { Circle().fill(w.tone().color).frame(width: 7, height: 7).accessibilityHidden(true) }
-                    TwoLines(w["title"].str, w["line"].str)
-                }
+                TwoLines(w["title"].str, w["line"].str)
                 Spacer(minLength: 0)
                 HStack(spacing: 8) {
                     switch state {
                     case .off: begin
                     case .binding: Button(w["cancel"].str) { Task { await steward.cancelChannel(channel) } }.buttonStyle(.line)
                     case .connected: disconnect
-                    case .lapsed: begin; disconnect
+                    case .lapsed:
+                        if open { close }
+                        disconnect
                     }
                 }
                 .controlSize(.small)
-            }
-            if state != .binding, let p = Problem(w["problem"]) {
-                // One still connected goes on by itself, and connecting it again is refused.
-                if state == .connected { ProblemNote(problem: p, store: store) } else { ProblemNote(problem: p, store: store) { await again() } }
             }
             switch state {
             case .off:
@@ -80,19 +112,11 @@ private struct StewardChannel: View {
                     connecting
                 }
             case .binding: binding(w["binding"])
-            case .connected, .lapsed:
-                if let note = w["note"].string { lines([note]) }
-                if open { connecting }
-                Labelled(rows: w["rows"].array.map { ($0["label"].str, $0["value"].str) }).font(.note)
-                lines([w["about"]["text"].str, w["otherRuns"].str])
+            case .connected: EmptyView()
+            case .lapsed: if open { connecting }
             }
         }
         .rowGround()
-        .onChange(of: state) {
-            if open { steward.stewardPanels.channelOpen = nil }
-            // Kept while it did not connect: tried again, it need not be filled in again.
-            if state == .connected { (steward.stewardPanels.channelWay[channel], given) = (nil, [:]) }
-        }
     }
 
     /// The way to connect it they chose, the plain one until they do.
@@ -104,25 +128,24 @@ private struct StewardChannel: View {
     /// Connect again after it did not, the way they chose: with something to fill in first, that is shown.
     private func again() async {
         if let way, !way["inputs"].array.isEmpty {
-            steward.stewardPanels.channelOpen = channel
+            steward.stewardPanels.channelOpen.insert(channel)
         } else {
             await steward.connectChannel(channel)
         }
     }
 
-    /// Connecting: at once where nothing is filled in first, else what to do is opened under it.
+    /// Connecting: what to know and to do is opened under it.
     @ViewBuilder private var begin: some View {
-        if let again = w["button"].string {
-            AsyncButton(again) { await steward.connectChannel(channel) }.buttonStyle(.primary)
-        } else if open {
+        if open {
             close
         } else {
-            Button(w["open"].str) { steward.stewardPanels.channelOpen = channel }.buttonStyle(.line)
+            let label = w["open"].str, act = { _ = steward.stewardPanels.channelOpen.insert(channel) }
+            Button(label, action: act).buttonStyle(.line).probedButton(label, id: id, action: act)
         }
     }
 
     private var close: some View {
-        Button(w["cancel"].str) { steward.stewardPanels.channelOpen = nil }.buttonStyle(.line)
+        Button(w["cancel"].str) { steward.stewardPanels.channelOpen.remove(channel) }.buttonStyle(.line)
     }
 
     /// The way to connect it: how to come by what it asks for, the lines to fill in, the button that begins, and
@@ -144,7 +167,7 @@ private struct StewardChannel: View {
             HStack(spacing: 8) {
                 AsyncButton(now["button"].str) {
                     let keys = inputs.map { $0["key"].str }
-                    await steward.connectChannel(channel, way: now["id"].str, given: given.filter { keys.contains($0.key) })
+                    await steward.connectChannel(channel, way: now["id"].str, given: draft.given.filter { keys.contains($0.key) })
                 }
                 .buttonStyle(.primary)
                 .disabled(inputs.contains { $0["choices"].array.isEmpty && typed($0["key"].str).isEmpty })
@@ -155,14 +178,14 @@ private struct StewardChannel: View {
         }
     }
 
-    private func typed(_ key: String) -> String { (given[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    private func typed(_ key: String) -> String { (draft.given[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
     @ViewBuilder private func input(_ i: JSON) -> some View {
         let key = i["key"].str
-        let text = Binding(get: { given[key] ?? "" }, set: { given[key] = $0 })
+        let text = Binding(get: { draft.given[key] ?? "" }, set: { draft.given[key] = $0 })
         let choices = i["choices"].array.map { ($0["value"].str, $0["label"].str) }
         if !choices.isEmpty {
-            Choice(label: i["label"].str, choices: choices, picked: given[key] ?? choices[0].0, look: .field) { given[key] = $0 }
+            Choice(label: i["label"].str, choices: choices, picked: draft.given[key] ?? choices[0].0, look: .field) { draft.given[key] = $0 }
         } else if i["secret"].truthy {
             SecureField(i["placeholder"].str, text: text).field()
         } else {
@@ -196,9 +219,9 @@ private struct StewardChannel: View {
         } else if step == .code {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    TextField(b["codePlaceholder"].str, text: $code).font(.heading.monospacedDigit()).field().frame(width: 140).onSubmit(submit)
+                    TextField(b["codePlaceholder"].str, text: $draft.code).font(.heading.monospacedDigit()).field().frame(width: 140).onSubmit(submit)
                     Button(w["submit"].str, action: submit).buttonStyle(.primary)
-                        .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(draft.code.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 lines([b["codeHint"].str])
             }
@@ -236,9 +259,9 @@ private struct StewardChannel: View {
     }
 
     private func submit() {
-        let c = code.trimmingCharacters(in: .whitespaces)
+        let c = draft.code.trimmingCharacters(in: .whitespaces)
         guard !c.isEmpty else { return }
-        code = ""
+        draft.code = ""
         Task { await steward.channelPin(channel, c) }
     }
 }

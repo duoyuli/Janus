@@ -108,6 +108,14 @@ pub(super) struct Binding {
     consented_at: i64,
 }
 
+#[cfg(test)]
+impl Binding {
+    /// One at `stage`, with nobody connecting behind it.
+    pub fn at(stage: Stage) -> Binding {
+        Binding { era: 0, stage, code: Code::default(), consented_at: 0 }
+    }
+}
+
 /// A channel's binding, under one lock: one under way with its task, or how the last ended.
 #[derive(Default)]
 pub(super) enum Bind {

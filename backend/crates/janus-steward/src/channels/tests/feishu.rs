@@ -752,7 +752,7 @@ async fn a_limit_is_waited_out_and_markdown_it_cannot_show_goes_as_words() {
     until("noted", || refused().is_some_and(|m| m["delivery"]["ok"] == false)).await;
     let why = refused().unwrap()["delivery"]["text"].as_str().unwrap().to_string();
     assert!(why.contains("飞书没有收下") && !why.contains("文件"), "{why}");
-    assert_eq!(feishu(&app)["tone"], "green");
+    assert_eq!(feishu(&app)["mark"]["tone"], "gray");
 }
 
 #[tokio::test]
@@ -869,7 +869,7 @@ async fn what_waited_out_a_lapse_goes_once_connected_again() {
     let outcome = || app.k.db.outbox(&brief).unwrap().map(|s| s.outcome);
     until("waits", || outcome() == Some(Delivery::Pending)).await;
     let shown = feishu(&app);
-    assert!(shown["button"].is_null() && shown["open"] == "重新连接", "the ways are shown first: {shown}");
+    assert_eq!(shown["problem"]["actions"][0]["label"], "重新连接", "{shown}");
     assert_eq!(shown["ways"].as_array().unwrap().len(), 2);
     s.lock().unwrap().endpoint_error = None;
     s.lock().unwrap().registers.push_back(made(json!({ "open_id": ME })));

@@ -10,6 +10,11 @@ public sealed class StewardChannels(Json j) : Served(j)
 {
     /// <summary>What the steward's page says of them in its bar, and that one lapsed.</summary>
     public (string Text, bool Lapsed) Bar { get; } = (j["bar"]["text"].Str, j["bar"]["lapsed"].Truthy);
+    /// <summary>What is true of every one of them.</summary>
+    public string Line { get; } = j["line"].Str;
+    /// <summary>The one in sight as the person comes to them.</summary>
+    public string First { get; } = j["first"].Str;
+    /// <summary>In the order they are always listed in.</summary>
     public Many<StewardChannel> Rows { get; } = [.. j["rows"].Array.Select(r => new StewardChannel(r))];
     /// <summary>Where what nobody asked for goes; null with no chat app connected.</summary>
     public ChannelPush? Push { get; } = j["push"].IsNull ? null : ChannelPush.Of(j["push"]);
@@ -21,6 +26,9 @@ public sealed record ChannelPush(string Label, string Line, string To, string Na
 {
     public static ChannelPush Of(Json j) => new(j["label"].Str, j["line"].Str, j["value"].Str, j["name"].Str, [.. j["choices"].Array.Select(c => (c["value"].Str, c["label"].Str))]);
 }
+
+/// <summary>How a chat app stands, on its tab: a dot, and what it means.</summary>
+public sealed record ChannelMark(Tone Tone, string Label);
 
 /// <summary>A way to connect a chat app: how to come by what it asks for, the lines to fill in, and the button that begins and says they read what to know before.</summary>
 public sealed record ChannelWay(string Id, string Name, Many<string> Guide, Many<ChannelInput> Inputs, string Button)
@@ -39,10 +47,12 @@ public sealed record ChannelInput(string Key, string Label, string Placeholder, 
 public sealed class StewardChannel(Json j) : Served(j)
 {
     public string Id { get; } = j["id"].Str;
+    public string Name { get; } = j["name"].Str;
     public ChannelState State { get; } = j["state"].Named(ChannelState.Off);
     /// <summary>It was connected, whether it still holds or not.</summary>
     public bool Linked => State is ChannelState.Connected or ChannelState.Lapsed;
-    public Tone Tone { get; } = j["tone"].Named(Tone.Gray);
+    /// <summary>Null while it is not connected.</summary>
+    public ChannelMark? Mark { get; } = j["mark"].IsNull ? null : new(j["mark"]["tone"].Named(Tone.Gray), j["mark"]["label"].Str);
     public string Title { get; } = j["title"].Str;
     public string Line { get; } = j["line"].Str;
     /// <summary>What to know before connecting.</summary>
@@ -50,13 +60,8 @@ public sealed class StewardChannel(Json j) : Served(j)
     public Problem? Problem { get; } = Problem.Of(j["problem"]);
     /// <summary>What connecting is at; null while it is not under way.</summary>
     public ChannelBinding? Binding { get; } = j["binding"].IsNull ? null : ChannelBinding.Of(j["binding"]);
-    public Many<(string Label, string Value)> Rows { get; } = [.. j["rows"].Array.Select(r => (r["label"].Str, r["value"].Str))];
-    /// <summary>What to know once connected: what happens next where it lapsed, whose answers go where, what else is sent.</summary>
-    public Many<string> Notes { get; } = [.. new[] { j["note"].Str, j["about"]["text"].Str, j["otherRuns"].Str }.Where(s => s.Length > 0)];
     /// <summary>What opens what to know and fill in before connecting.</summary>
     public string Open { get; } = j["open"].Str;
-    /// <summary>What connects it at once, where nothing is filled in first; empty where something is.</summary>
-    public string Connect { get; } = j["button"].Str;
     /// <summary>The ways to connect it, the plain one first.</summary>
     public Many<ChannelWay> Ways { get; } = [.. j["ways"].Array.Select(ChannelWay.Of)];
     public string Cancel { get; } = j["cancel"].Str;

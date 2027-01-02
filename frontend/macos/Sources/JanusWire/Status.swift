@@ -163,7 +163,7 @@ package enum RuntimeJob {
     }
 }
 
-/// A chat channel's connection as the steward view gives it (`stands` in `backend/crates/janus-steward/src/channels/view.rs`).
+/// A chat channel's connection as the steward view gives it (`State` in `backend/crates/janus-steward/src/channels/view.rs`).
 package enum ChannelState: String, CaseIterable {
     case off, binding, connected, lapsed
 

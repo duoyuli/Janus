@@ -48,6 +48,11 @@ def run(ctx, c, bot):
       and way["inputs"][0]["secret"] is True, "连接前写明经过 Telegram 的服务器、不是端到端加密，写着去 @BotFather 怎样拿令牌，令牌框不显示原文")
     both(ctx, c, "steward-telegram-off", "没连时，要知道的几句、拿令牌的步骤和令牌框画出来了", "open settings:channels", "steward-channel telegram open")
 
+    if ctx.app:
+        ctx.app.until(lambda s: s["stewardChannel"] == "wechat", "换到微信", "click 微信")
+        ctx.app.until(lambda s: s["stewardChannel"] == "telegram" and s["stewardChannelsOpen"] == ["telegram"], "换回来", "click Telegram")
+        c(True, "展开着连接步骤时去看微信再回来，步骤还展开着")
+
     press(ctx, "steward-channel telegram connect token=123:not-a-token", "POST", connect, {"given": {"token": "123:not-a-token"}})
     st = same("令牌不对", lambda w: (w["state"], w["problem"]), want=lambda p: p[1] is not None)
     c("令牌不对" in json.dumps(channel(st["steward"], "telegram")["problem"], ensure_ascii=False) and not bot.calls, "不像令牌的不发出去，写着令牌不对")
@@ -75,7 +80,9 @@ def run(ctx, c, bot):
     c(w["title"] == "连到小明（@ming）？" and w["binding"]["who"]["confirm"] == "是我，连接", f"写出点了「开始」的是哪个账号，等用户确认（{w['title']}）")
     shot(ctx, c, "steward-telegram-confirm", "应用：确认账号的一步画出来了（steward-telegram-confirm.png）", "open settings:channels")
     press(ctx, "steward-channel telegram confirm", "POST", "/api/steward/channels/telegram/confirm")
-    same("连上了", lambda w: (w["state"], w["rows"]), want=lambda p: p[0] == "connected")
+    same("连上了", lambda w: (w["state"], w["title"], w["line"]), want=lambda p: p[0] == "connected")
+    w = channel(ctx.api("GET", "/api/steward?lang=zh"), "telegram")
+    c(w["title"].startswith("已连接 · ") and "只认你的账号小明（@ming）" in w["line"] and w["mark"] == {"tone": "gray", "label": "已连接"}, f"一行写着机器人和只认哪个账号（{w['title']}；{w['line']}）")
     secret = os.path.join(ctx.home, "data", "secrets", "steward", "telegram.json")
     c(SECRET in open(secret).read() and SECRET not in json.dumps(ctx.api("GET", "/api/steward?lang=zh")), "令牌只在密钥文件里，视图里没有")
 
@@ -130,9 +137,9 @@ def run(ctx, c, bot):
     shot(ctx, c, "steward-telegram-chat", "应用：对话里 Telegram 来的话和发出的提问画出来了（steward-telegram-chat.png）", "open steward", "steward-tab")
 
     bot.revoked = True
-    st = same("令牌失效", lambda w: (w["state"], w["title"], w["note"]), want=lambda p: p[0] == "lapsed")
+    st = same("令牌失效", lambda w: (w["state"], w["title"], w["problem"]), want=lambda p: p[0] == "lapsed")
     w = channel(st["steward"], "telegram")
-    c(w["title"] == "Telegram · 连接失效" and "@BotFather" in w["note"], "令牌被撤销后写着连接失效、到哪里拿新的")
+    c(w["title"].startswith("连接失效 · ") and w["problem"]["title"] == "Telegram 的连接失效了" and "@BotFather" in w["problem"]["fix"], "令牌被撤销后写着连接失效、到哪里拿新的")
     shot(ctx, c, "steward-telegram-lapsed", "应用：令牌失效的 Telegram 画出来了（steward-telegram-lapsed.png）", "open settings:channels")
     press(ctx, "steward-channel telegram disconnect", "DELETE", "/api/steward/channels/telegram")
     same("断开了", lambda w: w["state"], want=lambda p: p == "off")

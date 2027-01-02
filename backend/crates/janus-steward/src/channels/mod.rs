@@ -229,8 +229,8 @@ impl ChannelKind {
     pub(crate) fn traits(self) -> &'static Traits {
         match self {
             ChannelKind::Wechat => &wechat::TRAITS,
-            ChannelKind::Telegram => &telegram::TRAITS,
             ChannelKind::Feishu => &feishu::TRAITS,
+            ChannelKind::Telegram => &telegram::TRAITS,
         }
     }
 

@@ -1,8 +1,10 @@
 # 管家的聊天渠道
 
-用户把自己的机器人连到管家之后，在手机的聊天应用里说的话就是管家对话里的一条消息，由同一个 Agent 回答，再发回那个应用。现在能连的是[微信](#wechat)、[Telegram](#telegram) 和[飞书（Lark）](#feishu)。代码在 [`janus-steward/src/channels`](../../backend/crates/janus-steward/src/channels)，为什么这样做见[决策：管家的聊天渠道](../decisions/20270101-steward_channels.md)，边界见[安全边界：管家](../operations/20261206-security_steward.md#steward_channels)。
+用户把自己的机器人连到管家之后，在手机的聊天应用里说的话就是管家对话里的一条消息，由同一个 Agent 回答，再发回那个应用。现在能连的是[微信](#wechat)、[飞书（Lark）](#feishu)和 [Telegram](#telegram)。代码在 [`janus-steward/src/channels`](../../backend/crates/janus-steward/src/channels)，为什么这样做见[决策：管家的聊天渠道](../decisions/20270101-steward_channels.md)，边界见[安全边界：管家](../operations/20261206-security_steward.md#steward_channels)。
 
 各渠道共用的部分只写一份：绑定、只听本人、收发不重不漏、发件箱、分段、重试和断线。一个渠道只写自己的协议（[`Channel`](../../backend/crates/janus-steward/src/channels/mod.rs)）、能做什么（[`Traits`](../../backend/crates/janus-steward/src/channels/mod.rs)）和界面上的话（[`Words`](../../backend/crates/janus-steward/src/channels/mod.rs)），放在自己的目录里。共用的部分按 `Traits` 里的声明做，不看是哪个渠道。加一个渠道：加一个 `ChannelKind`，写它的目录，在 `ChannelKind::traits` 和 `ChannelKind::open` 各加一行。
+
+「设置 › 管家 › 聊天渠道」里一个渠道一个标签。各处列出渠道时都按 [`ChannelKind`](../../backend/crates/janus-steward/src/store/channels.rs) 里写的顺序。打开时停在正在连接的那个，没有就停在要处理的，再没有就停在连着的（[`view.rs`](../../backend/crates/janus-steward/src/channels/view.rs) 的 `first`）；打开之后留在用户看着的那个，别的渠道出了事也不跳走，只在标签上加橙色圆点。
 
 <a id="channels"></a>
 ## 谁能说话，能做什么

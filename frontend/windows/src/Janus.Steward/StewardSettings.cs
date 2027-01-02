@@ -51,7 +51,7 @@ public sealed partial class StewardSettings : View
             new("model", null, () => Parts.Block(L.Text("模型"), form, note: L.Text("它读到的内容会发给这个接口。它不用你的 Claude 或 Codex 账号。"))),
             new("thinking", (setup.Thinkings, setup.Thinking, setup.ThinkingNote, refused), () => Parts.Setting(L.Text("思考级别"), setup.ThinkingNote,
                 setup.Thinkings.Count == 0 ? null : Choice(L.Text("思考级别"), setup.Thinkings.Select(t => new Option(t.Id, t.Label)), setup.Thinking, v => ("thinking", v)))),
-            new("channels", null, () => Parts.Block(L.Text("聊天渠道"), new ChannelsSection(store))),
+            new("channels", view.Channels.Line, () => Parts.Block(L.Text("聊天渠道"), new ChannelsSection(store), note: view.Channels.Line)),
             new("wiki", null, () => Parts.Block("Wiki", new Border())),
             .. view.Keeping is var (organize, revisit) ? [
                 new("organize", (setup.OrganizeChoices, setup.OrganizeMinutes, view.Wiki.Line, organize, refused), () => Parts.Setting(L.Text("多久归纳一次"), string.Join('\n', new[] { view.Wiki.Line, organize }.Where(s => s.Length > 0)), Choice(L.Text("多久归纳一次"),

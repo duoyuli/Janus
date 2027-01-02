@@ -4,4 +4,5 @@ mod feishu;
 mod files;
 mod give;
 mod telegram;
+mod view;
 mod wechat;

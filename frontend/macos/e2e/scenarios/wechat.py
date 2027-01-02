@@ -70,7 +70,7 @@ def run(ctx, c, ilink):
     ilink.then(statuses=[{"status": "scaned"}, {"status": "confirmed", "bot_token": "bt-e2e-secret", "ilink_bot_id": "bot-e2e",
                                                   "baseurl": ilink.url, "ilink_user_id": "me@im.wechat"}])
     press(ctx, "steward-channel wechat pin 246810", "POST", "/api/steward/channels/wechat/pin", {"code": "246810"})
-    st = same("连上了", lambda w: (w["state"], w["rows"]), want=lambda p: p[0] == "connected")
+    st = same("连上了", lambda w: (w["state"], w["title"], w["line"]), want=lambda p: p[0] == "connected")
     c(channel(st["steward"], "wechat")["state"] == "connected", "在 Mac 上输入数字后连上了")
     c(any("verify_code=246810" in p for p in ilink.polls[polled:]), "数字随下一次轮询发给 iLink")
     secret = os.path.join(ctx.home, "data", "secrets", "steward", "wechat.json")
@@ -95,9 +95,9 @@ def run(ctx, c, ilink):
     c(msgs[0]["viaLabel"] == "微信" and msgs[1]["delivery"] == {"ok": True, "text": "已发回微信"}, "微信来的话标着「微信」，回答下写「已发回微信」")
     shot(ctx, c, "steward-wechat-chat", "应用：对话里微信的标记和发回的结果画出来了（steward-wechat-chat.png）", "open steward", "steward-tab")
 
-    st = same("已连接的几行", lambda w: (w["state"], w["rows"]), "open settings:channels", want=lambda p: p[0] == "connected")
-    rows = {r["label"]: r["value"] for r in channel(st["steward"], "wechat")["rows"]}
-    c("24 小时内能回你" in rows.get("回复期限", ""), f"已连接：写着回复期限 {rows}")
+    st = same("已连接的一行", lambda w: (w["state"], w["title"], w["line"]), "open settings:channels", want=lambda p: p[0] == "connected")
+    w = channel(st["steward"], "wechat")
+    c(w["line"].startswith("最近收到 ") and w["line"].endswith("之后 24 小时内能回你"), f"已连接：一行写着最近收到和回复期限（{w['line']}）")
     shot(ctx, c, "steward-wechat-connected", "应用：已连接的微信一节画出来了（steward-wechat-connected.png）", "open settings:channels")
 
     # The brief also goes to WeChat once chosen in its panel: at once, within the 24 hours of the
@@ -153,9 +153,9 @@ def run(ctx, c, ilink):
 
     # iLink says the token is no longer good: the tab says the connection lapsed.
     ilink.then(updates=[{"ret": -14, "errcode": -14, "errmsg": "session timeout"}])
-    st = same("连接失效", lambda w: (w["state"], w["title"], w["line"], w["note"], w.get("button")), want=lambda p: p[0] == "lapsed")
+    st = same("连接失效", lambda w: (w["state"], w["title"], w["line"], w["problem"]), want=lambda p: p[0] == "lapsed")
     w = channel(st["steward"], "wechat")
-    c(w["title"] == "微信 · 连接失效" and "一小时后" in w["note"] and w["button"] == "重新连接" and w["disconnect"] == "断开",
+    c(w["title"].startswith("连接失效") and w["problem"]["title"] == "微信的连接失效了" and "一小时后" in w["problem"]["fix"] and w["problem"]["actions"][0]["label"] == "重新连接" and w["disconnect"] == "断开",
       "iLink 说令牌失效后，微信一节写着连接失效、一小时后再试，可以重新连接或断开")
     c(w["confirm"] == channel(ctx.api("GET", "/api/steward?lang=zh"), "wechat")["confirm"] and w["confirm"]["ok"] == "断开",
       "断开前确认框的文字来自服务端")

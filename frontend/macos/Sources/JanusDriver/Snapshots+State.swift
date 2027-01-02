@@ -154,6 +154,7 @@ extension Snapshots {
                 ["preset": c.preset["preset"], "step": JSON(c.key), "ready": JSON(c.ready), "busy": JSON(c.busy), "want": JSON(c.want),
                  "flow": c.flow ?? .null, "preview": c.preview ?? .null, "error": store.sheetProblems.last?.json ?? .null]
             } ?? .null,
+            "stewardChannel": JSON(steward.stewardPanels.channelTab), "stewardChannelsOpen": JSON.array(steward.stewardPanels.channelOpen.sorted().map { JSON($0) }),
             "stewardSkippedOpen": JSON.array(steward.stewardPanels.skippedOpen.sorted().map { JSON($0) }),
             "serviceLost": .bool(store.serviceLostAt != nil),
             // What the briefs page shows: `daily`, `add`, or the number of a routine or a proposal; and what the

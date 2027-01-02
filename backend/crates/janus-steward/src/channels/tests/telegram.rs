@@ -110,8 +110,9 @@ async fn binding_takes_a_token_a_code_and_the_persons_yes() {
 
     let link = app.k.db.channel_link(ChannelKind::Telegram).unwrap().unwrap();
     assert_eq!((link.user_id.as_str(), link.bot_name.as_str()), ("42", "@my_janus_bot"));
-    let rows = page(&app)["rows"].to_string();
-    assert!(rows.contains("@my_janus_bot") && rows.contains("小明（@ming）"), "{rows}");
+    let shown = page(&app);
+    assert_eq!(shown["title"], "已连接 · @my_janus_bot");
+    assert!(shown["line"].as_str().unwrap().ends_with(" · 只认你的账号小明（@ming）"), "{shown}");
 
     // The token is in its file alone.
     let file = app.k.cfg.layout.steward_channel("telegram");
@@ -490,7 +491,7 @@ async fn told_to_wait_it_waits() {
     until("answered", || became(&app, "等等") == Some(Delivery::Sent)).await;
     assert!(began.elapsed() >= Duration::from_secs(1));
     assert_eq!(t.script().texts(), ["收到"]);
-    assert_eq!(page(&app)["tone"], "green", "a limit is not trouble");
+    assert_eq!(page(&app)["mark"]["tone"], "gray", "a limit is not trouble");
 }
 
 /// Telegram out of reach: said so on the page, and once it is back what was said and what was answered
@@ -505,7 +506,7 @@ async fn out_of_reach_it_says_so_and_goes_on_when_it_is_back() {
     t.says(&slow);
     until("taken in", || words(&app).len() == 1).await;
     t.script().down = true;
-    until("said so", || page(&app)["tone"] == "amber").await;
+    until("said so", || page(&app)["mark"]["tone"] == "amber").await;
     let shown = page(&app);
     assert_eq!(shown["state"], "connected");
     assert!(shown["problem"].to_string().contains("Telegram"), "{shown}");
@@ -522,7 +523,7 @@ async fn out_of_reach_it_says_so_and_goes_on_when_it_is_back() {
     })
     .await;
     assert_eq!(t.script().texts(), ["收到", "收到"]);
-    until("well again", || page(&app)["tone"] == "green" && page(&app)["problem"].is_null()).await;
+    until("well again", || page(&app)["mark"]["tone"] == "gray" && page(&app)["problem"].is_null()).await;
 }
 
 /// Another program receiving for the bot is said so, and it goes on once that one stops; Janus
@@ -552,7 +553,7 @@ async fn a_revoked_token_stops_it_until_connected_again() {
     let link = app.k.db.channel_link(ChannelKind::Telegram).unwrap().unwrap();
     assert_eq!(link.lapse.map(|x| x.how), Some(Lapse::Stopped));
     let shown = page(&app);
-    assert!(shown["note"].as_str().unwrap().contains("@BotFather") && shown["ways"].is_array(), "{shown}");
+    assert!(shown["problem"]["fix"].as_str().unwrap().contains("拿到新的令牌") && shown["ways"].is_array(), "{shown}");
     let polls = t.script().asked("getUpdates").len();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(t.script().asked("getUpdates").len(), polls, "no longer asked");

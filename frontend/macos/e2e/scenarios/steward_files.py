@@ -8,7 +8,8 @@ import time
 from lib import wait
 from scenarios import scenario
 from scenarios.steward import ask, call, channel, press, same_view, shot
-from stand_in_feishu import Feishu, card_words, made, words
+from stand_in_channels import connect_all
+from stand_in_feishu import Feishu, card_words, words
 from stand_in_feishu import message as in_feishu
 from stand_in_ilink import ILink, message as in_wechat
 from stand_in_steward import stand_in_sidecar
@@ -17,7 +18,7 @@ from stand_in_telegram import ME, TOKEN, Telegram
 
 @scenario("steward-files", own=True, budget=90)
 def steward_files(ctx, c):
-    """在 Telegram、微信和飞书里和管家收发文件：连接前写明文件也经过它们的服务器；发来的文件收下、显示在消息下面、管家读得到内容，大小和名字照原样写，名字不当路径用；在聊天应用里要的文件，在回答之后发到提问的那一边，内容一个字节不差，回答下写着发到了哪里；在应用里说的、转发来的话发不出文件，以 . 开头的、符号链接指过去的、Janus 自己的数据也发不出去，并说明原因；上传一半时服务被杀掉再启动，文件照样发到、只发一次，回答不重发；飞书应用没有上传权限时，聊天和设置里都写明怎么开，开好后自己恢复；清空对话后收到的文件删掉"""
+    """在微信、飞书和 Telegram 里和管家收发文件：连接前写明文件也经过它们的服务器；发来的文件收下、显示在消息下面、管家读得到内容，大小和名字照原样写，名字不当路径用；在聊天应用里要的文件，在回答之后发到提问的那一边，内容一个字节不差，回答下写着发到了哪里；在应用里说的、转发来的话发不出文件，以 . 开头的、符号链接指过去的、Janus 自己的数据也发不出去，并说明原因；上传一半时服务被杀掉再启动，文件照样发到、只发一次，回答不重发；设置里三个渠道各一个标签，按固定的顺序，先停在要处理的那个，点标签换着看；飞书应用没有上传权限时，聊天和设置里都写明怎么开，开好后自己恢复；清空对话后收到的文件删掉"""
     bot, ilink, feishu = Telegram(), ILink(), Feishu()
     try:
         with ctx.private("steward-files", JANUS_TELEGRAM_URL=bot.url, JANUS_WECHAT_URL=ilink.url, JANUS_FEISHU_URL=feishu.url) as ctx:
@@ -34,29 +35,37 @@ def write(path, content):
     return path
 
 
+def tabs(ctx, c, what, first, titles):
+    """Settings come to with the tab of `first` in sight; each tab picked shows its own channel alone, one line and one button, starting as `titles` has it."""
+    st = same_view(ctx, what, lambda a: a["channels"]["rows"], "open settings:channels")
+    shown = st["steward"]["channels"]
+    c([r["name"] for r in shown["rows"]] == ["微信", "飞书", "Telegram"] and shown["first"] == first and all(channel(st["steward"], k)["title"].startswith(t) for k, t in titles.items()),
+      f"{what}：按微信、飞书、Telegram 的顺序，先停在 {first}（{[r['title'] for r in shown['rows']]}）")
+    if ctx.app:
+        ctx.app.until(lambda s: s["stewardChannel"] == first, f"先停在 {first}", "open steward", "open settings:channels")
+        for r in shown["rows"]:
+            ctx.app.until(lambda s: s["stewardChannel"] == r["id"], f"点标签换到{r['name']}", f"click {r['name']}")
+            shot(ctx, c, f"steward-channels-{r['id']}-{r['state']}{'-amiss' if r['problem'] else ''}", f"应用：{what}，换到{r['name']}")
+        ctx.app.do(f"click {channel(st['steward'], first)['name']}")
+        for look in ("light", "dark"):
+            shot(ctx, c, f"steward-channels-{'amiss' if shown['bar']['lapsed'] else 'all'}-{look}", f"应用：{what}（{look}）", f"appearance {look}")
+        ctx.app.do("appearance light")
+    return st
+
+
 def run(ctx, c, bot, ilink, feishu):
     stand_in_sidecar(ctx.home, ctx.python)
     view = lambda: ctx.api("GET", "/api/steward?lang=zh")
-    at = "/api/steward/channels"
     mine = os.path.join(ctx.host_home, "文稿 steward files")
     ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "key": "sk-e2e-files-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
     intros = {r["id"]: "\n".join(r["intro"]) for r in view()["channels"]["rows"]}
     c(all("文件" in i for i in intros.values()), "三个渠道连接前都写明文件也经过它们的服务器")
 
-    # Connect the three.
-    ctx.api("POST", f"{at}/telegram/connect", {"given": {"token": TOKEN}})
-    qr = wait(lambda: (channel(view(), "telegram")["binding"] or {}).get("qr"), "Telegram 的二维码", 60)
-    bot.says("/start " + qr.split("start=")[1])
-    wait(lambda: (channel(view(), "telegram")["binding"] or {}).get("who"), "Telegram 等确认", 60)
-    ctx.api("POST", f"{at}/telegram/confirm")
-    ilink.then(statuses=[{"status": "scaned"}, {"status": "confirmed", "bot_token": "bt-e2e-secret", "ilink_bot_id": "bot-e2e", "baseurl": ilink.url, "ilink_user_id": "me"}])
-    ctx.api("POST", f"{at}/wechat/connect", {})
-    feishu.registers.append(made())
-    ctx.api("POST", f"{at}/feishu/connect", {})
-    for kind in ("telegram", "wechat", "feishu"):
-        wait(lambda: channel(view(), kind)["state"] == "connected", f"{kind} 连上", 60)
-    wait(lambda: feishu.conn, "飞书的长连接", 20)
+    connect_all(ctx.api, bot, ilink, feishu)
+    st = tabs(ctx, c, "三个都连着", "wechat", {"wechat": "已连接", "feishu": "已连接 · Janus 管家", "telegram": "已连接 · "})
+    push = st["steward"]["channels"]["push"]
+    c([x["label"] for x in push["choices"]] == ["微信", "飞书", "Telegram"] and push["name"] == "Telegram", f"「主动提醒发到」按同样的顺序列出三个，默认发给最先连上的 Telegram（{push['name']}）")
 
     def rows(kind="reply"):
         """The files under the messages of `kind`, oldest first: each one's name, how it went, and where it is."""
@@ -153,9 +162,10 @@ def run(ctx, c, bot, ilink, feishu):
     told = wait(lambda: next((words(m) for m in feishu.sent if "im:resource:upload" in words(m)), None), "聊天里写着怎样开权限", 60)
     st = same_view(ctx, "设置里写着还不能发文件", lambda a: (lambda w: (w["title"], w["problem"]))(channel(a, "feishu")), "open settings:channels", want=lambda p: p[1] is not None)
     w = channel(st["steward"], "feishu")
-    c(w["title"] == "飞书 · 还不能发文件" and w["state"] == "connected" and "im:resource:upload" in w["problem"]["actions"][0]["to"]["url"],
+    c(w["mark"] == {"tone": "amber", "label": "要处理"} and w["state"] == "connected" and "im:resource:upload" in w["problem"]["actions"][0]["to"]["url"],
       f"飞书应用没有上传权限：聊天和设置里都写明怎么开（{told.splitlines()[0]}）")
     shot(ctx, c, "steward-files-feishu", "应用：飞书还不能发文件的说明和按钮画出来了（steward-files-feishu.png）", "open settings:channels", "scroll-end")
+    tabs(ctx, c, "飞书要处理", "feishu", {"wechat": "已连接", "feishu": "已连接 · Janus 管家", "telegram": "已连接 · "})
     feishu.barred = False
     feishu.hand("e3", in_feishu("om_3", "ou_me", "开好了，再发\n" + call("send_file", {"path": report})))
     wait(lambda: channel(view(), "feishu")["problem"] is None, "开好后提示消失", 60)

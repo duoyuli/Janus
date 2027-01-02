@@ -387,7 +387,7 @@ impl Steward {
             "这次升级后，你可以在聊天应用里把文件发给管家，也可以让它把文件发给你：",
             "Since this upgrade you can send the steward files in your chat app, and have it send you files:"
         )];
-        for link in &links {
+        for link in super::view::in_order(&links) {
             lines.push(format!("- {}", super::view::files_line(link.channel.name(l), l)));
             // It was connected before Janus asked for this.
             if let Some(of) = link.channel.traits().permit {

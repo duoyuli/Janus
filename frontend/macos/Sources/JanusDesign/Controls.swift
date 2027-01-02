@@ -201,6 +201,16 @@ extension ToggleStyle where Self == JanusToggleStyle {
     package static var janus: JanusToggleStyle { JanusToggleStyle() }
 }
 
+/// How one of a few stands, before its words: a dot, and what it means for who does not see it.
+package struct SegmentMark {
+    let tone: Tone
+    let label: String
+    package init(_ tone: Tone, _ label: String) {
+        self.tone = tone
+        self.label = label
+    }
+}
+
 /// One of a few, side by side: the parts of a page, the ways a thing can be. The chosen one stands
 /// on its own ground.
 package struct Segmented<T: Hashable>: View {
@@ -208,17 +218,19 @@ package struct Segmented<T: Hashable>: View {
     @Binding var selection: T
     let label: String
     let title: (T) -> String
-    package init(_ items: [T], selection: Binding<T>, label: String, title: @escaping (T) -> String) {
+    let mark: (T) -> SegmentMark?
+    package init(_ items: [T], selection: Binding<T>, label: String, mark: @escaping (T) -> SegmentMark? = { _ in nil }, title: @escaping (T) -> String) {
         self.items = items
         _selection = selection
         self.label = label
+        self.mark = mark
         self.title = title
     }
 
     package var body: some View {
         HStack(spacing: 0) {
             ForEach(items, id: \.self) { item in
-                Segment(title: title(item), on: item == selection) { selection = item }
+                Segment(title: title(item), mark: mark(item), on: item == selection) { selection = item }
             }
         }
         .padding(2)
@@ -231,20 +243,26 @@ package struct Segmented<T: Hashable>: View {
 
 private struct Segment: View {
     let title: String
+    let mark: SegmentMark?
     let on: Bool
     let pick: () -> Void
     @Local private var id = UUID()
 
     var body: some View {
         Button(action: pick) {
-            Text(title)
-                .font(on ? .text.weight(.medium) : .text)
-                .foregroundStyle(on ? Color.ink : .dim)
+            HStack(spacing: 7) {
+                if let mark { Circle().fill(mark.tone.color).frame(width: 7, height: 7) }
+                Text(title)
+                    .font(on ? .text.weight(.medium) : .text)
+                    .foregroundStyle(on ? Color.ink : .dim)
+            }
                 .padding(.horizontal, 12).frame(minHeight: 28)
                 .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.inside(Radius.field, gap: 2)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.bare)
+        .accessibilityLabel(title)
+        .accessibilityValue(mark?.label ?? "")
         .accessibilityAddTraits(on ? .isSelected : [])
         .probedButton(title, id: id, action: pick)
     }
