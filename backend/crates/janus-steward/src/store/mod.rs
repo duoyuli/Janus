@@ -280,7 +280,7 @@ pub struct Message {
     pub text: String,
     /// What the person passed on and somebody else wrote: its words, empty when a picture or a file came
     /// without any; none when nothing in the message was passed on, as far as the channel says.
-    pub passed_on: Option<String>,
+    pub forwarded: Option<String>,
     /// What Janus noted under it: the pictures that did not come through.
     pub note: String,
     pub at: i64,
@@ -302,19 +302,19 @@ pub struct Message {
 impl Message {
     /// Whether it is the person's own words and nothing came with them.
     pub(crate) fn only_words(&self) -> bool {
-        self.images.is_empty() && self.files.is_empty() && self.passed_on.is_none() && self.note.is_empty()
+        self.images.is_empty() && self.files.is_empty() && self.forwarded.is_none() && self.note.is_empty()
     }
 
     /// The words that came in it, whoever wrote them: what was passed on stands after `FORWARDED`.
     pub(crate) fn words(&self) -> String {
-        let passed = self.passed_on.as_deref().map(|p| format!("{}\n{}", crate::channels::FORWARDED, p.trim()));
+        let passed = self.forwarded.as_deref().map(|p| format!("{}\n{}", crate::channels::FORWARDED, p.trim()));
         let parts = [Some(self.text.trim()), passed.as_deref().map(str::trim)];
         parts.into_iter().flatten().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n")
     }
 
     /// Its words, then what Janus noted under them, as they are shown.
     pub(crate) fn shown(&self) -> String {
-        if self.passed_on.is_none() && self.note.is_empty() {
+        if self.forwarded.is_none() && self.note.is_empty() {
             return self.text.clone();
         }
         let words = self.words();
@@ -323,7 +323,7 @@ impl Message {
 
     /// Whether any words came in it, whoever wrote them.
     pub(crate) fn has_words(&self) -> bool {
-        [Some(&self.text), self.passed_on.as_ref()].into_iter().flatten().any(|t| !t.trim().is_empty())
+        [Some(&self.text), self.forwarded.as_ref()].into_iter().flatten().any(|t| !t.trim().is_empty())
     }
 }
 
@@ -403,7 +403,7 @@ pub(crate) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
         pages: json(r, 7)?,
         calls: json(r, 8)?,
         files: json(r, 9)?,
-        passed_on: r.get(10)?,
+        forwarded: r.get(10)?,
         note: r.get(11)?,
     })
 }
@@ -1017,7 +1017,7 @@ impl StewardDb for Db {
 
     fn messages(&self, since: i64) -> Result<Vec<Message>> {
         self.rows(
-            "SELECT id, kind, text, at, via, images, looked, pages, calls, files, passed_on, note FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
+            "SELECT id, kind, text, at, via, images, looked, pages, calls, files, forwarded, note FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
             params![since],
             message_of,
         )
@@ -1027,7 +1027,7 @@ impl StewardDb for Db {
         let conn = self.conn();
         Ok(conn
             .query_row(
-                "SELECT id, kind, text, at, via, images, looked, pages, calls, files, passed_on, note FROM steward_messages WHERE id = ?1",
+                "SELECT id, kind, text, at, via, images, looked, pages, calls, files, forwarded, note FROM steward_messages WHERE id = ?1",
                 params![id],
                 message_of,
             )
@@ -1074,7 +1074,7 @@ impl StewardDb for Db {
         let conn = self.conn();
         let (upto_at, upto_id) = c.summary.as_ref().map_or((i64::MIN, ""), |s| (s.upto_at, s.upto_id.as_str()));
         let mut stmt = conn.prepare(
-            "SELECT id, kind, text, at, via, images, looked, pages, calls, files, passed_on, note FROM steward_messages
+            "SELECT id, kind, text, at, via, images, looked, pages, calls, files, forwarded, note FROM steward_messages
              WHERE at >= ?1 AND (at, id) > (?2, ?3) ORDER BY at, id",
         )?;
         let rows = stmt.query_map(params![c.since, upto_at, upto_id], message_of)?;
@@ -1084,7 +1084,7 @@ impl StewardDb for Db {
     fn numbered_messages(&self) -> Result<Vec<(i64, Message)>> {
         let since = self.conversation()?.since;
         self.rows(
-            "SELECT id, kind, text, at, via, images, looked, pages, calls, files, passed_on, note, n FROM steward_messages WHERE at >= ?1 ORDER BY n",
+            "SELECT id, kind, text, at, via, images, looked, pages, calls, files, forwarded, note, n FROM steward_messages WHERE at >= ?1 ORDER BY n",
             params![since],
             |r| Ok((r.get(12)?, message_of(r)?)),
         )
@@ -1200,7 +1200,7 @@ impl StewardDb for Db {
                     via: Via::App,
                     images: vec![],
                     files: vec![],
-                    passed_on: None,
+                    forwarded: None,
                     note: String::new(),
                     looked: vec![],
                     calls: vec![],
@@ -1448,7 +1448,7 @@ fn stored<T: Serialize>(list: &[T]) -> String {
 
 pub(crate) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result<()> {
     conn.execute(
-        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages, calls, seen, files, passed_on, note)
+        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages, calls, seen, files, forwarded, note)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             m.id,
@@ -1463,7 +1463,7 @@ pub(crate) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result
             // A brief is new to the person until they look at it (`RoutineDb::brief_seen`).
             m.kind != MessageKind::Brief,
             stored(&m.files),
-            m.passed_on,
+            m.forwarded,
             m.note
         ],
     )?;

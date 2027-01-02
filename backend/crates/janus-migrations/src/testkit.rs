@@ -172,7 +172,7 @@ pub fn before_files(conn: &Connection) {
     conn.execute_batch("DROP TABLE IF EXISTS steward_sent_files;").unwrap();
     for (table, column) in [
         ("steward_messages", "files"),
-        ("steward_messages", "passed_on"),
+        ("steward_messages", "forwarded"),
         ("steward_messages", "note"),
         ("steward_dispatches", "files"),
     ] {

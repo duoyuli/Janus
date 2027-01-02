@@ -178,7 +178,7 @@ CREATE TABLE "steward_messages" (
            images TEXT NOT NULL DEFAULT '[]',
            looked TEXT NOT NULL DEFAULT '[]',
            pages TEXT NOT NULL DEFAULT '[]'
-         , calls TEXT NOT NULL DEFAULT '[]', seen INTEGER NOT NULL DEFAULT 1, files TEXT NOT NULL DEFAULT '[]', passed_on TEXT, note TEXT NOT NULL DEFAULT '');
+         , calls TEXT NOT NULL DEFAULT '[]', seen INTEGER NOT NULL DEFAULT 1, files TEXT NOT NULL DEFAULT '[]', forwarded TEXT, note TEXT NOT NULL DEFAULT '');
 CREATE TABLE steward_troubles (
                    kind TEXT NOT NULL, subject TEXT NOT NULL, part TEXT NOT NULL, since INTEGER NOT NULL,
                    told_at INTEGER, message TEXT, until INTEGER, PRIMARY KEY (kind, subject, part));

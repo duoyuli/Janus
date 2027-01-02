@@ -396,7 +396,7 @@ async fn pictures_come_with_their_words_and_an_album_is_one_message() {
         m["forward_origin"] = json!({ "type": "user" });
         t.message(ME, ME, m);
     }
-    let passed = || app.k.db.messages(0).unwrap().into_iter().find_map(|m| m.passed_on.map(|p| (m.text, p)));
+    let passed = || app.k.db.messages(0).unwrap().into_iter().find_map(|m| m.forwarded.map(|p| (m.text, p)));
     until("here", || passed().is_some()).await;
     assert_eq!(passed().unwrap(), (String::new(), "甲\n乙".to_string()));
     until("answered", || became(&app, "") == Some(Delivery::Sent)).await;

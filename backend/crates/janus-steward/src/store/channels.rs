@@ -498,7 +498,7 @@ impl ChannelsDb for Db {
 
     fn unanswered(&self) -> Result<Vec<(super::Message, bool)>> {
         self.rows(
-            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked, m.pages, m.calls, m.files, m.passed_on, m.note, o.outcome = ?3
+            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked, m.pages, m.calls, m.files, m.forwarded, m.note, o.outcome = ?3
              FROM steward_outbox o JOIN steward_messages m ON m.id = o.message
              WHERE o.kind = ?1 AND o.outcome IN (?2, ?3) ORDER BY m.at, m.id",
             params![OutboxKind::Answer.as_str(), Delivery::Pending.as_str(), Delivery::Again.as_str()],

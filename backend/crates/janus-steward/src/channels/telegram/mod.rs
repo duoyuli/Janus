@@ -266,7 +266,7 @@ fn incoming(updates: &[Value]) -> Vec<Incoming> {
         let file = file_of(m);
         // Somebody else wrote it, a picture or a file without a word too: passed on, or made by a bot they called
         // on in the chat (`@bot …`).
-        let (text, passed_on) = match m["forward_origin"].is_object() || m["via_bot"].is_object() {
+        let (text, forwarded) = match m["forward_origin"].is_object() || m["via_bot"].is_object() {
             true => (None, Some(words.unwrap_or_default())),
             false => (words, None),
         };
@@ -279,7 +279,7 @@ fn incoming(updates: &[Value]) -> Vec<Incoming> {
             one.pictures.truncate(janus_model::attachments::MAX_IMAGES);
             one.files.extend(file);
             one.text = both(one.text.take(), text);
-            one.passed_on = both(one.passed_on.take(), passed_on);
+            one.forwarded = both(one.forwarded.take(), forwarded);
             continue;
         }
         let sent = m["date"].as_i64().map_or_else(now_ms, |s| (s * 1000 + 999).min(now_ms()));
@@ -287,7 +287,7 @@ fn incoming(updates: &[Value]) -> Vec<Incoming> {
         let key = Some(format!("{}/{}", m["chat"]["id"], m["message_id"]));
         let pictures = picture_of(m).into_iter().collect();
         let (context, files) = (String::new(), file.into_iter().collect());
-        out.push((album, Incoming { key, from, at, context, text, passed_on, pictures, files }));
+        out.push((album, Incoming { key, from, at, context, text, forwarded, pictures, files }));
     }
     out.into_iter().map(|(_, m)| m).collect()
 }

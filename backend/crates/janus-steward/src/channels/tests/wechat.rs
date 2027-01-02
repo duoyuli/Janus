@@ -1676,7 +1676,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         via: Via::Channel(ChannelKind::Wechat),
         images: vec![],
         files: vec![],
-        passed_on: None,
+        forwarded: None,
         note: String::new(),
         looked: vec![],
         calls: vec![],

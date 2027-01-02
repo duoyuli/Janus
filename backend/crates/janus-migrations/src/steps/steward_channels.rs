@@ -61,7 +61,7 @@ pub fn wechat_is_one_of_the_channels(tx: &Transaction) -> Result<usize> {
 /// is a row, with how far it got. What somebody else wrote and the person passed on, and what Janus noted
 /// under a message, stand apart from the person's words.
 pub const FILES_GO_THROUGH_THEM: &str = "ALTER TABLE steward_messages ADD COLUMN files TEXT NOT NULL DEFAULT '[]';
-     ALTER TABLE steward_messages ADD COLUMN passed_on TEXT;
+     ALTER TABLE steward_messages ADD COLUMN forwarded TEXT;
      ALTER TABLE steward_messages ADD COLUMN note TEXT NOT NULL DEFAULT '';
      ALTER TABLE steward_dispatches ADD COLUMN files TEXT NOT NULL DEFAULT '[]';
      CREATE TABLE steward_sent_files (
@@ -73,7 +73,7 @@ pub const FILES_GO_THROUGH_THEM: &str = "ALTER TABLE steward_messages ADD COLUMN
 /// pictures that did not come through, after them: each goes where it now stands. Run again, it changes nothing.
 pub fn words_are_the_persons_own(tx: &Transaction) -> Result<usize> {
     let mut of = tx.prepare(
-        "SELECT id, text FROM steward_messages WHERE kind = 'user' AND via <> 'app' AND passed_on IS NULL AND note = ''",
+        "SELECT id, text FROM steward_messages WHERE kind = 'user' AND via <> 'app' AND forwarded IS NULL AND note = ''",
     )?;
     let all = of.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<(String, String)>, _>>()?;
     let mut changed = 0;
@@ -89,7 +89,7 @@ pub fn words_are_the_persons_own(tx: &Transaction) -> Result<usize> {
         }
         let text = if passed.is_some() { "" } else { &words };
         changed += tx.execute(
-            "UPDATE steward_messages SET text = ?2, passed_on = ?3, note = ?4 WHERE id = ?1",
+            "UPDATE steward_messages SET text = ?2, forwarded = ?3, note = ?4 WHERE id = ?1",
             params![id, text, passed, note],
         )?;
     }

@@ -228,7 +228,7 @@ pub(in crate::channels) fn incoming(v: &Value) -> Incoming {
         context: v["context_token"].as_str().unwrap_or_default().to_string(),
         text,
         // iLink does not say when a message was passed on.
-        passed_on: None,
+        forwarded: None,
         pictures,
         files,
     }

@@ -109,7 +109,7 @@ async fn a_message_names_none_settled_meanwhile() {
         via: crate::store::Via::App,
         images: vec![],
         files: vec![],
-        passed_on: None,
+        forwarded: None,
         note: String::new(),
         looked: vec![],
         calls: vec![],

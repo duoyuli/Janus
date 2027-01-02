@@ -422,7 +422,7 @@ fn words_passed_on_and_notes_are_apart_from_the_persons_own() {
         for step in steps {
             apply(&tx, step, &given(None)).unwrap();
         }
-        let sql = "SELECT text, passed_on, note FROM steward_messages WHERE id = ?1";
+        let sql = "SELECT text, forwarded, note FROM steward_messages WHERE id = ?1";
         let is: (String, Option<String>, String) =
             tx.query_row(sql, [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
         assert_eq!(is, (text.to_string(), passed.map(str::to_string), note), "{id}");

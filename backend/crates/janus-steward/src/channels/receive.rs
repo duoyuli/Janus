@@ -49,8 +49,8 @@ pub(crate) struct Incoming {
     /// The words the person wrote themselves, a voice message's as the channel heard them; none when it has
     /// none to read.
     pub text: Option<String>,
-    /// What of it somebody else wrote, where the channel says so (`Message::passed_on`).
-    pub passed_on: Option<String>,
+    /// What of it somebody else wrote, where the channel says so (`Message::forwarded`).
+    pub forwarded: Option<String>,
     /// The pictures in it, to fetch when it is answered.
     pub pictures: Vec<Media>,
     /// The files in it, as well.
@@ -315,12 +315,12 @@ impl Steward {
                 continue;
             }
             last_in = last_in.max(Some(m.at));
-            let passed = m.passed_on.as_deref().is_some_and(|t| !t.trim().is_empty());
+            let passed = m.forwarded.as_deref().is_some_and(|t| !t.trim().is_empty());
             let more = m.pictures.len() + m.files.len() + usize::from(passed);
             let mut said = Steward::steward_said(m.text.as_deref().unwrap_or_default(), Via::Channel(kind), more);
             if let Some(said) = &mut said {
                 said.files = files::listed(&m.files);
-                said.passed_on.clone_from(&m.passed_on);
+                said.forwarded.clone_from(&m.forwarded);
             }
             // Seen per bot: nothing says message ids are unique across them.
             let key = m.key.as_ref().map(|k| format!("{}/{k}", link.bot_id));
@@ -378,7 +378,6 @@ impl Steward {
     /// See to what comes in `rx` for connection `conn`, each kind in a line of its own, so that fetching or
     /// uploading a file, which takes as long as it takes, holds up no button pressed and nothing that waits to go.
     /// A message, and the files of an answer, still come only after what was to go before them went.
-    // @project-doc docs/domains/20261206-steward_channels.md#channels_outbox
     pub(super) async fn answer_channel(self: Arc<Self>, conn: Arc<Conn>, mut rx: mpsc::UnboundedReceiver<Reply>) {
         let (to_go, going) = mpsc::unbounded_channel();
         let (to_answer, answering) = mpsc::unbounded_channel();

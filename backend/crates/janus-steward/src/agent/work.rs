@@ -601,7 +601,7 @@ impl Steward {
             via,
             images: vec![],
             files: vec![],
-            passed_on: None,
+            forwarded: None,
             note: String::new(),
             looked: vec![],
             calls: vec![],

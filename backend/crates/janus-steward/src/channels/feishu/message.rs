@@ -97,7 +97,7 @@ fn said(event: &Value) -> Option<Incoming> {
         context: message.to_string(),
         text,
         // The platform does not say when a message was passed on.
-        passed_on: None,
+        forwarded: None,
         // A picture is asked for with the message it is in.
         pictures: pictures.into_iter().map(|p| media(message, &p, "image")).collect(),
         files,
