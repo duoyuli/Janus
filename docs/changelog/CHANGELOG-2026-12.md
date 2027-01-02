@@ -4,6 +4,48 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.31
+
+**Mac 和 Windows**
+
+- 改进：Agent 之间的每一步协作，在对话里都写得清：谁派的、谁问的、谁批准的、谁停下的、为什么。管家看了几次进展、什么没做成，也写在它的回答下面；值班派出去的活交回来时，在值班的对话里各有一行。
+- 改进：命令等批准时写「要运行 …，等谁审批」，不再写成正在运行。被拒绝的写「没有运行 …」，也不算运行过。
+- 改进：提问和审批只有一张卡片，转给别人后只留最新的一张，不再在几处重复。还在等接口人或负责人决定的，不催你；轮到你了才停在输入框上方。
+- 改进：管家替你转达的话写明是管家说的，你的原话另起一段。以前的对话更新后也会改过来。
+- 改进：一轮很长时，页底也写着正在做什么，不用翻回开头。
+- 改进：协作者自己的对话里，能看到它依赖的子任务正在返工，或结论改了。
+- 改进：团队任务里只在等负责人的，不再用红色；红色只留给等你处理的。用量里等你和等负责人的时间也分开算。
+- 修复：命令批准以后，卡片上的命令少了星号和下划线，例如 `*_old*.csv` 写成 `_old.csv`。批准时看到的、实际运行的一直是对的。
+- 修复：管家停掉一个 Agent 后，又把它停下之前的半句话当成回复发给你，也发到微信。
+- 修复：换人重做以后，之前的开工和结果改写成新的人。现在仍写当时的人。
+- 修复：做完的一轮又变回「正在工作」，或用时突然变短。
+- 修复：没做成的事被后来别的成功盖住，看不出来。
+- 修复：Agent 自己收回的提问，写成是你回复了。更新前的记录不变。
+- 修复：对话里露出工具名、内部编号和 Janus 写给 Agent 的说明。
+- 修复：值班或对话删掉以后，它派出的活开头写成是你说的。
+- 修复：中文名字旁边多出空格、英文名字旁边缺空格，以及几处不通顺的英文。
+- 数据版本升到 172。升级前照常自动备份。
+
+**Mac and Windows**
+
+- Improved: a conversation now says each step agents take together: who handed the work out, who asked, who approved, who stopped it and why. Under the steward's answers you see how often it checked progress and what it could not do, and work a Loop handed out comes back as a line each in the Loop's conversation.
+- Improved: a command waiting for approval says so, and who it waits for, instead of looking as if it were running. A command that was refused reads "Did not run" and no longer counts as run.
+- Improved: a question or an approval has one card. When it is passed on, only the newest stays, and it is no longer repeated in several places. While the liaison or the lead is still deciding, you are not asked; it stops above the message box once it is yours to answer.
+- Improved: what the steward passes on for you is shown as the steward's, with your own words set apart. Earlier conversations change too after the update.
+- Improved: in a long turn, the end of the page also says what is going on, so you don't have to scroll back up.
+- Improved: a collaborator's own conversation shows when a subtask it builds on is being redone or its conclusion was revised.
+- Improved: in a team task, what only waits for the lead is no longer red. Red is kept for what waits for you. The usage panel also counts the time spent waiting for you and for the lead apart.
+- Fixed: once a command was approved, its card lost asterisks and underscores, so `*_old*.csv` read `_old.csv`. What you saw when approving, and what ran, was always right.
+- Fixed: after the steward stopped an agent, it sent you the half sentence from before the stop as a reply, on WeChat too.
+- Fixed: when a subtask was given to someone else, its earlier starts and results changed to the new name. They now keep who it was then.
+- Fixed: a finished turn went back to "Working", or its time suddenly got shorter.
+- Fixed: something that could not be done was hidden when something else later succeeded.
+- Fixed: a question the agent took back itself said that you had replied. Records from before the update stay as they are.
+- Fixed: conversations showed tool names, internal ids and Janus's notes to agents.
+- Fixed: once a Loop or a chat was deleted, the work it had handed out opened with its words as if you had said them.
+- Fixed: extra spaces beside Chinese names, missing ones beside English names, and some English that read badly.
+- The data version is now 172. A backup is made before the upgrade, as always.
+
 ## 2026.12.30.1
 
 **Mac 和 Windows**

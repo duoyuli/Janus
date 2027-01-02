@@ -4,6 +4,68 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2027.01.02.3
+
+**Mac 和 Windows**
+
+- 改进：模型的服务商临时出错、限流或断线时，管家会等它恢复，再从断开的地方接着做，做过的事不会重做，不用你再发一遍。等的时候界面写明在等什么，超过 10 秒也在聊天应用里说一声。最多等 5 分钟，还不行就写明试了几次、是什么原因。密钥不对、额度用完这类等也没用的，照旧马上告诉你。
+- 改进：管家调用模型失败时，写明是服务商出错、回答中途断开还是额度用完。以前有几种情况看不出原因。
+- 修复：服务商出错时，手动收集误报「没有新内容」，账号卡片显示「连不上」。现在马上说明是模型的问题。
+- 改进：资源库更新来源失败时，来源旁边写明原因和下一步，更新成功后消失。
+- 改进：GitHub 发新版的通知可以点开仓库的发布页。
+- 改进：新建数字员工时，默认用你的默认 Agent。以前用的是第一个可用的。
+- 改进：英文界面里，「临时对话」统一叫 Temporary Chat。
+- 修复：任务进行中改了带脚本的 Skill，已经开工的成员就调用不了它。现在他们继续用开工时的那份。
+- 修复：对话变成任务的那一刻 Janus 意外退出，对话的文件可能只移了一半。现在重启后放回原处，对话和文件都在。
+- 修复：Claude Code 刚自己开始一轮时撤回第一条消息，会一直等下去。
+- 修复：Grok 盯着后台命令时的中途汇报没有显示。
+- 修复：负责人换到替补 Agent 时，可能误关刚打开的新会话。
+- 修复：负责人派活时，依赖或负责的文件写错格式会被当作没写。现在退回给它，并说明正确的写法。
+- 修复：检查 Agent 时同时改动它，例如选备用 Agent，改动可能丢失，或者一直显示「检查中」。
+
+**Mac**
+
+- 改进：在单独的窗口里打开长文档快得多，滑动时也只画看得见的部分。
+- 改进：打开设置更快；侧栏里有人在工作时，来回滑动不再重做滑出去的行。
+- 改进：打开系统的「键盘导航」后，可以用 Tab 走到回复下面的「复制」，按回车复制。
+- 改进：「观看演示」重新录制，聊天渠道写全微信、飞书和 Telegram。
+- 修复：开着「减弱动态效果」时，在管家页点「看看」，草稿有时没有停在画面中间。
+
+**Windows**
+
+- 改进：管家的「跟进」和「记录」打开更快。八十条跟进时，最长的一次卡顿从约 340 毫秒降到 100 毫秒以内。
+- 修复：Janus 意外退出后再打开，有时没有接管还在运行的服务，退出 Janus 后它仍留在后台。
+
+**Mac and Windows**
+
+- Improved: when the model's provider fails for a moment, limits requests or drops the connection, the steward waits and goes on from where it stopped. Nothing already done is repeated, and you need not send your message again. The page says what it is waiting for, and after 10 seconds so does your chat app. After 5 minutes at most it says how often it tried and why it failed. A wrong key or a used-up quota is still reported at once.
+- Improved: when a model call fails, the steward says whether the provider failed, the answer broke off or the quota is used up. Some failures used to give no clear reason.
+- Fixed: when the provider failed, collecting by hand said "Nothing new" and the account's card said "Unreachable". Both now say at once that it is the model.
+- Improved: when updating a library source fails, the reason and what to do next stay beside it until an update works.
+- Improved: GitHub release notifications open the repository's releases.
+- Improved: new digital employees start on your default agent, not the first one available.
+- Improved: a chat outside any project is called a Temporary Chat throughout the English interface.
+- Fixed: changing a skill with scripts during a task kept members already at work from calling it. They now go on with the one they started with.
+- Fixed: if Janus quit unexpectedly just as a chat became a task, the chat's files could be left half moved. They are put back at the next start, and the chat is still there.
+- Fixed: taking back the first message just as Claude Code began a turn by itself waited forever.
+- Fixed: what Grok reports while watching a background command was not shown.
+- Fixed: moving a team's lead to its stand-in agent could close a conversation just opened.
+- Fixed: when a lead wrote the dependencies or files of a subtask in the wrong form, they were treated as not given. The plan is now sent back with the right form.
+- Fixed: changing an agent while it was being checked, such as picking its stand-in, could be lost or leave it showing as "Checking".
+
+**Mac**
+
+- Improved: a long document opens much faster in its own window, and scrolling draws only what is in sight.
+- Improved: Settings opens faster, and while someone in the sidebar is at work, scrolling back no longer makes its rows again.
+- Improved: with the system's keyboard navigation on, Tab gets to Copy under a reply, and Return copies it.
+- Improved: the demonstration is recorded again and covers WeChat, Feishu and Telegram.
+- Fixed: with Reduce Motion on, going to a draft on the steward's page sometimes stopped short of it or past it.
+
+**Windows**
+
+- Improved: the steward's follow-ups and records open faster. With eighty follow-ups, the longest stall went from about 340 ms to under 100 ms.
+- Fixed: after Janus quit unexpectedly and was opened again, it sometimes did not take over the service still running, which then stayed in the background after you quit Janus.
+
 ## 2027.01.02.2
 
 **Mac 和 Windows**
@@ -272,51 +334,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 - Fixed: the browser did not open when an agent published a page, and you had to press the button on its card. It now opens by itself, as in the Mac version.
 
-## 2026.12.31
-
-**Mac 和 Windows**
-
-- 改进：Agent 之间的每一步协作，在对话里都写得清：谁派的、谁问的、谁批准的、谁停下的、为什么。管家看了几次进展、什么没做成，也写在它的回答下面；值班派出去的活交回来时，在值班的对话里各有一行。
-- 改进：命令等批准时写「要运行 …，等谁审批」，不再写成正在运行。被拒绝的写「没有运行 …」，也不算运行过。
-- 改进：提问和审批只有一张卡片，转给别人后只留最新的一张，不再在几处重复。还在等接口人或负责人决定的，不催你；轮到你了才停在输入框上方。
-- 改进：管家替你转达的话写明是管家说的，你的原话另起一段。以前的对话更新后也会改过来。
-- 改进：一轮很长时，页底也写着正在做什么，不用翻回开头。
-- 改进：协作者自己的对话里，能看到它依赖的子任务正在返工，或结论改了。
-- 改进：团队任务里只在等负责人的，不再用红色；红色只留给等你处理的。用量里等你和等负责人的时间也分开算。
-- 修复：命令批准以后，卡片上的命令少了星号和下划线，例如 `*_old*.csv` 写成 `_old.csv`。批准时看到的、实际运行的一直是对的。
-- 修复：管家停掉一个 Agent 后，又把它停下之前的半句话当成回复发给你，也发到微信。
-- 修复：换人重做以后，之前的开工和结果改写成新的人。现在仍写当时的人。
-- 修复：做完的一轮又变回「正在工作」，或用时突然变短。
-- 修复：没做成的事被后来别的成功盖住，看不出来。
-- 修复：Agent 自己收回的提问，写成是你回复了。更新前的记录不变。
-- 修复：对话里露出工具名、内部编号和 Janus 写给 Agent 的说明。
-- 修复：值班或对话删掉以后，它派出的活开头写成是你说的。
-- 修复：中文名字旁边多出空格、英文名字旁边缺空格，以及几处不通顺的英文。
-- 数据版本升到 172。升级前照常自动备份。
-
-**Mac and Windows**
-
-- Improved: a conversation now says each step agents take together: who handed the work out, who asked, who approved, who stopped it and why. Under the steward's answers you see how often it checked progress and what it could not do, and work a Loop handed out comes back as a line each in the Loop's conversation.
-- Improved: a command waiting for approval says so, and who it waits for, instead of looking as if it were running. A command that was refused reads "Did not run" and no longer counts as run.
-- Improved: a question or an approval has one card. When it is passed on, only the newest stays, and it is no longer repeated in several places. While the liaison or the lead is still deciding, you are not asked; it stops above the message box once it is yours to answer.
-- Improved: what the steward passes on for you is shown as the steward's, with your own words set apart. Earlier conversations change too after the update.
-- Improved: in a long turn, the end of the page also says what is going on, so you don't have to scroll back up.
-- Improved: a collaborator's own conversation shows when a subtask it builds on is being redone or its conclusion was revised.
-- Improved: in a team task, what only waits for the lead is no longer red. Red is kept for what waits for you. The usage panel also counts the time spent waiting for you and for the lead apart.
-- Fixed: once a command was approved, its card lost asterisks and underscores, so `*_old*.csv` read `_old.csv`. What you saw when approving, and what ran, was always right.
-- Fixed: after the steward stopped an agent, it sent you the half sentence from before the stop as a reply, on WeChat too.
-- Fixed: when a subtask was given to someone else, its earlier starts and results changed to the new name. They now keep who it was then.
-- Fixed: a finished turn went back to "Working", or its time suddenly got shorter.
-- Fixed: something that could not be done was hidden when something else later succeeded.
-- Fixed: a question the agent took back itself said that you had replied. Records from before the update stay as they are.
-- Fixed: conversations showed tool names, internal ids and Janus's notes to agents.
-- Fixed: once a Loop or a chat was deleted, the work it had handed out opened with its words as if you had said them.
-- Fixed: extra spaces beside Chinese names, missing ones beside English names, and some English that read badly.
-- The data version is now 172. A backup is made before the upgrade, as always.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.30.1 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.31 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。Git 仓库里没有没提交的内容时直接改你的文件夹，否则用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；开始前和交付时都写明在哪里改。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么，负责人和协作者也能看到彼此的子任务做到哪了；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -333,7 +353,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：有 Mac 和 Windows 11 两个版本，中英文界面，应用内更新和测试版渠道，新手引导、演示和「开始使用」清单，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份，数据文件夹里有一份说明，写明每个文件夹放什么、怎样备份和恢复；用完的东西自动清掉。
 
-What 2026.12.30.1 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.31 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository with nothing uncommitted the work happens right in your folder, otherwise in a copy that is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you are told where before the start and on delivery. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what, and the lead and the collaborators can see how each other's subtasks are going. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
