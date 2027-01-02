@@ -162,7 +162,7 @@ pub(super) fn started(app: &Steward) -> Value {
 /// Write `text` to the steward and wait for its answer and for its run to end (the answer comes
 /// back as soon as it is kept): the answer.
 pub(super) async fn say(app: &Arc<Steward>, text: &str) -> String {
-    app.steward_message(typed(json!({ "text": text }))).await.unwrap();
+    crate::testkit::answered(app, typed(json!({ "text": text }))).await.unwrap();
     idle(app).await;
     app.k.db.messages(0).unwrap().last().unwrap().text.clone()
 }
@@ -250,7 +250,7 @@ async fn nothing_is_read_or_sent_before_the_person_consents() {
     std::fs::write(f.join("a.md"), "hello").unwrap();
     folder(&app, &f);
     assert!(app.collect_steward(SourceKind::ALL, crate::sources::Pace::Now).await.is_err());
-    assert!(app.steward_message(typed(json!({ "text": "hi" }))).await.is_err());
+    assert!(crate::testkit::answered(&app, typed(json!({ "text": "hi" }))).await.is_err());
     assert_eq!(app.k.db.item_counts(0, i64::MAX).unwrap().len(), 0);
     assert!(!app.k.cfg.layout.steward_tmp().join("start.json").exists(), "no wake happened");
 
@@ -640,7 +640,7 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
 
     let reply = say(&app, "call propose_folder_changes {}").await;
     assert!(reply.contains("没有这个工具"), "{reply}");
-    app.steward_message(typed(json!({ "text": "fail 模型不可用" }))).await.unwrap_err();
+    crate::testkit::answered(&app, typed(json!({ "text": "fail 模型不可用" }))).await.unwrap_err();
     let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("回你的消息没做成：") && failure.contains("模型不可用"), "{failure}");
     // A brief that failed earlier is not taken for the answer that failed later, nor the other way.
@@ -1086,7 +1086,9 @@ async fn forgetting_the_steward_empties_the_conversation_s_line() {
     let a = app.clone();
     let slow = format!("wait {}", go.display());
     let answering =
-        tokio::spawn(async move { a.steward_message(crate::MessageAsk { text: slow, images: vec![] }).await });
+        tokio::spawn(
+            async move { crate::testkit::answered(&a, crate::MessageAsk { text: slow, images: vec![] }).await },
+        );
     janus_base::testkit::until("it answers", || app.state.doing.lock().unwrap().front.is_some()).await;
     let b = app.clone();
     let brief = tokio::spawn(async move { b.steward_brief().await });
@@ -1368,7 +1370,7 @@ async fn a_wake_looks_as_much_as_it_needs_and_only_going_round_in_circles_ends_i
     assert!(!app.steward_tool(w.with(Job::Reply), "add_follow_up", &json!({ "text": "调研 Gmail" }), Lang::Zh).await.1);
 
     let circles = "call wiki_pages {}\n".repeat(20);
-    let e = app.steward_message(typed(json!({ "text": circles }))).await.unwrap_err();
+    let e = crate::testkit::answered(&app, typed(json!({ "text": circles }))).await.unwrap_err();
     assert!(format!("{e:#}").contains("反复用同样的参数调用同一个工具"), "{e:#}");
     let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("反复用同样的参数调用同一个工具"), "{failure}");
@@ -1568,13 +1570,18 @@ async fn a_picture_goes_with_its_own_message_only_and_stays_until_the_conversati
     let not_png = base64::engine::general_purpose::STANDARD.encode(b"hello");
 
     // One picture refused refuses the message: nothing kept, no wake.
-    let refused =
-        app.steward_message(typed(json!({ "text": "看看", "images": [{ "data": data }, { "data": not_png }] }))).await;
+    let refused = crate::testkit::answered(
+        &app,
+        typed(json!({ "text": "看看", "images": [{ "data": data }, { "data": not_png }] })),
+    )
+    .await;
     assert!(refused.unwrap_err().to_string().contains("第 2 张"));
     assert!(app.k.db.messages(0).unwrap().is_empty() && !app.k.cfg.layout.steward_images().exists());
 
     // A picture alone is a message; the model is shown it, the prompt says it came.
-    app.steward_message(typed(json!({ "text": "", "images": [{ "data": data, "name": "截图.png" }] }))).await.unwrap();
+    crate::testkit::answered(&app, typed(json!({ "text": "", "images": [{ "data": data, "name": "截图.png" }] })))
+        .await
+        .unwrap();
     let s = started(&app);
     assert_eq!(s["images"], json!([{ "type": "image", "mimeType": "image/png", "data": data }]));
     assert_eq!(s["prompt"], "[图片 1 张]");

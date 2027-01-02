@@ -6,7 +6,7 @@ use crate::store::activity::{PassedTo, RanEnd, RanLog};
 use crate::store::routines::{Routine, RoutineDb, RoutineState};
 
 /// What activity row `e` says it did. Whether it can be undone now is `Steward::undo_blocked`.
-pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
+pub(crate) fn activity_line(e: &Activity, l: Lang) -> String {
     match &e.data {
         ActivityData::Wiki(w) => {
             let who = match w.author {
@@ -103,7 +103,11 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
                         0 => String::new(),
                         n => tr!(l, "（{n} 次出错）", " ({n} failed)"),
                     };
-                    format!("{} · {}{times}{failed}", t.server, t.tool)
+                    let open = match t.open {
+                        0 => String::new(),
+                        n => tr!(l, "（{n} 次没有记下结果）", " ({n} with no result on record)"),
+                    };
+                    format!("{} · {}{times}{failed}{open}", t.server, t.tool)
                 })
                 .collect::<Vec<_>>()
                 .join(l.pick("、", ", "));
@@ -131,16 +135,25 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
 
 /// What one command did, as a line shows it: the command's first line and how it ended.
 fn ran_line(r: &RanLog, l: Lang) -> String {
-    let command = command_line(&r.command);
+    ran(&command_line(&r.command), r, l)
+}
+
+/// What one command did, all of it written out.
+pub(crate) fn ran_whole(r: &RanLog, l: Lang) -> String {
+    ran(r.command.trim(), r, l)
+}
+
+fn ran(command: &str, r: &RanLog, l: Lang) -> String {
     let secs = (r.ms + 500) / 1000;
     match r.end {
-        RanEnd::Exited { code: 0 } => tr!(l, "运行了 {command}（{secs} 秒）", "Ran {command} ({secs}s)"),
-        RanEnd::Exited { code } => {
+        None => tr!(l, "运行 {command}：没有记下结果", "Ran {command}: no result on record"),
+        Some(RanEnd::Exited { code: 0 }) => tr!(l, "运行了 {command}（{secs} 秒）", "Ran {command} ({secs}s)"),
+        Some(RanEnd::Exited { code }) => {
             tr!(l, "运行了 {command}：退出码 {code}（{secs} 秒）", "Ran {command}: exit code {code} ({secs}s)")
         }
-        RanEnd::Signaled => tr!(l, "运行了 {command}：被信号结束", "Ran {command}: ended by a signal"),
-        RanEnd::TimedOut => tr!(l, "运行了 {command}：超时，停掉了", "Ran {command}: timed out and stopped"),
-        RanEnd::Stopped => tr!(l, "运行了 {command}：中途停掉了", "Ran {command}: stopped midway"),
+        Some(RanEnd::Signaled) => tr!(l, "运行了 {command}：被信号结束", "Ran {command}: ended by a signal"),
+        Some(RanEnd::TimedOut) => tr!(l, "运行了 {command}：超时，停掉了", "Ran {command}: timed out and stopped"),
+        Some(RanEnd::Stopped) => tr!(l, "运行了 {command}：中途停掉了", "Ran {command}: stopped midway"),
     }
 }
 
@@ -170,7 +183,7 @@ fn ran_chip(rows: &[&RanLog], l: Lang) -> (String, Option<String>) {
     }
     let n = rows.len();
     let secs = (rows.iter().map(|r| r.ms).sum::<i64>() + 500) / 1000;
-    let text = match rows.iter().filter(|r| r.end != (RanEnd::Exited { code: 0 })).count() {
+    let text = match rows.iter().filter(|r| r.end != Some(RanEnd::Exited { code: 0 })).count() {
         0 => tr!(l, "运行了 {n} 条命令（共 {secs} 秒）", "Ran {n} commands ({secs}s in all)"),
         bad => tr!(
             l,

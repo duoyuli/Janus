@@ -213,11 +213,11 @@ async fn a_failed_wake_leaves_nothing_to_the_next() {
     let (app, _d) = with_items("wiki-wake-ends", &[("a.md", "下周的设计评审还是张三来主持。")]).await;
     let item = item_id(&app, "张三");
     let read = format!("call read_item {{\"id\":\"{item}\"}}\nfail 模型不可用");
-    app.steward_message(typed(json!({ "text": read }))).await.unwrap_err();
+    crate::testkit::answered(&app, typed(json!({ "text": read }))).await.unwrap_err();
     let cite = format!(
         r#"call edit_page {{"page":"张三","kind":"person","add":[{{"section":"是谁","text":"主持设计评审","refs":[{{"item":"{item}","quote":"张三来主持"}}]}}]}}"#
     );
-    app.steward_message(typed(json!({ "text": cite }))).await.unwrap();
+    crate::testkit::answered(&app, typed(json!({ "text": cite }))).await.unwrap();
     let reply = app.k.db.messages(0).unwrap().last().unwrap().text.clone();
     assert!(reply.contains("这次没有读到"), "{reply}");
     assert!(!app.wiki().dir.join("人/张三.md").exists(), "nothing written");

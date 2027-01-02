@@ -199,6 +199,9 @@ wire_enum! {
         User = "user",
         /// The steward, answering.
         Reply = "reply",
+        /// What the steward had done when a turn of it ended before its answer, put in by Janus: it
+        /// failed, or Janus stopped. It shows with what it did under it, as a reply does.
+        CutOff = "cut_off",
         /// The steward's brief of the day.
         Brief = "brief",
         /// What a team's run the steward dispatched asked or delivered, written by Janus without
@@ -226,6 +229,12 @@ pub enum Via {
     App,
     /// A chat channel, through the bot the person connected there (`crate::channels`).
     Channel(ChannelKind),
+}
+
+impl From<ChannelKind> for Via {
+    fn from(kind: ChannelKind) -> Via {
+        Via::Channel(kind)
+    }
 }
 
 impl Via {
@@ -562,6 +571,13 @@ pub trait StewardDb {
     /// The newest activity rows, newest first, without the looks over what came in: those come
     /// every interval, and would push out what the steward and the person did.
     fn activity(&self, limit: usize) -> Result<Vec<Activity>>;
+
+    /// What was done under message `by`, oldest first.
+    fn activity_by(&self, by: &str) -> Result<Vec<Activity>>;
+
+    /// The turns of the conversation since `since` that did something and have no message of their own:
+    /// the id theirs would have had, and when they did the last of it.
+    fn done_unanswered(&self, since: i64) -> Result<Vec<(String, i64)>>;
 
     /// The activity rows from `from` until before `to`, oldest first.
     fn activity_between(&self, from: i64, to: i64) -> Result<Vec<Activity>>;
@@ -926,13 +942,18 @@ impl StewardDb for Db {
         )?;
         for said in std::iter::once(said).chain(with.iter().map(String::as_str)) {
             tx.execute(
-                "UPDATE steward_outbox SET reply = ?1, outcome = CASE WHEN outcome = ?4 THEN ?5 ELSE outcome END
+                // In the app the answer is there once kept; to a channel it is still to go.
+                "UPDATE steward_outbox SET reply = ?1,
+                     outcome = CASE WHEN outcome NOT IN (?4, ?5) THEN outcome WHEN channel = ?6 THEN ?7 ELSE ?8 END
                  WHERE message = ?2 AND kind = ?3",
                 params![
                     m.id,
                     said,
                     OutboxKind::Answer.as_str(),
                     Delivery::Pending.as_str(),
+                    Delivery::Again.as_str(),
+                    Via::App.as_str(),
+                    Delivery::Sent.as_str(),
                     Delivery::Sending.as_str()
                 ],
             )?;
@@ -1200,6 +1221,27 @@ impl StewardDb for Db {
                 limit as i64
             ],
             activity_of,
+        )
+    }
+
+    fn activity_by(&self, by: &str) -> Result<Vec<Activity>> {
+        self.rows(
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE data ->> 'by' = ?1 ORDER BY at, id",
+            params![by],
+            activity_of,
+        )
+    }
+
+    fn done_unanswered(&self, since: i64) -> Result<Vec<(String, i64)>> {
+        // A routine's are under its draft, which is not the conversation's.
+        self.rows(
+            "SELECT data ->> 'by' AS by, max(at) AS last FROM steward_activity
+             WHERE at >= ?1 AND by IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM steward_messages WHERE id = by)
+                 AND NOT EXISTS (SELECT 1 FROM steward_routine_runs WHERE id = by)
+             GROUP BY by ORDER BY last",
+            params![since],
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
     }
 

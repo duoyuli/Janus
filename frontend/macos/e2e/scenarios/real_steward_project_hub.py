@@ -8,7 +8,7 @@ import copy
 import os
 
 from credentials import steward_model
-from lib import Server, free_addr, wait
+from lib import Server, ask_steward, free_addr, wait
 from scenarios import scenario
 from scenarios.real import add_agents, forget_agents
 from scenarios.real_hub import calc, team_of
@@ -47,8 +47,7 @@ def run(ctx, c):
 
     def say(text):
         """The steward's answer to `text`."""
-        reply = api("POST", "/api/steward/messages", {"text": text})
-        said = next(m["text"] for m in server()["messages"] if m["id"] == reply["id"])
+        said = ask_steward(api, text, timeout=600)["text"]
         lines.append(f"用户：{text}\n\n管家：{said}")
         print(f"  用户：{text}\n  管家：{said}\n")
         return said

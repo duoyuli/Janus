@@ -267,6 +267,10 @@ pub trait Reach: Send + Sync + 'static {
     fn workdir(&self) -> PathBuf;
     /// Open the log a server of its writes its stderr to; refused once it is closed.
     fn server_log(&self, s: &Sessions, server: &str) -> Result<std::fs::File>;
+    /// A call through the router is about to be made; refused, it is not.
+    fn routing(&self, _s: &Sessions, _tool: &Routed) -> Result<()> {
+        Ok(())
+    }
     /// A call through the router ended: which tool, how long it took (ms), how it failed.
     fn routed(&self, s: &Sessions, tool: &Routed, ms: i64, error: Option<String>);
 }
@@ -517,6 +521,9 @@ impl Sessions {
         args: Value,
         stop: &CancellationToken,
     ) -> Value {
+        if let Err(err) = who.routing(self, tool) {
+            return tool_text(&format!("{err:#}"), true);
+        }
         let started = now_ms();
         let outcome = async {
             let b = self.backend(who, &tool.item).await?;

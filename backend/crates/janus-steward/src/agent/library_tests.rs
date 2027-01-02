@@ -94,7 +94,7 @@ async fn a_library_tool_runs_at_once_and_is_logged_under_the_reply() {
             _ => None,
         })
         .collect();
-    let echo = UsedTool { server: "probe".into(), tool: "echo".into(), count: 1, failed: 0 };
+    let echo = UsedTool { server: "probe".into(), tool: "echo".into(), count: 1, failed: 0, open: 0 };
     assert_eq!(used, vec![(Some("m1".into()), vec![echo.clone()]), (Some("m1".into()), vec![echo])]);
     assert_eq!(starts_in(&starts), 1, "one process serves the calls");
 

@@ -13,7 +13,7 @@ async fn answering_is_at_work_and_being_on_is_not() {
     let go = d.join("go");
     let asked = {
         let (app, text) = (app.clone(), format!("wait {}", go.display()));
-        tokio::spawn(async move { app.steward_message(typed(json!({ "text": text }))).await.map(|_| ()) })
+        tokio::spawn(async move { crate::testkit::answered(&app, typed(json!({ "text": text }))).await.map(|_| ()) })
     };
     until("it answers", || app.at_work()).await;
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;

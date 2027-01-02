@@ -375,7 +375,7 @@ pub struct TidyDone {
 }
 
 /// The conversation's agent ran tools of the library's MCP servers (`agent::library`), each as
-/// soon as it called it: done, then reported here; nothing of it can be undone.
+/// soon as it called it: noted here as it begins and again as it ends; nothing of it can be undone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UsedLog {
     /// Each tool it ran, in the order first run.
@@ -385,7 +385,7 @@ pub struct UsedLog {
 }
 
 /// One tool of a library MCP server, how many times one call of the agent's ran it, and how many
-/// of those failed.
+/// of those failed or have no result on record.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UsedTool {
     pub server: String,
@@ -393,17 +393,26 @@ pub struct UsedTool {
     pub tool: String,
     pub count: usize,
     pub failed: usize,
+    /// Begun and not ended: under way, or Janus stopped meanwhile. Written only then.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub open: usize,
+}
+
+fn is_none(n: &usize) -> bool {
+    *n == 0
 }
 
 /// The conversation's agent ran a shell command as the person (`agent::shell`), as soon as it
-/// called it: done, then reported here, without its output; nothing of it can be undone.
+/// called it: noted here before it starts and again as it ends, without its output; nothing of it can
+/// be undone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RanLog {
     /// The command, clipped (`agent::shell::COMMAND_KEPT`).
     pub command: String,
+    /// None on record while it runs, and after when Janus stopped before it ended.
     #[serde(flatten)]
-    pub end: RanEnd,
-    /// How long it ran.
+    pub end: Option<RanEnd>,
+    /// How long it ran; 0 with no end on record.
     pub ms: i64,
 }
 

@@ -283,8 +283,8 @@ impl RunTalk<'_> {
         kept_as.ok_or_else(|| anyhow!("没有要回答的消息"))
     }
 
-    /// The run failed with something done since its last answer (it `began` then): a reply says so, for what
-    /// it did to show under it. Not for one that was stopped, whose conversation is gone. It answers no
+    /// The run failed with something done since its last answer (it `began` then): a message says so, for what
+    /// it did to show under it (`cut_off`). Not for one that was stopped, whose conversation is gone. It answers no
     /// message: those are told what went wrong, and a channel gets that alone.
     fn keep_done(&mut self, began: i64) -> Result<()> {
         let app = self.app;
@@ -298,20 +298,16 @@ impl RunTalk<'_> {
         if app.state.talking.stops.stopped(self.wake.era) || !self.given.iter().any(there) {
             return Ok(());
         }
+        let why = tr!(
+            self.l,
+            "这一轮出了错，没有答完。出错前已经做了：",
+            "Something went wrong before I finished. This was done before that:"
+        );
         app.k.db.add_message(&Message {
-            id: by,
-            kind: MessageKind::Reply,
-            text: tr!(
-                self.l,
-                "这一轮出了错，没有答完。出错前已经做了：",
-                "Something went wrong before I finished. This was done before that:"
-            ),
-            at: now_ms(),
-            via: crate::store::Via::App,
-            images: vec![],
             looked: std::mem::take(&mut self.wake.looked),
             pages: std::mem::take(&mut self.wake.pages),
             calls: std::mem::take(&mut self.wake.calls),
+            ..super::cut_off::cut_off(by, why, now_ms())
         })?;
         app.steward_changed();
         Ok(())
@@ -319,9 +315,8 @@ impl RunTalk<'_> {
 }
 
 impl Steward {
-    /// Answer the person's message `said`, once kept: the one way any message is answered, from
-    /// the app or a channel. Decided once its turn comes: none when the conversation was cleared
-    /// meanwhile or the caller no longer wants it (`still`).
+    /// Answer the person's message `said`, once kept, and wait for it (`steward_ask`).
+    #[cfg(test)]
     pub(crate) async fn steward_answer(
         self: &Arc<Self>,
         said: &Message,
@@ -330,8 +325,10 @@ impl Steward {
         self.steward_ask(said, still, None).answer().await
     }
 
-    /// Put `said` in line for the conversation's agent, at once, so messages keep the order they
-    /// came in, however long the wait for each answer. What it `held` is let go once it is
+    /// Put `said`, once kept, in line for the conversation's agent: the one way any message is answered,
+    /// from the app or a channel. At once, so messages keep the order they came in, however long the
+    /// wait for each answer; decided once its turn comes: none when the conversation was cleared
+    /// meanwhile or the caller no longer wants it (`still`). What it `held` is let go once it is
     /// answered or leaves the line.
     // @project-doc docs/domains/20261202-steward.md#context
     pub(crate) fn steward_ask(
@@ -626,6 +623,7 @@ impl Steward {
                 MessageKind::User => ("user", text),
                 MessageKind::Team => ("notice", prompts::run_notice(l, &text)),
                 MessageKind::Routine => ("notice", prompts::routine_notice(l, &text)),
+                MessageKind::CutOff => ("notice", self.cut_off_notice(&m, l)?),
                 MessageKind::Reply
                 | MessageKind::Brief
                 | MessageKind::Due
