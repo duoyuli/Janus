@@ -6,7 +6,7 @@ extension View {
     /// anywhere in a window has SwiftUI ask every view of it again what lies under the pointer whenever anything
     /// is laid out, which each step of a scroll is: a page with one took three times as long over a step as the
     /// same page with none. Here the window tracks the pointer once (`hearsPointer()`) and asks each view
-    /// where it is as the pointer moves: with a tracked `NSView` of its own each, they were a quarter of what opening a page
+    /// where it is as the pointer moves, and as anything changes under it: with a tracked `NSView` of its own each, they were a quarter of what opening a page
     /// of the settings took, and a view that says where it is as it moves costs every step of a scroll.
     package func onPointer(perform told: @escaping (Bool) -> Void) -> some View { modifier(Hearing(told: told)) }
 
@@ -51,10 +51,7 @@ private struct Hearing: ViewModifier {
     func body(content: Content) -> some View {
         let _ = (spot.told, spot.covers) = (told, covers)
         content
-            .onGeometryChange(for: Place.self) { Place(asked: $0, size: $0.size) } action: { [spot, field] in
-                spot.place = $0.asked
-                field?.moved()
-            }
+            .onGeometryChange(for: Place.self) { Place(asked: $0, size: $0.size) } action: { [spot] in spot.place = $0.asked }
             // A lazy list keeps the rows that scrolled away.
             .onAppear { [spot, field] in field?.add(spot) }
             .onDisappear { [spot, field] in field?.remove(spot) }
@@ -73,12 +70,9 @@ private struct Hearing: ViewModifier {
     private let covers = NSHashTable<PointerCoverView>.weakObjects()
     /// Where the pointer was last, in the window as AppKit and as SwiftUI counts; nil once it left.
     private var pointer: (window: NSPoint, global: CGPoint)?
-    private var due = false
+    private var watch: CFRunLoopObserver?
 
-    func add(_ spot: PointerSpot) {
-        spots[ObjectIdentifier(spot)] = spot
-        moved()
-    }
+    func add(_ spot: PointerSpot) { spots[ObjectIdentifier(spot)] = spot }
 
     func remove(_ spot: PointerSpot) {
         spots[ObjectIdentifier(spot)] = nil
@@ -87,30 +81,47 @@ private struct Hearing: ViewModifier {
 
     func add(_ cover: PointerCoverView) { covers.add(cover) }
 
-    /// A view that comes under a pointer at rest hears it, as one it is moved over does: once all of them are in place.
-    func moved() {
-        guard !due, pointer != nil else { return }
-        due = true
-        DispatchQueue.main.async { [weak self] in
-            self?.due = false
-            self?.look()
-        }
-    }
-
     func pointer(at place: (window: NSPoint, global: CGPoint)?) {
         pointer = place
         look()
+        if place == nil { stopWatching() } else if watch == nil { startWatching() }
     }
 
-    private func look() {
+    /// What is under a pointer at rest changes as rows go or move up, and as what lies over them comes or leaves, and nothing
+    /// tells of all of that: with the pointer in the window it is looked at again whenever the app has done something, once
+    /// that is laid out (Core Animation's commit, at 2,000,000, is before this). Each frame of an animation and each step of a
+    /// scroll is such a time; an app at rest has none.
+    private func startWatching() {
+        let times = CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue
+        watch = CFRunLoopObserverCreateWithHandler(nil, times, true, 2_000_001) { [weak self] observer, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return CFRunLoopObserverInvalidate(observer) }
+                // What those who heard it change is drawn in another pass.
+                if self.look() { CFRunLoopWakeUp(CFRunLoopGetMain()) }
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), watch, .commonModes)
+    }
+
+    private func stopWatching() {
+        watch.map(CFRunLoopObserverInvalidate)
+        watch = nil
+    }
+
+    /// Tells who the pointer came to and who it left; whether there was anyone.
+    @discardableResult
+    private func look() -> Bool {
         let at = pointer, top = at.flatMap { cover(at: $0.window) }
         func hears(_ spot: PointerSpot) -> Bool {
             guard let at, top.map(spot.covers.has) ?? true else { return false }
             return spot.contains(at.global)
         }
-        let all = spots.values.map { ($0, hears($0)) }
-        for (spot, now) in all where !now { spot.tell(false) }
-        for (spot, now) in all where now { spot.tell(true) }
+        let changed = spots.values.filter { hears($0) != $0.inside }
+        // Who it left hears first.
+        let (left, came) = (changed.filter(\.inside), changed.filter { !$0.inside })
+        left.forEach { $0.tell(false) }
+        came.forEach { $0.tell(true) }
+        return !changed.isEmpty
     }
 
     /// The frontmost of what lies over others there.
@@ -141,17 +152,6 @@ private struct PointerTrack: NSViewRepresentable {
     final class TrackView: PointerView {
         var field: PointerField?
         var origin = CGPoint.zero
-
-        override init(frame: NSRect) {
-            super.init(frame: frame)
-            NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: nil)
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        @objc private func scrolled(_ note: Notification) {
-            if let moved = note.object as? NSClipView, moved.window === window { field?.moved() }
-        }
 
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }

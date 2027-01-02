@@ -109,7 +109,7 @@
 - **会话上方和输入框上方高度会变的内容用 [`Yielding`](../../frontend/macos/Sources/JanusDesign/Layout.swift) 包起来**，放不下时在原地滚动。否则一个带长 diff 的审批会把标题和输入框挤出窗口。等用户决定的那张卡先占高度，别的让给它：要批准什么和按钮必须看得见。
 - **输入法正在组合时不写回文字、不发送**（`ComposerField`）。重绘用旧草稿覆盖候选字，就会吞字。
 - **持续的动画交给 Core Animation**（`PulseView`），不逐帧驱动 SwiftUI：每一帧都要走一遍整个窗口。
-- **指针移上去用 [`onPointer`](../../frontend/macos/Sources/JanusDesign/Pointer.swift)，不用 `onHover`。** 窗口里只要有一个 `onHover`，滚动的每一步 SwiftUI 都会把整个窗口的视图重问一遍指针在哪。每个窗口、表单和弹出层由 `janusLook()` 统一跟踪一次指针，视图只登记自己在哪，所以不经过 `janusLook()` 的根视图里它不起作用。代价是它不知道谁盖着谁：盖在别的内容上面、自己又占一块地方的视图要加 `overOthers()`。
+- **指针移上去用 [`onPointer`](../../frontend/macos/Sources/JanusDesign/Pointer.swift)，不用 `onHover`。** 窗口里只要有一个 `onHover`，滚动的每一步 SwiftUI 都会把整个窗口的视图重问一遍指针在哪。每个窗口、表单和弹出层由 `janusLook()` 统一跟踪一次指针，视图只登记自己在哪，所以不经过 `janusLook()` 的根视图里它不起作用。指针停着时，每次排好版再看一次。代价是它不知道谁盖着谁：盖在别的内容上面、自己又占一块地方的视图要加 `overOthers()`。
 - **懒列表的行里，`NSView` 挂在 `overlay` 或 `background` 上，不直接排进去。** 只要有一行直接排了一个，SwiftUI 就不再留着滑出去的行，滑回来全部重做。
 - **自己占一块地方滚动的视图加 [`fillsRoom`](../../frontend/macos/Sources/JanusDesign/Layout.swift)。** 外层的大小依赖里面的内容时，滚动的每一步 SwiftUI 都会把整个窗口核对一遍，压在设置下面的页面也算。代价是它不再随内容变高，弹窗里按内容定高的不能加。
 - **懒加载列表里 `ForEach` 的每一项固定是一个视图**，要分层就先铺平，用 `switch` 分情况的外面包一层。一项有几个视图不固定时，列表为了数清楚，会把几千行全部建出来。很长的纯文字行几行合成一块直接画（[`DiffLines`](../../frontend/macos/Sources/JanusSession/DiffLines.swift)），键盘和读屏要自己补上。
