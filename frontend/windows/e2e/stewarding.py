@@ -98,7 +98,7 @@ def everything_written(ctx):
 
 @scenario("steward")
 def steward(ctx, c):
-    """管家：没设置时一步步填模型、同意读取，密钥不出现在状态和日志里；设好后聊天、发图片，看到它做了什么，在回答下面和「记录」里撤销；没回上时写的还在；清空对话，撤回同意，全部删除"""
+    """管家：没设置时一步步填模型、同意读取，密钥不出现在状态和日志里；设好后聊天、发图片，看到它做了什么，在回答下面和「记录」里撤销；没答上来的话留在对话里、写明没有回答和原因，没发给管家的才回到输入框；清空对话，撤回同意，全部删除"""
     server = begin(ctx)
     app = ctx.open()
     app.ready()
@@ -200,19 +200,40 @@ def steward(ctx, c):
     app.do("shot steward-talk", "appearance dark", "shot steward-talk-dark", "appearance light")
     c(drawn(app.picture("steward-talk")) and drawn(app.picture("steward-talk-dark")), "一段对话，浅色和深色（steward-talk.png、steward-talk-dark.png）")
 
-    # Not answered.
-    tell(app, "fail 模型那边断开了")
-    st = app.until(lambda s: s["stewardDraft"] == "fail 模型那边断开了" and not s["stewardWorking"], "没回上，写的回到输入框")
-    c(st["problems"] or st["steward"]["failure"], f"说明没回上的原因（{[p['title'] for p in st['problems']]}）")
+    # Not answered: what was said stays where it was said, and is not there to be sent twice.
+    failing, why = "fail 模型那边断开了", "模型那边断开了"
+    tell(app, failing)
+    last = lambda s: s["steward"]["messages"][-1]  # noqa: E731
+    st = app.until(lambda s: last(s)["text"] == failing and last(s)["delivery"] and s["steward"]["failure"] and not s["stewardWorking"], "这句没有回答", show=lambda s: (last(s), s["steward"]["failure"]))
+    under_it, failure = last(st)["delivery"], st["steward"]["failure"]
+    c("没回答" in under_it["text"] and not under_it["ok"] and {failing, under_it["text"]} <= set(st["texts"]), f"话留在对话里，下面写明没有回答（{under_it['text']}）")
+    c("回你的消息没做成" in failure["title"] and failure["title"] in st["texts"], f"对话最后写着什么没做成（{failure['title']}）")
+    c(st["stewardDraft"] == "" and not st["problems"] and said(st).count(failing) == 1, "输入框是空的，不会让人再发一遍")
     app.do("shot steward-failed")
-    c(drawn(app.picture("steward-failed")), "没回上（steward-failed.png）")
+    c(drawn(app.picture("steward-failed")), "没有回答（steward-failed.png）")
+    st = app.do("click 详细信息", "shot steward-failed-why")
+    c(any(why in t for t in st["texts"] if t != failing) and drawn(app.picture("steward-failed-why")), f"「详细信息」里是模型说的原因（{failure['detail']}，steward-failed-why.png）")
+    app.do("click 收起详细信息")
+
+    # Not taken in: that alone comes back to the box.
+    unsent = "周末前提醒我续订域名"
+    ctx.server.stop()
+    app.until(lambda s: not s["connected"], "应用知道服务断开了")
+    tell(app, unsent)
+    st = app.until(lambda s: s["stewardDraft"] == unsent and any(p["context"] == "没发给管家" for p in s["problems"]), "没发给管家的回到输入框，说明没发出去", show=lambda s: (s["stewardDraft"], s["problems"]))
+    c("没发给管家" in st["texts"] and unsent not in said(st) and said(st)[-1] == failing, "没发出去的不在对话里")
+    app.do("shot steward-unsent")
+    c(drawn(app.picture("steward-unsent")), "没发给管家（steward-unsent.png）")
+    ctx.serve()
+    st = app.until(lambda s: s["connected"] and last(s)["text"] == failing, "重新连上")
+    c(st["stewardDraft"] == unsent and server.view()["messages"][-1]["delivery"] == under_it, "写的还在输入框里；没有回答的那句还是那样，服务重启后不再答一遍")
 
     # Clearing asks first.
     st = app.do("answer no", "click 清空对话")
     c(st["asked"]["title"] == "清空和管家的对话？" and st["steward"]["messages"], "清空之前先问，不同意就不清")
     app.do("answer yes", "click 清空对话")
     st = app.until(lambda s: not s["steward"]["messages"], "清空了对话")
-    c(not server.view()["messages"] and rows(st["steward"]) and st["stewardDraft"] == "fail 模型那边断开了", "服务端的对话空了，操作记录还在，没发出去的也还在")
+    c(not server.view()["messages"] and rows(st["steward"]) and st["stewardDraft"] == unsent, "服务端的对话空了，操作记录还在，没发出去的也还在")
 
     # Taken back, then deleted.
     app.do("open settings:steward")

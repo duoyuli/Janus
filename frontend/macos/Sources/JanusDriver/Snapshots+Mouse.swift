@@ -1,5 +1,6 @@
 import AppKit
 import JanusBase
+import JanusDesign
 
 /// The mouse of an app a test drives: a click or a right click (two fingers pressed down) at a place
 /// in the main window, handed to the window that is there, so what covers a button, holds it back (a
@@ -76,6 +77,8 @@ extension Snapshots {
         }
         // What hears the pointer looks where it is as it comes in, and lets go as it leaves.
         func tell(_ v: NSView) {
+            // AppKit asks a view for what it tracks only in a window that takes the pointer, which a driven one does not.
+            if window.ignoresMouseEvents, v is PointerView { v.updateTrackingAreas() }
             for a in v.trackingAreas where a.options.contains(.mouseEnteredAndExited) {
                 guard let owner = a.owner as? NSResponder, let out = event(.mouseExited, a), let back = event(.mouseEntered, a) else { continue }
                 owner.mouseExited(with: out)
