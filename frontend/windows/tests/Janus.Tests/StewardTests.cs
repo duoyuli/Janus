@@ -115,7 +115,7 @@ public sealed class StewardTests
     });
 
     [Fact]
-    public void What_is_sent_leaves_the_box_and_comes_back_when_it_was_not_answered() => Run(async () =>
+    public void What_is_sent_leaves_the_box_and_comes_back_when_it_was_not_taken_in() => Run(async () =>
     {
         var (service, store) = await Opened(View());
         (store.Draft, store.Images) = (" 记一下 ", [Dot()]);
