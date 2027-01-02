@@ -5,18 +5,27 @@ import SwiftUI
 // by SwiftUI walks the whole window's display list. Both stand still under Reduce Motion.
 
 /// A square of color that dims and comes back, `after` seconds into its turn.
-package struct Blink: NSViewRepresentable {
+package struct Blink: View {
     let color: Color
     var after: Double
-    @Environment(\.accessibilityReduceMotion) private var still
     package init(color: Color, after: Double = 0) {
         self.color = color
         self.after = after
     }
 
-    package func makeNSView(context: Context) -> PulseView { PulseView() }
+    // Over a view of SwiftUI's own, never in its place: a lazy list with an `NSView` laid out in any one of its rows keeps none of
+    // the rows that left, and makes them all again on the way back.
+    package var body: some View { Color.clear.overlay(Blinking(color: color, after: after)) }
+}
 
-    package func updateNSView(_ view: PulseView, context: Context) {
+private struct Blinking: NSViewRepresentable {
+    let color: Color
+    let after: Double
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    func makeNSView(context: Context) -> PulseView { PulseView() }
+
+    func updateNSView(_ view: PulseView, context: Context) {
         view.show(.blink(after: after), NSColor(color), still: still)
     }
 }
