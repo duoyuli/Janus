@@ -8,7 +8,8 @@
 
 你说要什么，Janus 让 Codex、Claude Code 这些编码 Agent 分头去做，<br>
 做完先换个人挑错，再交到你手上。<br>
-事情再多，你也只用和一位项目主控说。
+事情再多，你也只用和一位项目主控说。<br>
+人不在电脑前，在微信、飞书或 Telegram 里跟管家说一声，照样派活、拍板、收结果。
 
 <sub>始于构想，淬于交锋</sub>
 
@@ -218,18 +219,26 @@ Codex 能看、能操作这台电脑上的应用：读窗口、点按钮、输�
   </picture>
 </p>
 
-- **人不在电脑前，也能指挥。** 在微信、飞书或 Telegram 里说一句，它写好草稿，你回「派1」就开工；提问和结果也发到手机上。文件也能发给它看、让它随活一起交出去，电脑上的文件也能叫它发给你。飞书和 Telegram 里要批准、要选的，点按钮就行。
+- **人不在电脑前，也能指挥。** 在微信、飞书或 Telegram 里说一句，它写好草稿，你回「派1」就开工；提问和结果也发到手机上。文件也能发给它看、让它随活一起交出去，电脑上的文件也能叫它发给你。飞书和 Telegram 里，派活、批准、选答案，点按钮就行。
 - **照看所有项目。** 问一句「现在怎样」，它告诉你各处的进展，也能替你转话、停止或重试。点了名的活直接交给那个 Agent 或团队，没点名的交给[项目主控](#项目主控)去分。
 - **交代一次，以后照写。** 「每周五帮我写周报草稿」「有人在 issue 里提到登录，就起草一份回复」，你同意后一直有效，只写不发。写好的和每日简报列在一起。
 - **也能自己动手。** 照 Skill 做事、运行终端命令，每一步都有记录。
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wechat/wechat-zh-dark.png">
-    <img src="docs/assets/wechat/wechat-zh-light.png" width="280" alt="微信里和管家 Janus 的对话：你让它修登录页的报错，它写好草稿，交给 storefront 项目的主控，你回「派1」后派出；主控那边的提问你回了「#2 选 A」；最后收到主控的回复：修好了，已经合并，补了两条测试，改了 3 个文件">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/channels/wechat-zh-dark.png">
+    <img src="docs/assets/channels/wechat-zh-light.png" width="264" alt="微信里和管家 Janus 的对话：你让它修手机上点登录没反应的问题，它写好草稿，你回「派1」后交给 storefront 项目的主控；不到一小时收到主控的回复：修好了，已经合并；你再问其他项目怎样，它说了 ledger 和 handbook 的进展">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/channels/feishu-zh-dark.png">
+    <img src="docs/assets/channels/feishu-zh-light.png" width="264" alt="飞书里管家 Janus 发来的两张卡片：团队问导出上限要不要保留，你已经选了「保留上限」，按钮换成了你的回答；Codex 要运行 pip install httpx，等你点「允许一次」或「拒绝」">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/channels/telegram-zh-dark.png">
+    <img src="docs/assets/channels/telegram-zh-light.png" width="264" alt="Telegram 里和管家 Janus 的对话：你要桌面上的报价单，它把 PDF 发了过来；你发去一份 Word 的客户意见，让它照着改报价页，它看完写好草稿，下面是「派出草稿 2」和「不派草稿 2」两个按钮">
   </picture>
 </p>
-<p align="center"><sub>在微信里派活、拍板、收结果（示意图）。</sub></p>
+<p align="center"><sub>三个应用里都能派活、拍板、互相发文件；飞书和 Telegram 里还有按钮可以点（示意图）。</sub></p>
 
 用之前，先给它配一个你自己的模型接口。它读什么由你选：文件夹、你和各个 Agent 的会话、系统通知、日历、提醒事项、备忘录、GitHub、Gmail、Notion，或者你自己的 MCP 服务器（系统通知、日历、提醒事项和备忘录只在 Mac 版有）。对应用和账号它只读，不读通讯录、短信和照片。Janus 里的任务和对话不用另选，你问起时，还有它每天写简报时，都读得到。你同意之后它才开始，随时可以撤回，或删掉它的全部数据。[这些内容会发到哪里](#安全吗数据会发到哪里)。
 
