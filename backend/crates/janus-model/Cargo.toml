@@ -17,6 +17,7 @@ anyhow.workspace = true
 base64.workspace = true
 janus-base.workspace = true
 jiff.workspace = true
+rustc-hash.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

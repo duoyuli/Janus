@@ -1510,6 +1510,7 @@ dependencies = [
  "base64 0.23.1",
  "janus-base",
  "jiff 1.1.1",
+ "rustc-hash",
  "serde",
  "serde_json",
  "sha2 0.11.3",
