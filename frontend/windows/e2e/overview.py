@@ -335,7 +335,8 @@ def steward_direct(ctx, c):
     wait(lambda: len(chats()) == 1, "管家直接开了工", 60)
     with_ = [m["employee"] for m in ctx.api("GET", f"/api/solos/{chats()[0]['id']}")["run"]["snapshot"]["members"]]
     c(not server.view()["projects"]["drafts"] and with_ == ["project-hub"], f"打开后直接交给主控，不留草稿（{with_}）")
-    given = lambda s: s["steward"]["messages"][-1].get("dispatched") or []  # noqa: E731
+    # Once the work has its own answer, Janus writes that after the steward's: this one is not the last for long.
+    given = lambda s: next((m["dispatched"] for m in s["steward"]["messages"] if m["kind"] == "reply" and m.get("dispatched")), [])  # noqa: E731
     st = app.until(lambda s: given(s) and not s["stewardWorking"], "回答下面有那件活")
     work = given(st)[0]
     c({"整理旧账", work["state"]["text"]} <= set(st["texts"]) and any(t.startswith(work["to"]) for t in st["texts"]) and f"打开「{work['title']}」" in st["clickable"],
