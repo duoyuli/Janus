@@ -68,7 +68,7 @@ package struct SessionBar: View {
         }
         .buttonStyle(.plain)
         .disabled(run.isReplaying)
-        .onHover { overTitle = $0 && !run.isReplaying }
+        .onPointer { overTitle = $0 && !run.isReplaying }
         .help(L.text("\(st.title)\n点一下改名字，目标不变"))
         .accessibilityLabel(st.title).accessibilityHint(L.text("重命名"))
         .accessibilityAddTraits(.isHeader)

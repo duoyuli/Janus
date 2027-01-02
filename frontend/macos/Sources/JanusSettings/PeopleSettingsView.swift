@@ -79,6 +79,7 @@ private struct UnsavedBar: View {
             }
             .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 8)
             .box()
+            .overOthers()
             .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
             .padding(.bottom, 16)
         }

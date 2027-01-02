@@ -285,6 +285,7 @@ package struct SessionScroll: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .overOthers()
         .padding(.bottom, 10)
         .help(L.text("回到最新的消息，之后的新消息会继续显示在底部"))
         .accessibilityLabel(unseen ? L.text("有新消息，回到最新") : L.text("回到最新"))

@@ -63,6 +63,7 @@ private struct TourLayer: View {
                     .fill(Color.black.opacity(0.42), style: FillStyle(eoFill: true))
                     .contentShape(Spotlight(hole: through ? hole : nil), eoFill: true)
                     .onTapGesture {}
+                    .background { if !through { Color.clear.overOthers() } }
                 if let hole {
                     RoundedRectangle(cornerRadius: Radius.pane)
                         .strokeBorder(Color.accent, lineWidth: step.action == nil ? 1.5 : 2.5)

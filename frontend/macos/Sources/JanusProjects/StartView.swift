@@ -203,6 +203,7 @@ package struct StartView: View {
         // Under it, over what follows: the page stays where it is, and so does the line being written.
         .overlay(alignment: .bottom) {
             Suggestions(offered: start.project == nil || start.starting ? nil : start.suggestions, draft: text, caret: caret, picker: picker)
+                .overOthers()
                 .alignmentGuide(.bottom) { $0[.top] - 6 }
         }
         .zIndex(1)

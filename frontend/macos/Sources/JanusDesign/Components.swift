@@ -216,7 +216,7 @@ struct Hoverable: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(RoundedRectangle(cornerRadius: cornerRadius).fill(Color.ink.opacity(on ? 0.05 : 0)).allowsHitTesting(false))
-            .onHover { on = $0 }
+            .onPointer { on = $0 }
     }
 }
 
@@ -239,7 +239,7 @@ private struct Selectable: ViewModifier {
         Group {
             if on { content.textSelection(.enabled) } else { content }
         }
-        .onHover { inside in if inside && !on { on = true } }
+        .onPointer { inside in if inside && !on { on = true } }
     }
 }
 
@@ -333,6 +333,7 @@ struct Toast: View {
         .overlay(shape.strokeBorder(Color.line2))
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
         .contentShape(shape)
+        .overOthers()
         .onTapGesture(perform: store.hideToast)
         .onAppear(perform: announce)
         .onChange(of: text, announce)
