@@ -256,6 +256,21 @@ extension RealWindow {
         }
     }
 
+    /// Flung while the machine has no time for a moment just as the scrolling starts: the glide goes on from where the fingers
+    /// left it all the same (`RealWindow.setClock`).
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
+    @MainActor func aSwipeThatIsSlowToStartGlidesOn() async throws {
+        let page = SessionPage(60, live: true), (_, fingers, glide) = Self.swipes[2]
+        defer { page.window.close() }
+        try await page.opened()
+        let held = NotificationCenter.default.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: page.chat, queue: nil) { _ in Thread.sleep(forTimeInterval: 0.17) }
+        defer { NotificationCenter.default.removeObserver(held) }
+        let places = Places(page.chat)
+        try await RealWindow.swipe(page.chat, fingers: fingers, glide: glide) { page.host.layoutSubtreeIfNeeded() }
+        let all = CGFloat(fingers.reduce(0, +)), (back, went) = places.up()
+        #expect(back < 2 && went > all + 200, "back \(back), \(went) of \(all): \(places.said)")
+    }
+
     /// Swiped as the conversation opens, while the rows above come in by themselves.
     @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
     @MainActor func swipingUpAsAConversationOpensLosesNoStep() async throws {
