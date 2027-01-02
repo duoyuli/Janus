@@ -41,7 +41,7 @@ public sealed partial class DiffPane : View
         foreach (var (property, value) in new (DependencyProperty, object)[]
         {
             (PaddingProperty, new Thickness(0)), (MarginProperty, new Thickness(0)), (MinHeightProperty, 0.0), (MinWidthProperty, 0.0), (HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch),
-            (VerticalContentAlignmentProperty, VerticalAlignment.Stretch),
+            (VerticalContentAlignmentProperty, VerticalAlignment.Stretch), (TemplateProperty, Place),
         }) row.Setters.Add(new Setter(property, value));
         list = new()
         {
@@ -49,9 +49,9 @@ public sealed partial class DiffPane : View
             ItemContainerTransitions = [], Header = Parts.Column(0, top, search, heading, state), Footer = Parts.Column(0, hint, sent),
             // The row is made in code, once its place is on screen.
             ItemTemplate = (DataTemplate)XamlReader.Load("""<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border/></DataTemplate>"""),
+            // Half a screen of rows is made beyond each end of what is in view. Left to itself the list makes two, which was half the work of opening a diff.
+            ItemsPanel = (ItemsPanelTemplate)XamlReader.Load("""<ItemsPanelTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><ItemsStackPanel CacheLength="1"/></ItemsPanelTemplate>"""),
         };
-        // The rows are one block: an item takes its corners from here, not from its style.
-        list.Resources["ListViewItemCornerRadius"] = new CornerRadius(0);
         Parts.Named(list, L.Text("改动"));
         list.ContainerContentChanging += (_, e) => Fill(e);
         list.ItemClick += (_, e) => Press((DiffRow)e.ClickedItem);
@@ -116,6 +116,19 @@ public sealed partial class DiffPane : View
 
     // MARK: Rows
 
+    /// <summary>The place of a row: of Windows' own template what a row shows that can be pressed but not picked. The rest of it looks up some fifty colors of check boxes
+    /// and of what is picked, for each row. The rows are one block, so it has no corners.</summary>
+    private static readonly ControlTemplate Place = (ControlTemplate)XamlReader.Load("""
+        <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="ListViewItem">
+          <ListViewItemPresenter ContentTransitions="{TemplateBinding ContentTransitions}" Control.IsTemplateFocusTarget="True" FocusVisualMargin="{TemplateBinding FocusVisualMargin}"
+            FocusVisualPrimaryBrush="{TemplateBinding FocusVisualPrimaryBrush}" FocusVisualPrimaryThickness="{TemplateBinding FocusVisualPrimaryThickness}"
+            FocusVisualSecondaryBrush="{TemplateBinding FocusVisualSecondaryBrush}" FocusVisualSecondaryThickness="{TemplateBinding FocusVisualSecondaryThickness}"
+            PointerOverBackground="{ThemeResource ListViewItemBackgroundPointerOver}" PressedBackground="{ThemeResource ListViewItemBackgroundPressed}"
+            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+            ContentMargin="{TemplateBinding Padding}" CornerRadius="0"/>
+        </ControlTemplate>
+        """);
+
     private void Fill(ContainerContentChangingEventArgs e)
     {
         var place = (Border)e.ItemContainer.ContentTemplateRoot;
@@ -135,7 +148,8 @@ public sealed partial class DiffPane : View
         else place.Child = Make(row);
         var (said, help) = Words(row);
         AutomationProperties.SetName(e.ItemContainer, said);
-        ToolTipService.SetToolTip(e.ItemContainer, help);
+        // A place used again mostly says the same, and to set it again makes another.
+        if (!Equals(ToolTipService.GetToolTip(e.ItemContainer), help)) ToolTipService.SetToolTip(e.ItemContainer, help);
         // The box is its own place to go; a heading or a note does nothing.
         e.ItemContainer.IsTabStop = row is DiffRow.File or DiffRow.Line or DiffRow.Comment;
     }

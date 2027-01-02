@@ -6,7 +6,9 @@
 use janus_base::git::unquoted;
 use janus_base::lang::Lang;
 use janus_base::tr;
+use rustc_hash::{FxBuildHasher, FxHashMap};
 use serde::Serialize;
+use std::collections::HashMap;
 
 janus_base::wire_enum! {
     /// What a line of a diff is.
@@ -96,7 +98,7 @@ pub fn read(mut r: impl std::io::BufRead, mut take: impl FnMut(&File) -> bool) -
             f.hunks = None;
         }
     };
-    let mut by_path: std::collections::HashMap<String, usize> = Default::default();
+    let mut by_path: HashMap<String, usize> = Default::default();
     let mut buf = vec![];
     loop {
         buf.clear();
@@ -400,58 +402,186 @@ fn changes(a: &[&str], b: &[&str], most: usize) -> (Vec<bool>, Vec<bool>) {
     (removed, inserted)
 }
 
-/// Myers' greedy shortest edit script, as the indices removed from `a` and inserted from `b`;
-/// none when it would take more than `most` edits.
-fn shortest_edit(a: &[&str], b: &[&str], most: usize) -> Option<(Vec<usize>, Vec<usize>)> {
-    let (n, m) = (a.len() as isize, b.len() as isize);
-    if n == 0 || m == 0 {
+/// The indices removed from `a` and inserted from `b`.
+type Script = (Vec<usize>, Vec<usize>);
+
+/// Myers' greedy shortest edit script; none when it would take more than `most` edits.
+///
+/// Myers follows every diagonal at every number of edits, the square of the differences, though most of
+/// them lie too far off to end up in the script. A few changes are found that way before anything else
+/// would pay. For more, the lines are numbered, which tells those only one side has: what is left from a
+/// point takes at least them, and as many more as the sides then differ in length. Where that is over
+/// `goal`, the point is let go. The script is the one the whole search finds, as no point on it is ever
+/// let go. The goal starts at the least the edit can take and doubles what it allows over that until it
+/// is enough, so the work follows how far the edit strays from the straight way.
+fn shortest_edit(a: &[&str], b: &[&str], most: usize) -> Option<Script> {
+    if a.is_empty() || b.is_empty() {
         return Some(((0..a.len()).collect(), (0..b.len()).collect()));
     }
-    let max = (n + m) as usize;
-    let off = max as isize;
-    let mut v = vec![0isize; 2 * max + 2];
-    // The furthest x on each diagonal after each number of edits, for the way back.
-    let mut trace: Vec<Vec<isize>> = vec![];
-    for d in 0..=max.min(most) as isize {
-        trace.push(v[(off - d) as usize..=(off + d) as usize].to_vec());
-        let mut k = -d;
-        while k <= d {
-            let ki = (off + k) as usize;
-            let mut x = if k == -d || (k != d && v[ki - 1] < v[ki + 1]) { v[ki + 1] } else { v[ki - 1] + 1 };
-            let mut y = x - k;
-            while x < n && y < m && a[x as usize] == b[y as usize] {
-                x += 1;
-                y += 1;
-            }
-            v[ki] = x;
-            if x >= n && y >= m {
-                return Some(back(&trace, n, m));
-            }
-            k += 2;
-        }
+    let most = most.min(a.len() + b.len()) as i32;
+    // To follow a diagonal one edit further costs less than to number a line.
+    match search(a, b, |_, _| 0, most, (a.len() + b.len()) * 3 / 2) {
+        Searched::Found(script) => return Some(script),
+        Searched::Over => return None,
+        Searched::Stopped => {}
     }
-    None
+    let sides = Sides::new(a, b);
+    let least = sides.left(0, 0);
+    if least > most {
+        return None;
+    }
+    let mut over = 0;
+    loop {
+        let goal = most.min(least + over);
+        if let Searched::Found(script) =
+            search(&sides.a.lines, &sides.b.lines, |x, y| sides.left(x, y), goal, usize::MAX)
+        {
+            return Some(script);
+        }
+        if goal == most {
+            return None;
+        }
+        over = (over * 2).max(16);
+    }
 }
 
-/// Walk the edits back from the end. `trace[d]` holds each diagonal's furthest x before edit `d`,
-/// indexed from diagonal `-d`.
-fn back(trace: &[Vec<isize>], n: isize, m: isize) -> (Vec<usize>, Vec<usize>) {
+/// Both sides of an edit as numbers, equal where the lines are.
+struct Sides {
+    a: Side,
+    b: Side,
+}
+
+struct Side {
+    lines: Vec<u32>,
+    /// From each line on: how many only this side has, and how many both have.
+    left: Vec<(i32, i32)>,
+}
+
+impl Side {
+    fn new(lines: Vec<u32>, both: impl Fn(u32) -> bool) -> Side {
+        let mut left = vec![(0, 0); lines.len() + 1];
+        for (i, &l) in lines.iter().enumerate().rev() {
+            let (alone, shared) = left[i + 1];
+            left[i] = if both(l) { (alone, shared + 1) } else { (alone + 1, shared) };
+        }
+        Side { lines, left }
+    }
+}
+
+/// On a diagonal nothing worth following has reached: before any line, and one further still is.
+const NOWHERE: i32 = i32::MIN / 2;
+
+/// How far down `a` each diagonal got after each number of edits, for the way back. First comes what is
+/// before any edit, as if an insertion led to the start.
+struct Trace {
+    /// Of each number of edits, the lowest diagonal and where it stands in `x`; every other one follows.
+    rows: Vec<(i32, usize)>,
+    x: Vec<i32>,
+}
+
+impl Trace {
+    fn at(&self, row: usize, k: i32) -> i32 {
+        let (low, from) = self.rows[row];
+        let to = self.rows.get(row + 1).map_or(self.x.len(), |next| next.1);
+        let of = &self.x[from..to];
+        usize::try_from((k - low) >> 1).ok().and_then(|i| of.get(i)).copied().unwrap_or(NOWHERE)
+    }
+}
+
+impl Sides {
+    fn new<'a>(a: &[&'a str], b: &[&'a str]) -> Sides {
+        let mut numbers: FxHashMap<&'a str, u32> =
+            FxHashMap::with_capacity_and_hasher(a.len() + b.len(), FxBuildHasher);
+        let mut number = |lines: &[&'a str]| -> Vec<u32> {
+            let mut one = |l: &&'a str| {
+                let next = numbers.len() as u32;
+                *numbers.entry(l).or_insert(next)
+            };
+            lines.iter().map(&mut one).collect()
+        };
+        let (a, b) = (number(a), number(b));
+        // `a` was numbered first: what only `b` has comes after all of it.
+        let of_a = a.iter().max().map_or(0, |n| n + 1);
+        let mut in_b = vec![false; of_a as usize];
+        for &l in b.iter().filter(|&&l| l < of_a) {
+            in_b[l as usize] = true;
+        }
+        Sides { a: Side::new(a, |l| in_b[l as usize]), b: Side::new(b, |l| l < of_a) }
+    }
+
+    /// The fewest edits that can still be to come at `x` of `a` and `y` of `b`.
+    fn left(&self, x: i32, y: i32) -> i32 {
+        let ((a, shared_a), (b, shared_b)) = (self.a.left[x as usize], self.b.left[y as usize]);
+        a + b + (shared_a - shared_b).abs()
+    }
+}
+
+enum Searched {
+    Found(Script),
+    /// It takes more edits than the goal.
+    Over,
+    /// Not found in the steps it was given.
+    Stopped,
+}
+
+/// The script, when it takes no more than `goal` edits and is found in some `steps`. `left` is the fewest
+/// edits that can still be to come at a line of `a` and one of `b`.
+fn search<T: PartialEq>(a: &[T], b: &[T], left: impl Fn(i32, i32) -> i32, goal: i32, steps: usize) -> Searched {
+    let (n, m) = (a.len() as i32, b.len() as i32);
+    let mut trace = Trace { rows: vec![(1, 0)], x: vec![0] };
+    let (mut low, mut from) = (1, 0);
+    for d in 0..=goal {
+        let to = trace.x.len();
+        trace.x.resize(to + (to - from) + 1, NOWHERE);
+        let (before, now) = trace.x.split_at_mut(to);
+        let before = &before[from..];
+        let (mut k, mut removal) = (low - 1, NOWHERE);
+        for (i, reached) in now.iter_mut().enumerate() {
+            let insertion = before.get(i).copied().unwrap_or(NOWHERE);
+            let mut x = if removal < insertion { insertion } else { removal + 1 };
+            let mut y = x - k;
+            // Not off an end of a side, nor from nowhere.
+            if x as u32 <= n as u32 && y as u32 <= m as u32 {
+                while x < n && y < m && a[x as usize] == b[y as usize] {
+                    (x, y) = (x + 1, y + 1);
+                }
+                if x == n && y == m {
+                    trace.x.truncate(to);
+                    return Searched::Found(back(&trace, n, m));
+                }
+                if d + left(x, y) <= goal {
+                    *reached = x;
+                }
+            }
+            (k, removal) = (k + 2, insertion);
+        }
+        // Only the ends are let go of: one between two others costs nothing to keep.
+        let Some(last) = now.iter().rposition(|&x| x != NOWHERE) else { return Searched::Over };
+        let first = now.iter().take_while(|&&x| x == NOWHERE).count();
+        trace.x.truncate(to + last + 1);
+        (low, from) = (low - 1 + 2 * first as i32, to + first);
+        if from > steps {
+            return Searched::Stopped;
+        }
+        trace.rows.push((low, from));
+    }
+    Searched::Over
+}
+
+/// Walk the edits back from the end.
+fn back(trace: &Trace, n: i32, m: i32) -> Script {
     let (mut removed, mut inserted) = (vec![], vec![]);
     let (mut x, mut y) = (n, m);
-    for d in (1..trace.len() as isize).rev() {
-        let v = &trace[d as usize];
-        let at = |k: isize| v[(k + d) as usize];
+    for row in (1..trace.rows.len()).rev() {
         let k = x - y;
-        let down = k == -d || (k != d && at(k - 1) < at(k + 1));
-        let pk = if down { k + 1 } else { k - 1 };
-        let px = at(pk);
-        let py = px - pk;
-        if down {
-            inserted.push(py as usize);
+        let (removal, insertion) = (trace.at(row, k - 1), trace.at(row, k + 1));
+        if removal < insertion {
+            (x, y) = (insertion, insertion - k - 1);
+            inserted.push(y as usize);
         } else {
-            removed.push(px as usize);
+            (x, y) = (removal, removal - k + 1);
+            removed.push(x as usize);
         }
-        (x, y) = (px, py);
     }
     removed.reverse();
     inserted.reverse();

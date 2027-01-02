@@ -39,6 +39,9 @@ agent-client-protocol = "5.3"
 # NFKC, so a full-width letter or digit finds its usual form (`janus_base::search`); already in the
 # tree through rmcp.
 unicode-normalization = "0.1"
+# A hash for the lines of two texts, read once and thrown away (`janus_model::run::diff`): the standard one
+# took half of a diff's time. Already in the tree through agent-client-protocol.
+rustc-hash = "2.1"
 janus-agents = { path = "crates/janus-agents" }
 janus-artifact-kit = { path = "crates/janus-artifact-kit" }
 janus-assets = { path = "crates/janus-assets" }

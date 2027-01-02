@@ -323,3 +323,92 @@ fn a_long_edit_keeps_the_stretches_that_changed() {
     assert!(many.len() < 60);
     assert_eq!(many.iter().map(count).sum::<usize>(), 150);
 }
+
+/// Myers' search as he wrote it, over every diagonal: what `shortest_edit` has to find without.
+fn whole_search(a: &[&str], b: &[&str], most: usize) -> Option<(Vec<usize>, Vec<usize>)> {
+    let (n, m) = (a.len() as isize, b.len() as isize);
+    let off = n + m;
+    let mut v = vec![0isize; 2 * off as usize + 2];
+    let mut trace = vec![];
+    let down =
+        |v: &[isize], k: isize, d: isize| k == -d || (k != d && v[(off + k - 1) as usize] < v[(off + k + 1) as usize]);
+    for d in 0..=off.min(most as isize) {
+        trace.push(v.clone());
+        for k in (-d..=d).step_by(2) {
+            let at = (off + k) as usize;
+            let mut x = if down(&v, k, d) { v[at + 1] } else { v[at - 1] + 1 };
+            while x < n && x - k < m && a[x as usize] == b[(x - k) as usize] {
+                x += 1;
+            }
+            v[at] = x;
+            if x >= n && x - k >= m {
+                let (mut x, mut y, mut removed, mut inserted) = (n, m, vec![], vec![]);
+                for d in (1..=d).rev() {
+                    let (v, k) = (&trace[d as usize], x - y);
+                    if down(v, k, d) {
+                        x = v[(off + k + 1) as usize];
+                        y = x - k - 1;
+                        inserted.insert(0, y as usize);
+                    } else {
+                        x = v[(off + k - 1) as usize];
+                        y = x - k + 1;
+                        removed.insert(0, x as usize);
+                    }
+                }
+                return Some((removed, inserted));
+            }
+        }
+    }
+    None
+}
+
+/// Letting go of what cannot be on the script changes nothing of it: of the scripts that are as short it is the
+/// same one, and it is given up at the same number of edits.
+#[test]
+fn an_edit_is_the_one_the_whole_search_finds() {
+    // Numbers that look drawn, the same in every run.
+    let mut seed = 7u64;
+    let mut draw = |below: usize| {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) as usize % below
+    };
+    let (mut given_up, mut found) = (0, 0);
+    for round in 0..30_000 {
+        // Few kinds of line make many scripts as short as each other; many kinds leave lines only one side has.
+        let kinds = [1, 2, 3, 5, 12, 60][round % 6];
+        let longest = if round % 100 == 0 { 120 } else { 14 };
+        let old: Vec<usize> = (0..draw(longest)).map(|_| draw(kinds)).collect();
+        let new: Vec<usize> = if round % 2 == 0 {
+            (0..draw(longest)).map(|_| draw(kinds)).collect()
+        } else {
+            // The same text with some of it rewritten, taken out, put in.
+            let mut new = vec![];
+            for &l in &old {
+                match draw(6) {
+                    0 => new.push(draw(kinds)),
+                    1 => {}
+                    2 => new.extend([l, draw(kinds) + kinds]),
+                    _ => new.push(l),
+                }
+            }
+            new
+        };
+        let text = |of: &[usize]| of.iter().map(|l| l.to_string()).collect::<Vec<_>>();
+        let (old, new) = (text(&old), text(&new));
+        let (a, b): (Vec<&str>, Vec<&str>) =
+            (old.iter().map(|l| l.as_str()).collect(), new.iter().map(|l| l.as_str()).collect());
+        let most = if round % 3 == 0 { draw(12) } else { usize::MAX };
+        let expected = if a.is_empty() || b.is_empty() {
+            Some(((0..a.len()).collect(), (0..b.len()).collect()))
+        } else {
+            whole_search(&a, &b, most.min(1_000))
+        };
+        if expected.is_some() {
+            found += 1
+        } else {
+            given_up += 1
+        }
+        assert_eq!(shortest_edit(&a, &b, most), expected, "{a:?} → {b:?}, at most {most}");
+    }
+    assert!(given_up > 500 && found > 20_000, "{given_up} {found}");
+}
