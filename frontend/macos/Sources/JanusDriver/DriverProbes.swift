@@ -7,10 +7,6 @@ import SwiftUI
 /// conversation's rows are within its visible area, where the main window lays out its sidebar and
 /// its page, and the buttons on screen by their accessibility label.
 package final class DriverProbes: Probes {
-    package let places: Bool
-
-    package init(places: Bool = true) { self.places = places }
-
     // MARK: The conversation
 
     /// Where each built row is (0 to the visible height): a test checks that rows do not overlap

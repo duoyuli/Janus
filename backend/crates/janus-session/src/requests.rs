@@ -164,7 +164,7 @@ impl Sessions {
         };
         let command = summarize_input(&tool["rawInput"], &title);
         if !elicit
-            && super::calls::janus_own(tool)
+            && super::calls::asks_for_own(conn.kind, tool)
             && let Some(once) = pick(|k| k == PermissionKind::AllowOnce)
         {
             return conn.respond(id, selected(&once)).await;

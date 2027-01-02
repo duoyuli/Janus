@@ -56,13 +56,22 @@ struct StreamTests {
         let stores = AppStores.forTests(API(replay: server))
         await stores.boot()
         stores.root.open(.solo("c1"))
+        // The start is over once the stream, just open, has read all of it again too and the page its view:
+        // one of those reads coming later would pass for a read in the new language.
+        let wanted = ["/api/meta": 1, "/api/time-zone": 1, "/api/loops": 1, "/api/setup": 2, "/api/sidebar": 2, "/api/inbox": 2, "/api/library": 2]
+        func missing(_ asked: [String: Int]) -> [String] {
+            wanted.filter { asked[$0.key, default: 0] < $0.value }.keys.sorted() + (asked.keys.contains { $0.contains("/c1/view") } ? [] : ["/c1/view"])
+        }
+        let unread = missing(try await server.asked { missing($0).isEmpty })
+        #expect(unread.isEmpty, "not read at the start: \(unread)")
         let before = try await server.settled()
-        #expect(before["/api/time-zone"] != nil && before["/api/meta"] != nil && before.keys.contains { $0.contains("/c1/view") }, "\(before.keys.sorted())")
-        await stores.root.languageChanged()
-        let after = try await server.settled()
         // A record's own facts are in no language; its view is.
-        let stale = before.filter { path, n in !path.hasSuffix("?events=0") && after[path] == n }.keys.sorted()
-        #expect(stale.isEmpty, "still in the language before: \(stale)")
+        func stale(_ asked: [String: Int]) -> [String] {
+            before.filter { path, n in !path.hasSuffix("?events=0") && asked[path] == n }.keys.sorted()
+        }
+        await stores.root.languageChanged()
+        let left = stale(try await server.asked { stale($0).isEmpty })
+        #expect(left.isEmpty, "still in the language before: \(left)")
         stores.close()
     }
 
@@ -116,6 +125,17 @@ private final class CountingServer: ServedReplay, @unchecked Sendable {
     init(notices: [API.StreamItem]) { self.notices = notices }
 
     func count(_ path: String) -> Int { lock.withLock { asked[path] ?? 0 } }
+
+    /// How often each path was asked, once that is `enough`, or after half a minute of it not being: other tests
+    /// may hold the main thread for a while.
+    func asked(until enough: ([String: Int]) -> Bool) async throws -> [String: Int] {
+        let end = ContinuousClock.now + .seconds(30)
+        while true {
+            let now = lock.withLock { asked }
+            if enough(now) || ContinuousClock.now > end { return now }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
 
     /// How often each path was asked, once nothing more is.
     func settled() async throws -> [String: Int] {

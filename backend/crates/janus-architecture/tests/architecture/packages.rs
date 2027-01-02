@@ -15,6 +15,8 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-assets", &[]),
     ("janus-base", &[]),
     ("janus-architecture", &["janus-base"]),
+    // Measures the others from outside, as its dev-dependencies: nothing depends on it.
+    ("janus-bench", &["janus-agents", "janus-base", "janus-kernel", "janus-model", "janus-store", "janus-view"]),
     ("janus-artifact-kit", &["janus-base"]),
     ("janus-code-mode", &["janus-base"]),
     ("janus-file-text", &["janus-base"]),
@@ -205,6 +207,10 @@ fn only_the_service_depends_on_a_leaf() {
     let mut wrong = Vec::new();
     for entry in fs::read_dir(root().join("backend/crates")).unwrap().flatten() {
         let package = entry.file_name().to_string_lossy().to_string();
+        // It is built for a measurement alone, so a changed leaf rebuilds nothing more for it.
+        if package == "janus-bench" {
+            continue;
+        }
         for dep in janus_dependencies(&entry.path().join("Cargo.toml")) {
             if LEAVES.contains(&dep.as_str()) {
                 wrong.push(format!("{package} depends on {dep}"));

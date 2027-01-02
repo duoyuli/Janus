@@ -1669,6 +1669,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "janus-bench"
+version = "0.1.0"
+dependencies = [
+ "janus-agents",
+ "janus-base",
+ "janus-kernel",
+ "janus-model",
+ "janus-store",
+ "janus-view",
+ "libc",
+ "serde_json",
+]
+
+[[package]]
 name = "janus-code-mode"
 version = "0.1.0"
 dependencies = [

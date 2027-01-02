@@ -1,5 +1,6 @@
 import AppKit
 import JanusBase
+import JanusDesign
 
 /// The mouse of an app a test drives: a click or a right click (two fingers pressed down) at a place
 /// in the main window, handed to the window that is there, so what covers a button, holds it back (a
@@ -8,9 +9,9 @@ import JanusBase
 extension Snapshots {
     /// `x,y` in points from the top left of the main window, from its right or bottom edge when
     /// negative: the window there (the sheet where it covers the main one), and where that is in it.
-    func aimed(_ arg: String, in window: NSWindow? = nil) -> (window: NSWindow, at: NSPoint)? {
+    private func aimed(_ arg: String) -> (window: NSWindow, at: NSPoint)? {
         let p = arg.split(separator: ",").compactMap { Double($0) }
-        guard p.count == 2, let main = window ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !$0.isSheet }) else { return nil }
+        guard p.count == 2, let main = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !$0.isSheet }) else { return nil }
         let size = main.frame.size
         let inMain = NSPoint(x: p[0] < 0 ? size.width + p[0] : p[0], y: p[1] < 0 ? -p[1] : size.height - p[1])
         let screen = main.convertPoint(toScreen: inMain)
@@ -36,7 +37,7 @@ extension Snapshots {
     /// Presses at the first of `places`, goes on over the others and, unless `held`, lets go at the last, as a
     /// hand does: on the way there are steps in between.
     func drag(_ places: [String], held: Bool) async {
-        let aims = places.compactMap { aimed($0) }
+        let aims = places.compactMap(aimed)
         guard let window = aims.first?.window, aims.count > 1, aims.count == places.count else { return }
         send(.leftMouseDown, window, aims[0].at)
         for (a, b) in zip(aims, aims.dropFirst()) {
@@ -76,6 +77,8 @@ extension Snapshots {
         }
         // What hears the pointer looks where it is as it comes in, and lets go as it leaves.
         func tell(_ v: NSView) {
+            // AppKit asks a view for what it tracks only in a window that takes the pointer, which a driven one does not.
+            if window.ignoresMouseEvents, v is PointerView { v.updateTrackingAreas() }
             for a in v.trackingAreas where a.options.contains(.mouseEnteredAndExited) {
                 guard let owner = a.owner as? NSResponder, let out = event(.mouseExited, a), let back = event(.mouseEntered, a) else { continue }
                 owner.mouseExited(with: out)

@@ -3,6 +3,14 @@
 //! the new name where it is, and what was recorded of the old one follows, as for any move
 //! (`super`). There are as many of them as records, so an old path is known by its shape, not by a
 //! list of every one.
+//!
+//! What agents recorded follows only where it is text of up to `MAX_REWRITE`. OpenCode keeps its
+//! sessions in a database of its own (`opencode.db`), and Codex writes a bundle's path shortened
+//! (`e0/janus-skills/…`): those, and a longer transcript, go on naming the old folder. It is left at
+//! that: the session opens with the folder there is, and an agent that reads the old path is told it
+//! is not there and looks for the new one. Tried with OpenCode 2.7.0 on a free model: 8 conversations
+//! that had read a skill before were asked for a file beside it after. Each missed once and then found it.
+//! Codex 2.18.0 did too, told to look in the folder of now if the old one was gone.
 
 use super::{Relocation, names, rewrite_files};
 use anyhow::Result;

@@ -8,17 +8,26 @@ import SwiftUI
 /// The system's `.plain` fades what it disables by more than half; a button here is `.bare`.
 private let offStrength = 0.78
 
-/// A button that is only what its label draws.
+/// A button that is only what its label draws. Under keyboard navigation the ring round it has corners of `radius`,
+/// those of the ground it is lit on.
 package struct BareStyle: ButtonStyle {
+    let radius: CGFloat
     @Environment(\.isEnabled) private var enabled
 
     package func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(!enabled || configuration.isPressed ? offStrength : 1)
+        configuration.label.opacity(!enabled || configuration.isPressed ? offStrength : 1).focusRing(radius)
     }
 }
 
 extension ButtonStyle where Self == BareStyle {
-    package static var bare: BareStyle { BareStyle() }
+    package static var bare: BareStyle { BareStyle(radius: Radius.control) }
+    package static func bare(_ radius: CGFloat) -> BareStyle { BareStyle(radius: radius) }
+}
+
+extension View {
+    /// Rounds the ring of the button this is the label of, which is square otherwise. It counts inside the button
+    /// alone, and last: what is laid over it after has a shape of its own.
+    package func focusRing(_ radius: CGFloat = Radius.control) -> some View { contentShape(.focusEffect, RoundedRectangle(cornerRadius: radius)) }
 }
 
 /// Every button with a ground: `fill`, the one a page's actions use; `line` for the quieter ones
@@ -77,6 +86,7 @@ package struct TextLinkStyle: ButtonStyle {
             .opacity(!enabled ? offStrength : configuration.isPressed ? 0.6 : 1)
             .contentShape(Rectangle())
             .onPointer { over = $0 }
+            .focusRing(Radius.chip)
     }
 }
 
@@ -93,6 +103,7 @@ package struct OptionStyle: ButtonStyle {
             .labelStyle(OptionLabel())
             .optionShape()
             .opacity(!enabled ? offStrength : configuration.isPressed ? 0.6 : 1)
+            .focusRing()
     }
 }
 
@@ -190,8 +201,11 @@ package struct JanusToggleStyle: ToggleStyle {
             .frame(width: 36, height: 21)
             .animation(Motion.quick, value: configuration.isOn)
         .contentShape(Rectangle())
+        .contentShape(.focusEffect, Capsule())
         .onTapGesture { if enabled { configuration.isOn.toggle() } }
-        .focusable()
+        // As the system's own switch: reached with Tab under keyboard navigation alone. Focusable outright, it would
+        // be picked as soon as a popover opened.
+        .focusable(interactions: .activate)
         .onKeyPress(.space) { configuration.isOn.toggle(); return .handled }
         .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch) }
     }
@@ -260,7 +274,7 @@ private struct Segment: View {
                 .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.inside(Radius.field, gap: 2)))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.bare)
+        .buttonStyle(.bare(Radius.inside(Radius.field, gap: 2)))
         .accessibilityLabel(title)
         .accessibilityValue(mark?.label ?? "")
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -304,7 +318,7 @@ package struct CloneStepper: View {
         Button(action: act) {
             Text(verbatim: sign).font(.note).foregroundStyle(Color.dim).frame(width: 24, height: 24).contentShape(Rectangle())
         }
-        .buttonStyle(.bare).hoverable(Radius.chip).accessibilityLabel(label)
+        .buttonStyle(.bare(Radius.chip)).hoverable(Radius.chip).accessibilityLabel(label)
     }
 }
 
@@ -338,6 +352,7 @@ package struct SendButton: View {
             .frame(width: 32, height: 32)
             .background(live ? Color.accent : .up2, in: RoundedRectangle(cornerRadius: Radius.field))
             .contentShape(Rectangle())
+            .focusRing(Radius.field)
         }
         .buttonStyle(SendStyle())
         .disabled(!enabled)

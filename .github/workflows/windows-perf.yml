@@ -1,0 +1,67 @@
+# Whether the Windows app got slower since another version: both built here, the same things done in each in turn (backend/e2e/perf), and where the time
+# went for what changed. By hand, before a release and when asked; nothing waits for it and nothing fails by its numbers. The machine has no graphics
+# card: it tells two versions apart, not how smooth either is on a person's own.
+#
+# It reads the repository and is given no secret.
+# @project-doc docs/operations/20261213-security_sources.md#hosted_runner
+name: Speed (Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      against:
+        description: "The version to compare with: a tag, a branch or a commit"
+        required: true
+      only:
+        description: "Only the scenes with this word in their name"
+        default: ""
+      blank:
+        description: "Compare the version with itself: nothing should have changed"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-perf-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  compare:
+    name: Compare
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - run: git config --global core.autocrlf false
+      # With the tags and all history: the other version is built from it.
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Rust (backend/rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
+        working-directory: backend
+      # What the stand-in Agents need of Python and Windows has not.
+      - run: python backend/e2e/windows/tests.py --only-prepare-python
+      - name: Compare
+        shell: bash
+        env:
+          AGAINST: ${{ inputs.against }}
+          ONLY: ${{ inputs.only }}
+          BLANK: ${{ inputs.blank }}
+          JANUS_E2E_SCRATCH: ${{ runner.temp }}/perf
+        run: |
+          args=(--here)
+          if [ "$BLANK" = true ]; then args+=(--blank); else args+=(--against "$AGAINST"); fi
+          if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
+          python backend/e2e/perf/perf_app.py "${args[@]}"
+          cat "$JANUS_E2E_SCRATCH/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: perf, path: "${{ runner.temp }}/perf", if-no-files-found: ignore, retention-days: 30, overwrite: true }

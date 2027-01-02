@@ -174,7 +174,7 @@ AREAS = (
     Area("后台命令", r"background", ("background",), ("background",)),
     Area("会话", r"janus-(session|view)/|model/src/(session|record)/|(JanusSession|Janus\.(Session|Review|Markdown|Wire))/|composer|markdown|timeline|attachment|record(model|store|page)|conversation|sidepanel|sidewindows",
          ("sessions", "chats", "retract", "retract-forgets", "waiting"), ("writing", "taking-back", "session-bar", "chat-edits")),
-    Area("窗口和系统", rf"{SWIFT}(Platform|Shell)?/|{CS}(Platform|Shell)/|^frontend/windows/src/Janus/|tray|notifier|windowcommand", ("app-server", "launch-at-login", "navigation"), ("service", "window", "tray")),
+    Area("窗口和系统", rf"{SWIFT}(Platform|Shell)?/|{CS}(Platform|Shell)/|^frontend/windows/src/Janus/|tray|notifier|windowcommand", ("app-server", "launch-at-login", "menu-bar", "navigation"), ("service", "window", "tray")),
     Area("应用的公共代码", rf"{SWIFT}(Base|Design|State|Wire|People)/|{CS}(Base|Design|State|People|Projects|Overview)/|^frontend/windows/Draws\.props$", ("chats", "navigation"), ("first-path", "enlarged")),
     Area("服务的公共代码", rf"{CRATE}(base|kernel|model|ports|assets|library)/|^backend/(src/|Cargo\.|rust|clippy)", ("setup", "goal-claude", "chats"), service=("setup", "restart")),
     Area("构建应用", r"^frontend/macos/(Info\.plist|Package\.|scripts/)|^frontend/windows/([^/]+$|scripts/)", ("app-server",), ("service",)),
@@ -183,7 +183,7 @@ AREAS = (
 DRIVING = Area("测试的驱动", rf"^backend/(e2e/(lib|system|stand_in\w*|model_api|shell_env|windows/run_scenarios)\.py|testdata/fake_)|^frontend/macos/e2e/[^/]+\.py|^frontend/macos/e2e/scenarios/__init__\.py"
                rf"|{SWIFT}Driver/|{CS}Driver/|^frontend/windows/e2e/product\.py", ("setup", "goal-claude"), ("first-path",), ("setup",))
 # Not in the product: documents, the tests and what drives them. What tests a release without scenarios runs every time.
-OUTSIDE = re.compile(rf"^[^/]+$|^(docs|examples|\.agents|\.claude|\.github)/|^backend/(e2e|testdata)/|^backend/crates/janus-architecture/|/(tests|testkit|flow_tests)/|(tests?|testkit)\.rs$"
+OUTSIDE = re.compile(rf"^[^/]+$|^(docs|examples|\.agents|\.claude|\.github)/|^backend/(e2e|testdata)/|^backend/crates/janus-(architecture|bench)/|^frontend/(macos|windows)/perf/|/(tests|testkit|flow_tests)/|(tests?|testkit)\.rs$"
                      rf"|\.test\.mjs$|stand-in|^frontend/macos/(Tests|e2e)/|^frontend/windows/(tests|e2e)/|{SWIFT}Driver/|{CS}Driver/|/\.(gitignore|editorconfig)$")
 
 
