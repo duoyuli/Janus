@@ -15,8 +15,10 @@
 
 import argparse
 import concurrent.futures
+import contextlib
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -33,6 +35,8 @@ import versions  # noqa: E402
 from lib import Failure, machine_lock, say, scratch  # noqa: E402
 from versions import MAC, NOW, THEN, WINDOWS  # noqa: E402
 
+# 测试用的虚拟机要给用户让路，优先级最低；量速度时不行：别的会话一编译，同一件事能差一倍。所以按平常的优先级跑，处理器只占这几个。
+CPUS = 4
 INSIDE = "backend/e2e/perf/inside.py"
 # 仓库的代码规范不管盖上去的测量代码，旧版的规范也可能不同。
 PUBLISH = ["dotnet", "publish", "src/Janus", "-c", "Release", "-o", "bin/app", "-p:RunAnalyzers=false", "-p:TreatWarningsAsErrors=false"]
@@ -61,7 +65,7 @@ def on_mac(commits, flags, out):
     say(f"  构建好了（{time.time() - began:.0f} 秒）")
     # 先构建，再排队：占着测试的锁编译，别人只能干等。
     machine_lock("just perf-app")
-    with vm.machine() as machine, tempfile.TemporaryDirectory(prefix="janus-perf-push-") as tmp:
+    with contextlib.closing(vm.start(holder="Janus 的性能测量", cpus=CPUS, first=True)) as machine, tempfile.TemporaryDirectory(prefix="janus-perf-push-") as tmp:
         entries, sides = {}, []
         for version, (_, server, app) in made.items():
             repo = os.path.join(tmp, version)
@@ -171,6 +175,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # 被叫停时也走完 `finally`：关掉虚拟机和连着它的 ssh。
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         sys.exit(main())
     except Failure as e:

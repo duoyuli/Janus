@@ -311,11 +311,19 @@ class Machine:
                 "env": {"PATH": f"{CLT}/usr/bin:{NODE_BIN}:/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8", GUEST: "1", **(env or {})}}
         p = subprocess.Popen(self._ssh(f"{CLT}/usr/bin/python3 -I {shlex.quote(guest_dir(step, 'repo', 'backend', 'e2e', 'vm_guest.py'))}"),
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, errors="replace")
-        with p.stdin:
-            p.stdin.write(json.dumps(spec))
-        for text in p.stdout:
-            line(text.rstrip("\n"))
-        if p.wait() == 255:
+        try:
+            with p.stdin:
+                p.stdin.write(json.dumps(spec))
+            for text in p.stdout:
+                line(text.rstrip("\n"))
+            p.wait()
+        finally:
+            # Interrupted: the connection would stay, and go on writing to wherever this was printing.
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+            p.stdout.close()
+        if p.returncode == 255:
             raise Failure("和虚拟机的连接断了：它中途退出，或者没有响应")
         return p.returncode
 
@@ -376,12 +384,14 @@ class Machine:
                 raise Failure(f"没有存下来：{said.strip() or '看管它的进程退出了'}")
 
 
-def start(source=None, holder="Janus 的测试"):
+def start(source=None, holder="Janus 的测试", cpus=None, first=False):
     """A machine of this process's own, once no other runs on this Mac: a clone of the base, or of `source`
     (the machine of a copy, macvm.py). It ends with `Machine.close`, or with this process. `holder` is who
-    uses it, for whoever waits."""
+    uses it, for whoever waits. With `first` it gets the processors as soon as anything else here does, for
+    measuring how fast something is; a test waits for what the person leaves."""
     ready()
-    return Machine(guard=subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "vm.py"), *map(str, size()), source or base_name(), holder], stdin=subprocess.PIPE,
+    many, memory = size()
+    return Machine(guard=subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "vm.py"), str(cpus or many), str(memory), source or base_name(), holder, *(["first"] if first else [])], stdin=subprocess.PIPE,
                                           stdout=subprocess.PIPE, text=True, start_new_session=True))
 
 
@@ -423,7 +433,7 @@ def _keep(p, ip, name):
     tart_do("rename", NAME, name)
 
 
-def guard(cpus, memory, source, holder):
+def guard(cpus, memory, source, holder, first=""):
     """Start the machine, a clone of `source`, print `ip <address>`, and end it once standard input
     closes: the process that asked holds the other end, which the system closes however that process
     ends. `keep <name>`, said before that, keeps it (`_keep`)."""
@@ -472,7 +482,8 @@ def guard(cpus, memory, source, holder):
             p = subprocess.Popen(["caffeinate", "-i", *tart_run(NAME)], env=tart_env(), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             ip = wait_for(p, log.name, NAME, _desktop, ended)
         if ip:
-            _lower()
+            if not first:
+                _lower()
             with open(RUNNING_NOW, "w", encoding="utf-8") as f:
                 json.dump({"ip": ip, "for": holder}, f, ensure_ascii=False)
             tell(f"ip {ip}")
@@ -495,4 +506,4 @@ def guard(cpus, memory, source, holder):
 
 
 if __name__ == "__main__":
-    guard(int(sys.argv[1]), int(sys.argv[2]), *sys.argv[3:5])
+    guard(int(sys.argv[1]), int(sys.argv[2]), *sys.argv[3:6])
