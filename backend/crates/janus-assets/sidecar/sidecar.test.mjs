@@ -284,9 +284,35 @@ test("a failure with no words is a failure, and a log is told nothing of what wa
   assert.deepEqual(await lines(s, "fails silent"), [{ type: "error", message: "500 (no body)", status: 500, passing: true, tries: 1, reason: "500" }]);
   const [cut] = await lines(s, "fails midline", "u2");
   assert.equal(cut.passing, true);
-  assert.match(cut.reason, /^Could not parse Anthropic SSE event content_block_delta/);
   assert.doesNotMatch(cut.reason + s.err, /SECRET/);
 });
+
+// What a provider writes in the middle of an answer may quote the person: of it a log gets the codes alone. The
+// person still reads it all (`message`).
+for (const [how, reason] of [
+  ["responses_error", "server_error"],
+  ["responses_failed", "failed rate_limit_exceeded"],
+  ["responses_uncoded", "failed"],
+  ["chat_error", "an error in the provider's own words"],
+  ["chat_body", "an error in the provider's own words"],
+  ["anthropic_error", "overloaded_error"],
+  ["refusal", "refusal"],
+  ["finish", "network_error Provider finish_reason"],
+  ["socket", "UND_ERR_SOCKET terminated"],
+  ["like_ours", "terminated"],
+  ["refused", "Connection error.: connect ECONNREFUSED 127.0.0.1:9"],
+  ["echo", "422"],
+  ["midline", "Could not parse Anthropic SSE event content_block_delta"],
+]) {
+  test(`a log is told only what the provider did not write: ${how}`, LIMIT, async (t) => {
+    const s = sidecar(t);
+    s.send({ ...patient(), patience: undefined });
+    const [error] = await lines(s, `fails ${how}`);
+    assert.deepEqual([error.type, error.reason], ["error", reason]);
+    assert.ok(error.message, "the person is told");
+    assert.doesNotMatch(s.err, /SECRET/);
+  });
+}
 
 test("a wake of its own waits too, and its summaries; a message put in meanwhile is taken", LIMIT, async (t) => {
   const s = sidecar(t);

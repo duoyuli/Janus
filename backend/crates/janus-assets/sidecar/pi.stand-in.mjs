@@ -71,6 +71,23 @@ const FAILS = {
   invalid: { status: 400, says: '400 {"error":{"type":"invalid_request_error","message":"at most 500 tools"}}' },
   long: { status: 413, says: "413 too long" },
   silent: { status: 500, says: "" },
+  // pi's words for an error that came in an answer that had begun well, each way it does: the `error` and
+  // `response.failed` of the Responses format, the same from a server that names its events, and the `error`
+  // of Chat Completions, with no word of pi's own; Anthropic's.
+  responses_error: { says: "Error Code server_error: cannot answer 「SECRET」" },
+  responses_failed: { raw: "failed", says: "rate_limit_exceeded: the text SECRET is too long, timed out" },
+  responses_uncoded: { raw: "failed", says: "my SECRET is: 42, timed out" },
+  chat_error: { says: "upstream timed out answering: SECRET" },
+  chat_body: { says: 'timed out with {"type":"SECRET"}' },
+  anthropic_error: { says: '{"type":"error","error":{"type":"overloaded_error","message":"SECRET, timed out"}}' },
+  refusal: { raw: "refusal", says: "I won't write about SECRET" },
+  finish: { raw: "network_error", says: "Provider finish_reason: network_error" },
+  socket: { says: "terminated: other side closed (UND_ERR_SOCKET)" },
+  like_ours: { says: "terminated: SECRET" },
+  // No answer at all: the words are the connection's.
+  refused: { unanswered: true, says: "Connection error.: connect ECONNREFUSED 127.0.0.1:9" },
+  // The request sent back, as some servers do for one they cannot read.
+  echo: { status: 422, says: '422 {"detail":[{"type":"missing","input":{"code":"SECRET","type":"SECRET"}}]}' },
   midline: { says: 'Could not parse Anthropic SSE event content_block_delta: Unexpected token, "SECRET is not JSON; data={"text":"SECRET' },
 };
 let fails = [];
@@ -87,9 +104,9 @@ async function asked(context, { signal, onResponse }, event) {
   const how = FAILS[fails.shift()];
   if (how) {
     if (how.status) onResponse?.({ status: how.status, headers: how.headers ?? {} });
-    else onResponse?.({ status: 200, headers: {} });
+    else if (!how.unanswered) onResponse?.({ status: 200, headers: {} });
     if (how.writes) event({ type: "start" });
-    return { ...failed(how.says), content: how.writes ? [{ type: "text", text: how.writes }] : [] };
+    return { ...failed(how.says), rawStopReason: how.raw, content: how.writes ? [{ type: "text", text: how.writes }] : [] };
   }
   onResponse?.({ status: 200, headers: {} });
   event({ type: "start" });
@@ -114,7 +131,7 @@ export const createInitialSystemMessage = (content) => ({ role: "system", conten
 export const toToolDeclaration = (tool) => tool;
 export const isContextOverflow = (m) => m.errorMessage?.startsWith("413");
 // A few of the words pi goes by (its `utils/retry.js`).
-export const isRetryableAssistantError = (m) => !/insufficient_quota/.test(m.errorMessage) && /\b(429|5\d\d)\b|stream ended|fetch failed/.test(m.errorMessage);
+export const isRetryableAssistantError = (m) => !/insufficient_quota/.test(m.errorMessage) && /\b(429|5\d\d)\b|stream ended|fetch failed|timed out|terminated|network_error|Connection error|overloaded/.test(m.errorMessage);
 export const clampThinkingLevel = (_model, level) => level;
 export const getSupportedThinkingLevels = () => ["off", "high"];
 export const getBuiltinProviders = () => [];
