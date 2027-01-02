@@ -356,8 +356,9 @@ pub(crate) fn call_args(args: &Value) -> (String, Value) {
 }
 
 /// The tool a name means: its routed name exactly; else the one tool of that name, in any case, as
-/// routed or as its server names it; else the one tool the agent's own name for it ends with,
-/// word for word (`mcp__janus-tools__github__search` is `github__search`).
+/// routed or as its server names it; else the one its whole name means, or that name cut at another
+/// length (`goes_by`); else the one tool the agent's own name for it ends with,
+/// word for word (`mcp__janus-mcp-router__github__search` is `github__search`).
 pub fn named<'a>(tools: &'a [Routed], name: &str) -> Option<&'a Routed> {
     if let Some(t) = tools.iter().find(|t| t.name == name) {
         return Some(t);
@@ -367,6 +368,10 @@ pub fn named<'a>(tools: &'a [Routed], name: &str) -> Option<&'a Routed> {
         tools.iter().filter(|t| t.name.eq_ignore_ascii_case(name) || t.tool.eq_ignore_ascii_case(name)).collect();
     if !same.is_empty() {
         return one(same);
+    }
+    let whole: Vec<&Routed> = tools.iter().filter(|t| super::goes_by(t, name)).collect();
+    if !whole.is_empty() {
+        return one(whole);
     }
     let words_of = |s: &str| -> Vec<String> {
         s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()
@@ -504,10 +509,36 @@ mod tests {
         let ts = tools();
         assert_eq!(named(&ts, "github__create_issue").unwrap().name, "github__create_issue");
         assert_eq!(named(&ts, "create_issue").unwrap().name, "github__create_issue", "the server's own name");
-        assert_eq!(named(&ts, "mcp__janus-tools__github__create_issue").unwrap().name, "github__create_issue");
+        assert_eq!(named(&ts, "mcp__janus-mcp-router__github__create_issue").unwrap().name, "github__create_issue");
         assert!(named(&ts, "s__create_issue").is_none(), "words, not characters");
+        // The router was `janus-tools` before; a session from then still has that name in front.
+        assert_eq!(named(&ts, "mcp__janus-tools__github__create_issue").unwrap().name, "github__create_issue");
         assert!(no_such(&ts, "create_isue", Lang::En).contains("github__create_issue"));
         let (name, inner) = call_args(&json!({ "name": " fs__read_file ", "arguments": "{\"path\": \"a\"}" }));
         assert_eq!((name.as_str(), inner), ("fs__read_file", json!({ "path": "a" })));
+    }
+
+    /// The longest name fitted 46 characters while the router was `janus-tools`. Scripts saved then, and
+    /// sessions begun then, go on naming a tool as it was: whole, or cut at that length.
+    #[test]
+    fn a_name_from_when_more_of_it_fitted_still_means_the_tool() {
+        let mut ts = tools();
+        ts.push(tool("chrome-devtools", "performance_analyze_insight", "Explain an insight"));
+        ts.push(tool("chrome-devtools", "performance_analyze_custom_track", "Explain a track"));
+        let cut = |i: usize| ts[i].name.clone();
+        assert!(cut(5).starts_with("chrome-devtools__") && cut(5).len() == 41, "{}", cut(5));
+        for before in ["chrome-devtools__performance_analyze_insight", "chrome_devtools__performance_analyze_insight"] {
+            assert_eq!(named(&ts, before).map(|t| &t.name), Some(&cut(5)), "{before}");
+        }
+        let hash = cut(6).rsplit_once('_').unwrap().1.to_string();
+        let before = format!("{}_{hash}", &"chrome-devtools__performance_analyze_custom_track"[..37]);
+        assert_eq!(named(&ts, &before).map(|t| &t.name), Some(&cut(6)), "{before}");
+        assert_eq!(named(&ts, &before.replace('-', "_")).map(|t| &t.name), Some(&cut(6)));
+        // With a hash that is no tool's, or with none, it is not it.
+        assert!(named(&ts, &before.replace(&hash, "00000000")).is_none());
+        assert!(named(&ts, "chrome-devtools__performance_analyze").is_none());
+        // Two that read the same once cleaned are told apart by their hash alone.
+        ts.extend([tool("fs", "list.all", "a"), tool("fs", "list all", "b")]);
+        assert!(named(&ts, "fs__list_all").is_none());
     }
 }

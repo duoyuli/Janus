@@ -162,7 +162,7 @@ extension View {
                 Button("") {
                     if NSApp.keyWindow?.firstResponder is NSText { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) } else { pick() }
                 }
-                .keyboardShortcut("a").buttonStyle(.plain)
+                .shortcut(.pickAll).buttonStyle(.plain)
                 .frame(width: 0, height: 0).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
             }
         }

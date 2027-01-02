@@ -15,12 +15,14 @@ use crate::agent::work::Job;
 use crate::sidecar::Install;
 use crate::store::MessageKind;
 use crate::store::StewardDb;
+use crate::store::Via;
 use crate::store::activity::{Activity, ActivityData, ActivityKind};
 use crate::store::channels::{ChannelKind, ChannelsDb, Delivery, Sent};
 use crate::store::routines::RoutineDb;
 use crate::wiki::store::Author;
 use crate::{Reads, Source, SourceKind};
 use activity::kept;
+pub(crate) use activity::{activity_line, ran_whole};
 use anyhow::Result;
 use delivery::{delivery, unanswered_because};
 use janus_base::here;
@@ -132,13 +134,13 @@ impl Steward {
         let since = now - MESSAGES_DAYS * DAY_MS;
         let week = self.k.db.activity_between(since, i64::MAX)?;
         let look = self.undo_look();
-        // What became of the person's messages from the channels: under the answer, or under the message
-        // when it got none.
+        // What became of the person's messages: how the answer went back to a channel, under the answer;
+        // that there is none, under the message.
         let (mut sent, mut unanswered) = (std::collections::HashMap::new(), std::collections::HashMap::new());
-        for o in self.k.db.channel_outcomes(since)? {
+        for o in self.k.db.answer_outcomes(since)? {
             match o.reply {
-                Some(r) => sent.insert(r, delivery(o.channel, o.outcome, l)),
-                None => unanswered.insert(o.message, unanswered_because(o.channel, o.outcome, l)),
+                Some(r) => sent.insert(r, o.via.channel().and_then(|kind| delivery(kind, o.outcome, l))),
+                None => unanswered.insert(o.message, unanswered_because(o.via, o.outcome, l)),
             };
         }
         // A brief from before the conversation was cleared stays on its own page only.
@@ -160,7 +162,8 @@ impl Steward {
                 }
                 Ok(json!({
                     "id": m.id,
-                    "kind": m.kind,
+                    // What a turn cut off had done shows as a reply does, with it under it.
+                    "kind": if m.kind == MessageKind::CutOff { MessageKind::Reply } else { m.kind },
                     "text": match m.kind {
                         MessageKind::Brief => tr!(
                             l,
@@ -607,8 +610,9 @@ mod tests {
     #[test]
     fn what_did_not_go_to_wechat_says_why() {
         let why_unsent = |d, l| why_unsent(ChannelKind::Wechat, d, l);
-        let unanswered =
-            |d| unanswered_because(ChannelKind::Wechat, d, Lang::En).map(|v| v["text"].as_str().unwrap().to_string());
+        let unanswered = |d| {
+            unanswered_because(ChannelKind::Wechat.into(), d, Lang::En).map(|v| v["text"].as_str().unwrap().to_string())
+        };
         for d in [D::Pending, D::Sending, D::Sent] {
             assert_eq!((why_unsent(d, Lang::En), unanswered(d)), (None, None), "{d:?}");
         }
@@ -632,7 +636,7 @@ mod tests {
             assert_eq!(unanswered(d), Some(format!("Not answered: {why}")));
         }
         assert_eq!(why_unsent(D::Network, Lang::Zh).as_deref(), Some("连不上微信"));
-        let v = unanswered_because(ChannelKind::Wechat, D::Failed, Lang::Zh).unwrap();
+        let v = unanswered_because(ChannelKind::Wechat.into(), D::Failed, Lang::Zh).unwrap();
         assert_eq!((v["ok"].as_bool(), v["text"].as_str()), (Some(false), Some("没回答：管家出错了")));
     }
 
@@ -658,7 +662,7 @@ mod tests {
         use crate::store::activity::TidiedLog;
         use crate::store::activity::TidyLookedLog;
         use crate::store::activity::WikiLog;
-        use crate::store::activity::{CheckedLog, NothingNewLog, Timed, TriedLog};
+        use crate::store::activity::{BriefNothingLog, CheckedLog, NothingNewLog, Timed, TriedLog};
         use crate::store::activity::{RoutineChangedLog, RoutineDraftedLog};
         use crate::store::routines::RoutineState;
         let row = |data: ActivityData| {
@@ -702,6 +706,7 @@ mod tests {
             ),
             (ActivityData::Organized(OrganizedLog { since: 0, until: 1, count: 4 }), "Organized 4 new items"),
             (ActivityData::NothingNew(NothingNewLog {}), "Looked: nothing new"),
+            (ActivityData::BriefNothing(BriefNothingLog {}), "Looked: nothing new for a brief"),
             (ActivityData::Tried(TriedLog { what: Timed::Brief, slot: 0, made_up: false }), "Began on time"),
             (
                 ActivityData::Checked(CheckedLog { source: s("s"), slot: 0, made_up: false, went: None }),
@@ -825,7 +830,7 @@ mod tests {
         let ran = |id: &str, command: &str, end, ms| Activity {
             id: id.into(),
             by: Some("m".into()),
-            data: ActivityData::Ran(RanLog { command: command.into(), end, ms }),
+            data: ActivityData::Ran(RanLog { command: command.into(), end: Some(end), ms }),
             at: 0,
             undone_at: None,
         };

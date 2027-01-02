@@ -178,9 +178,9 @@ def setup(ctx, c):
     c("[完成] T1" in board and "[完成] T2" in board, "研发完成，质量工程师（Claude 替身）接着做完")
     sessions = [line for line in fake.calls().splitlines() if line.startswith("mcp ") and f"/mcp/run/{run.id}/" in line and '/T1"' in line]
     servers = json.loads(sessions[-1][len("mcp "):]) if sessions else []
-    c(sorted(x["name"] for x in servers) == ["janus", "janus-tools"], f"T1 的 session/new 只有看板和 janus-tools：{[x['name'] for x in servers]}")
+    c(sorted(x["name"] for x in servers) == ["janus", "janus-mcp-router"], f"T1 的 session/new 只有看板和 janus-mcp-router：{[x['name'] for x in servers]}")
     c(SECRET not in sessions[-1] and "Bearer good" not in sessions[-1] and http_base not in sessions[-1], "MCP 的地址和值都不进 session/new")
-    router = next((x for x in servers if x["name"] == "janus-tools"), None)
+    router = next((x for x in servers if x["name"] == "janus-mcp-router"), None)
     path = "/" + router["url"].split("/", 3)[3]
     def rpc(method, params, at=path):
         return ctx.api("POST", at, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})["result"]
@@ -235,9 +235,9 @@ def setup_settings(ctx, c):
     served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["agents"]}.get("setup-codex")
     c(pill == served == {"text": "可用", "tone": "green"}, f"应用：设置里的 Agent 状态与服务一致（检查通过，{pill}）")
     c({"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in st["employees"]}, "应用：读到默认数字员工")
-    # The tabs no other check pictures: 资源库, 关于 › 更新 (below), 管家 (steward)
+    # The tabs no other check pictures: 资源库, 通用 (below), 管家 (steward)
     # and 反馈 (feedback) are pictured where their content is checked.
-    for tab in ("general", "permissions", "agents", "employees", "usage", "about"):
+    for tab in ("general", "permissions", "agents", "employees", "usage"):
         shot = "settings-" + tab.replace(":", "-")
         ctx.app.do(f"open settings:{tab}", f"shot {shot}")
         c(_drawn(ctx, shot), f"应用：设置 › {tab} 画出来了")
@@ -271,7 +271,7 @@ def setup_settings(ctx, c):
       "应用：打开来源的自动更新后服务端记下，页面画出来了")
     st = ctx.app.do("sources-auto-update off")
     c(st["skills"]["autoUpdate"] is False and auto() is False, "应用：再关掉来源的自动更新")
-    # Settings › 关于 › 更新: automatic updates are on until turned off, and the switch keeps it.
+    # The update at the top of Settings › 通用: automatic updates are on until turned off, and the switch keeps it.
     state = ctx.app.do("open settings:updates")
     c(state["autoUpdate"] is True, f"应用：自动更新默认开着（{state['autoUpdate']}）")
     # A tested app never replaces itself with the latest release, the switch on or not.

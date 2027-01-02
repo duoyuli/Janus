@@ -29,7 +29,8 @@ use janus_session::SendTo;
 use janus_session::converse::{Conversant, Next};
 use janus_session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
 use janus_session::reopen::StillThere;
-use janus_session::{Ask, Cancelled, Member, Msg, Owner, Steer, status_ev};
+use janus_session::{Ask, Before, Cancelled, Member, Msg, Owner, Steer, status_ev};
+use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -276,9 +277,10 @@ impl Conversant for Solo {
         false
     }
 
-    /// What a chat did in its copy may not be on the person's branch yet, or is now.
-    fn turn_streamed(&self) {
-        if let Some(solos) = self.solos().filter(|_| self.copy.is_some()) {
+    /// What a chat did in its copy may not be on the person's branch yet, or is now; what git shows of a
+    /// turn of the steward's is known before the turn is said to be over.
+    fn turn_streamed(&self) -> Before {
+        if let Some(solos) = self.solos().filter(|_| self.copy.is_some() && !self.turn_seen()) {
             solos.look_at_copy(&self.hub.id);
         }
         // What it handed out may be on its branch now, by its doing.
@@ -286,6 +288,7 @@ impl Conversant for Solo {
             let place = self.hub.id.clone();
             tokio::task::spawn_blocking(move || solos.look_at_work_of(&place, Look::AfterTurn));
         }
+        self.looked_at("looking at what a chat's turn left", |solos, me| solos.turn_left(me))
     }
 
     /// A `/goal` its agent refused is said on record; a Solo has no goal to fail.
@@ -325,14 +328,22 @@ impl Conversant for Solo {
     /// Its reply is the result: nothing to deliver, it waits for the next message.
     fn settled(&self, _text: &str, _goal_turn: bool) {
         let Some(solos) = self.solos() else { return };
-        solos.sessions.emit(self, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0));
+        let mut over = status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0);
+        let git = self.hub.st.lock().unwrap().take_turn_git();
+        if let (Some(data), Some(git)) = (&mut over.data, git) {
+            data["git"] = json!(git);
+        }
+        solos.sessions.emit(self, over);
     }
 
     fn off_turn(&self) {
         self.hub.st.lock().unwrap().main.set_in_turn(false);
     }
 
-    fn main_ended(&self) {}
+    /// A turn that broke off leaves nothing for the next one to answer for.
+    fn main_ended(&self) {
+        self.hub.st.lock().unwrap().take_turn_git();
+    }
 
     /// A chat that has just opened or answered is the one used last: one beyond the limit closes.
     fn waiting(&self) {

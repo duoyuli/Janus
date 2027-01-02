@@ -1,7 +1,7 @@
 //! How a member's resources reach its sessions: only through Janus's two routers. When a run
 //! starts, the member's skills are copied into its bundle behind one skill, `janus-skills`, laid
 //! out the way its agent reads skills. When a session opens, the bundle is handed over through the
-//! session's own parameters, and the MCP servers stay behind the run's MCP router, `janus-tools`.
+//! session's own parameters, and the MCP servers stay behind the run's MCP router, `janus-mcp-router`.
 //! Nothing here writes an agent's configuration.
 
 use super::{Body, Resource, ResourceKind, place_skill};
@@ -17,10 +17,10 @@ fn skills(items: &[Resource]) -> impl Iterator<Item = &Resource> {
     items.iter().filter(|i| i.body == Body::Skill)
 }
 
-/// The name of the skill that lists the member's skills, and of the MCP router; neither can be an
-/// item's name.
+/// The name of the skill that lists the member's skills, and of the MCP router, which connects to the
+/// servers the person added (Janus's own tools are the server `janus`); neither can be given to an item.
 pub const SKILL_ROUTER: &str = "janus-skills";
-pub const MCP_ROUTER: &str = "janus-tools";
+pub const MCP_ROUTER: &str = "janus-mcp-router";
 
 /// Copy a member's skills into its bundle, under `janus-skills/.skills/`, hidden from the agent's
 /// own scan; `janus-skills` is the catalog of them (`skill_router`). The session's prompt so gets
@@ -136,7 +136,7 @@ fn fill(
 pub enum Via {
     /// Listed by `janus-skills` in the bundle, read when a task needs it.
     SkillRouter,
-    /// Served through the run's MCP router (`janus-tools`).
+    /// Served through the run's MCP router (`janus-mcp-router`).
     McpRouter,
     Skipped(String),
 }

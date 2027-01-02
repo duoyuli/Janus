@@ -1,12 +1,12 @@
 //! What the steward keeps of the chat channels (`crate::channels`): for each, the one bot it is
-//! bound to, where its receiving stands and which messages were seen; and the outbox: what is to go
-//! to a channel (the answer to each message the person wrote there, the briefs, the runs' notes) and
-//! what became of it. The bots' tokens are not here: each is in `data/secrets/steward/<channel>.json`
+//! bound to, where its receiving stands and which messages were seen; and the outbox: the answer to
+//! each message the person wrote, there or in the app, what is to go to a channel (the briefs, the
+//! runs' notes), and what became of it. The bots' tokens are not here: each is in `data/secrets/steward/<channel>.json`
 //! (`Layout::steward_channel`).
 
 use janus_store::Db;
 
-use crate::store::StewardDb;
+use crate::store::{StewardDb, Via};
 use anyhow::Result;
 use janus_base::wire_enum;
 use janus_store::wire;
@@ -23,10 +23,10 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// What a row of the outbox (`steward_outbox`) goes to a channel for.
+    /// What a row of the outbox (`steward_outbox`) is for.
     pub enum OutboxKind {
-        /// The answer to a message the person wrote in the channel: the row is their message's, and
-        /// names the answer once it is kept (`reply`).
+        /// The answer to a message the person wrote, in a channel or in the app: the row is their
+        /// message's, and names the answer once it is kept (`reply`). The only kind the app has.
         Answer = "answer",
         /// A brief, when the person wants briefs sent to them.
         Brief = "brief",
@@ -57,12 +57,12 @@ impl OutboxKind {
     ];
 }
 
-/// Put message `message` in the outbox as `kind`, to go to `channel`, its outcome so far `outcome`;
-/// one there already takes the new channel and outcome.
+/// Put message `message` in the outbox as `kind`, to go to `to`, its outcome so far `outcome`;
+/// one there already takes the new place and outcome.
 pub(crate) fn put_outbox_in(
     conn: &Connection,
     message: &str,
-    channel: ChannelKind,
+    to: impl Into<Via>,
     kind: OutboxKind,
     outcome: Delivery,
     at: i64,
@@ -70,7 +70,7 @@ pub(crate) fn put_outbox_in(
     conn.execute(
         "INSERT INTO steward_outbox (message, channel, kind, outcome, at) VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT(message) DO UPDATE SET channel = ?2, outcome = ?4, at = ?5",
-        params![message, channel.as_str(), kind.as_str(), outcome.as_str(), at],
+        params![message, to.into().as_str(), kind.as_str(), outcome.as_str(), at],
     )
 }
 
@@ -127,6 +127,9 @@ wire_enum! {
     pub enum Delivery {
         /// Waiting: a message the person wrote, for its answer; a brief or a run's note, to go.
         Pending = "pending",
+        /// A message the person wrote that waits for its answer a second time: Janus stopped before
+        /// it had one and asked it again at the next start. Stopped again, it is not asked a third time.
+        Again = "again",
         /// A message the person wrote whose answer is kept (`reply`) and is to go back: on its
         /// way, or, after a restart, to be sent while the channel still takes a reply.
         Sending = "sending",
@@ -143,7 +146,7 @@ wire_enum! {
         Refused = "refused",
         /// The person disconnected the channel before it was answered or sent.
         Disconnected = "disconnected",
-        /// Janus stopped before it was answered: what a reply needs was only in memory.
+        /// Janus stopped before it was answered, and it is not asked again (`Steward::ask_again`).
         Interrupted = "interrupted",
         /// The steward could not answer it (the error shows on its page).
         Failed = "failed",
@@ -174,13 +177,13 @@ pub struct Offered {
     pub sent_as: String,
 }
 
-/// What became of a message the person wrote in a channel.
+/// What became of a message the person wrote.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Outcome {
     pub message: String,
     /// The answer, if one was kept.
     pub reply: Option<String>,
-    pub channel: ChannelKind,
+    pub via: Via,
     pub outcome: Delivery,
 }
 
@@ -275,14 +278,18 @@ pub trait ChannelsDb {
 
     /// What became of message `message` in the outbox, from now on `outcome`; nothing when it is
     /// no longer there (the conversation was cleared, the brief deleted or no longer to go), or goes
-    /// to another channel than `channel` now.
-    fn set_outbox(&self, message: &str, channel: ChannelKind, outcome: Delivery, at: i64) -> Result<()>;
+    /// elsewhere than `to` now.
+    fn set_outbox(&self, message: &str, to: impl Into<Via>, outcome: Delivery, at: i64) -> Result<()>;
 
     /// Message `message` in the outbox; none when it was never to go to a channel.
     fn outbox(&self, message: &str) -> Result<Option<Sent>>;
 
-    /// The person's messages in `channel` still waiting for their answer, oldest first.
-    fn channel_pending(&self, channel: ChannelKind) -> Result<Vec<super::Message>>;
+    /// Keep `said`, what the person wrote in the app, waiting for its answer.
+    fn said_in_app(&self, said: &super::Message) -> Result<()>;
+
+    /// The person's messages still waiting for their answer, oldest first, each with whether it
+    /// waits a second time (`Delivery::Again`).
+    fn unanswered(&self) -> Result<Vec<(super::Message, bool)>>;
 
     /// Everything of `kinds` still waiting to go to `channel` (or for its answer) will not go, for
     /// `outcome`.
@@ -301,8 +308,9 @@ pub trait ChannelsDb {
     /// not answered yet, gone, or another channel's).
     fn outbox_to_go(&self, message: &str, channel: ChannelKind) -> Result<Option<(OutboxKind, super::Message)>>;
 
-    /// What became of each message the person wrote in a channel since `since`.
-    fn channel_outcomes(&self, since: i64) -> Result<Vec<Outcome>>;
+    /// What became of each message the person wrote since `since`; none for one from the app kept
+    /// before that was noted.
+    fn answer_outcomes(&self, since: i64) -> Result<Vec<Outcome>>;
 
     /// What of `kind` is still to go to `channel`, oldest first: what was written at `since` or
     /// later, only the latest of it when `latest_only`. Every other one of `kind` waiting will
@@ -454,10 +462,10 @@ impl ChannelsDb for Db {
         Ok(())
     }
 
-    fn set_outbox(&self, message: &str, channel: ChannelKind, outcome: Delivery, at: i64) -> Result<()> {
+    fn set_outbox(&self, message: &str, to: impl Into<Via>, outcome: Delivery, at: i64) -> Result<()> {
         self.conn().execute(
             "UPDATE steward_outbox SET outcome = ?3, at = ?4 WHERE message = ?1 AND channel = ?2",
-            params![message, channel.as_str(), outcome.as_str(), at],
+            params![message, to.into().as_str(), outcome.as_str(), at],
         )?;
         Ok(())
     }
@@ -475,13 +483,22 @@ impl ChannelsDb for Db {
             .optional()?)
     }
 
-    fn channel_pending(&self, channel: ChannelKind) -> Result<Vec<super::Message>> {
+    fn said_in_app(&self, said: &super::Message) -> Result<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        crate::store::add_message_in(&tx, said)?;
+        put_outbox_in(&tx, &said.id, Via::App, OutboxKind::Answer, Delivery::Pending, said.at)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn unanswered(&self) -> Result<Vec<(super::Message, bool)>> {
         self.rows(
-            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked, m.pages, m.calls FROM steward_outbox o
-             JOIN steward_messages m ON m.id = o.message
-             WHERE o.channel = ?1 AND o.kind = ?2 AND o.outcome = ?3 ORDER BY m.at, m.id",
-            params![channel.as_str(), OutboxKind::Answer.as_str(), Delivery::Pending.as_str()],
-            crate::store::message_of,
+            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked, m.pages, m.calls, o.outcome = ?3
+             FROM steward_outbox o JOIN steward_messages m ON m.id = o.message
+             WHERE o.kind = ?1 AND o.outcome IN (?2, ?3) ORDER BY m.at, m.id",
+            params![OutboxKind::Answer.as_str(), Delivery::Pending.as_str(), Delivery::Again.as_str()],
+            |r| Ok((crate::store::message_of(r)?, r.get(9)?)),
         )
     }
 
@@ -490,13 +507,14 @@ impl ChannelsDb for Db {
         for kind in kinds {
             conn.execute(
                 "UPDATE steward_outbox SET outcome = ?1, at = ?2
-                 WHERE channel = ?3 AND kind = ?4 AND outcome IN (?5, ?6)",
+                 WHERE channel = ?3 AND kind = ?4 AND outcome IN (?5, ?6, ?7)",
                 params![
                     outcome.as_str(),
                     at,
                     channel.as_str(),
                     kind.as_str(),
                     Delivery::Pending.as_str(),
+                    Delivery::Again.as_str(),
                     Delivery::Sending.as_str()
                 ],
             )?;
@@ -542,7 +560,7 @@ impl ChannelsDb for Db {
         Ok(self.message(&id)?.map(|m| (kind, m)))
     }
 
-    fn channel_outcomes(&self, since: i64) -> Result<Vec<Outcome>> {
+    fn answer_outcomes(&self, since: i64) -> Result<Vec<Outcome>> {
         self.rows(
             "SELECT o.message, o.reply, o.channel, o.outcome FROM steward_outbox o
              JOIN steward_messages m ON m.id = o.message WHERE o.kind = ?1 AND m.at >= ?2",
@@ -551,7 +569,7 @@ impl ChannelsDb for Db {
                 Ok(Outcome {
                     message: r.get(0)?,
                     reply: r.get(1)?,
-                    channel: wire(r, 2, ChannelKind::parse)?,
+                    via: wire(r, 2, Via::parse)?,
                     outcome: wire(r, 3, Delivery::parse)?,
                 })
             },
@@ -627,9 +645,11 @@ impl ChannelsDb for Db {
     fn last_channel(&self) -> Result<Option<ChannelKind>> {
         let conn = self.conn();
         Ok(conn
-            .query_row("SELECT channel FROM steward_outbox ORDER BY at DESC LIMIT 1", [], |r| {
-                wire(r, 0, ChannelKind::parse)
-            })
+            .query_row(
+                "SELECT channel FROM steward_outbox WHERE channel <> ?1 ORDER BY at DESC LIMIT 1",
+                params![Via::App.as_str()],
+                |r| wire(r, 0, ChannelKind::parse),
+            )
             .optional()?)
     }
 

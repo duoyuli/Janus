@@ -4,7 +4,7 @@ using Janus.Wire;
 namespace Janus.State;
 
 /// <summary>
-/// Something the window does from its menu and, where it has <paramref name="Keys"/>, from the keyboard. Both are made of <see cref="All"/>: a new command is one line there.
+/// Something the window does from its menu and, where it has <paramref name="Keys"/>, from the keyboard. Both are made of <see cref="All"/>, and so is the list of keys in the settings (<see cref="KeyList"/>): a new command is one line there.
 /// </summary>
 /// <param name="Place">The part of the menu it is in.</param>
 /// <param name="Label">What the menu says; null leaves it out for now.</param>
@@ -25,6 +25,15 @@ public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, 
         Field,
     }
 
+    /// <summary>What the list of keys calls it, where the menu's words go by what is open. Two with the same words share a line there.</summary>
+    public Func<string>? Listed { get; init; }
+
+    /// <summary>When its keys work, where the words alone would not say.</summary>
+    public Func<string>? When { get; init; }
+
+    private static string Empty() => L.Text("有审批或提问，并且输入框空着时");
+    private static string Elsewhere() => L.Text("键盘不在输入框里时");
+
     /// <summary>In the order of the menu.</summary>
     public static readonly IReadOnlyList<WindowCommand> All =
     [
@@ -38,20 +47,20 @@ public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, 
         new(Places.Show, _ => L.Text("产出"), "Ctrl+3", s => Paged(s) is not null, s => Paged(s)?.Panel.Toggle(new PanelTab.Files())),
         new(Places.Show, _ => L.Text("审计日志"), "Ctrl+4", s => Paged(s) is { Owner: Owner.Run }, s => Paged(s)?.Panel.Toggle(new PanelTab.Audit())),
         new(Places.Show, s => s is not null && Full(s) == true ? L.Text("右侧面板和对话并排") : L.Text("右侧面板铺满页面"), "Ctrl+Shift+M", s => Full(s) is not null, Fill),
-        new(Places.Show, s => s?.Sidebar.Open == false ? L.Text("显示侧栏") : L.Text("隐藏侧栏"), "Ctrl+B", Always, s => s.Sidebar.Open = !s.Sidebar.Open),
-        new(Places.Show, s => s?.Root.Undoing.Last is { } last ? L.Text($"撤销{last.Name}") : null, "Ctrl+Z", s => s.Root.Undoing.Last is not null, s => s.Root.Undoing.Undo(), By.WindowUnlessTyping),
-        new(Places.Show, s => s?.Root.Undoing.Next is { } next ? L.Text($"重做{next.Name}") : null, "Ctrl+Y", s => s.Root.Undoing.Next is not null, s => s.Root.Undoing.Redo(), By.WindowUnlessTyping),
-        new(Places.Show, _ => L.Text("返回"), "Alt+←", s => s.Root.CanGoBack, s => s.Root.GoBack()),
-        new(Places.Show, _ => L.Text("前进"), "Alt+→", s => s.Root.CanGoForward, s => s.Root.GoForward()),
+        new(Places.Show, s => s?.Sidebar.Open == false ? L.Text("显示侧栏") : L.Text("隐藏侧栏"), "Ctrl+B", Always, s => s.Sidebar.Open = !s.Sidebar.Open) { Listed = () => L.Text("显示或隐藏侧栏") },
+        new(Places.Show, s => s?.Root.Undoing.Last is { } last ? L.Text($"撤销{last.Name}") : null, "Ctrl+Z", s => s.Root.Undoing.Last is not null, s => s.Root.Undoing.Undo(), By.WindowUnlessTyping) { Listed = () => L.Text("撤销、重做"), When = Elsewhere },
+        new(Places.Show, s => s?.Root.Undoing.Next is { } next ? L.Text($"重做{next.Name}") : null, "Ctrl+Y", s => s.Root.Undoing.Next is not null, s => s.Root.Undoing.Redo(), By.WindowUnlessTyping) { Listed = () => L.Text("撤销、重做"), When = Elsewhere },
+        new(Places.Show, _ => L.Text("返回"), "Alt+←", s => s.Root.CanGoBack, s => s.Root.GoBack()) { Listed = () => L.Text("返回、前进") },
+        new(Places.Show, _ => L.Text("前进"), "Alt+→", s => s.Root.CanGoForward, s => s.Root.GoForward()) { Listed = () => L.Text("返回、前进") },
         new(Places.Show, _ => L.Text("刷新"), "F5", Always, s => _ = s.Root.ReadAll()),
 
-        new(Places.Task, s => s is not null && Task(s)?.View.Team.Paused == true ? L.Text("继续") : L.Text("暂停"), "Ctrl+Shift+P", s => Task(s)?.MayTurn == true, s => _ = Task(s)?.TurnPause()),
+        new(Places.Task, s => s is not null && Task(s)?.View.Team.Paused == true ? L.Text("继续") : L.Text("暂停"), "Ctrl+Shift+P", s => Task(s)?.MayTurn == true, s => _ = Task(s)?.TurnPause()) { Listed = () => L.Text("暂停或继续任务") },
         new(Places.Task, _ => L.Text("从中断处继续"), "", s => Task(s)?.View.May("resumeRun").Ok == true, s => _ = Task(s)?.Do(Task(s)!.Lead, Mode.Act.ResumeRun)),
         new(Places.Task, _ => L.Text("停止任务…"), "", s => Task(s)?.View.May("cancel").Ok == true, s => _ = Task(s)?.Stop()),
         // The server's words: only a turn that can be stopped has them.
         new(Places.Task, s => s is null ? null : Turn(s)?.Label, "", s => Turn(s) is not null, s => _ = Open(s)?.Do(Open(s)!.Lead, Mode.Act.Interrupt)),
-        new(Places.Task, _ => L.Text("选建议的回答"), "Ctrl+Enter", s => Open(s) is { } run && run.MayAnswer(run.Lead, deny: false), s => Open(s)?.AnswerDocked(Open(s)!.Lead, deny: false), By.Field),
-        new(Places.Task, _ => L.Text("拒绝这一次"), "Ctrl+Backspace", s => Open(s) is { } run && run.MayAnswer(run.Lead, deny: true), s => Open(s)?.AnswerDocked(Open(s)!.Lead, deny: true), By.Field),
+        new(Places.Task, _ => L.Text("选建议的回答"), "Ctrl+Enter", s => Open(s) is { } run && run.MayAnswer(run.Lead, deny: false), s => Open(s)?.AnswerDocked(Open(s)!.Lead, deny: false), By.Field) { When = Empty },
+        new(Places.Task, _ => L.Text("拒绝这一次"), "Ctrl+Backspace", s => Open(s) is { } run && run.MayAnswer(run.Lead, deny: true), s => Open(s)?.AnswerDocked(Open(s)!.Lead, deny: true), By.Field) { When = Empty },
         new(Places.Task, s => s is not null && Open(s)?.View.Chat == true ? L.Text("删除对话…") : L.Text("删除任务…"), "",
             s => Open(s) is { } run && (run.Owner == Owner.Run || run.View.Chat) && run.View.May("delete").Ok, s => _ = Open(s)?.Delete()),
         new(Places.Task, _ => L.Text("复制交付摘要"), "Ctrl+Shift+C", s => Open(s)?.View.Summary is not null, s => Open(s)?.CopySummary()),
@@ -62,7 +71,7 @@ public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, 
         new(Places.Help, _ => L.Text("开始使用清单"), "", Always, s => _ = s.Root.ShowGetStarted()),
         new(Places.Help, _ => L.Text("反馈问题…"), "", Always, s => s.Root.OpenSettings(SettingsSection.Feedback)),
         new(Places.Settings, _ => L.Text("检查更新…"), "", Always, s => _ = s.Root.CheckForUpdates()),
-        new(Places.Settings, _ => L.Text("设置…"), "Ctrl+,", Always, s => s.Root.OpenSettings()),
+        new(Places.Settings, _ => L.Text("设置…"), "Ctrl+,", Always, s => s.Root.OpenSettings()) { Listed = () => L.Text("打开设置") },
     ];
 
     private static bool Always(AppStores s) => true;

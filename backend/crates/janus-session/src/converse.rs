@@ -78,8 +78,8 @@ pub trait Conversant: Holder + Send + Sync + 'static {
     /// Its main session is a goal's lead, which waits for a board (`BoardWait`).
     fn leads_board(&self) -> bool;
 
-    /// The turn's reply is in (a goal saves what the run changed).
-    fn turn_streamed(&self);
+    /// The turn's reply is in (a goal saves what the run changed); the turn is over once this is done.
+    fn turn_streamed(&self) -> Before;
 
     /// The turn that `prompt` started ended with `text`: whether the conversation goes on.
     fn turn_ended(&self, prompt: &str, text: &str) -> Result<Next>;
@@ -401,7 +401,7 @@ impl Sessions {
                 self.stream_own_turn(h, session, first, ctx, ctl).await?
             }
         };
-        h.turn_streamed();
+        h.turn_streamed().await;
         Ok((text, goal_turn))
     }
 

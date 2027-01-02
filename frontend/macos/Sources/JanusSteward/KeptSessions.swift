@@ -11,10 +11,11 @@ struct KeptSessions: View {
     let steward: StewardStore
     let kept: JSON
 
-    /// What the list is read again for: other words, or another number of sessions kept.
+    /// What the list is read again for: other words, another number of sessions kept, or another language.
     private struct Asked: Equatable {
         let words: String
         let count: Int?
+        let language: String
     }
 
     var body: some View {
@@ -42,7 +43,7 @@ struct KeptSessions: View {
                 }
             }
         }
-        .task(id: Asked(words: steward.stewardPanels.keptWords, count: kept["count"].int)) {
+        .task(id: Asked(words: steward.stewardPanels.keptWords, count: kept["count"].int, language: L.serverLanguage)) {
             // While the person types, only the last of it is asked.
             if !steward.stewardPanels.keptWords.isEmpty {
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }

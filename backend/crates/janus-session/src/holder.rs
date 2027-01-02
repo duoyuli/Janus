@@ -15,7 +15,8 @@ use janus_model::session::first_asked::FirstAsked;
 use serde_json::Value;
 use std::sync::Arc;
 
-/// What has to be done before a prompt goes out (`Holder::before_prompt`).
+/// What has to be done before a prompt goes out (`Holder::before_prompt`), or before a turn is over
+/// (`Conversant::turn_streamed`).
 pub type Before = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
 
 pub trait Holder {

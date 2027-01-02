@@ -3,7 +3,7 @@ import Foundation
 @testable import JanusState
 import Testing
 
-/// The box to write in folds as 关于 is left, unless it holds words that were not sent; sending folds it.
+/// The box to write in folds as 通用 is left, unless it holds words that were not sent; sending folds it.
 @MainActor @Test func theFeedbackBoxStaysOpenOverWordsNotSent() {
     let s = AppStores.forTests().root
     s.writeFeedback()

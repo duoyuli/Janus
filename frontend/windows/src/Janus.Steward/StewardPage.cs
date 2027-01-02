@@ -35,7 +35,7 @@ public sealed partial class StewardPage : View
         leave.Invoked += (_, e) => e.Handled = StepBack();
         KeyboardAccelerators.Add(leave);
         // In a field it is the field's. Anywhere else it picks, as Esc leaves: what had the keyboard may be gone.
-        var all = new KeyboardAccelerator { Key = VirtualKey.A, Modifiers = VirtualKeyModifiers.Control };
+        var all = Pressing.Accelerator(PageKey.PickAll.Keys);
         all.Invoked += (_, e) =>
         {
             if (store.Root.Sheet is not null || store.Picking is null || TextField.Typing(XamlRoot)) return;

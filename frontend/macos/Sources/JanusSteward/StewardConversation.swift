@@ -83,7 +83,7 @@ package struct StewardConversation: View {
         steward.stewardDraft = ""
         steward.stewardImages = []
         Task {
-            // Not answered: what was written comes back to the box, unless something new is there.
+            // Not taken in: what was written comes back to the box, unless something new is there.
             if !(await steward.askSteward(text, images: images)) && steward.stewardDraft.isEmpty && steward.stewardImages.isEmpty {
                 steward.stewardDraft = text
                 steward.stewardImages = images

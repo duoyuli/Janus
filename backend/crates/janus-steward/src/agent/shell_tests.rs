@@ -136,7 +136,7 @@ async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
     assert_eq!(rows.len(), 3);
     assert!(rows.iter().all(|(by, _)| by.as_deref() == Some("m1")), "under the reply: {rows:?}");
     assert_eq!(rows[2].1.command, RUN.fails);
-    assert_eq!(rows[2].1.end, RanEnd::Exited { code: 3 });
+    assert_eq!(rows[2].1.end, Some(RanEnd::Exited { code: 3 }));
     // The output is the model's; the activity keeps only the command.
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let lines: Vec<String> = view["activity"]
@@ -193,8 +193,8 @@ async fn a_command_stops_at_its_time_and_with_the_conversation() {
         let (text, error) = tokio::time::timeout(STOPPED_WITHIN, running).await.expect("stopped").unwrap();
         assert!(error && text.contains("停掉了"), "{stop}: {text}");
     }
-    // The one the withdrawal stopped is not logged: nothing is kept once the consent is gone.
-    let ends: Vec<RanEnd> = ran(&app).into_iter().map(|(_, r)| r.end).collect();
+    // How the one the withdrawal stopped ended is not logged: nothing more is kept once the consent is gone.
+    let ends: Vec<RanEnd> = ran(&app).into_iter().filter_map(|(_, r)| r.end).collect();
     assert_eq!(ends, [RanEnd::TimedOut, RanEnd::Stopped]);
 }
 

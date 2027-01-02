@@ -228,6 +228,16 @@ async fn mcp_values_stay_out_of_records() {
     assert!(!app.mcp_values(&item.id).env.contains_key("GITHUB_TOKEN"), "an emptied value is gone");
     app.save_mcp(Some(&item.id), &body).await.unwrap();
     assert!(app.save_mcp(None, &json!({ "name": "janus", "command": "x" })).await.is_err(), "the board's name");
+    let router = json!({ "name": "janus-mcp-router", "command": "x" });
+    assert!(app.save_mcp(None, &router).await.is_err(), "the router's name");
+    app.save_mcp(None, &json!({ "name": "janus-tools", "command": "x" })).await.expect("no longer the router's");
+    // One that had the router's name before the router did: changed as any other, its name kept or given up.
+    let mut before = app.item(&item.id).unwrap();
+    before.name = "janus-mcp-router".into();
+    app.put_item(&before).unwrap();
+    app.save_mcp(Some(&item.id), &router).await.unwrap();
+    app.save_mcp(Some(&item.id), &body).await.unwrap();
+    assert!(app.save_mcp(Some(&item.id), &router).await.is_err(), "given up, it is the router's");
     assert!(app.save_mcp(None, &json!({ "name": "github", "command": "x" })).await.is_err(), "names are unique");
 
     let pasted = app

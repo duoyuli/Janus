@@ -74,7 +74,7 @@ private struct UnsavedBar: View {
                 Button(L.text("放弃")) { edit.settle() }.buttonStyle(.line)
                 Button(edit.saving ? L.text("正在保存…") : L.text("保存")) { Task { _ = await agents.save(edit) } }
                     .buttonStyle(.primary)
-                    .keyboardShortcut("s", modifiers: .command)
+                    .shortcut(.saveEmployee)
                     .disabled(edit.saving || unnamed)
             }
             .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 8)

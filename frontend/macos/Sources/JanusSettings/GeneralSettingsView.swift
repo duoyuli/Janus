@@ -5,15 +5,37 @@ import JanusPlatform
 import JanusState
 import SwiftUI
 
-/// Settings › 通用: the app's preferences: language, time zone, appearance, the send key, opening
-/// at login, and whether other devices may open the Artifact pages.
+/// Settings › 通用: the app itself, in four parts: which version it is and what comes after it
+/// (`UpdateLine`), its preferences, its keys, and help. Other places open it at a part through
+/// `AppStore.settingsSection`: the update badge and "Check for Updates…" at the top, Help › 反馈问题… at
+/// the box to write in.
 struct GeneralSettingsView: View {
+    let store: AppStore
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            SettingsPage(L.text("通用")) {
+                Color.clear.frame(height: 0).id(SettingsSection.updates)
+                UpdateLine(store: store, updater: store.services.updater)
+                PreferencesBlock(store: store)
+                ShortcutsBlock(store: store)
+                HelpBlock(store: store)
+            }
+            .scrollsOnce(proxy, to: Bindable(store).settingsSection, top: .updates)
+        }
+        .onDisappear { store.leaveFeedback() }
+    }
+}
+
+/// 偏好: opening at login, language, appearance and time zone.
+private struct PreferencesBlock: View {
     let store: AppStore
     @Local private var appearance = Appearance.saved
 
     var body: some View {
-        let language = LanguageSettings.shared, sendKey = store.services.sendKey
-        SettingsPage(L.text("通用")) {
+        let language = LanguageSettings.shared
+        SettingsBlock(L.text("偏好")) {
+            LaunchAtLoginRow(store: store)
             SettingsRow(L.text("语言"), language.selection == language.atLaunch
                         ? L.text("Janus 的界面用的语言") : L.text("打开文件夹等系统对话框，重新打开 Janus 后换成这个语言")) {
                 ChoiceField(L.text("语言"), choices: AppLanguage.allCases.map { Choice(id: $0.rawValue, title: $0.title) }, chosen: language.selection.rawValue) { id in
@@ -22,16 +44,11 @@ struct GeneralSettingsView: View {
                     Task { await store.languageChanged() }
                 }
             }
-            TimeZoneRow(store: store)
             SettingsRow(L.text("外观")) {
                 Segmented(Appearance.allCases, selection: $appearance, label: L.text("外观"), title: \.title)
             }
             .onChange(of: appearance) { appearance.apply() }
-            SettingsRow(L.text("发送消息"), sendKey.value.note) {
-                Segmented(SendKey.allCases.reversed(), selection: Bindable(sendKey).value, label: L.text("发送消息"), title: \.title)
-            }
-            LaunchAtLoginRow(store: store)
-            if store.hasOtherDevices { OtherDevicesRow(store: store) }
+            TimeZoneRow(store: store)
         }
     }
 }
@@ -68,23 +85,6 @@ struct LaunchAtLoginRow: View {
     }
 }
 
-/// 在别的设备上看 Artifact: whether the Artifact pages open on other devices, on until turned off. What
-/// it says is the server's: what it does, or why no device gets through (its port taken), read again
-/// whenever Janus comes to the front.
-struct OtherDevicesRow: View {
-    let store: AppStore
-
-    var body: some View {
-        let on = store.otherDevices?["enabled"].bool == true
-        SettingsRow(L.text("在别的设备上看 Artifact"), store.otherDevices?["detail"].str ?? "") {
-            Toggle(L.text("在别的设备上看 Artifact"), isOn: Binding(get: { on }, set: { enabled in Task { await store.setOtherDevices(enabled) } }))
-                .disabled(store.otherDevices == nil)
-        }
-        .task { await store.loadOtherDevices() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await store.loadOtherDevices() } }
-    }
-}
-
 /// The time zone Janus keeps time in: following the system, or one chosen. Loops wake, the
 /// steward writes its brief and every time is shown by it.
 struct TimeZoneRow: View {
@@ -94,7 +94,7 @@ struct TimeZoneRow: View {
         let tz = store.timeZone ?? .null
         let chosen = tz["zone"].str
         let label = chosen.isEmpty ? tz["system"].str : tz["zones"].array.first { $0["id"].str == chosen }?["label"].str ?? chosen
-        SettingsRow(L.text("时区"), L.text("值班、简报和界面上的时间都按它")) {
+        SettingsRow(L.text("时区"), L.text("值班、简报和界面上的时间都按它"), last: true) {
             Button { store.timeZonePick.open = true } label: { Text(verbatim: label) }
             .buttonStyle(.fieldChoice)
             .disabled(store.timeZone == nil)

@@ -191,7 +191,7 @@ extension Snapshots {
             // 「让 Agent 来配置」: where its popover is open and the line it shows and copies.
             "agentSetup": ["open": agents.agentSetupOpen.map { JSON($0.rawValue) } ?? .null, "prompt": store.byAgent["prompt"]],
             // 反馈: whether its pane is open, what is written in it and the GitHub page it last opened.
-            "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .about && store.feedbackOpen), "text": JSON(store.feedbackText),
+            "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .general && store.feedbackOpen), "text": JSON(store.feedbackText),
                          "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null,
                          "clipboard": JSON(effects.copied)],
             "stewardDraft": JSON(steward.stewardDraft), "stewardImages": JSON.array(steward.stewardImages.map { ["id": JSON($0.id.uuidString), "name": JSON($0.name)] }),
@@ -226,13 +226,12 @@ extension Snapshots {
             "notificationApps": .object(steward.notificationApps),
             // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
             "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePick.open ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZonePick.query.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),
-            // Settings › 通用 › 在别的设备上看 Artifact as the server words it, and the links under a card.
-            "otherDevices": store.otherDevices ?? .null,
+            // An Artifact's links for other devices, as the panel under its card words them.
             "artifactLinks": store.artifactLinks.map { ["about": JSON($0.about), "list": JSON.array($0.list.map { ["network": JSON($0.network), "host": JSON($0.host), "url": JSON($0.url)] })] } ?? .null,
             "sendKey": JSON(model.services.sendKey.value.rawValue),
             // Settings › 通用 › 开机时打开: what the switch says of Janus as a login item.
             "launchAtLogin": JSON(model.services.launchAtLogin.state.rawValue),
-            // Settings › 关于 › 更新: whether updates install themselves.
+            // Settings › 通用: whether updates install themselves.
             "autoUpdate": JSON(model.services.updater.automatic),
             "updateChannel": JSON(model.services.updater.channel.rawValue),
             // The update page as it stands, and the versions the app would have swapped in.
@@ -769,7 +768,7 @@ extension Snapshots {
                 })]
     }
 
-    /// Settings › 关于 › 更新 as shown: what it says and offers.
+    /// The update as Settings › 通用 shows it: what it says and offers.
     private func update(_ updater: Updater) -> JSON {
         let status = updater.status
         return ["enabled": JSON(updater.enabled), "title": JSON(status.title), "note": JSON(status.note), "action": JSON(status.action?.label),

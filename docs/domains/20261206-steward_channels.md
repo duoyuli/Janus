@@ -16,7 +16,7 @@
 <a id="channels_outbox"></a>
 ## 收和发
 
-- **收消息不重不漏**：一批消息、它们等着回答的记录和读到的位置在一个事务里写下。发回答宁可重复也不漏：发到一半时 Janus 停了，重启后整份再发一次（[`Steward::resume_channel`](../../backend/crates/janus-steward/src/channels/send.rs)）。
+- **收消息不重不漏**：一批消息、它们等着回答的记录和读到的位置在一个事务里写下。发回答宁可重复也不漏：发到一半时 Janus 停了，重启后整份再发一次；还没答的按[同一套规则](20261202-steward.md#context)接着答（[`Steward::resume_channel`](../../backend/crates/janus-steward/src/channels/send.rs)）。
 - **每次连接有自己的编号**，断开或重连之后，旧连接再收到什么都不写。
 - **没人问也会发的只发到一个渠道**：用户选的那个，没选过时是最先连上的（[`Steward::push_to`](../../backend/crates/janus-steward/src/channels/mod.rs)）。选中的断开了，还没发的换到仍连着的；一个都没有就不发，界面写明。
 - 这样的有六种：用户打开了的每日简报，任务的动静，跟进到期，[Janus 自身的问题](20261202-steward.md#health)，升级改变了已经同意过的内容，从聊天应用里交代的、定期写的草稿（[`send.rs`](../../backend/crates/janus-steward/src/channels/send.rs)）。发之前再看一次，已经处理过的请求、已经好了的问题不发；等超过一天的不发。
@@ -50,7 +50,7 @@
 
 用户在 @BotFather 那里建一个自己的机器人，把令牌粘贴到 Janus。用的是 Telegram 的 Bot API，要注意的地方参考了 OpenClaw，写在 [`api.rs`](../../backend/crates/janus-steward/src/channels/telegram/api.rs)。
 
-- **绑定要过三关**：令牌有效，有人在私聊里带着一次性代码点了「开始」，用户在电脑上确认那是自己的账号。代码几分钟换一次，用过或过期的不算数。
+- **绑定要过三关**：令牌有效，有人在私聊里带着一次性代码点了「开始」，用户在电脑上确认那是自己的账号。代码几分钟换一次，用过或过期的不算数。这期间谁在私聊里发来别的，回一句到电脑上的 Janus 里找二维码或链接：同一个人一次绑定只回一次，总人数有上限，回不出去不影响绑定（[`Telegram::show_the_way`](../../backend/crates/janus-steward/src/channels/telegram/mod.rs)）。群里的不回，连上之后别人发来的也不回。
 - **令牌在每个请求的网址里**，所以错误和日志里都不写网址，写出去之前再擦一遍令牌。
 - **不动用户设在 Telegram 的东西。** 机器人设了 webhook、或别的程序也在收它的消息时，只说明白，不替用户删。那个程序停了，Janus 自己接着收。
 - 只连 `api.telegram.org`，走系统代理；连不上后重新读一次代理设置。

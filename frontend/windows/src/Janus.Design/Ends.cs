@@ -9,6 +9,9 @@ public sealed partial class Ends : Panel
 {
     private const double Between = 12, Down = 4;
 
+    /// <summary>How narrow the first may be made, its words going on in the next line, before the second goes under it; not at all when not said.</summary>
+    public double Least { get; init; } = double.PositiveInfinity;
+
     private bool beside;
 
     public Ends(UIElement first, UIElement second)
@@ -24,7 +27,12 @@ public sealed partial class Ends : Panel
         first.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
         second.Measure(new(room, double.PositiveInfinity));
         var (one, other) = (first.DesiredSize, second.DesiredSize);
-        beside = one.Width + Between + other.Width <= room;
+        beside = Math.Min(one.Width, Least) + Between + other.Width <= room;
+        if (beside && one.Width + Between + other.Width > room)
+        {
+            first.Measure(new(room - Between - other.Width, double.PositiveInfinity));
+            one = first.DesiredSize;
+        }
         if (beside) return new(one.Width + Between + other.Width, Math.Max(one.Height, other.Height));
         first.Measure(new(room, double.PositiveInfinity));
         return new(Math.Max(first.DesiredSize.Width, other.Width), first.DesiredSize.Height + Down + other.Height);

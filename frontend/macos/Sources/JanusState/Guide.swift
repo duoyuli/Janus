@@ -3,7 +3,7 @@ import JanusWire
 import Observation
 
 /// The guide for a new Janus: one page that hands the setting up to an agent on this Mac, with the
-/// line to give it. It opens by itself once, on a Janus with first steps still to take; Settings › 关于
+/// line to give it. It opens by itself once, on a Janus with first steps still to take; Settings › 通用
 /// and the Help menu open it again.
 @Observable @MainActor
 package final class Guide {
@@ -23,7 +23,7 @@ package final class Guide {
 }
 
 extension AppStore {
-    /// The guide, as Settings › 关于 and the Help menu open it.
+    /// The guide, as Settings › 通用 and the Help menu open it.
     package func replayGuide() {
         showingSettings = false
         show(.guide)

@@ -31,11 +31,6 @@ package struct RootView: View {
             MacPermissionReview(permissions: model.permissions).environment(\.noticeHost, model.store)
         }
         .onAppear { model.openWindow = { openWindow(id: "main") } }
-        .onChange(of: L.locale.identifier) {
-            guard let store = model.store else { return }
-            store.run?.refreshLocalizedState()
-            Task { await store.inbox.refresh(store) }
-        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.permissions.refresh()
             // Merged or committed in a terminal meanwhile: reading the lists has the server look.

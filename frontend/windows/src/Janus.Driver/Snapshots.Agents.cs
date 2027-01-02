@@ -4,7 +4,7 @@ using Janus.Wire;
 
 namespace Janus.Driver;
 
-/// <summary>Settings › Agent, 通用 and 关于 as a test drives them, by the Mac driver's names.</summary>
+/// <summary>Settings › Agent and 通用 as a test drives them, by the Mac driver's names.</summary>
 public sealed partial class Snapshots
 {
     /// <summary>False for a command that is none of these.</summary>
@@ -30,7 +30,6 @@ public sealed partial class Snapshots
             case "host-defaults": await stores.HostEnv.Defaults(); break;
             case "host-try": await stores.HostEnv.Try(arg); break;
             case "time-zone": await stores.Preferences.SetTimeZone(arg); break;
-            case "other-devices": await stores.Preferences.SetOtherDevices(arg == "on"); break;
             case "launch-at-login": stores.Preferences.OpenAtLogin(arg != "off"); break;
             default: return false;
         }

@@ -28,7 +28,7 @@ pub(super) fn with_steward(h: &Harness) {
 /// The person writes `text` in the app; the steward's answer, once its run has ended. The
 /// answer by its id: a project's note can come after it in the conversation.
 pub(super) async fn say(app: &Arc<App>, text: &str) -> String {
-    let answer = app.steward.steward_message(typed(json!({ "text": text }))).await.unwrap();
+    let answer = janus_steward::testkit::answered(&app.steward, typed(json!({ "text": text }))).await.unwrap();
     janus_steward::testkit::idle(&app.steward).await;
     let id = answer["id"].as_str().unwrap();
     app.k.db.messages(0).unwrap().into_iter().find(|m| m.id == id).expect("the answer is kept").text

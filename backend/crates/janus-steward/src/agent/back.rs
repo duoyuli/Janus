@@ -214,7 +214,17 @@ impl Steward {
                 self.k.db.note_tried(Timed::Organize, &Try { slot: t.at, ..t })?;
                 // The brief reads what the look made of what came in; a look that fails holds it
                 // back no longer than this once.
-                janus_base::config::logged(self.organize_since_last(None).await, "organize before the brief");
+                let era = self.back_era();
+                let looked =
+                    janus_base::config::logged(self.organize_since_last(None).await, "organize before the brief");
+                // The person wrote one while it looked, or stopped it all.
+                if self.back_stopped(era) || self.brief_slot(&s)?.is_none() {
+                    return Ok(());
+                }
+                // What a look did not get to may be news.
+                if looked.is_some() && !self.brief_has_news() {
+                    return self.leave_brief_out();
+                }
                 // Its place is kept until the brief is written.
                 self.ask_brief(place)
             }

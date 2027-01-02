@@ -4,16 +4,17 @@
 //! `find_skills`, `read_skill` in place of the `janus-skills` catalog a session reads as files,
 //! since the steward has no files of its own to read. Only the conversation's agent has them
 //! (`Job::may_use`), and always, once the person consented. A tool behind the router runs as soon as
-//! it is called, done then reported: each call goes in the activity under the reply (`UsedLog`),
+//! it is called: each call goes in the activity under the reply (`UsedLog`) before it is made,
 //! and nothing of it can be undone.
 
 use crate::Steward;
-use crate::agent::tools::{Tool, log_by, tool};
+use crate::agent::tools::{Tool, note_call, tool};
 use crate::agent::work::Wake;
-use crate::store::activity::{ActivityData, UsedLog, UsedTool};
+use crate::store::activity::{Activity, ActivityData, UsedLog, UsedTool};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_base::util::now_ms;
 use janus_library::skill::router::Entry;
 use janus_library::store::LibraryDb;
 use janus_library::{Resource, ResourceKind};
@@ -30,17 +31,35 @@ const ANSWER_MAX: usize = 40_000;
 const FOUND_MAX: usize = 20;
 
 /// The steward reaching the router: the whole library as it is now, its servers working in a
-/// directory of its own and logging beside the sidecar's log, each call kept for the activity.
+/// directory of its own and logging beside the sidecar's log, each call noted in the activity (`note`).
 struct StewardReach {
-    router: Arc<McpRouter>,
+    app: Arc<Steward>,
     lang: Lang,
     work: PathBuf,
-    used: Mutex<Vec<UsedTool>>,
+    /// What one call of the agent's ran so far: its row in the activity, once it ran anything.
+    used: Mutex<Activity>,
+}
+
+impl StewardReach {
+    /// Note in the activity that `tool` ran once more, `change` saying how that stands: the row is
+    /// written before its first tool runs, and again with each.
+    fn note(&self, tool: &Routed, change: impl FnOnce(&mut UsedTool)) -> Result<bool> {
+        let mut row = self.used.lock().unwrap();
+        let ActivityData::Used(log) = &mut row.data else { return Ok(false) };
+        let first = log.tools.is_empty();
+        let (server, name) = (&tool.item.name, &tool.tool);
+        let i = log.tools.iter().position(|u| u.server == *server && u.tool == *name).unwrap_or_else(|| {
+            log.tools.push(UsedTool { server: server.clone(), tool: name.clone(), count: 0, failed: 0, open: 0 });
+            log.tools.len() - 1
+        });
+        change(&mut log.tools[i]);
+        note_call(&self.app, &row, first)
+    }
 }
 
 impl Reach for StewardReach {
     fn router(&self) -> &Arc<McpRouter> {
-        &self.router
+        &self.app.state.router
     }
 
     fn lang(&self) -> Lang {
@@ -62,20 +81,23 @@ impl Reach for StewardReach {
         janus_base::util::open_log(&s.k.cfg.layout.steward_server_log(server))
     }
 
+    /// On record before it runs: were Janus stopped meanwhile, whoever goes on would otherwise run it
+    /// again. One that cannot be noted does not run.
+    fn routing(&self, _s: &Sessions, tool: &Routed) -> Result<()> {
+        let noted = self.note(tool, |u| {
+            u.count += 1;
+            u.open += 1;
+        })?;
+        anyhow::ensure!(noted, tr!(self.lang, "对话已经结束，没有运行", "The conversation has ended; it did not run"));
+        Ok(())
+    }
+
     fn routed(&self, _s: &Sessions, tool: &Routed, _ms: i64, error: Option<String>) {
-        let mut used = self.used.lock().unwrap();
-        match used.iter_mut().find(|u| u.server == tool.item.name && u.tool == tool.tool) {
-            Some(u) => {
-                u.count += 1;
-                u.failed += usize::from(error.is_some());
-            }
-            None => used.push(UsedTool {
-                server: tool.item.name.clone(),
-                tool: tool.tool.clone(),
-                count: 1,
-                failed: usize::from(error.is_some()),
-            }),
-        }
+        let noted = self.note(tool, |u| {
+            u.open -= 1;
+            u.failed += usize::from(error.is_some());
+        });
+        janus_base::config::logged(noted, "how a library tool ended not noted");
     }
 }
 
@@ -133,11 +155,13 @@ fn answer_text(v: &Value) -> (String, bool) {
 }
 
 impl Steward {
-    /// The steward reaching the router, in `l`.
-    fn steward_reach(&self, l: Lang) -> Result<Arc<StewardReach>> {
+    /// The steward reaching the router, in `l`: what runs by it is noted under message `by`, as run from
+    /// a script when `code`.
+    fn steward_reach(self: &Arc<Self>, by: Option<String>, code: bool, l: Lang) -> Result<Arc<StewardReach>> {
         let work = self.k.cfg.layout.steward_servers_work();
         std::fs::create_dir_all(&work)?;
-        Ok(Arc::new(StewardReach { router: self.state.router.clone(), lang: l, work, used: Mutex::default() }))
+        let used = Activity::new(ActivityData::Used(UsedLog { tools: vec![], code }), by, now_ms());
+        Ok(Arc::new(StewardReach { app: self.clone(), lang: l, work, used: Mutex::new(used) }))
     }
 
     /// The library's skills, most read in runs first, then by name, each with what the catalog
@@ -162,7 +186,7 @@ impl Steward {
         let items = self.library.items()?;
         let mut out = vec![];
         if items.iter().any(|i| i.kind() == ResourceKind::Mcp) {
-            let who = self.steward_reach(l)?;
+            let who = self.steward_reach(None, false, l)?;
             out.extend(self.sessions.router_tools(&who).await.into_iter().map(
                 |t| json!({ "name": t["name"], "description": t["description"], "parameters": t["inputSchema"] }),
             ));
@@ -193,7 +217,7 @@ impl Steward {
         if stops.stopped(wake.era) {
             bail!(tr!(l, "对话已经结束，没有运行", "The conversation has ended; it did not run"));
         }
-        let who = self.steward_reach(l)?;
+        let who = self.steward_reach(wake.by.clone(), tool == Tool::RunCode, l)?;
         let stop = CancellationToken::new();
         let work = async {
             match tool {
@@ -212,18 +236,6 @@ impl Steward {
                 () = &mut ended, if !stop.is_cancelled() => stop.cancel(),
             }
         };
-        let used = std::mem::take(&mut *who.used.lock().unwrap());
-        if !used.is_empty() {
-            // As every tool's log line: only while the consent holds.
-            let _acting = self.state.acting.lock().unwrap();
-            if self.steward_settings().is_ok_and(|s| self.steward_ready(&s)) {
-                log_by(
-                    self,
-                    ActivityData::Used(UsedLog { tools: used, code: tool == Tool::RunCode }),
-                    wake.by.clone(),
-                )?;
-            }
-        }
         Ok(answer_text(&answer))
     }
 

@@ -32,7 +32,7 @@ struct UsageSettingsView: View {
             LoadableView(state: summary, style: .note, store: store, retry: { await load() }) { UsageSummaryView(store: store, summary: $0) }
                 .padding(.top, 22)
         }
-        .task(id: period) { await load() }
+        .task(id: [period.rawValue, L.serverLanguage]) { await load() }
     }
 
     private func syncPrices() async {

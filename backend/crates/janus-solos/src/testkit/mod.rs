@@ -228,7 +228,7 @@ pub async fn chat(solos: &Arc<Solos>, employee: &str, text: &str) -> String {
     id
 }
 
-/// A command server in the library, so sessions get the library router (`janus-tools`).
+/// A command server in the library, so sessions get the library router (`janus-mcp-router`).
 pub async fn with_library_server(library: &Library) {
     let script = janus_base::testkit::testdata("fake_mcp.py");
     let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script] } } });

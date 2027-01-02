@@ -15,7 +15,7 @@ internal static partial class UpdateBadge
         var (now, status) = (store.Services.Updater.Now, store.Services.Updater.Status);
         FrameworkElement? Shown() => now switch
         {
-            Updater.Phase.Available => Helped(Opens(store, status.Title, Theme.Accent), L.Text("去「设置 › 关于」看更新内容、下载更新")),
+            Updater.Phase.Available => Helped(Opens(store, status.Title, Theme.Accent), L.Text("去「设置 › 通用」看更新内容、下载更新")),
             Updater.Phase.Downloading => new Download(store, status.Title),
             Updater.Phase.Verifying or Updater.Phase.Relaunching => Parts.Row(6, 1, new ProgressRing { Width = 12, Height = 12, MinWidth = 0, MinHeight = 0 }, Parts.Text(status.Title, Face.Fine, Theme.Dim)),
             Updater.Phase.Ready => Helped(Parts.Row(6, 0, Parts.Text(status.Title, Face.Fine, Theme.Dim), Act(store, status)), status.Note),

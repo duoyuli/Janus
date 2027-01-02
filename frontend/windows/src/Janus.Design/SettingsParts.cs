@@ -85,15 +85,14 @@ public static partial class Parts
     /// <summary>The room and the hairline of one row of a page; the <paramref name="last"/> of a part has none.</summary>
     public static Border Lined(UIElement row, bool last = false) => new() { Child = row, Padding = new(0, 13, 0, 13), BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, last ? 0 : 1) };
 
-    /// <summary>A row that leads somewhere, a button as wide as the page, with <paramref name="arrow"/> at its end. Its ground reaches past the page's line on both sides, so that the words are on it.</summary>
-    public static Border Way(string title, string help, Action click, FontIcon? arrow = null, bool last = false)
+    /// <summary>A row that leads somewhere, a button as wide as the page: what it is, a quieter line on it, and <paramref name="arrow"/> at its end. Its ground reaches past the page's line on both sides, so that the words are on it.</summary>
+    public static Border Way(string title, string detail, Action click, FontIcon? arrow = null, bool last = false)
     {
-        var line = Row(20, 0, Text(title), arrow ?? Symbol(Icon.ChevronRight, 12, Theme.Faint));
+        var line = Row(20, 0, Column(1, Text(title, wrap: true), Text(detail, Face.Note, Theme.Faint, wrap: true)), arrow ?? Symbol(Icon.ChevronRight, 12, Theme.Faint));
         line.Padding = new(8, 13, 8, 13);
         var button = Bare(line, title, click);
         (button.HorizontalAlignment, button.Margin) = (HorizontalAlignment.Stretch, new(-8, 0, -8, 0));
-        AutomationProperties.SetHelpText(button, help);
-        ToolTipService.SetToolTip(button, help);
+        AutomationProperties.SetHelpText(button, detail);
         return new() { Child = button, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, last ? 0 : 1) };
     }
 

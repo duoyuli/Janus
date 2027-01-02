@@ -89,6 +89,7 @@ RISKS = (
     Risk("管家收发的文字", rf"{CRATE}(assets/sidecar/|steward/src/(sidecar/|agent/work\.rs)|base/src/text\.rs)", ("real-steward-lines",)),
     Risk("管家折叠长对话", rf"{CRATE}(assets/sidecar/|steward/src/(sidecar/|agent/(back|conversation|work)\.rs))", ("real-steward-fold",)),
     Risk("管家的提示词和 Wiki", rf"{CRATE}steward/src/(wiki/|sources/|agent/prompts\.rs)", ("real-steward-wiki",)),
+    Risk("管家重启后接着答", rf"{CRATE}steward/src/(agent/(cut_off|prompts|shell)|view/activity)\.rs", ("real-steward-cut-off",)),
     Risk("管家的提示词和对话历史", rf"{CRATE}(assets/sidecar/context\.mjs|steward/src/agent/(conversation|earlier|prompts)\.rs)", ("real-steward-long",)),
     Risk("路径、进程、运行组件和 Agent 的环境",
          rf"{CRATE}(base/src/(sys/|git/|(process|paths|files)\.rs)|agents/src/(runtimes/|(host_env|sandbox|environment|env_text|local_config)\.rs)|session/src/launch\.rs|model/src/worktrees/)",
@@ -121,12 +122,14 @@ AREAS = (
     Area("管家：信息源和账号", r"steward.*(connect|source|accountdetails)|servicemarks|sourcemark|state/connectsheet", ("connectors",), ("steward-sources", "steward-accounts")),
     Area("管家：Wiki 和「关于你」", r"steward.*wiki|wikistore|wire/wiki|about_you", ("steward-wiki-sync", "about-you"), ("wiki", "wiki-sync")),
     Area("管家：收拾文件夹", r"steward.*tidy", ("steward-tidy",), ("steward-sources",)),
-    Area("管家：简报页", r"routine|steward.*brief", ("steward-routines",), ("steward-routines", "steward-briefs")),
+    Area("管家：简报页", r"routine|steward.*brief", ("steward-routines", "steward-brief"), ("steward-routines", "steward-briefs")),
     Area("管家：读会话", r"steward.*(sessions|earlier)|keptsession", ("steward-sessions",), ("steward-sources",)),
     Area("管家：自身状况", r"steward.*health", ("steward_health",), ("steward-health",)),
     Area("管家：跟进和主动告诉", r"steward.*(follow_?up|settling|held|today|undo)", ("steward-follow-ups", "steward-told", "undo-order"), ("steward-follow-ups", "steward-handoffs", "undo-order")),
-    Area("管家：转交和项目", r"steward.*(projects|handoff|draftcard)", ("steward_chats", "steward_teams", "steward_reads"), ("steward-handoffs", "steward-direct", "steward-asks")),
+    Area("管家：派出的活从 Git 看到什么", r"turn_git|worktrees/turn", ("steward-turn-git",), service=("chat-copies", "in-folder")),
+    Area("管家：转交和项目", r"steward.*(projects|handoff|draftcard)", ("steward_chats", "steward_teams", "steward_reads", "steward-turn-git"), ("steward-handoffs", "steward-direct", "steward-asks")),
     Area("管家：资源库和 Shell", r"steward.*agent/(library|shell)", ("steward_library", "steward_shell")),
+    Area("管家：对话的 Agent", r"steward.*agent/(conversation|cut_off|work)", ("steward", "steward-cut-off"), ("steward", "steward-long")),
     Area("管家", r"steward|assets/sidecar/", ("steward",), ("steward", "steward-long", "steward-settings")),
     Area("登录账号", r"/(login|sign_in)\.rs$", ("agent-login",)),
     Area("Pi", r"assets/pi/|kinds/pi/", ("pi",)),
@@ -164,7 +167,7 @@ AREAS = (
     Area("团队任务", r"janus-runs/|model/src/run/|JanusRuns/|Janus\.Runs/|goalsheet|auditlog|lanes", ("goal-claude", "goal-codex", "controls"), ("team-task", "team-asks", "team-said")),
     Area("项目的顺序和撤销", r"janus-library/src/order|projectdrag|projectmover|projectorder|sidebar\.order|undo(step|stack)", ("project-order", "undo-order"), ("project-order", "undo-order")),
     Area("项目和侧栏", r"janus-holding/|project|sidebar|recordline|recordspart|morerecords|recordpager|folderfield", ("new-projects", "navigation"), ("project", "window")),
-    Area("Agent 和设置", r"janus-(agents|setup)/|src/api/setup|agent(s|edit|setup)|settings|setup(line)?\.|generalpage|aboutpage|preferencesstore|feedback", ("setup", "setup-settings", "setup-editors"),
+    Area("Agent 和设置", r"janus-(agents|setup)/|src/api/setup|agent(s|edit|setup)|settings|setup(line)?\.|generalpage|shortcut|helpblock|preferencesstore|feedback", ("setup", "setup-settings", "setup-editors", "general"),
          ("agent-editor", "settings", "preferences")),
     Area("对话", r"janus-solos/|model/src/(solo|chat)|JanusSolos/|Janus\.Solos/|start(page|view|store|draft)", ("chats", "project-chats"), ("first-path",)),
     Area("后台命令", r"background", ("background",), ("background",)),
@@ -179,7 +182,7 @@ AREAS = (
 DRIVING = Area("测试的驱动", rf"^backend/(e2e/(lib|system|stand_in\w*|model_api|shell_env|windows/run_scenarios)\.py|testdata/fake_)|^frontend/macos/e2e/[^/]+\.py|^frontend/macos/e2e/scenarios/__init__\.py"
                rf"|{SWIFT}Driver/|{CS}Driver/|^frontend/windows/e2e/product\.py", ("setup", "goal-claude"), ("first-path",), ("setup",))
 # Not in the product: documents, the tests and what drives them. What tests a release without scenarios runs every time.
-OUTSIDE = re.compile(rf"^[^/]+$|^(docs|research|examples|\.agents|\.claude|\.github)/|^backend/(e2e|testdata)/|^backend/crates/janus-architecture/|/(tests|testkit|flow_tests)/|(tests?|testkit)\.rs$"
+OUTSIDE = re.compile(rf"^[^/]+$|^(docs|examples|\.agents|\.claude|\.github)/|^backend/(e2e|testdata)/|^backend/crates/janus-architecture/|/(tests|testkit|flow_tests)/|(tests?|testkit)\.rs$"
                      rf"|\.test\.mjs$|stand-in|^frontend/macos/(Tests|e2e)/|^frontend/windows/(tests|e2e)/|{SWIFT}Driver/|{CS}Driver/|/\.(gitignore|editorconfig)$")
 
 

@@ -4,6 +4,22 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.29.3
+
+**Mac 和 Windows**
+
+- 新功能：给团队任务、对话或团队预设加人时，按分组列出数字员工，点组名旁边的「全选」一次加进整组，再点「取消全选」移掉；搜组名也能列出整组。还没绑定 Agent 的人会跳过。
+- 改进：项目的「默认交给谁」只选一个 Agent，数字员工和团队在每次开始前再选。已有的项目更新后会自动换成原来那个数字员工、或团队负责人用的 Agent。
+- 改进：「对话」分组里的数字员工（老友、招聘顾问、接口人）只用来单独聊，不再出现在加人的列表里。你自己建的员工放在这个分组里也一样，换个分组就能加。以前的队伍不受影响，只是再次保存团队预设时要先移掉他们。
+- 数据版本升到 165。升级前照常自动备份。
+
+**Mac and Windows**
+
+- New: when you add people to a team task, a chat or a team preset, digital employees are listed by group. "Select All" beside a group's name adds the whole group at once, and "Deselect All" takes it out again; searching for a group's name lists everyone in it. Anyone without an agent is skipped.
+- Improved: a project's work goes to one agent by default; pick a digital employee or a team each time you start. After the update, existing projects switch to the agent that their digital employee, or their team's lead, was using.
+- Improved: digital employees in the "Chats" group (the friend, the recruiter and the liaison) are for one-on-one chats and no longer appear when you add people. The same goes for your own employees in that group; move them to another group to add them. Existing teams are not affected, except that these people have to be taken out before a team preset is saved again.
+- The data version is now 165. A backup is made before the upgrade, as always.
+
 ## 2026.12.29.2
 
 **Mac 和 Windows**

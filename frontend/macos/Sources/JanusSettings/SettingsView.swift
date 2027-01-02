@@ -4,8 +4,8 @@ import JanusState
 import SwiftUI
 
 /// The settings (⌘,), filling the window: their pages down the side in place of the sidebar, under
-/// 返回, and the page chosen. The pages are grouped by what they serve: the app, 关于 included; who does the work
-/// (the Agents, the digital employees and the team presets, the steward); what everyone shares. A setting that belongs to one feature stays on that feature's page. 返回 or Esc shows
+/// 返回, and the page chosen. The pages are grouped by what they serve: the app; who does the work (the
+/// Agents, the digital employees and the team presets, the steward); what everyone shares. A setting that belongs to one feature stays on that feature's page. 返回 or Esc shows
 /// the page the settings were opened from, unchanged; the last one opened here comes back next time.
 package struct SettingsView<StewardPane: View>: View {
     let store: AppStore
@@ -47,7 +47,6 @@ package struct SettingsView<StewardPane: View>: View {
                     group(L.text("应用"))
                     nav(.general, L.text("通用"), "gearshape")
                     nav(.permissions, L.text("权限"), "lock")
-                    nav(.about, L.text("关于"), "info.circle")
                     group(L.text("谁来做"))
                     nav(.agents, L.text("Agent"), "apple.terminal", waiting: agentsWaiting)
                     nav(.employees, L.text("团队"), "person.2")
@@ -85,7 +84,6 @@ package struct SettingsView<StewardPane: View>: View {
         case .library: LibraryView(store: store, library: library)
         case .usage: UsageSettingsView(store: store, agents: agents)
         case .steward: steward()
-        case .about: AboutSettingsView(store: store)
         }
     }
 }

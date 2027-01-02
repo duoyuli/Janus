@@ -27,7 +27,6 @@ extension AppStore {
                             // now; what the person asked for then was not done, and stays said.
                             self.problems.filter { $0.kind == .unreachable && self.raised[$0.id]?.read != nil }.forEach { self.drop($0.id) }
                             await self.sendLanguage()
-                            await self.loadTimeZone()
                             // The open run's page waiting to read again goes now.
                             self.run?.serviceBack()
                             await self.readAll()
@@ -73,7 +72,7 @@ extension AppStore {
         case .projects: note { ($0.setup, $0.lists) = (true, true) }
         case .runtimes: if runtimes != .null { await loadRuntimes(quiet: true) }
         case .inbox: note { $0.sidebar = true }
-        case .timeZone: await timeZoneChanged()
+        case .timeZone: await readAll()
         case .event(let n):
             services.updater.runNews()
             // A page an agent just published opens in the browser; one Janus lists the unresolved
@@ -110,10 +109,13 @@ extension AppStore {
         await languageChanged()
     }
 
-    /// The interface language changed: tell the server, and read again what it writes in that
-    /// language (`readAll`).
+    /// The interface language changed: tell the server, and read again all it wrote in the one before:
+    /// what the stream keeps up to date (`readAll`), what is read once at the start, and the open run. A view
+    /// that reads for itself has `L.serverLanguage` in its task's id: it may be on screen under Settings or the guide.
     package func languageChanged() async {
+        run?.refreshLocalizedState()
         await sendLanguage()
+        await loadMeta()
         await readAll()
     }
 
@@ -133,16 +135,12 @@ extension AppStore {
         await mutate(.put, "/api/time-zone", ["zone": .string(zone)], failed: L.text("改时区失败")) != nil
     }
 
-    /// The zone changed (here or from another client): read again what has times in it.
-    private func timeZoneChanged() async {
-        await loadTimeZone()
-        await readAll()
-    }
-
     /// Read again everything the global stream keeps up to date: what changed while it was away or
     /// lagged (its notices are gone), or what the server writes in another language or time zone.
     /// What only shows once its page has, only once it has.
     func readAll() async {
+        // First: the app writes its own times in it.
+        await loadTimeZone()
         await loadSetup()
         await loadRuns()
         await inbox.refresh(self)

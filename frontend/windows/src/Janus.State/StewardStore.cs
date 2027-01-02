@@ -96,14 +96,14 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
         Written++;
     }
 
-    /// <summary>Say what is written. Not answered, it comes back to the box, unless something new is there.</summary>
+    /// <summary>Say what is written. Not taken in, it comes back to the box, unless something new is there; the answer comes into the conversation, or why there is none.</summary>
     public async Task Send()
     {
         if (Empty || View is not { Talkable: true }) return;
         var (text, images) = (Draft, Images);
         (Draft, Images, Declined) = ("", [], []);
         var body = Json.Of(("text", text.Trim()), ("images", Json.List(images.Select(i => i.Json))));
-        if (await Change(api => api.Post("/api/steward/messages", body, Answer), L.Text("管家没回上")) is null && Empty) (Draft, Images) = (text, images);
+        if (await Change(api => api.Post("/api/steward/messages", body), L.Text("没发给管家")) is null && Empty) (Draft, Images) = (text, images);
     }
 
     /// <summary>Clear the conversation; what the steward wrote down stays.</summary>

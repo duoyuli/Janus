@@ -1,4 +1,4 @@
-"""Settings › 关于 › 更新 and what the sidebar says of it, from a stand-in for GitHub's releases to the moment the app would be replaced: that itself is
+"""The update at the top of Settings › 通用 and what the sidebar says of it, from a stand-in for GitHub's releases to the moment the app would be replaced: that itself is
 install.py's, with an app that was installed."""
 
 import base64
@@ -64,7 +64,7 @@ def publish(source, version, notes, key, size=SIZE):
 
 @scenario("updates")
 def updates(ctx, c):
-    """应用内更新：从源码运行的不更新，也没有按了没用的按钮；已是最新、检查失败、有新版本、下载中、下载坏了、下载好了，关于页和侧栏说的一样；更新内容按类分开，能换到现在这一版；两个渠道互不相见；有活在做时先问；上次没换上时说明"""
+    """应用内更新：从源码运行的不更新，也没有按了没用的按钮；已是最新、检查失败、有新版本、下载中、下载坏了、下载好了，通用页和侧栏说的一样；更新内容按类分开，能换到现在这一版；两个渠道互不相见；有活在做时先问；上次没换上时说明"""
     ctx.serve()
     ctx.hire()
     ctx.checked()
@@ -101,7 +101,7 @@ def walk(ctx, c, source, env, keys):
         c(drawn(app.picture(name)), f"画出来了（{name}.png）")
 
     st = until(lambda u: u["title"].startswith("已是最新，") and u["title"].endswith(" 检查过"), "查过，已是最新，写着什么时候查的", "check-updates")
-    c(st["settingsTab"] == "about" and OLD in st["texts"] and "检查更新" in st["clickable"] and st["update"]["title"] in st["texts"] and not st["update"]["note"] and not st["update"]["channelNote"], f"「检查更新…」打开关于页去查，结果和时间写在一行（{st['update']['title']}）")
+    c(st["settingsTab"] == "general" and OLD in st["texts"] and "检查更新" in st["clickable"] and st["update"]["title"] in st["texts"] and not st["update"]["note"] and not st["update"]["channelNote"], f"「检查更新…」打开通用页去查，结果和时间写在一行（{st['update']['title']}）")
     shot("updates-latest")
     # Its button goes while it looks, and has the keyboard again when it is back.
     source.asked.clear()
@@ -141,16 +141,19 @@ def walk(ctx, c, source, env, keys):
     st = app.do("key escape", "open inbox", "shot updates-available-sidebar")
     c(st["sheet"] is None and f"有新版本 {NEW}" in st["clickable"], "Esc 关上；侧栏下面说有新版本")
     st = app.do(f"click 有新版本 {NEW}")
-    c(st["settingsTab"] == "about" and st["settings"], "点它打开关于页")
+    c(st["settingsTab"] == "general" and st["settings"], "点它打开通用页")
 
     # A channel sees its own releases alone.
-    st = until(lambda u: u["title"].startswith("还没有比它新的测试版，"), "换到测试版渠道", "click 测试版")
+    st = until(lambda u: u["title"].startswith("还没有比它新的测试版，"), "换到测试版渠道", "click 手动更新 · 稳定版", "click 测试版")
     c(f"稳定版已经有 {NEW}" in st["update"]["channelNote"] and st["updateChannel"] == "rc", f"测试版渠道不收稳定版，说明怎么换（{st['update']['channelNote']}）")
-    shot("updates-rc-none")
+    c("手动更新 · 测试版" in st["clickable"], "在面板里换了渠道，外面写的跟着变")
+    app.do("shot-frame updates-rc-none", "key escape")
+    c(drawn(app.picture("updates-rc-none")), "画出来了（updates-rc-none.png）")
     publish(source, CANDIDATE, NEW_NOTES, keys / "in-use.pem")
     until(lambda u: u["latest"] == CANDIDATE, "测试版渠道发现测试版", "click 检查更新")
     source.asked.clear()
-    until(lambda u: u["latest"] == NEW and u["action"] == "下载更新", "换回稳定版", "click 稳定版")
+    until(lambda u: u["latest"] == NEW and u["action"] == "下载更新", "换回稳定版", "click 手动更新 · 测试版", "click 稳定版")
+    app.do("key escape")
     c(not any("-rc." in p for p in source.asked), "稳定版渠道不碰测试版，哪怕它更新")
 
     # What comes is not what was released.
@@ -177,7 +180,7 @@ def walk(ctx, c, source, env, keys):
     app.do(f"mouse-down 正在下载 {NEW}")
     step(0.55, "按住侧栏那一行时，下载在前进")
     st = app.do("mouse-up")
-    c(st["settings"] and st["settingsTab"] == "about", f"按住侧栏那一行，下载前进后松开，打开了关于页（{st['unknown']}）")
+    c(st["settings"] and st["settingsTab"] == "general", f"按住侧栏那一行，下载前进后松开，打开了通用页（{st['unknown']}）")
     for _ in range(40):
         if app.do("key tab")["focused"] == "更新内容":
             break

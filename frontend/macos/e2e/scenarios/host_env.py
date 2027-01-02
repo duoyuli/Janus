@@ -77,7 +77,7 @@ def host_env(ctx, c):
         grok = "从清单移除 .grok"
         c(grok not in st["clickable"], "本机没有的 ~/.grok 不列出")
         os.makedirs(os.path.join(host, ".grok"))
-        ctx.app.do("open settings:about")
+        ctx.app.do("open settings:general")
         ctx.app.until(lambda s: "Agent 自己的配置" in s["clickable"], "再打开权限页", "open settings:permissions")
         ctx.app.until(lambda s: grok in s["clickable"], "本机刚有的 ~/.grok，再打开这一页就列出来", "click Agent 自己的配置")
     else:

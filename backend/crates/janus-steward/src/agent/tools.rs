@@ -447,6 +447,22 @@ pub(crate) fn log_by(app: &Steward, data: ActivityData, by: Option<String>) -> R
     app.k.db.add_activity(&Activity::new(data, by, now_ms()))
 }
 
+/// Note in the activity a call that cannot be taken back: `new` before it is made, for a turn that goes on
+/// after Janus stopped meanwhile to know of it; not `new`, as it stands now. Whether it is noted: as
+/// every tool's, only while the consent holds.
+pub(crate) fn note_call(app: &Steward, row: &Activity, new: bool) -> Result<bool> {
+    let _acting = app.state.acting.lock().unwrap();
+    if !app.steward_settings().is_ok_and(|s| app.steward_ready(&s)) {
+        return Ok(false);
+    }
+    if new {
+        app.k.db.add_activity(row)?
+    } else {
+        app.k.db.put_activity(row)?
+    }
+    Ok(true)
+}
+
 /// A due date as the agent writes it, in Janus's time zone.
 pub(crate) fn due_ms(raw: &str, zone: &jiff::tz::TimeZone) -> Result<i64> {
     let raw = raw.trim();

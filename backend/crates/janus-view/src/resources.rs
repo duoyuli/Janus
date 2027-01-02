@@ -155,7 +155,9 @@ pub fn resources(
     Resources {
         mcp: Section {
             title: l.pick("MCP 服务器", "MCP servers").into(),
-            caption: l.pick("经 janus-tools 接入，用到才启动", "Reached through janus-tools, started when used").into(),
+            caption: l
+                .pick("经 janus-mcp-router 转接，用到才启动", "Reached through janus-mcp-router, started when used")
+                .into(),
             empty: if mcp_rows.is_empty() {
                 empty(("这个会话没有经 Janus 接入的 MCP 服务器", "No MCP server reaches this session through Janus"))
             } else {

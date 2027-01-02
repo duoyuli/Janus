@@ -31,7 +31,7 @@ sys.path.insert(0, HERE)
 
 from screenshots import BASE, SRGB, TEXTS, Stage, each_language, in_machine, steward_setup  # noqa: E402
 import vm  # noqa: E402
-from lib import ROOT, SCRATCH, Failure, say, wait  # noqa: E402
+from lib import ROOT, SCRATCH, Failure, ask_steward, say, wait  # noqa: E402
 
 # The GIF's width: the window's pictures are taken at twice this.
 WIDTH = 1280
@@ -165,11 +165,11 @@ def record(s):
     # done, which it drafts for the project hub there.
     steward_setup(s.api, t, s.lines)
     talk = t["steward"]["talk"]
-    s.api("POST", "/api/steward/messages", {"text": talk[0][0]}, 120)
+    ask_steward(s.api, talk[0][0])
     reel.take("steward", 3.5, "reload", "open steward", "steward-tab today", "steward-draft ")
     said = talk[-1][0]
     reel.typing("handoff", "steward-draft", said, 4, 0.18, 1.0)
-    s.api("POST", "/api/steward/messages", {"text": said}, 120)
+    ask_steward(s.api, said)
     reel.take("handoff", 3.0, "steward-draft ")
     say(f"  {s.lang}：steward")
 

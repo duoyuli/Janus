@@ -34,6 +34,8 @@ pub struct Script {
     pub down: bool,
     /// What the next calls of a method get in place of its answer: the HTTP status and the body.
     pub answers: HashMap<&'static str, VecDeque<(u16, Value)>>,
+    /// Whom a message is sent to without Telegram ever answering.
+    pub unanswered: Option<i64>,
     /// Every call, in order: its method and what it carried.
     pub calls: Vec<(String, Value)>,
     /// Each message the bot sent, as it stands now, by its number.
@@ -125,6 +127,10 @@ async fn asked(State(t): State<Telegram>, Path((bot, method)): Path<(String, Str
         }
         method == "getUpdates" && s.updates.is_empty() && body["timeout"] != 0
     };
+    let unanswered = t.script().unanswered.filter(|_| method == "sendMessage").map(|who| who.to_string());
+    if unanswered.is_some_and(|who| body["chat_id"] == who) {
+        return std::future::pending().await;
+    }
     if wait {
         for _ in 0..10 {
             tokio::time::sleep(Duration::from_millis(20)).await;

@@ -34,7 +34,6 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::HostEnv
         | ConfigKind::Language
         | ConfigKind::TimeZone
-        | ConfigKind::OtherDevices
         | ConfigKind::GetStarted
         | ConfigKind::LibrarySettings
         | ConfigKind::Agent => plain(kind, data),

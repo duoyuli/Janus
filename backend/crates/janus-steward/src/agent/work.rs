@@ -11,11 +11,13 @@
 //!
 
 use crate::Steward;
+use crate::agent::conversation::Answer;
 use crate::agent::{prompts, tools};
 use crate::sidecar::NeededBy;
 use crate::sources::Pace;
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, RevisitedLog, Timed};
+use crate::store::channels::{ChannelsDb, Delivery};
 use crate::store::{Message, MessageKind, Picture, Via};
 use crate::{Source, SourceKind};
 use anyhow::{Context, Result, bail};
@@ -537,15 +539,41 @@ impl Steward {
     }
 
     /// The person writes to the steward in the app, maybe with pictures (`images`, as a run's
-    /// message takes them: any refused refuses the message); its answer comes back once written.
-    pub async fn steward_message(self: &Arc<Self>, ask: MessageAsk) -> Result<Value> {
+    /// message takes them: any refused refuses the message): kept and in line for its answer, which
+    /// comes into the conversation once written. An error means it was not kept.
+    pub fn steward_message(self: &Arc<Self>, ask: MessageAsk) -> Result<Value> {
+        let said = self.keep_said(ask)?;
+        let id = said.id.clone();
+        self.answer_in_app(said);
+        Ok(json!({ "id": id }))
+    }
+
+    /// Keep what the person writes in the app, waiting for its answer, once the steward can answer at all.
+    pub(crate) fn keep_said(&self, ask: MessageAsk) -> Result<Message> {
+        self.steward_set_up()?;
         let images = janus_model::attachments::decode(&ask.images)?;
         let mut said = Self::steward_said(&ask.text, Via::App, images.len()).context("消息是空的")?;
         said.images = self.keep_steward_images(&said.id, images.into_iter().map(|(c, _)| c).collect())?;
-        self.k.db.add_message(&said)?;
+        self.k.db.said_in_app(&said)?;
         self.steward_changed();
-        let answer = self.steward_answer(&said, || true).await?.context("对话清空了，这句不再回答")?;
-        Ok(json!({ "id": answer.reply.id }))
+        Ok(said)
+    }
+
+    /// Put `said`, kept, in line for its answer, and note when it gets none: the error shows on the
+    /// page (`note_failure`), and under the message that it was not answered.
+    pub(crate) fn answer_in_app(self: &Arc<Self>, said: Message) -> tokio::task::JoinHandle<Result<Option<Answer>>> {
+        let asked = self.steward_ask(&said, || true, None);
+        let app = self.clone();
+        tokio::spawn(async move {
+            let answer = asked.answer().await;
+            if let Err(e) = &answer {
+                janus_base::config::log(format!("应用里的一句没有回答：{e:#}"));
+                let noted = app.k.db.set_outbox(&said.id, Via::App, Delivery::Failed, now_ms());
+                janus_base::config::logged(noted, "an unanswered message not noted");
+                app.steward_changed();
+            }
+            answer
+        })
     }
 
     /// What the person said `via` the app or a channel, as a message of the conversation to keep,
@@ -897,7 +925,7 @@ impl Steward {
             self.note_failure(Job::Organize, None);
             let _acting = self.state.acting.lock().unwrap();
             if !self.back_stopped(era) {
-                self.k.db.note_nothing_new(now_ms())?;
+                self.k.db.note_nothing(ActivityData::NothingNew(crate::store::activity::NothingNewLog {}), now_ms())?;
                 self.steward_changed();
             }
             return Ok(Looked::Over);

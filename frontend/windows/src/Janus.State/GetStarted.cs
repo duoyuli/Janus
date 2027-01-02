@@ -26,7 +26,7 @@ public sealed partial class AppStore
         if (await OpenGetStarted(false)) Show(L.Text("需要时从窗口菜单的「开始使用清单」再打开"));
     }
 
-    /// <summary>The list, as the window's menu and 设置 › 关于 open it, with the settings closed.</summary>
+    /// <summary>The list, as the window's menu and 设置 › 通用 open it, with the settings closed.</summary>
     public async Task ShowGetStarted()
     {
         if (!await OpenGetStarted(true)) return;

@@ -31,7 +31,7 @@ def main():
         say({"denied": True}, 3)
     if kind == "calendar":
         lo, hi = map(int, rest)
-        say({"events": [e for e in app.get("events", []) if lo <= e["start"] < hi]})
+        say({"events": [e for e in app.get("events", []) if e["start"] < hi and (e.get("end") or e["start"]) >= lo]})
     if kind == "reminders":
         since = int(rest[0])
         rs = app.get("reminders", [])

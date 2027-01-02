@@ -96,8 +96,8 @@ pub fn tool_list(tools: Tools, own: Vec<Value>, memory: Vec<Value>, lang: Lang) 
 pub fn tool_instructions(tools: Tools, own: &[(&str, &str)], lang: Lang) -> String {
     let head = tr!(
         lang,
-        "Janus 的协作工具。每个工具的详细用法和限制写在它自己的说明里，用到时再看：",
-        "Janus's collaboration tools. Each tool's own description has its full usage and limits; read it when you need the tool:"
+        "Janus 内置的协作工具。每个工具的详细用法和限制写在它自己的说明里，用到时再看：",
+        "Janus's built-in collaboration tools. Each tool's own description has its full usage and limits; read it when you need the tool:"
     );
     let memory = tools.memory.map_or(&[][..], MemoryAccess::lines);
     let artifacts = if tools.artifacts { ArtifactTool::LINES } else { &[] };

@@ -17,6 +17,7 @@ use std::sync::Arc;
 #[tokio::test]
 async fn a_brief_that_failed_is_made_up_for_once_when_janus_opens() {
     let (app, _d) = ready("brief-again");
+    crate::brief_news_tests::open_follow_up(&app, "due", janus_base::util::now_ms() + 3_600_000);
     let brief_at = |at: &str| app.save_steward_settings(typed(json!({ "briefAt": at }))).unwrap();
     let written = || app.k.db.brief_before(i64::MAX).unwrap().is_some();
     let asked = || app.k.db.last_tried(crate::store::activity::Timed::Brief).unwrap();
@@ -96,6 +97,7 @@ async fn a_failure_promises_another_try_only_when_there_is_one() {
 async fn a_brief_missed_or_failed_comes_when_janus_opens() {
     use crate::store::activity::Timed;
     let (app, _d) = ready("brief-back");
+    crate::brief_news_tests::open_follow_up(&app, "due", janus_base::util::now_ms() + 3_600_000);
     app.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
     let midnight = app.k.clock().today().0;
     // It was tried at its time and Janus was killed half way.
@@ -138,8 +140,7 @@ pub(crate) fn with_an_item(name: &str, text: &str) -> (Arc<Steward>, PathBuf) {
 /// `m` minutes go by: what the steward made and tried is that much older.
 pub(crate) fn minutes_pass(app: &Steward, m: i64) {
     let ms = m * 60 * 1000;
-    let made =
-        "UPDATE steward_activity SET at = at - ?1 WHERE kind IN ('organized', 'nothing_new', 'revisited', 'tried')";
+    let made = "UPDATE steward_activity SET at = at - ?1 WHERE kind IN ('organized', 'nothing_new', 'brief_nothing', 'revisited', 'tried')";
     app.k.db.conn().execute(made, rusqlite::params![ms]).unwrap();
     let slots = "UPDATE steward_activity SET data = json_set(data, '$.slot', json_extract(data, '$.slot') - ?1) WHERE kind = 'tried'";
     app.k.db.conn().execute(slots, rusqlite::params![ms]).unwrap();

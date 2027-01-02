@@ -30,7 +30,7 @@ fn replies(app: &App) -> Vec<janus_steward::store::Message> {
         .collect()
 }
 
-async fn wait_replies(app: &App, n: usize) -> Vec<janus_steward::store::Message> {
+pub(super) async fn wait_replies(app: &App, n: usize) -> Vec<janus_steward::store::Message> {
     for _ in 0..100 {
         let got = replies(app);
         if got.len() >= n {

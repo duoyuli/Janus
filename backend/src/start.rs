@@ -283,8 +283,6 @@ pub async fn main(build: Build) -> Result<()> {
     app.steward.watch_team_messages();
     // The inbox's marks of entries that are gone: forgotten as runs move on, never while reading.
     app.holding.watch_inbox_marks();
-    // The steward's chat channels: receive again in those connected.
-    janus_base::config::logged(app.steward.channels_resume(), "the chat channels not resumed");
     // Model prices: check every hour, download models.dev's list again once a day.
     periodic(
         &app,
@@ -315,6 +313,10 @@ pub async fn main(build: Build) -> Result<()> {
         janus_base::util::write_whole(&app.k.cfg.layout.addr_file(), bound.to_string().as_bytes()),
         "address not written down",
     );
+    // The steward's chat channels: receive again in those connected; and what the person wrote that had
+    // no answer yet is asked again. Not before the address is this Janus's: one that cannot start
+    // asks nothing.
+    janus_base::config::logged(app.steward.conversation_resume(), "the steward's conversation not resumed");
     // A project whose deletion was cut short goes on being deleted before anything in it could go on.
     janus_base::config::logged(app.holding.finish_deletions().await, "finishing the deletion of projects");
     periodic(
@@ -340,7 +342,7 @@ pub async fn main(build: Build) -> Result<()> {
         janus_base::config::version(),
         app.k.cfg.layout.home().display()
     ));
-    crate::api::other_devices::follow(&app).await;
+    crate::api::other_devices::listen(&app).await;
     let service = crate::api::router(app).into_make_service_with_connect_info::<SocketAddr>();
     if let Some(twin) = twin {
         let service = service.clone();

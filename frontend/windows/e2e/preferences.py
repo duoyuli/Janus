@@ -236,7 +236,7 @@ def computer_use(ctx, c):
 
 @scenario("permissions", beside=True)
 def permissions(ctx, c):
-    """权限页：在通用和关于之间，只有不带给 Agent 的路径，没有 macOS 授权；Agent 页不再有它。路径写成 Windows 的完整路径，默认的收起，加上的展开；文件夹和文件各能一次加几个；移除和恢复默认都存到服务端，服务端不收的写明原因；同一条命令用 PowerShell 在本机和 Agent 的环境里各跑一次"""
+    """权限页：在通用下面，只有不带给 Agent 的路径，没有 macOS 授权；Agent 页不再有它。路径写成 Windows 的完整路径，默认的收起，加上的展开；文件夹和文件各能一次加几个；移除和恢复默认都存到服务端，服务端不收的写明原因；同一条命令用 PowerShell 在本机和 Agent 的环境里各跑一次"""
     host = ctx.path("host")
     folders = [os.path.join(host, *p) for p in ((".config", "gh"), ("AppData", "Roaming", "GitHub CLI"))]
     for folder in (*folders, os.path.join(host, "AppData", "Roaming", "other"), os.path.join(host, ".codex")):
@@ -256,7 +256,7 @@ def permissions(ctx, c):
 
     st = app.until(lambda s: s["settingsTab"] == "general", "打开通用", "open settings:general")
     side = [t for t in st["texts"] if t in ("应用", "通用", "权限", "关于", "谁来做", "Agent")]
-    c(side[:6] == ["应用", "通用", "权限", "关于", "谁来做", "Agent"], f"侧栏的顺序（{side}）")
+    c(side[:5] == ["应用", "通用", "权限", "谁来做", "Agent"], f"侧栏的顺序（{side}）")
     st = app.until(lambda s: s["settingsTab"] == "permissions" and "Agent 自己的配置" in s["clickable"], "从侧栏打开权限页", "click 权限")
     c("不带给 Agent 的路径" in texts(st) and "macOS" not in texts(st) and "Mac" not in texts(st), "页上是不带给 Agent 的路径，不提 macOS")
     c(set(st["hostEnv"]["hidden"]) == default and said(".codex") not in st["clickable"], "默认的一组收起")
@@ -303,11 +303,12 @@ def permissions(ctx, c):
 
 @scenario("preferences")
 def preferences(ctx, c):
-    """通用、用量和关于：语言当场换，时区能搜、存到服务端，外观、发送键和开机时打开各自生效，没有别的设备的开关；用量和服务端一致、能复制；反馈打开写好的 GitHub 页"""
+    """通用和用量：上次停在「关于」的落到通用；语言当场换，时区能搜、存到服务端，外观、发送键和开机时打开各自生效，没有别的设备的开关；更新方式点开才改；「全部快捷键」点开列出菜单和页面的每个键；用量和服务端一致、能复制；反馈打开写好的 GitHub 页"""
     ctx.serve()
     ctx.hire()
-    app = ctx.open()
+    app = ctx.open(**{"janus.settingsTab": "about"})
     app.ready()
+    c(app.do()["settingsTab"] == "general", "上次停在「关于」的，落到通用")
     st = app.until(lambda s: s["timeZone"], "通用页读好", "open settings:general")
     c(st["launchAtLogin"] == "off" and st["sendKey"] == "Enter" and st["timeZone"]["system"] in texts(st), "时区跟随系统，回车发送，开机不打开")
     pictures(ctx, c, app, "general", "通用")
@@ -323,8 +324,31 @@ def preferences(ctx, c):
     c(st["settingsTab"] == "general" and "时区" in st["clickable"], "页面按新的时区重画过，还在通用页")
     c(ctx.api("GET", "/api/time-zone")["zone"] == "Asia/Tokyo", "搜到的时区按 Enter 选中，存到服务端")
     st = app.do("open settings:general")
-    c(not ctx.api("GET", "/api/meta")["system"]["features"]["otherDevices"] and not st["otherDevices"] and "别的设备" not in texts(st) + "\n".join(st["beyond"]),
+    c(not ctx.api("GET", "/api/meta")["system"]["features"]["otherDevices"] and "别的设备" not in texts(st) + "\n".join(st["beyond"]),
       "Windows 上还不能让别的设备看 Artifact，通用页不提它")
+
+    c("自动更新 · 稳定版" in st["clickable"] and "测试版" not in texts(st).split("\n"), "最上面写着现在的更新方式，渠道收在里面")
+    st = app.do("click 自动更新 · 稳定版", "shot-frame general-way")
+    c({"稳定版", "测试版", "有新版本就下载好，没有事在做时装上"} <= set(texts(st).split("\n")) and not {"稳定版", "测试版"} & set(st["clickable"]), "点开才有自动更新和渠道，不能自己更新的改不了（general-way.png）")
+    st = app.do("key escape", "size 1100x720")
+    c("测试版" not in texts(st).split("\n") and st["settings"], "Esc 只关上它，设置还开着")
+    c("新建临时对话" not in texts(st) + "\n".join(st["beyond"]), "快捷键收着")
+    st = app.do("click 全部快捷键")
+    said = texts(st).split("\n") + st["beyond"]
+
+    def end(name, after):
+        """The end of the list, in view once the keyboard is on the row after it."""
+        for _ in range(30):
+            if app.do("key tab")["focused"] == after:
+                break
+        app.do(f"shot {name}")
+        c(drawn(app.picture(name)), f"快捷键的最后几行（{name}.png）")
+    end("general-keys", "重看新手引导")
+    c({"新建和打开", "对话和任务", "查看", "侧栏", "管家和团队"} <= set(said), "点开，按五组列出来")
+    c({"新建临时对话", "暂停或继续任务", "右侧面板铺满页面", "返回、前进", "上移、下移项目", "全选跟进", "保存数字员工"} <= set(said) and not any(t.endswith("…") for t in said if t.startswith(("新建项目", "导出审计日志"))), "菜单里的和页面自己的都在")
+    c("F5" in said and "Backspace" in said and "有审批或提问，并且输入框空着时" in said, "写着按哪几个键、什么时候有用")
+    st = app.do("click 全部快捷键")
+    c("新建临时对话" not in texts(st) + "\n".join(st["beyond"]), "再点收起")
 
     ctx.api("GET", "/api/usage?period=week")
     st = app.until(lambda s: s["usage"] is not None, "读到用量", "open settings:usage")
@@ -335,35 +359,38 @@ def preferences(ctx, c):
     c(st["copied"].splitlines()[0] == week.splitlines()[0], f"换成近 7 天，复制的是它（{st['copied'].splitlines()[0]}）")
     pictures(ctx, c, app, "usage", "用量")
 
-    st = app.do("open settings:about", "shot about-folded")
-    c("反馈问题" in st["clickable"] and "反馈问题" not in [f["name"] for f in st["fields"]] and "会附上" not in texts(st), "反馈收成一行，没点开时没有输入框（about-folded.png）")
+    st = app.do("open settings:general", "shot feedback-folded")
+    c("反馈问题" in st["clickable"] and "反馈问题" not in [f["name"] for f in st["fields"]] and "会附上" not in texts(st), "反馈收成一行，没点开时没有输入框（feedback-folded.png）")
     app.do("click 反馈问题", "letters 点开就能写")
     st = app.do()
     c(st["feedback"] == "点开就能写", f"点开以后键盘就在输入框里（{st['feedback']}）")
-    st = app.do("open settings:general", "open settings:about")
+    st = app.do("open settings:permissions", "open settings:general")
     c("点开就能写" in [f["text"] for f in st["fields"]], "写了没发的还在时，回来还是展开的")
     st = app.do("click 反馈问题")
     c("反馈问题" not in [f["name"] for f in st["fields"]] and st["feedback"] == "点开就能写", "再点一下收起，写的不丢")
-    st = app.do("open settings:general", "open feedback", "fill 反馈问题 ")
-    c(st["settingsTab"] == "about" and "去 GitHub 提交" not in st["clickable"] and "会附上" in texts(st), "帮助菜单里的「反馈问题…」直接展开；没写时不能提交")
-    app.do("fill 反馈问题 打不开 + 没反应 & 重启也一样", "shot about", "click 去 GitHub 提交")
+    st = app.do("open settings:permissions", "open feedback", "fill 反馈问题 ")
+    c(st["settingsTab"] == "general" and "去 GitHub 提交" not in st["clickable"] and "会附上" in texts(st), "帮助菜单里的「反馈问题…」直接展开；没写时不能提交")
+    app.do("fill 反馈问题 打不开 + 没反应 & 重启也一样", "shot feedback", "click 去 GitHub 提交")
     st = app.until(lambda s: s["opened"], "打开了 GitHub")
     url = urlsplit(st["opened"][-1])
     q = parse_qs(url.query)
     c(url.netloc == "github.com" and q["title"] == ["打不开 + 没反应 & 重启也一样"] and "Windows" in q["body"][0] and st["feedback"] == "", f"标题是写下的第一行，附上版本和系统，写的话清空（{q['body'][0].splitlines()[-1]}）")
     st = app.until(lambda s: "反馈问题" not in [f["name"] for f in s["fields"]], "提交后输入框收起")
     c(st["focused"] == "反馈问题" and "会附上" not in texts(st), f"键盘回到那一行（「{st['focused']}」）")
-    c(drawn(app.picture("about")), "关于（about.png）")
+    c(drawn(app.picture("feedback")), "反馈（feedback.png）")
 
     app.do("open settings:general", "click 语言")
     st = app.do("shot-frame general-language", "click English")
     st = app.until(lambda s: s["language"] == "en" and "General" in s["clickable"], "界面当场换成英文")
     c(True, "选 English，界面当场换成英文")
-    for page in ("general", "permissions", "agents", "usage", "about"):
+    for page in ("general", "permissions", "agents", "usage"):
         app.do(f"open settings:{page}", f"shot english-{page}")
         c(drawn(app.picture(f"english-{page}")), f"英文（english-{page}.png）")
         if page == "agents":
             c("Grok can't be installed on Windows" in texts(app.do()), "服务端写的 Grok 的说明也换成英文")
+    app.do("open settings:general", "click Automatic Updates · Stable", "shot-frame english-way", "key escape", "appearance dark", "size 960x670", "click All Shortcuts")
+    end("english-keys", "Show the Guide Again")
+    app.do("appearance light", "size 1100x720")
     st = app.do("open inbox")
     c({"Back", "Sidebar", "Window Menu"} <= set(st["clickable"]) and not {"返回", "切换导航"} & set(st["clickable"]), "标题栏上的按钮也是英文，不跟 Windows 的语言")
     stops = [app.do("key tab")["focused"] for _ in range(12)]
@@ -373,7 +400,7 @@ def preferences(ctx, c):
 
 @scenario("guide")
 def guide(ctx, c):
-    """第一次打开：自己弹出新手引导，写着服务端那句话，能当场换语言；关上后不再自己弹，关于里能再打开；下面的首页是「开始使用 Janus」的几步，关掉清单后说先加一个项目、还缺什么；有了 Agent 和项目，首页跟着变"""
+    """第一次打开：自己弹出新手引导，写着服务端那句话，能当场换语言；关上后不再自己弹，通用里能再打开；下面的首页是「开始使用 Janus」的几步，关掉清单后说先加一个项目、还缺什么；有了 Agent 和项目，首页跟着变"""
     ctx.serve()
     served = lambda lang: ctx.api("GET", f"/api/setup?lang={lang}")["byAgent"]["prompt"]
     app = ctx.open(**{"janus.guideSeen": None})
@@ -414,8 +441,8 @@ def guide(ctx, c):
     st = app.until(lambda s: "先加一个项目" not in s["texts"] and any(b.startswith("谁来做：") for b in s["clickable"]), "有了项目，首页让位给「开始」页")
     c(st["screen"] == "start", "还在同一页，没有跳走")
 
-    st = app.do("open settings:about", "click 重看新手引导")
-    c(st["sheet"] == "guide" and not st["settings"], "关于里的「重看新手引导」再打开引导")
+    st = app.do("open settings:general", "click 重看新手引导")
+    c(st["sheet"] == "guide" and not st["settings"], "通用里的「重看新手引导」再打开引导")
     st = app.do("click 自己来配")
     c(st["sheet"] is None, "「自己来配」关上它")
     st = app.do("click 窗口菜单", "click 新手引导")
@@ -427,7 +454,7 @@ def guide(ctx, c):
 
 @scenario("get-started")
 def get_started(ctx, c):
-    """「开始使用 Janus」清单：新装时在首页，点一步就到做它的地方；接入 Agent、打开项目、交代第一件事都自动打勾，不刷新页面；有了项目就移到侧栏底部；临时对话不算；对话回复完就算看到结果，清单消失，重启应用也不回来；窗口菜单和关于里能再打开，关掉后说明从哪找回；中英文、浅色深色都画得出来"""
+    """「开始使用 Janus」清单：新装时在首页，点一步就到做它的地方；接入 Agent、打开项目、交代第一件事都自动打勾，不刷新页面；有了项目就移到侧栏底部；临时对话不算；对话回复完就算看到结果，清单消失，重启应用也不回来；窗口菜单和通用里能再打开，关掉后说明从哪找回；中英文、浅色深色都画得出来"""
     ctx.serve()
     app = ctx.open()
     app.ready()
@@ -476,6 +503,6 @@ def get_started(ctx, c):
     st = app.do("click 关闭清单")
     st = app.until(lambda s: "4 / 4" not in s["texts"], "关掉就没了")
     c(any("开始使用清单" in s for s in st["texts"]), "说明从哪再打开")
-    st = app.do("open settings:about", "click 开始使用清单")
-    st = app.until(lambda s: "4 / 4" in s["texts"] and not s["settings"], "关于里也能打开，设置跟着关上")
+    st = app.do("open settings:general", "click 开始使用清单")
+    st = app.until(lambda s: "4 / 4" in s["texts"] and not s["settings"], "通用里也能打开，设置跟着关上")
     c(not st["unknown"], "没有不认的命令，执行中没有出错")

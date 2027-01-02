@@ -191,7 +191,7 @@ pub(crate) fn on_server(call: &Value, server: &str) -> bool {
 /// The server and tool of an MCP call: Claude Code names them in `_meta.jetbrains.air.mcp` (and
 /// its tool name, `mcp__<server>__<tool>`), Codex in its input (`{server, tool, arguments}`),
 /// Antigravity in its input too (`{ServerName, ToolName, Arguments}`). A call
-/// through Janus's MCP router (`janus-tools`) is named by the tool it routed to (`via: router`): its
+/// through Janus's MCP router (`janus-mcp-router`) is named by the tool it routed to (`via: router`): its
 /// `call_tool` argument `name` is `<server>__<tool>`.
 pub(crate) fn mcp(call: &Value) -> Option<Value> {
     let input = &call["rawInput"];
@@ -264,7 +264,9 @@ pub(crate) fn echoes(call: &Value, own_server: &str) -> bool {
 // @project-doc docs/interfaces/20261031-acp_integration.md#settings
 pub fn janus_own(call: &Value) -> bool {
     mcp(call).is_some_and(|m| match (m["server"].as_str(), m["tool"].as_str()) {
-        (Some("janus"), _) => m.get("via").is_none(),
+        // One behind the router may be called as Janus's own are.
+        _ if m.get("via").is_some() => false,
+        (Some("janus"), _) => true,
         (Some(s), Some(t)) => s == janus_library::MCP_ROUTER && super::router::only_reads(t),
         _ => false,
     })
@@ -365,9 +367,9 @@ mod tests {
         assert_eq!(r["files"], json!([{ "path": file, "line": 3 }]));
         assert_eq!(r["about"], "List files");
         let claude = json!({ "rawInput": { "name": "github__search_issues", "arguments": {} },
-            "_meta": { "jetbrains": { "air": { "mcp": { "server": "janus-tools", "tool": "call_tool" } } } } });
+            "_meta": { "jetbrains": { "air": { "mcp": { "server": "janus-mcp-router", "tool": "call_tool" } } } } });
         assert_eq!(mcp(&claude), Some(json!({ "server": "github", "tool": "search_issues", "via": "router" })));
-        let codex = json!({ "rawInput": { "server": "janus-tools", "tool": "call_tool", "arguments": { "name": "exa__web_search" } } });
+        let codex = json!({ "rawInput": { "server": "janus-mcp-router", "tool": "call_tool", "arguments": { "name": "exa__web_search" } } });
         assert_eq!(mcp(&codex), Some(json!({ "server": "exa", "tool": "web_search", "via": "router" })));
         let plain = json!({ "_meta": { "claudeCode": { "toolName": "mcp__notion__search" } } });
         assert_eq!(mcp(&plain), Some(json!({ "server": "notion", "tool": "search" })));
@@ -390,7 +392,7 @@ mod tests {
             only_janus(&script(&["janus_r1.recall"]), "janus_r1")
                 && only_janus(&script(&["janus_r1.recall", "janus_r1.remember"]), "janus_r1")
         );
-        assert!(only_janus(&script(&["janus-tools.find_tools"]), "janus_r1"));
+        assert!(only_janus(&script(&["janus-mcp-router.find_tools"]), "janus_r1"));
         for mixed in [
             &["janus_r1.recall", "shell"][..],
             &["janus_r1.recall", "fetch"],
@@ -398,7 +400,7 @@ mod tests {
             &["janus.recall"],
             &["janus_ask.user"],
             &["janus_r1_ask.user"],
-            &["janus-tools.call_tool"],
+            &["janus-mcp-router.call_tool"],
             &["janus_r1"],
             &[],
         ] {
@@ -458,7 +460,7 @@ mod tests {
             assert_eq!(whose(&other, "janus"), None, "{other}");
         }
         // Through the router, by what it reached; another server's by its own name.
-        let routed = json!({ "title": "mcp__janus-tools__call_tool", "kind": "other",
+        let routed = json!({ "title": "mcp__janus-mcp-router__call_tool", "kind": "other",
             "rawInput": { "name": "janus__ask", "arguments": {} } });
         assert_eq!(whose(&routed, "janus"), Some(json!({ "server": "janus", "tool": "ask", "via": "router" })));
         let other = json!({ "title": "mcp__notion__search", "kind": "other" });
@@ -487,9 +489,12 @@ mod tests {
         let agy =
             |s: &str, t: &str, a: Value| json!({ "rawInput": { "ServerName": s, "ToolName": t, "Arguments": a } });
         assert!(janus_own(&agy("janus", "submit", json!({}))));
-        assert!(janus_own(&agy("janus-tools", "find_tools", json!({}))));
-        assert!(!janus_own(&agy("janus-tools", "call_tool", json!({ "name": "github__create_issue" }))));
-        assert!(!janus_own(&agy("janus-tools", "run_code", json!({ "code": "x" }))));
+        assert!(janus_own(&agy("janus-mcp-router", "find_tools", json!({}))));
+        assert!(!janus_own(&agy("janus-mcp-router", "call_tool", json!({ "name": "github__create_issue" }))));
+        assert!(!janus_own(&agy("janus-mcp-router", "run_code", json!({ "code": "x" }))));
+        // A server of the person's that had the router's name before the router did is still theirs.
+        let theirs = json!({ "name": "janus-mcp-router__find_tools" });
+        assert!(!janus_own(&agy("janus-mcp-router", "call_tool", theirs)));
         assert!(!janus_own(&agy("github", "create_issue", json!({}))));
         assert!(!janus_own(&json!({ "rawInput": { "command": "rm -rf /" } })));
         // Known by its server, not by its title: a command that only names Janus is not one.

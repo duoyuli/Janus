@@ -50,8 +50,8 @@ package struct StartView: View {
         .onChange(of: place) { start.enter(place) }
         // What the server says follows everything it depends on: what is picked here, the agents, what
         // was put right in the settings, which cover this page and leave it as it was, and what else
-        // is at work: who begins next to another gets a copy.
-        .task(id: [start.body, .array(store.agents), JSON(store.showingSettings), start.others], debounce: .milliseconds(60)) { await start.readDraft() }
+        // is at work: who begins next to another gets a copy. It says it in the app's language.
+        .task(id: [start.body, .array(store.agents), JSON(store.showingSettings), start.others, JSON(L.serverLanguage)], debounce: .milliseconds(60)) { await start.readDraft() }
     }
 
     private var bar: some View {

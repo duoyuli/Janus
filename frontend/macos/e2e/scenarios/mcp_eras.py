@@ -104,7 +104,7 @@ def run(ctx, c, d, servers):
     goal = team.run("查资料")
     goal.lead()
     listed = [json.loads(line[4:]) for line in team.fake.calls().splitlines() if line.startswith("mcp ")]
-    router = Mcp(next(s["url"] for one in listed for s in one if s["name"] == "janus-tools"))
+    router = Mcp(next(s["url"] for one in listed for s in one if s["name"] == "janus-mcp-router"))
 
     def echo(name):
         open(file(name, "log"), "w").close()

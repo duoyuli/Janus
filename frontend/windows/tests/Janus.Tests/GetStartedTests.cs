@@ -58,7 +58,7 @@ public sealed class GetStartedTests
         Assert.Equal(("/api/get-started", false), (service.Sent[^1].Path, service.Sent[^1].Body["open"].Bool));
 
         service.Says("/api/sidebar", Open);
-        store.OpenSettings(SettingsTab.About);
+        store.OpenSettings(SettingsTab.General);
         await store.ShowGetStarted();
         Assert.True(store.Sidebar.GetStarted is not null && !store.ShowingSettings && store.GetStartedAsked == 1);
         Assert.True(service.Sent[^1].Body["open"].Bool);
@@ -73,7 +73,7 @@ public sealed class GetStartedTests
         service.Says("/api/get-started", "{}", System.Net.HttpStatusCode.InternalServerError);
         var store = service.Store();
         await store.LoadSidebar();
-        store.OpenSettings(SettingsTab.About);
+        store.OpenSettings(SettingsTab.General);
         await store.CloseGetStarted();
         await store.ShowGetStarted();
         Assert.True(store.Sidebar.GetStarted is not null && store.ShowingSettings && store.GetStartedAsked == 0);

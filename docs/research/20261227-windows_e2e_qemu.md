@@ -20,7 +20,7 @@ macOS 继续用 Tart。Windows 本地用 QEMU 直接启动 Windows 11 Arm64，�
 
 ## 从哪里开始
 
-- 主干的 [vm.py](../backend/e2e/vm.py) 管理 Tart 克隆，[all.py](../backend/e2e/all.py) 汇总各组测试。[Windows 工作流](../.github/workflows/windows.yml) 做 Clippy、构建、启动探测和四组后端测试。继续按[已知失败清单](../docs/operations/20261227-windows.md#known_failures)判断后端回归。主干尚无 Windows 产品场景。
+- 主干的 [vm.py](../../backend/e2e/vm.py) 管理 Tart 克隆，[all.py](../../backend/e2e/all.py) 汇总各组测试。[Windows 工作流](../../.github/workflows/windows.yml) 做 Clippy、构建、启动探测和四组后端测试。继续按[已知失败清单](../operations/20261227-windows.md#known_failures)判断后端回归。主干尚无 Windows 产品场景。
 - 本地虚拟机原型（未合入，`df5b8cdb7`）在 `backend/e2e/windows_vm/`。它已经有无人值守安装、离线安装阶段、断点恢复、SSH、交互式计划任务、QMP、差分盘和重置。先审查和复用这套实现。
 - 本地客户端原型（未合入，`b8356b665`）在 `frontend/windows/e2e/`。它用应用测试接口驱动窗口，对照服务状态核对页面。让本地虚拟机和 x64 工作流调用同一份场景，避免另写一套按坐标点击的脚本。
 
@@ -42,7 +42,7 @@ just e2e --platform windows
 just e2e --platform all
 ```
 
-[justfile](../justfile) 只转发参数。平台选择由 Python 解析，列场景不要求启动虚拟机。`all` 先跑既有 Mac 套件，再跑本地 Windows 套件，第一组失败仍收集第二组结果。它不推送分支，也不代用户触发云端任务。现有整机锁由最外层获取一次，子任务沿用同一上下文。Windows 镜像操作另取独占锁，按整机锁、镜像锁的顺序获取。发现手工运行的虚拟机时返回占用信息，禁止替它关机或重置。
+[justfile](../../justfile) 只转发参数。平台选择由 Python 解析，列场景不要求启动虚拟机。`all` 先跑既有 Mac 套件，再跑本地 Windows 套件，第一组失败仍收集第二组结果。它不推送分支，也不代用户触发云端任务。现有整机锁由最外层获取一次，子任务沿用同一上下文。Windows 镜像操作另取独占锁，按整机锁、镜像锁的顺序获取。发现手工运行的虚拟机时返回占用信息，禁止替它关机或重置。
 
 第一版只支持替身 Agent。Windows 不支持的 `--real`、`--packaged` 或未知场景在启动前拒绝，直到对应场景实际接通。将来打包测试必须安装目标包并核对启动进程的路径、版本和架构，禁止悄悄换成开发构建。
 
@@ -122,12 +122,12 @@ qemu-img create -q -f qcow2 -F qcow2 \
 
 ## 信任边界
 
-按[威胁模型](../docs/operations/20261031-security.md#threat_model)和[测试工具的来源](../docs/operations/20261228-security_dev_tools.md#test_tools)评审。落地前先写 ADR，单独提交下载来源、第三方执行、监听、用户目录和凭据处理的变化，并更新安全边界文档。
+按[威胁模型](../operations/20261031-security.md#threat_model)和[测试工具的来源](../operations/20261228-security_dev_tools.md#test_tools)评审。落地前先写 ADR，单独提交下载来源、第三方执行、监听、用户目录和凭据处理的变化，并更新安全边界文档。
 
 - **测试默认离线**。安装依赖和系统更新单独进行。日常回归限制 QEMU 用户网络，只保留绑定回环地址的必要 SSH 转发。关闭 VNC，调试时显式开启并鉴权。用受控测试服务核对来宾无法访问宿主机其他服务、局域网和外网，同时验证 SSH 仍通。
 - **宿主机与来宾分开**。不挂载仓库和用户 home，不修改用户的 Agent 配置。仅在临时来宾内设置测试工具，凭据不得进入命令行、镜像清单或日志。普通场景不使用管理员账户。
 - **真实账号另行评审**。原型记录显示，来宾删除文件后差分盘仍可能保留内容。首版不复制真实凭据，不保留含敏感数据的磁盘或内存快照。丢弃差分盘也不等同于介质安全擦除。
-- **本机只跑可信输入**。保持外部贡献者工作流限制。托管 Windows 任务不获取本机凭据，结果只用于验证。沿用[现有边界](../docs/operations/20261213-security_sources.md#hosted_runner)，不改变发布条件。
+- **本机只跑可信输入**。保持外部贡献者工作流限制。托管 Windows 任务不获取本机凭据，结果只用于验证。沿用[现有边界](../operations/20261213-security_sources.md#hosted_runner)，不改变发布条件。
 
 ## 分阶段验收
 

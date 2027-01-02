@@ -12,8 +12,8 @@ NEEDS = {
     "windows": ("Windows", "Windows 11；Arm 电脑经系统自带的 x64 转译运行<br>Windows 11; Arm PCs run it through Windows' own x64 translation"),
 }
 CANDIDATE = (
-    "这是测试版（RC）：只有在「设置 › 关于 › 更新」里选了「测试版」渠道的 Janus 会更新到它。",
-    "This is a release candidate: only a Janus that follows the RC channel (Settings › About › Updates) updates to it.",
+    "这是测试版（RC）：只有在「设置 › 通用」最上面的更新方式里选了「测试版」渠道的 Janus 会更新到它。",
+    "This is a release candidate: only a Janus that follows the RC channel (how it updates, at the top of Settings › General) updates to it.",
 )
 
 
