@@ -38,7 +38,7 @@ mod takes_work;
 pub mod testkit;
 pub mod view;
 
-pub use deliver::{Delivery, MCP_ROUTER, SKILL_ROUTER, bundle, launch, rebundle};
+pub use deliver::{Delivery, MCP_ROUTER, SKILL_ROUTER, bundle, bundled_code, launch, rebundle};
 pub use mcp::{McpServer, McpValues};
 pub use sources::{CHECK_EVERY, Source};
 
@@ -467,11 +467,7 @@ impl Library {
     /// A skill's `code.js`, when it has one no larger than `SKILL_CODE_MAX`: a function the MCP
     /// router's `run_code` calls as `skills.<name>(args)`.
     pub fn skill_code(&self, item: &Resource) -> Option<String> {
-        let path = self.store_dir().join(&item.revision).join(SKILL_CODE);
-        let meta = std::fs::metadata(&path).ok()?;
-        (item.body == Body::Skill && meta.is_file() && meta.len() <= SKILL_CODE_MAX)
-            .then(|| std::fs::read_to_string(&path).ok())
-            .flatten()
+        (item.body == Body::Skill).then(|| crate::skill::store::code(&self.store_dir().join(&item.revision))).flatten()
     }
 
     /// Save a script `run_code` ran without an error as a skill written in Janus (`save_as`): a

@@ -310,6 +310,14 @@ async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
         router_tool(&h, &other, "run_code", json!({ "code": "return await skills.echo_twice({ first: 'x' })" })).await;
     assert_eq!(text(&again), "got x\nx+two", "the skill logs as the script did: {again}");
 
+    // Changed in the library meanwhile, the skill is still the member's as the run started with it.
+    let edit = json!({ "name": "echo-twice", "description": "Echo a text twice", "content": "Another text." });
+    h.app.library.edit_skill(&saved.id, &edit).await.unwrap();
+    assert!(h.app.library.skill_code(&saved).is_none(), "the library keeps only what it has now");
+    let kept =
+        router_tool(&h, &other, "run_code", json!({ "code": "return await skills.echo_twice({ first: 'x' })" })).await;
+    assert_eq!(text(&kept), "got x\nx+two", "{kept}");
+
     for r in [&run, &second] {
         h.app.runs.action(&h.app.runs.run(r).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
     }
