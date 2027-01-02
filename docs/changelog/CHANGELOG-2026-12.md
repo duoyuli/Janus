@@ -4,6 +4,38 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.30.1
+
+**Mac 和 Windows**
+
+- 新功能：在管家里点名 Codex 或某个团队，它就直接开工，不再经过接口人；没点名的照旧交给接口人。结果送回管家，要补充、返工、停下或合并，跟管家说就行。
+- 新功能：管家派出去的事有问题要问你时，在管家的对话里点选项就能回答。
+- 新功能：对话里看得清 Agent 之间怎样协作：派给了谁、问了谁、谁答的、改动进了哪个分支、怎么撤回。任务名都能点开。
+- 改进：值班就是按时间表醒来的接口人。它自己派活、核对，一个 Agent 做的小改动核对过就能合进本机分支，并告诉你怎么撤回；拿不准的来问你。值班都用接口人的 Agent，接口人用不了时，值班会停下，并写明原因。
+- 改进：值班不用再选谁来值班、交给谁。原来指定了交给某个人、预设或团队的，更新后由接口人判断交给谁；想固定，在提示里写明。只想听汇报，也写在提示里，原来选了「只告诉我」的，提示末尾已经加上这句。
+- 改进：派出去的活要审批时，先由接口人、值班或负责人决定，没决定的才来问你。想每条命令都自己批的，自己开对话去做。
+- 改进：有遗留问题的结果，你在那个任务里说合并，负责人就把它合进本机分支，并告诉你怎么撤回。
+- 改进：任务失败或中断后，说一句话就能接着做。
+- 修复：管家或值班派出的团队任务，交付后又在返工时，在任务页点「停止」现在能停下这一轮，之前交付的结果保留。
+- 修复：Agent 要批准时给出两个都叫「始终允许」的选项，现在标明各自是哪一个。用文字回答对得上不止一个时，不会替你选，会请你说清楚。
+- 修复：任务交付后你接着跟负责人说话，这一轮出错、额度用完或被 Janus 重启打断时，现在写明原因，再说一句就接着做。派活的接口人、值班和管家也会收到，不会一直等着。管家直接派给 Agent 的活也一样，做到一半出错、额度用完或被重启打断时，管家的对话里会写明原因和怎么接着做。
+- 数据版本升到 169。升级前照常自动备份。
+
+**Mac and Windows**
+
+- New: name Codex or a team when you talk to the steward, and it starts right away without going through the liaison. Work you name nobody for still goes to the liaison. The result comes back to the steward; to add something, have it redone, stop it or merge it, tell the steward.
+- New: when something the steward handed out has a question for you, answer it by clicking an option in your conversation with the steward.
+- New: a conversation now shows how agents work together: who was given what, who was asked, who answered, which branch the changes went into and how to undo that. Every task name opens the task.
+- Improved: a Loop is now the liaison waking up on a schedule. It hands out work and checks it, and can merge a small change made by one agent into your local branch once checked, telling you how to undo it; when unsure, it asks you. All Loops use the liaison's agent, and when the liaison can't work, they stop and say why.
+- Improved: a Loop no longer asks who keeps watch or who gets the work. If yours named a person, a preset or a team, the liaison decides who gets the work after the update; to keep it fixed, say so in the prompt. To only hear about things, say that in the prompt too; Loops that were set to only tell you now have that line at the end of theirs.
+- Improved: when work that was handed out needs an approval, the liaison, the Loop or the lead decides first, and only what they leave undecided comes to you. To approve every command yourself, do the work in a chat you open.
+- Improved: when a result has something unresolved, say in that task to merge it, and the lead merges it into your local branch and tells you how to undo that.
+- Improved: after a task fails or is interrupted, one message gets it going again.
+- Fixed: when a team task handed out by the steward or a Loop is being redone after delivery, Stop on the task's page now stops that round. What was delivered before is kept.
+- Fixed: when an agent asks for approval with two options both called "Always allow", each now says which one it is. If an answer you type fits more than one, Janus doesn't pick for you; it asks which you mean.
+- Fixed: when you keep talking to the lead after a task is delivered and that turn fails, runs out of quota or is cut off by a Janus restart, the task now says why, and one more message gets it going again. The liaison, Loop or steward that handed out the work hears of it too, instead of waiting for good. The same goes for work the steward gives straight to an agent: when it fails, runs out of quota or is cut off by a restart, your conversation with the steward says why and how to get it going again.
+- The data version is now 169. A backup is made before the upgrade, as always.
+
 ## 2026.12.30
 
 **Mac 和 Windows**
