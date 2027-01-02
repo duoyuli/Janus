@@ -20,6 +20,7 @@ import Testing
         "Dialogs.swift",  // Esc as the No of a question
         "DiffLines.swift",  // the arrows from line to line of a diff, ↩ and space on one as on any button
         "ProjectDrag.swift",  // Esc lets go of what is dragged
+        "ReplyFoot.swift",  // ↩ and space at the foot of a reply, as on the button it stands for
         "ZoomImage.swift",  // the picture's keys of the list, while its popover has the keyboard
     ]
     let ways = [".onKeyPress(", "func performKeyEquivalent(", "func keyDown(", ".keyDown)", ".keyEquivalent = ", ".onMoveCommand", ".onDeleteCommand"]

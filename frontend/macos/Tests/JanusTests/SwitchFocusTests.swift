@@ -27,8 +27,8 @@ private struct Opens: View {
     }
 }
 
-/// 「键盘导航」 of System Settings, for this whole Mac, which is why the test that turns it runs in the VM alone.
-private enum KeyboardNavigation {
+/// 「键盘导航」 of System Settings, for this whole Mac, which is why the tests that turn it run in the VM alone.
+enum KeyboardNavigation {
     private static let key = "AppleKeyboardUIMode" as CFString
 
     static func read() -> CFPropertyList? { CFPreferencesCopyValue(key, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) }
