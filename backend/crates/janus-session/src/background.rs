@@ -154,11 +154,12 @@ pub(crate) enum Heard {
 }
 
 impl Sessions {
-    /// What the agent said of its background work; `turn` is the one that runs, none between turns.
+    /// What the agent said of its background work; `sid` is the session it is in now and `turn` the turn that
+    /// runs, none between turns.
     pub(crate) fn heard_of_background<H: Holder + ?Sized>(
         &self,
         h: &H,
-        conn: &AcpConn,
+        (conn, sid): (&AcpConn, &str),
         (method, params): (&str, &Value),
         ctx: &Ctx<'_>,
         turn: Option<&Turn>,
@@ -188,6 +189,9 @@ impl Sessions {
                 self.background_ended(h, ctx, &id, how, output, exit);
                 Heard::Taken
             }
+            // Of a session that was left (the first message in it taken back): closed in the middle of that turn,
+            // Claude Code never says it is over (0.120.1).
+            Some(News::TurnBegan { .. }) if params["sessionId"].as_str() != Some(sid) => Heard::Taken,
             Some(News::TurnBegan { id }) => {
                 let b = &mut h.hub().st.lock().unwrap().background;
                 // What comes late of a turn that is over begins none.
@@ -478,7 +482,7 @@ impl Sessions {
         let Some(how) = conn.background else { return false };
         let begins = match msg {
             Incoming::Notification { method, params } => {
-                let heard = self.heard_of_background(h, conn, (method, params), ctx, None);
+                let heard = self.heard_of_background(h, (conn, sid), (method, params), ctx, None);
                 self.show_background(h, ctx, &Turn::default());
                 let its_own = params["sessionId"].as_str() == Some(sid);
                 heard == Heard::Pass && its_own && method == "session/update" && at_work(&params["update"])
