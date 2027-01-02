@@ -207,10 +207,13 @@ def steward(ctx, c):
     st = app.until(lambda s: last(s)["text"] == failing and last(s)["delivery"] and s["steward"]["failure"] and not s["stewardWorking"], "这句没有回答", show=lambda s: (last(s), s["steward"]["failure"]))
     under_it, failure = last(st)["delivery"], st["steward"]["failure"]
     c("没回答" in under_it["text"] and not under_it["ok"] and {failing, under_it["text"]} <= set(st["texts"]), f"话留在对话里，下面写明没有回答（{under_it['text']}）")
-    c(why in failure["title"] and failure["title"] in st["texts"], f"对话最后说明原因（{failure['title']}）")
+    c("回你的消息没做成" in failure["title"] and failure["title"] in st["texts"], f"对话最后写着什么没做成（{failure['title']}）")
     c(st["stewardDraft"] == "" and not st["problems"] and said(st).count(failing) == 1, "输入框是空的，不会让人再发一遍")
     app.do("shot steward-failed")
     c(drawn(app.picture("steward-failed")), "没有回答（steward-failed.png）")
+    st = app.do("click 详细信息", "shot steward-failed-why")
+    c(any(why in t for t in st["texts"] if t != failing) and drawn(app.picture("steward-failed-why")), f"「详细信息」里是模型说的原因（{failure['detail']}，steward-failed-why.png）")
+    app.do("click 收起详细信息")
 
     # Not taken in: that alone comes back to the box.
     unsent = "周末前提醒我续订域名"
