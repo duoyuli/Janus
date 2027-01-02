@@ -490,14 +490,16 @@ enum MDInline {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
         var a = (try? AttributedString(markdown: MDLink.namingFiles(s), options: options)) ?? AttributedString(s)
         for (range, link) in a.runs.compactMap({ run in run.link.map { (run.range, $0) } }) { a[range].link = MDLink.resolve(link, base: base) }
-        // Text draws bold and links itself; code, italics and strikethrough are set here.
+        // Text draws links itself; the rest is set here.
         let runs = a.runs.compactMap { run in run.inlinePresentationIntent.map { (run.range, $0) } }
         for (r, intent) in runs {
             if intent.contains(.code) {
                 a[r].font = font.code
                 a[r].backgroundColor = Color.dim.opacity(0.14)
             } else if intent.contains(.emphasized) {
-                a[r].font = intent.contains(.stronglyEmphasized) ? font.font.bold().italic() : font.font.italic()
+                a[r].font = (intent.contains(.stronglyEmphasized) ? font.strong : font.font).italic()
+            } else if intent.contains(.stronglyEmphasized) {
+                a[r].font = font.strong
             }
             if intent.contains(.strikethrough) { a[r].swiftUI.strikethroughStyle = Text.LineStyle(pattern: .solid) }
         }
