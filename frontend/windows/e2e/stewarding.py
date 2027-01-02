@@ -985,7 +985,7 @@ def connected(ctx, c, ilink):
 
 @scenario("steward-telegram", menus=True)
 def steward_telegram(ctx, c):
-    """管家接 Telegram：「设置 › 管家」的聊天渠道里先写明经过 Telegram 的服务器、不是端到端加密，写着怎样拿令牌，没填令牌不能连；令牌不对就说不对，填过的还在；画出二维码，手机上点了「开始」后写出是哪个账号，确认才连上；自己说的话进对话、标着 Telegram，别人的不进；令牌被撤销时写着怎样重新连；断开后凭据删掉，令牌不在日志和驱动写的状态里"""
+    """管家接 Telegram：「设置 › 管家」的聊天渠道里先写明经过 Telegram 的服务器、不是端到端加密，写着怎样拿令牌，没填令牌不能连；令牌不对就说不对，填过的还在；画出二维码，手机上点了「开始」后写出是哪个账号，确认才连上；自己说的话进对话、标着 Telegram，别人的不进；发来的文件和要来的文件都写在消息下面，写着发到了哪里，点名字在文件资源管理器里显示；令牌被撤销时写着怎样重新连；断开后凭据删掉，令牌不在日志和驱动写的状态里"""
     bot = Telegram()
     try:
         telegram_connected(ctx, c, bot)
@@ -1032,6 +1032,16 @@ def telegram_connected(ctx, c, bot):
     st = app.until(lambda s: len(s["steward"]["messages"]) == 2 and "已发回 Telegram" in s["texts"], "手机上说的话和回答都在对话里", timeout=120)
     c(said(st) == ["今天有什么要做的", "收到"] and "Telegram · 已连接" in st["clickable"], "只有自己说的进了对话；顶栏写着已连接")
     app.do("shot steward-telegram-chat")
+
+    report = os.path.join(ctx.path("host"), "季度 报告.pdf")
+    with open(report, "wb") as f:
+        f.write(b"%PDF-1.7\r\n" + bytes(range(256)) * 400)
+    bot.says("看看合同，把报告发我\n" + "call send_file " + json.dumps({"path": report}, ensure_ascii=False), file=("合同.txt", "甲方：上海".encode()))
+    st = app.until(lambda s: {"合同.txt", "季度 报告.pdf"} <= set(s["clickable"]) and "已发到 Telegram" in s["texts"], "发来的和要来的文件都在消息下面", timeout=120)
+    with open(report, "rb") as f:
+        c([g[1:] for g in bot.given] == [("季度 报告.pdf", f.read())], "文件原样发到了 Telegram")
+    st = app.do("shot steward-telegram-files", "click 季度 报告.pdf")
+    c(report in st["revealed"], f"点名字在文件资源管理器里显示（{st['revealed']}）")
 
     bot.revoked = True
     app.until(lambda s: phone(s)["state"] == "lapsed" and "Telegram · 连接失效" in s["clickable"], "失效了，顶栏写着", timeout=60)
