@@ -74,6 +74,8 @@ extension Snapshots {
             // Windows with a sheet on them (`close-sheet` waits for none).
             "sheets": JSON(sheets),
             "windows": JSON(NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.count),
+            // The icon in the menu bar: there, and with a place in it.
+            "menuBar": JSON(menuBar.map { $0.isVisible && $0.button?.window?.isVisible == true } ?? false),
             // Whether every composer of the main window lies inside it (null without one): a part
             // that pushes the page past the window takes the composer out of view.
             "composerInWindow": composerInWindow(),
