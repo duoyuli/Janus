@@ -68,6 +68,8 @@ def on_mac(commits, flags, out):
             os.makedirs(repo)
             packed = versions.git("archive", commits[version], text=False)
             subprocess.run(["tar", "-xf", "-", "-C", repo], input=packed, check=True)
+            # 测试脚本从 Git 认出仓库在哪。
+            subprocess.run(["git", "init", "-q", repo], check=True)
             entries.update({f"{version}/repo": repo, **{f"{version}/{to}": at for to, at in {**server_files(server), **app_files(app)}.items()}})
             sides += [f"--{version}", *(vm.guest_dir("perf", version, *p) for p in (("repo",), ("bin", "janus"), ("app", "Janus")))]
         machine.push("perf", entries)
@@ -95,6 +97,8 @@ def on_windows(commits, flags, out):
         before = (f"service-{version}",)
     sides = [x for v in commits for x in (f"--{v}", dirs[v], f"{tests.RUN}/{v}-server/janus.exe", f"{dirs[v]}/{WINDOWS}/bin/app/Janus.exe")]
     todo.append(tests.Step("perf", "量", [([tests.PYTHON, INSIDE, *sides, "--out", f"{tests.OUT}/perf", *flags], "")], tuple(s.name for s in todo), limit=90 * 60, window=True))
+    # 两种虚拟机各排各的队；同时开着，谁也量不准。
+    machine_lock("just perf-app --windows")
     with tests.machine(tests.MEMORY_GB, "--force", "--reset", holder="Janus 的性能测量"):
         tests.put_checkout(commits[NOW])
         if THEN in commits:

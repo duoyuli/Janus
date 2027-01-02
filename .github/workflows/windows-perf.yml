@@ -3,7 +3,6 @@
 # card: it tells two versions apart, not how smooth either is on a person's own.
 #
 # It reads the repository and is given no secret.
-# @project-doc docs/operations/20261227-windows.md#acceptance
 # @project-doc docs/operations/20261213-security_sources.md#hosted_runner
 name: Speed (Windows)
 

@@ -345,27 +345,30 @@ class Side:
             if got != (self.told(want) if isinstance(want, str) else want):
                 raise self.lib.Failure(f"{what} 没有发生：{key} 是 {got}")
 
-    def smooth(self, how, then=None):
-        state = self.app.do(f"smooth measured {self.told(how)}", timeout=90)
-        self.checked(state, how, then)
-        out = os.path.join(self.app.dir, "measured.json")
-        with open(out, encoding="utf-8") as f:
-            said = json.load(f)
-        os.remove(out)
-        if "missing" in said:
-            raise self.lib.Failure(f"{how}：{said['missing']}")
-        return said
+    def smooth(self, *hows, then=None):
+        """依次量 `hows`，都做完才回话：一次问一件，问话本身就要半秒。返回应用对每一件说的。"""
+        state = self.app.do(*(f"smooth measured-{n} {self.told(how)}" for n, how in enumerate(hows)), timeout=90)
+        self.checked(state, hows[-1], then)
+        every = []
+        for n, how in enumerate(hows):
+            out = os.path.join(self.app.dir, f"measured-{n}.json")
+            with open(out, encoding="utf-8") as f:
+                every.append(json.load(f))
+            os.remove(out)
+            if "missing" in every[-1]:
+                raise self.lib.Failure(f"{how}：{every[-1]['missing']}")
+        return every
 
     def once(self, scene):
         """量一遍：{场景名: 应用说的}。"""
         if not scene.back:
-            return {scene.name: self.smooth(scene.how, scene.then)}
-        every = []
-        for _ in range(4):
-            there = self.smooth(scene.how, scene.then)
-            every.append((there, self.smooth(scene.back, scene.undone)))
-        # 第一次打开做的是以后不用再做的事；之后几次里最少的，是没被别的事打断的那次。
-        return {name: {k: min(one[at][k] for one in every[1:]) for k in every[1][at] if isinstance(every[1][at][k], (int, float))} for at, name in enumerate(scene.names)}
+            return {scene.name: self.smooth(scene.how, then=scene.then)[0]}
+        # 第一次打开做的是以后不用再做的事，不算；也在这时看它真的打开、真的关上了。
+        self.smooth(scene.how, then=scene.then)
+        self.smooth(scene.back, then=scene.undone)
+        every = self.smooth(*(scene.how, scene.back) * 3, then=scene.undone)
+        # 几次里最少的，是没被别的事打断的那次。
+        return {name: {k: min(one[k] for one in every[at::2]) for k, x in every[at].items() if isinstance(x, (int, float))} for at, name in enumerate(scene.names)}
 
     def round(self, names):
         """开一次应用，把 `names` 里的都量一遍：{"metrics": {场景: {指标: 数}}, "seen": {场景: 全部}, "failed": {场景: 为什么}}。"""
@@ -379,6 +382,7 @@ class Side:
         for scene in scenes():
             if not set(scene.names) & set(names):
                 continue
+            t = time.time()
             try:
                 self.prepare(scene)
                 for name, said in self.once(scene).items():
@@ -391,6 +395,8 @@ class Side:
                     failed[name] = why[:600]
                 if self.app.proc.poll() is not None:
                     self.open()
+            if self.count == 1:
+                self.lib.say(f"  {scene.name}（{time.time() - t:.1f} 秒）")
         self.shut()
         return {"metrics": got, "seen": seen, "failed": failed}
 

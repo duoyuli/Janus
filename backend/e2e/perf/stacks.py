@@ -192,12 +192,14 @@ def _word(b, p):
 
 # ---- 比较 ----
 
-WAITING = re.compile(r"mach_msg\w*|__psynch\w+|kevent\w*|__semwait\w+|__select\w*|semaphore_wait_trap|swtch_pri|.*\bApplication\.Start")
+WAITING = re.compile(r"mach_msg\w*|__psynch\w+|kevent\w*|__semwait\w+|__select\w*|semaphore_wait_trap|swtch_pri|.*Application(StaticsMethods)?\.Start")
+# 测试驱动自己的：它写应用的状态、数每一帧，用户那里没有。
+DRIVER = re.compile(r"Janus\.Driver\.|(.* )?(static |closure #\d+ in |specialized |partial apply for )*(Snapshots|MainWork|EmptyPanel|DriverProbes)\.")
 
 
 def busy(stacks):
     """去掉等着的时候采到的。Windows 上还去掉停在 `Application.Start` 里的：那时在跑的是 XAML 自己，或者什么也没跑，分不出来。"""
-    return [(n, frames) for n, frames in stacks if not WAITING.fullmatch(frames[-1].name)]
+    return [(n, frames) for n, frames in stacks if frames and not WAITING.fullmatch(frames[-1].name)]
 
 
 def spent(stacks, cost=None, ours=True):
@@ -208,7 +210,7 @@ def spent(stacks, cost=None, ours=True):
     found, all_ = collections.Counter(), sum(n for n, _ in stacks)
     for n, frames in stacks:
         where = next((f for f in reversed(frames) if f.ours), None) if ours else frames[-1]
-        if where:
+        if where and not (ours and DRIVER.match(where.name)):
             found[where.name] += n if cost is None else n * cost / all_
     return found
 

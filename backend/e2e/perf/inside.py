@@ -115,11 +115,13 @@ def sampled(sides, name, into):
             with open(got["file"], "rb") as f:
                 data = f.read()
             found = stacks.nettrace(data, got["between"]) if scenes.WINDOWS else stacks.sample(data.decode(errors="replace"))
-        except ValueError as e:
+        except Exception as e:  # noqa: BLE001
+            # 采样只是锦上添花，读不出来也要有报告。
             notes.append(f"{title(version)}的采样读不出来：{e}")
             continue
-        # 每毫秒一个样本：份数就是毫秒数。等着的时候不算。
-        spent[version] = {f: n / got["times"] for f, n in stacks.spent(stacks.busy(found)).items()}
+        # 说好每毫秒一个样本，机器慢时采不到那么多：按这段时间里实际采了多少折成毫秒。等着的时候不算。
+        each = (got["between"][1] - got["between"][0]) / 1e6 / max(1, sum(n for n, _ in found)) / got["times"]
+        spent[version] = {f: n * each for f, n in stacks.spent(stacks.busy(found)).items()}
     both = next(s.names for s in scenes.scenes() if name in s.names)
     text = f"\n### {name}\n\n" + (f"{both[0]}和{both[1]}轮着做，合在一起算。\n\n" if len(both) > 1 else "") + "".join(f"- {n}\n" for n in notes)
     if NOW in spent:
@@ -172,23 +174,21 @@ def main():
         text += report.comparison(found) if found else report.numbers({n: now[n] for n in names if n in now})
         notes = [f"{title(v)} {name}：{why}" for v, side in sides.items() for name, why in side.failed.items()]
         text += ("\n## 没做成的\n\n" + "".join(f"- {n}\n" for n in notes) if notes else "") + "\n## 离下限多远\n\n" + report.floors(now, floor_of())
+        with open(os.path.join(a.out, "numbers.json"), "w", encoding="utf-8") as f:
+            json.dump({"numbers": [{"name": n, "metric": m, "then": s[0], "now": s[1], "batch": batch} for batch, of in (("first", first), ("again", again)) for (n, m), s in of.items()],
+                       "seen": {v: side.seen for v, side in sides.items()}}, f, ensure_ascii=False)
         slower = list(dict.fromkeys(name for (name, _), v in found.items() if v.kind in (Kind.SLOWER, Kind.FASTER)))
         look = [n for n in (names if a.sample else slower) if n not in (scenes.START, "内存", "空闲") and not n.startswith("空")]
         # 一开一关是一起采的。
         look = list({next(s.name for s in scenes.scenes() if n in s.names): n for n in reversed(look)}.values())[::-1]
         if look:
             say(f"采样：{'、'.join(look)}…")
-            text += "\n## 花在哪些函数上\n\n每做一次的毫秒数。系统自己的排版和绘制，算在引起它的那个 Janus 函数上。\n" + "".join(sampled(sides, n, a.out) for n in look[:8])
-            if len(look) > 8:
-                text += f"\n还有 {len(look) - 8} 个没有采：{'、'.join(look[8:])}\n"
+            text += "\n## 花在哪些函数上\n\n每做一次的毫秒数。系统自己的排版和绘制，算在引起它的那个 Janus 函数上。\n" + "".join(sampled(sides, n, a.out) for n in look)
     finally:
         for side in sides.values():
             side.close()
     with open(os.path.join(a.out, "report.md"), "w", encoding="utf-8") as f:
         f.write(text)
-    with open(os.path.join(a.out, "numbers.json"), "w", encoding="utf-8") as f:
-        json.dump({"numbers": [{"name": n, "metric": m, "then": s[0], "now": s[1], "batch": batch} for batch, of in (("first", first), ("again", again)) for (n, m), s in of.items()],
-                   "seen": {v: side.seen for v, side in sides.items()}}, f, ensure_ascii=False)
     say(f"\n{text}\n用了 {time.time() - began:.0f} 秒。")
 
 
