@@ -28,8 +28,7 @@ import SwiftUI
 ///     delete-run <id> (删除任务… past its warning, as if 「不再提醒」 had been ticked for this one)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar, and the popover open over it)
 ///     reload (settings, library and runs read again) | swipe <dy> | wheel <notches> (a trackpad swipe or a mouse wheel on the conversation, up when positive)
-///     smooth <name> swipe <x,y>|resize|do <command> (how smooth it is: Snapshots+Smooth.swift)
-///     appearance light|dark|system | review [subtask] | window <title prefix> (which window `shot` and `smooth` take)
+///     appearance light|dark|system | review <subtask> | window <title prefix> (which window `shot` takes)
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft subtask:<id>|member:<id> <text> | janus-panel subtask:<id>|member:<id> mcp|skills|closed
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     unattach <id> (an image about to be sent, as its ×) | large-image open served:<url>|attachment:<id> | large-image close | large-image in|out|fit|toggle (a picture shown large: a click on its thumbnail, Esc, ⌘+ ⌘- ⌘0, a double-click)
@@ -56,7 +55,7 @@ package final class Snapshots {
     /// What the app would have done outside its windows (`SystemEffects`).
     package let effects: DriverEffects
     /// What the views say of where things are and what a click runs (`Probes`).
-    package let probes: DriverProbes
+    package let probes = DriverProbes()
     /// What the app told the person, for longer than it shows.
     let notices = NoticeLog()
     /// What the app reads, for `just tour` (`ResponseTap`).
@@ -67,7 +66,6 @@ package final class Snapshots {
         guard let dir = env["JANUS_SNAPSHOT_DIR"], !dir.isEmpty else { return nil }
         self.dir = dir
         quiet = env["JANUS_E2E_VISIBLE"].map(\.isEmpty) ?? true
-        probes = DriverProbes(places: env["JANUS_E2E_SMOOTH"].map(\.isEmpty) ?? true)
         effects = DriverEffects(quiet: quiet, updates: env["JANUS_E2E_UPDATES"])
     }
 
@@ -89,7 +87,7 @@ package final class Snapshots {
     var rightClicked: [String] = []
 
     /// The window `shot` pictures when set: the first visible one whose title starts with it.
-    var target: String?
+    private var target: String?
 
     /// Reads `<dir>/cmd` every tenth of a second and runs its lines, in order.
     package func start(_ model: AppModel) {
@@ -236,7 +234,6 @@ package final class Snapshots {
                 if let row = Int(id.dropFirst(4)) { r.sessionOpen[r.shownSessions.last!, default: [:]][row] = open }
             default: break
             }
-        case "smooth": await smooth(arg) { await run($0, model: model, dir: dir) }
         // The person's own scrolling on the conversation on screen: one trackpad swipe of `dy`
         // points, up when positive, sent as the gesture's phases (`swipe`); or a mouse wheel turned
         // `dy` notches, which has no phases (`wheel`).
@@ -661,11 +658,9 @@ package final class Snapshots {
             if kv.count == 2, let n = Int(kv[1]), let e = store.inbox.pending.first(where: { $0.key == kv[0] }), n < e.actions.count {
                 await store.inbox.act(e, e.actions[n], store: store)
             }
-        // The review window for a subtask's latest diff, in the open run; of no subtask, for what its panel reviews.
+        // The review window for a subtask's latest diff, in the open run.
         case "review":
-            if let run = store.run, let a = arg.isEmpty ? run.reviewed(run.shown.page.diffs) : run.state.outputs.last(where: { $0.subtask == arg && $0.kind == .subtaskChanges }) {
-                DiffWindow.open(run: run, output: a)
-            }
+            if let run = store.run, let a = run.state.outputs.last(where: { $0.subtask == arg && $0.kind == .subtaskChanges }) { DiffWindow.open(run: run, output: a) }
         // In the newest review window: search its files by path, or show one file's hunks.
         case "review-search": store.services.windows.reviews.last?.query = arg
         case "review-file": if let r = store.services.windows.reviews.last, let id = Int(arg) { await r.loadFile(id) }

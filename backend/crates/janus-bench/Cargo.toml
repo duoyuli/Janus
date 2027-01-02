@@ -1,0 +1,28 @@
+[package]
+name = "janus-bench"
+description = "What the service's hot paths cost, each at a few sizes, counted in instructions."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Nothing of the service is built with it: the package is its bench, which compares an old version with a
+# new one by being put beside the sources of both.
+[[bench]]
+name = "hot"
+harness = false
+
+[dev-dependencies]
+janus-agents.workspace = true
+janus-base.workspace = true
+janus-kernel.workspace = true
+janus-model.workspace = true
+janus-store.workspace = true
+janus-view.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+libc = "0.2"
+
+[lints]
+workspace = true
