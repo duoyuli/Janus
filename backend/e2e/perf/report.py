@@ -84,6 +84,21 @@ def sizes(measured):
     return "\n".join(lines) + "\n"
 
 
+# 小基准和哪个比才公平：滚动比空的列表，排版比同样的字一行一个 `Text`。
+LEAST = {"chat.scroll": "list.floor", "diff.scroll": "list.floor", "markdown.layout": "markdown.floor"}
+
+
+def least(measured):
+    """小基准离下限多远，都取最大的规模。没有量下限的不列。"""
+    of = {}
+    for name, metrics in measured.items():
+        what, _, size = name.rpartition("/")
+        of.setdefault(what, {})[int(size)] = metrics.get("instructions") or metrics.get("shown")
+    most = {what: by[max(by)] for what, by in of.items()}
+    rows = [f"| {what} | {number(most[what])} | {number(most[floor])}（{floor}） | {most[what] / most[floor]:.1f} |" for what, floor in LEAST.items() if most.get(what) and most.get(floor)]
+    return "\n".join(["| 做什么 | 指令数 | 下限 | 是下限的几倍 |", "| --- | --- | --- | --- |", *rows]) + "\n" if rows else ""
+
+
 def functions(then, now, unit="", most=12):
     """时间花在哪些 Janus 函数上（系统的算在叫它的那个函数上）。有旧版时差得最多的在前，没有时花得最多的在前。"""
     if then is None:

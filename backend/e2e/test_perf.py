@@ -275,6 +275,10 @@ class StacksTest(unittest.TestCase):
         self.assertEqual(whose("main", "DiffList.init(_:)", "specialized __RawDictionaryStorage.find<A>(_:)", "DYLD-STUB$$swift_retain"), "DiffList.init(_:)")
         self.assertEqual(whose("main", "-AG::Graph::update", "-LazyStack.place", "-memcmp"), "系统：算大小和位置")
         self.assertEqual(whose("main", "-__CFRunLoopRun"), "系统：分发刷新和事件")
+        # 小基准自己那一层和 `main` 一样，看系统在做什么；等别的进程时不算在跑。
+        case = "closure #1 in closure #2 in variable initialization expression of markdownCases"
+        self.assertEqual(whose("main", "specialized static Bench.main()", case, "-NSHostingView.layout()", "-XTCopyPropertiesForFont", "-CTLineCreate"), "系统：找字体")
+        self.assertEqual(whose("main", case, "MDTableLayout.makeCache(subviews:)", "-CTLineCreate"), "MDTableLayout.makeCache(subviews:)")
         # 驱动写状态、数每一帧都不算；它打开页面引起的活要算。
         self.assertIsNone(whose("main", "closure #1 in Snapshots.write()", "JSON.data(pretty:)", "-memcpy"))
         self.assertIsNone(whose("main", "thunk for @escaping (CFRunLoopObserverRef?) -> ()", "specialized static MainActor.assumeIsolated<A>(_:)"))
@@ -306,6 +310,12 @@ class ReportTest(unittest.TestCase):
         self.assertAlmostEqual(report.growth({1000: 10, 2000: 20, 4000: 40}), 2)
         self.assertAlmostEqual(report.growth({1000: 10, 2000: 40}), 4)
         self.assertIsNone(report.growth({1000: 10, 2000: None}))
+
+    def test_a_small_benchmark_is_set_against_its_floor_at_the_largest_size(self):
+        said = report.least({"markdown.layout/1": {"shown": 50}, "markdown.layout/16": {"shown": 900}, "markdown.floor/16": {"shown": 100}, "chat.scroll/60": {"shown": 5}})
+        self.assertIn("| 9.0 |", said)
+        self.assertNotIn("chat.scroll", said)
+        self.assertEqual(report.least({"view.decode/25": {"instructions": 5}}), "")
 
     def test_a_floor_not_measured_is_not_a_ratio(self):
         measured = {"面板": {"work50": [6.9, 7.1, 7.0]}, "对话": {"work50": [2.0]}, "空列表": {"work50": [3.5]}, "空视图": {"work50": [None]}}
