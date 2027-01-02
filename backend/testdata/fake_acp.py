@@ -1604,7 +1604,7 @@ def prompt(msg):
              "_meta": {"terminal_exit": {"terminal_id": "rich-2", "exit_code": 2}}})
         upd({"sessionUpdate": "tool_call", "toolCallId": "rich-3", "title": "call_tool", "kind": "other", "status": "completed",
              "rawInput": {"name": "github__get_issue", "arguments": {"number": 1}},
-             "_meta": {"claudeCode": {"toolName": "mcp__janus-tools__call_tool"}},
+             "_meta": {"claudeCode": {"toolName": "mcp__janus-mcp-router__call_tool"}},
              "content": [{"type": "content", "content": {"type": "text", "text": "issue #1"}}]})
         upd({"sessionUpdate": "usage_update", "used": 52000, "size": 200000})
         CONFIG["mode"] = "agent" if CONFIG["mode"] != "agent" else "full"

@@ -1,4 +1,4 @@
-//! What flow tests of the library's MCP router (`janus-tools`) share: reaching it as a session
+//! What flow tests of the library's MCP router (`janus-mcp-router`) share: reaching it as a session
 //! does, with the credential its URL carries, and reading what it answers.
 
 use super::flow::{Stage, mcp_credential};

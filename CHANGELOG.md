@@ -23,6 +23,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 改进：每日简报现在也会看今天的日程和提醒、上一份以来有了结果的任务、对话和值班，以及新出现的等你处理的事。
 - 修复：管家写每日简报的那几分钟里有了结果的任务、新记的跟进等，以前哪份简报里都没有。现在会写进下一份。
 - 改进：管家替你交给 Agent 的活，每答完一轮写回对话时，标题下面多一行 Janus 从 Git 看到的：这一轮期间变了几个文件、多了几个提交，在副本里做的还有几个文件没进你的分支。Agent 说做完了却什么都没改，一眼看得出。在你的文件夹里直接做时不说是谁改的，因为你可能也在改；不是 Git 仓库的没有这一行。
+- 改进：Agent 用你添加的 MCP 时，经过的入口从 janus-tools 改名为 janus-mcp-router。以前的名字容易和 Janus 自带的工具（janus）弄混，现在看名字就知道它转接的是你添加的 MCP。你在 Agent 里对 janus-tools 点过「以后都允许」的，改名后会再问一次。
 - 数据版本升到 180。升级前照常自动备份。
 
 **Mac**
@@ -42,6 +43,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: the daily brief now also looks at today's events and reminders, the tasks, chats and Loops that came to something since the last one, and what newly waits for you.
 - Fixed: what came in during the minutes the steward was writing the daily brief, such as a task that finished or a follow-up it noted, was in no brief at all. It is now in the next one.
 - Improved: when an Agent the steward handed work to ends a turn, what it said comes back to the conversation with a line under the heading that says what Janus saw in Git: how many files changed during that turn, how many commits were added and, for work done in a copy, how many files have not reached your branch. An Agent that says it is done without changing anything is easy to spot. For work done right in your folder it doesn't say who made the changes, since you may have been editing too; outside a Git repository there is no such line.
+- Improved: the entry agents go through to use the MCP servers you added is now called janus-mcp-router instead of janus-tools. The old name was easy to mistake for Janus's own tools (janus); the new one says it connects to the MCP servers you added. If you told an agent to always allow janus-tools, it will ask once more under the new name.
 - The data version is now 180. A backup is made before the upgrade, as always.
 
 ## 2027.01.01

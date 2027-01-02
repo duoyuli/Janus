@@ -1,4 +1,4 @@
-//! The library reaches every digital employee through the MCP router (`janus-tools`): no server is
+//! The library reaches every digital employee through the MCP router (`janus-mcp-router`): no server is
 //! handed to a session; the run's router serves them behind `find_tools` and `call_tool`, and its
 //! instructions name each server and its tools. A command server starts on use, shared by the
 //! run's sessions, in the run's working directory and a sandbox of its own, found without starting
@@ -48,7 +48,7 @@ async fn command_servers_are_served_by_the_runs_router() {
     // them; a server that never described itself starts once to say so.
     let init = call(&h, &at, "initialize", json!({ "protocolVersion": "2025-06-18" })).await.unwrap();
     let say = init["instructions"].as_str().unwrap();
-    assert!(say.starts_with("Janus 资源库的 MCP 服务器：probe（一个测试用的 MCP 服务器）。"), "{say}");
+    assert!(say.starts_with("转接用户添加到 Janus 的 MCP 服务器：probe（一个测试用的 MCP 服务器）。"), "{say}");
     assert!(say.contains("- probe：一个测试用的 MCP 服务器。工具：cwd（") && say.contains("find_tools"), "{say}");
     assert_eq!(count(), 1, "it started to say what it is");
     assert_eq!(init["protocolVersion"], "2025-06-18", "a version Janus speaks is agreed to");

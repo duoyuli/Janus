@@ -186,7 +186,7 @@ async fn the_librarys_copy_is_not_given_beside_the_agents_own() {
         assert_eq!(resources["mcp"]["rows"][0]["note"].as_str(), note, "{resources}");
         let calls = h.calls();
         let opened = calls.lines().rfind(|l| l.starts_with("mcp ")).unwrap();
-        assert_eq!(opened.contains("janus-tools"), routed, "the only server behind the router: {opened}");
+        assert_eq!(opened.contains("janus-mcp-router"), routed, "the only server behind the router: {opened}");
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
