@@ -35,6 +35,7 @@ impl Sessions {
     /// `start_check`, begun by Janus itself or not (`Agent::checked_by_janus`).
     fn start_check_by(self: &Arc<Self>, id: &str, janus: bool) -> Result<Agent> {
         let mut running = self.checks.0.lock().unwrap();
+        let _one_at_a_time = self.agents.one_at_a_time();
         let mut c = self.agents.agent(id)?;
         if let AgentCheck::Checking { started } = c.check_state()
             && running.get(id) == Some(&started)
@@ -63,19 +64,18 @@ impl Sessions {
     /// went with the old process, and so did the login's program (`process::ending_with_janus`). The check
     /// reads as "not checked" again and the login as failed, so the next login starts a new one.
     pub fn reset_stale_checks(&self) -> Result<()> {
-        for mut c in self.k.db.list::<Agent>()? {
-            let testing = matches!(c.check_state(), AgentCheck::Checking { .. });
-            let logging_in = c.login_state() == Some(LoginState::Running);
-            if !testing && !logging_in {
-                continue;
-            }
-            if testing {
-                c.set_check(AgentCheck::Unchecked);
-            }
-            if logging_in {
-                c.login_over(LoginState::Failed, Some("登录时 Janus 退出了".into()));
-            }
-            self.agents.put_agent(&c)?;
+        for c in self.k.db.list::<Agent>()? {
+            self.agents.change(&c.id, |c| {
+                let testing = matches!(c.check_state(), AgentCheck::Checking { .. });
+                let logging_in = c.login_state() == Some(LoginState::Running);
+                if testing {
+                    c.set_check(AgentCheck::Unchecked);
+                }
+                if logging_in {
+                    c.login_over(LoginState::Failed, Some("登录时 Janus 退出了".into()));
+                }
+                testing || logging_in
+            })?;
         }
         Ok(())
     }
@@ -94,12 +94,14 @@ impl Sessions {
     fn check_step(&self, id: &str, check: &mut Check, name: &str, ok: Option<bool>, detail: String) {
         check.steps.retain(|s| s.step != name);
         check.steps.push(CheckStep { step: name.into(), ok, detail: self.agents.redact(id, &detail) });
-        if let Some(mut c) = janus_base::config::logged(self.agents.agent(id), "reading an agent to record its check")
-            && check.owns(&c)
-        {
-            c.check = Some(check.steps.clone());
-            janus_base::config::logged(self.agents.put_agent(&c), "recording a step of an agent's check");
-        }
+        let recorded = self.agents.change(id, |c| {
+            let own = check.owns(c);
+            if own {
+                c.check = Some(check.steps.clone());
+            }
+            own
+        });
+        janus_base::config::logged(recorded, "recording a step of an agent's check");
     }
 
     /// What the chosen auth method needs before the agent can start, checked without launching it.
@@ -295,35 +297,38 @@ impl Sessions {
         }
         .await;
 
-        let mut c = self.agents.agent(id)?;
-        if !check.owns(&c) {
-            return Ok(());
-        }
-        c.checked_at = Some(now_ms());
-        c.elapsed_ms = Some(now_ms() - started);
-        c.check = Some(check.steps.clone());
-        match outcome {
-            Ok(found) => {
-                c.set_check(AgentCheck::Ok);
-                c.agent_info = Some(found.agent_info);
-                c.options = Some(found.options);
-                c.reply = Some(janus_base::text::clip(&self.agents.redact(id, &found.reply), 80));
+        let mut passed = false;
+        self.agents.change(id, |c| {
+            if !check.owns(c) {
+                return false;
             }
-            Err(err) => {
-                let failed = check
-                    .steps
-                    .iter()
-                    .find(|s| s.ok == Some(false))
-                    .map(|s| format!("{}：{}", s.step, s.detail))
-                    .unwrap_or_else(|| format!("{err:#}"));
-                c.set_check(AgentCheck::Error {
-                    error: self.agents.redact(id, &failed),
-                    log: self.agents.redact(id, &janus_base::util::file_tail(&log, 15)),
-                });
+            c.checked_at = Some(now_ms());
+            c.elapsed_ms = Some(now_ms() - started);
+            c.check = Some(check.steps.clone());
+            match outcome {
+                Ok(found) => {
+                    c.set_check(AgentCheck::Ok);
+                    c.agent_info = Some(found.agent_info);
+                    c.options = Some(found.options);
+                    c.reply = Some(janus_base::text::clip(&self.agents.redact(id, &found.reply), 80));
+                    passed = true;
+                }
+                Err(err) => {
+                    let failed = check
+                        .steps
+                        .iter()
+                        .find(|s| s.ok == Some(false))
+                        .map(|s| format!("{}：{}", s.step, s.detail))
+                        .unwrap_or_else(|| format!("{err:#}"));
+                    c.set_check(AgentCheck::Error {
+                        error: self.agents.redact(id, &failed),
+                        log: self.agents.redact(id, &janus_base::util::file_tail(&log, 15)),
+                    });
+                }
             }
-        }
-        self.agents.put_agent(&c)?;
-        if c.check_state() == AgentCheck::Ok {
+            true
+        })?;
+        if passed {
             self.agents.answered(id, started)?;
         }
         Ok(())
@@ -568,6 +573,41 @@ mod tests {
             matches!(sessions.agents.agent("gone").unwrap().check_state(), AgentCheck::Error { .. }),
             "its own check records the result"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What else changes the agent during its check (its stand-in, the quota found out, a deletion) reads the
+    /// record, changes it and writes it back: the check writes nothing in between, or one would undo the other.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_check_waits_for_whoever_is_changing_the_agent() {
+        let dir = janus_base::testkit::scratch::dir("check-beside");
+        let sessions = crate::testkit::sessions(&dir);
+        let fake = dir.join("fake");
+        std::fs::create_dir_all(&fake).unwrap();
+        std::fs::write(fake.join("script.json"), "{}").unwrap();
+        let extra = json!({ "env": { "FAKE_DIR": fake.written() }, "status": "checking", "checkStartedAt": 1 });
+        let agent = janus_agents::testkit::test_agent("a", "claude", extra);
+        sessions.k.db.put_config(ConfigKind::Agent, "a", &agent, 1).unwrap();
+
+        let mut check = None;
+        sessions
+            .agents
+            .change("a", |a| {
+                let of = sessions.clone();
+                check = Some(tokio::spawn(async move { of.run_check("a", 1).await }));
+                let until = std::time::Instant::now() + Duration::from_millis(500);
+                while std::time::Instant::now() < until {
+                    let now = sessions.agents.agent("a").unwrap();
+                    assert!(now.check.is_none(), "written over meanwhile: {:?}", now.check);
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                a.out_of_quota_at = Some(i64::MAX);
+                true
+            })
+            .unwrap();
+        check.unwrap().await.unwrap().unwrap();
+        let after = sessions.agents.agent("a").unwrap();
+        assert_eq!((after.check_state(), after.out_of_quota_at), (AgentCheck::Ok, Some(i64::MAX)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

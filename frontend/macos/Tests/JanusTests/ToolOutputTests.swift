@@ -76,7 +76,6 @@ private func diff(_ lines: Int, path: String = "/w/a.py", long: Bool = false, re
 
 /// A long first line of code runs neither under what it is written in nor under the button that copies it.
 @Test @MainActor func aLongFirstLineOfCodeRunsUnderNothing() throws {
-    Typeface.register()
     func code(_ language: String) throws -> (frame: NSRect, whole: NSRect) {
         let host = NSHostingView(rootView: MarkdownCode(language: language, text: String(repeating: "let long = 1; ", count: 40) + "\nend") {}.frame(width: 300))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)

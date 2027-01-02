@@ -22,7 +22,6 @@ import JanusDesign
             }
         }
         NSApplication.shared.setActivationPolicy(.prohibited)
-        Typeface.register()
         for one in cases where only.isEmpty || only.contains(where: one.name.contains) {
             for n in one.sizes where size == nil || size == n {
                 if list { print(#"{"name":"\#(one.name)","size":\#(n),"of":"\#(one.of)"}"#); continue }

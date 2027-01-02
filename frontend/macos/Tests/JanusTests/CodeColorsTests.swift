@@ -83,7 +83,6 @@ struct CodeColorsTests {
 
     @Test("A letter written in another way is another text")
     @MainActor func composed() {
-        Typeface.register()
         // é as one character, then as a letter with its accent after it: as long as each other to Swift, and not in units.
         let one = "# caf\u{e9}\u{e9}\u{e9}\nif 1", two = "# cafe\u{301}e\u{301}e\u{301}\nif 1 or 2"
         let grown = CodeTextView(), whole = CodeTextView()
@@ -142,7 +141,6 @@ struct CodeColorsTests {
 
     @Test("A code view is as large as the text was, and one that grew shows what one made at once does")
     @MainActor func view() {
-        Typeface.register()
         let code = "let 名字 = \"一\" // 说明\n\n/* 两行\n   都是 */ func f() {}\n\tif x { 1 }\n", grown = CodeTextView()
         func colors(_ v: CodeTextView) -> [String] {
             (0..<v.string.utf16.count).map { "\(v.layoutManager!.temporaryAttribute(.foregroundColor, atCharacterIndex: $0, effectiveRange: nil) as? NSColor ?? .clear)" }

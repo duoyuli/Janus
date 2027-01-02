@@ -69,8 +69,7 @@ Setext
 
 /// The height `view` takes at `width`.
 @MainActor private func height(_ view: some View, _ width: CGFloat = 720) -> CGFloat {
-    Typeface.register()
-    return NSHostingController(rootView: view.environment(\.font, .text)).sizeThatFits(in: CGSize(width: width, height: 100_000)).height
+    NSHostingController(rootView: view.environment(\.font, .text)).sizeThatFits(in: CGSize(width: width, height: 100_000)).height
 }
 
 /// Whatever has been written of a reply, its finished part and the rest are the blocks of the

@@ -200,6 +200,29 @@ public sealed class BackendTests
         Assert.True(m.Started.Single().Ended);
     });
 
+    /// <summary>A virus scanner or an indexer reads the file for a moment, as they read any: the service is taken over, and one just started is named.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Whoever_reads_the_file_keeps_no_app_from_its_service(bool left) => Run(async () =>
+    {
+        using var m = new Machine();
+        m.OnStart = s => (m.Answering[s.Address], m.Holder) = ((m.Home.Path, "1.0"), s.Pid);
+        if (left) m.Start("", new Dictionary<string, string> { ["JANUS_ADDR"] = "127.0.0.1:7878" }, "");
+        Directory.CreateDirectory(Path.GetDirectoryName(m.Home.OwnService)!);
+        File.WriteAllText(m.Home.OwnService, left ? "42 7" : "");
+        using var reader = new FileStream(m.Home.OwnService, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var backend = m.Backend();
+        await backend.Start();
+        Assert.True(backend.Owned);
+        Assert.Equal("42 7", await new StreamReader(reader).ReadToEndAsync(TestContext.Current.CancellationToken));
+        var beside = m.Backend();
+        await beside.Start();
+        Assert.False(beside.Owned);
+        backend.Stop();
+        Assert.True(m.Started.Single().Ended);
+    });
+
     [Theory]
     [InlineData("42 8", 42)] // The pid is another process's by now.
     [InlineData("42 7", 9)] // Another service holds the home.
