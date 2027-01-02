@@ -13,7 +13,8 @@ struct DiffLines: NSViewRepresentable {
     let comment: ((Int) -> Void)?
     let copy: (String) -> Void
 
-    /// So few that a block comes into view within a frame, so many that there are few views.
+    /// How many make a block. The slowest step of a scroll is shortest with so many (1.5 ms): with half or twice as many it
+    /// takes 1.9 ms, with forty 2.1.
     static let most = 10
 
     func makeNSView(context: Context) -> DiffLinesView { DiffLinesView() }
@@ -35,19 +36,19 @@ final class DiffLinesView: PointerView {
         didSet {
             (wide, lit, pressed, said) = (0, nil, nil, nil)
             at = min(at, max(0, lines.count - 1))
-            needsDisplay = true
+            drawAgain()
         }
     }
     var comment: ((Int) -> Void)?
     var copy: (String) -> Void = { _ in }
 
-    /// A line laid out for `wide`: its words, how far down it starts, how tall it is.
-    private struct Row { let words: CTFrame, top: CGFloat, height: CGFloat }
+    /// A line laid out for `wide`: its words, in as many lines as they take, how far down it starts, how tall it is.
+    private struct Row { let words: [CTLine], top: CGFloat, height: CGFloat }
     private var rows: [Row] = []
     private var wide: CGFloat = 0
     /// The line under the pointer, the one pressed, and the one the keys are on.
-    private(set) var lit: Int? { didSet { if lit != oldValue { redraw(lit, oldValue) } } }
-    private var pressed: Int? { didSet { if pressed != oldValue { redraw(pressed, oldValue) } } }
+    private(set) var lit: Int? { didSet { if lit != oldValue { drawAgain() } } }
+    private var pressed: Int? { didSet { if pressed != oldValue { drawAgain() } } }
     private var at = 0
     /// The lines as VoiceOver reads them, made when it asks.
     private var said: [LineElement]?
@@ -55,6 +56,30 @@ final class DiffLinesView: PointerView {
     private static let number: CGFloat = 34, words: CGFloat = 42, end: CGFloat = 8, room: CGFloat = 1.5
 
     override var isFlipped: Bool { true }
+
+    /// A block is drawn whole as it comes into view, in the plain colours it has. AppKit's own layer takes each strip that is
+    /// scrolled into view as it comes, in colours twice as deep.
+    override func makeBackingLayer() -> CALayer {
+        let layer = CALayer()
+        layer.contentsFormat = .RGBA8Uint
+        layer.contentsScale = window?.backingScaleFactor ?? 1
+        layer.setNeedsDisplay()
+        return layer
+    }
+
+    private func drawAgain() { layer?.setNeedsDisplay() }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        layer?.contentsScale = window?.backingScaleFactor ?? 1
+        drawAgain()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        drawAgain()
+    }
+
     override var isOpaque: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
@@ -68,19 +93,26 @@ final class DiffLinesView: PointerView {
     private func lay(out width: CGFloat) {
         wide = width
         var top: CGFloat = 0
+        let room = Double(max(1, width - Self.words - Self.end))
         rows = lines.map { l in
             let text = NSAttributedString(string: Self.marked(l), attributes: Self.look)
-            let setter = CTFramesetterCreateWithAttributedString(text)
-            let room = CGSize(width: max(1, width - Self.words - Self.end), height: .greatestFiniteMagnitude)
-            let tall = ceil(CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(), nil, room, nil).height)
-            let words = CTFramesetterCreateFrame(setter, CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: room.width, height: tall), transform: nil), nil)
-            defer { top += tall + 2 * Self.room }
-            return Row(words: words, top: top, height: tall + 2 * Self.room)
+            let setter = CTTypesetterCreateWithAttributedString(text)
+            var words: [CTLine] = [], from = 0
+            repeat {
+                let n = CTTypesetterSuggestLineBreak(setter, from, room)
+                words.append(CTTypesetterCreateLine(setter, CFRange(location: from, length: n)))
+                from += max(1, n)
+            } while from < text.length
+            let height = CGFloat(words.count) * Self.tall + 2 * Self.room
+            defer { top += height }
+            return Row(words: words, top: top, height: height)
         }
     }
 
     /// The colour comes from where it is drawn: the look may change, the lines laid out stay.
     private static let look: [NSAttributedString.Key: Any] = [.font: Typeface.code, .init(kCTForegroundColorFromContextAttributeName as String): true]
+    /// How tall a line of text is, and how far down in it the letters stand.
+    private static let tall = ceil(Typeface.code.ascender - Typeface.code.descender + Typeface.code.leading), stands = round(Typeface.code.ascender)
 
     private static func marked(_ l: DiffFile.Line) -> String {
         (l.kind == .added ? "+ " : l.kind == .removed ? "− " : "  ") + l.text
@@ -92,45 +124,44 @@ final class DiffLinesView: PointerView {
 
     private func row(at place: NSPoint) -> Int? { rows.firstIndex { $0.top <= place.y && place.y < $0.top + $0.height } }
 
-    private func redraw(_ rows: Int?...) {
-        for n in rows.compactMap({ $0 }) where self.rows.indices.contains(n) { setNeedsDisplay(frame(of: n)) }
-    }
-
     override func draw(_ dirty: NSRect) {
-        NSColor(Color.base).setFill()
-        bounds.fill()
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         if bounds.width != wide { lay(out: bounds.width) }
-        for (n, row) in rows.enumerated() where row.top < dirty.maxY && row.top + row.height > dirty.minY {
+        let ground = Self.ground(nil), added = Self.ground(.add), removed = Self.ground(.del)
+        let ink = NSColor(Color.ink).cgColor, dim = NSColor(Color.dim).cgColor, faint = NSColor(Color.faint).cgColor
+        // Core Text draws upwards.
+        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        for (n, row) in rows.enumerated() {
             let l = lines[n]
-            if l.kind != .context {
-                NSColor(l.kind == .added ? Color.add : .del).withAlphaComponent(0.12).setFill()
-                frame(of: n).fill(using: .sourceOver)
-            }
+            context.setFillColor(l.kind == .added ? added : l.kind == .removed ? removed : ground)
+            context.fill(frame(of: n))
             if n == lit || n == pressed {
-                NSColor(Color.ink).withAlphaComponent(n == pressed ? 0.1 : 0.05).setFill()
-                frame(of: n).fill(using: .sourceOver)
+                context.setFillColor(ink.copy(alpha: n == pressed ? 0.1 : 0.05) ?? ink)
+                context.fill(frame(of: n))
             }
-            context.saveGState()
-            // Core Text draws upwards.
-            context.translateBy(x: 0, y: row.top + row.height - Self.room)
-            context.scaleBy(x: 1, y: -1)
-            context.textMatrix = .identity
+            var down = row.top + Self.room + Self.stands
             let number = CTLineCreateWithAttributedString(NSAttributedString(string: Self.numbered(l), attributes: Self.look))
-            var first = CGPoint.zero
-            if CFArrayGetCount(CTFrameGetLines(row.words)) > 0 { CTFrameGetLineOrigins(row.words, CFRange(location: 0, length: 1), &first) }
-            NSColor(Color.faint(on: l.kind != .context)).setFill()
-            context.textPosition = CGPoint(x: Self.number - CTLineGetTypographicBounds(number, nil, nil, nil), y: first.y)
+            context.setFillColor(l.kind == .context ? faint : dim)
+            context.textPosition = CGPoint(x: Self.number - CTLineGetTypographicBounds(number, nil, nil, nil), y: down)
             CTLineDraw(number, context)
-            NSColor(l.kind == .context ? Color.dim : .ink).setFill()
-            context.translateBy(x: Self.words, y: 0)
-            CTFrameDraw(row.words, context)
-            context.restoreGState()
+            context.setFillColor(l.kind == .context ? dim : ink)
+            for line in row.words {
+                context.textPosition = CGPoint(x: Self.words, y: down)
+                CTLineDraw(line, context)
+                down += Self.tall
+            }
         }
     }
 
+    /// What a line lies on: the base, under a tint where it changed. Mixed here, so that it is filled once.
+    private static func ground(_ tint: Color?) -> CGColor {
+        let base = NSColor(Color.base).usingColorSpace(.sRGB) ?? .white, over = tint.flatMap { NSColor($0).usingColorSpace(.sRGB) } ?? base
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a * 0.88 + b * 0.12 }
+        return CGColor(srgbRed: mix(base.redComponent, over.redComponent), green: mix(base.greenComponent, over.greenComponent), blue: mix(base.blueComponent, over.blueComponent), alpha: 1)
+    }
+
     override func setFrameSize(_ size: NSSize) {
-        if size != frame.size { needsDisplay = true }
+        if size != frame.size { drawAgain() }
         super.setFrameSize(size)
     }
 
