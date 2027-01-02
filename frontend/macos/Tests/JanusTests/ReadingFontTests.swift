@@ -16,8 +16,16 @@ import Testing
         return try #require(shot.tiffRepresentation)
     }
 
+    /// Nobody has to make the typefaces known first: what was drawn before that grew once another page did. Run by itself,
+    /// as the other tests may have been first.
+    @Test func theTypefacesAreThereAtFirstUse() {
+        #expect(Typeface.note.familyName == Typeface.sans && Typeface.code.familyName == Typeface.mono)
+        func size(_ font: Font) -> CGSize { NSHostingView(rootView: Text(verbatim: "cargo test").font(font)).fittingSize }
+        func appKit(_ font: NSFont) -> CGFloat { NSAttributedString(string: "cargo test", attributes: [.font: font]).size().width }
+        #expect(abs(size(.mono).width - appKit(Typeface.code)) < 1.5)
+    }
+
     @Test func theyLookAsTheSystemDrawsThem() throws {
-        Typeface.register()
         func system(_ name: String, _ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .custom(name, fixedSize: size).weight(weight) }
         #expect(try drawn(ReadingFont.text.font) == drawn(system(Typeface.sans, 14)))
         #expect(try drawn(ReadingFont.text.strong) == drawn(system(Typeface.sans, 14).bold()))

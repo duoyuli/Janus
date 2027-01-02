@@ -141,10 +141,14 @@ extension Font {
     /// Funnel Sans, with the system's Chinese (PingFang) where it has no glyph. Kept to this file,
     /// as is `mono(_:)`: a page picks a step above and does not write a size.
     fileprivate static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .custom(Typeface.sans, fixedSize: size).weight(weight)
+        Typeface.register()
+        return .custom(Typeface.sans, fixedSize: size).weight(weight)
     }
 
-    fileprivate static func mono(_ size: CGFloat) -> Font { .custom(Typeface.mono, fixedSize: size) }
+    fileprivate static func mono(_ size: CGFloat) -> Font {
+        Typeface.register()
+        return .custom(Typeface.mono, fixedSize: size)
+    }
 
     /// A symbol, at one of its own sizes.
     package static func icon(_ size: IconSize, _ weight: Font.Weight = .regular) -> Font { .system(size: size.rawValue, weight: weight) }
@@ -217,8 +221,9 @@ package enum Typeface {
     static let sans = "Funnel Sans"
     static let mono = "Geist Mono"
 
-    /// Makes the typefaces known to this process. Before the first window; again is harmless.
-    package static func register() { _ = registered }
+    /// Makes the typefaces known to this process. Called where each font is made: one used before is the system's, whose
+    /// lines are lower, until SwiftUI looks for it again, and what is drawn with it grows then.
+    fileprivate static func register() { _ = registered }
 
     private static let registered: Void = {
         for file in ["FunnelSans", "GeistMono"] {
@@ -239,6 +244,7 @@ package enum Typeface {
     /// face, named here: left to itself, a text view on a Mac set to English drew the comma of the
     /// traditional one, in the middle of its square.
     private static func made(_ name: String, _ size: CGFloat) -> NSFont {
+        register()
         let chinese = NSFontDescriptor(fontAttributes: [.name: "PingFangSC-Regular"])
         let own = NSFontDescriptor(fontAttributes: [.name: name, .cascadeList: [chinese]])
         return NSFont(descriptor: own, size: size) ?? .systemFont(ofSize: size)
