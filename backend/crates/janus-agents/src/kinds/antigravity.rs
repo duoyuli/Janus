@@ -137,6 +137,9 @@ pub(super) static PROFILE: Profile = Profile {
     instructions: InstructionChannel::System,
     launch_opening: None,
     own_server: None,
+    // agy 1.6.7 checks a call against the tool's schema before it asks, so this one's input is the server and
+    // the tool it goes to. An MCP tool it lists by itself (`mcp_<server>_<tool>`) has the tool's own fields there.
+    asks_mcp_with: Some("call_mcp_tool"),
     trusts_workspaces: false,
     refuses,
     reopens_gone: false,

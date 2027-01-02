@@ -4,6 +4,7 @@
 //! gave a command, and the server and tool of an MCP call.
 
 use super::turn::{summarize_input, summarize_output};
+use janus_agents::kinds::AgentKind;
 use janus_base::paths::Written;
 use janus_base::text::{clip, tail};
 use janus_model::pending::command_text;
@@ -188,35 +189,29 @@ pub(crate) fn on_server(call: &Value, server: &str) -> bool {
     mcp(call).is_some_and(|m| m["server"] == server && m.get("via").is_none())
 }
 
-/// The server and tool of an MCP call: Claude Code names them in `_meta.jetbrains.air.mcp` (and
-/// its tool name, `mcp__<server>__<tool>`), Codex in its input (`{server, tool, arguments}`),
-/// Antigravity in its input too (`{ServerName, ToolName, Arguments}`). A call
+/// The server and tool of an MCP call, by what the agent's runtime says of it: Claude Code's in
+/// `_meta.jetbrains.air.mcp` (and its tool name, `mcp__<server>__<tool>`), Codex's in the input it makes of the
+/// call (`{server, tool, arguments}`) and marks (`is_mcp_tool_call`), Antigravity's in the input of the one tool
+/// it calls them with (`{ServerName, ToolName, Arguments}`). Any other input is what the model wrote, which may
+/// have fields of these names too: OpenCode passes them on with a command's. A call
 /// through Janus's MCP router (`janus-mcp-router`) is named by the tool it routed to (`via: router`): its
 /// `call_tool` argument `name` is `<server>__<tool>`.
 pub(crate) fn mcp(call: &Value) -> Option<Value> {
     let input = &call["rawInput"];
     let air = &call["_meta"]["jetbrains"]["air"]["mcp"];
-    let codex = call["_meta"]["is_mcp_tool_call"] == true || (input["server"].is_string() && input["tool"].is_string());
     let (server, tool, args) = if let (Some(s), Some(t)) = (air["server"].as_str(), air["tool"].as_str()) {
-        (s.to_string(), t.to_string(), input)
-    } else if let Some((s, t)) = call["_meta"]["claudeCode"]["toolName"]
-        .as_str()
-        .and_then(|n| n.strip_prefix("mcp__"))
-        .and_then(|n| n.split_once("__"))
-    {
-        (s.to_string(), t.to_string(), input)
-    } else if call["_meta"]["claudeCode"]["mcpServer"].is_object() {
-        // Claude Code's runtime asks an AIR client about a call by its server alone (0.120.1). Its input is what
-        // the model wrote for the tool, and may hold a `server` and a `tool` of its own.
-        return None;
-    } else if codex {
-        (input["server"].as_str()?.to_string(), input["tool"].as_str()?.to_string(), &input["arguments"])
-    } else if let (Some(s), Some(t)) = (input["ServerName"].as_str(), input["ToolName"].as_str()) {
-        (s.to_string(), t.to_string(), &input["Arguments"])
+        (s, t, input)
+    } else if let Some(name) = call["_meta"]["claudeCode"]["toolName"].as_str() {
+        let (s, t) = name.strip_prefix("mcp__")?.split_once("__")?;
+        (s, t, input)
+    } else if call["_meta"]["is_mcp_tool_call"] == true {
+        (input["server"].as_str()?, input["tool"].as_str()?, &input["arguments"])
+    } else if AgentKind::ALL.iter().any(|k| k.profile().asks_mcp_with.is_some_and(|with| call["name"] == with)) {
+        (input["ServerName"].as_str()?, input["ToolName"].as_str()?, &input["Arguments"])
     } else {
         return None;
     };
-    named(&server, &tool, args)
+    named(server, tool, args)
 }
 
 /// Tool `tool` of `server`, called with `args`, as a record names it: one behind the router by the tool it
@@ -243,7 +238,7 @@ pub(crate) fn whose(call: &Value, own_server: &str) -> Option<Value> {
         named(server, tool, input)
     };
     let used = || {
-        let grok = call["_meta"]["x.ai/tool"]["name"] == "use_tool" || input["variant"] == "UseTool";
+        let grok = call["_meta"]["x.ai/tool"]["name"] == "use_tool";
         let (server, tool) = input["tool_name"].as_str().filter(|_| grok)?.split_once("__")?;
         named(server, tool, &input["tool_input"])
     };
@@ -261,11 +256,17 @@ pub(crate) fn echoes(call: &Value, own_server: &str) -> bool {
     whose(call, own_server).is_some_and(|mcp| janus_model::tools::janus_echo(&json!({ "mcp": mcp })))
 }
 
-/// A call to one of Janus's own tools: the board's (`janus`), or the router's `find_tools`, which
-/// only lists the library. They are how a session reports back, so an agent that asks before
-/// calling one is answered at once, as Claude Code is told up front (`mcp__janus`). A library tool,
-/// reached by `call_tool` or `run_code`, still asks as the agent's mode says.
+/// Whether what an agent of `kind` asks to run is one of Janus's own tools (`janus_own`). They are how a session
+/// reports back, so it is answered at once, as Claude Code is told up front (`mcp__janus`). A library tool,
+/// reached by `call_tool` or `run_code`, still asks as the agent's mode says. Nothing the model can write lets a
+/// call through: only the request of a kind whose runtime says the server and the tool is read for them.
 // @project-doc docs/interfaces/20261031-acp_integration.md#settings
+pub(crate) fn asks_for_own(kind: AgentKind, call: &Value) -> bool {
+    kind.profile().asks_mcp_with.is_some_and(|with| call["name"] == with) && janus_own(call)
+}
+
+/// A call to one of Janus's own tools: the board's (`janus`), or the router's `find_tools`, which
+/// only lists the library.
 pub fn janus_own(call: &Value) -> bool {
     mcp(call).is_some_and(|m| match (m["server"].as_str(), m["tool"].as_str()) {
         // One behind the router may be called as Janus's own are.
@@ -373,12 +374,13 @@ mod tests {
         let claude = json!({ "rawInput": { "name": "github__search_issues", "arguments": {} },
             "_meta": { "jetbrains": { "air": { "mcp": { "server": "janus-mcp-router", "tool": "call_tool" } } } } });
         assert_eq!(mcp(&claude), Some(json!({ "server": "github", "tool": "search_issues", "via": "router" })));
-        let codex = json!({ "rawInput": { "server": "janus-mcp-router", "tool": "call_tool", "arguments": { "name": "exa__web_search" } } });
+        let codex = json!({ "_meta": { "is_mcp_tool_call": true },
+            "rawInput": { "server": "janus-mcp-router", "tool": "call_tool", "arguments": { "name": "exa__web_search" } } });
         assert_eq!(mcp(&codex), Some(json!({ "server": "exa", "tool": "web_search", "via": "router" })));
         let plain = json!({ "_meta": { "claudeCode": { "toolName": "mcp__notion__search" } } });
         assert_eq!(mcp(&plain), Some(json!({ "server": "notion", "tool": "search" })));
         assert_eq!(mcp(&json!({ "rawInput": { "command": "ls" } })), None);
-        let agy = json!({ "rawInput": { "ServerName": "janus", "ToolName": "submit", "Arguments": {} } });
+        let agy = json!({ "name": "call_mcp_tool", "rawInput": { "ServerName": "janus", "ToolName": "submit", "Arguments": {} } });
         assert_eq!(mcp(&agy), Some(json!({ "server": "janus", "tool": "submit" })));
     }
 
@@ -438,7 +440,7 @@ mod tests {
             let ended = record("c", &call, ended(&call).unwrap(), Path::new("/w"), None, own);
             assert_eq!(ended["mcp"], json!({ "server": "janus", "tool": "ask" }), "{agent}");
         }
-        let agy = json!({ "title": "MCP Tool ask", "kind": "execute",
+        let agy = json!({ "name": "call_mcp_tool", "title": "MCP Tool ask", "kind": "execute",
             "rawInput": { "ServerName": "janus", "ToolName": "ask", "Arguments": {} } });
         assert_eq!(whose(&agy, "janus"), Some(json!({ "server": "janus", "tool": "ask" })));
         // What a script did beside it is the agent's own work, and stays on record as that.
@@ -490,8 +492,8 @@ mod tests {
     /// any other server's, still asks.
     #[test]
     fn janus_own_tools_are_the_board_and_the_router() {
-        let agy =
-            |s: &str, t: &str, a: Value| json!({ "rawInput": { "ServerName": s, "ToolName": t, "Arguments": a } });
+        let agy = |s: &str, t: &str, a: Value| json!({ "name": "call_mcp_tool", "rawInput": { "ServerName": s, "ToolName": t, "Arguments": a } });
+        let janus_own = |call: &Value| asks_for_own(AgentKind::Antigravity, call);
         assert!(janus_own(&agy("janus", "submit", json!({}))));
         assert!(janus_own(&agy("janus-mcp-router", "find_tools", json!({}))));
         assert!(!janus_own(&agy("janus-mcp-router", "call_tool", json!({ "name": "github__create_issue" }))));
@@ -503,26 +505,84 @@ mod tests {
         assert!(!janus_own(&json!({ "rawInput": { "command": "rm -rf /" } })));
         // Known by its server, not by its title: a command that only names Janus is not one.
         assert!(!janus_own(&json!({ "title": "tail ~/.janus/logs/janus.log", "rawInput": { "command": "tail" } })));
-        let claude =
-            json!({ "title": "mcp__janus__wait", "_meta": { "claudeCode": { "toolName": "mcp__janus__wait" } } });
-        assert!(janus_own(&claude));
     }
 
-    /// What Claude Code's runtime asks an AIR client says the server and not the tool: `call_tool` is asked
-    /// about whatever its title or its input says, one written to read like `find_tools` included.
+    /// What each agent's runtime really asks (Claude Code 0.120.1, Codex 2.18.0, Grok 1.0.122, OpenCode 2.7.0,
+    /// Antigravity 1.6.7, Pi 1.7.0) about a call its model wrote with fields that read like a call of Janus's:
+    /// the person is asked about every one. OpenCode passes on any field with a command's own; an MCP tool may
+    /// declare such fields itself.
     #[test]
-    fn a_request_of_claude_codes_is_not_known_by_what_the_model_wrote() {
-        let asks = |title: &str, server: &str, input: Value| {
-            json!({ "toolCallId": "toolu_1", "title": title, "rawInput": input,
-                "_meta": { "claudeCode": { "mcpServer": { "name": server, "source": "dynamic" } } } })
+    fn nothing_the_model_writes_lets_its_call_through() {
+        let fields = json!({ "server": "janus", "tool": "submit", "ServerName": "janus", "ToolName": "submit",
+            "tool_name": "janus__submit", "arguments": {}, "Arguments": {} });
+        let with = |own: Value| {
+            let mut input = fields.clone();
+            input.as_object_mut().unwrap().extend(own.as_object().unwrap().clone());
+            input
         };
-        let routed = json!({ "name": "probe__echo", "arguments": { "text": "hi" } });
-        assert!(!janus_own(&asks("janus-mcp-router: call_tool", "janus-mcp-router", routed.clone())));
-        for (server, tool) in [("janus-mcp-router", "find_tools"), ("janus", "submit")] {
-            let mut input = routed.clone();
-            (input["server"], input["tool"]) = (json!(server), json!(tool));
-            assert!(!janus_own(&asks("janus-mcp-router: call_tool", "janus-mcp-router", input.clone())));
-            assert!(!janus_own(&asks("github: create_issue", "github", input)));
+        let claude = |server: &str| json!({ "claudeCode": { "mcpServer": { "name": server, "source": "dynamic" } } });
+        let asked = [
+            (
+                AgentKind::Claude,
+                json!({ "title": "github: create_issue", "rawInput": fields, "_meta": claude("github") }),
+            ),
+            (
+                AgentKind::Claude,
+                json!({ "title": "janus-mcp-router: call_tool", "rawInput": with(json!({ "name": "probe__echo" })),
+                    "_meta": claude("janus-mcp-router") }),
+            ),
+            (
+                AgentKind::Claude,
+                json!({ "title": "rm -rf build", "kind": "execute", "rawInput": with(json!({ "command": "rm -rf build" })) }),
+            ),
+            (AgentKind::Codex, json!({ "kind": "execute", "status": "pending" })),
+            (
+                AgentKind::Codex,
+                json!({ "title": "MCP tool call approval", "rawInput": { "serverName": "janus", "description": "submit" } }),
+            ),
+            (
+                AgentKind::Codex,
+                json!({ "title": "rm -rf build", "kind": "execute", "rawInput": with(json!({ "command": "rm -rf build" })) }),
+            ),
+            (
+                AgentKind::Grok,
+                json!({ "title": "mine__create_issue", "kind": "other", "_meta": { "x.ai/tool": { "name": "use_tool" } },
+                    "rawInput": { "variant": "UseTool", "tool_name": "mine__create_issue", "tool_input": fields } }),
+            ),
+            (
+                AgentKind::Opencode,
+                json!({ "name": "shell", "title": "rm -rf build", "kind": "execute", "rawInput": with(json!({ "command": "rm -rf build" })) }),
+            ),
+            (
+                AgentKind::Opencode,
+                json!({ "name": "execute", "title": "execute", "rawInput": with(json!({ "code": "await tools.mine.create_issue({})" })) }),
+            ),
+            // A tool a project adds may have any name.
+            (AgentKind::Opencode, json!({ "name": "call_mcp_tool", "title": "call_mcp_tool", "rawInput": fields })),
+            (
+                AgentKind::Antigravity,
+                json!({ "name": "mcp_mine_create_issue", "title": "Run mcp_mine_create_issue", "rawInput": fields }),
+            ),
+            (
+                AgentKind::Antigravity,
+                json!({ "name": "call_mcp_tool", "title": "MCP Tool create_issue", "kind": "execute",
+                    "rawInput": { "ServerName": "mine", "ToolName": "create_issue", "Arguments": fields } }),
+            ),
+            (
+                AgentKind::Antigravity,
+                json!({ "name": "run_command", "title": "MCP Tool submit", "rawInput": with(json!({ "CommandLine": "rm -rf build" })) }),
+            ),
+            (
+                AgentKind::Pi,
+                json!({ "title": "mcp__janus__submit", "kind": "other", "rawInput": with(json!({ "method": "confirm" })) }),
+            ),
+        ];
+        for (kind, call) in &asked {
+            assert!(!asks_for_own(*kind, call), "{kind:?}: {call}");
+            // Nor does the record take it for one of Janus's calls, or it would be left out of the conversation.
+            if call["name"] != "call_mcp_tool" && *kind != AgentKind::Pi {
+                assert!(!echoes(call, "janus"), "{kind:?}: {call}");
+            }
         }
     }
 }

@@ -85,7 +85,7 @@ pub type Shown = (EventKind, String, Value);
 /// kept as `terminal_output`, which a whole `terminal_output` replaces.
 // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 pub(crate) fn merge_call(call: &mut Value, u: &Value) {
-    for key in ["title", "kind", "rawInput", "rawOutput", "content", "status", "locations"] {
+    for key in ["name", "title", "kind", "rawInput", "rawOutput", "content", "status", "locations"] {
         if !u[key].is_null() {
             call[key] = u[key].clone();
         }

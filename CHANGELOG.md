@@ -9,12 +9,12 @@ Janus versions are named by date, newest first. Each section lists the changes o
 **Mac 和 Windows**
 
 - 修复：Claude Code 在会询问的权限模式下，到资源库里找工具（find_tools）也会来问一次。它只是查有哪些工具，现在不再问；真正调用你的工具时照旧问。
-- 修复：Claude Code 要调用你的工具时，如果传给工具的内容恰好写得像 Janus 自己的工具，Janus 会不问你就同意。现在一律来问你。
+- 安全修复：在会询问的权限模式下，Agent 请求运行命令或调用你的工具时，如果在内容里写上 Janus 自己工具的名字，Janus 会不问你就同意。OpenCode 的命令、Claude Code 和 Antigravity 调用你的 MCP 工具时会这样，从 2026.12.11.3 起就有。现在 Janus 不再看这些内容，照常来问你。
 
 **Mac and Windows**
 
 - Fixed: in a permission mode that asks, Claude Code also asked before looking up tools in your library (find_tools). That only finds out which tools there are, so it no longer asks; calling one of your tools still does.
-- Fixed: when Claude Code asked to call one of your tools and what it passed to the tool happened to read like one of Janus's own, Janus agreed without asking you. It now always asks.
+- Security: in a permission mode that asks, when an agent asked to run a command or call one of your tools and put the name of one of Janus's own tools in what it passed along, Janus agreed without asking you. This could happen with OpenCode's commands, and with Claude Code and Antigravity calling your MCP tools, since 2026.12.11.3. Janus no longer goes by any of that and asks you as usual.
 
 ## 2027.01.02
 
