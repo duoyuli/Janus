@@ -157,8 +157,7 @@ public sealed class MainWindow : Window
         root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         foreach (var command in WindowCommand.All.Where(c => c.Keys.Length > 0 && c.Taken != WindowCommand.By.Field))
         {
-            var (key, with) = Pressed(command.Keys);
-            var accelerator = new KeyboardAccelerator { Key = key, Modifiers = with };
+            var accelerator = Pressing.Accelerator(command.Keys);
             accelerator.Invoked += (_, e) =>
             {
                 if (model.Stores is not { Root.Sheet: null } stores || !command.On(stores)) return;
@@ -168,28 +167,6 @@ public sealed class MainWindow : Window
             };
             root.KeyboardAccelerators.Add(accelerator);
         }
-    }
-
-    /// <summary>The key and those held with it, from how the menu writes them.</summary>
-    private static (VirtualKey Key, VirtualKeyModifiers With) Pressed(string keys)
-    {
-        var parts = keys.Split('+');
-        var with = parts[..^1].Aggregate(VirtualKeyModifiers.None, (all, part) => all | part switch
-        {
-            "Ctrl" => VirtualKeyModifiers.Control,
-            "Shift" => VirtualKeyModifiers.Shift,
-            "Alt" => VirtualKeyModifiers.Menu,
-            _ => throw new ArgumentException($"no key {part}", nameof(keys)),
-        });
-        return (parts[^1] switch
-        {
-            // The comma key, which has no name of its own.
-            "," => (VirtualKey)188,
-            "←" => VirtualKey.Left,
-            "→" => VirtualKey.Right,
-            [>= '0' and <= '9' or >= 'A' and <= 'Z'] one => (VirtualKey)one[0],
-            var name => Enum.Parse<VirtualKey>(name),
-        }, with);
     }
 
     /// <summary>Before all others, wherever it was: behind them or taken down to the taskbar.</summary>

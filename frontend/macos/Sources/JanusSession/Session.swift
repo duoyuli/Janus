@@ -265,7 +265,7 @@ struct ComposerArea: View {
         } else if b.danger, !place.narrow {
             // ⌘. stops the turn, as it stops a running command elsewhere on the Mac: the one in the
             // middle of the page, not the one beside it.
-            Button(b.label) { send(b.act) }.buttonStyle(.option).keyboardShortcut(".", modifiers: .command).help("⌘.")
+            Button(b.label) { send(b.act) }.buttonStyle(.option).shortcut(.interrupt).help("⌘.")
                 .probedButton(b.label, id: buttonsId) { send(b.act) }
         } else {
             Button(b.label) { send(b.act) }.buttonStyle(.option)

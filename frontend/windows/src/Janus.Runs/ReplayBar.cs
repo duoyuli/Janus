@@ -23,8 +23,8 @@ public sealed partial class ReplayBar : View
     public ReplayBar(RecordModel run)
     {
         this.run = run;
-        back = Step(Icon.ChevronLeft, L.Text("上一条事件"), L.Text("上一条事件（←）"), VirtualKey.Left, -1);
-        on = Step(Icon.ChevronRight, L.Text("下一条事件"), L.Text("下一条事件（→）"), VirtualKey.Right, 1);
+        back = Step(Icon.ChevronLeft, L.Text("上一条事件"), L.Text("上一条事件（←）"), PageKey.EventBack, -1);
+        on = Step(Icon.ChevronRight, L.Text("下一条事件"), L.Text("下一条事件（→）"), PageKey.EventOn, 1);
         Parts.Named(place, L.Text("回放位置"));
         place.ValueChanged += (_, e) => { if (!placing) run.GoTo((int)Math.Round(e.NewValue)); };
         var title = Bits.Tip(Parts.Text(L.Text("回放"), Face.Strong), L.Text("只读，当时的状态"));
@@ -54,10 +54,10 @@ public sealed partial class ReplayBar : View
         (back.IsEnabled, on.IsEnabled) = (at > 1, at < last);
     }
 
-    private Button Step(Icon icon, string label, string help, VirtualKey key, int by)
+    private Button Step(Icon icon, string label, string help, PageKey key, int by)
     {
         var button = Bits.Tip(Parts.Symbol(icon, label, () => run.GoTo(run.Replay + by), size: 12), help);
-        var press = new KeyboardAccelerator { Key = key };
+        var press = Pressing.Accelerator(key.Keys);
         press.Invoked += (_, e) =>
         {
             // In a field the arrows are the caret's.

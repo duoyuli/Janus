@@ -597,10 +597,10 @@ struct ProjectHead: View {
             .buttonStyle(.plain)
             .focused($focused).focusEffectDisabled(!ring)
             .onChange(of: focused) { (ring, clicked) = (focused && !clicked, false) }
-            .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { key in
-                guard key.modifiers.intersection([.option, .command, .shift, .control]) == .option else { return .ignored }
+            .onKeyPress(keys: [Shortcut.projectUp.key, Shortcut.projectDown.key], phases: [.down, .repeat]) { key in
+                guard key.modifiers.intersection([.option, .command, .shift, .control]) == Shortcut.projectUp.modifiers else { return .ignored }
                 ring = true
-                model.move(group.id, by: key.key == .upArrow ? -1 : 1)
+                model.move(group.id, by: key.key == Shortcut.projectUp.key ? -1 : 1)
                 return .handled
             }
             .help(L.text("\(group.name)\n拖动可以调整顺序，也可以按 ⌥↑ 或 ⌥↓"))
