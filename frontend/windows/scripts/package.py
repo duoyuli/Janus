@@ -129,8 +129,9 @@ def build(version, app, repo, keys, secret):
         run(cargo, cwd=ROOT / "backend", env={**env, "JANUS_GITHUB_CLIENT_SECRET": secret})
     built = ROOT / "backend" / "target" / TARGET / "release"
     shutil.copy2(built / "janus.exe", app / "janus-server.exe")
-    # The service starts it from beside itself.
-    shutil.copy2(built / "janus-code-mode.exe", app / "janus-code-mode.exe")
+    # The service starts them from beside itself.
+    for helper in ("janus-code-mode.exe", "janus-file-text.exe"):
+        shutil.copy2(built / helper, app / helper)
 
 
 def add_node(app, cache):
@@ -158,7 +159,7 @@ def check(app, version, keys):
     # Without it a Chinese input method puts nothing into the window (docs/architecture/20261227-windows_app.md#windows_ui).
     if WINDOWS_10 not in (app / "Janus.exe").read_bytes():
         wrong.append("Janus.exe 的清单里没有 Windows 10 的 supportedOS")
-    for name in ("Janus.exe", "janus-server.exe", "janus-code-mode.exe", "node/node.exe"):
+    for name in ("Janus.exe", "janus-server.exe", "janus-code-mode.exe", "janus-file-text.exe", "node/node.exe"):
         if pe.machine(app / name) != pe.X64:
             wrong.append(f"{name} 不是 x64 的")
     said = (app / "Janus.dll").read_bytes()

@@ -32,6 +32,7 @@ sign=(codesign --force --sign "$identity")
 [ -n "${JANUS_SIGN_KEYCHAIN:-}" ] && sign+=(--keychain "$JANUS_SIGN_KEYCHAIN")
 "${sign[@]}" "$app/Contents/MacOS/janus-server"
 "${sign[@]}" "$app/Contents/MacOS/janus-code-mode"
+"${sign[@]}" "$app/Contents/MacOS/janus-file-text"
 "${sign[@]}" "$app/Contents/MacOS/janus-apple"
 "${sign[@]}" "$app"
 codesign --verify --deep --strict "$app"

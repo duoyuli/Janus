@@ -18,6 +18,7 @@ axum.workspace = true
 base64.workspace = true
 janus-agents.workspace = true
 janus-base.workspace = true
+janus-file-text.workspace = true
 janus-kernel.workspace = true
 janus-library.workspace = true
 janus-model.workspace = true

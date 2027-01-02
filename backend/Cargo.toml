@@ -44,6 +44,7 @@ janus-artifact-kit = { path = "crates/janus-artifact-kit" }
 janus-assets = { path = "crates/janus-assets" }
 janus-code-mode = { path = "crates/janus-code-mode" }
 janus-access = { path = "crates/janus-access" }
+janus-file-text = { path = "crates/janus-file-text" }
 janus-holding = { path = "crates/janus-holding" }
 janus-base = { path = "crates/janus-base" }
 janus-kernel = { path = "crates/janus-kernel" }
@@ -121,6 +122,8 @@ jiff.workspace = true
 # The MCP router's code mode (`run_code`): the service's side; its helper, the program
 # `janus-code-mode` of the same package, is built and installed beside `janus`.
 janus-code-mode.workspace = true
+# The text of a file sent to the steward: the same, with its own program `janus-file-text`.
+janus-file-text.workspace = true
 
 # Local builds: keep line tables for panics and backtraces, drop full debug info; dependencies get none.
 # For a debugger with full locals, override once: CARGO_PROFILE_DEV_DEBUG=full cargo build

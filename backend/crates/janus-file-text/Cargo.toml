@@ -1,0 +1,44 @@
+[package]
+name = "janus-file-text"
+description = "The text of a file somebody sent (Word, Excel, PowerPoint, PDF, plain text, what an archive lists), taken out in a process of its own (janus-file-text), and the service's side of it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+# The helper the service starts for each file, installed beside it.
+[[bin]]
+name = "janus-file-text"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+anyhow.workspace = true
+janus-base.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-util", "process", "rt", "time"] }
+unicode-normalization.workspace = true
+# Workbooks: .xlsx, .xlsb, .xls and .ods, with dates read as dates. It brings the next three.
+calamine = "0.41"
+encoding_rs = "0.8"
+quick-xml = "0.42"
+zip = { version = "9.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# PDF: an interpreter of pages that hands over each glyph with the character it stands for. Of the
+# pure Rust ones it alone read the old Chinese and Japanese encodings of invoices that embed no font
+# without failing, at a third of the size of the other that could.
+hayro-interpret = { version = "0.10", default-features = false, features = ["embed-cmaps", "embed-fonts"] }
+hayro-syntax = { version = "0.10", default-features = false, features = ["std"] }
+hayro-cmap = { version = "0.1", default-features = false }
+kurbo = "0.13"
+
+[dev-dependencies]
+# Writing a workbook as Excel did before 2007; calamine reads them with it.
+cfb = "0.17"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

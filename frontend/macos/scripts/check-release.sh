@@ -15,7 +15,7 @@ version="${1#v}"
 trial="${2:-}"
 app=Janus.app
 [ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version" ] || { echo "dist/Janus.app 不是 $version" >&2; exit 1; }
-for f in MacOS/Janus MacOS/janus-server MacOS/janus-code-mode MacOS/janus-apple Resources/node/bin/node; do
+for f in MacOS/Janus MacOS/janus-server MacOS/janus-code-mode MacOS/janus-file-text MacOS/janus-apple Resources/node/bin/node; do
   [ "$(lipo -archs "$app/Contents/$f")" = arm64 ] || { echo "$f 不是 arm64 的" >&2; exit 1; }
 done
 

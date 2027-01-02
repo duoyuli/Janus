@@ -1274,6 +1274,8 @@ fn running_state_is_held_by_the_kernel_or_a_service_object() {
         ("backend/crates/janus-base/src/config.rs", "RELEASE"),
         // Held while a process starts: what it guards, the table of descriptors, is the process's own.
         ("backend/crates/janus-base/src/process.rs", "STARTING"),
+        // The helper's own memory, which an allocator counts for the whole process; not of the service.
+        ("backend/crates/janus-file-text/src/main.rs", "MEMORY"),
     ];
     let mutable = ["Mutex<", "RwLock<", "Atomic", "OnceLock<", "OnceCell<", "RefCell<", "Cell<"];
     let mut found = Vec::new();

@@ -81,3 +81,14 @@ pub fn laid_over<T: Default + serde::Serialize + serde::de::DeserializeOwned>(ex
     }
     serde_json::from_value(v).expect("a valid record")
 }
+
+/// The program `name` that `cargo test` builds (`target/debug/<name>`), for tests that run it. A test
+/// binary sits somewhere below it, how deep depends on Cargo's build-directory layout
+/// (`target/debug/deps/` before 1.9x, `target/debug/build/<package>/<hash>/` after), so each folder
+/// above it is tried. A test run that did not build it (`cargo test -p` of one package) gets the place
+/// beside the test binary, and what runs it fails saying the program is missing.
+pub fn built(name: &str) -> std::path::PathBuf {
+    let exe = std::env::current_exe().expect("the test binary's path");
+    let found = exe.ancestors().skip(1).map(|d| d.join(name)).find(|p| p.is_file());
+    found.unwrap_or_else(|| exe.with_file_name(name))
+}
