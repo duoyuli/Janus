@@ -365,6 +365,13 @@ class SceneTest(unittest.TestCase):
         self.assertIn("空面板-打开", names)
         self.assertEqual(need, ["long_chat"])
 
+    def test_a_word_takes_the_rarer_scenes_only_when_asked_or_when_it_names_no_other(self):
+        rare = "改动-铺满"
+        self.assertNotIn(rare, inside.chosen(["改动"], False)[0])
+        if sys.platform == "darwin":
+            self.assertIn(rare, inside.chosen(["改动"], True)[0])
+            self.assertIn(rare, inside.chosen(["铺满"], False)[0])
+
 
 if __name__ == "__main__":
     unittest.main()

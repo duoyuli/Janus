@@ -106,10 +106,11 @@ def chosen(only, every):
     names, need = [], []
     if not only or any(w in scenes.START for w in only):
         names.append(scenes.START)
-    for scene in scenes.scenes():
-        wanted = [n for n in scene.names if (any(w in n for w in only) if only else scene.core or every)]
-        if scene.only and scene.only != sys.platform:
-            continue
+    here = [s for s in scenes.scenes() if not s.only or s.only == sys.platform]
+    # 一个词先找平时就量的；平时不量的，要么加 `--all`，要么只有它们叫这个名字。
+    usual = {w for w in only if any(w in n for s in here if s.core for n in s.names)}
+    for scene in here:
+        wanted = [n for n in scene.names if (any(w in n and (every or scene.core or w not in usual) for w in only) if only else scene.core or every)]
         names += wanted
         need += [p for p in scene.parts if wanted and p not in need]
     # 有下限的，下限也要量。
