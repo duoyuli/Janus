@@ -141,6 +141,8 @@ struct RunTalk<'a> {
 impl Talk for RunTalk<'_> {
     async fn tool(&mut self, name: &str, args: &Value) -> (String, bool) {
         self.wake.unanswered = self.unanswered();
+        let mut open = self.given.iter().rev().filter(|a| a.tx.is_some()).map(|a| &a.said);
+        self.wake.in_chat = open.find(|m| m.via.channel().is_some()).cloned();
         self.app.steward_tool(&mut self.wake, name, args, self.l).await
     }
 
