@@ -16,6 +16,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 新功能：「设置 › 通用」里有「快捷键」一段，点开「全部快捷键」能查到应用里的每个快捷键和什么时候能用；「发送消息」也移到这里。
 - 改进：「设置 › 关于」并进了「设置 › 通用」。最上面一行是版本和更新，点「自动更新 · 稳定版」改自动更新和更新渠道；下面依次是偏好、快捷键和帮助，新手引导、开始使用清单和反馈问题都在帮助里。
 - 改进：管家连接 Telegram 时，不扫码、直接搜到机器人点「开始」或发消息，它会回一句怎样连接：用电脑上的 Janus 里显示的二维码或链接打开对话，再点「开始」。代码过期了也一样。以前它没有反应，像是坏了。
+- 改进：Agent 用你添加的 MCP 时，经过的入口从 janus-tools 改名为 janus-mcp-router。以前的名字容易和 Janus 自带的工具（janus）弄混，现在看名字就知道它转接的是你添加的 MCP。你在 Agent 里对 janus-tools 点过「以后都允许」的，改名后会再问一次。
 - 数据版本升到 180。升级前照常自动备份。
 
 **Mac**
@@ -28,6 +29,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - New: Settings › General has a Keyboard Shortcuts part. Open All Shortcuts to look up every shortcut in the app and when it works; Send Messages has moved there too.
 - Improved: Settings › About is now part of Settings › General. The version and updates are in one row at the top; press "Automatic Updates · Stable" to change automatic updates and the update channel. Preferences, Keyboard Shortcuts and Help follow; the guide, the Get Started checklist and Report a Problem are all in Help.
 - Improved: while the steward is being connected to Telegram, finding the bot by search and pressing Start or writing to it, without the code, now gets a reply on how to connect: open the chat with the code or link shown in Janus on your computer, then press Start. So does a code that has expired. Before, the bot said nothing and seemed broken.
+- Improved: the entry agents go through to use the MCP servers you added is now called janus-mcp-router instead of janus-tools. The old name was easy to mistake for Janus's own tools (janus); the new one says it connects to the MCP servers you added. If you told an agent to always allow janus-tools, it will ask once more under the new name.
 - The data version is now 180. A backup is made before the upgrade, as always.
 
 ## 2027.01.01

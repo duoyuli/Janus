@@ -1,4 +1,4 @@
-//! What `janus-tools` says of the servers behind it, after magpie's MCP router (`HubLine`,
+//! What `janus-mcp-router` says of the servers behind it, after magpie's MCP router (`HubLine`,
 //! `hubDetails`): a line naming each server and what it is for, then a line for each with its
 //! tools, within a budget. The agent sees only `find_tools`, `call_tool` and `run_code`, so these
 //! words, in `initialize`'s instructions and in `find_tools`' description, are how its model
@@ -70,7 +70,8 @@ pub fn line(servers: &[Server], lang: Lang) -> String {
     if servers.is_empty() {
         return String::new();
     }
-    let head = tr!(lang, "Janus 资源库的 MCP 服务器：", "Tools of the Janus library's MCP servers: ");
+    let head =
+        tr!(lang, "转接用户添加到 Janus 的 MCP 服务器：", "Connects to the MCP servers the user added to Janus: ");
     let sep = lang.pick("、", ", ");
     let (open, close) = (lang.pick("（", " ("), lang.pick("）", ")"));
     let end = lang.pick("。", ".");
@@ -275,7 +276,7 @@ mod tests {
             ),
         ];
         let say = instructions(&servers, Lang::En);
-        assert!(say.starts_with("Tools of the Janus library's MCP servers: exa (Web search and crawling), context7 (Up-to-date docs for libraries)."), "{say}");
+        assert!(say.starts_with("Connects to the MCP servers the user added to Janus: exa (Web search and crawling), context7 (Up-to-date docs for libraries)."), "{say}");
         assert!(
             say.contains(
                 "- exa: Web search and crawling, for current information. Tools: web_search_exa (Search the web)."
@@ -284,7 +285,10 @@ mod tests {
         );
         assert!(say.contains("find_tools") && say.contains("call_tool") && say.contains("run_code"), "{say}");
         let zh = instructions(&servers, Lang::Zh);
-        assert!(zh.starts_with("Janus 资源库的 MCP 服务器：exa（Web search and crawling）、context7（"), "{zh}");
+        assert!(
+            zh.starts_with("转接用户添加到 Janus 的 MCP 服务器：exa（Web search and crawling）、context7（"),
+            "{zh}"
+        );
         assert!(zh.contains("run_code"), "{zh}");
         let none = instructions(&[server("exa", "Web search", &[])], Lang::Zh);
         assert!(!none.contains("run_code"), "nothing for a script to call: {none}");

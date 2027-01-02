@@ -570,7 +570,7 @@ class Fake:
         for line in self.calls().splitlines():
             if line.startswith("mcp "):
                 for s in json.loads(line[4:]):
-                    if s.get("name") != "janus-tools" and re.search(rf"/mcp/(run|solo)/{re.escape(run)}/", s.get("url", "")):
+                    if s.get("name") != "janus-mcp-router" and re.search(rf"/mcp/(run|solo)/{re.escape(run)}/", s.get("url", "")):
                         out.append(s["url"])
         return out
 

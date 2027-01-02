@@ -1,4 +1,4 @@
-//! The MCP router (`janus-tools`): one MCP endpoint per run serving each session the MCP servers
+//! The MCP router (`janus-mcp-router`): one MCP endpoint per run serving each session the MCP servers
 //! pinned in its member's snapshot (the whole library), whatever their transport, in place of
 //! handing each server to each session. After magpie's MCP router, the agent is given three tools
 //! and never the servers' own: `find_tools` finds them (`find`), `call_tool` runs one by name, and
@@ -63,8 +63,8 @@ const CALL_WAIT: Duration = janus_code_mode::Limits::DEFAULT.wait;
 /// What separates a server's name from its tool's in the names the router gives.
 const SEP: &str = "__";
 /// The longest name the router gives: models take tool names of at most 64 characters, and
-/// agents put `mcp__janus-tools__` (18) in front of a name they are given directly.
-const NAME_MAX: usize = 46;
+/// agents put `mcp__<server>__` in front of a name they are given directly.
+const NAME_MAX: usize = 64 - "mcp____".len() - janus_library::MCP_ROUTER.len();
 
 /// One tool of a server behind the router: its server as the library has it now, its own name,
 /// the name the router gives it (`routed_name`) and its definition as the server listed it.
@@ -227,16 +227,30 @@ pub(crate) fn only_reads(tool: &str) -> bool {
 /// A plain name splits at its first `__`, so a server name holding `__` or ending in `_` always
 /// takes the hash (server `a_` with tool `b` and server `a` with tool `_b` would both be `a___b`).
 pub fn routed_name(server: &str, tool: &str) -> String {
+    let (name, hash) = whole_name(server, tool);
+    let plain = name == format!("{server}{SEP}{tool}");
+    if plain && name.len() <= NAME_MAX && !server.contains(SEP) && !server.ends_with('_') {
+        return name;
+    }
+    format!("{}_{hash}", &name[..name.len().min(NAME_MAX - hash.len() - 1)])
+}
+
+/// A tool's name before it is cut to fit, and the hash a cut one ends with.
+fn whole_name(server: &str, tool: &str) -> (String, String) {
     let clean = |s: &str| {
         s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect::<String>()
     };
-    let plain = format!("{server}{SEP}{tool}");
-    let name = format!("{}{SEP}{}", clean(server), clean(tool));
-    if name == plain && name.len() <= NAME_MAX && !server.contains(SEP) && !server.ends_with('_') {
-        return name;
-    }
     let hash = janus_base::util::hex(&Sha256::digest(format!("{server}\0{tool}").as_bytes())[..4]);
-    format!("{}_{hash}", &name[..name.len().min(NAME_MAX - hash.len() - 1)])
+    (format!("{}{SEP}{}", clean(server), clean(tool)), hash)
+}
+
+/// Whether `name` is the tool's own name whole, or cut at another length than `NAME_MAX`. How much fits
+/// changes with the router's name, and a name once given stays in saved scripts and in an agent's session.
+/// Scripts write `-` as `_`.
+fn goes_by(t: &Routed, name: &str) -> bool {
+    let (whole, hash) = whole_name(&t.item.name, &t.tool);
+    let (whole, name) = (whole.replace('-', "_"), name.replace('-', "_"));
+    name == whole || name.rsplit_once('_').is_some_and(|(cut, end)| end == hash && whole.starts_with(cut))
 }
 
 /// The run has stopped: no server starts for it any more.

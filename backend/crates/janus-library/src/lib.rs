@@ -511,7 +511,10 @@ impl Library {
             bail!("这个资源不是 MCP 服务器");
         }
         let name = str_of(body, "name").to_string();
-        mcp::check_name(&name)?;
+        // One added before Janus took its name keeps it until the person renames it.
+        if prev.as_ref().is_none_or(|p| p.name != name) {
+            mcp::check_name(&name)?;
+        }
         self.check_free_name(ResourceKind::Mcp, &name, id)?;
         // A variable's value: a string sets it (an empty one clears it); none keeps the saved
         // value, for a client that never read it.

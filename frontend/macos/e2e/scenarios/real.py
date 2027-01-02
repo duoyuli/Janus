@@ -23,7 +23,7 @@ from scenarios import scenario
 GOAL = ("给 calc.py 增加 mod(a, b)：返回 a 除以 b 的余数，b 为 0 时抛出 ZeroDivisionError；"
         "在 test_calc.py 补上对应测试，并运行 python3 -m unittest 确认全部通过；写测试之前先在 janus-skills 里找这个项目的测试约定，照着写。"
         "这是一次团队协作演练：请把实现交给研发协作者，再请质量协作者独立验证，你自己不要改文件。"
-        "质量协作者开始验证前，先调用 janus-tools 里的 probe__echo 工具，text 写「开始验证」。"
+        "质量协作者开始验证前，先调用 janus-mcp-router 里的 probe__echo 工具，text 写「开始验证」。"
         "派出子任务之前，你（负责人）先运行一次 `touch {mark}`（项目目录之外的一个标记文件，不算改项目文件）。")
 # Several skills, all of which reach the agents through the janus-skills router.
 ROUTED_SKILLS = [f"e2e-skill-{i}" for i in range(11)]
@@ -78,7 +78,7 @@ def real(ctx, c):
         lead_tools = [e["data"]["tool"] for e in events if e["type"] == "lead.routed"]
         c(True, f"负责人派出后调用的资源库工具：{lead_tools or '没有调用'}")
         routed = [e for e in events if e["type"] == "mcp.routed" and (e.get("data") or {}).get("tool") == "probe__echo"]
-        c(routed and not routed[0]["data"].get("error"), f"真实的 Agent 经 janus-tools 调用了资源库工具：{[e.get('subtask') or '负责人' for e in routed]}")
+        c(routed and not routed[0]["data"].get("error"), f"真实的 Agent 经 janus-mcp-router 调用了资源库工具：{[e.get('subtask') or '负责人' for e in routed]}")
         # Codex and Claude Code list the skills they loaded as commands (Codex `$<name>`, Claude Code
         # `janus:<name>`). The eleven skills sit hidden under janus-skills, so each must show
         # the router and none of them: Codex skips hidden folders when it walks a skill root

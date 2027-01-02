@@ -1,4 +1,4 @@
-//! The library reaches every digital employee through the MCP router (`janus-tools`): no server is
+//! The library reaches every digital employee through the MCP router (`janus-mcp-router`): no server is
 //! handed to a session; the run's router serves them behind `find_tools` and `call_tool`, and its
 //! instructions name each server and its tools. A command server starts on use, shared by the
 //! run's sessions, in the run's working directory and a sandbox of its own, found without starting
@@ -97,7 +97,7 @@ async fn url_servers_are_reached_by_the_router_with_their_values() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Names fit what models take after an agent's `mcp__janus-tools__` prefix; a long or cleaned name
+/// Names fit what models take after an agent's `mcp__janus-mcp-router__` prefix; a long or cleaned name
 /// is cut and ends with a hash of the original, so two tools never share one.
 #[test]
 fn routed_names_fit_and_stay_apart() {
@@ -106,7 +106,7 @@ fn routed_names_fit_and_stay_apart() {
     let long = "a".repeat(40);
     let one = routed_name(&long, "list_open_pull_requests_for_repository");
     let two = routed_name(&long, "list_open_pull_requests_for_organization");
-    assert!(one.len() <= 46 && two.len() <= 46, "{one} {two}");
+    assert!(one.len() <= 41 && two.len() <= 41, "{one} {two}");
     assert_ne!(one, two);
     assert_eq!(one, routed_name(&long, "list_open_pull_requests_for_repository"), "the same every run");
     assert_ne!(routed_name("fs", "read.file"), routed_name("fs", "read_file"), "cleaned names don't collide");
