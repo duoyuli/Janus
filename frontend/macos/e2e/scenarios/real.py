@@ -21,14 +21,14 @@ from scenarios import scenario
 # The goal is small enough for the lead alone, which would then do it itself; this smoke test is
 # about a real lead working with real collaborators, so the goal asks for delegation.
 GOAL = ("给 calc.py 增加 mod(a, b)：返回 a 除以 b 的余数，b 为 0 时抛出 ZeroDivisionError；"
-        "在 test_calc.py 补上对应测试，并运行 python3 -m unittest 确认全部通过；写测试之前先在 janus-skills 里找这个项目的测试约定，照着写。"
+        "在 test_calc.py 补上对应测试，并运行 python3 -m unittest 确认全部通过；写测试之前先在 janus-skill-router 里找这个项目的测试约定，照着写。"
         "这是一次团队协作演练：请把实现交给研发协作者，再请质量协作者独立验证，你自己不要改文件。"
         "质量协作者开始验证前，先调用 janus-mcp-router 里的 probe__echo 工具，text 写「开始验证」。"
         "派出子任务之前，你（负责人）先运行一次 `touch {mark}`（项目目录之外的一个标记文件，不算改项目文件）。")
-# Several skills, all of which reach the agents through the janus-skills router.
+# Several skills, all of which reach the agents through the janus-skill-router router.
 ROUTED_SKILLS = [f"e2e-skill-{i}" for i in range(11)]
 # A skill the goal needs without naming it or echoing its description: the goal says to look in
-# janus-skills, and the agents have to find this one in its catalog among the others. Whether an
+# janus-skill-router, and the agents have to find this one in its catalog among the others. Whether an
 # agent looks there unasked is the model's choice (a real one once did not), not Janus's: the goal
 # asks, so the check is of the catalog and the read. Following it leaves a mark the test can see.
 CONVENTIONS = {
@@ -80,7 +80,7 @@ def real(ctx, c):
         routed = [e for e in events if e["type"] == "mcp.routed" and (e.get("data") or {}).get("tool") == "probe__echo"]
         c(routed and not routed[0]["data"].get("error"), f"真实的 Agent 经 janus-mcp-router 调用了资源库工具：{[e.get('subtask') or '负责人' for e in routed]}")
         # Codex and Claude Code list the skills they loaded as commands (Codex `$<name>`, Claude Code
-        # `janus:<name>`). The eleven skills sit hidden under janus-skills, so each must show
+        # `janus:<name>`). The eleven skills sit hidden under janus-skill-router, so each must show
         # the router and none of them: Codex skips hidden folders when it walks a skill root
         # (HiddenDirectoryPolicy::Skip), Claude Code reads a plugin's skills one level deep. What the
         # real Pi lists, `real-pi` checks.
@@ -89,7 +89,7 @@ def real(ctx, c):
             if e["type"] == "session.commands":
                 names = [x.get("name", "") for x in (e.get("data") or {}).get("commands", [])]
                 by_agent.setdefault("codex" if e["actor"] == "lead" else MEMBERS.get(e["actor"]), set()).update(names)
-        for agent, router in (("codex", "$janus-skills"), ("claude", "janus:janus-skills")):
+        for agent, router in (("codex", "$janus-skill-router"), ("claude", "janus:janus-skill-router")):
             names = by_agent.get(agent, set())
             leaked = sorted(n for n in names if any(n.endswith(s) for s in ROUTED_SKILLS))
             c(router in names and not leaked,
@@ -97,7 +97,7 @@ def real(ctx, c):
         # The skill trigger: some session found calc-test-conventions in the catalog and read it.
         used = [e for e in events if e["type"] == "skill.used"]
         c(any(e["data"]["item"] == conventions["id"] for e in used),
-          f"真实 Agent 从 janus-skills 的目录里找到了任务用得上的 Skill 并读了它：{[(e.get('subtask') or e['actor'], e['data']['skill']) for e in used]}")
+          f"真实 Agent 从 janus-skill-router 的目录里找到了任务用得上的 Skill 并读了它：{[(e.get('subtask') or e['actor'], e['data']['skill']) for e in used]}")
         # How the agents told of their work, and what of it was committed.
         with open(os.path.join(ctx.report, "real-files.jsonl"), "w") as f:
             for e in events:

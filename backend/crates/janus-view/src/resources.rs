@@ -171,7 +171,10 @@ pub fn resources(
         skills: Section {
             title: l.pick("Skill", "Skills").into(),
             caption: l
-                .pick("经 janus-skills 交给会话，用到才读", "Handed over through janus-skills, read when needed")
+                .pick(
+                    "经 janus-skill-router 交给会话，用到才读",
+                    "Handed over through janus-skill-router, read when needed",
+                )
                 .into(),
             empty: if skill_rows.is_empty() {
                 empty(("这个会话没有资源库的 Skill", "This session has no skills from the library"))

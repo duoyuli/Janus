@@ -15,7 +15,7 @@ internal sealed class Looking : Observable
     public HashSet<string> Open { get; } = [];
 }
 
-/// <summary>Settings › 资源库: the skills and the MCP servers, a tab each. Everything in it is for everyone, reached on demand through one entry for skills (`janus-skills`) and one for servers
+/// <summary>Settings › 资源库: the skills and the MCP servers, a tab each. Everything in it is for everyone, reached on demand through one entry for skills (`janus-skill-router`) and one for servers
 /// (`janus-mcp-router`), which the question mark explains. Each tab ends with 推荐.</summary>
 public sealed partial class LibraryPage : View
 {
@@ -57,7 +57,7 @@ public sealed partial class LibraryPage : View
     }
 
     private static string[] How(LibraryKind kind) => kind == LibraryKind.Skill ? [
-        L.Text("Agent 只多看到一项 janus-skills，它列出有哪些 Skill、各自什么时候用。"),
+        L.Text("Agent 只多看到一项 janus-skill-router，它列出有哪些 Skill、各自什么时候用。"),
         L.Text("用得上时才读那个 Skill 的完整说明，加得多也不占上下文。"),
         L.Text("Agent 靠描述找 Skill，描述里写清楚什么时候用。"),
     ] : [

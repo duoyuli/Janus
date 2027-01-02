@@ -1112,6 +1112,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "在别的设备上看 Artifact 不再有开关，做得到的系统上一直能看：删掉存着的那项设置（other_devices），以前关掉过的也变成能看",
         steps: &[Step::Sql("DELETE FROM configs WHERE kind = 'other_devices';")],
     },
+    Migration {
+        version: 181,
+        name: "资源包里列出 Skill 的那一项从 janus-skills 改名 janus-skill-router：已有的任务、对话、值班和记忆整理的资源包里，文件夹和它的 SKILL.md 改成新名字，事件和 Agent 自己的记录里记下的路径、会话列出的命令跟着改",
+        steps: &[Step::Home(relocate::skill_router::the_skill_catalog_is_a_router)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

@@ -195,8 +195,8 @@ def real_pi(ctx, c):
             c("你是 Janus 团队的协作者" in system, "系统提示里有 Janus 的协作约定（--append-system-prompt）")
             listed = [n for n in system.split("<name>")[1:] if "</name>" in n]
             listed = [n.split("</name>", 1)[0] for n in listed]
-            c(listed == ["janus-skills"] and skill["name"] != "janus-skills",
-              f"Pi 列出的 Skill 只有 janus-skills 路由，资源库的 Skill 收在它下面（{listed}）")
+            c(listed == ["janus-skill-router"] and skill["name"] != "janus-skill-router",
+              f"Pi 列出的 Skill 只有 janus-skill-router 路由，资源库的 Skill 收在它下面（{listed}）")
             sent = json.dumps(model.requests, ensure_ascii=False)
             c("/mcp/" not in sent and "Bearer" not in sent, "看板的地址和令牌不出现在发给模型的请求里")
             c(not os.path.exists(mark), "工作目录里 .pi 的扩展没有加载（--no-approve）")

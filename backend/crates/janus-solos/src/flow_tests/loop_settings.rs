@@ -134,7 +134,7 @@ impl Scene {
     fn has_skill(&self, name: &str) -> Option<String> {
         let member: janus_session::Member = serde_json::from_value(self.member()).unwrap();
         let bundle = RecordKind::Solo(SoloKind::Loop).dirs(&self.h.solos.k.cfg.layout, &self.solo).bundle("lead");
-        let skills = bundle.join(member.kind.profile().skills_dir).join("janus-skills/.skills");
+        let skills = bundle.join(member.kind.profile().skills_dir).join("janus-skill-router/.skills");
         std::fs::read_to_string(skills.join(name).join("SKILL.md")).ok()
     }
 

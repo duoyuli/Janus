@@ -1,11 +1,11 @@
 # 资源库
 
-资源库存着用户添加的 Skill 和 MCP 服务器，每一项都给所有人用：数字员工、直接使用的 Agent 和管家。Agent 只看到两个入口：Skill 目录 `janus-skills` 和 MCP 路由 `janus-mcp-router`，资源库再大，会话里也只多这两样。本文的 Run 指一次任务、对话或值班。为什么这样做，见[决策：资源库只经两个路由提供](../decisions/20261223-resource_library.md)；凭据和第三方内容的边界见[安全边界](../operations/20261031-security.md#library)。
+资源库存着用户添加的 Skill 和 MCP 服务器，每一项都给所有人用：数字员工、直接使用的 Agent 和管家。Agent 只看到两个入口：Skill 目录 `janus-skill-router` 和 MCP 路由 `janus-mcp-router`，资源库再大，会话里也只多这两样。本文的 Run 指一次任务、对话或值班。为什么这样做，见[决策：资源库只经两个路由提供](../decisions/20261223-resource_library.md)；凭据和第三方内容的边界见[安全边界](../operations/20261031-security.md#library)。
 
 ```mermaid
 flowchart LR
   来源["新建、本机文件夹、GitHub、推荐"] --> 资源库
-  资源库 -->|开始时把 Skill 复制成资源包| skills["janus-skills：目录"]
+  资源库 -->|开始时把 Skill 复制成资源包| skills["janus-skill-router：目录"]
   资源库 -->|开始时记下有哪些服务器| tools["janus-mcp-router：三个工具"]
   skills --> Agent
   tools --> Agent
@@ -15,7 +15,7 @@ flowchart LR
 <a id="resources"></a>
 ## 资源
 
-一项资源是一个 [`Resource`](../../backend/crates/janus-library/src/lib.rs)。类型、来源和版本都是字段，不从 id 读出；同类里名字唯一，就是 Agent 看到的名字。`janus`（Janus 内置的工具）、`janus-mcp-router`（转接资源库的 MCP 服务器）和 `janus-skills` 留给 Janus；名字被占用之前就叫这个的服务器照常能用，改名时才要避开。
+一项资源是一个 [`Resource`](../../backend/crates/janus-library/src/lib.rs)。类型、来源和版本都是字段，不从 id 读出；同类里名字唯一，就是 Agent 看到的名字。`janus`（Janus 内置的工具）、`janus-mcp-router`（转接资源库的 MCP 服务器）和 `janus-skill-router`（列出资源库的 Skill）留给 Janus；名字被占用之前就叫这个的服务器和 Skill 照常能用，改名时才要避开。
 
 - 修改一次只做一件，页面上的操作和后台检查不会交叉。
 - Skill 的内容按哈希存放，存下就不再改：编辑和更新都是新的一份，没有资源用到的旧内容会清掉（[`skill/store.rs`](../../backend/crates/janus-library/src/skill/store.rs)）。
@@ -63,7 +63,7 @@ Agent 自带的 Skill 和 MCP，以及工作目录里的项目 Skill，由 Agent
 <a id="skill_router"></a>
 ## Skill 目录
 
-资源包里的 Skill 放在隐藏目录下，Agent 自己扫描不到，只看到一个 `janus-skills`（[`skill/router.rs`](../../backend/crates/janus-library/src/skill/router.rs)）。
+资源包里的 Skill 放在隐藏目录下，Agent 自己扫描不到，只看到一个 `janus-skill-router`（[`skill/router.rs`](../../backend/crates/janus-library/src/skill/router.rs)）。
 
 - 它的描述是 Agent 唯一一直看得到的部分，所以先写何时读它，再尽量多列名字和描述片段。各家对描述有长度上限，超过会被拒绝或截断。
 - 正文是目录：不大时逐行列出每个 Skill；大了只列名字，描述放进 `catalog.txt` 让 Agent 用 grep 找，读一次的开销就不随资源库增长。
