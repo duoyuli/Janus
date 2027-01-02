@@ -120,6 +120,7 @@ pub(super) static PROFILE: Profile = Profile {
     instructions: InstructionChannel::System,
     launch_opening: Some(launch_opening),
     own_server: None,
+    asks_mcp_with: None,
     trusts_workspaces: false,
     refuses,
     // Tried on 2027-01-01: with its session file deleted it answers as for any session, and remembers nothing.

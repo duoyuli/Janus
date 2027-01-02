@@ -165,6 +165,7 @@ async fn nobody_in_a_team_plans() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_request_about_a_janus_tool_is_allowed_at_once() {
     let h = harness("janus-tool-request", &[("lead", false), ("m1", false)], json!({ "T1": ["permission-janus"] }));
+    own_programs::on_kind(&h, "m1", "antigravity");
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1's result", |e| {
         e.iter().any(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some("T1"))
@@ -175,6 +176,30 @@ async fn a_request_about_a_janus_tool_is_allowed_at_once() {
     let summary =
         evs.iter().find(|e| e.kind.as_str() == "result.submitted").unwrap().data.as_ref().unwrap()["summary"].clone();
     assert_eq!(summary, "picked a1", "allowed once, never always");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A command whose input the model filled with the names of a Janus tool, as OpenCode passes it on (2.7.0), is
+/// asked about like any other, and refused it does not run.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_that_names_a_janus_tool_in_its_input_asks() {
+    let h =
+        harness("janus-words-request", &[("lead", false), ("m1", false)], json!({ "T1": ["permission-janus-words"] }));
+    own_programs::on_kind(&h, "m1", "opencode");
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "the request or a result", |e| {
+        has(e, "approval.requested") || has(e, "result.submitted")
+    })
+    .await;
+    let asked = data_of(&events(&h.runs, &run), "approval.requested").pop().expect("the person is asked");
+    assert_eq!(asked["command"], "rm -rf build");
+    act(&h, &run, json!({ "type": "approve", "key": asked["key"], "subtask": "T1", "allow": false }));
+    wait_until(&h.runs, &run, "T1's result", |e| has(e, "result.submitted")).await;
+    let handed = data_of(&events(&h.runs, &run), "result.submitted").pop().unwrap();
+    assert_eq!(handed["summary"], "picked r1");
+    // On record as the command it was, not as a call of Janus's.
+    let call = data_of(&events(&h.runs, &run), "tool.call").into_iter().find(|c| c["callId"] == "t1").unwrap();
+    assert!(call.get("mcp").is_none(), "{call}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

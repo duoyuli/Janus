@@ -224,7 +224,7 @@ extension PickRow where Lead == EmptyView {
 
 extension View {
     package func pickRow() -> some View {
-        padding(.horizontal, 9).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        padding(.horizontal, 9).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).focusRing()
     }
 }
 

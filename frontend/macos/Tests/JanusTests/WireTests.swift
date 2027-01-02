@@ -138,9 +138,10 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(TidyChangeKind.allCases.map(\.rawValue)) == kinds)
 }
 
-/// What a row of the steward's conversation is: a message's kind, or the summary row the view adds.
+/// What a row of the steward's conversation is: a message's kind, or the summary row the view adds. What a turn cut off had
+/// done is served as a reply (`view/mod.rs`), so the app never hears of its kind.
 @Test func stewardMessagesMatchTheBackend() throws {
-    #expect(Set(StewardMessageKind.allCases.map(\.rawValue)) == (try backendEnum("MessageKind")).union(["summary"]))
+    #expect(Set(StewardMessageKind.allCases.map(\.rawValue)) == (try backendEnum("MessageKind")).subtracting(["cut_off"]).union(["summary"]))
 }
 
 /// What a stretch on a task's timeline is.
