@@ -7,7 +7,7 @@ use crate::store::channels::ChannelKind;
 use crate::testkit::typed;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use janus_base::lang::Lang;
@@ -44,6 +44,12 @@ pub struct Script {
     pub picture: Vec<u8>,
     /// How the next of them goes wrong half way.
     pub cut: Option<Cut>,
+    /// Each file the bot sent: what it is called, and what it is.
+    pub given: Vec<(String, Vec<u8>)>,
+    /// How the next of them goes wrong half way.
+    pub cut_given: Option<Cut>,
+    /// How many that went silent are still being sent.
+    pub held: usize,
     /// What was sent to the bot and no poll moved past yet.
     updates: Vec<Value>,
     /// The last number given to an update or a message.
@@ -92,6 +98,22 @@ pub struct Telegram {
     script: Arc<Mutex<Script>>,
 }
 
+/// A file being sent that nobody reads, until whoever sends it gives up.
+struct Held(Telegram);
+
+impl Held {
+    fn new(t: &Telegram) -> Held {
+        t.script().held += 1;
+        Held(t.clone())
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.script().held -= 1;
+    }
+}
+
 fn refused(code: u16, said: &str) -> Response {
     let body = json!({ "ok": false, "error_code": code, "description": said });
     (StatusCode::from_u16(code).unwrap(), axum::Json(body)).into_response()
@@ -114,8 +136,33 @@ fn readable(html: &str) -> bool {
     open.is_empty()
 }
 
-async fn asked(State(t): State<Telegram>, Path((bot, method)): Path<(String, String)>, body: Bytes) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+async fn asked(
+    State(t): State<Telegram>,
+    Path((bot, method)): Path<(String, String)>,
+    h: HeaderMap,
+    body: axum::body::Body,
+) -> Response {
+    let cut = if method == "sendDocument" { t.script().cut_given.take() } else { None };
+    if let Some(cut) = cut {
+        t.script().calls.push((method, json!("cut")));
+        return match cut {
+            // Answered without an end, the connection is closed with the rest of the file on its way.
+            Cut::Dropped => {
+                let gone = tokio_stream::once(Err::<Bytes, _>(std::io::Error::other("dropped")));
+                axum::body::Body::from_stream(gone).into_response()
+            }
+            Cut::Silent => {
+                let _held = (body, Held::new(&t));
+                std::future::pending().await
+            }
+        };
+    }
+    let Ok(raw) = axum::body::to_bytes(body, usize::MAX).await else { return StatusCode::BAD_REQUEST.into_response() };
+    let form = super::form_of(&h, &raw);
+    let body: Value = match &form[..] {
+        [] => serde_json::from_slice(&raw).unwrap_or(Value::Null),
+        fields => fields.iter().filter(|f| f.file.is_none()).map(|f| (f.name.clone(), json!(f.text()))).collect(),
+    };
     let wait = {
         let mut s = t.script();
         s.calls.push((method.clone(), body.clone()));
@@ -177,6 +224,11 @@ async fn asked(State(t): State<Telegram>, Path((bot, method)): Path<(String, Str
                 Some(_) => s.sent.insert(id, body),
             };
             json!({ "message_id": id })
+        }
+        "sendDocument" => {
+            let file = form.into_iter().find(|f| f.name == "document").unwrap();
+            s.given.push((file.file.unwrap(), file.content));
+            json!({ "message_id": s.number() })
         }
         "getFile" => json!({ "file_id": body["file_id"], "file_path": "photos/file_1.png" }),
         "answerCallbackQuery" | "sendChatAction" => json!(true),

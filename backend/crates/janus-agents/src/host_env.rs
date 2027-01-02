@@ -12,7 +12,7 @@ use crate::{Agent, Agents};
 use anyhow::{Context, Result, bail};
 use janus_base::config::DEFAULT_HOME;
 use janus_base::layout::Sandbox;
-use janus_base::paths::{Written, said_on};
+use janus_base::paths::{Written, is_under, said_on};
 use janus_base::process::StartAsync;
 use janus_base::sys::{NAMED_FILES, Os, RealPath, file_number, is_systems_own, leads_to, remove_link};
 use janus_base::turn::Turns;
@@ -414,6 +414,19 @@ impl Agents {
         hidden.extend(self.janus_in_host());
         hidden.extend(kind.into_iter().flat_map(|k| k.profile().never_linked).map(|p| p.to_string()));
         Ok(Rules { hidden })
+    }
+
+    /// Whether `file`, where it is with every link followed, is something the person's list keeps from the
+    /// agents; a path on the list that is a link keeps what it leads to, too.
+    pub fn is_kept_from_agents(&self, file: &Path) -> Result<bool> {
+        let host = &self.k.cfg.host_home;
+        let host = host.real_path().unwrap_or_else(|_| host.clone());
+        Ok(self
+            .hidden_changes()?
+            .all()
+            .iter()
+            .map(|rel| host.at(rel))
+            .any(|listed| is_under(file, &listed) || listed.real_path().is_ok_and(|real| is_under(file, &real))))
     }
 
     /// Where Janus keeps its data in the home folder, never mirrored: the default place, and the
@@ -1156,5 +1169,28 @@ mod tests {
         assert_eq!(v["agent"]["code"].as_i64(), Some(1), "~/.codex is hidden by default: {v}");
         assert!(v["agent"]["output"].as_str().unwrap().starts_with("vim"), "{v}");
         assert!(app.try_host_command("  ").await.is_err());
+    }
+
+    /// What is on the list is kept, what is in it and what a link on it leads to; one beside it with a longer name is
+    /// not, nor a default the person took out.
+    #[test]
+    fn a_file_kept_from_agents_is_known_by_where_it_is() {
+        let dir = janus_base::testkit::scratch::dir("host_env_kept");
+        let app = crate::testkit::agents(&dir.join("home"));
+        let home = app.k.cfg.host_home.clone();
+        for at in ["private/a.txt", "private-not/a.txt", "elsewhere/b.txt"] {
+            std::fs::create_dir_all(home.join(at).parent().unwrap()).unwrap();
+            std::fs::write(home.join(at), "x").unwrap();
+        }
+        janus_base::sys::link(home.join("elsewhere"), home.join("linked")).unwrap();
+        let kept = |at: &str| app.is_kept_from_agents(&home.join(at).real_path().unwrap()).unwrap();
+        assert!(!kept("private/a.txt"));
+        app.save_host_env(&json!({ "paths": ["private", "linked"] })).unwrap();
+        assert!(kept("private/a.txt") && kept("private") && !kept("private-not/a.txt"));
+        assert!(kept("linked/b.txt") && kept("elsewhere/b.txt"));
+        let codex = home.real_path().unwrap().join(".codex/auth.json");
+        assert!(!app.is_kept_from_agents(&codex).unwrap(), "taken out of the list");
+        app.save_host_env(&json!({ "paths": null })).unwrap();
+        assert!(app.is_kept_from_agents(&codex).unwrap() && !kept("private/a.txt"));
     }
 }

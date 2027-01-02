@@ -1,11 +1,11 @@
 //! Tencent's iLink Bot API, the way `@tencent-weixin/openclaw-weixin` 2.4.10 speaks it (its
 //! `docs/protocol_zh_CN.md` and `src/api/api.ts`): HTTPS and JSON, long polls started from here.
 //! Only what the steward needs: binding by QR code, receiving, fetching a picture or a file sent to it,
-//! sending text, typing, and the start and stop notices. No token, context token, confirmation
+//! sending text and files, typing, and the start and stop notices. No token, context token, confirmation
 //! code, picture address or key ever goes into an error: errors drop the URL (`without_url`),
 //! and nothing here logs a request.
 
-use crate::channels::{Attached, Incoming, Media, Taking, Unfetched};
+use crate::channels::{Attached, Giving, Incoming, Media, Taking, Unfetched, Unsent};
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use serde_json::{Value, json};
@@ -144,6 +144,41 @@ impl Unsealing {
     }
 }
 
+/// AES-128-ECB with PKCS7 padding, as the CDN takes what is sent, as it is read.
+struct Sealing {
+    cipher: aes::Aes128,
+    /// Less than a block, not given on yet.
+    held: Vec<u8>,
+}
+
+impl Sealing {
+    fn new(key: &[u8; 16]) -> Sealing {
+        use aes::cipher::KeyInit;
+        Sealing { cipher: aes::Aes128::new(key.into()), held: vec![] }
+    }
+
+    /// How long `size` bytes are sealed.
+    fn length(size: u64) -> u64 {
+        (size / 16 + 1) * 16
+    }
+
+    /// What can be given on once `bytes` came too; all of it when they are the `last`.
+    fn more(&mut self, bytes: &[u8], last: bool) -> Vec<u8> {
+        use aes::cipher::BlockCipherEncrypt;
+        self.held.extend_from_slice(bytes);
+        if last {
+            let pad = 16 - self.held.len() % 16;
+            self.held.resize(self.held.len() + pad, pad as u8);
+        }
+        let rest = self.held.split_off(self.held.len() / 16 * 16);
+        let mut out = std::mem::replace(&mut self.held, rest);
+        for block in out.as_chunks_mut::<16>().0 {
+            self.cipher.encrypt_block(block.into());
+        }
+        out
+    }
+}
+
 /// A file or a video of a message, as openclaw-weixin finds it: one without its key cannot be read, and is not
 /// fetched (`fetch_media` refuses an empty address).
 fn attached(item: &Value, name: &str) -> Attached {
@@ -215,6 +250,23 @@ pub struct Updates {
     pub cursor: String,
     /// How long the next poll may wait, as iLink suggests.
     pub next_wait: Option<Duration>,
+}
+
+/// The MD5 of `file`, in hex: what the CDN checks it by.
+async fn md5_of(file: &Giving<'_>) -> Result<String> {
+    use md5::Digest;
+    let mut from = file.open()?;
+    let sum = tokio::task::spawn_blocking(move || -> std::io::Result<_> {
+        let mut sum = md5::Md5::new();
+        let mut piece = vec![0; 1 << 16];
+        loop {
+            match std::io::Read::read(&mut from, &mut piece)? {
+                0 => return Ok(sum.finalize()),
+                n => sum.update(&piece[..n]),
+            }
+        }
+    });
+    Ok(janus_base::util::hex(&sum.await??))
 }
 
 /// The HTTP client every call goes through, and where binding starts (`address_ok`).
@@ -380,6 +432,19 @@ impl Ilink {
         client_id: &str,
         text: &str,
     ) -> Result<Option<i64>> {
+        self.send_item(base, token, to, context, client_id, json!({ "type": 1, "text_item": { "text": text } })).await
+    }
+
+    /// `send_text`, for a message that is `item`.
+    async fn send_item(
+        &self,
+        base: &str,
+        token: &str,
+        to: &str,
+        context: &str,
+        client_id: &str,
+        item: Value,
+    ) -> Result<Option<i64>> {
         let body = json!({ "msg": {
             "from_user_id": "",
             "to_user_id": to,
@@ -387,13 +452,86 @@ impl Ilink {
             "message_type": 2,
             "message_state": 2,
             "context_token": context,
-            "item_list": [{ "type": 1, "text_item": { "text": text } }],
+            "item_list": [item],
         }});
         let v = self
             .post(base, "ilink/bot/sendmessage", Some(token), body, API_TIMEOUT)
             .await?
             .context("微信没有及时收下回答")?;
         Ok(error_of(&v))
+    }
+
+    /// Send `file` to `to` as `send_text` sends a text: put on the CDN sealed with a key of its own first, as
+    /// openclaw-weixin's `src/cdn` does, and again on every try.
+    pub async fn give(
+        &self,
+        base: &str,
+        token: &str,
+        to: &str,
+        context: &str,
+        client_id: &str,
+        file: &Giving<'_>,
+    ) -> Result<(), Unsent> {
+        let failed = |e: anyhow::Error| Unsent::Failed(format!("{e:#}"));
+        let answered = |error: Option<i64>| match error {
+            None => Ok(()),
+            Some(STALE_TOKEN) => Err(Unsent::Stale),
+            Some(ret) => Err(Unsent::Refused(format!("ret {ret}"))),
+        };
+        let hex = janus_base::util::hex;
+        let (picture, sealed) = (file.is_picture(), Sealing::length(file.size));
+        let key = janus_base::util::random_bytes::<16>().map_err(failed)?;
+        let name = hex(&janus_base::util::random_bytes::<16>().map_err(failed)?);
+        let ask = json!({
+            "filekey": name,
+            "media_type": if picture { 1 } else { 3 },
+            "to_user_id": to,
+            "rawsize": file.size,
+            "rawfilemd5": md5_of(file).await.map_err(failed)?,
+            "filesize": sealed,
+            "no_need_thumb": true,
+            "aeskey": hex(&key),
+        });
+        let v = self
+            .post(base, "ilink/bot/getuploadurl", Some(token), ask, API_TIMEOUT)
+            .await
+            .and_then(|v| v.context("微信没有及时给出上传地址"))
+            .map_err(failed)?;
+        answered(error_of(&v))?;
+        let field = |k: &str| v[k].as_str().filter(|s| !s.is_empty());
+        let at = match (field("upload_full_url"), field("upload_param")) {
+            (Some(url), _) => url.to_string(),
+            (None, Some(q)) => format!("{CDN}/upload?encrypted_query_param={}&filekey={name}", encoded(q)),
+            (None, None) => return Err(failed(anyhow::anyhow!("微信没有给出上传地址"))),
+        };
+        if !media_ok(&at, &self.start) {
+            return Err(Unsent::Refused("上传地址不是微信的".into()));
+        }
+        let mut sealing = Sealing::new(&key);
+        let req = self.http.post(at).header("Content-Type", "application/octet-stream");
+        let req = file.put(req, sealed, move |piece, last| sealing.more(piece, last)).map_err(failed)?;
+        let said = file.sent(req).await.map_err(|e| failed(e.context("没传上去")))?;
+        let http = || format!("微信返回 HTTP {}（上传）", said.status.as_u16());
+        match said.status.as_u16() {
+            200 => {}
+            413 => return Err(Unsent::TooBig),
+            400..=499 => return Err(Unsent::Refused(http())),
+            _ => return Err(Unsent::Failed(http())),
+        }
+        let Some(param) = said.headers.get("x-encrypted-param").and_then(|h| h.to_str().ok()).filter(|p| !p.is_empty())
+        else {
+            return Err(failed(anyhow::anyhow!("微信收下了文件，但没有说怎么取")));
+        };
+        // The key as its hex, written in base64: as the plugin sends it.
+        let key = base64::engine::general_purpose::STANDARD.encode(hex(&key));
+        let media = json!({ "encrypt_query_param": param, "aes_key": key, "encrypt_type": 1 });
+        let item = match picture {
+            true => json!({ "type": 2, "image_item": { "media": media, "mid_size": sealed } }),
+            false => {
+                json!({ "type": 4, "file_item": { "media": media, "file_name": file.name, "len": file.size.to_string() } })
+            }
+        };
+        answered(self.send_item(base, token, to, context, client_id, item).await.map_err(failed)?)
     }
 
     /// The ticket that lets `user` see "typing", if iLink gives one.
@@ -531,6 +669,22 @@ mod tests {
             }
             for step in [1, 7, 16, 33, 4096] {
                 assert_eq!(unsealed(&sealed, &key, step).unwrap(), plain, "{len} in {step}s");
+            }
+        }
+    }
+
+    /// As `Unsealing` reads it, and as long as the CDN was told.
+    #[test]
+    fn what_goes_in_pieces_is_sealed_whole() {
+        let key = *b"0123456789abcdef";
+        for len in [0, 1, 15, 16, 17, 32, 1000] {
+            let plain: Vec<u8> = (0..len).map(|i| i as u8).collect();
+            for step in [1, 7, 16, 33, 4096] {
+                let mut s = Sealing::new(&key);
+                let mut sealed: Vec<u8> = plain.chunks(step).flat_map(|c| s.more(c, false)).collect();
+                sealed.extend(s.more(&[], true));
+                assert_eq!(sealed.len() as u64, Sealing::length(len));
+                assert_eq!(unsealed(&sealed, &key, 64).unwrap(), plain, "{len} in {step}s");
             }
         }
     }

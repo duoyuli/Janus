@@ -172,7 +172,7 @@ async fn a_background_wake_is_refused() {
     for job in [Job::Organize, Job::Revisit, Job::Routine] {
         let (text, wrong) = call(&app, job, json!({ "words": "口令" })).await;
         assert!(wrong && !text.contains("4096"), "{job:?}: {text}");
-        let tools = crate::agent::tools::definitions(Lang::Zh, job, true, true);
+        let tools = crate::agent::tools::definitions(Lang::Zh, job, crate::testkit::ALL_GIVEN);
         assert!(!tools.to_string().contains("search_conversation"), "{job:?} is given it");
     }
     assert!(!Job::Merge.may_use(crate::agent::tools::Purpose::Conversation));

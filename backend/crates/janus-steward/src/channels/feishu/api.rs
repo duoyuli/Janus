@@ -5,7 +5,7 @@
 //! No secret, token, address with a ticket in it, or word of the person's goes into an error: errors
 //! name the step and the platform's code, and leave out what it says with it.
 
-use crate::channels::{Taking, Unfetched};
+use crate::channels::{Giving, Taking, Unfetched};
 use anyhow::{Context, Result, bail};
 use reqwest::{Method, StatusCode, Url};
 use serde_json::{Value, json};
@@ -140,6 +140,8 @@ pub(super) enum Trouble {
     Limited(Duration),
     /// The platform does not take it, whenever it is tried: its code.
     Refused(i64),
+    /// The app was not given what it takes to do it: the person gives it on the platform.
+    NotAllowed(i64),
     /// It could not be reached, or answered nothing that can be read.
     Away(String),
 }
@@ -151,6 +153,7 @@ impl std::fmt::Display for Trouble {
             Trouble::Off(code) => write!(f, "应用现在不能用，错误码 {code}"),
             Trouble::Limited(wait) => write!(f, "发得太快，{} 秒后再试", wait.as_secs()),
             Trouble::Refused(code) => write!(f, "错误码 {code}"),
+            Trouble::NotAllowed(code) => write!(f, "应用没有这个权限，错误码 {code}"),
             Trouble::Away(why) => f.write_str(why),
         }
     }
@@ -168,6 +171,9 @@ const TOKEN_GONE: [i64; 6] = [99991661, 99991663, 99991664, 99991665, 99991668, 
 /// (230049), and asked again a moment later says what became of it.
 const LIMITED: [i64; 6] = [230020, 99991400, 11232, 11233, 11247, 230049];
 
+/// The app was not given a permission the call takes (开放平台「通用错误码」).
+const NO_PERMISSION: i64 = 99991672;
+
 /// A file of a message larger than what is given in one piece (`im-v1/message-resource/get`).
 const FETCHED_TOO_BIG: i64 = 234037;
 
@@ -179,9 +185,15 @@ fn trouble(status: StatusCode, code: Option<i64>, reset: Option<u64>) -> Option<
         Some(0) if status.is_success() => None,
         Some(c) if STALE.contains(&c) => Some(Trouble::Stale(c)),
         Some(c) if OFF.contains(&c) => Some(Trouble::Off(c)),
+        Some(NO_PERMISSION) => Some(Trouble::NotAllowed(NO_PERMISSION)),
         Some(c) if c != 0 && !status.is_server_error() => Some(Trouble::Refused(c)),
         _ => Some(Trouble::Away(format!("返回 HTTP {}", status.as_u16()))),
     }
+}
+
+/// The seconds until a limit ends, when an answer says.
+fn reset_of(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    headers.get("x-ogw-ratelimit-reset")?.to_str().ok()?.parse().ok()
 }
 
 /// The app's token, as long as it is good: in memory only.
@@ -250,7 +262,7 @@ impl Api {
             anyhow::anyhow!(if e.is_timeout() { "没有及时回答" } else { "连不上" })
         };
         let mut res = req.send().await.map_err(failed)?;
-        let reset = res.headers().get("x-ogw-ratelimit-reset").and_then(|v| v.to_str().ok()?.parse().ok());
+        let reset = reset_of(res.headers());
         let mut body = vec![];
         while let Some(chunk) = res.chunk().await.map_err(failed)? {
             body.extend_from_slice(&chunk);
@@ -267,7 +279,11 @@ impl Api {
             .answer(req.timeout(API_TIMEOUT), ANSWER_MAX)
             .await
             .map_err(|e| Trouble::Away(format!("{what}：{e}")))?;
-        let v: Option<Value> = serde_json::from_slice(&body).ok();
+        Self::read(status, reset, &body, what)
+    }
+
+    fn read(status: StatusCode, reset: Option<u64>, body: &[u8], what: &str) -> Result<Value, Trouble> {
+        let v: Option<Value> = serde_json::from_slice(body).ok();
         match trouble(status, v.as_ref().and_then(|v| v["code"].as_i64()), reset) {
             None => Ok(v.unwrap_or_default()),
             Some(Trouble::Away(why)) => Err(Trouble::Away(format!("{what}：{why}"))),
@@ -329,7 +345,7 @@ impl Api {
         self.token(app, now.as_deref()).await.map(drop)
     }
 
-    /// Call `path` as the app, with a new token once if the one there was is not good any more.
+    /// Call `path` as the app.
     pub(super) async fn call(
         &self,
         app: &App,
@@ -338,14 +354,48 @@ impl Api {
         body: Option<&Value>,
         what: &str,
     ) -> Result<Value, Trouble> {
-        let mut gone: Option<String> = None;
-        loop {
-            let token = self.token(app, gone.as_deref()).await?;
+        let method = &method;
+        self.as_app(app, |token| async move {
             let mut req = self.http().request(method.clone(), format!("{}{path}", app.base)).bearer_auth(&token);
             if let Some(b) = body {
                 req = json_body(req, b);
             }
-            match self.ask(req, what).await {
+            self.ask(req, what).await
+        })
+        .await
+    }
+
+    /// Put `file` on the platform at `path`, as the file `field` of a form with `fields`.
+    pub(super) async fn upload(
+        &self,
+        app: &App,
+        path: &str,
+        fields: &[(&str, &str)],
+        field: &str,
+        file: &Giving<'_>,
+    ) -> Result<Value, Trouble> {
+        const WHAT: &str = "上传文件";
+        let away = |e: anyhow::Error| Trouble::Away(format!("{WHAT}：{e:#}"));
+        self.as_app(app, |token| async move {
+            let req = self.http().post(format!("{}{path}", app.base)).bearer_auth(&token);
+            let said = file.sent(file.put_in_form(req, fields, field).map_err(away)?).await.map_err(|e| {
+                self.unreached();
+                away(e)
+            })?;
+            Self::read(said.status, reset_of(&said.headers), &said.body, WHAT)
+        })
+        .await
+    }
+
+    /// `ask` as the app, with a new token once if the one there was is not good any more.
+    async fn as_app<F>(&self, app: &App, mut ask: impl FnMut(String) -> F) -> Result<Value, Trouble>
+    where
+        F: Future<Output = Result<Value, Trouble>>,
+    {
+        let mut gone: Option<String> = None;
+        loop {
+            let token = self.token(app, gone.as_deref()).await?;
+            match ask(token.clone()).await {
                 Err(Trouble::Refused(c)) if TOKEN_GONE.contains(&c) => {
                     if gone.is_some() {
                         return Err(Trouble::Off(c));

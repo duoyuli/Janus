@@ -259,7 +259,7 @@ impl Steward {
 
     /// Tell what an upgrade changed (`what`) as `text`, and keep that it was told, in one write: a line
     /// of Janus's in the conversation, without the model, and to the channel that gets such.
-    fn tell_upgrade(&self, what: Untold, text: String) -> Result<()> {
+    pub(crate) fn tell_upgrade(&self, what: Untold, text: String) -> Result<()> {
         let to = self.push_news_to()?;
         let m = Message {
             id: new_id("j"),

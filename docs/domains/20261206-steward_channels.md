@@ -28,7 +28,9 @@
 <a id="files"></a>
 ## 文件
 
-为什么这样做见[决策](../decisions/20270101-steward_channels.md#files)，代码在 [`channels/files.rs`](../../backend/crates/janus-steward/src/channels/files.rs)。
+为什么这样做见[决策](../decisions/20270101-steward_channels.md#files)。收在 [`channels/files.rs`](../../backend/crates/janus-steward/src/channels/files.rs)，发的判断在 [`agent/send_file.rs`](../../backend/crates/janus-steward/src/agent/send_file.rs)，上传在 [`channels/give.rs`](../../backend/crates/janus-steward/src/channels/give.rs)。
+
+用户发来的：
 
 - **用户发来的文件按编号存**在管家的数据里，一条消息一个文件夹；发送者给的名字只用来显示，不成为路径。清空对话、删除管家数据时一起删。
 - **下载完整才算收到**：下载时放在临时名字下，断线、断开渠道或 Janus 停了，半个文件都不留。没收下的写明原因：应用里、管家的提示里，只发了文件时也在聊天里说。
@@ -36,6 +38,14 @@
 - **名字和内容都是资料**，给管家时标明不是用户的要求，内容每行加引用标记。
 - **文字在单独的程序里取**（[`reading`](../../backend/crates/janus-file-text/src/lib.rs)）：读这些格式的库很大，文件又是别人给的。程序只拿到打开的文件，不知道它在哪；时间和内存到了上限就结束，只是这个文件没有文字。压缩包只列名字，不解开。开头随消息给管家，后面的用 `read_item` 按编号接着读。
 - **跟着活一起交出去**：`dispatch` 和 `send` 的 `files` 只收编号，不收路径。Janus 复制一份放进那个任务或对话自己的附件里，清空管家的对话不影响它（[`handed.rs`](../../backend/crates/janus-steward/src/projects/handed.rs)）。
+
+管家发给用户的：
+
+- **谁能让它发**由代码定：这一轮在回答用户从聊天应用发来的话，还没答完的消息里没有转发来的，也不只是文件或图片。发到哪个应用、发给谁从那条消息取，工具没有这样的参数。
+- **能不能发看打开的文件**，按系统给出的真实路径判断，写法和链接绕不过去；发的是从同一个打开的文件复制出来的快照，发完、不再发时都删。
+- **排在回答后面发**，和回答同一次连接，一条回答最多 10 个。断线照回答的规则再试，重启后接着发；断开、换连接、清空对话、撤回同意之后不再发，正在传的立刻停。Telegram 没有防重复的编号，应答丢了时可能收到两份。
+- **每个文件到哪一步一行一个**（`steward_sent_files`），应用里显示在那条回答下面。没发出去的在聊天里说一声，也告诉管家，它排好时还不知道结果。
+- 飞书的机器人缺发文件的权限时，聊天里和渠道页上给出开通的页面，下一个文件发成功就消失。
 
 <a id="buttons"></a>
 ## 按钮

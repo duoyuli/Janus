@@ -26,7 +26,7 @@ const NAME_MAX: usize = 120;
 pub(super) const QUIET: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 60 });
 
 /// What a file ends in while it comes.
-const PART: &str = "part";
+pub(super) const PART: &str = "part";
 
 /// A file that is removed when this is dropped, if it is still there.
 pub(super) struct Gone(pub PathBuf);
@@ -105,7 +105,7 @@ impl<'a> Taking<'a> {
 
 /// `name` as it may be shown: what stands after the last separator, without what cannot be seen or turns the
 /// text around it, and no longer than a line; `file` when nothing is left.
-fn shown_name(name: &str) -> String {
+pub(crate) fn shown_name(name: &str) -> String {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let odd = |c: char| {
         c.is_control()

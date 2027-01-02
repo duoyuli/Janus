@@ -10,7 +10,7 @@
 
 use super::buttons::{Button, Press};
 use super::files::{self, Attached};
-use super::{Channel, Creds, Told, Traits, Trouble, WAITS_FOR};
+use super::{Channel, Creds, Later, Told, Traits, Trouble, WAITS_FOR};
 use crate::Steward;
 use crate::agent::conversation::Asked;
 use crate::store::StewardDb;
@@ -120,6 +120,10 @@ pub(crate) enum Unsent {
     Failed(String),
     /// The channel takes it only after this long.
     Wait(Duration),
+    /// A file larger than the channel takes.
+    TooBig,
+    /// A file, which the person's bot may not send yet.
+    NotAllowed,
 }
 
 /// One connection, as receiving and answering use it: what it was when it started. Once
@@ -149,6 +153,8 @@ pub(super) enum Reply {
     /// What row `id` of the outbox has to go (a brief, a run's note, an answer kept before a
     /// restart), by the person's latest message (`send`).
     Waiting { id: String, to: ReplyTo },
+    /// The files lined up for the answer to message `asked`, whose words went before a restart (`give`).
+    Files { asked: String, to: ReplyTo },
     /// The runs' notes of rows `ids`, which waited together: one message saying what they are.
     Digest { ids: Vec<String>, to: ReplyTo },
     /// A button the person pressed.
@@ -368,6 +374,7 @@ impl Steward {
                         kind.log(format!("等着发的消息没发：{e:#}"));
                     }
                 }
+                Reply::Files { asked, to } => self.send_files(&conn, &[&asked], Delivery::Sent, &to).await,
                 Reply::Digest { ids, to } => {
                     if let Err(e) = self.send_digest(&conn, &ids, &to).await {
                         kind.log(format!("攒下的任务消息没发：{e:#}"));
@@ -441,10 +448,10 @@ impl Steward {
         }
     }
 
-    /// Wait for the answer to message `said` (`asked`) and send it back: what became
-    /// of it; none when the conversation was cleared meanwhile, or when it was answered together
-    /// with a later message from there, which sends the answer for both (and notes it for this
-    /// one). "Typing" is shown in the same task, so it stops with the answer however that ends
+    /// Wait for the answer to message `said` (`asked`) and send it back, then its files: what became
+    /// of it; none when that is noted already, as it is once it was sent, when the conversation was
+    /// cleared meanwhile, or when it was answered together with a later message from there, which sends
+    /// the answer for both (and notes it for this one). "Typing" is shown in the same task, so it stops with the answer however that ends
     /// (an abort too).
     async fn answer_one(self: &Arc<Self>, conn: &Conn, said: &str, asked: Asked, to: &ReplyTo) -> Option<Delivery> {
         let kind = conn.kind();
@@ -470,12 +477,13 @@ impl Steward {
                     kind.log(format!("没写好要发的回答：{e:#}"));
                     Delivery::Failed
                 });
-                for id in &a.with {
-                    if let Err(e) = self.k.db.set_outbox(id, kind, d, now_ms()) {
-                        kind.log(format!("没记下回答发回的结果：{e:#}"));
-                    }
+                let asked: Vec<&str> = a.with.iter().map(String::as_str).chain([said]).collect();
+                // Before the files: were Janus stopped while one goes, the words do not go again.
+                for id in &asked {
+                    self.answered(kind, id, Some(d));
                 }
-                Some(d)
+                self.send_files(conn, &asked, d, to).await;
+                None
             }
             Ok(Some(_)) => None,
             // Not answered: disconnected before its turn came, or the conversation was cleared
@@ -483,6 +491,7 @@ impl Steward {
             Ok(None) => (!self.channel_live(kind, conn.era)).then_some(Delivery::Disconnected),
             Err(e) => {
                 kind.log(format!("回答失败：{e:#}"));
+                self.files_not_sent(said, Delivery::Failed);
                 // Stopped with its connection (disconnected, consent withdrawn): that is why it
                 // was not answered, as when it was stopped before its turn.
                 if !self.channel_live(kind, conn.era) {
@@ -563,49 +572,64 @@ impl Steward {
     /// channel cannot be reached, and none once anything stops it (`why_not_send`, asked before every try).
     /// What became of them, and what the channel calls the last, once all went.
     async fn send_parts(&self, conn: &Conn, parts: Vec<Part>, to: &ReplyTo) -> (Delivery, Option<String>) {
-        let (kind, open) = (conn.kind(), conn.traits().window.is_none());
         let mut sent = None;
         for (i, part) in parts.iter().enumerate() {
-            // Once a part went, whatever stops the rest leaves the answer half sent.
-            let stopped = |d: Delivery| (if i > 0 { Delivery::Partial } else { d }, None);
-            let id = new_id(&format!("janus-{kind}-"));
-            let mut tries = 0;
-            loop {
-                if let Some(d) = self.why_not_send(conn, to.at) {
-                    return stopped(d);
-                }
-                let pause = match conn.channel.send(&conn.creds, to, &id, part).await {
-                    Ok(as_what) => {
-                        sent = as_what;
-                        break;
-                    }
-                    Err(Unsent::Wait(long)) => {
-                        kind.log(format!("渠道要求等 {} 秒再发", long.as_secs()));
-                        long
-                    }
-                    Err(Unsent::Stale) => return stopped(Delivery::Lapsed),
-                    Err(Unsent::Refused(why)) => {
-                        kind.log(format!("没有收下回答（{why}）"));
-                        return stopped(Delivery::Refused);
-                    }
-                    Err(Unsent::Failed(why)) => {
-                        tries += 1;
-                        // Where it may go any time, it waits for the network to come back.
-                        let down = open && self.state.channels.of(kind).trouble.lock().unwrap().is_some();
-                        if tries >= if open { SEND_TRIES_OPEN } else { SEND_TRIES } && !down {
-                            kind.log(format!("回答没发出去：{why}"));
-                            return stopped(Delivery::Network);
-                        }
-                        if open { BACK_OFF.min(RETRY * (1 << (tries - 1).min(8))) } else { RETRY }
-                    }
-                };
-                let until = tokio::time::Instant::now() + pause;
-                while tokio::time::Instant::now() < until && self.why_not_send(conn, to.at).is_none() {
-                    tokio::time::sleep_until(until.min(tokio::time::Instant::now() + LOOK)).await;
-                }
+            let id = new_id(&format!("janus-{}-", conn.kind()));
+            match self.keep_sending(conn, to.at, &|| true, || conn.channel.send(&conn.creds, to, &id, part)).await {
+                Ok(as_what) => sent = as_what,
+                // Once a part went, whatever stops the rest leaves the answer half sent.
+                Err(d) => return (if i > 0 { Delivery::Partial } else { d }, None),
             }
         }
         (Delivery::Sent, sent)
+    }
+
+    /// `send` one thing on `conn` for a message sent at `at` until the channel took it: again when it cannot be
+    /// reached or has it wait, and not once anything stops it (`why_not_send`, asked before every try), or it is not
+    /// wanted any more (`still`). Why it did not go, when it did not.
+    pub(super) async fn keep_sending<'a, T>(
+        &self,
+        conn: &Conn,
+        at: i64,
+        still: &(dyn Fn() -> bool + Sync),
+        send: impl Fn() -> Later<'a, Result<T, Unsent>>,
+    ) -> Result<T, Delivery> {
+        let (kind, open) = (conn.kind(), conn.traits().window.is_none());
+        let stopped = || self.why_not_send(conn, at).or_else(|| (!still()).then_some(Delivery::Settled));
+        let mut tries = 0;
+        loop {
+            if let Some(d) = stopped() {
+                return Err(d);
+            }
+            let pause = match send().await {
+                Ok(sent) => return Ok(sent),
+                Err(Unsent::Wait(long)) => {
+                    kind.log(format!("渠道要求等 {} 秒再发", long.as_secs()));
+                    long
+                }
+                Err(Unsent::Stale) => return Err(Delivery::Lapsed),
+                Err(Unsent::TooBig) => return Err(Delivery::TooBig),
+                Err(Unsent::NotAllowed) => return Err(Delivery::NotAllowed),
+                Err(Unsent::Refused(why)) => {
+                    kind.log(format!("没有收下（{why}）"));
+                    return Err(Delivery::Refused);
+                }
+                Err(Unsent::Failed(why)) => {
+                    tries += 1;
+                    // Where it may go any time, it waits for the network to come back.
+                    let down = open && self.state.channels.of(kind).trouble.lock().unwrap().is_some();
+                    if tries >= if open { SEND_TRIES_OPEN } else { SEND_TRIES } && !down {
+                        kind.log(format!("没发出去：{why}"));
+                        return Err(Delivery::Network);
+                    }
+                    if open { BACK_OFF.min(RETRY * (1 << (tries - 1).min(8))) } else { RETRY }
+                }
+            };
+            let until = tokio::time::Instant::now() + pause;
+            while tokio::time::Instant::now() < until && stopped().is_none() {
+                tokio::time::sleep_until(until.min(tokio::time::Instant::now() + LOOK)).await;
+            }
+        }
     }
 }
 

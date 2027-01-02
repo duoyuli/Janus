@@ -167,8 +167,8 @@ fn letter_alone(text: &str, c: char) -> bool {
 }
 
 /// A run or a chat the steward looks at, with whose it is.
-pub(super) struct Held {
-    pub(super) row: RecordRow,
+pub(crate) struct Held {
+    pub(crate) row: RecordRow,
     pub(super) whose: Whose,
 }
 
@@ -200,7 +200,7 @@ impl Steward {
 
     /// Run or chat `run`, whoever started it, with whose it is: every project's runs are seen.
     // @project-doc docs/domains/20261206-steward_projects.md#teams
-    pub(super) fn held(&self, run: &str) -> Result<Held> {
+    pub(crate) fn held(&self, run: &str) -> Result<Held> {
         let id = run.trim();
         let row = self.k.db.record(id)?.context("没有这个任务或对话：不写 id 调用 status，看在做的和等用户处理的")?;
         let whose = match row.kind {

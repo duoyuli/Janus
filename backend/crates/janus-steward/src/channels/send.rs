@@ -145,20 +145,32 @@ impl Steward {
         let receiving = self.state.channels.of(kind).receiving.lock().unwrap();
         let to = self.k.db.channel_link(kind)?.and_then(|l| self.reply_to(&l));
         let (Some(r), Some(to)) = (receiving.as_ref(), to) else {
-            return self.k.db.outbox_not_sent(kind, &[OutboxKind::Answer], Delivery::Interrupted, now_ms());
+            return self.nothing_more_goes(kind, &[OutboxKind::Answer], Delivery::Interrupted);
         };
         // Where the bot may write any time, an answer still goes only for a while after what it answers.
         let after = |said: &Message| match kind.traits().window {
             Some(_) => to.clone(),
             None => ReplyTo { context: to.context.clone(), at: said.at },
         };
+        let by =
+            |id: &str| Ok::<_, anyhow::Error>(self.k.db.message(id)?.map_or_else(|| to.clone(), |said| after(&said)));
+        let mut unanswered = self.k.db.unanswered()?;
+        unanswered.retain(|(m, _)| m.via == Via::Channel(kind));
+        // The files of an answer go after it, and those of one that went already now.
+        let files = self.files_to_go(kind, &unanswered.iter().map(|(m, _)| m.id.clone()).collect())?;
         for id in self.k.db.channel_answers_to_go(kind)? {
-            let to = self.k.db.message(&id)?.map_or_else(|| to.clone(), |said| after(&said));
+            let to = by(&id)?;
             if r.tx.send(Reply::Waiting { id, to }).is_err() {
                 kind.log("写好的回答没排上发送");
             }
         }
-        for (said, again) in self.k.db.unanswered()?.into_iter().filter(|(m, _)| m.via == Via::Channel(kind)) {
+        for asked in files {
+            let to = by(&asked)?;
+            if r.tx.send(Reply::Files { asked, to }).is_err() {
+                kind.log("等着发的文件没排上发送");
+            }
+        }
+        for (said, again) in unanswered {
             // Only pictures, and none of them fetched: nothing to answer.
             let to = after(&said);
             if !self.ask_again(&said, again, to.at)? {

@@ -13,9 +13,10 @@ mod register;
 mod socket;
 
 use super::{
-    Batch, BindError, Bound, Channel, ChannelKind, Code, Creds, Desk, Later, MB, Media, Part, Polled, ReplyTo, Stage,
-    Taking, Traits, Unfetched, Unsent, Words,
+    Batch, BindError, Bound, Channel, ChannelKind, Code, Creds, Desk, Giving, Later, MB, Media, Part, Permit, Polled,
+    ReplyTo, Stage, Taking, Traits, Unfetched, Unsent, Words,
 };
+use crate::store::channels::ChannelLink;
 use anyhow::Result;
 use api::{Api, App, Trouble};
 use janus_base::lang::Lang;
@@ -44,10 +45,24 @@ pub(super) static TRAITS: Traits = Traits {
     long_poll: Duration::from_secs(60),
     // What it gives in one piece (`im-v1/message-resource/get`), and what it takes (`im-v1/file/create`).
     take_max: 100 * MB,
-    give_max: Some(30 * MB),
+    give_max: 30 * MB,
+    permit: Some(permit),
     words,
     stage,
 };
+
+/// An app made before Janus sent files lacks what that takes (`register::UPLOAD`).
+fn permit(link: &ChannelLink, l: Lang) -> Permit {
+    let upload = register::UPLOAD;
+    Permit {
+        how: tr!(
+            l,
+            "在开放平台的权限页开通 {upload}，再创建版本并发布（公司的应用可能要管理员批准），然后让它再发一次。",
+            "Turn on {upload} on the open platform's permissions page, then create a version and publish it (a company's app may need an administrator's approval), and ask for the file again."
+        ),
+        url: format!("{}/app/{}/auth?q={upload}&op_from=openapi&token_type=tenant", link.base_url, link.bot_id),
+    }
+}
 
 /// How long the connection is looked after before whoever listens is told again what goes on.
 const LOOK: Duration = Duration::from_secs(15);
@@ -228,6 +243,7 @@ impl Feishu {
     fn unsent(&self, t: Trouble) -> Unsent {
         match t {
             Trouble::Refused(_) => Unsent::Refused(t.to_string()),
+            Trouble::NotAllowed(_) => Unsent::NotAllowed,
             Trouble::Limited(wait) => Unsent::Wait(wait),
             Trouble::Away(_) => Unsent::Failed(t.to_string()),
             // Receiving finds out which, says so on the page, and pauses or stops the connection; off, it
@@ -358,6 +374,33 @@ impl Feishu {
         }
     }
 
+    /// Send `person` the `file` as one message that `id` names: a picture as one while the platform takes it for
+    /// that, the rest as files. It is put on the platform first, and again on every try.
+    async fn post_file(&self, app: &App, person: &str, id: &str, file: &Giving<'_>) -> Result<(), Trouble> {
+        let picture = match file.size <= PICTURE_MAX && file.is_picture() {
+            true => {
+                let put = self.api.upload(app, "/open-apis/im/v1/images", &[("image_type", "message")], "image", file);
+                match put.await {
+                    // Too many dots, or of a kind it does not show.
+                    Err(Trouble::Refused(_)) => None,
+                    put => Some(json!({ "image_key": put?["data"]["image_key"] })),
+                }
+            }
+            false => None,
+        };
+        let (kind, content) = match picture {
+            Some(content) => ("image", content),
+            None => {
+                let fields = [("file_type", file_type(file.name)), ("file_name", file.name)];
+                let put = self.api.upload(app, "/open-apis/im/v1/files", &fields, "file", file).await?;
+                ("file", json!({ "file_key": put["data"]["file_key"] }))
+            }
+        };
+        let body = json!({ "receive_id": person, "msg_type": kind, "content": content.to_string(), "uuid": id });
+        let path = "/open-apis/im/v1/messages?receive_id_type=open_id";
+        self.api.call(app, Method::POST, path, Some(&body), "发文件").await.map(drop)
+    }
+
     /// Put the reaction that shows the bot is at work on message `of`: what takes it off again. Dropped
     /// before the platform answers (the steward was quicker), it is taken off once it did.
     async fn at_work(&self, app: App, of: &str) -> Option<String> {
@@ -379,6 +422,23 @@ impl Feishu {
 
     async fn take_off(&self, app: &App, ticket: &str) {
         let _ = self.api.call(app, Method::DELETE, ticket, None, "收起正在输入").await;
+    }
+}
+
+/// The largest picture the platform takes as one.
+const PICTURE_MAX: u64 = 10 * MB;
+/// The codes for a file larger than it takes, and for a request larger than is looked at.
+const TOO_BIG: [i64; 2] = [234006, 11246];
+
+/// The kind the platform has for a file called `name`, which says how it is shown. Sound and video are plain
+/// files: as what they are, they go as messages of another kind.
+fn file_type(name: &str) -> &'static str {
+    match super::files::extension(name).as_deref() {
+        Some("pdf") => "pdf",
+        Some("doc" | "docx") => "doc",
+        Some("xls" | "xlsx") => "xls",
+        Some("ppt" | "pptx") => "ppt",
+        _ => "stream",
     }
 }
 
@@ -424,6 +484,21 @@ impl Channel for Feishu {
         part: &'a Part,
     ) -> Later<'a, Result<Option<String>, Unsent>> {
         Box::pin(async move { self.post(&app(c), &c.link.user_id, id, part).await.map_err(|t| self.unsent(t)) })
+    }
+
+    fn give<'a>(
+        &'a self,
+        c: &'a Creds,
+        _: &'a ReplyTo,
+        id: &'a str,
+        file: &'a Giving<'_>,
+    ) -> Later<'a, Result<(), Unsent>> {
+        Box::pin(async move {
+            self.post_file(&app(c), &c.link.user_id, id, file).await.map_err(|t| match t {
+                Trouble::Refused(code) if TOO_BIG.contains(&code) => Unsent::TooBig,
+                t => self.unsent(t),
+            })
+        })
     }
 
     /// Only cards are changed, so what comes in place of one is a card too, with buttons or without.

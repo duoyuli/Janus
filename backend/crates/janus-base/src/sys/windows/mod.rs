@@ -36,8 +36,8 @@ use std::path::{Path, PathBuf};
 use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_PRIVILEGE_NOT_HELD};
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_FLAG_OPEN_REPARSE_POINT, GetFileInformationByHandle, GetShortPathNameW, LOCKFILE_EXCLUSIVE_LOCK,
-    LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
+    FILE_FLAG_OPEN_REPARSE_POINT, GetFileInformationByHandle, GetFinalPathNameByHandleW, GetShortPathNameW,
+    LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
 };
 use windows_sys::Win32::System::IO::{DeviceIoControl, OVERLAPPED};
 
@@ -242,6 +242,25 @@ pub fn on_disk(file: &Path) -> io::Result<()> {
 
 pub fn file_number(path: &Path) -> io::Result<i64> {
     Ok(identity(path)?.1 as i64)
+}
+
+pub fn open_at_once(path: &Path) -> io::Result<File> {
+    File::open(path)
+}
+
+pub fn path_of(file: &File) -> io::Result<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    let mut name = vec![0u16; 512];
+    loop {
+        // SAFETY: the handle is open for as long as `file` is, and `name` is as long as is said.
+        let n = unsafe { GetFinalPathNameByHandleW(file.as_raw_handle(), name.as_mut_ptr(), name.len() as u32, 0) };
+        match n as usize {
+            0 => return Err(io::Error::last_os_error()),
+            // Too short: how long it has to be.
+            n if n >= name.len() => name.resize(n + 1, 0),
+            n => return Ok(plain(std::ffi::OsString::from_wide(&name[..n]).into())),
+        }
+    }
 }
 
 /// The mark a browser puts on what it downloads: beside the file's content, that it came from the internet.

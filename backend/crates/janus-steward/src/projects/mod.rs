@@ -94,7 +94,7 @@ fn answering(wake: &Wake) -> Result<&Message> {
 }
 
 /// Whether the person passed `said` on and somebody else wrote it.
-fn forwarded(said: &Message) -> bool {
+pub(crate) fn forwarded(said: &Message) -> bool {
     said.text.starts_with(crate::channels::FORWARDED)
 }
 

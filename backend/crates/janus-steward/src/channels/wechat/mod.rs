@@ -7,8 +7,8 @@ pub(crate) mod ilink;
 use super::Words;
 use super::bind::BIND_STEP;
 use super::{
-    Batch, BindError, Bound, Channel, Code, Creds, Desk, Later, MB, Media, Part, Polled, ReplyTo, Stage, Taking,
-    Traits, Unfetched, Unsent, Way,
+    Batch, BindError, Bound, Channel, Code, Creds, Desk, Giving, Later, MB, Media, Part, Polled, ReplyTo, Stage,
+    Taking, Traits, Unfetched, Unsent, Way,
 };
 use anyhow::{Context, Result};
 use ilink::{Ilink, PROTOCOL, STALE_TOKEN};
@@ -33,7 +33,8 @@ pub(super) static TRAITS: Traits = Traits {
     // No limit is in the plugin's documents; its own client takes up to this much.
     take_max: 100 * MB,
     // Nor is one for sending: what the servers answer is what counts.
-    give_max: None,
+    give_max: 100 * MB,
+    permit: None,
     words,
     stage,
 };
@@ -271,6 +272,16 @@ impl Channel for Ilink {
                 Err(e) => Err(Unsent::Failed(format!("{e:#}"))),
             }
         })
+    }
+
+    fn give<'a>(
+        &'a self,
+        c: &'a Creds,
+        to: &'a ReplyTo,
+        id: &'a str,
+        file: &'a Giving<'_>,
+    ) -> Later<'a, Result<(), Unsent>> {
+        Box::pin(Ilink::give(self, &c.link.base_url, &c.token, &c.link.user_id, &to.context, id, file))
     }
 
     /// A ClawBot's messages have no buttons and do not change.

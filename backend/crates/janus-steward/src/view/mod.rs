@@ -9,7 +9,7 @@ mod delivery;
 mod files;
 mod handed;
 
-pub(crate) use delivery::{brief_delivery, note_delivery};
+pub(crate) use delivery::{brief_delivery, note_delivery, why_unsent};
 
 use crate::Steward;
 use crate::agent::work::Job;
@@ -32,6 +32,7 @@ use janus_base::problem::Problem;
 use janus_base::text::Clock;
 use janus_base::tr;
 use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 /// How many activity rows and conversation messages the view carries.
@@ -125,8 +126,7 @@ impl Steward {
             _ => self.failed_problem(&[Job::Reply, Job::Brief], &c, l),
         };
 
-        let names: std::collections::HashMap<&str, String> =
-            sources.iter().map(|s| (s.id.as_str(), s.label(l))).collect();
+        let names: HashMap<&str, String> = sources.iter().map(|s| (s.id.as_str(), s.label(l))).collect();
         let (midnight, _) = c.today();
         let entries = self.k.db.activity(ACTIVITY_MAX)?;
 
@@ -137,17 +137,21 @@ impl Steward {
         let look = self.undo_look();
         // What became of the person's messages: how the answer went back to a channel, under the answer;
         // that there is none, under the message.
-        let (mut sent, mut unanswered) = (std::collections::HashMap::new(), std::collections::HashMap::new());
-        let mut waits = std::collections::HashSet::new();
+        let (mut sent, mut unanswered) = (HashMap::new(), HashMap::new());
+        let (mut waits, mut answers) = (HashSet::new(), HashMap::new());
         for o in self.k.db.answer_outcomes(since)? {
             if o.reply.is_none() && matches!(o.outcome, Delivery::Pending | Delivery::Again) {
                 waits.insert(o.message.clone());
+            }
+            if let Some(r) = &o.reply {
+                answers.insert(o.message.clone(), r.clone());
             }
             match o.reply {
                 Some(r) => sent.insert(r, o.via.channel().and_then(|kind| delivery(kind, o.outcome, l))),
                 None => unanswered.insert(o.message, unanswered_because(o.via, o.outcome, l)),
             };
         }
+        let gave = self.files_sent_with(&answers, l)?;
         // A brief from before the conversation was cleared stays on its own page only.
         let begun = self.k.db.conversation()?.since;
         let rows: Vec<crate::store::Message> =
@@ -198,8 +202,8 @@ impl Steward {
                         "mimeType": p.mime_type,
                         "size": p.size,
                     })).collect::<Vec<_>>(),
-                    // The files they sent with it from a chat channel.
-                    "files": self.files_sent_in(m, waits.contains(&m.id), l),
+                    // The files they sent with it from a chat channel, or an answer's sent to them there.
+                    "files": gave.get(&m.id).cloned().unwrap_or_else(|| self.files_sent_in(m, waits.contains(&m.id), l)),
                     // A run's note's parts, the brief a brief's line opens, or the routine a draft is
                     // of; null for the others.
                     "parts": match m.kind {

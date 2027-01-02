@@ -286,6 +286,8 @@ impl Steward {
                     kind.log(format!("带按钮的消息改不了：{why}"));
                     break;
                 }
+                // Said of files alone.
+                Err(Unsent::TooBig | Unsent::NotAllowed) => break,
                 Err(Unsent::Stale) => return Ok(true),
                 Err(Unsent::Wait(long)) => tokio::time::sleep(long).await,
                 Err(Unsent::Failed(why)) => {

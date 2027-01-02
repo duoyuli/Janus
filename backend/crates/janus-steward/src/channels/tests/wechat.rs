@@ -59,6 +59,13 @@ pub(super) struct Script {
     /// What the CDN serves for a picture, and the query of each fetch.
     pub(super) picture: Vec<u8>,
     pub(super) fetched: Vec<String>,
+    /// Each upload asked for, and the query and the content of each that came.
+    pub(super) asked_up: Vec<Value>,
+    pub(super) put: Vec<(String, Vec<u8>)>,
+    /// What the next uploads are answered instead.
+    pub(super) puts: VecDeque<StatusCode>,
+    /// The address an upload goes to instead of the stand-in's own.
+    pub(super) put_at: Option<String>,
 }
 
 pub(super) type Shared = Arc<Mutex<Script>>;
@@ -148,6 +155,32 @@ pub(super) async fn stand_in() -> (String, Shared) {
                 s.picture.clone()
             }),
         )
+        .route(
+            "/ilink/bot/getuploadurl",
+            post(|State(s): State<Shared>, h: HeaderMap, b: axum::body::Bytes| async move {
+                let b = body(b).await;
+                let mut s = s.lock().unwrap();
+                s.asked_up.push(b);
+                let here = format!("http://{}/c2c/upload?encrypted_query_param=up", h["host"].to_str().unwrap());
+                let at = s.put_at.clone().unwrap_or(here);
+                axum::Json(json!({ "ret": 0, "upload_full_url": at }))
+            }),
+        )
+        .route(
+            "/c2c/upload",
+            post(|State(s): State<Shared>, RawQuery(q): RawQuery, h: HeaderMap, b: axum::body::Bytes| async move {
+                assert_eq!(h["content-type"], "application/octet-stream");
+                assert_eq!(h["content-length"].to_str().unwrap(), b.len().to_string());
+                assert!(h.get("authorization").is_none(), "the CDN is not given the token");
+                let mut s = s.lock().unwrap();
+                s.put.push((q.unwrap_or_default(), b.to_vec()));
+                match s.puts.pop_front() {
+                    Some(status) => (status, HeaderMap::new()),
+                    None => (StatusCode::OK, [("x-encrypted-param".parse().unwrap(), "down".parse().unwrap())].into_iter().collect()),
+                }
+            }),
+        )
+        .layer(axum::extract::DefaultBodyLimit::disable())
         .route(
             "/ilink/bot/msg/notifystart",
             post(|State(s): State<Shared>| async move {

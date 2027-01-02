@@ -24,8 +24,9 @@
 //! | library | `find_tools`, `find_skills`, `read_skill` | read | find the tools of the library's MCP servers; list, search and read its skills (`library`) |
 //! | library | `call_tool`, `run_code` | done then reported | run a tool of the library's MCP servers, or a script calling them, as soon as called; logged, cannot be undone |
 //! | shell | `shell` | done then reported | run a command as the person, in their login shell and home folder, as soon as called; logged without its output, cannot be undone (`shell`) |
+//! | chat apps | `send_file` | done then reported | while it answers what the person wrote in a chat app: send them a file there, after the answer; logged, cannot be undone (`send_file`) |
 //!
-//! Only the library's and the shell's tools can send, publish, delete for good or pay: what the
+//! Only the library's and the shell's tools, and `send_file` to the person alone, can send; only the first two can publish, delete for good or pay: what the
 //! library's MCP tools do is up to the servers the person added, and the shell can do what the
 //! person can in a terminal. None of the others does, nor has a run's result merged or runs a plan; a run's approval goes only as the person's own reply says (`send`),
 //! never on the steward's judgment. The conversation's agent has one set of tools whatever it
@@ -33,7 +34,7 @@
 //! end needs (`Job::may_use`): a look notes follow-ups, keeps the wiki and proposes a plan for a
 //! folder, the nightly revisit keeps the wiki and the open follow-ups true, a collection only has
 //! the accounts' read-only tools and its own, a routine only reads, drafts and notes follow-ups, and only the conversation reaches its own earlier
-//! messages, the projects and chats, the library and the shell.
+//! messages, the projects and chats, the library and the shell, and sends a file.
 
 use crate::Steward;
 use crate::agent::work::{Job, Task, Wake};
@@ -94,6 +95,9 @@ pub enum Purpose {
     Library,
     /// Running a command as the person: only the conversation does (`shell`).
     Shell,
+    /// Sending the person a file in the chat app they asked for it in: only the conversation's agent, and only as it
+    /// answers them there (`send_file`).
+    Give,
 }
 
 wire_enum! {
@@ -132,6 +136,7 @@ wire_enum! {
         FindSkills = "find_skills",
         ReadSkill = "read_skill",
         Shell = "shell",
+        SendFile = "send_file",
     }
 }
 
@@ -155,6 +160,7 @@ impl Tool {
             ResolveConflicts => Purpose::Merge,
             FindTools | Call | RunCode | FindSkills | ReadSkill => Purpose::Library,
             Shell => Purpose::Shell,
+            SendFile => Purpose::Give,
         }
     }
 }
@@ -170,15 +176,31 @@ impl ToolName for Tool {
     }
 }
 
+/// What the person gave the steward that some tools are of.
+#[derive(Clone, Copy, Default)]
+pub struct Given {
+    /// An account with a read-only tool turned on.
+    pub looks: bool,
+    /// A folder it may tidy.
+    pub folders: bool,
+    /// A chat app connected.
+    pub channels: bool,
+}
+
 /// The definitions of the tools `job` may use, as the sidecar hands them to the model; the
-/// connectors' only when an account has a tool turned on (`looks`), the folders' only when the
-/// person lets it tidy one (`folders`).
-pub fn definitions(l: Lang, job: Job, looks: bool, folders: bool) -> Value {
+/// connectors', the folders' and the chat apps' only when there is one (`Given`).
+pub fn definitions(l: Lang, job: Job, given: Given) -> Value {
     let all = all_definitions(l);
     let mine = all.as_array().into_iter().flatten().filter(|t| {
-        Tool::parse(t["name"].as_str().unwrap_or_default())
-            .map(Tool::purpose)
-            .is_some_and(|p| job.may_use(p) && (looks || p != Purpose::Look) && (folders || p != Purpose::Folder))
+        Tool::parse(t["name"].as_str().unwrap_or_default()).map(Tool::purpose).is_some_and(|p| {
+            job.may_use(p)
+                && match p {
+                    Purpose::Look => given.looks,
+                    Purpose::Folder => given.folders,
+                    Purpose::Give => given.channels,
+                    _ => true,
+                }
+        })
     });
     Value::Array(mine.cloned().collect())
 }
@@ -335,6 +357,7 @@ fn all_definitions(l: Lang) -> Value {
         all.extend(crate::connectors::lookup::definitions(l));
         all.extend(crate::tidy::definitions(l));
         all.extend(crate::wiki::merge::definitions(l));
+        all.push(crate::agent::send_file::definition(l));
     }
     all
 }
@@ -550,6 +573,9 @@ impl Steward {
             // brings back writes nothing.
             Purpose::Look if !ready() => return withdrawn(l),
             Purpose::Look => self.connector_tool(wake, tool, args, l).await,
+            // A file is copied first, and lined up under the lock a tool that writes holds (`line_up_file`).
+            Purpose::Give if !ready() => return withdrawn(l),
+            Purpose::Give => self.send_file(wake, args, l).await,
             _ => {
                 let _acting = self.state.acting.lock().unwrap();
                 if !ready() {

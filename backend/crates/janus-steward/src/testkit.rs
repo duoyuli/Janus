@@ -47,9 +47,52 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
+/// A field of a form, or a file of it under the name it was given.
+pub(crate) struct Field {
+    pub name: String,
+    pub file: Option<String>,
+    pub content: Vec<u8>,
+}
+
+impl Field {
+    pub fn text(&self) -> String {
+        String::from_utf8(self.content.clone()).unwrap()
+    }
+}
+
+/// The fields of a `multipart/form-data` body, read by the letter: one a service would not take is a failed test.
+pub(crate) fn form_of(h: &axum::http::HeaderMap, body: &[u8]) -> Vec<Field> {
+    let kind = h.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let Some(edge) = kind.strip_prefix("multipart/form-data; boundary=") else { return vec![] };
+    let said: usize = h["content-length"].to_str().unwrap().parse().unwrap();
+    assert_eq!(said, body.len());
+    let at = |of: &[u8], what: &[u8]| of.windows(what.len()).position(|w| w == what);
+    let (start, between) = (format!("--{edge}\r\n"), format!("\r\n--{edge}"));
+    let mut rest = body.strip_prefix(start.as_bytes()).expect("the first boundary");
+    let mut out = vec![];
+    loop {
+        let (head, end) = (at(rest, b"\r\n\r\n").unwrap(), at(rest, between.as_bytes()).unwrap());
+        let words = std::str::from_utf8(&rest[..head]).unwrap();
+        let of = |key: &str| Some(words.split_once(&format!("{key}=\""))?.1.split_once('"')?.0.to_string());
+        out.push(Field { name: of(" name").unwrap(), file: of("filename"), content: rest[head + 4..end].to_vec() });
+        rest = &rest[end + between.len()..];
+        match rest.strip_prefix(b"\r\n") {
+            Some(more) => rest = more,
+            None => {
+                assert_eq!(rest, b"--\r\n");
+                return out;
+            }
+        }
+    }
+}
+
+/// Everything the person can give it is there.
+pub(crate) const ALL_GIVEN: crate::agent::tools::Given =
+    crate::agent::tools::Given { looks: true, folders: true, channels: true };
+
 /// The tools the steward has as it answers the person, as its model reads them in `l`.
 pub fn tools(l: Lang) -> Vec<Value> {
-    let all = crate::agent::tools::definitions(l, crate::agent::work::Job::Reply, true, true);
+    let all = crate::agent::tools::definitions(l, crate::agent::work::Job::Reply, ALL_GIVEN);
     all.as_array().cloned().unwrap_or_default()
 }
 

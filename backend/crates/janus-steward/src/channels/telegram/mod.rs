@@ -7,8 +7,8 @@ mod format;
 
 use super::bind::{BIND_LIMIT, BIND_STEP};
 use super::{
-    Attached, Batch, BindError, Bound, Button, Channel, Code, Creds, Desk, FORWARDED, Incoming, Input, Later, Look, MB,
-    Media, Part, Polled, Press, ReplyTo, Stage, Taking, Told, Traits, Unfetched, Unsent, Way, Words,
+    Attached, Batch, BindError, Bound, Button, Channel, Code, Creds, Desk, FORWARDED, Giving, Incoming, Input, Later,
+    Look, MB, Media, Part, Polled, Press, ReplyTo, Stage, Taking, Told, Traits, Unfetched, Unsent, Way, Words,
 };
 use anyhow::{Result, anyhow};
 use api::{Api, Fault};
@@ -51,7 +51,8 @@ pub(super) static TRAITS: Traits = Traits {
     long_poll: Duration::from_secs(if cfg!(test) { 0 } else { 30 }),
     // https://core.telegram.org/bots/api#getfile and #senddocument.
     take_max: 20 * MB,
-    give_max: Some(50 * MB),
+    give_max: 50 * MB,
+    permit: None,
     words,
     stage,
 };
@@ -323,6 +324,7 @@ fn unsent(f: Fault) -> Unsent {
         Fault::Token => Unsent::Stale,
         Fault::Wait(long) => Unsent::Wait(long),
         Fault::Refused(why) => Unsent::Refused(why),
+        Fault::TooBig => Unsent::TooBig,
         f @ (Fault::Taken { .. } | Fault::Failed(_)) => Unsent::Failed(f.why()),
     }
 }
@@ -551,6 +553,17 @@ impl Channel for Telegram {
             let sent = self.put(&c.token, "sendMessage", json!({ "chat_id": c.link.user_id }), part).await;
             sent.map(|m| m["message_id"].as_i64().map(|n| n.to_string())).map_err(unsent)
         })
+    }
+
+    /// Nothing names a message to Telegram: one whose answer was lost on the way comes twice.
+    fn give<'a>(
+        &'a self,
+        c: &'a Creds,
+        _: &'a ReplyTo,
+        _: &'a str,
+        file: &'a Giving<'_>,
+    ) -> Later<'a, Result<(), Unsent>> {
+        Box::pin(async move { self.api.give(&c.token, &c.link.user_id, file).await.map_err(unsent) })
     }
 
     fn edit<'a>(&'a self, c: &'a Creds, sent: &'a str, part: &'a Part) -> Later<'a, Result<(), Unsent>> {

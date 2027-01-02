@@ -21,6 +21,7 @@ mod bind;
 mod buttons;
 mod feishu;
 pub(crate) mod files;
+pub(crate) mod give;
 pub(crate) mod reading;
 mod receive;
 mod send;
@@ -34,6 +35,7 @@ pub use bind::ConnectAsk;
 pub(crate) use bind::{BindError, Bound, Code, Desk, Stage};
 pub(crate) use buttons::{Button, Look, Press};
 pub(crate) use files::{Attached, Taking, Unfetched};
+pub(crate) use give::Giving;
 pub(crate) use receive::{Batch, Incoming, Media, Part, Polled, ReplyTo, Unsent};
 
 use crate::Steward;
@@ -89,11 +91,21 @@ pub(crate) struct Traits {
     pub long_poll: Duration,
     /// The largest file the channel lets a bot fetch, or Janus takes, in bytes.
     pub take_max: u64,
-    /// The largest file it lets a bot send; none where it does not say, and its answer is what counts.
-    pub give_max: Option<u64>,
+    /// The largest file it lets a bot send, or Janus sends, in bytes.
+    pub give_max: u64,
+    /// What the person gives a bot connected before Janus asked for it, to have it send files; none where a bot may
+    /// from the start.
+    pub permit: Option<fn(&ChannelLink, Lang) -> Permit>,
     pub words: fn(Lang) -> Words,
     /// What the person does at a stage of binding, with what it shows them: what to do, and a line under it.
     pub stage: fn(&Stage, &Code, Lang) -> (String, String),
+}
+
+/// A permission the person gives their bot on the channel's own site.
+pub(crate) struct Permit {
+    pub how: String,
+    /// The page that gives it.
+    pub url: String,
 }
 
 /// Something a channel has the person do, in whichever language they read.
@@ -185,6 +197,15 @@ pub(crate) trait Channel: Send + Sync {
         id: &'a str,
         part: &'a Part,
     ) -> Later<'a, Result<Option<String>, Unsent>>;
+
+    /// Send the person `file`, in answer to `to`; `id` names it, the same on every try of it.
+    fn give<'a>(
+        &'a self,
+        c: &'a Creds,
+        to: &'a ReplyTo,
+        id: &'a str,
+        file: &'a Giving<'_>,
+    ) -> Later<'a, Result<(), Unsent>>;
 
     /// Put `part` in place of the message `sent` (`Traits::buttons`).
     fn edit<'a>(&'a self, c: &'a Creds, sent: &'a str, part: &'a Part) -> Later<'a, Result<(), Unsent>>;
@@ -440,7 +461,7 @@ impl Steward {
             if !for_good && let Some(next) = self.push_to()? {
                 self.hand_over(next)?;
             }
-            self.k.db.outbox_not_sent(kind, OutboxKind::ALL, Delivery::Disconnected, now_ms())?;
+            self.nothing_more_goes(kind, OutboxKind::ALL, Delivery::Disconnected)?;
             if let Some(c) = creds
                 && let (Ok(channel), Ok(rt)) = (self.channel(kind), tokio::runtime::Handle::try_current())
             {
@@ -478,7 +499,7 @@ impl Steward {
             self.start_receiving(c)?;
             return self.resume_channel(kind);
         }
-        self.k.db.outbox_not_sent(kind, &[OutboxKind::Answer], Delivery::Interrupted, now_ms())?;
+        self.nothing_more_goes(kind, &[OutboxKind::Answer], Delivery::Interrupted)?;
         if !consented {
             return self.channel_end(kind, true);
         }
@@ -503,7 +524,7 @@ impl Steward {
         if let Some(old) = receiving.take() {
             old.stop_receiving();
             old.answer.abort();
-            self.k.db.outbox_not_sent(kind, &[OutboxKind::Answer], Delivery::Disconnected, now_ms())?;
+            self.nothing_more_goes(kind, &[OutboxKind::Answer], Delivery::Disconnected)?;
         }
         let answer = tokio::spawn(self.clone().answer_channel(conn.clone(), rx));
         let tend = conn.traits().buttons.then(|| tokio::spawn(self.clone().tend_buttons(conn.clone())));

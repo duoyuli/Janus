@@ -133,6 +133,18 @@ pub trait FilesDb {
     /// The messages from `channel` with files still to go.
     fn files_waiting(&self, channel: ChannelKind) -> Result<Vec<String>>;
 
+    /// Forget the files asked for by `asked`: it is asked again.
+    fn drop_sent_files(&self, asked: &str) -> Result<()>;
+
+    /// The files that were to go and did not, settled at `since` or later, oldest first.
+    fn files_unsent(&self, since: i64) -> Result<Vec<SentFile>>;
+
+    /// What became of the last file settled for `channel` at `since` or later, of those that got as far as being sent.
+    fn last_file_outcome(&self, channel: ChannelKind, since: i64) -> Result<Option<Delivery>>;
+
+    /// The answer kept to the person's message `asked`.
+    fn answer_of(&self, asked: &str) -> Result<Option<String>>;
+
     /// Every copy a file still to go needs, by its id.
     fn copies_needed(&self) -> Result<Vec<String>>;
 }
@@ -187,6 +199,37 @@ impl FilesDb for Db {
             params![channel.as_str(), Delivery::Pending.as_str()],
             |r| r.get(0),
         )
+    }
+
+    fn drop_sent_files(&self, asked: &str) -> Result<()> {
+        self.conn().execute("DELETE FROM steward_sent_files WHERE asked = ?1", params![asked])?;
+        Ok(())
+    }
+
+    fn files_unsent(&self, since: i64) -> Result<Vec<SentFile>> {
+        self.rows(
+            &format!("{SENT} WHERE at >= ?1 AND outcome NOT IN (?2, ?3) ORDER BY rowid"),
+            params![since, Delivery::Pending.as_str(), Delivery::Sent.as_str()],
+            sent_of,
+        )
+    }
+
+    fn last_file_outcome(&self, channel: ChannelKind, since: i64) -> Result<Option<Delivery>> {
+        let of = [Delivery::Sent, Delivery::NotAllowed].map(Delivery::as_str);
+        let conn = self.conn();
+        let last = conn.query_row(
+            "SELECT outcome FROM steward_sent_files WHERE channel = ?1 AND at >= ?2 AND outcome IN (?3, ?4)
+             ORDER BY at DESC, rowid DESC LIMIT 1",
+            params![channel.as_str(), since, of[0], of[1]],
+            |r| wire(r, 0, Delivery::parse),
+        );
+        Ok(last.optional()?)
+    }
+
+    fn answer_of(&self, asked: &str) -> Result<Option<String>> {
+        let conn = self.conn();
+        let reply = conn.query_row("SELECT reply FROM steward_outbox WHERE message = ?1", params![asked], |r| r.get(0));
+        Ok(reply.optional()?.flatten())
     }
 
     fn copies_needed(&self) -> Result<Vec<String>> {

@@ -271,6 +271,21 @@ pub fn mark_downloaded(file: &Path) -> io::Result<()> {
     imp::mark_downloaded(file)
 }
 
+/// Open the plain file at `path` to read, and say where the file opened is: every link on the way followed, as the
+/// system has it of the open file, which does not change when something else is put at `path`. What is no plain file
+/// is an error, and never waited on (a pipe nobody writes to).
+pub fn open_plain(path: &Path) -> io::Result<(File, PathBuf)> {
+    let plain = |of: Metadata| match of.is_file() {
+        true => Ok(()),
+        false => Err(io::Error::new(io::ErrorKind::InvalidInput, "不是一个普通文件")),
+    };
+    plain(std::fs::metadata(path)?)?;
+    let file = imp::open_at_once(path)?;
+    plain(file.metadata()?)?;
+    let at = imp::path_of(&file)?;
+    Ok((file, at))
+}
+
 /// Let `file` be run as a program. On Windows its name says that (`.exe`), and nothing is to do.
 pub fn make_executable(file: &Path) -> io::Result<()> {
     imp::set_mode(file, 0o755)
@@ -618,6 +633,33 @@ mod tests {
         assert_eq!(names_of(&open).unwrap(), 2);
         std::fs::write(d.join("next"), "b").unwrap();
         assert_ne!(file_number(&d.join("next")).unwrap(), first);
+    }
+
+    /// Where an open file is, whatever led to it, and whatever is put in its place after.
+    #[test]
+    fn an_open_file_says_where_it_is() {
+        let d = scratch::dir("sys_open_plain").real_path().unwrap();
+        std::fs::create_dir_all(d.join("kept")).unwrap();
+        std::fs::write(d.join("kept/a.txt"), "first").unwrap();
+        for (named, through) in [("file", "kept/a.txt"), ("folder", "kept")] {
+            link(d.join(through), d.join(named)).unwrap();
+        }
+        // A link to a file may have to be a second name of it, and is then where it is itself.
+        let linked = d.join("file").is_symlink();
+        for at in ["kept/a.txt", "file", "folder/a.txt", "kept/../folder/a.txt"] {
+            if at == "file" && !linked {
+                continue;
+            }
+            assert_eq!(open_plain(&d.join(at)).unwrap().1, d.join("kept/a.txt"), "{at}");
+        }
+        let (mut open, at) = open_plain(&d.join("folder/a.txt")).unwrap();
+        remove_link(&d.join("folder")).unwrap();
+        std::fs::create_dir(d.join("folder")).unwrap();
+        std::fs::write(d.join("folder/a.txt"), "second").unwrap();
+        let mut said = String::new();
+        std::io::Read::read_to_string(&mut open, &mut said).unwrap();
+        assert_eq!((said.as_str(), at), ("first", d.join("kept/a.txt")));
+        assert!(open_plain(&d).is_err() && open_plain(&d.join("none")).is_err());
     }
 
     /// This test is among the programs that run, and a folder is copied with what is in it.

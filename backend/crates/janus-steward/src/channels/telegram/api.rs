@@ -6,7 +6,7 @@
 //! (`without_url`), what they say is looked over for the token once more (`hidden`), and nothing here logs
 //! a request.
 
-use crate::channels::{Taking, Unfetched};
+use crate::channels::{Giving, Taking, Unfetched};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -31,6 +31,8 @@ pub enum Fault {
     Wait(Duration),
     /// It does not do it, whenever it is asked.
     Refused(String),
+    /// A file larger than it takes of a bot.
+    TooBig,
     /// It could not be reached, or answered something else.
     Failed(String),
 }
@@ -43,6 +45,7 @@ impl Fault {
             Fault::Taken { webhook: true } => "设了 webhook".into(),
             Fault::Taken { webhook: false } => "别的程序也在收".into(),
             Fault::Wait(d) => format!("要等 {} 秒", d.as_secs()),
+            Fault::TooBig => "文件太大".into(),
             Fault::Refused(why) | Fault::Failed(why) => why.clone(),
         }
     }
@@ -127,26 +130,51 @@ impl Api {
         let res = asked.send().await.map_err(failed)?;
         let status = res.status();
         let bytes = res.bytes().await.map_err(failed)?;
+        self.read(token, method, status.as_u16(), &bytes)
+    }
+
+    /// What Telegram answered `method` with: its `result`, or why not.
+    fn read(&self, token: &str, method: &str, status: u16, bytes: &[u8]) -> Result<Value, Fault> {
         self.down.store(false, Ordering::SeqCst);
         // What is not Telegram's answer (a hotel's sign-in page) says nothing of the token.
-        let Some(v) = serde_json::from_slice::<Value>(&bytes).ok().filter(|v| v["ok"].is_boolean()) else {
+        let Some(v) = serde_json::from_slice::<Value>(bytes).ok().filter(|v| v["ok"].is_boolean()) else {
             self.down.store(true, Ordering::SeqCst);
-            return Err(Fault::Failed(format!("Telegram 返回 HTTP {}（{method}）", status.as_u16())));
+            return Err(Fault::Failed(format!("Telegram 返回 HTTP {status}（{method}）")));
         };
         if v["ok"] == true {
             return Ok(v["result"].clone());
         }
         let said = hidden(v["description"].as_str().unwrap_or_default(), token);
-        Err(match v["error_code"].as_i64().unwrap_or_else(|| status.as_u16().into()) {
+        Err(match v["error_code"].as_i64().unwrap_or(status.into()) {
             401 | 404 => Fault::Token,
             409 => Fault::Taken { webhook: said.contains("webhook") },
             429 => {
                 let long = v["parameters"]["retry_after"].as_u64().map_or(WAIT, Duration::from_secs);
                 Fault::Wait(long.max(Duration::from_secs(1)))
             }
+            413 => Fault::TooBig,
             code @ 400..=499 => Fault::Refused(format!("{code} {said}")),
             code => Fault::Failed(format!("Telegram 返回 {code} {said}（{method}）")),
         })
+    }
+
+    /// Send `file` to the chat `to` as a document: what it is stays as it is, a picture's size too.
+    pub async fn give(&self, token: &str, to: &str, file: &Giving<'_>) -> Result<(), Fault> {
+        const METHOD: &str = "sendDocument";
+        let failed = |e: anyhow::Error| Fault::Failed(hidden(&format!("没传上去：{e:#}"), token));
+        let asked = self.http().post(format!("{}/bot{token}/{METHOD}", self.start));
+        // A picture or a video is sent as the file it is, not made into another.
+        let fields = [("chat_id", to), ("disable_content_type_detection", "true")];
+        let asked = file.put_in_form(asked, &fields, "document").map_err(failed)?;
+        let said = file.sent(asked).await.map_err(|e| {
+            self.unreached();
+            failed(e)
+        })?;
+        // What stands before Telegram's API says so in its own words.
+        if said.status == reqwest::StatusCode::PAYLOAD_TOO_LARGE {
+            return Err(Fault::TooBig);
+        }
+        self.read(token, METHOD, said.status.as_u16(), &said.body).map(drop)
     }
 
     /// What was sent to the bot, or pressed, since `cursor` (the number of the next, empty for what is there),

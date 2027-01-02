@@ -391,6 +391,11 @@ impl Steward {
         // Still under the binding's lock, so nothing comes between keeping it and receiving.
         self.start_receiving(Creds { link, token: b.token })?;
         drop(bind);
+        // Apart: it waits for a tool at work, as nothing on the runtime may.
+        let app = self.clone();
+        tokio::task::spawn_blocking(move || {
+            janus_base::config::logged(app.files_told(kind), "that files go through a chat app not noted as told");
+        });
         // What waited for a connection that lapsed goes now: here, or where the person picked. Connected it is,
         // whatever comes of that.
         janus_base::config::logged(self.push_there(), "what waited not sent");

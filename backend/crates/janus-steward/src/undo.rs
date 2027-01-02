@@ -79,7 +79,8 @@ impl<'a> Undo<'a> {
             | ActivityData::LoopWoken(_)
             | ActivityData::TidyLooked(_)
             | ActivityData::Used(_)
-            | ActivityData::Ran(_) => return None,
+            | ActivityData::Ran(_)
+            | ActivityData::GaveFile(_) => return None,
         })
     }
 

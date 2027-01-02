@@ -48,6 +48,7 @@ impl Steward {
         self.settle_sending_drafts()?;
         self.note_cut_off()?;
         self.drop_half_fetched();
+        janus_base::config::logged(self.drop_copies_left(), "copies of files left over");
         let channels = self.channels_resume();
         let ready = self.steward_set_up().is_ok();
         for (said, again) in self.k.db.unanswered()?.into_iter().filter(|(m, _)| m.via == Via::App) {

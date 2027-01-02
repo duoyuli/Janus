@@ -155,15 +155,25 @@ impl Steward {
             view["ways"] = ways(words.ways);
             return Ok(view);
         }
-        match self.channel_problem(kind, l) {
-            None => stands(
+        match (self.channel_problem(kind, l), self.files_permit(&link, l)?) {
+            (None, Some(permit)) => {
+                let title = tr!(l, "{name} · 还不能发文件", "{name} · Cannot send files yet");
+                stands(&mut view, State::Connected, Tone::Amber, title, String::new());
+                let problem = Problem::user(
+                    tr!(l, "机器人缺少发文件的权限", "The bot lacks permission to send files"),
+                    permit.how,
+                );
+                let page = tr!(l, "打开权限页", "Open Permissions");
+                view["problem"] = json!(problem.action(page, Target::Link { url: permit.url }));
+            }
+            (None, None) => stands(
                 &mut view,
                 State::Connected,
                 Tone::Green,
                 tr!(l, "{name} · 已连接", "{name} · Connected"),
                 "".into(),
             ),
-            Some(problem) => {
+            (Some(problem), _) => {
                 let title = tr!(l, "{name} · 暂时收不到消息", "{name} · Not receiving for now");
                 stands(&mut view, State::Connected, Tone::Amber, title, String::new());
                 view["problem"] = json!(problem);

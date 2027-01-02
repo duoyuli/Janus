@@ -29,7 +29,7 @@ impl Steward {
     /// That `wake` may read what chats and runs hold: the conversation's agent alone, once the person
     /// was told that it does.
     // @project-doc docs/operations/20261206-security_steward.md#steward_reads
-    pub(super) fn may_read_chats(&self, wake: &Wake) -> Result<bool> {
+    pub(crate) fn may_read_chats(&self, wake: &Wake) -> Result<bool> {
         if !wake.job().may_use(Purpose::Conversation) {
             return Ok(false);
         }
@@ -89,6 +89,7 @@ impl Steward {
         }
         if whole {
             out.extend(self.dispatched_lines(row, l)?);
+            out.extend(self.artifacts_line(row, l));
         }
         let asks = match whole || !matches!(h.whose, Whose::PersonChat) {
             true => self.ports.records.asks(row, l)?,

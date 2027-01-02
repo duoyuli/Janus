@@ -68,6 +68,10 @@ pub(super) struct Script {
     pub(super) picture: Vec<u8>,
     pub(super) no_file: Option<i64>,
     pub(super) fetched: Vec<String>,
+    /// Each file put on the platform: where, its fields, what it is called and what it is.
+    pub(super) put: Vec<Put>,
+    /// The codes the next files put there are refused with, each with where.
+    pub(super) puts: VecDeque<(&'static str, i64)>,
     /// Refuse the next openings of the WebSocket with this status, and what is said with it.
     handshakes: VecDeque<(u16, i64)>,
     /// How many WebSockets were opened, and how many are open.
@@ -82,6 +86,14 @@ pub(super) struct Script {
     /// The events answered, by the id each came under, with what was said.
     acks: Vec<(String, Value)>,
     socket: String,
+}
+
+/// A file put on the platform.
+pub(super) struct Put {
+    pub path: String,
+    pub fields: Vec<(String, String)>,
+    pub name: String,
+    pub content: Vec<u8>,
 }
 
 pub(super) type Shared = Arc<Mutex<Script>>;
@@ -138,6 +150,23 @@ async fn api(State(s): State<Shared>, m: Method, uri: OriginalUri, h: HeaderMap,
     }
     if auth != format!("Bearer t-never-shown-{}", s.tokens) {
         return no(99991663);
+    }
+    if rest == "/open-apis/im/v1/files" || rest == "/open-apis/im/v1/images" {
+        if let Some((_, code)) = s.puts.pop_front_if(|(at, _)| rest.ends_with(*at)) {
+            return no(code);
+        }
+        let form = crate::testkit::form_of(&h, &body);
+        let (mut files, fields): (Vec<_>, Vec<_>) = form.into_iter().partition(|f| f.file.is_some());
+        let file = files.pop().unwrap();
+        assert_eq!(file.name, if rest.ends_with("/files") { "file" } else { "image" });
+        s.put.push(Put {
+            path: rest.into(),
+            fields: fields.iter().map(|f| (f.name.clone(), f.text())).collect(),
+            name: file.file.unwrap(),
+            content: file.content,
+        });
+        let key = format!("key_{}", s.put.len());
+        return ok(if rest.ends_with("/files") { json!({ "file_key": key }) } else { json!({ "image_key": key }) });
     }
     if rest == "/open-apis/im/v1/messages" {
         assert_eq!(uri.query(), Some("receive_id_type=open_id"));
@@ -248,7 +277,8 @@ pub(super) async fn stand_in() -> (String, Shared) {
             tokio::spawn(socket(sockets.clone(), stream));
         }
     });
-    let router = axum::Router::new().fallback(api).with_state(s.clone());
+    let router =
+        axum::Router::new().fallback(api).layer(axum::extract::DefaultBodyLimit::disable()).with_state(s.clone());
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -265,7 +295,7 @@ pub(super) fn ready(name: &str, url: &str) -> Arc<Steward> {
 }
 
 /// Started again over the same home, once `app` stopped.
-fn again(app: &Steward, url: &str) -> Arc<Steward> {
+pub(super) fn again(app: &Steward, url: &str) -> Arc<Steward> {
     let old = app.state.channels.of(ChannelKind::Feishu).receiving.lock().unwrap().take().unwrap();
     old.stop_receiving();
     old.answer.abort();
@@ -274,7 +304,7 @@ fn again(app: &Steward, url: &str) -> Arc<Steward> {
     again
 }
 
-fn feishu(app: &Steward) -> Value {
+pub(super) fn feishu(app: &Steward) -> Value {
     let view = app.steward_view(Lang::Zh, None).unwrap();
     view["channels"]["rows"].as_array().unwrap().iter().find(|r| r["id"] == "feishu").unwrap().clone()
 }
@@ -345,6 +375,12 @@ fn acked(s: &Shared, id: &str) -> usize {
 
 pub(super) fn sent(s: &Shared) -> usize {
     s.lock().unwrap().sent.len()
+}
+
+/// Message `n` sent: its kind and its content.
+pub(super) fn as_sent(s: &Script, n: usize) -> (String, Value) {
+    let m = &s.sent[n];
+    (m["msg_type"].as_str().unwrap().into(), serde_json::from_str(m["content"].as_str().unwrap()).unwrap())
 }
 
 /// The words of message `n` sent, and its kind.

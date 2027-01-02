@@ -121,6 +121,7 @@ pub(crate) fn activity_line(e: &Activity, l: Lang) -> String {
             }
         }
         ActivityData::Ran(r) => ran_line(r, l),
+        ActivityData::GaveFile(f) => tr!(l, "把「{}」发到{}", "Sent \"{}\" to {}", f.name, f.channel.name(l)),
         ActivityData::Tidied(t) => match t.skipped.len() {
             0 => {
                 tr!(l, "按你的确认收拾了「{}」：{} 项", "Tidied \"{}\" as you said: {} changes", t.title, t.done.len())
@@ -232,6 +233,7 @@ pub(super) fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
         ActivityKind::TidyLooked | ActivityKind::Tidied => tr!(l, "收拾文件夹", "Tidy Folders"),
         ActivityKind::Used => tr!(l, "资源库", "Library"),
         ActivityKind::Ran => "Shell".to_string(),
+        ActivityKind::GaveFile => tr!(l, "文件", "Files"),
         ActivityKind::Organized | ActivityKind::NothingNew | ActivityKind::Tried | ActivityKind::Checked => {
             return None;
         }
@@ -273,7 +275,9 @@ pub(super) fn kept(entries: &[&Activity], can_undo: impl Fn(&Activity) -> bool, 
                 | ActivityData::Answered(_)
                 | ActivityData::Stopped(_)
                 | ActivityData::Retried(_)
-                | ActivityData::LoopWoken(_) => return None,
+                | ActivityData::LoopWoken(_)
+                // The files of an answer are listed under it, those that did not go too.
+                | ActivityData::GaveFile(_) => return None,
                 ActivityData::Ran(_) if Some(i) != first_ran => return None,
                 ActivityData::Ran(_) => ran_chip(&ran, l),
                 ActivityData::Wiki(w) => {
@@ -355,6 +359,7 @@ impl Steward {
                 let line = activity_line(e, l);
                 let detail = match &e.data {
                     ActivityData::Ran(r) => ran_detail(r),
+                    ActivityData::GaveFile(f) => f.path.as_deref(),
                     _ => None,
                 };
                 let draft = drafts.get(e.id.as_str());
