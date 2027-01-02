@@ -105,12 +105,12 @@ impl Steward {
         ))
     }
 
-    /// The person's message a file goes with and the chat app it goes to: only as `wake` answers what they wrote in
-    /// one themselves. Nothing of a brief, a routine or any other wake, nor of what they passed on, gets a file out.
+    /// The person's message a file goes with and the chat app it goes to: only while `wake` still owes an answer to
+    /// what they wrote in one themselves, whatever they wrote in Janus's app since. Nothing of a brief, a routine or
+    /// any other wake, nor of what they passed on, gets a file out.
     fn gives_to(&self, wake: &Wake, l: Lang) -> Result<(String, ChannelKind)> {
-        let said = wake.said.as_ref().filter(|_| wake.job() == Job::Reply);
-        let asked_in = said.filter(|m| wake.unanswered.contains(&m.id)).and_then(|m| Some((m, m.via.channel()?)));
-        let Some((said, channel)) = asked_in else {
+        let said = wake.in_chat.as_ref().filter(|_| wake.job() == Job::Reply);
+        let Some((said, channel)) = said.and_then(|m| Some((m, m.via.channel()?))) else {
             bail!(tr!(
                 l,
                 "只有回答用户从聊天应用里发来的消息时才能发文件。现在不是：告诉用户文件在哪就行。",

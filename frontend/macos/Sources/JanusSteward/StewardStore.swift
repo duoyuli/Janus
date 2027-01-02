@@ -238,6 +238,22 @@ package final class StewardStore {
         await root.mutate(.post, "/api/steward/channels/\(API.q(channel))/connect", ask, failed: L.text("没开始连接"), then: loadSteward)
     }
 
+    /// The way to connect chat app `w` (its row of the view) they chose, the plain one until they do.
+    func channelWay(_ w: JSON) -> JSON? {
+        let ways = w["ways"].array
+        return ways.first { $0["id"].str == stewardPanels.channelWay[w["id"].str] } ?? ways.first
+    }
+
+    /// Connect chat app `w` again after it did not, or no longer: with several ways to, or something to fill in
+    /// first, those are shown to pick from; with one that asks for nothing it begins.
+    package func connectChannelAgain(_ w: JSON) async {
+        if w["ways"].array.count > 1 || channelWay(w)?["inputs"].array.isEmpty == false {
+            stewardPanels.channelOpen.insert(w["id"].str)
+        } else {
+            await connectChannel(w["id"].str)
+        }
+    }
+
     /// The account that answered is the person's.
     package func confirmChannel(_ channel: String) async {
         await root.mutate(.post, "/api/steward/channels/\(API.q(channel))/confirm", failed: L.text("没提交上"), then: loadSteward)

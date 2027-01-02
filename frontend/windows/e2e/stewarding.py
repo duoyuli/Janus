@@ -19,6 +19,7 @@ from stand_in_feishu import message as in_feishu
 from stand_in_ilink import ILink, message
 from stand_in_steward import stand_in_sidecar
 from stand_in_telegram import SECRET, STRANGER, TOKEN, Telegram
+from system import same_path
 
 HINT = "问它知道的事，或说一件要做的事"
 KEY = "sk-e2e-windows-0123456789"
@@ -381,7 +382,8 @@ def steward_follow_ups(ctx, c):
     """管家的跟进选几条一起忽略或删除：「选择」把圆圈换成方框，点整行选中，Ctrl+A 全选，空格和 Shift+空格用键盘选一段，Esc 和「取消」退出，焦点回到「选择」；按钮写着各会动几条；选着时别处删掉的不再选中，其余留着；做完的提示里能撤销，Ctrl+Z 也能，删掉的和原来忽略的各回到原来的样子；选着时别处忽略了一条，「忽略」只动剩下的"""
     server = begin(ctx)
     set_up(ctx)
-    app = ctx.open()
+    # No wider than a small screen: what the mouse is for lies at the right edge.
+    app = ctx.open(size="1000x700")
     app.ready()
     app.until(lambda s: s["screen"] == "steward", "管家页", "appearance light", "open steward")
     report, pay, noise = "周五前把报表发给王总", "月底前交房租", "看一眼天气"
@@ -836,7 +838,8 @@ def steward_briefs(ctx, c):
     c(daily(st)["when"] in st["texts"] and was in daily(st)["when"], f"写着每天几点（{daily(st)['when']}）")
     app.do("click 什么时候写，还发到哪里")
     st = app.until(lambda s: "每天几点写" in s["texts"] and any("按 Janus 的时区" in t for t in s["texts"]), "打开时间和去向")
-    c("也发到微信" in st["texts"] and "也发到微信" not in st["clickable"] and st["steward"]["setup"]["briefTo"][0]["note"] in st["texts"], "没连微信时不能选发到微信，写明去哪里连")
+    to = st["steward"]["setup"]["briefTo"][0]
+    c("也发到聊天渠道" in st["texts"] and "也发到聊天渠道" not in st["clickable"] and not to["enabled"] and to["note"] in st["texts"], f"一个聊天渠道都没连时不能选发过去，写明去哪里连（{to['note']}）")
     st = app.do("shot-screen steward-brief-time")
     c(st["focused"] == "时", f"打开后键盘就在几点上（{st['focused']}）")
     app.do("key down", "click 保存")
@@ -1068,7 +1071,8 @@ def telegram_connected(ctx, c, bot):
     with open(report, "rb") as f:
         c([g[1:] for g in bot.given] == [("季度 报告.pdf", f.read())], "文件原样发到了 Telegram")
     st = app.do("shot steward-telegram-files", "click 季度 报告.pdf")
-    c(report in st["revealed"], f"点名字在文件资源管理器里显示（{st['revealed']}）")
+    # Where the temporary folder is given by its short name (`RUNNER~1`), the service has the file by its long one.
+    c(len(st["revealed"]) == 1 and same_path(st["revealed"][0], report), f"点名字在文件资源管理器里显示（{st['revealed']}）")
 
     bot.revoked = True
     app.until(lambda s: phone(s)["state"] == "lapsed" and "Telegram · 连接失效" in s["clickable"], "失效了，顶栏写着", timeout=60)
@@ -1166,6 +1170,21 @@ def feishu_connected(ctx, c, f):
     app.until(lambda s: phone(s)["state"] == "connected", "认出本人，连上了", timeout=60)
     wait(lambda: len(f.sent) > greeted, "打招呼", 20)
     c(f.sent[-1]["receive_id"] == "ou_me" and os.path.exists(secret), "发来数字的人就是本人")
+
+    # No longer known there: connected again by either way, with no need to disconnect first.
+    f.off = 20002
+    f.cut()
+    app.until(lambda s: phone(s)["state"] == "lapsed" and "重新连接" in s["clickable"], "失效了，能重新连接", timeout=60)
+    app.do("click 重新连接")
+    st = app.until(lambda s: {scan["button"], by_hand["name"]} <= set(s["clickable"]), "点「重新连接」先列出两种连法")
+    c(phone(st)["state"] == "lapsed" and "断开" in st["clickable"], "还没开始扫码，也不用先断开")
+    both("steward-feishu-again", "失效后点了「重新连接」，列着两种连法")
+    f.off = None
+    app.do(f"click {by_hand['name']}", f"fill {app_id} cli_e2e", f"fill {app_secret} {APP_SECRET}", f"click {by_hand['button']}")
+    st = app.until(lambda s: phone(s)["binding"] and phone(s)["binding"]["say"], "写着要发给机器人的数字", timeout=60)
+    wait(lambda: f.conn, "等数字的长连接", 20)
+    f.hand("n3", in_feishu("om_n3", "ou_me", phone(st)["binding"]["say"]["text"]))
+    app.until(lambda s: phone(s)["state"] == "connected" and not phone(s)["problem"], "手填的应用重新连上了", timeout=60)
     leaks = [name for name, text in everything_written(ctx) if APP_SECRET.encode() in text or TICKET.encode() in text]
     c(not leaks, f"App Secret 和票据没有出现在日志和驱动写的状态里（{leaks}）")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
