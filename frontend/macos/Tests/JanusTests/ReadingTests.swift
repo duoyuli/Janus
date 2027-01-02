@@ -73,26 +73,40 @@ Setext
     return NSHostingController(rootView: view.environment(\.font, .text)).sizeThatFits(in: CGSize(width: width, height: 100_000)).height
 }
 
-/// Whatever has been written of a reply, its finished part and the rest parse to what the whole
-/// does: a list whose items stand apart stays one list, and its numbers and indents stay.
+/// Whatever has been written of a reply, its finished part and the rest are the blocks of the
+/// whole: a list whose items stand apart stays one list, and its numbers and indents stay.
 @Test func aReplyBeingWrittenParsesAsTheWhole() {
-    var cuts: Set<String> = []
+    let growing = MDDoc.Growing()
+    var most = 0, grew = 0
     for end in reply.indices {
         let text = String(reply[..<end])
-        let (done, writing) = MDDoc.finished(text)
-        cuts.insert(done)
-        #expect(MD.blocks(done, part: true) + MD.blocks(writing, part: !done.isEmpty) == MD.blocks(text), "after \(text.suffix(30))")
+        let (done, writing) = growing.read(text)
+        if done.count > most { (most, grew) = (done.count, grew + 1) }
+        #expect(done + writing == MD.blocks(text), "after \(text.suffix(30))")
+        // Read whole at once, the same.
+        let fresh = MDDoc.Growing().read(text)
+        #expect(fresh.done == done && fresh.writing == writing, "after \(text.suffix(30))")
     }
-    // Most of its blocks are finished one at a time, or it would be parsed whole ten times a second.
-    #expect(cuts.count > 12, "\(cuts.count) cuts")
+    // Most of its blocks are finished one at a time, or it would be read whole ten times a second.
+    #expect(grew > 12, "finished \(grew) times")
+}
+
+/// Another reply in its place is read from its start, also where it is longer or starts alike.
+@Test func anotherReplyIsReadFromItsStart() {
+    let growing = MDDoc.Growing()
+    _ = growing.read("第一段。\n\n第二段。\n\n第三段写到一半")
+    for text in ["第一段。\n\n别的第二段，比刚才的长得多得多得多。\n\n- 一\n- 二", "短", "", "第一段。\r\n\r\n第二段"] {
+        let (done, writing) = growing.read(text)
+        #expect(done + writing == MD.blocks(text), "\(text)")
+    }
 }
 
 /// A line that holds a whole list is split into one only when it is the whole message.
 @Test func aListOnOneLineIsReadAsInTheWholeMessage() {
-    let line = "几件事： - 甲 - 乙", text = line + "\n\n后面"
-    let (done, writing) = MDDoc.finished(text)
-    #expect(done == line && MD.blocks(done, part: true) + MD.blocks(writing, part: true) == MD.blocks(text))
-    #expect(MD.blocks(line).count == 2)
+    let line = "几件事： - 甲 - 乙", growing = MDDoc.Growing()
+    #expect(growing.read(line).writing.count == 2 && MD.blocks(line).count == 2)
+    let text = line + "\n\n后面", (done, writing) = growing.read(text)
+    #expect(done == [.para(line)] && done + writing == MD.blocks(text))
 }
 
 /// Being written and on record, the same words are as high, so nothing jumps when they settle.

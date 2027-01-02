@@ -44,21 +44,20 @@ package struct MDStyle {
 /// (`DocLinks`, set by the run page).
 package struct MarkdownText: View {
     let text: String
-    /// Part of a longer message (`StreamingMarkdown`).
-    private let part: Bool
     package init(text: String) {
-        self.init(text: text, part: false)
-    }
-
-    fileprivate init(text: String, part: Bool) {
         self.text = text
-        self.part = part
     }
 
+    package var body: some View { Prose(nodes: MD.blocks(text)) }
+}
+
+/// The blocks of a message, or of a part of one.
+private struct Prose: View {
+    let nodes: [MDDoc.Node]
     @Environment(\.proseFolder) private var folder
 
-    package var body: some View {
-        MDBlocks(nodes: MD.blocks(text, part: part), base: folder, style: .prose)
+    var body: some View {
+        MDBlocks(nodes: nodes, base: folder, style: .prose)
             .selectable()
     }
 }
@@ -165,12 +164,11 @@ package enum MD {
     }
 
     /// The blocks of agent prose. A conversation draws its visible messages again on every
-    /// event, so a message is parsed once and kept by its text; the cache is bounded. A `part` of a
-    /// longer message is read as it is there: that message is on more than one line.
-    package static func blocks(_ text: String, part: Bool = false) -> [MDDoc.Node] {
-        let key = (part ? "part|" : "whole|") + text as NSString
+    /// event, so a message is parsed once and kept by its text; the cache is bounded.
+    package static func blocks(_ text: String) -> [MDDoc.Node] {
+        let key = text as NSString
         if let hit = parsed.object(forKey: key) { return hit.nodes }
-        let nodes = MDDoc.parse(part ? text : prose(text))
+        let nodes = MDDoc.parse(prose(text))
         parsed.setObject(Parsed(nodes), forKey: key, cost: text.utf16.count)
         return nodes
     }
@@ -531,25 +529,21 @@ final class AttributedCache: @unchecked Sendable {
 }
 
 /// A reply still being written: the blocks it finished, which stay the same from one frame to
-/// the next and are parsed once, then what it is writing, the only part parsed again each
-/// frame. A long reply used to be parsed whole ten times a second. It looks at every moment as
+/// the next, then what it is writing, the only part read and laid out again each
+/// frame (`MDDoc.Growing`). It looks at every moment as
 /// `MarkdownText` would show the same words, so nothing moves when the reply goes on record.
 package struct StreamingMarkdown: View {
     let text: String
+    @Local private var growing = MDDoc.Growing()
     package init(text: String) {
         self.text = text
     }
 
     package var body: some View {
-        let (done, writing) = MDDoc.finished(text)
+        let (done, writing) = growing.read(text)
         VStack(alignment: .leading, spacing: 0) {
-            if !done.isEmpty { MarkdownText(text: done, part: true) }
-            if !writing.isEmpty { MarkdownText(text: writing, part: !done.isEmpty).padding(.top, Self.gap(done, writing)) }
+            if !done.isEmpty { Prose(nodes: done) }
+            if let first = writing.first { Prose(nodes: writing).padding(.top, done.last.map { MDStyle.gap($0, first) } ?? 0) }
         }
-    }
-
-    static func gap(_ done: String, _ writing: String) -> CGFloat {
-        guard let above = MD.blocks(done, part: true).last, let below = MD.blocks(writing, part: true).first else { return 0 }
-        return MDStyle.gap(above, below)
     }
 }

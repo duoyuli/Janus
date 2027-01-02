@@ -43,36 +43,77 @@ package enum MDDoc {
         })
     }
 
-    /// `text` cut where its last block starts, as far as that shows: what is before parses the same
-    /// whatever comes after, and the two parts parse to the blocks the whole does. No cut inside a
-    /// code block, nor in a list, whose items may stand apart; nothing is finished then.
-    static func finished(_ text: String) -> (done: String, writing: String) {
-        var cut: String.Index?
-        var fence: String?
-        var listed = false, blank = false
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let l = String(line)
-            if let open = fence {
-                if closes(l, open) { fence = nil }
-                blank = false
-                continue
+    /// A message that is being written: each time it is longer, only its last block and what came since are read. What is
+    /// before the last block's start parses the same whatever comes after, and the parts parse to the blocks the whole
+    /// does. No block starts inside a code block, nor in a list, whose items may stand apart.
+    package final class Growing {
+        /// What was read last, and how much of it (in UTF-8) is whole lines and is before the last block's start among them.
+        private var text = "", lines = 0, cut = 0
+        /// The blocks before `cut`.
+        private var done: [Node] = []
+        /// Where the line after those lines stands.
+        private var place = Place()
+
+        package init() {}
+
+        /// The blocks of `text` that are finished, and what is being written, which may change yet.
+        package func read(_ text: String) -> (done: [Node], writing: [Node]) {
+            var text = text
+            text.makeContiguousUTF8()
+            if !goesOn(text) { (lines, cut, done, place) = (0, 0, [], Place()) }
+            self.text = text
+            let bytes = text.utf8
+            var line = bytes.index(bytes.startIndex, offsetBy: lines), start = bytes.index(bytes.startIndex, offsetBy: cut)
+            let from = start
+            while let end = bytes[line...].firstIndex(of: 0x0A) {
+                if place.pass(String(text[line..<end])) { start = line }
+                line = bytes.index(after: end)
             }
-            guard let first = l.first(where: { !$0.isWhitespace }) else { blank = true; continue }
-            let set = l.first?.isWhitespace == true
-            let item = "-*+0123456789".contains(first) && marker(l) != nil
-            // After a blank line, words at the margin end a list; a mark there may be its next item.
-            if blank, !set, !item { listed = false }
-            if blank, !set, !listed { cut = line.startIndex }
-            if item { listed = true }
-            // A code block set in under an item belongs to it.
-            if "`~".contains(first), !(listed && set), let open = Self.fence(l) {
-                fence = open.marker
-                listed = false
-            }
-            blank = false
+            if start != from { done += parse(String(text[from..<start])) }
+            (lines, cut) = (bytes.distance(from: bytes.startIndex, to: line), bytes.distance(from: bytes.startIndex, to: start))
+            // The last line may turn out to be something else yet.
+            var ahead = place
+            if ahead.pass(String(text[line...])) { return (done + parse(String(text[start..<line])), parse(String(text[line...]))) }
+            let writing = String(text[start...])
+            return (done, parse(cut == 0 ? MD.prose(writing) : writing))
         }
-        guard let cut else { return ("", text) }
-        return (String(text[..<cut]).trimmingCharacters(in: .newlines), String(text[cut...]))
+
+        /// Whether the lines read before are where `text` starts.
+        private func goesOn(_ text: String) -> Bool {
+            guard text.utf8.count >= lines else { return false }
+            return self.text.utf8.withContiguousStorageIfAvailable { old in
+                text.utf8.withContiguousStorageIfAvailable { new in lines == 0 || memcmp(old.baseAddress!, new.baseAddress!, lines) == 0 } ?? false
+            } ?? false
+        }
+
+        /// What a line stands in.
+        private struct Place {
+            private var fence: String?
+            private var listed = false, blank = false
+
+            /// Goes past `line`: whether a block starts there, and what was before it is finished.
+            mutating func pass(_ line: String) -> Bool {
+                if let open = fence {
+                    if closes(line, open) { fence = nil }
+                    blank = false
+                    return false
+                }
+                guard let first = line.first(where: { !$0.isWhitespace }) else { blank = true; return false }
+                let set = line.first?.isWhitespace == true
+                let item = "-*+0123456789".contains(first) && marker(line) != nil
+                // After a blank line, words at the margin end a list; a mark there may be its next item.
+                if blank, !set, !item { listed = false }
+                let starts = blank && !set && !listed
+                if item { listed = true }
+                // A code block set in under an item belongs to it.
+                if "`~".contains(first), !(listed && set), let open = MDDoc.fence(line) {
+                    fence = open.marker
+                    listed = false
+                }
+                blank = false
+                return starts
+            }
+        }
     }
 
     // MARK: Blocks
