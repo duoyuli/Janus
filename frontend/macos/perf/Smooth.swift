@@ -79,27 +79,25 @@ extension Snapshots {
             await work.rest()
             said = work.said
         case "hover":
-            let ends = rest.split(separator: " ").compactMap { Self.aimed(String($0), in: main) }.map { $0.window.convertPoint(toScreen: $0.at) }
-            guard ends.count == 2 else { said = ["missing": "the pointer goes from one place to another"]; break }
+            let ends = rest.split(separator: " ").compactMap { Self.aimed(String($0), in: main) }
+            guard ends.count == 2, ends[0].window === ends[1].window else { said = ["missing": "the pointer goes from one place to another"]; break }
+            let pointer = Pointer(over: ends[0].window)
             func move(_ part: CGFloat) {
-                let to = CGPoint(x: ends[0].x + (ends[1].x - ends[0].x) * part, y: NSScreen.screens[0].frame.maxY - ends[0].y - (ends[1].y - ends[0].y) * part)
-                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: to, mouseButton: .left)?.post(tap: .cghidEventTap)
+                pointer.move(to: NSPoint(x: ends[0].at.x + (ends[1].at.x - ends[0].at.x) * part, y: ends[0].at.y + (ends[1].at.y - ends[0].at.y) * part))
             }
             move(0)
             try? await Task.sleep(for: .milliseconds(400))
             await Self.warm()
-            var heard = 0
-            let listener = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .mouseEntered, .mouseExited]) { heard += 1; return $0 }
+            pointer.heard = 0
             work.start()
             for n in 1...60 {
                 move(CGFloat(n) / 60)
                 try? await Task.sleep(for: .milliseconds(16))
             }
             await work.rest()
-            listener.map(NSEvent.removeMonitor)
-            let at = NSEvent.mouseLocation
-            said = hypot(at.x - ends[1].x, at.y - ends[1].y) < 2 ? work.said : ["missing": "the system does not let the pointer be moved"]
-            said["heard"] = JSON(heard)
+            said = pointer.heard > 0 ? work.said : ["missing": "nothing there hears the pointer"]
+            said["heard"] = JSON(pointer.heard)
+            pointer.leave()
         case "type":
             func text(in v: NSView) -> NSTextView? { (v as? NSTextView).flatMap { $0.isEditable && !$0.isFieldEditor ? $0 : nil } ?? v.subviews.reversed().lazy.compactMap(text).first }
             guard let to = text(in: content), main.makeFirstResponder(to) else { said = ["missing": "nowhere to write"]; break }
@@ -279,6 +277,52 @@ extension Snapshots {
         window.isReleasedWhenClosed = false
         window.contentView = content
         return window
+    }
+}
+
+/// The pointer over a window, told to whatever tracks it there as AppKit tells it: a virtual machine has none to move, and
+/// the system lets no app move it unasked. Who tracks it, and where, is looked up once and not counted.
+@MainActor private final class Pointer {
+    private let window: NSWindow
+    private let areas: [(area: NSTrackingArea, owner: NSResponder, place: NSRect)]
+    private var inside: Set<ObjectIdentifier> = []
+    /// How often anything was told.
+    var heard = 0
+
+    init(over window: NSWindow) {
+        self.window = window
+        func all(_ view: NSView) -> [(NSTrackingArea, NSResponder, NSRect)] {
+            guard !view.isHidden else { return [] }
+            // AppKit asks for these once there is a pointer about.
+            view.updateTrackingAreas()
+            return view.trackingAreas.compactMap { area in
+                (area.owner as? NSResponder).map { (area, $0, view.convert(area.options.contains(.inVisibleRect) ? view.visibleRect : area.rect, to: nil)) }
+            } + view.subviews.flatMap(all)
+        }
+        areas = window.contentView.map(all) ?? []
+    }
+
+    func move(to at: NSPoint) { tell(at) { $0.contains(at) } }
+    func leave() { tell(.zero) { _ in false } }
+
+    private func tell(_ at: NSPoint, _ over: (NSRect) -> Bool) {
+        let now = ProcessInfo.processInfo.systemUptime
+        func crossing(_ type: NSEvent.EventType, _ area: NSTrackingArea) -> NSEvent? {
+            NSEvent.enterExitEvent(with: type, location: at, modifierFlags: [], timestamp: now, windowNumber: window.windowNumber, context: nil,
+                                   eventNumber: 0, trackingNumber: unsafeBitCast(area, to: Int.self), userData: nil)
+        }
+        let moved = NSEvent.mouseEvent(with: .mouseMoved, location: at, modifierFlags: [], timestamp: now, windowNumber: window.windowNumber, context: nil,
+                                       eventNumber: 0, clickCount: 0, pressure: 0)
+        for (area, owner, place) in areas {
+            let id = ObjectIdentifier(area), crosses = area.options.contains(.mouseEnteredAndExited)
+            if over(place) {
+                if inside.insert(id).inserted, crosses, let event = crossing(.mouseEntered, area) { owner.mouseEntered(with: event); heard += 1 }
+                if area.options.contains(.mouseMoved), let moved { owner.mouseMoved(with: moved); heard += 1 }
+            } else if inside.remove(id) != nil, crosses, let event = crossing(.mouseExited, area) {
+                owner.mouseExited(with: event)
+                heard += 1
+            }
+        }
     }
 }
 

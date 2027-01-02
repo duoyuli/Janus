@@ -53,7 +53,7 @@ def mac_app():
 
 
 # 量页面里面的那几组，各要从哪个模块递出来（`perf/<组>.swift` 盖进去）。
-INSIDE = {"Diff": "JanusSession", "Shell": "JanusShell"}
+INSIDE = {"Diff": "JanusSession", "Document": "JanusSession", "Shell": "JanusShell"}
 
 
 def mac_bench(without=()):

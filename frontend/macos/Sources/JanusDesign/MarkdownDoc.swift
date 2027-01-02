@@ -43,6 +43,18 @@ package enum MDDoc {
         })
     }
 
+    /// Which of `nodes` the heading of that id is, or is in; nil where there is none.
+    package static func place(of id: String, in nodes: [Node]) -> Int? {
+        nodes.firstIndex { node in
+            switch node {
+            case .heading(_, let text): slug(text) == id
+            case .quote(let inside): place(of: id, in: inside) != nil
+            case .list(_, _, let items): items.contains { place(of: id, in: $0.blocks) != nil }
+            default: false
+            }
+        }
+    }
+
     /// A message that is being written: each time it is longer, only its last block and what came since are read. What is
     /// before the last block's start parses the same whatever comes after, and the parts parse to the blocks the whole
     /// does. No block starts inside a code block, nor in a list, whose items may stand apart.

@@ -64,3 +64,10 @@ import Testing
     #expect(MDDoc.parse("a | b\n---") == [.heading(level: 2, text: "a | b")])
     #expect(MDDoc.slug("2. 验收标准 `AC`") == "2-验收标准-ac")
 }
+
+@Test func aHeadingIsFoundByItsId() {
+    let nodes = MDDoc.parse("# 导出\n\n说明\n\n> ## 引用里的\n\n- 一项\n\n## 导出")
+    #expect(MDDoc.place(of: "导出", in: nodes) == 0, "the first of two")
+    #expect(MDDoc.place(of: "引用里的", in: nodes) == 2, "the block it is in")
+    #expect(MDDoc.place(of: "没有这一节", in: nodes) == nil)
+}
