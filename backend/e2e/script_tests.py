@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The machine of `test_vm` is Tart's, which only a Mac has; the runtimes of `test_janus_runtimes` are cloned as only a Mac does; of `test_release` one class signs with macOS' own programs.
 MAC = ("test_release Certificate", "test_vm", "test_janus_runtimes")
 # The longest first.
-TESTS = ("test_release", *(("test_vm", "test_janus_runtimes") if sys.platform == "darwin" else ()), "test_windows_app", "test_lib", "test_cargo_test", "test_windows_tests", "test_windows_scenarios", "test_shown", "test_imports", "test_update_signing", "test_ci_passed", "test_acceptance", "test_janus_tests", "test_release_scope", "test_changed",
+TESTS = ("test_release", *(("test_vm", "test_janus_runtimes") if sys.platform == "darwin" else ()), "test_windows_app", "test_lib", "test_cargo_test", "test_windows_tests", "test_windows_scenarios", "test_shown", "test_imports", "test_update_signing", "test_ci_passed", "test_acceptance", "test_janus_tests", "test_release_scope", "test_changed", "test_perf",
          "windows_vm/test_winvm")
 
 
