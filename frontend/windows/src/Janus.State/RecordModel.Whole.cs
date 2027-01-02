@@ -6,7 +6,7 @@ namespace Janus.State;
 /// <summary>What the person does to the whole of it.</summary>
 public sealed partial class RecordModel
 {
-    /// <summary>Put a loose chat into <paramref name="project"/>: what was said and the files it wrote go along.</summary>
+    /// <summary>Put a temporary chat into <paramref name="project"/>: what was said and the files it wrote go along.</summary>
     public Task<bool> MoveTo(Project project) => Act(Json.Of(("type", "project"), ("project", project.Id)));
 
     /// <summary>The members still on it, the lead first.</summary>

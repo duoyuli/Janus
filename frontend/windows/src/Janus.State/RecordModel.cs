@@ -130,7 +130,7 @@ public sealed partial class RecordModel : Observable, IRecord, IDoors
 
     public RecordView View { get; private set => Set(ref field, value); } = RecordView.Empty;
 
-    /// <summary>The project it works in, by the name it had then where that one is gone; null for a loose chat.</summary>
+    /// <summary>The project it works in, by the name it had then where that one is gone; null for a temporary chat.</summary>
     public (string Id, string Name)? Project { get; private set => Set(ref field, value); }
 
     /// <summary>The project of <paramref name="record"/> (`GET {Path}`).</summary>

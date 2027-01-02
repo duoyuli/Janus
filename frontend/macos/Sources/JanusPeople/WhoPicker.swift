@@ -9,7 +9,7 @@ import SwiftUI
 package struct WhoList: View {
     let store: AppStore
     let who: Who?
-    /// Teams are offered: not where only one person will do (a loose chat).
+    /// Teams are offered: not where only one person will do (a temporary chat).
     let teams: Bool
     /// Starts a team put together for this once; nil where that is not offered.
     var gather: (() -> Void)?

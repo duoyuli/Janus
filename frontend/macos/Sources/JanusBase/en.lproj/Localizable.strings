@@ -1984,7 +1984,7 @@
 "一个人做的小事通常没有计划。它列了计划时显示在这里。" = "Small work done by one usually has no plan. When there is one, it shows here.";
 "一起发给负责人" = "Send All to the Lead";
 "不再派新活，已开工的照常做完（⇧⌘P）" = "Start nothing new; work under way goes on (⇧⌘P)";
-"临时对话，在单独的文件夹里" = "Loose chat, in a folder of its own";
+"临时对话，在单独的文件夹里" = "Temporary chat, in a folder of its own";
 "产出" = "Files";
 "以后 %@ 额度用完都这样换，不再问我" = "Always switch this way when %@ runs out, without asking";
 "依据：%@" = "Basis: %@";

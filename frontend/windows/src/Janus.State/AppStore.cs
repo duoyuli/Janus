@@ -33,7 +33,7 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
     /// <summary>The digital employees' pictures.</summary>
     public Pictures Pictures { get; } = new();
 
-    /// <summary>The projects with what was done in them lately, the loose chats and what waits or works (`GET /api/sidebar`).</summary>
+    /// <summary>The projects with what was done in them lately, the temporary chats and what waits or works (`GET /api/sidebar`).</summary>
     public SidebarView Sidebar { get; private set => Set(ref field, value); } = SidebarView.Empty;
 
     /// <summary>What everything waits on the person for.</summary>

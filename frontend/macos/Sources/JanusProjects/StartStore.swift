@@ -15,13 +15,13 @@ package final class StartStore: StartsWork {
 
     /// The page it is on: the project is set by it, or picked there.
     package private(set) var place: StartPlace = .anywhere
-    /// The project picked where the page does not set one; nil for a loose chat. The last one comes back.
+    /// The project picked where the page does not set one; nil for a temporary chat. The last one comes back.
     private var picked: String? = UserDefaults.janus.string(forKey: "janus.startProject") {
         didSet { UserDefaults.janus.set(picked, forKey: "janus.startProject") }
     }
-    /// A loose chat was picked where the page does not set a project.
+    /// A temporary chat was picked where the page does not set a project.
     private var pickedLoose = false
-    /// Who was picked for this once; nil follows the project, or whoever the last loose chat was with.
+    /// Who was picked for this once; nil follows the project, or whoever the last temporary chat was with.
     private var pickedWho: Who?
     private var lastChat: One? = One(remembered: UserDefaults.janus.string(forKey: "janus.lastChat") ?? "") {
         didSet { UserDefaults.janus.set(lastChat?.remembered, forKey: "janus.lastChat") }
@@ -60,7 +60,7 @@ package final class StartStore: StartsWork {
 
     // MARK: Where and who
 
-    /// Where it starts: a project, or nil for a loose chat.
+    /// Where it starts: a project, or nil for a temporary chat.
     package var project: Project? {
         switch place {
         case .project(let id): root.project(id)
@@ -264,7 +264,7 @@ package final class StartStore: StartsWork {
         prepared += 1
         if let project { root.open(.start(.project(project))) } else { root.open(.start(.anywhere)) }
         enter(project.map(StartPlace.project) ?? .anywhere)
-        // A team works in a project: the loose chat picked there last is not for it.
+        // A team works in a project: the temporary chat picked there last is not for it.
         if who.one == nil { pickedLoose = false }
         pick(who)
     }

@@ -146,7 +146,7 @@ impl Steward {
     /// chat for none.
     pub(crate) fn project_name(&self, id: &str, l: Lang) -> String {
         if id.is_empty() {
-            return tr!(l, "临时对话", "Temporary chat");
+            return tr!(l, "临时对话", "Temporary Chat");
         }
         let found = janus_base::config::logged(self.library.find_project(id), "reading a project").flatten();
         found.map_or_else(|| tr!(l, "已删除的项目", "a deleted project"), |p| p.name)

@@ -100,7 +100,7 @@ package struct SessionBar: View {
         }
     }
 
-    /// Pause and stop, as the server allows them; a loose chat goes into a project.
+    /// Pause and stop, as the server allows them; a temporary chat goes into a project.
     @ViewBuilder private var controls: some View {
         if !run.isChat {
             let paused = st.run.paused
@@ -193,7 +193,7 @@ package struct SessionMenu: View {
     }
 }
 
-/// The projects a loose chat can go into, with what it said and the files it wrote.
+/// The projects a temporary chat can go into, with what it said and the files it wrote.
 struct ProjectChoices: View {
     let run: RecordModel
 

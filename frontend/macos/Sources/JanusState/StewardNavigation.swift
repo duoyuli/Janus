@@ -22,7 +22,7 @@ package enum StewardTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// A follow-up opened to pass on: which, the project it goes to (nil: a loose chat), who does it
+/// A follow-up opened to pass on: which, the project it goes to (nil: a temporary chat), who does it
 /// there, and the goal as the person edits it.
 package struct FollowUpSend: Equatable {
     package let id: String

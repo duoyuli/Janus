@@ -166,7 +166,7 @@ struct StartTests {
         #expect(start.project?.id == "p2")
     }
 
-    /// A team picked in the settings goes to a project, also when a loose chat was picked last.
+    /// A team picked in the settings goes to a project, also when a temporary chat was picked last.
     @Test func aPreparedTeamWorksInAProject() {
         let start = self.stores().start
         start.enter(.anywhere)
@@ -175,7 +175,7 @@ struct StartTests {
         #expect(start.project != nil && start.who == .preset("dev"))
         start.pick(project: nil)
         start.prepare(.one(.agent("a")), in: nil)
-        #expect(start.project == nil && start.who == .one(.agent("a")), "one person can go on in a loose chat")
+        #expect(start.project == nil && start.who == .one(.agent("a")), "one person can go on in a temporary chat")
     }
 
     /// Started right after a pick, it goes by what the server says of that (nothing, here), not of

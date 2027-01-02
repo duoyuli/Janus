@@ -209,7 +209,7 @@ impl Holding {
         }
         let project_id = janus_model::json::text(&row.snapshot["project"]["id"]);
         let project_name = if project_id.is_empty() {
-            lang.pick("临时对话", "Temporary chat").to_string()
+            lang.pick("临时对话", "Temporary Chat").to_string()
         } else {
             names.get(&project_id).cloned().unwrap_or_else(|| janus_model::json::text(&row.snapshot["project"]["name"]))
         };

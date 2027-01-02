@@ -26,7 +26,7 @@ package enum RunAction: Equatable {
     /// Who works on it from now on: others brought into a chat, which becomes a task with its id
     /// kept, or a task's team changed.
     case crew(Crew)
-    /// Puts a loose chat in a project, by its id.
+    /// Puts a temporary chat in a project, by its id.
     case project(String)
     /// How those an Agent out of quota stopped go on: on another one (`to`, `always` from now on),
     /// or on the same once the person dealt with it.

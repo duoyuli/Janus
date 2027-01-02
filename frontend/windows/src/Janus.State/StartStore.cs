@@ -108,11 +108,11 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
         if (mine == picks) await ReadDraft();
     }
 
-    /// <summary>Where it starts; null for a loose chat.</summary>
+    /// <summary>Where it starts; null for a temporary chat.</summary>
     public Project? Project => place.Loose ? null : place.ProjectId is { } set ? root.Project(set) : loose ? null
         : (project is { } last ? root.Project(last) : null) ?? (root.Setup?.DefaultProject is { } first ? root.Project(first) : null);
 
-    /// <summary>Who it goes to: who was picked while they are still there, else the project's Agent; a loose chat's, whoever the last was with.</summary>
+    /// <summary>Who it goes to: who was picked while they are still there, else the project's Agent; a temporary chat's, whoever the last was with.</summary>
     public Who? Who
     {
         get
@@ -372,7 +372,7 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
         var to = project is null ? StartPlace.Anywhere : new StartPlace(project);
         root.Open(new Screen.Start(to));
         Enter(to);
-        // A team works in a project: the loose chat picked there last is not for it.
+        // A team works in a project: the temporary chat picked there last is not for it.
         if (who is not Who.Single) loose = false;
         PickWho(who);
         Prepared?.Invoke();

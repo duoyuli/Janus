@@ -21,7 +21,7 @@ public sealed class InboxEntry(Json j) : Served(j), IElsewhere
     public OpensAt At { get; } = OpensAt.Of(j);
     /// <summary>What its record is called in the lists.</summary>
     public string RecordTitle { get; } = j["runTitle"].Str;
-    /// <summary>The name of its project now; empty for a loose chat.</summary>
+    /// <summary>The name of its project now; empty for a temporary chat.</summary>
     public string ProjectName { get; } = j["projectName"].Str;
     public string Title { get; } = j["title"].Str;
     public string Text { get; } = j["text"].Str;

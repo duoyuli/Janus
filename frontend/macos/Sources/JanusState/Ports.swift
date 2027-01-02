@@ -9,11 +9,11 @@ import JanusWire
 /// preset put to use): done by the start page's store, which holds what is about to start.
 @MainActor
 package protocol StartsWork: AnyObject {
-    /// Open a loose chat with `one`; the person writes first.
+    /// Open a temporary chat with `one`; the person writes first.
     func chat(with one: One) async
     /// Show the start page set to `who`, in `project` when given.
     func prepare(_ who: Who, in project: String?)
-    /// Open a loose chat with 招聘顾问 (`one`) from the start page, where someone was missing: who
+    /// Open a temporary chat with 招聘顾问 (`one`) from the start page, where someone was missing: who
     /// it creates can then join what was being put together there.
     func recruit(with one: One) async
     /// Whether chat `id` is that one.

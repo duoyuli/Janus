@@ -37,7 +37,7 @@ extension RecordModel {
         await store.deleteRecord(id, owner: owner, title: shown.title, project: projectName, allowed: state.allowed.answers["delete"] ?? .null)
     }
 
-    /// Its project's name, also of one removed long ago; nil for a loose chat.
+    /// Its project's name, also of one removed long ago; nil for a temporary chat.
     package var projectName: String? {
         projectId.isEmpty ? nil : store.project(projectId)?.name ?? runJSON["snapshot"]["project"]["name"].str
     }

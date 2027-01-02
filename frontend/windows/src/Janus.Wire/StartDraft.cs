@@ -12,7 +12,7 @@ public sealed class StartDraft(Json j) : Served(j)
     /// <param name="SwappedLine">What happens when the other takes over.</param>
     public sealed record OutOfQuota(string Agent, string Name, string? Instead, string InsteadName, string Line, string SwappedLine);
 
-    /// <summary>Where it is worked on; null for a loose chat.</summary>
+    /// <summary>Where it is worked on; null for a temporary chat.</summary>
     public Spot? Place { get; } = j["place"] is { IsNull: false } p ? new(p["folder"].Str, p["branch"].String, p["copy"].Truthy, p["line"].Str) : null;
     /// <summary>Others can be picked to do it together with who does it.</summary>
     public bool TakesOthers { get; } = j["takesOthers"].Truthy;
