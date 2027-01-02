@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Janus stays in the menu bar, next to the clock and battery; the Dock icon and the app's menus show only
             // while one of its windows is open (`followWindows`). Not while a test drives the app: each would add its own.
             menuBar = MenuBarIcon(model: model)
+            driver?.menuBar = menuBar?.item
             NSApp.activate(ignoringOtherApps: true)
         }
         Task { await model.start() }

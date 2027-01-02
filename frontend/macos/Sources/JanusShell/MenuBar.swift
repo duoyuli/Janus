@@ -10,7 +10,7 @@ import Observation
 /// anything the app's menus read has changed, which took half of the time it took to open a panel.
 @MainActor package final class MenuBarIcon: NSObject, NSMenuDelegate {
     private let model: AppModel
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    package let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
     package init(model: AppModel) {
         self.model = model
