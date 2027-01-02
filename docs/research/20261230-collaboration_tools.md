@@ -386,8 +386,8 @@ Janus 保留先到的有效答案，并告知接口人用户已经选了「当�
 
 ## 七、源码和设计依据
 
-- [产品原则](../docs/domains/20261224-product_principles.md)和[术语表](../docs/domains/20261213-glossary.md)说明各角色的职责和项目边界。
-- 管家的[转交规则](../docs/domains/20261206-steward_projects.md)、[工具定义](../backend/crates/janus-steward/src/projects/mod.rs)、[草稿](../backend/crates/janus-steward/src/projects/drafts.rs)及[推进与用户答复校验](../backend/crates/janus-steward/src/projects/runs.rs)限定谁能转交、补充和答复。
-- 接口人的[工具定义](../backend/crates/janus-solos/src/dispatch/tools.rs)、[派活分支](../backend/crates/janus-solos/src/dispatch/work.rs)、[自动回传](../backend/crates/janus-solos/src/dispatch/watch.rs)及 [`tell_from_chat`](../backend/crates/janus-runs/src/ports.rs)说明首次建目标和后续发消息的区别。
-- [团队工具](../backend/crates/janus-runs/src/board/tools.rs)、[负责人的 `board_reply`](../backend/crates/janus-runs/src/board/lead.rs)、[协作者提交](../backend/crates/janus-runs/src/board/member.rs)和[任务运行规则](../docs/domains/20261223-runs.md)说明问答、依赖、挑错与交付。
-- [问题先问接口人的决策](../docs/decisions/20261229-who_answers_a_run.md)、[问题路由](../backend/crates/janus-runs/src/orchestrator/asked_first.rs)和[接口人答复](../backend/crates/janus-solos/src/chat/questions.rs)说明先答生效、转回用户及审批限制。
+- [产品原则](../domains/20261224-product_principles.md)和[术语表](../domains/20261213-glossary.md)说明各角色的职责和项目边界。
+- 管家的[转交规则](../domains/20261206-steward_projects.md)、[工具定义](../../backend/crates/janus-steward/src/projects/mod.rs)、[草稿](../../backend/crates/janus-steward/src/projects/drafts.rs)及[推进与用户答复校验](../../backend/crates/janus-steward/src/projects/runs.rs)限定谁能转交、补充和答复。
+- 接口人的[工具定义](../../backend/crates/janus-solos/src/dispatch/tools.rs)、[派活分支](../../backend/crates/janus-solos/src/dispatch/work.rs)、[自动回传](../../backend/crates/janus-solos/src/dispatch/watch.rs)及 [`tell_from_chat`](../../backend/crates/janus-runs/src/ports.rs)说明首次建目标和后续发消息的区别。
+- [团队工具](../../backend/crates/janus-runs/src/board/tools.rs)、[负责人的 `board_reply`](../../backend/crates/janus-runs/src/board/lead.rs)、[协作者提交](../../backend/crates/janus-runs/src/board/member.rs)和[任务运行规则](../domains/20261223-runs.md)说明问答、依赖、挑错与交付。
+- [问题先问接口人的决策](../decisions/20261229-who_answers_a_run.md)、[问题路由](../../backend/crates/janus-runs/src/orchestrator/asked_first.rs)和[接口人答复](../../backend/crates/janus-solos/src/chat/questions.rs)说明先答生效、转回用户及审批限制。
