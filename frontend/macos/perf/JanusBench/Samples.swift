@@ -31,8 +31,8 @@ enum Sample {
 
     static func replies(_ count: Int, from: Int = 0) -> String { (from..<from + count).map(reply).joined(separator: "\n\n") }
 
-    /// The view the server serves of a chat of `turns`, each what the person said, the agent's line and its reply.
-    static func view(turns: Int) -> JSON {
+    /// The view the server serves of a chat of `turns`, each what the person said, the agent's line and its reply; `seq` is its newest event's.
+    static func view(turns: Int, seq: Int = 0) -> JSON {
         var events: [JSON] = [], rows: [JSON] = [], seqs: [JSON] = []
         for n in 1...turns {
             let asked = n * 10, said = asked + 1, at = Double(1_000_000 + n * 60_000)
@@ -44,6 +44,7 @@ enum Sample {
             rows.append(["kind": "text", "id": JSON(-said), "events": [JSON(said)], "reply": true, "turn": JSON(n), "gap": "block"])
         }
         return ["run": ["status": "running", "goal": "导出", "workdir": "/w/app", "start": 1_000_000, "now": .number(Double(1_000_000 + turns * 60_000))],
+                "seq": JSON(seq),
                 "events": .array(events), "sessions": ["member:lead": ["events": .array(seqs), "composer": "managed", "open": true, "rows": .array(rows)]]]
     }
 
