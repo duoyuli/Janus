@@ -163,37 +163,12 @@ package enum MD {
         text.contains("\n") ? text : oneLineList.replacing(in: text, with: "$1\n- ")
     }
 
-    /// The blocks of agent prose. A conversation draws its visible messages again on every
-    /// event, so a message is parsed once and kept by its text; the cache is bounded.
-    package static func blocks(_ text: String) -> [MDDoc.Node] {
-        let key = text as NSString
-        if let hit = parsed.object(forKey: key) { return hit.nodes }
-        let nodes = MDDoc.parse(prose(text))
-        parsed.setObject(Parsed(nodes), forKey: key, cost: text.utf16.count)
-        return nodes
-    }
-
-    private final class Parsed {
-        let nodes: [MDDoc.Node]
-        init(_ nodes: [MDDoc.Node]) { self.nodes = nodes }
-    }
-
-    private static let parsed: NSCache<NSString, Parsed> = {
-        let c = NSCache<NSString, Parsed>()
-        c.countLimit = 500
-        c.totalCostLimit = 8 << 20
-        return c
-    }()
+    /// The blocks of agent prose.
+    package static func blocks(_ text: String) -> [MDDoc.Node] { MDDoc.parse(prose(text)) }
 
     /// Inline marks of a one-line note (evidence, risks) as an AttributedString: bold, code, and
-    /// links shown as code, a path read from `folder`. Drawn again on every update, so kept by its text.
+    /// links shown as code, a path read from `folder`.
     package static func inline(_ s: String, in folder: URL = ProseFolderKey.defaultValue) -> AttributedString {
-        inlines.value("\(folder.path)|\(s)") { marked(s, folder) }
-    }
-
-    private static let inlines = AttributedCache()
-
-    private static func marked(_ s: String, _ folder: URL) -> AttributedString {
         let s = MDLink.namingFiles(s)
         var out = AttributedString()
         let ns = s as NSString
@@ -326,7 +301,7 @@ private struct MDBlock: View {
     }
 
     private func words(_ text: String, _ font: ReadingFont) -> some View {
-        Text(MDInline.text(text, base: base, font: font)).font(font.font).lineSpacing(Reading.lineSpacing)
+        MDWords(text: text, base: base, font: font).lineSpacing(Reading.lineSpacing)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: style.measure, alignment: .leading)
     }
@@ -335,7 +310,7 @@ private struct MDBlock: View {
     private func cell(_ s: String, bold: Bool, align: MDDoc.Align) -> some View {
         let font = bold ? ReadingFont.third : .text
         let a = Self.alignment(align)
-        return Text(MDInline.text(s, base: base, font: font)).font(font.font)
+        return MDWords(text: s, base: base, font: font)
             .multilineTextAlignment(a == .center ? .center : a == .trailing ? .trailing : .leading)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 10).padding(.vertical, 7)
@@ -349,6 +324,16 @@ private struct MDBlock: View {
         case .trailing: return .trailing
         }
     }
+}
+
+/// Words with their inline marks. A view of their own, so that they are read once: what a `ForEach` makes is made twice
+/// as it comes, and again whenever what is around it changes.
+private struct MDWords: View {
+    let text: String
+    let base: URL?
+    let font: ReadingFont
+
+    var body: some View { Text(MDInline.text(text, base: base, font: font)).font(font.font) }
 }
 
 /// A Markdown table within the width it is offered: each column gets its content's width when
@@ -478,13 +463,6 @@ enum MDInline {
     /// Inline Markdown (emphasis, code, links, strikethrough) with links resolved against the
     /// document; code spans take the monospaced face at the size of `font`.
     static func text(_ s: String, base: URL?, font: ReadingFont) -> AttributedString {
-        // Every paragraph of every message on screen comes here on each update: kept by what makes it.
-        cache.value("\(font.hashValue)|\(base?.absoluteString ?? "")|\(s)") { parse(s, base: base, font: font) }
-    }
-
-    private static let cache = AttributedCache()
-
-    private static func parse(_ s: String, base: URL?, font: ReadingFont) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
         var a = (try? AttributedString(markdown: MDLink.namingFiles(s), options: options)) ?? AttributedString(s)
         for (range, link) in a.runs.compactMap({ run in run.link.map { (run.range, $0) } }) { a[range].link = MDLink.resolve(link, base: base) }
@@ -502,29 +480,6 @@ enum MDInline {
             if intent.contains(.strikethrough) { a[r].swiftUI.strikethroughStyle = Text.LineStyle(pattern: .solid) }
         }
         return a
-    }
-}
-
-/// Attributed text kept by the key it was made from, bounded: text drawn again on every update
-/// is made once.
-final class AttributedCache: @unchecked Sendable {
-    private final class Box {
-        let value: AttributedString
-        init(_ value: AttributedString) { self.value = value }
-    }
-
-    private let cache: NSCache<NSString, Box> = {
-        let c = NSCache<NSString, Box>()
-        c.countLimit = 2000
-        c.totalCostLimit = 4 << 20
-        return c
-    }()
-
-    func value(_ key: String, make: () -> AttributedString) -> AttributedString {
-        if let hit = cache.object(forKey: key as NSString) { return hit.value }
-        let made = make()
-        cache.setObject(Box(made), forKey: key as NSString, cost: key.utf16.count)
-        return made
     }
 }
 
