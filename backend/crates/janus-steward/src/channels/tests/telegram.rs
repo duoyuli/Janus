@@ -94,17 +94,7 @@ async fn binding_takes_a_token_a_code_and_the_persons_yes() {
     assert_eq!(page(&app)["binding"]["step"], "scan", "a code that is over binds nobody");
 
     // Somebody with the code is shown by name, and is nobody until the person says so.
-    let mut last = String::new();
-    until("the account", || {
-        let b = page(&app)["binding"].clone();
-        let code = code_in(&b);
-        if b["step"] == "scan" && code != last {
-            t.says(&format!("/start {code}"));
-            last = code;
-        }
-        b["step"] == "confirm"
-    })
-    .await;
+    answer_the_code(&app, &t).await;
     assert_eq!(page(&app)["binding"]["who"]["name"], "小明（@ming）");
     assert!(page(&app)["title"].as_str().unwrap().contains("小明（@ming）"));
     assert!(app.k.db.channel_link(ChannelKind::Telegram).unwrap().is_none(), "not before they say so");
@@ -186,6 +176,113 @@ async fn a_bot_that_cannot_be_used_is_said_so() {
     assert!(said.contains("Telegram") && !said.contains(SECRET), "{said}");
     let asked: Vec<String> = t.script().calls.iter().map(|(m, _)| m.clone()).collect();
     assert!(asked.iter().all(|m| matches!(m.as_str(), "getMe" | "getWebhookInfo" | "getUpdates")), "{asked:?}");
+}
+
+/// Who was told how to connect, in order.
+fn shown(t: &Telegram) -> Vec<i64> {
+    let sent = t.script().asked("sendMessage");
+    let told = sent.iter().filter(|m| m["text"].as_str().unwrap().contains("还没连上"));
+    told.map(|m| m["chat_id"].as_str().unwrap().parse().unwrap()).collect()
+}
+
+/// Until a poll moved past all that was sent to the bot, and the one after it was asked for: what the
+/// first of them brought was dealt with by then.
+async fn taken_in(t: &Telegram) {
+    let last = t.message(ME, -100, json!({ "text": "群里说的" })) + 1;
+    let past = || t.script().asked("getUpdates").iter().any(|a| a["offset"].as_i64() > Some(last));
+    until("all taken in", past).await;
+    let asked = t.script().asked("getUpdates").len();
+    until("asked again", || t.script().asked("getUpdates").len() > asked).await;
+}
+
+/// Whoever writes to a bot being bound without its code is told where the code is: once, in their own chat,
+/// and only so many of them. It binds nobody, and says nothing of whose Janus it is.
+#[tokio::test]
+async fn who_writes_without_the_code_is_told_where_it_is() {
+    let t = Telegram::start().await;
+    let app = ready("shown", &t, "");
+    connect(&app, TOKEN);
+    step_is(&app, "scan").await;
+    let over = code_in(&page(&app)["binding"]);
+    until("another code", || !matches!(code_in(&page(&app)["binding"]), c if c == over || c.is_empty())).await;
+
+    t.message(STRANGER, -100, json!({ "text": "/start" }));
+    taken_in(&t).await;
+    assert!(t.script().texts().is_empty(), "nothing goes to a group");
+
+    t.says("/start");
+    taken_in(&t).await;
+    assert_eq!(shown(&t), [ME]);
+    let said = t.script().texts().remove(0);
+    assert!(said.contains("二维码或链接") && said.contains("code or link shown in Janus"), "{said}");
+    for hidden in [over.as_str(), &code_in(&page(&app)["binding"]), SECRET, "小明", "t.me"] {
+        assert!(!said.contains(hidden), "{said}");
+    }
+
+    // The same person again, in whatever way, is not told again.
+    t.says("在吗");
+    t.says(&format!("/start {over}"));
+    t.says("/start 00000000000000000000000000000000");
+    t.message(ME, ME, json!({ "photo": [{ "file_id": "a" }] }));
+    taken_in(&t).await;
+    assert_eq!(shown(&t), [ME]);
+
+    // Others are, until there were enough of them.
+    for who in 0..20 {
+        t.message(STRANGER + who, STRANGER + who, json!({ "text": format!("/start {over}") }));
+    }
+    taken_in(&t).await;
+    assert_eq!(shown(&t), [ME, STRANGER, STRANGER + 1, STRANGER + 2, STRANGER + 3]);
+    let b = page(&app)["binding"].clone();
+    assert_eq!((b["step"].as_str(), b["who"].is_null()), (Some("scan"), true), "nobody is being bound: {b}");
+
+    // Connected, it is as before: a stranger hears nothing.
+    answer_the_code(&app, &t).await;
+    app.channel_confirm(ChannelKind::Telegram).unwrap();
+    until("connected", || page(&app)["state"] == "connected").await;
+    let before = t.script().asked("sendMessage").len();
+    t.message(STRANGER + 9, STRANGER + 9, json!({ "text": "/start" }));
+    t.message(STRANGER + 9, STRANGER + 9, json!({ "text": "在吗" }));
+    t.says("在");
+    until("answered", || became(&app, "在") == Some(Delivery::Sent)).await;
+    let after = t.script().asked("sendMessage").split_off(before);
+    assert!(after.iter().all(|m| m["chat_id"] == "42"), "{after:?}");
+    assert_eq!(words(&app), ["在", "收到"]);
+}
+
+/// Start with the code shown, again when another takes its place, until there is an account to confirm.
+async fn answer_the_code(app: &Steward, t: &Telegram) {
+    let mut last = String::new();
+    until("the account", || {
+        let b = page(app)["binding"].clone();
+        let code = code_in(&b);
+        if b["step"] == "scan" && code != last {
+            t.says(&format!("/start {code}"));
+            last = code;
+        }
+        b["step"] == "confirm"
+    })
+    .await;
+}
+
+/// Telling them how to connect may be refused, or never be answered: the code still binds.
+#[tokio::test]
+async fn a_way_that_cannot_be_told_does_not_end_a_binding() {
+    let t = Telegram::start().await;
+    let app = ready("shown-blocked", &t, "");
+    let blocked = json!({ "ok": false, "error_code": 403, "description": "Forbidden: bot was blocked by the user" });
+    t.script().answers.insert("sendMessage", vec![(403, blocked)].into());
+    t.script().unanswered = Some(STRANGER);
+    // Started before the token was even given here: met by the first look, and told then.
+    t.says("/start");
+    connect(&app, TOKEN);
+    step_is(&app, "scan").await;
+    t.message(STRANGER, STRANGER, json!({ "text": "/start" }));
+    taken_in(&t).await;
+    assert_eq!(shown(&t), [ME, STRANGER]);
+    assert!(t.script().texts().is_empty(), "neither got there");
+    assert_eq!(page(&app)["binding"]["step"], "scan", "{}", page(&app));
+    t.connect(&app).await;
 }
 
 /// A new binding took the place of how the last one ended.
