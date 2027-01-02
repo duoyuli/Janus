@@ -180,13 +180,16 @@ impl Driver for Claude {
     fn prepare_config(&self, _agent: &Agent, _place: &Place<'_>) -> Result<()> {
         Ok(())
     }
-    /// Janus's own board tools need no approval, and `system` is appended to Claude Code's own
-    /// system prompt.
+    /// Janus's own board tools and the router's `find_tools` need no approval, and `system` is appended
+    /// to Claude Code's own system prompt.
     fn open_meta(&self, meta: &mut Value, system: Option<&str>) {
         // Janus's own board tools only read and write this run's board; in its default mode
-        // Claude Code would ask the person every time a collaborator posts progress. Nothing
-        // else changes what the employee's mode allows.
-        meta["claudeCode"]["options"]["settings"] = json!({ "permissions": { "allow": ["mcp__janus"] } });
+        // Claude Code would ask the person every time a collaborator posts progress. `find_tools` only
+        // lists the library (`router::only_reads`); it is named here because the request Claude Code's
+        // runtime sends an AIR client says the server and not the tool (0.120.1), so Janus cannot tell it
+        // from `call_tool`. Nothing else changes what the employee's mode allows.
+        let allow = ["mcp__janus", "mcp__janus-mcp-router__find_tools"];
+        meta["claudeCode"]["options"]["settings"] = json!({ "permissions": { "allow": allow } });
         if let Some(text) = system {
             // Appended to Claude Code's own system prompt, never replacing it.
             meta["systemPrompt"] = json!({ "append": text });
