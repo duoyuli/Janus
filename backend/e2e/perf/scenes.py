@@ -8,6 +8,7 @@
 
 import argparse
 import concurrent.futures
+import contextlib
 import ctypes
 import itertools
 import json
@@ -72,11 +73,13 @@ class Scene:
     undone: dict = field(default_factory=dict)
     # 平时就量的；别的加 `--all` 才量。
     core: bool = False
+    # 里面没有 Janus 的代码，是别的场景的下限：量一次就够，不比新旧。
+    floor: bool = False
     only: str = ""
 
     @property
     def repeats(self):
-        return 3 if self.how.startswith("type") else 1
+        return 3 if self.how.startswith(("type", "hover")) else 1
 
     @property
     def names(self):
@@ -85,57 +88,67 @@ class Scene:
 
 CLEAR = ("window", "close-sheet", "steward-tab", "open inbox") if not WINDOWS else ("close-sheet", "steward-tab", "open inbox")
 LONG, OTHER = "open solo:{long_chat}", "open solo:{streaming}"
-CHANGES = (*CLEAR, LONG, "page changes", "wait 1")
+CHANGES = (*CLEAR, LONG, "page changes", "wait 0.5")
 
 
 def scenes():
     """按做的先后。每轮都从新打开的应用开始，前面的会影响后面的，所以顺序是固定的。"""
     mac = {"only": "darwin"}
-    yield Scene("空列表-滑动", "floor list", core=True)
+    yield Scene("空列表-滑动", "floor list", floor=True)
     if WINDOWS:
-        yield Scene("空页面-滑动", "floor page", core=True)
-    yield Scene("空面板-打开", "floor panel open", back="floor panel close", other="空面板-关闭", core=True)
-    yield Scene("对话-滑动", f"scroll {TALK}", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 1"), core=True)
-    yield Scene("改动-打开", "do page changes", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 1"), "do page talk", "改动-关闭", {"panel": True}, {"panel": False}, core=True)
+        yield Scene("空页面-滑动", "floor page", floor=True)
+    yield Scene("空面板-打开", "floor panel open", back="floor panel close", other="空面板-关闭", floor=True)
+    yield Scene("对话-滑动", f"scroll {TALK}", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 0.5"), core=True)
+    yield Scene("改动-打开", "do page changes", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 0.5"), "do page talk", "改动-关闭", {"panel": True}, {"panel": False}, core=True)
     yield Scene("改动-滑动", f"scroll {PANEL}", ("long_chat",), CHANGES, core=True)
-    yield Scene("换对话-到长的", f"do {LONG}", ("long_chat", "streaming"), (*CLEAR, OTHER, "page talk", "wait 1"), f"do {OTHER}", "换对话-到短的",
+    yield Scene("换对话-到长的", f"do {LONG}", ("long_chat", "streaming"), (*CLEAR, OTHER, "page talk", "wait 0.5"), f"do {OTHER}", "换对话-到短的",
                 {"screen": "solo:{long_chat}"}, {"screen": "solo:{streaming}"}, core=True)
-    yield Scene("设置-打开", "do open settings:steward", ("long_chat", "steward"), (*CLEAR, LONG, "page talk", "wait 1"), f"do {LONG}", "设置-关闭", {"settings": True}, {"settings": False}, core=True)
-    yield Scene("管家设置-滑动", f"scroll {PAGE}", ("steward",), (*CLEAR, "open settings:steward", "wait 1"), core=True)
-    yield Scene("打字", f"type {LETTERS}", ("long_chat",), (*CLEAR, LONG, "page talk", "draft member:lead ", "wait 1"), core=True)
-    yield Scene("流式回复", "watch 5", ("streaming",), (*CLEAR, OTHER, "page talk", "wait 1", "say"), core=True)
+    yield Scene("设置-打开", "do open settings:steward", ("long_chat", "steward"), (*CLEAR, LONG, "page talk", "wait 0.5"), f"do {LONG}", "设置-关闭", {"settings": True}, {"settings": False}, core=True)
+    yield Scene("管家设置-滑动", f"scroll {PAGE}", ("steward",), (*CLEAR, "open settings:steward", "wait 0.5"), core=True)
+    yield Scene("打字", f"type {LETTERS}", ("long_chat",), (*CLEAR, LONG, "page talk", "draft member:lead ", "wait 0.5"), core=True)
+    yield Scene("流式回复", "watch 4", ("streaming",), (*CLEAR, OTHER, "page talk", "wait 0.5", "say"), core=True)
 
     for tab in ("general", "permissions", "agents", "employees", "presets", "library:skill", "library:mcp", "usage"):
-        yield Scene(f"设置-{tab}-滑动", f"scroll {PAGE}", ("team", "steward"), (*CLEAR, f"open settings:{tab}", "wait 1"), **mac)
-    deep = (*CHANGES, *(w for n in (1, 2, 3) for w in (f"click src/part0{n}.py", "wait 1")), f"smooth there down {PANEL}")
+        yield Scene(f"设置-{tab}-滑动", f"scroll {PAGE}", ("team", "steward"), (*CLEAR, f"open settings:{tab}", "wait 0.5"), **mac)
+    deep = (*CHANGES, *(w for n in (1, 2, 3) for w in (f"click src/part0{n}.py", "wait 0.5")), f"smooth there down {PANEL}")
     yield Scene("改动很深-关闭", "do page talk", ("long_chat",), (*deep, *[f"smooth there down {PANEL}"] * 8), **mac)
     yield Scene("改动-铺满", "do page full", ("long_chat",), deep, **mac)
     yield Scene("改动-换到计划", "do page plan", ("long_chat",), CHANGES, **mac)
     yield Scene("改动-拖窗口", "resize", ("long_chat",), CHANGES, **mac)
     for tab in ("plan", "files", "audit"):
-        yield Scene(f"对话-{tab}-滑动", f"scroll {PANEL}", ("long_chat",), (*CLEAR, LONG, f"page {tab}", "wait 1"), **mac)
-    yield Scene("对话-拖窗口", "resize", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 1"), **mac)
-    yield Scene("新建项目-打开", "do new-project", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 1"), "do close-sheet", "新建项目-关闭", **mac)
+        yield Scene(f"对话-{tab}-滑动", f"scroll {PANEL}", ("long_chat",), (*CLEAR, LONG, f"page {tab}", "wait 0.5"), **mac)
+    yield Scene("对话-拖窗口", "resize", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 0.5"), **mac)
+    yield Scene("新建项目-打开", "do new-project", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 0.5"), "do close-sheet", "新建项目-关闭", **mac)
     yield Scene("审阅窗口-滑动", "scroll 400,400", ("long_chat",), (*CHANGES, "smooth there review", "wait 2", "window 审阅"), **mac)
     yield Scene("文档窗口-滑动", "scroll 400,400", ("document",), (*CLEAR, "doc local:{document}", "wait 2", "window report"), **mac)
 
     run = ("window", "doc close:{document}", *CLEAR, "open run:{run_page}")
-    yield Scene("任务-滑动", f"scroll {TALK}", ("run_page", "document"), (*run, "page talk", "wait 1"), **mac)
+    yield Scene("任务-滑动", f"scroll {TALK}", ("run_page", "document"), (*run, "page talk", "wait 0.5"), **mac)
     for tab in ("plan", "files", "audit", "subtask:S1"):
-        yield Scene(f"任务-{tab}-滑动", f"scroll {PANEL}", ("run_page", "document"), (*run, f"page {tab}", "wait 1"), **mac)
+        yield Scene(f"任务-{tab}-滑动", f"scroll {PANEL}", ("run_page", "document"), (*run, f"page {tab}", "wait 0.5"), **mac)
 
     steward = (*CLEAR, "open steward")
-    yield Scene("管家对话-滑动", f"scroll {TALK}", ("steward_work",), (*steward, "wait 1"))
-    for tab in ("today", "followUps", "briefs", "wiki", "sources", "activity"):
-        yield Scene(f"管家-{tab}-滑动", f"scroll {PANEL}", ("steward_work",), (*steward, f"steward-tab {tab}", "wait 1"))
-    yield Scene("管家跟进-打开", "do steward-tab followUps", ("steward_work",), (*steward, "wait 1"), "do steward-tab", "管家跟进-关闭")
+    yield Scene("管家对话-滑动", f"scroll {TALK}", ("steward_work",), (*steward, "wait 0.5"))
+    # 别的几页就几行，滑不动。
+    for tab in ("followUps", "activity"):
+        yield Scene(f"管家-{tab}-滑动", f"scroll {PANEL}", ("steward_work",), (*steward, f"steward-tab {tab}", "wait 0.5"))
+    yield Scene("管家-wiki-滑动", f"scroll {PANEL}", ("steward_work",), (*steward, "steward-tab wiki", "wait 0.5", "click 项目 39", "wait 0.5"))
+    yield Scene("管家跟进-打开", "do steward-tab followUps", ("steward_work",), (*steward, "wait 0.5"), "do steward-tab", "管家跟进-关闭")
 
-    yield Scene("侧栏-滑动", f"scroll {SIDEBAR}", ("crowd",), (*CLEAR, "wait 1"))
-    yield Scene("收件箱-滑动", f"scroll {PAGE}", ("crowd",), (*CLEAR, "wait 1"))
-    yield Scene("项目页-滑动", f"scroll {PAGE}", ("crowd",), (*CLEAR, "open project:{crowd}", "wait 1"))
-    yield Scene("很多项目时-换对话", f"do {LONG}", ("crowd", "long_chat", "streaming"), (*CLEAR, OTHER, "page talk", "wait 1"), f"do {OTHER}", "很多项目时-换回来")
+    yield Scene("侧栏-滑动", f"scroll {SIDEBAR}", ("crowd",), (*CLEAR, "wait 0.5"))
+    yield Scene("收件箱-滑动", f"scroll {PAGE}", ("crowd",), (*CLEAR, "wait 0.5"))
+    yield Scene("项目页-滑动", f"scroll {PAGE}", ("crowd",), (*CLEAR, "open project:{crowd}", "wait 0.5"))
+    yield Scene("很多项目时-换对话", f"do {LONG}", ("crowd", "long_chat", "streaming"), (*CLEAR, OTHER, "page talk", "wait 0.5"), f"do {OTHER}", "很多项目时-换回来")
 
-    yield Scene("空闲", "rest 5", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 3"), core=True)
+    yield Scene("项目记忆-滑动", f"scroll {PAGE}", ("kept_busy",), (*CLEAR, "open memory:{kept_busy}", "wait 0.5"))
+    yield Scene("值班页-滑动", f"scroll {PAGE}", ("kept_busy",), (*CLEAR, "open loops:{kept_busy}", "wait 0.5"))
+    yield Scene("长文件-收起", "press src/new00.py", ("long_chat",), CHANGES, "press src/new00.py", "长文件-展开")
+    yield Scene("长过程-展开", "do fold row:{many_calls} open", ("many_calls",), (*CLEAR, "open solo:{calling}", "page talk", "wait 0.5"), "do fold row:{many_calls} closed", "长过程-收起", **mac)
+    yield Scene("侧栏-悬停", "hover 130,200 130,700", ("crowd",), (*CLEAR, "wait 0.5"))
+    yield Scene("对话-悬停", "hover 560,150 560,650", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 0.5"))
+    yield Scene("改动-悬停", "hover -250,200 -250,700", ("long_chat",), CHANGES)
+
+    yield Scene("空闲", "rest 3", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 2"), core=True)
     yield Scene("内存", "memory", (), (), core=True)
 
 
@@ -146,11 +159,47 @@ STEP = ("work50", "work95", "dwm") if WINDOWS else ("step",)
 # Mac 上滑动只凭「每步」：真的滑起来那几帧翻倍也分不出来。
 KEPT = {"scroll": STEP, "floor list": STEP, "floor page": STEP,
         "floor panel": ("cpu", "longest", "dwm"), "do": ("cpu", "longest", "dwm"), "resize": ("cpu", "longest"), "type": ("cpu", "longest", "dwm"),
-        "watch": ("cpu", "work95", "dwm"), "rest": ("idle", "dwm"), "memory": ("memory",)}
+        "press": ("cpu", "longest", "dwm"), "hover": ("cpu", "longest", "dwm"), "watch": ("cpu", "work95", "dwm"), "rest": ("idle", "dwm"), "memory": ("memory",)}
 
 
 def kept(how, said):
     return {k: said.get(k) for k in next(keys for start, keys in KEPT.items() if how.startswith(start)) if k in said or (k == "dwm") == WINDOWS}
+
+
+# 处理器被抢走超过这个比例就重来，一共最多做几遍。平常在一成上下，超过三成的那几次量出来的数能差七成。
+CALM, TRIES = 0.3, 2
+
+
+class Meter:
+    """处理器有没有被抢走：另起一个进程，每 10 毫秒做一遍同样的计算，记下做了多久。虚拟机被别的任务挤掉时，它也跟着变慢。"""
+    CODE = """
+import sys, time
+while True:
+    t = time.perf_counter()
+    for _ in range(20000): pass
+    print(t, time.perf_counter() - t, flush=True)
+    time.sleep(0.01)
+"""
+
+    def __init__(self, at):
+        self.at = at
+        with open(at, "w") as f:
+            self.proc = subprocess.Popen([sys.executable, "-I", "-c", self.CODE], stdout=f)
+
+    def robbed(self, began, ended):
+        """这段时间里有多大一部分被抢走了：做同样的计算，比最快的时候多花的时间占多少。太短、一次也没记下的是 None。"""
+        with open(self.at) as f:
+            every = [tuple(map(float, line.split())) for line in f if line.endswith("\n")]
+        took = sorted(x for _, x in every)
+        here = [x for t, x in every if began <= t <= ended]
+        if not here:
+            return None
+        least = took[len(took) // 20]
+        return max(0.0, 1 - least * len(here) / sum(here))
+
+    def close(self):
+        self.proc.kill()
+        self.proc.wait()
 
 
 class Side:
@@ -181,9 +230,11 @@ class Side:
         self.server.start()
         self.ctx = lib.Ctx(tmp=self.tmp, home=home, host_home=host, addr=addr, server=self.server, report=self.report, python=sys.executable)
         self.app, self.count, self.made = None, 0, {}
+        self.meter = Meter(os.path.join(self.tmp, "meter"))
 
     def close(self):
         self.shut()
+        self.meter.close()
         self.server.stop()
         self.bot.server.shutdown()
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -196,8 +247,15 @@ class Side:
     def part(self, name):
         if name not in self.made:
             t = time.time()
-            self.made[name] = getattr(self, name)()
-            self.lib.say(f"  准备好了 {name}（{time.time() - t:.0f} 秒）")
+            try:
+                self.made[name] = getattr(self, name)()
+                self.lib.say(f"  准备好了 {name}（{time.time() - t:.0f} 秒）")
+            except Exception as e:  # noqa: BLE001
+                # 要它的场景都做不成，别的照做；不再试，一次就要几分钟。
+                traceback.print_exc()
+                self.made[name] = e
+        if isinstance(self.made[name], Exception):
+            raise self.lib.Failure(f"数据 {name} 没有装好：{self.made[name]}")
         return self.made[name]
 
     def replied(self, chat, first):
@@ -256,7 +314,7 @@ class Side:
         return chat.id
 
     def crowd(self):
-        """四十个项目，里面一共一百二十个对话，有几个在等用户。"""
+        """四十个项目，里面一共一百二十个对话，一半在第一个项目里，有几个在等用户。"""
         t = self.part("team")
         who, projects = {"employee": t.member("m1")}, []
         for n in range(40):
@@ -267,13 +325,49 @@ class Side:
 
         def one(n):
             said = f"第 {n} 个对话，把导出的列名改成中文" + ("，[ask-once]" if n % 30 == 0 else "")
-            return self.api("POST", "/api/start", {"who": who, "project": projects[n * 7 % 40], "text": said}, timeout=60)["id"]
+            return self.api("POST", "/api/start", {"who": who, "project": projects[0 if n % 2 else n // 2 % 40], "text": said}, timeout=60)["id"]
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             chats = list(pool.map(one, range(120)))
         for n, chat in enumerate(chats):
             if n % 30:
                 self.lib.wait(lambda chat=chat, n=n: self.replied(chat, f"第 {n} 个对话"), f"第 {n} 个对话回复了", 120)
         return projects[0]
+
+    def kept_busy(self):
+        """一个项目，攒了八十条记忆、二十个值班。"""
+        # 自己的团队：这个任务要做完，做着的会在侧栏上一直动。
+        t = self.ctx.team("notes", members=("m1",))
+        project, run = t.project["id"], t.run("整理记忆")
+        lead = run.lead()
+        for n in range(80):
+            said, refused = lead.call("remember", {"kind": ("howto", "pitfall", "fact", "preference")[n % 4], "title": f"第 {n} 条：导出时先按天分页", "hook": f"第 {n} 种情况要先看时间范围",
+                                                   "body": "每页 500 行，出错时返回 413，写明上限和建议的时间范围。" * 3})
+            if refused:
+                raise self.lib.Failure(f"记忆没有写上：{said}")
+        run.finish()
+        # 值班由项目主控来做，要先有 Agent。
+        t.project_hub()
+        for n in range(20):
+            self.api("POST", f"/api/projects/{project}/loops", {"name": f"第 {n} 个值班", "prompt": "看看有什么新 issue，能修的直接修，修不了的写明卡在哪。" * 2, "schedule": {"cron": f"{n} 9 * * *"}, "wakeNow": False})
+        return project
+
+    def calling(self):
+        """一个对话，一轮里跑了六百条命令。"""
+        t = self.part("team")
+        chat = self.ctx.run(self.api("POST", "/api/start", {"who": {"employee": t.member("m2")}, "text": "开始"})["id"])
+        self.lib.wait(lambda: self.replied(chat.id, "开始"), "对话开始", 60)
+        t.fake.remove("chat-go")
+        chat.act("message", member="lead", text="[calls:600] 跑很多命令")
+        self.lib.wait(lambda: any("part600" in json.dumps(e["data"]) for e in chat.events()), "六百条命令", 60)
+        t.fake.touch("chat-go")
+        self.lib.wait(lambda: self.replied(chat.id, "[calls:600]"), "这一轮做完", 60)
+        return chat.id
+
+    def many_calls(self):
+        """那一轮在页面上是哪一行。"""
+        chat = self.part("calling")
+        rows = self.api("GET", f"{self.ctx.at(chat)}/view?session=member:lead")["sessions"]["member:lead"]["rows"]
+        return [r for r in rows if r.get("kind") == "head"][-1]["id"]
 
     def steward_work(self):
         """管家用了几个月：跟进、wiki 页面、一段长对话。"""
@@ -318,6 +412,7 @@ class Side:
         started = os.path.join(at, "started.json")
         self.lib.wait(lambda: os.path.exists(started) or self.app.proc.poll() is not None, "应用启动完", 90)
         self.app.ready()
+        self.unknown = 0
         if WINDOWS:
             forward(self.app.proc.pid)
         self.app.do("size 1280x860", *(["front"] if WINDOWS else []))
@@ -353,8 +448,11 @@ class Side:
                     time.sleep(float(command.split()[1]))
 
     def checked(self, state, what, then=None):
-        if state.get("unknown"):
-            raise self.lib.Failure(f"{what}：{str(state['unknown'])[:600]}")
+        # 应用把做不了的都记着，只看新的。
+        unknown = state.get("unknown") or []
+        new, self.unknown = unknown[self.unknown:], len(unknown)
+        if new:
+            raise self.lib.Failure(f"{what}：{str(new)[:600]}")
         for key, want in (then or {}).items():
             got = (state.get("run") or {}).get("panel") is not None if key == "panel" else state.get(key)
             if got != (self.told(want) if isinstance(want, str) else want):
@@ -379,30 +477,50 @@ class Side:
         if not scene.back:
             # 打字几秒就做完，同样连做几遍取最少的。
             every = self.smooth(*(scene.how,) * scene.repeats, then=scene.then)
-            return {scene.name: min(every, key=lambda said: said.get("cpu", 0))}
+            return {scene.name: {**min(every, key=lambda said: said.get("cpu", 0)), "every": every}}
         # 第一次打开做的是以后不用再做的事，不算；也在这时看它真的打开、真的关上了。
         self.smooth(scene.how, then=scene.then)
         self.smooth(scene.back, then=scene.undone)
-        every = self.smooth(*(scene.how, scene.back) * 5, then=scene.undone)
+        every = self.smooth(*(scene.how, scene.back) * 3, then=scene.undone)
         # 花掉的取几次里最少的，是没被别的事打断的那次。最长卡住取中间的：两件事有时连着做、有时分开做，最少的那次只是碰巧分开了。
-        return {name: {k: (statistics.median if k == "longest" else min)(one[k] for one in every[at::2]) for k, x in every[at].items() if isinstance(x, (int, float))} for at, name in enumerate(scene.names)}
+        return {name: {k: (statistics.median if k == "longest" else min)(one[k] for one in every[at::2]) for k, x in every[at].items() if isinstance(x, (int, float))} | {"every": every[at::2]} for at, name in enumerate(scene.names)}
+
+    def calm(self, measure):
+        """量一遍；处理器被别的任务抢走太多就再来，几遍里留下最不受打扰的。`measure` 返回（量到的，真正开始的时刻）。"""
+        kept_ = None
+        for _ in range(TRIES):
+            got, began = measure()
+            robbed = self.meter.robbed(began, time.perf_counter())
+            if kept_ is None or robbed < kept_[0]:
+                kept_ = robbed, got
+            if robbed is None or robbed <= CALM:
+                break
+        robbed, got = kept_
+        for said in got.values():
+            if isinstance(said, dict):
+                said["robbed"] = robbed
+        return got
 
     def round(self, names):
         """开一次应用，把 `names` 里的都量一遍：{"metrics": {场景: {指标: 数}}, "seen": {场景: 全部}, "failed": {场景: 为什么}}。"""
         got, seen, failed = {}, {}, {}
         try:
-            started = self.open()
+            began = time.perf_counter()
+            started = self.calm(lambda: ({START: self.open()}, began))[START] if START in names else self.open()
         except Exception as e:  # noqa: BLE001
             return {"metrics": {}, "seen": {}, "failed": {name: f"应用没有启动：{e}"[:600] for name in names}}
         if START in names:
-            got[START] = seen[START] = started
+            got[START], seen[START] = {k: started[k] for k in ("ready", "process")}, started
         for scene in scenes():
             if not set(scene.names) & set(names):
                 continue
             t = time.time()
             try:
-                self.prepare(scene)
-                for name, said in self.once(scene).items():
+                def once(scene=scene):
+                    self.prepare(scene)
+                    began = time.perf_counter()
+                    return self.once(scene), began
+                for name, said in self.calm(once).items():
                     if name in names:
                         got[name], seen[name] = kept(scene.how, said), said
             except Exception as e:  # noqa: BLE001
@@ -412,11 +530,19 @@ class Side:
                     failed[name] = why[:600]
                 if self.app.proc.poll() is not None:
                     self.open()
+                else:
+                    self.picture(scene.name)
             # 第一次是空开。
             if self.count == 2:
                 self.lib.say(f"  {scene.name}（{time.time() - t:.1f} 秒）")
         self.shut()
         return {"metrics": got, "seen": seen, "failed": failed}
+
+    def picture(self, name):
+        """没做成时页面是什么样，和日志放在一起。"""
+        with contextlib.suppress(Exception):
+            self.app.do("shot failed", timeout=30)
+            shutil.copy(self.app.picture("failed"), os.path.join(self.report, f"{name}.png"))
 
     def sample(self, name, into, times=5):
         """把 `name` 连做几遍，同时采样：{"file": 栈在哪, "times": 做了几遍, "between": 采样里的哪一段}。"""
@@ -492,7 +618,8 @@ def main():
             try:
                 if asked["do"] == "fill":
                     for part in asked["parts"]:
-                        side.part(part)
+                        with contextlib.suppress(side.lib.Failure):
+                            side.part(part)
                     answer = {}
                 else:
                     answer = side.round(asked["names"]) if asked["do"] == "round" else side.sample(asked["name"], asked["into"])

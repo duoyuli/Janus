@@ -15,6 +15,10 @@ on:
       only:
         description: "Only the scenes with this word in their name"
         default: ""
+      all:
+        description: "The pages not used every day too"
+        type: boolean
+        default: false
       blank:
         description: "Compare the version with itself: nothing should have changed"
         type: boolean
@@ -54,12 +58,14 @@ jobs:
         env:
           AGAINST: ${{ inputs.against }}
           ONLY: ${{ inputs.only }}
+          ALL: ${{ inputs.all }}
           BLANK: ${{ inputs.blank }}
           JANUS_E2E_SCRATCH: ${{ runner.temp }}/perf
         run: |
           args=(--here)
           if [ "$BLANK" = true ]; then args+=(--blank); else args+=(--against "$AGAINST"); fi
           if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
+          if [ "$ALL" = true ]; then args+=(--all); fi
           python backend/e2e/perf/perf_app.py "${args[@]}"
           cat "$JANUS_E2E_SCRATCH/report.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7

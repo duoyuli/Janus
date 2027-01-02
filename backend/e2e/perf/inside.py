@@ -55,8 +55,8 @@ class Side:
         with open(self.log, encoding="utf-8", errors="replace") as f:
             raise SystemExit(f"✗ {title(self.version)}的进程退出了：\n{f.read()[-3000:]}")
 
-    def round(self, names):
-        got = self.ask(do="round", names=sorted(names))
+    def took(self, got):
+        """记下一轮说的，返回量到的。"""
         for name, why in got.get("failed", {}).items():
             if name not in self.failed:
                 say(f"  ✗ {title(self.version)} {name}：{why[:300]}")
@@ -90,19 +90,19 @@ def title(version):
     return "旧版" if version == THEN else "新版"
 
 
-# 每个场景和哪个比才公平：滚动比空的，开关比空面板。Windows 的对话不是一行一行现做的，比的是一整页空的。
+# 每个场景和哪个比才公平：滚动比空的，开关比空面板。Windows 上只有改动是一行一行现做的，别的比的是一整页空的。
 def floor_of():
     found = {}
     for scene in scenes.scenes():
         if scene.how.startswith("scroll"):
-            found[scene.name] = "空页面-滑动" if scenes.WINDOWS and "对话" in scene.name else "空列表-滑动"
+            found[scene.name] = "空页面-滑动" if scenes.WINDOWS and not scene.name.startswith("改动") else "空列表-滑动"
         elif scene.how.startswith("do"):
             found.update(zip(scene.names, ("空面板-打开", "空面板-关闭")))
     return found
 
 
 def chosen(only, every):
-    """要量的场景，和它们要的数据。"""
+    """要量的场景，它们要的数据，和它们的下限。"""
     names, need = [], []
     if not only or any(w in scenes.START for w in only):
         names.append(scenes.START)
@@ -110,12 +110,45 @@ def chosen(only, every):
     # 一个词先找平时就量的；平时不量的，要么加 `--all`，要么只有它们叫这个名字。
     usual = {w for w in only if any(w in n for s in here if s.core for n in s.names)}
     for scene in here:
-        wanted = [n for n in scene.names if (any(w in n and (every or scene.core or w not in usual) for w in only) if only else scene.core or every)]
+        wanted = [n for n in scene.names if (any(w in n and (every or scene.core or w not in usual) for w in only) if only else scene.core or every and not scene.floor)]
         names += wanted
         need += [p for p in scene.parts if wanted and p not in need]
     # 有下限的，下限也要量。
-    names += [f for f in dict.fromkeys(floor_of().get(n) for n in names) if f and f not in names]
-    return names, need
+    return names, need, [f for f in dict.fromkeys(floor_of().get(n) for n in names) if f and f not in names]
+
+
+class LetGo(Exception):
+    """有人在等这台机器：量到这一轮为止，下次接着量。"""
+
+
+class Rounds:
+    """量过的每一轮，按先后记着。让出机器以后重新来时，同样的比较从头走一遍，量过的直接拿来用。"""
+    FILE, ASKED = "rounds.json", "let-go"
+    # 让出机器时的退出码。
+    CODE = 75
+
+    def __init__(self, sides, out, before=None):
+        self.sides, self.out, self.done, self.at = sides, out, [], 0
+        if before:
+            with open(before, encoding="utf-8") as f:
+                self.done = json.load(f)
+
+    def measure(self, version, names):
+        side, asked = self.sides[version], sorted(names)
+        if self.at < len(self.done):
+            *was, got = self.done[self.at]
+            if was != [version, asked]:
+                raise SystemExit("✗ 接不上以前量的：要量的场景变了")
+        elif os.path.exists(os.path.join(self.out, self.ASKED)):
+            with open(os.path.join(self.out, self.FILE), "w", encoding="utf-8") as f:
+                json.dump(self.done, f, ensure_ascii=False)
+            raise LetGo
+        else:
+            t, got = time.time(), side.ask(do="round", names=asked)
+            self.done.append([version, asked, got])
+            say(f"  第 {len(self.done)} 次打开，{title(version)}，{len(got.get('metrics', {}))} 个场景（{time.time() - t:.0f} 秒）")
+        self.at += 1
+        return side.took(got)
 
 
 def sampled(sides, name, into):
@@ -154,9 +187,10 @@ def main():
     p.add_argument("--sample", action="store_true")
     p.add_argument("--blank", action="store_true")
     p.add_argument("--title", default="")
+    p.add_argument("--resume", help="让出机器以前量过的那些轮")
     a = p.parse_args()
     a.out = os.path.abspath(a.out)
-    names, need = chosen(a.only, a.all)
+    names, need, floors = chosen(a.only, a.all)
     if a.only and not [n for n in names if any(w in n for w in a.only)]:
         raise SystemExit(f"没有这样的场景；可以选 {'、'.join(n for s in scenes.scenes() for n in s.names)}")
     began = time.time()
@@ -168,17 +202,12 @@ def main():
                 if "error" in got:
                     raise SystemExit(f"✗ {title(side.version)}装不进数据：{got['error']}")
         say(f"  装好了（{time.time() - began:.0f} 秒）。量 {len(names)} 个场景…")
-        count = [0]
-
-        def measure(version, asked):
-            t, got = time.time(), sides[version].round(asked)
-            count[0] += 1
-            say(f"  第 {count[0]} 次打开，{title(version)}，{len(got)} 个场景（{time.time() - t:.0f} 秒）")
-            return got
+        measure = Rounds(sides, a.out, a.resume).measure
         with Awake():
             # 先各空开一次：程序刚装好时要从磁盘读，第一次打开慢几倍。
             for side in sides.values():
                 side.ask(do="round", names=[])
+            least = measure(NOW, floors) if floors else {}
             if a.then:
                 found, first, again = compare.compare(measure, names, say)
             else:
@@ -190,6 +219,7 @@ def main():
         now = {}
         for (name, metric), sidesof in first.items():
             now.setdefault(name, {})[metric] = [x for x in sidesof[1] if x is not None]
+        now.update({name: {metric: [x] for metric, x in metrics.items()} for name, metrics in least.items()})
         text = f"# 产品场景\n\n{a.title}\n\n"
         text += report.comparison(found) if found else report.numbers({n: now[n] for n in names if n in now})
         wrong = {}
@@ -210,6 +240,8 @@ def main():
         if look:
             say(f"采样：{'、'.join(look)}…")
             text += "\n## 花在哪些函数上\n\n每做一次的毫秒数，算在最里面的那个 Janus 函数上，包括它引起的系统的活。「系统：」开头的，栈里没有 Janus 的函数，按系统在做什么分。\n" + "".join(sampled(sides, n, a.out) for n in look)
+    except LetGo:
+        return Rounds.CODE
     finally:
         for side in sides.values():
             side.close()

@@ -3,10 +3,14 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Janus.Base;
 using Janus.Design;
+using Janus.Review;
 using Janus.Shell;
 using Janus.State;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 
@@ -19,7 +23,7 @@ namespace Janus.Driver;
 ///     smooth &lt;name&gt; &lt;how&gt;      writes &lt;name&gt;.json
 ///
 /// How, as on the Mac (`frontend/macos/perf/Smooth.swift`): `scroll &lt;x,y&gt;` | `down &lt;x,y&gt;` | `floor list` (rows with nothing in them) | `floor page` (one tall thing, which is not made
-/// row by row) | `floor panel open|close` | `do &lt;command&gt;` | `type &lt;letters&gt;` | `watch &lt;seconds&gt;` (the frames of whatever it is at) | `rest &lt;seconds&gt;` (the same with no frame asked
+/// row by row) | `floor panel open|close` | `do &lt;command&gt;` | `press &lt;file&gt;` | `type &lt;letters&gt;` | `hover &lt;x,y&gt; &lt;x,y&gt;` | `watch &lt;seconds&gt;` (the frames of whatever it is at) | `rest &lt;seconds&gt;` (the same with no frame asked
 /// for) | `memory`
 /// </summary>
 public sealed partial class Snapshots
@@ -38,6 +42,8 @@ public sealed partial class Snapshots
             ("floor", "page") => await Over(new ScrollViewer { Content = new Border { Height = 30_000 } }, smooth),
             ("floor", _) => await Panel(smooth, rest == "panel open"),
             ("do", _) => await smooth.Do(() => Run(rest)),
+            ("press", _) => await smooth.Do(() => smooth.Press(rest)),
+            ("hover", _) when Cut(rest, ' ') is var (from, to) => await smooth.Hover(from, to),
             ("type", _) => await smooth.Do(() => OneByOne(rest)),
             ("watch", _) => await smooth.Watch(double.Parse(rest, CultureInfo.InvariantCulture)),
             ("rest", _) => await Smooth.Rest(double.Parse(rest, CultureInfo.InvariantCulture)),
@@ -152,6 +158,56 @@ internal sealed partial class Smooth(MainWindow window)
         });
     }
 
+    /// <summary>The pointer from one place of the page to another, a step to a frame.</summary>
+    public async Task<Json> Hover(string from, string to)
+    {
+        var (began, ended) = (Place(from), Place(to));
+        var heard = 0;
+        PointerEventHandler listener = (_, _) => heard++;
+        Point(began);
+        await Quiet();
+        window.Page.AddHandler(UIElement.PointerMovedEvent, listener, handledEventsToo: true);
+        try
+        {
+            var still = 0;
+            var measured = await Measure(frame =>
+            {
+                var part = Math.Min(1.0, (frame + 1) / (double)Frames);
+                if (frame < Frames) Point(new(began.X + (ended.X - began.X) * part, began.Y + (ended.Y - began.Y) * part));
+                still = frame >= Frames && Work(frames.Count - 1) < Busy ? still + 1 : 0;
+                return still < Still && frame < 600;
+            });
+            return heard > 0 ? measured.With("heard", heard) : Json.Of(("missing", "the window is not told that the pointer moves"));
+        }
+        finally { window.Page.RemoveHandler(UIElement.PointerMovedEvent, listener); }
+    }
+
+    /// <summary>Moved as the mouse itself moves it: a page need not hear of a pointer put elsewhere with `SetCursorPos`.</summary>
+    private void Point(Windows.Foundation.Point at)
+    {
+        const uint move = 0x0001, absolute = 0x8000;
+        var scale = window.Page.XamlRoot.RasterizationScale;
+        var p = new Pixel { X = (int)(at.X * scale), Y = (int)(at.Y * scale) };
+        ClientToScreen(WinRT.Interop.WindowNative.GetWindowHandle(window), ref p);
+        // In parts of 65536 of the main screen, rounded up to come out at the same pixel.
+        static int Part(int at, int size) => (int)Math.Ceiling(at * 65536.0 / size);
+        Moved[] moved = [new() { Dx = Part(p.X, GetSystemMetrics(0)), Dy = Part(p.Y, GetSystemMetrics(1)), Flags = move | absolute }];
+        _ = SendInput(1, moved, Marshal.SizeOf<Moved>());
+    }
+
+    /// <summary>The line of a changed file, pressed: it folds, or opens.</summary>
+    public Task Press(string file)
+    {
+        foreach (var list in Inside<ListView>(window.Page))
+        {
+            if (list.Items.OfType<DiffRow.File>().FirstOrDefault(f => f.Path == file) is not { } row) continue;
+            var peer = ((ItemsControlAutomationPeer)FrameworkElementAutomationPeer.CreatePeerForElement(list)).CreateItemAutomationPeer(row);
+            (peer.GetPattern(PatternInterface.Invoke) as IInvokeProvider ?? throw new InvalidOperationException($"「{file}」 cannot be pressed")).Invoke();
+            return Task.CompletedTask;
+        }
+        throw new InvalidOperationException($"no changed file 「{file}」 on screen");
+    }
+
     public Task<Json> Watch(double seconds)
     {
         var began = Stopwatch.GetTimestamp();
@@ -218,11 +274,20 @@ internal sealed partial class Smooth(MainWindow window)
     public ScrollViewer At(string place)
     {
         var page = window.Page;
-        var p = place.Split(',').Select(n => double.Parse(n, CultureInfo.InvariantCulture)).ToArray();
-        var at = page.TransformToVisual(null).TransformPoint(new(p[0] < 0 ? page.ActualWidth + p[0] : p[0], p[1] < 0 ? page.ActualHeight + p[1] : p[1]));
-        return VisualTreeHelper.FindElementsInHostCoordinates(at, page.XamlRoot.Content, includeAllElements: true).SelectMany(Above).OfType<ScrollViewer>().FirstOrDefault(s => s.ScrollableHeight > 0)
+        return VisualTreeHelper.FindElementsInHostCoordinates(Place(place), page.XamlRoot.Content, includeAllElements: true).SelectMany(Above).OfType<ScrollViewer>().FirstOrDefault(s => s.ScrollableHeight > 0)
             ?? throw new InvalidOperationException($"nothing scrolls at {place} of the window");
     }
+
+    /// <summary>`x,y` of the page, from its right or bottom edge when negative, in the window.</summary>
+    private Windows.Foundation.Point Place(string place)
+    {
+        var page = window.Page;
+        var p = place.Split(',').Select(n => double.Parse(n, CultureInfo.InvariantCulture)).ToArray();
+        return page.TransformToVisual(null).TransformPoint(new(p[0] < 0 ? page.ActualWidth + p[0] : p[0], p[1] < 0 ? page.ActualHeight + p[1] : p[1]));
+    }
+
+    private static IEnumerable<T> Inside<T>(DependencyObject of) where T : class => Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(of)).Select(n => VisualTreeHelper.GetChild(of, n))
+        .SelectMany(c => Inside<T>(c).Concat(c is T one ? [one] : []));
 
     /// <summary>What scrolls in <paramref name="of"/>.</summary>
     public static ScrollViewer Inside(DependencyObject of) => Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(of)).Select(n => VisualTreeHelper.GetChild(of, n)).Select(c => c as ScrollViewer ?? Inside(c)).First();
@@ -269,6 +334,25 @@ internal sealed partial class Smooth(MainWindow window)
         }
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Pixel { public int X, Y; }
+
+    /// <summary>INPUT of a 64-bit Windows, with a mouse in it.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    private struct Moved
+    {
+        [FieldOffset(8)] public int Dx;
+        [FieldOffset(12)] public int Dy;
+        [FieldOffset(20)] public uint Flags;
+    }
+
+    [LibraryImport("user32")]
+    private static partial uint SendInput(uint count, Moved[] inputs, int size);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ClientToScreen(nint window, ref Pixel at);
+    [LibraryImport("user32")]
+    private static partial int GetSystemMetrics(int what);
     [LibraryImport("kernel32")]
     private static partial nint GetCurrentThread();
     [LibraryImport("kernel32")]
