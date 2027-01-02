@@ -664,7 +664,7 @@ package final class RecordModel {
     }
 
     /// The language changed: the server writes the view in the new one.
-    package func refreshLocalizedState() {
+    func refreshLocalizedState() {
         work?.refreshLocalizedState()
         subagent?.refreshLocalizedState()
         loadServed()
