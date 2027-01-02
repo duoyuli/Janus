@@ -22,7 +22,7 @@ struct SessionResources: View {
     var body: some View {
         AtMost(height: min(room, 560)) { panel }
             .background(HoldsBottom())
-            .task(id: run.store.libraryChanges) { await run.loadResources(target) }
+            .task(id: ["\(run.store.libraryChanges)", L.serverLanguage]) { await run.loadResources(target) }
     }
 
     private var panel: some View {

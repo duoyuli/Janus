@@ -17,5 +17,4 @@ anyhow.workspace = true
 axum.workspace = true
 janus-base.workspace = true
 janus-kernel.workspace = true
-serde_json.workspace = true
 tokio = { workspace = true, features = ["net", "process", "rt", "sync", "time"] }

@@ -49,6 +49,23 @@ struct StreamTests {
         #expect(s.listsReads == 2, "a record's line did")
     }
 
+    /// The server writes in the app's language, so what was read at the start and is kept is read again in the new one:
+    /// the time zone and the kinds of Agent stayed in the old language until Janus was opened again.
+    @Test func anotherLanguageReadsAgainAllThatWasReadAtTheStart() async throws {
+        let server = CountingServer(notices: [.named("ready", [:])])
+        let stores = AppStores.forTests(API(replay: server))
+        await stores.boot()
+        stores.root.open(.solo("c1"))
+        let before = try await server.settled()
+        #expect(before["/api/time-zone"] != nil && before["/api/meta"] != nil && before.keys.contains { $0.contains("/c1/view") }, "\(before.keys.sorted())")
+        await stores.root.languageChanged()
+        let after = try await server.settled()
+        // A record's own facts are in no language; its view is.
+        let stale = before.filter { path, n in !path.hasSuffix("?events=0") && after[path] == n }.keys.sorted()
+        #expect(stale.isEmpty, "still in the language before: \(stale)")
+        stores.close()
+    }
+
     /// Many changes at once are read again together, and what the features' stores follow does not
     /// wait behind them: a team saved one by one read the whole setup again for each, one after
     /// another, and a Loop's news came up to 40 seconds late; the inbox, the steward and the Loops were read
@@ -99,6 +116,17 @@ private final class CountingServer: ServedReplay, @unchecked Sendable {
     init(notices: [API.StreamItem]) { self.notices = notices }
 
     func count(_ path: String) -> Int { lock.withLock { asked[path] ?? 0 } }
+
+    /// How often each path was asked, once nothing more is.
+    func settled() async throws -> [String: Int] {
+        var last: [String: Int] = [:]
+        while true {
+            try await Task.sleep(for: .milliseconds(300))
+            let now = lock.withLock { asked }
+            if now == last { return now }
+            last = now
+        }
+    }
 
     func answer(_ path: String) -> JSON {
         lock.withLock { asked[path, default: 0] += 1 }

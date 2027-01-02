@@ -9,6 +9,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 **Mac**
 
 - 改进：在别的设备上看 Artifact 不再有开关，一直可以用。以前关掉过「在别的设备上看 Artifact」的，更新后会重新打开：局域网和 Tailscale 里的设备拿到链接就能看，不能评论，也碰不到 Janus 的其他内容。应用里不能再关掉。不想让别的设备连到这台 Mac，可以打开 macOS 的防火墙，在「系统设置 › 网络 › 防火墙 › 选项」里把 janus-server 设为阻止传入连接；列表里没有它时，用「+」加上 Janus.app 里的 Contents/MacOS/janus-server。
+- 修复：换界面语言后，有些文字还是原来的语言，比如「设置 › 通用」里的时区和新对话页上写着在哪里改的那一行，要重新打开页面或 Janus 才变。现在都当场换过来。
 
 **Mac 和 Windows**
 
@@ -20,6 +21,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 **Mac**
 
 - Improved: viewing Artifacts on other devices no longer has a switch and always works. If you had turned "View Artifacts on Other Devices" off, it is on again after this update: devices on your local network or Tailscale can open an Artifact with its link; they can't comment or reach anything else in Janus. It can't be turned off in the app. To keep other devices from connecting to this Mac, turn on the macOS firewall and, in System Settings > Network > Firewall > Options, set janus-server to block incoming connections; if it isn't listed, add Contents/MacOS/janus-server inside Janus.app with the + button.
+- Fixed: after you changed the interface language, some text stayed in the old one until you reopened the page or Janus, such as the time zone in Settings › General and the line on the new chat page that says where changes are made. It all switches right away now.
 
 **Mac and Windows**
 

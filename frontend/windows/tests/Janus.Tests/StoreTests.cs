@@ -31,6 +31,20 @@ public sealed class StoreTests
         store.Close();
     });
 
+    /// <summary>The server writes in the app's language: what is kept of it is read again in the new one.</summary>
+    [Fact]
+    public void Another_language_reads_again_the_time_zone_and_the_kinds_of_Agent() => Run(async () =>
+    {
+        var service = new FakeService();
+        var store = service.Store();
+        store.Listen(new PreferencesStore(store));
+        await store.Boot();
+        var (meta, zone) = (service.Count("GET /api/meta"), service.Count("GET /api/time-zone"));
+        await store.LanguageChanged();
+        Assert.True(service.Count("GET /api/meta") > meta && service.Count("GET /api/time-zone") > zone);
+        store.Close();
+    });
+
     [Fact]
     public void A_change_that_reached_nobody_is_over_before_the_page_is_read_again() => Run(async () =>
     {

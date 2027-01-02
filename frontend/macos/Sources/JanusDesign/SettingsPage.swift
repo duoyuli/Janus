@@ -168,40 +168,6 @@ package struct SwitchRow: View {
     }
 }
 
-/// A row that goes somewhere, or unfolds what is under it (`open`), at a click anywhere on it.
-package struct WayRow: View {
-    let title: String
-    let help: String
-    let open: Bool?
-    let last: Bool
-    let action: () -> Void
-    @Local private var id = UUID()
-
-    package init(_ title: String, help: String, open: Bool? = nil, last: Bool = false, action: @escaping () -> Void) {
-        self.title = title
-        self.help = help
-        self.open = open
-        self.last = last
-        self.action = action
-    }
-
-    package var body: some View {
-        let button = Button(action: action) {
-            HStack(spacing: 20) {
-                Text(title).frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: open == nil ? "chevron.right" : "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint)
-                    .turns(-90, when: open == false).frame(width: 12).accessibilityHidden(true)
-            }
-            .rowGround(line: !last)
-            .rowButton()
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .probedButton(title, id: id, action: action)
-        if let open { button.accessibilityValue(open ? L.text("已展开") : L.text("已收起")) } else { button }
-    }
-}
-
 extension View {
     /// The room and the hairline of one row of a page. The words start where the hairline does;
     /// outside the settings a list may keep them in from it (`inset`).
