@@ -43,6 +43,7 @@ use janus_model::run::event_data::LeadNext;
 use janus_model::session::delivery::PromptChannel;
 use janus_model::session::first_asked::{FirstAsked, Returned};
 use janus_model::session::status::StatusNote;
+use janus_model::worktrees::TurnGit;
 use janus_session::history::{TURNS, left_in_a_turn};
 use janus_session::messages::goes_on_with;
 use janus_session::row_title;
@@ -217,6 +218,11 @@ fn resolved(e: &Event) -> bool {
 pub(super) fn turn_ended(e: &Event) -> bool {
     e.subtask.is_none()
         && e.data.as_ref().and_then(|d| d["note"].as_str()).and_then(StatusNote::parse) == Some(StatusNote::TurnOver)
+}
+
+/// What git showed of the turn that ended with `e`, when it was looked at (`Solos::turn_left`).
+fn git_of_turn(e: &Event) -> Option<TurnGit> {
+    serde_json::from_value(e.data.as_ref()?.get("git")?.clone()).ok()
 }
 
 /// Whether the turn that ended after `before`, a chat's log until then, is one the steward stopped: its own answer
@@ -615,7 +621,12 @@ impl Steward {
                     return Ok(None);
                 }
                 let Some(said) = self.chat_last_words(&row.id, e.seq)? else { return Ok(None) };
-                opening_of(&said, l)
+                let said = opening_of(&said, l);
+                // Above its words: no length of them cuts it off, and none of them stands in its place.
+                match git_of_turn(e) {
+                    Some(git) => format!("{}\n\n{said}", git.line(l)),
+                    None => said,
+                }
             }
         };
         // Where it is told, besides the app: a run asked for in a channel, or not the steward's, goes to

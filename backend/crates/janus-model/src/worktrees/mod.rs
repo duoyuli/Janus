@@ -27,10 +27,12 @@ mod copy;
 mod direct;
 mod found;
 mod place;
+mod turn;
 pub use copy::{CARRIED, Carried, Left, brought_in, commit_uncommitted, left, tip_of};
 pub use direct::{Committed, NotCommitted, commit_all, named};
 pub use found::{OnBranch, branches_with, came, found_on, go_on_from, just_made};
 pub use place::{PlaceWhy, Placed, StartedBy, judge};
+pub use turn::{CopyThen, TurnGit, TurnStart};
 
 /// Taken around every write to worktrees and the repositories they belong to (adding, rebuilding,
 /// bringing back, removing, repairing, a Loop's worktree moving to the latest commit): adding one

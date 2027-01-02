@@ -90,6 +90,7 @@ mod steward_hub;
 mod steward_named;
 mod steward_shown;
 mod steward_telegram;
+mod steward_turn_git;
 mod subagents;
 mod subtasks;
 mod system;
