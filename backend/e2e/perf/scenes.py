@@ -77,6 +77,8 @@ class Scene:
     # 里面没有 Janus 的代码，是别的场景的下限：量一次就够，不比新旧。
     floor: bool = False
     only: str = ""
+    # 另开一次应用来做：前面做过什么会影响它。
+    fresh: bool = False
 
     @property
     def repeats(self):
@@ -139,6 +141,7 @@ def scenes():
     yield Scene("侧栏-滑动", f"scroll {SIDEBAR}", ("crowd",), (*CLEAR, "wait 0.5"))
     yield Scene("收件箱-滑动", f"scroll {PAGE}", ("crowd",), (*CLEAR, "wait 0.5"))
     yield Scene("项目页-滑动", f"scroll {PAGE}", ("crowd",), (*CLEAR, "open project:{crowd}", "wait 0.5"))
+    yield Scene("新对话页-打开", "do open start", ("crowd", "long_chat"), (*CLEAR, LONG, "page talk", "wait 0.5"), f"do {LONG}", "新对话页-关闭", {"screen": "start"}, {"screen": "solo:{long_chat}"})
     yield Scene("很多项目时-换对话", f"do {LONG}", ("crowd", "long_chat", "streaming"), (*CLEAR, OTHER, "page talk", "wait 0.5"), f"do {OTHER}", "很多项目时-换回来")
 
     yield Scene("项目记忆-滑动", f"scroll {PAGE}", ("kept_busy",), (*CLEAR, "open memory:{kept_busy}", "wait 0.5"))
@@ -150,7 +153,9 @@ def scenes():
     yield Scene("改动-悬停", "hover -250,200 -250,700", ("long_chat",), CHANGES)
 
     yield Scene("空闲", "rest 3", ("long_chat",), (*CLEAR, LONG, "page talk", "wait 2"), core=True)
-    yield Scene("内存", "memory", (), (), core=True)
+    # 打开过哪些页面，内存就有多大：每次都是这几页。
+    yield Scene("内存", "memory", ("long_chat", "streaming", "steward"),
+                (*CLEAR, LONG, "page changes", "wait 1", "page talk", OTHER, "wait 1", "open settings:steward", "wait 1", "open inbox", "wait 2"), core=True, fresh=True)
 
 
 # 每轮打开应用就量到了，不用再做什么。
@@ -514,6 +519,8 @@ class Side:
             started = self.calm(lambda: ({START: self.open()}, began))[START] if START in names else self.open()
         except Exception as e:  # noqa: BLE001
             return {"metrics": {}, "seen": {}, "failed": {name: f"应用没有启动：{e}"[:600] for name in names}}
+        # 第一次是空开。
+        used, tell = False, self.count == 2
         if START in names:
             got[START], seen[START] = {k: started[k] for k in ("ready", "process")}, started
         for scene in scenes():
@@ -522,6 +529,10 @@ class Side:
             t = time.time()
             try:
                 def once(scene=scene):
+                    nonlocal used
+                    if scene.fresh and used:
+                        self.open()
+                    used = True
                     self.prepare(scene)
                     began = time.time()
                     return self.once(scene), began
@@ -537,8 +548,7 @@ class Side:
                     self.open()
                 else:
                     self.picture(scene.name)
-            # 第一次是空开。
-            if self.count == 2:
+            if tell:
                 self.lib.say(f"  {scene.name}（{time.time() - t:.1f} 秒）")
         self.shut()
         return {"metrics": got, "seen": seen, "failed": failed}
