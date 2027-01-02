@@ -15,7 +15,7 @@ internal sealed partial class GuideForm : SheetFrame
         Watch(root, () =>
         {
             Form = Parts.Column(14, Parts.Text(L.Text("最快的配法：在这台电脑上找一个 Agent（比如终端里的 Claude Code 或 Codex），把下面这句话发给它，照它说的做。"), wrap: true), SetupLine.Of(root),
-                Parts.Text(L.Text("配置时保持 Janus 开着。想自己配，照「开始使用 Janus」里的几步做；想再看这一页，在「设置 › 关于 › 新手引导」。"), Face.Fine, Theme.Dim, wrap: true));
+                Parts.Text(L.Text("配置时保持 Janus 开着。想自己配，照「开始使用 Janus」里的几步做；想再看这一页，在「设置 › 通用 › 重看新手引导」。"), Face.Fine, Theme.Dim, wrap: true));
             Blocked = root.Setup?.SetupLine.Length > 0 ? null : L.Text("正在读取数据…");
         }, nameof(AppStore.Setup));
     }

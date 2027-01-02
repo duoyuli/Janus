@@ -75,7 +75,7 @@ public sealed partial class AppStore
         await Send(problem.Report, logs);
     }
 
-    /// <summary>What the person writes in Settings › 关于 › 反馈问题, kept while other pages show.</summary>
+    /// <summary>What the person writes in Settings › 通用 › 反馈问题, kept while other pages show.</summary>
     public string FeedbackText { get; set => Set(ref field, value); } = "";
 
     /// <summary>GitHub's page for a new issue with what the person wrote, which is cleared.</summary>

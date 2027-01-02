@@ -1,5 +1,5 @@
-//! What other devices reach: the routes of the listener for them (`pages`), its switch in the
-//! settings, and an artifact's links for them, as the app and the frame list them.
+//! What other devices reach: the routes of the listener for them (`pages`), and an artifact's links
+//! for them, as the app and the frame list them.
 
 use super::artifacts;
 use crate::app::App;
@@ -7,10 +7,9 @@ use axum::extract::{Path as UrlPath, State};
 use axum::middleware::from_fn_with_state;
 use axum::response::IntoResponse;
 use axum::{Extension, Router};
-use janus_access::other_devices::{CameFrom, Switch};
+use janus_access::other_devices::CameFrom;
 use janus_base::lang::Lang;
-use janus_kernel::http::{ApiError, ApiResult, Body, Wording, reply, word};
-use serde::Deserialize;
+use janus_kernel::http::{ApiError, ApiResult, Wording, word};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -24,43 +23,15 @@ fn pages(app: Arc<App>) -> Router {
         .with_state(app)
 }
 
-/// Has the listener do as the switch says; one that could not start is tried again.
-pub(crate) async fn follow(app: &Arc<App>) {
-    app.other_devices.follow(|| pages(app.clone())).await;
-}
-
-/// The switch in Settings › General: whether it is on, and what it does or why no device gets
-/// through.
-pub(super) async fn setting(State(app): State<Arc<App>>, Wording(l): Wording) -> ApiResult {
-    follow(&app).await;
-    let reach = app.other_devices.reach(l).await;
-    let detail = if reach.switch != Switch::Off && !reach.problem.is_empty() {
-        reach.problem
-    } else {
-        l.pick(
-            "同一网络或 Tailscale 里的手机和电脑，打开链接就能看，不用登录，不能评论",
-            "Phones and computers on the same network or your Tailscale can view it with a link. No sign-in, no comments",
-        )
-        .to_string()
-    };
-    reply(json!({ "enabled": reach.switch == Switch::On, "detail": detail }))
-}
-
-#[derive(Deserialize)]
-pub(super) struct Choice {
-    enabled: bool,
-}
-
-/// Turn it on or off; off, no device connects any more once this answers.
-pub(super) async fn choose(State(app): State<Arc<App>>, lang: Wording, Body(c): Body<Choice>) -> ApiResult {
-    app.other_devices.choose(c.enabled)?;
-    setting(State(app), lang).await
+/// Starts the listener; one that could not start is tried again.
+pub(crate) async fn listen(app: &Arc<App>) {
+    app.other_devices.listen(|| pages(app.clone())).await;
 }
 
 /// The links that open the frame at `path` on other devices, each named by its network, and what
 /// they give or why there are none.
 pub(super) async fn links(app: &Arc<App>, path: &str, l: Lang) -> Value {
-    follow(app).await;
+    listen(app).await;
     let reach = app.other_devices.reach(l).await;
     let list: Vec<Value> = reach
         .addresses

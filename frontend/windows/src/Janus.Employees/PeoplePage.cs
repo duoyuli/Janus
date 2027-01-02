@@ -79,7 +79,7 @@ internal sealed partial class UnsavedBar : View
     {
         this.edit = edit;
         save = Parts.Primary(L.Text("保存"), () => _ = store.Save(edit));
-        save.KeyboardAccelerators.Add(new() { Key = VirtualKey.S, Modifiers = VirtualKeyModifiers.Control });
+        save.KeyboardAccelerators.Add(Pressing.Accelerator(PageKey.SaveEmployee.Keys));
         drop = Parts.Plain(L.Text("放弃"), () => edit.Settle());
         said.Margin = new(0, 0, 12, 0);
         Content = new Border

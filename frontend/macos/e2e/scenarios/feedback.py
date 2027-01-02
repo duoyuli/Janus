@@ -8,14 +8,14 @@ from scenarios import scenario
 
 @scenario("feedback", app=True)
 def feedback(ctx, c):
-    """一键反馈：反馈在设置 › 关于里收成一行，点开才有输入框，从帮助菜单进来直接展开；写下的话发出后变成 GitHub 新建 issue 页的链接，第一行是标题，正文带上版本和系统信息，写的话清空并提示去浏览器提交"""
-    st = ctx.app.do("open inbox", "open settings:about")
-    c(st["settingsTab"] == "about" and not st["feedback"]["open"], "应用：打开关于时反馈收着，没有输入框")
+    """一键反馈：反馈在设置 › 通用里收成一行，点开才有输入框，从帮助菜单进来直接展开；写下的话发出后变成 GitHub 新建 issue 页的链接，第一行是标题，正文带上版本和系统信息，写的话清空并提示去浏览器提交"""
+    st = ctx.app.do("open inbox", "open settings:general")
+    c(st["settingsTab"] == "general" and not st["feedback"]["open"], "应用：打开通用时反馈收着，没有输入框")
     ctx.app.until(lambda s: s["feedback"]["open"], "点「反馈问题」展开", "click 反馈问题")
     ctx.app.until(lambda s: not s["feedback"]["open"], "再点收起", "click 反馈问题")
     st = ctx.app.do("open inbox", "feedback", "shot feedback")
-    c(st["feedback"]["open"] and st["settings"] and st["settingsTab"] == "about" and st["sheets"] == 0 and drawn(ctx.app.picture("feedback")),
-      f"应用：设置 › 关于里的反馈展开了，不是弹出的表单，截在 feedback.png（{st['feedback']}）")
+    c(st["feedback"]["open"] and st["settings"] and st["settingsTab"] == "general" and st["sheets"] == 0 and drawn(ctx.app.picture("feedback")),
+      f"应用：设置 › 通用里的反馈展开了，不是弹出的表单，截在 feedback.png（{st['feedback']}）")
 
     text = "任务页的 diff 打不开 + 点了没反应 & 重启也一样"
     st = ctx.app.do(f"feedback-send {text}")

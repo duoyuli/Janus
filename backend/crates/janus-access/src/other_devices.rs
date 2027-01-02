@@ -7,14 +7,11 @@
 //! address means that a new Wi-Fi, or a tailnet that comes up later, needs nothing done here.
 
 use crate::addresses::{Address, addresses, firewall_blocks_janus};
-use anyhow::{Result, bail};
 use axum::Router;
 use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::Kernel;
-use janus_store::{AppSetting, ConfigKind};
-use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -22,7 +19,7 @@ use std::task::{Context, Poll, ready};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
-use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore, oneshot};
+use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 use tokio::time::{Instant, Sleep};
 
 /// Connections from other devices at the same time; one more waits for one of them to close. They
@@ -43,22 +40,6 @@ pub enum CameFrom {
     OtherDevices,
 }
 
-/// Whether other devices may open the Artifact pages: one row; none means they may.
-#[derive(Serialize, Deserialize)]
-struct Setting {
-    enabled: bool,
-}
-
-impl Default for Setting {
-    fn default() -> Self {
-        Setting { enabled: true }
-    }
-}
-
-impl AppSetting for Setting {
-    const KIND: ConfigKind = ConfigKind::OtherDevices;
-}
-
 pub struct OtherDevicesConfig {
     /// Janus's own port, which the listener takes too.
     pub port: u16,
@@ -66,7 +47,8 @@ pub struct OtherDevicesConfig {
     pub host: Option<IpAddr>,
 }
 
-/// The switch and the listener that follows it.
+/// The listener, there from the start wherever this system has it (`Features::other_devices`): there is
+/// no setting to turn it off.
 pub struct OtherDevices {
     k: Arc<Kernel>,
     cfg: OtherDevicesConfig,
@@ -75,34 +57,18 @@ pub struct OtherDevices {
 
 #[derive(Default)]
 enum Listener {
+    /// Not asked for yet, or not on this system.
     #[default]
     Off,
-    On {
-        port: u16,
-        /// Dropped or told, it stops taking connections and closes the idle ones.
-        stop: oneshot::Sender<()>,
-        /// Ends once the socket is closed.
-        closed: oneshot::Receiver<()>,
-    },
+    /// On this port.
+    On(u16),
     /// It should listen and could not: what the system said.
     Failed(std::io::Error),
-}
-
-/// What the switch says now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Switch {
-    On,
-    Off,
-    /// The choice kept cannot be read: as if off, since the person may have turned it off.
-    Unreadable,
-    /// Not on this system (`Features::other_devices`), whatever was chosen.
-    Missing,
 }
 
 /// How other devices reach the pages now, or why they do not.
 #[derive(Debug)]
 pub struct Reach {
-    pub switch: Switch,
     /// The port of the links and this Mac's addresses for them; no address when not listening.
     pub port: u16,
     pub addresses: Vec<Address>,
@@ -115,49 +81,28 @@ impl OtherDevices {
         Arc::new(OtherDevices { k, cfg, listener: Mutex::default() })
     }
 
-    pub fn switch(&self) -> Switch {
-        if !self.k.cfg.features.other_devices {
-            return Switch::Missing;
-        }
-        match janus_base::config::logged(self.k.db.app_setting::<Setting>(), "reading whether other devices may look") {
-            Some(Setting { enabled: true }) => Switch::On,
-            Some(Setting { enabled: false }) => Switch::Off,
-            None => Switch::Unreadable,
-        }
+    /// Whether Janus does this on this system.
+    pub fn offered(&self) -> bool {
+        self.k.cfg.features.other_devices
     }
 
-    /// Keep the person's choice; `follow` makes the listener do as it says.
-    pub fn choose(&self, enabled: bool) -> Result<()> {
-        if self.switch() == Switch::Missing {
-            bail!("{}", missing(Lang::Zh));
-        }
-        self.k.db.put_app_setting(&Setting { enabled }, janus_base::util::now_ms())
-    }
-
-    /// The addresses to listen on, the first that is there: none unless the switch is on.
+    /// The addresses to listen on, the first that is there: none where Janus does not do this.
     pub fn listens_on(&self) -> Vec<IpAddr> {
-        match (self.switch(), self.cfg.host) {
-            (Switch::On, Some(host)) => vec![host],
+        match self.cfg.host {
+            _ if !self.offered() => vec![],
+            Some(host) => vec![host],
             // Both kinds at once, or IPv4 alone where there is no IPv6.
-            (Switch::On, None) => vec![Ipv6Addr::UNSPECIFIED.into(), Ipv4Addr::UNSPECIFIED.into()],
-            (Switch::Off | Switch::Unreadable | Switch::Missing, _) => vec![],
+            None => vec![Ipv6Addr::UNSPECIFIED.into(), Ipv4Addr::UNSPECIFIED.into()],
         }
     }
 
-    /// Listen as the switch says, serving `pages`: on, it starts unless it runs already (one that
-    /// could not start is tried again); off, it has stopped when this returns, so nothing connects
-    /// any more. A port held by another program does not stop Janus: the reason is kept (`reach`).
+    /// Listen, serving `pages`, unless it does already; one that could not start is tried again. A
+    /// port held by another program does not stop Janus: the reason is kept (`reach`).
     // @project-doc docs/operations/20261206-security_network.md#other_devices
-    pub async fn follow(&self, pages: impl FnOnce() -> Router) {
+    pub async fn listen(&self, pages: impl FnOnce() -> Router) {
         let mut listener = self.listener.lock().await;
-        let on = matches!(*listener, Listener::On { .. });
         let at = self.listens_on();
-        if at.is_empty() != on {
-            return;
-        }
-        if let Listener::On { stop, closed, .. } = std::mem::take(&mut *listener) {
-            let _ = stop.send(());
-            let _ = closed.await;
+        if at.is_empty() || matches!(*listener, Listener::On(_)) {
             return;
         }
         *listener = match bind_once_free(&at, self.cfg.port).await {
@@ -171,20 +116,9 @@ impl OtherDevices {
 
     /// How other devices reach the pages, as things are now.
     pub async fn reach(&self, l: Lang) -> Reach {
-        let switch = self.switch();
         let listening = match &*self.listener.lock().await {
-            _ if switch == Switch::Missing => Err(missing(l).to_string()),
-            _ if switch == Switch::Unreadable => Err(tr!(
-                l,
-                "读不出这项设置，先当作关掉，别的设备打不开。到「设置 › 通用」重新打开就好。",
-                "This setting can't be read, so it counts as off and other devices can't open it. Turn it on again in Settings › General."
-            )),
-            _ if switch == Switch::Off => Err(tr!(
-                l,
-                "已经在「设置 › 通用」里关掉，别的设备打不开。",
-                "Turned off in Settings › General, so other devices can't open it."
-            )),
-            Listener::On { port, .. } => Ok(*port),
+            _ if !self.offered() => Err(missing(l).to_string()),
+            Listener::On(port) => Ok(*port),
             Listener::Off => Err(tr!(l, "还没有准备好，过一会儿再看。", "Not ready yet. Look again in a moment.")),
             Listener::Failed(e) => Err(why_not(e, self.cfg.port, l)),
         };
@@ -213,7 +147,7 @@ impl OtherDevices {
                 (port, found, problem)
             }
         };
-        Reach { switch, port, addresses, problem }
+        Reach { port, addresses, problem }
     }
 }
 
@@ -241,8 +175,8 @@ fn why_not(e: &std::io::Error, port: u16, l: Lang) -> String {
     )
 }
 
-/// `bind`, given a moment for a port just let go of: a process Janus was starting then has a copy of
-/// the socket until its `exec` closes it, and the port is taken for that long.
+/// `bind`, given a moment for a port just let go of: a process its holder was starting then has a copy
+/// of the socket until its `exec` closes it, and the port is taken for that long.
 async fn bind_once_free(at: &[IpAddr], port: u16) -> std::io::Result<tokio::net::TcpListener> {
     for _ in 0..5 {
         match bind(at, port) {
@@ -267,22 +201,20 @@ fn bind(at: &[IpAddr], port: u16) -> std::io::Result<tokio::net::TcpListener> {
     tokio::net::TcpListener::from_std(socket)
 }
 
-/// The socket as `axum::serve` takes it: at most `MOST_CONNECTIONS` at a time, none kept once idle, and
-/// saying when it is closed. Its fields go in this order.
-struct Closing {
+/// The socket as `axum::serve` takes it: at most `MOST_CONNECTIONS` at a time, none kept once idle.
+struct Bounded {
     socket: tokio::net::TcpListener,
     room: Arc<Semaphore>,
     idle: Duration,
-    _closed: oneshot::Sender<()>,
 }
 
-impl Closing {
-    fn on(socket: tokio::net::TcpListener, idle: Duration, closed: oneshot::Sender<()>) -> Closing {
-        Closing { socket, room: Arc::new(Semaphore::new(MOST_CONNECTIONS)), idle, _closed: closed }
+impl Bounded {
+    fn on(socket: tokio::net::TcpListener, idle: Duration) -> Bounded {
+        Bounded { socket, room: Arc::new(Semaphore::new(MOST_CONNECTIONS)), idle }
     }
 }
 
-impl axum::serve::Listener for Closing {
+impl axum::serve::Listener for Bounded {
     type Io = Connection;
     type Addr = std::net::SocketAddr;
 
@@ -345,17 +277,11 @@ fn serve(socket: tokio::net::TcpListener, pages: Router) -> Listener {
         Ok(at) => at.port(),
         Err(e) => return Listener::Failed(e),
     };
-    let (stop, stopped) = oneshot::channel::<()>();
-    let (told, closed) = oneshot::channel();
-    let socket = Closing::on(socket, IDLE, told);
     tokio::spawn(async move {
-        let until = async move {
-            let _ = stopped.await;
-        };
-        let served = axum::serve(socket, pages).with_graceful_shutdown(until).await;
+        let served = axum::serve(Bounded::on(socket, IDLE), pages).await;
         janus_base::config::logged(served.map_err(Into::into), "the listener for other devices");
     });
-    Listener::On { port, stop, closed }
+    Listener::On(port)
 }
 
 #[cfg(test)]
@@ -363,10 +289,10 @@ mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    fn listening(idle: Duration) -> (Closing, std::net::SocketAddr) {
+    fn listening(idle: Duration) -> (Bounded, std::net::SocketAddr) {
         let socket = bind(&[Ipv6Addr::LOCALHOST.into()], 0).unwrap();
         let at = socket.local_addr().unwrap();
-        (Closing::on(socket, idle, oneshot::channel().0), at)
+        (Bounded::on(socket, idle), at)
     }
 
     /// Whoever opens connections and says nothing takes a bounded number of Janus's open files:

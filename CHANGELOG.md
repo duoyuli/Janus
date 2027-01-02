@@ -4,6 +4,28 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2027.01.01.1
+
+**Mac**
+
+- 改进：在别的设备上看 Artifact 不再有开关，一直可以用。以前关掉过「在别的设备上看 Artifact」的，更新后会重新打开：局域网和 Tailscale 里的设备拿到链接就能看，不能评论，也碰不到 Janus 的其他内容。应用里不能再关掉。不想让别的设备连到这台 Mac，可以打开 macOS 的防火墙，在「系统设置 › 网络 › 防火墙 › 选项」里把 janus-server 设为阻止传入连接；列表里没有它时，用「+」加上 Janus.app 里的 Contents/MacOS/janus-server。
+
+**Mac 和 Windows**
+
+- 新功能：「设置 › 通用」里有「快捷键」一段，点开「全部快捷键」能查到应用里的每个快捷键和什么时候能用；「发送消息」也移到这里。
+- 改进：「设置 › 关于」并进了「设置 › 通用」。最上面一行是版本和更新，点「自动更新 · 稳定版」改自动更新和更新渠道；下面依次是偏好、快捷键和帮助，新手引导、开始使用清单和反馈问题都在帮助里。
+- 数据版本升到 180。升级前照常自动备份。
+
+**Mac**
+
+- Improved: viewing Artifacts on other devices no longer has a switch and always works. If you had turned "View Artifacts on Other Devices" off, it is on again after this update: devices on your local network or Tailscale can open an Artifact with its link; they can't comment or reach anything else in Janus. It can't be turned off in the app. To keep other devices from connecting to this Mac, turn on the macOS firewall and, in System Settings > Network > Firewall > Options, set janus-server to block incoming connections; if it isn't listed, add Contents/MacOS/janus-server inside Janus.app with the + button.
+
+**Mac and Windows**
+
+- New: Settings › General has a Keyboard Shortcuts part. Open All Shortcuts to look up every shortcut in the app and when it works; Send Messages has moved there too.
+- Improved: Settings › About is now part of Settings › General. The version and updates are in one row at the top; press "Automatic Updates · Stable" to change automatic updates and the update channel. Preferences, Keyboard Shortcuts and Help follow; the guide, the Get Started checklist and Report a Problem are all in Help.
+- The data version is now 180. A backup is made before the upgrade, as always.
+
 ## 2027.01.01
 
 **Mac 和 Windows**
@@ -252,25 +274,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: in an English task, the notes on what a subtask or the whole task changed were in Chinese. They now follow the task's language. Notes saved before the update stay as they are.
 - The data version is now 166. A backup is made before the upgrade, as always.
 
-## 2026.12.29.3
-
-**Mac 和 Windows**
-
-- 新功能：给团队任务、对话或团队预设加人时，按分组列出数字员工，点组名旁边的「全选」一次加进整组，再点「取消全选」移掉；搜组名也能列出整组。还没绑定 Agent 的人会跳过。
-- 改进：项目的「默认交给谁」只选一个 Agent，数字员工和团队在每次开始前再选。已有的项目更新后会自动换成原来那个数字员工、或团队负责人用的 Agent。
-- 改进：「对话」分组里的数字员工（老友、招聘顾问、接口人）只用来单独聊，不再出现在加人的列表里。你自己建的员工放在这个分组里也一样，换个分组就能加。以前的队伍不受影响，只是再次保存团队预设时要先移掉他们。
-- 数据版本升到 165。升级前照常自动备份。
-
-**Mac and Windows**
-
-- New: when you add people to a team task, a chat or a team preset, digital employees are listed by group. "Select All" beside a group's name adds the whole group at once, and "Deselect All" takes it out again; searching for a group's name lists everyone in it. Anyone without an agent is skipped.
-- Improved: a project's work goes to one agent by default; pick a digital employee or a team each time you start. After the update, existing projects switch to the agent that their digital employee, or their team's lead, was using.
-- Improved: digital employees in the "Chats" group (the friend, the recruiter and the liaison) are for one-on-one chats and no longer appear when you add people. The same goes for your own employees in that group; move them to another group to add them. Existing teams are not affected, except that these people have to be taken out before a team preset is saved again.
-- The data version is now 165. A backup is made before the upgrade, as always.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.29.2 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.29.3 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。Git 仓库里没有没提交的内容时直接改你的文件夹，否则用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；开始前和交付时都写明在哪里改。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么，负责人和协作者也能看到彼此的子任务做到哪了；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -278,7 +284,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **项目主控**：事情多的时候只和它聊。它问清楚要做什么，派给你接入的 Agent，大活派给团队，做完核对、合并，把结果带回同一个对话；派出去的活列在对话里，随时能看、能停、能接手，有问题先问它，它定不了的再问你。
 - **值班**：按时间表，或值班的 Agent 自己约的时间，醒来看一遍项目，发现要改的交给一个人或一支团队，拿不准的问你。
 - **收件箱**：审批、提问、交付和被耽搁的任务都汇总到一处，可以就地回答、推迟或忽略。
-- **数字员工**：默认带一支产品研发团队，名字有中英文两种，也能自己建；指令、头像和历史版本都能改，用 Markdown 文件导入导出。招聘顾问按你的要求提议新人，调整已有的人，也能建议合并或归档。
+- **数字员工**：默认带一支产品研发团队，名字有中英文两种，也能自己建；指令、头像和历史版本都能改，用 Markdown 文件导入导出。给任务、对话和团队预设加人时，能把整组一次加进去。招聘顾问按你的要求提议新人，调整已有的人，也能建议合并或归档。
 - **项目记忆和「关于你」**：Agent 把项目里之后用得上的事记下来，定期整理，也从 Git 提交记录里学；你的做事方式和偏好带进每个会话。
 - **Agent**：接入 Codex、Claude Code、Pi、OpenCode、Antigravity 和 Grok，由 Janus 下载并核对它们的程序，可以沿用本机的配置和登录，也可以在应用里登录账号，或者填 API Key、自定义 API；程序文件坏了能重新安装；显示用量、费用和剩余额度，额度用完时先问你换成谁，也可以提前定好。Codex 能看和操作这台 Mac 上的应用。
 - **资源库**：Skill 和 MCP 服务器装一次，所有数字员工都能用，按需查找；来自 GitHub 的自动更新。
@@ -287,7 +293,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：有 Mac 和 Windows 11 两个版本，中英文界面，应用内更新和测试版渠道，新手引导、演示和「开始使用」清单，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份，数据文件夹里有一份说明，写明每个文件夹放什么、怎样备份和恢复；用完的东西自动清掉。
 
-What 2026.12.29.2 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.29.3 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository with nothing uncommitted the work happens right in your folder, otherwise in a copy that is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you are told where before the start and on delivery. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what, and the lead and the collaborators can see how each other's subtasks are going. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
@@ -295,7 +301,7 @@ What 2026.12.29.2 and the versions before it added up to, leaving out what was l
 - **The project hub**: when there is a lot to do, talk to it alone. It works out what you need, hands the work to the agents you have connected, or to a team when it is big, checks and merges what comes back, and brings the results to the same chat. The work it handed out is listed there, to look at, stop or take over at any time; questions go to it first, and to you when it cannot decide.
 - **Loops**: an agent wakes on a schedule, or when it chose to, takes a look at the project, hands what needs changing to a person or a team, and asks you when unsure.
 - **Inbox**: approvals, questions, deliveries and tasks held up, all in one place, to answer there, snooze or ignore.
-- **Digital employees**: a product team comes with Janus, named in both Chinese and English, and you can add your own; instructions, avatars and past versions can be edited, and employees go in and out as Markdown files. The recruiter proposes new people to your brief, adjusts the ones you have, and suggests whom to merge or archive.
+- **Digital employees**: a product team comes with Janus, named in both Chinese and English, and you can add your own; instructions, avatars and past versions can be edited, and employees go in and out as Markdown files. A whole group can be added to a task, a chat or a team preset at once. The recruiter proposes new people to your brief, adjusts the ones you have, and suggests whom to merge or archive.
 - **Project memory and About You**: agents note what later work in a project will need, the notes are tidied regularly, and Git history is learned from too; how you like to work comes along in every session.
 - **Agents**: Codex, Claude Code, Pi, OpenCode, Antigravity and Grok. Janus downloads and checks their programs; use the setup and sign-in on your Mac, sign in to an account inside Janus, or use an API key or a custom API; program files that broke can be installed again; usage, cost and remaining quota are shown. When an agent runs out of quota you are asked who takes over, or you can set that ahead of time. Codex can see and operate the apps on this Mac.
 - **Library**: install a skill or an MCP server once and every digital employee can find and use it as needed; those from GitHub update themselves.

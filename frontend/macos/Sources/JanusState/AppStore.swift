@@ -42,9 +42,9 @@ extension Screen {
 
 /// The sections of settings panes that other places link to directly, each in its pane.
 package enum SettingsSection: String, Hashable {
-    /// 关于 › 更新.
+    /// 通用, at its top: the version and the update.
     case updates
-    /// 关于 › 帮助 › 反馈问题, unfolded and ready to type in.
+    /// 通用 › 帮助 › 反馈问题, unfolded and ready to type in.
     case feedback
     /// 权限 › 本机环境: what of the home folder agents may use.
     case hostEnv
@@ -57,7 +57,7 @@ package enum SettingsSection: String, Hashable {
 
     var tab: AppStore.SettingsTab {
         switch self {
-        case .updates, .feedback: .about
+        case .updates, .feedback: .general
         case .hostEnv: .permissions
         case .channels, .privacy, .stewardWiki: .steward
         }
@@ -87,9 +87,6 @@ package final class AppStore {
     package var timeZone: JSON?
     /// The time zone panel of Settings › 通用: open or not, and what is typed in its search.
     package var timeZonePick = TimeZonePick()
-    /// Whether other devices may open the Artifact pages, and what Settings › 通用 says of it
-    /// (`GET /api/other-devices`).
-    package var otherDevices: JSON?
     /// The links for other devices under an Artifact's card, while they show.
     package var artifactLinks: ArtifactLinks?
     /// The card links were last asked for from, while it is there: an answer for another does not show.
@@ -142,9 +139,9 @@ package final class AppStore {
     package var tourStage: TourStage?
     /// This is the demonstration's store, reading the recording: nothing reaches the system.
     var touring: Bool { api.replay != nil }
-    /// What the person is writing in Settings › 关于 › 反馈, kept while they look at other panes.
+    /// What the person is writing in Settings › 通用 › 反馈问题, kept while they look at other panes.
     package var feedbackText = ""
-    /// The box to write it in is unfolded in 关于, and the caret goes into it as it shows.
+    /// The box to write it in is unfolded in 通用, and the caret goes into it as it shows.
     package var feedbackOpen = false
     package var feedbackTyping = false
     /// Since when the global stream has been down, until it is open again: a moment of it is a
@@ -350,12 +347,12 @@ package final class AppStore {
     package var forwardStack: [Screen] = []
 
     /// The settings' panes, in their sidebar's order: the app's, who does the work (the Agents, the
-    /// digital employees and the presets), what they share, the steward, and 关于.
+    /// digital employees and the presets), what they share, and the steward.
     package enum SettingsTab: String, CaseIterable {
-        case general, permissions, about, agents, employees, steward, library, usage
+        case general, permissions, agents, employees, steward, library, usage
     }
 
-    /// The settings page's pane. The last one opened comes back.
+    /// The settings page's pane. The last one opened comes back, or 通用 in place of one there no longer is.
     package var settingsTab: SettingsTab = SettingsTab(rawValue: UserDefaults.janus.string(forKey: "janus.settingsTab") ?? "") ?? .general {
         didSet { UserDefaults.janus.set(settingsTab.rawValue, forKey: "janus.settingsTab") }
     }

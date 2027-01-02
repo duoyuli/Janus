@@ -101,7 +101,7 @@ def tray(ctx, c):
     app.do("close-window")
     app.until(lambda s: not s["tray"]["windowShown"], "又收起")
     st = app.do("tray 检查更新…")
-    c(st["settings"] and st["settingsTab"] == "about" and st["tray"]["windowShown"], "菜单里的「检查更新…」打开窗口和更新那一页")
+    c(st["settings"] and st["settingsTab"] == "general" and st["tray"]["windowShown"], "菜单里的「检查更新…」打开窗口和通用页，更新在最上面")
     app.do("close-window")
     app.until(lambda s: not s["tray"]["windowShown"], "从设置里收起")
     st = app.do("tray 收件箱：没有待处理")

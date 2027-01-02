@@ -237,10 +237,9 @@ CREATE INDEX solos_heads
 CREATE INDEX runs_chat ON runs (chat_id) WHERE chat_id IS NOT NULL;
 CREATE INDEX solos_chat ON solos (chat_id) WHERE chat_id IS NOT NULL;
 CREATE INDEX steward_outbox_channel ON steward_outbox (channel, kind, outcome);
-INSERT INTO "configs" VALUES('other_devices','app','{"enabled":true}',0);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
 DELETE FROM sqlite_sequence;
 INSERT INTO sqlite_sequence VALUES('steward_messages',0);
-PRAGMA user_version = 179;
+PRAGMA user_version = 180;
 COMMIT;

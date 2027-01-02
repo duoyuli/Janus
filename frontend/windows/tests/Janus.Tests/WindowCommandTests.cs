@@ -42,6 +42,20 @@ public sealed class WindowCommandTests
         Assert.Equal("暂停", At("Ctrl+Shift+P").Label(null));
     }
 
+    /// <summary>Settings › 通用 › 全部快捷键 is made of the same tables.</summary>
+    [Fact]
+    public void The_list_of_keys_has_them_all()
+    {
+        var lines = Enum.GetValues<KeyList.Part>().SelectMany(KeyList.Lines).ToList();
+        var listed = lines.SelectMany(l => l.Keys).ToList();
+        Assert.Equal(WindowCommand.All.Select(c => c.Keys).Where(k => k.Length > 0).Concat(PageKey.All.Select(k => k.Keys)).Order(), listed.Order());
+        Assert.Equal(typeof(PageKey).GetFields().Where(f => f.FieldType == typeof(PageKey)).Select(f => f.GetValue(null)), PageKey.All);
+        Assert.All(Enum.GetValues<KeyList.Part>(), p => Assert.NotEmpty(KeyList.Lines(p)));
+        Assert.All(lines, l => Assert.False(l.Title.Length == 0 || l.Title.EndsWith('…'), l.Title));
+        Assert.Equal(["Alt+←", "Alt+→"], lines.Single(l => l.Title == "返回、前进").Keys);
+        Assert.Equal(("有审批或提问，并且输入框空着时", "Ctrl+Backspace"), lines.Where(l => l.Title == "拒绝这一次").Select(l => (l.When, l.Keys.Single())).Single());
+    }
+
     [Fact]
     public void The_panel_opens_closes_and_takes_the_page() => Run(async () =>
     {

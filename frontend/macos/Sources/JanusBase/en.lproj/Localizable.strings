@@ -793,6 +793,33 @@
 "默认头像" = "Default Face";
 "这个文件不是图片" = "This file is not an image";
 "发送消息" = "Send Messages";
+"偏好" = "Preferences";
+"快捷键" = "Keyboard Shortcuts";
+"全部快捷键" = "All Shortcuts";
+"应用里已有的，点开查看" = "Every one in the app, to look up";
+"新建和打开" = "New and Open";
+"对话和任务" = "Chats and Tasks";
+"管家和团队" = "Steward and Team";
+"打开 Markdown 文件" = "Open Markdown File";
+"打开设置" = "Open Settings";
+"暂停或继续任务" = "Pause or Resume Task";
+"导出审计日志" = "Export Audit Log";
+"上一条、下一条事件" = "Previous, Next Event";
+"计划或验收标准" = "Plan or Acceptance Criteria";
+"显示或隐藏侧栏" = "Show or Hide Sidebar";
+"返回、前进" = "Back, Forward";
+"放大、缩小、显示整张图片" = "Zoom In, Zoom Out, Show Whole Image";
+"上移、下移项目" = "Move Project Up, Down";
+"全选跟进" = "Select All Follow-ups";
+"保存数字员工" = "Save Digital Employee";
+"有审批或提问，并且输入框空着时" = "While something waits for your answer and the message box is empty";
+"回放任务时" = "While replaying a task";
+"看大图时" = "While an image is shown large";
+"撤销、重做" = "Undo, Redo";
+"键盘不在输入框里时" = "While you are not typing in a text box";
+"先点中项目" = "Click the project first";
+"在管家的跟进里选几条一起处理时" = "While picking several of the steward's follow-ups";
+"在设置 › 团队里改了还没保存时" = "While Settings › Team has unsaved changes";
 "⌘↩ 发送" = "⌘↩ Sends";
 "↩ 发送" = "↩ Sends";
 "现在 ↩ 换行。" = "↩ starts a new line.";
@@ -802,7 +829,6 @@
 "从源码运行的 Janus 不能开机时打开，用 just app 打包后可以" = "Janus run from source can't open at login; a build from just app can";
 "这个 Janus 不能开机时打开" = "This Janus can't open at login";
 "没能设好开机时打开" = "Couldn't change Open at Login";
-"在别的设备上看 Artifact" = "View Artifacts on Other Devices";
 "在别的设备上打开" = "Open on another device";
 "复制链接" = "Copy Link";
 "复制链接，%@，%@" = "Copy link, %@, %@";
@@ -810,7 +836,6 @@
 "没复制上：剪贴板正被别的程序占用，稍后再试" = "Not copied: another program is using the clipboard. Try again in a moment.";
 "没读到内容：剪贴板正被占用，或提供内容的程序没有响应，再试一次" = "Couldn't read it: the clipboard is in use, or the program it comes from isn't responding. Try again.";
 "没能拿到链接" = "Couldn't get the links";
-"改这项设置失败" = "Couldn't change this setting";
 "排队中" = "Queued";
 "排队中 · 第 %lld 位" = "Queued · #%lld";
 "取消任务" = "Cancel Run";
@@ -1006,6 +1031,8 @@
 "测试版" = "RC";
 "%@ 测试版" = "%@ (RC)";
 "更新渠道" = "Update channel";
+"手动更新" = "Manual Updates";
+"改更新方式" = "Change how Janus updates";
 
 /* Shared by several screens */
 "侧栏" = "Sidebar";
@@ -1356,7 +1383,7 @@
 
 /* The guide */
 "最快的配法：找一个你电脑上的 Agent（比如终端里的 Claude Code 或 Codex），把下面这句话发给它，照它说的做。" = "The quickest way: find an agent on this Mac (Claude Code or Codex in your terminal, say), send it the line below, and do as it says.";
-"配置时保持 Janus 开着。想自己配，照「开始使用 Janus」里的几步做；想再看这一页，在「设置 › 关于 › 新手引导」。" = "Keep Janus open while it works. To set it up yourself, follow the steps in Get Started with Janus; to see this page again, go to Settings › About › Guide.";
+"配置时保持 Janus 开着。想自己配，照「开始使用 Janus」里的几步做；想再看这一页，在「设置 › 通用 › 重看新手引导」。" = "Keep Janus open while it works. To set it up yourself, follow the steps in Get Started with Janus; to see this page again, go to Settings › General › Show the Guide Again.";
 "自己来配" = "I'll Do It Myself";
 "开始使用清单" = "Get Started Checklist";
 "从接入 Agent 到看第一个结果的几步，做到哪了自动打勾" = "The steps from connecting an Agent to your first result, ticked off as you go";
@@ -1501,7 +1528,6 @@
 "Agent" = "Agents";
 "应用" = "App";
 "用量" = "Usage";
-"关于" = "About";
 "关于你" = "About You";
 "管家记下你说的事" = "The steward notes what you said";
 "团队把它做完" = "A team gets it done";
@@ -2080,13 +2106,12 @@
 "没能更新到 %@" = "Couldn't update to %@";
 "现在重启并更新？" = "Restart and update now?";
 "还有任务、对话在跑，或管家正在做事。重启会中断它们，重开后任务自动接着做。" = "Runs or chats are still going, or the steward is at work. Restarting interrupts them; runs pick up on their own after Janus reopens.";
-"去「设置 › 关于」看更新内容、下载更新" = "See what's new and download it in Settings › About";
+"去「设置 › 通用」看更新内容、下载更新" = "See what's new and download it in Settings › General";
 "有新版本就下载好，没有事在做时装上" = "Downloads a new version and installs it once nothing is running";
 "%@ 更新了什么" = "What's new in %@";
 "在 GitHub 上看" = "View on GitHub";
 "这个版本没写更新内容。" = "This version doesn't say what changed.";
 "更新内容" = "What's New";
-"更新" = "Updates";
 "看哪一版" = "Which Version";
 "新版本" = "New Version";
 "现在这一版" = "Current Version";

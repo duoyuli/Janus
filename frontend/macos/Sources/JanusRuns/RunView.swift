@@ -195,13 +195,13 @@ struct ReplayBar: View {
         HStack(spacing: 10) {
             Text(L.text("回放")).font(.strong).help(L.text("只读，当时的状态"))
             IconButton(symbol: "chevron.left", label: L.text("上一条事件"), size: .small, help: L.text("上一条事件（←）")) { run.replay = max(1, pos - 1) }
-                .keyboardShortcut(.leftArrow, modifiers: [])
+                .shortcut(.replayBack)
             Slider(value: Binding(get: { Double(pos) }, set: { run.replay = max(1, min(n, Int($0.rounded()))) }), in: 1...Double(max(n, 2)))
                 .controlSize(.small).frame(minWidth: 80, maxWidth: 260)
                 .accessibilityLabel(L.text("回放位置"))
                 .accessibilityValue(L.text("第 \(pos) 条，共 \(n) 条"))
             IconButton(symbol: "chevron.right", label: L.text("下一条事件"), size: .small, help: L.text("下一条事件（→）")) { run.replay = min(n, pos + 1) }
-                .keyboardShortcut(.rightArrow, modifiers: [])
+                .shortcut(.replayForward)
             Text(verbatim: "\(pos) / \(n)").font(.mono).foregroundStyle(Color.dim).fixedSize()
             Text(verbatim: e.map { "\(L.clock($0.ts)) · \(L.text("\(run.who($0.actor).name)：\(L.short($0.text.isEmpty ? $0.raw["type"].str : $0.text, 60))"))" } ?? "").font(.note).foregroundStyle(Color.dim).lineLimit(1)
             Spacer(minLength: 0)

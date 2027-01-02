@@ -1107,6 +1107,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "对话可以用 Agent 自己的计划模式：检查过的 Agent 记下它的计划模式叫什么、排在第几个（options.plan），Claude Code、Codex、OpenCode 和 Antigravity 补上，别的和没列出模式的记为没有",
         steps: &[Step::Custom(steps::agents::agents_say_what_their_plan_mode_is)],
     },
+    Migration {
+        version: 180,
+        name: "在别的设备上看 Artifact 不再有开关，做得到的系统上一直能看：删掉存着的那项设置（other_devices），以前关掉过的也变成能看",
+        steps: &[Step::Sql("DELETE FROM configs WHERE kind = 'other_devices';")],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

@@ -4,7 +4,6 @@
 
 use super::chats::tool_chat;
 use super::*;
-use janus_access::other_devices::Switch;
 use janus_base::paths::Written;
 use janus_kernel::records::RecordsDb;
 use janus_library::artifacts::{self as store, NewFile, Publish};
@@ -507,9 +506,7 @@ async fn a_page_loads_the_libraries_that_come_with_janus() {
     let (text, _) = c.call("publish_artifact", page).await;
     let artifact = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap();
     let v1 = opens(&h.app, &format!("solos/{}", c.id), artifact).await;
-    // Asked for, the listener for other devices is there.
-    let switch = format!("http://{}/api/other-devices", h.app.k.cfg.addr);
-    assert_eq!(crate::api::as_this_mac(&h.app.k.cfg.layout).get(switch).send().await.unwrap().status(), 200);
+    crate::api::other_devices::listen(&h.app).await;
     let port = h.app.other_devices.reach(Default::default()).await.port;
     let browser = reqwest::Client::builder().no_proxy().build().unwrap();
     for host in [h.app.k.cfg.addr.to_string(), format!("[::1]:{port}")] {
@@ -546,7 +543,7 @@ async fn a_page_loads_the_libraries_that_come_with_janus() {
 
 /// Another device opens an artifact with its link and goes through its versions, and that is all it
 /// gets: on the listener for it there is nothing else of Janus's, whatever the request carries, and
-/// what is left on a page there does not reach the agent. Turned off, nothing connects any more.
+/// what is left on a page there does not reach the agent. There is nothing to turn it off with.
 #[tokio::test(flavor = "multi_thread")]
 async fn other_devices_view_an_artifact_and_reach_nothing_else() {
     let h = harness_with("chat-artifact-devices", &[("lead", false), ("m1", true)], json!({}), |c| {
@@ -566,14 +563,11 @@ async fn other_devices_view_an_artifact_and_reach_nothing_else() {
     let v2 = opens(&h.app, &solo, &artifact).await;
     let elsewhere = opens(&h.app, &solo, &other).await;
 
-    // The switch is on until turned off; asked for, the listener is there.
+    crate::api::other_devices::listen(&h.app).await;
     let mac = crate::api::as_this_mac(&h.app.k.cfg.layout);
     let here = format!("http://{}", h.app.k.cfg.addr);
     let read = async |r: reqwest::RequestBuilder| r.send().await.unwrap().json::<Value>().await.unwrap();
-    let switch = format!("{here}/api/other-devices");
-    assert_eq!(read(mac.get(&switch)).await["enabled"], true);
-    let there = async || format!("http://[::1]:{}", h.app.other_devices.reach(Default::default()).await.port);
-    let base = there().await;
+    let base = format!("http://[::1]:{}", h.app.other_devices.reach(Default::default()).await.port);
     let device = reqwest::Client::builder().no_proxy().build().unwrap();
     let got = async |path: &str| {
         let r = device.get(format!("{base}{path}")).send().await.unwrap();
@@ -655,26 +649,15 @@ async fn other_devices_view_an_artifact_and_reach_nothing_else() {
     let page = device.get(format!("{here}{v1}.devices")).header("origin", "null").send().await.unwrap();
     assert_eq!(page.status(), 403, "not for the page inside");
 
-    let off = read(mac.put(&switch).json(&json!({ "enabled": false }))).await;
-    assert_eq!(off["enabled"], false);
-    // Refused, or cut off: a process a test beside this one is starting has a copy of the socket
-    // until its `exec`, and the system takes a connection for it that nothing answers.
-    let late = reqwest::Client::builder().no_proxy().build().unwrap();
-    assert!(late.get(format!("{base}{v1}")).send().await.is_err(), "no device is answered any more");
-    let links = read(mac.get(format!("{here}/api/{solo}/artifacts/{artifact}/devices"))).await;
-    assert_eq!(links["list"], json!([]));
-    assert!(links["about"].as_str().unwrap().contains("设置 › 通用"), "{links}");
-    assert_eq!(mac.get(format!("{here}{v1}")).send().await.unwrap().status(), 200, "this Mac is not affected");
-
-    let on = read(mac.put(&switch).json(&json!({ "enabled": true }))).await;
-    assert_eq!(on["enabled"], true);
-    assert_eq!(device.get(format!("{}{v1}", there().await)).send().await.unwrap().status(), 200, "and back");
+    // The setting there once was is gone, and no request stops the listener.
+    let gone = mac.put(format!("{here}/api/other-devices")).json(&json!({ "enabled": false })).send().await.unwrap();
+    assert_eq!(gone.status(), 404);
+    assert_eq!(got(&v1).await.0, 200, "still there");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// The port held by another program on the network side is said, stops nothing else, and is tried
-/// again when the person looks once more; off and on again, it is the same port, and the choice holds
-/// across a restart.
+/// again when the person looks once more; once there, the listener stays as it is.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_port_held_by_another_program_is_said_and_tried_again() {
     let dir = janus_base::testkit::scratch::dir("other-devices-port");
@@ -684,41 +667,24 @@ async fn a_port_held_by_another_program_is_said_and_tried_again() {
         cfg.shared.features.other_devices = true;
         cfg.other_devices.port = port;
     });
-    let follow = async || {
-        crate::api::other_devices::follow(&app).await;
+    let look = async || {
+        crate::api::other_devices::listen(&app).await;
         app.other_devices.reach(Default::default()).await
     };
-    let reach = follow().await;
-    assert!(reach.switch == Switch::On && reach.addresses.is_empty());
+    let reach = look().await;
+    assert!(reach.addresses.is_empty());
     assert!(reach.problem.contains(&format!("端口 {port} 被别的程序占着")), "{}", reach.problem);
     drop(held);
-    assert!(!follow().await.problem.contains("端口"));
-    let answers = async || reqwest::get(format!("http://[::1]:{port}/")).await.map(|r| r.status().as_u16());
-    assert_eq!(answers().await.unwrap(), 404);
-    for _ in 0..3 {
-        app.other_devices.choose(false).unwrap();
-        follow().await;
-        assert!(answers().await.is_err());
-        app.other_devices.choose(true).unwrap();
-        follow().await;
-        assert_eq!(answers().await.unwrap(), 404, "on the same port again");
+    for _ in 0..2 {
+        assert!(!look().await.problem.contains("端口"));
+        assert_eq!(reqwest::get(format!("http://[::1]:{port}/")).await.unwrap().status(), 404);
     }
-    app.other_devices.choose(false).unwrap();
-    let app = test_app_with(&dir, |cfg| cfg.shared.features.other_devices = true);
-    assert_eq!(app.other_devices.switch(), Switch::Off, "kept across a restart");
-
-    // A choice that cannot be read may have been to turn it off: nothing listens, and it says so.
-    app.k.db.conn().execute("UPDATE configs SET data = '{}' WHERE kind = 'other_devices'", []).unwrap();
-    crate::api::other_devices::follow(&app).await;
-    let reach = app.other_devices.reach(Default::default()).await;
-    assert_eq!(reach.switch, Switch::Unreadable);
-    assert!(reach.addresses.is_empty() && reach.problem.contains("读不出这项设置"), "{}", reach.problem);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Where other devices are let in, the switch on takes every address of the computer. Where they are not
-/// (Windows, for now) nothing listens but what answers this computer alone, though the choice kept is on:
-/// the switch cannot be turned, no page offers links, and it says why.
+/// Where other devices are let in, Janus takes every address of the computer. Where they are not
+/// (Windows, for now) nothing listens but what answers this computer alone: no page offers links, and
+/// what asks for them is told why there are none.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_system_without_other_devices_listens_to_itself_alone() {
     use std::net::{Ipv4Addr, Ipv6Addr};
@@ -736,31 +702,20 @@ async fn a_system_without_other_devices_listens_to_itself_alone() {
         c.shared.features.other_devices = false;
         (c.other_devices.host, c.other_devices.port) = (None, port);
     });
-    let kept = "SELECT data FROM configs WHERE kind = 'other_devices'";
-    let kept = || h.app.k.db.conn().query_row(kept, [], |r| r.get::<_, String>(0)).unwrap();
-    assert_eq!(kept(), r#"{"enabled":true}"#);
-    crate::api::other_devices::follow(&h.app).await;
+    crate::api::other_devices::listen(&h.app).await;
     assert!(h.app.other_devices.listens_on().is_empty());
     for ip in ["[::1]", "127.0.0.1"] {
         assert!(tokio::net::TcpStream::connect(format!("{ip}:{port}")).await.is_err(), "nothing answers on {ip}");
     }
 
-    let (status, body) = get(&h.app, "/api/other-devices?lang=zh").await;
-    let said: Value = serde_json::from_str(&body).unwrap();
-    assert!(status == 200 && said["enabled"] == false, "{body}");
-    assert!(said["detail"].as_str().unwrap().contains("还不能让别的设备打开"), "{body}");
-    let turn = crate::api::as_this_mac(&h.app.k.cfg.layout)
-        .put(format!("http://{}/api/other-devices", h.app.k.cfg.addr))
-        .json(&json!({ "enabled": true }));
-    let refused = turn.send().await.unwrap();
-    assert!(refused.status().is_client_error(), "{}", refused.status());
-    assert!(refused.text().await.unwrap().contains("还不能让别的设备打开"));
-    assert_eq!(kept(), r#"{"enabled":true}"#, "the choice kept is not touched");
-
     let c = tool_chat(&h, false).await;
     let (text, err) = c.call("publish_artifact", json!({ "title": "季度报告", "html": "<h1>one</h1>" })).await;
     assert!(!err, "{text}");
     let artifact = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap();
+    let (status, body) = get(&h.app, &format!("/api/solos/{}/artifacts/{artifact}/devices?lang=zh", c.id)).await;
+    let links: Value = serde_json::from_str(&body).unwrap();
+    assert!(status == 200 && links["list"] == json!([]), "{body}");
+    assert!(links["about"].as_str().unwrap().contains("还不能让别的设备打开"), "{body}");
     let page = opens(&h.app, &format!("solos/{}", c.id), artifact).await;
     let frame = reqwest::get(format!("http://{}{page}", h.app.k.cfg.addr)).await.unwrap().text().await.unwrap();
     assert!(in_frame(&frame)["devices"] == false && in_frame(&frame)["key"].is_string());

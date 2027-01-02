@@ -151,9 +151,10 @@ internal sealed partial class Sidebar
         ToolTipService.SetToolTip(name.Opens, $"{Store.Project(id)?.Name}\n{how}");
         name.Opens.KeyDown += (_, e) =>
         {
-            if (e.Key is not (VirtualKey.Up or VirtualKey.Down) || !Composer.Held(VirtualKey.Menu) || Composer.Held(VirtualKey.Control) || Composer.Held(VirtualKey.Shift)) return;
+            var up = Pressing.Is(e.Key, PageKey.ProjectUp.Keys);
+            if (!up && !Pressing.Is(e.Key, PageKey.ProjectDown.Keys)) return;
             e.Handled = true;
-            Mover.By(id, e.Key == VirtualKey.Up ? -1 : 1);
+            Mover.By(id, up ? -1 : 1);
         };
         return name;
     }

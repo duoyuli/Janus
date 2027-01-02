@@ -22,12 +22,13 @@ Janus 在网络上暴露什么、谁能访问，以及 Agent 发布的页面怎�
 <a id="other_devices"></a>
 ## 别的设备
 
-局域网和 Tailscale 里的设备拿到链接就能在浏览器里看 Artifact 页面，不配对、不登录，默认打开，在「设置 › 通用」里能关。链接怎样给出见 [Artifact](../domains/20261209-artifacts.md#other_devices)。
+局域网和 Tailscale 里的设备拿到链接就能在浏览器里看 Artifact 页面，不配对、不登录，一直开着，应用里不能关掉（[为什么](../decisions/20261223-artifacts.md#other_devices)）。链接怎样给出见 [Artifact](../domains/20261209-artifacts.md#other_devices)。
 
-- **Windows 上还没有这项。** [`Features::other_devices`](../../backend/crates/janus-base/src/sys/features.rs) 为假，存的设置是打开也不监听，两个应用和 Artifact 页面都不提它。原因见[决策](../decisions/20261223-artifacts.md#other_devices)。
+- **Windows 上还没有这项。** [`Features::other_devices`](../../backend/crates/janus-base/src/sys/features.rs) 为假，不监听，两个应用和 Artifact 页面都不提它。原因见[决策](../decisions/20261223-artifacts.md#other_devices)。
 - 这个监听只装 Artifact 页面的路由（[`pages`](../../backend/src/api/other_devices.rs)），别的路径没有路由，带着本机令牌也一样是 404。新接口默认就不在上面，要加先写决策。
 - 只能看页面，不能评论，也看不到已有的评论和 Agent 的名字。发给 Agent 的话会让它在这台 Mac 上动手，而链接会被转发，还是明文传输。这些路由（[`this_mac`](../../backend/src/api/artifacts/frame.rs)）不在这个监听上，不靠逐条判断。
-- 关掉时，设置请求返回之前监听已经停了；设置读不出来当作关掉。端口被占不影响 Janus 启动（[`OtherDevices::follow`](../../backend/crates/janus-access/src/other_devices.rs)）。
+- **不想让别的设备连进来，只能用 macOS 的防火墙拦。** 打开防火墙，在「系统设置 › 网络 › 防火墙 › 选项」里把 `janus-server` 设为阻止传入连接。对正在运行的服务立即生效，本机照常用，重启 Janus、换成同一个签名的新版本之后仍然拦着（macOS 27.3 上实测）。
+- 端口被占不影响 Janus 启动，原因写在 Artifact 的链接那里，下次去看链接时再试一次（[`OtherDevices::listen`](../../backend/crates/janus-access/src/other_devices.rs)）。
 - 连接有上限，闲置的会断开，免得网络上的人占满 Janus 能打开的文件。
 - **明确接受**：流量是 HTTP 明文，局域网里能抓包的人看得到页面和地址；拿到链接的人能看这个 Artifact 的每一版，不能单独收回；IPv6 地址可能从公网连得到，这时只靠钥匙。
 

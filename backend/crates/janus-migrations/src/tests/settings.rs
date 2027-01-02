@@ -315,3 +315,26 @@ fn projects_keep_the_order_they_showed_in() {
     open_db(&path).unwrap();
     assert_eq!(stored(&conn).as_deref(), Some(r#"{"ids":["w1","w3","w2"]}"#));
 }
+
+/// Version 180: whether other devices may open the Artifact pages is no longer a setting. What was
+/// kept goes, for those who turned it off too, and a new database keeps nothing of it.
+#[test]
+fn other_devices_are_no_longer_a_setting() {
+    let path = temp_path("other-devices-gone");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let kept = || -> i64 {
+        conn.query_row("SELECT count(*) FROM configs WHERE kind = 'other_devices'", [], |r| r.get(0)).unwrap()
+    };
+    assert_eq!(kept(), 0, "a new database");
+    for enabled in [false, true] {
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('other_devices', 'app', ?1, 0)",
+            [json!({ "enabled": enabled }).to_string()],
+        )
+        .unwrap();
+        rewind(&conn, 179);
+        open_db(&path).unwrap();
+        assert_eq!(kept(), 0, "it was {enabled}");
+    }
+}

@@ -30,19 +30,6 @@ extension AppStore {
     /// where it does not, nothing of it shows.
     package var hasOtherDevices: Bool { meta["system"]["features"]["otherDevices"].bool != false }
 
-    /// Read whether other devices may open the Artifact pages, and what Settings › 通用 says of it.
-    /// Read again whenever it is looked at: the server then also tries a port once taken again.
-    package func loadOtherDevices() async {
-        await refresh(self, \.otherDevices, "/api/other-devices", context: L.text("读取设置失败")) { $0 }
-    }
-
-    /// Let other devices open the Artifact pages, or no longer.
-    package func setOtherDevices(_ enabled: Bool) async {
-        let said = await mutate(.put, "/api/other-devices", ["enabled": .bool(enabled)], failed: L.text("改这项设置失败"))
-        // A read on its way since before is of what was: this answer counts as the newest.
-        if let said, readOrder.land(\AppStore.otherDevices, readOrder.begin(\AppStore.otherDevices)) { otherDevices = said }
-    }
-
     /// Shows an artifact's links for other devices under `card`, this Mac's addresses as they are now.
     /// Finding them takes a moment: asked for from another card meanwhile, or the card gone
     /// (`hideLinks`), these do not show.

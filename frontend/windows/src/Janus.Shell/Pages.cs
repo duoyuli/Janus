@@ -35,7 +35,6 @@ internal static class Pages
     {
         SettingsTab.General => new GeneralPage(stores),
         SettingsTab.Permissions => new PermissionsPage(stores),
-        SettingsTab.About => new AboutPage(stores),
         SettingsTab.Agents => new AgentsPage(stores),
         SettingsTab.Employees => new PeoplePage(stores.Root, stores.Employees),
         SettingsTab.Steward => new StewardSettings(stores.Steward),

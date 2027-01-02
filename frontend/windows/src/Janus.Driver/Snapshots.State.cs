@@ -50,7 +50,7 @@ public sealed partial class Snapshots
             ("presets", Json.List(setup.Presets.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("line", p.Line))))),
             ("employeeEdit", EmployeeEdit(stores)), ("focused", Focused()), ("typing", Typing()), ("fields", Written()),
             ("runtimes", Runtimes(stores.Agents)), ("logins", Logins(setup)), ("hostEnv", HostEnv(stores.HostEnv)), ("hostTry", stores.HostEnv.Tried ?? Json.Null),
-            ("timeZone", stores.Preferences.TimeZone ?? Json.Null), ("appHours", Format.Zone.BaseUtcOffset.TotalHours), ("otherDevices", stores.Preferences.OtherDevices ?? Json.Null), ("sendKey", stores.Preferences.SendKey.ToString()),
+            ("timeZone", stores.Preferences.TimeZone ?? Json.Null), ("appHours", Format.Zone.BaseUtcOffset.TotalHours), ("sendKey", stores.Preferences.SendKey.ToString()),
             ("launchAtLogin", stores.Preferences.AtLogin?.ToString().ToLowerInvariant()), ("tray", TrayState()), ("notices", Json.List(Notifications.Standing.Select(n => Json.Of(("title", n.Title), ("text", n.Text))))), ("feedback", root.FeedbackText), ("usage", stores.Usage.Summary.Value?.Text),
             ("start", Start(stores.Start)), ("run", Run(stores.Records.Shown)),
             ("pending", Entries(root.Inbox.View.Pending)), ("later", Entries(root.Inbox.View.Later)), ("working", Strings(root.Sidebar.AtWork.Select(r => r.Id))),
