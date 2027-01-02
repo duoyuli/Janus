@@ -37,8 +37,8 @@ class Metric:
 
 # 写在这里的才下结论，其他的只列出来。
 JUDGED = {
-    "instructions": Metric("指令数", "", 0.005),
-    # 经过窗口的：里面没有 Janus 代码的空列表，换一份构建也会差 1% 左右。
+    # 同一份代码构建两次，得到的程序也会差 0.5%；经过窗口的，连没有 Janus 代码的空列表也差 1% 左右。
+    "instructions": Metric("指令数", "", 0.01),
     "shown": Metric("指令数", "", 0.015),
     "cpuNs": Metric("CPU 时间", "ns", 0.03),
     "ready": Metric("到能用", "ms", 0.05, 30),
