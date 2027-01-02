@@ -1,4 +1,4 @@
-"""Library skills reach agents only through janus-skills: the catalog the agent loads from the bundle its
+"""Library skills reach agents only through janus-skill-router: the catalog the agent loads from the bundle its
 session is handed, the reads it leads to, and what the library shows of them."""
 
 import glob
@@ -11,7 +11,7 @@ from scenarios import scenario
 
 @scenario("skills")
 def skills(ctx, c):
-    """Skill 路由：Agent 从会话拿到的资源包加载 janus-skills 的目录，从目录找到 Skill 再读；读取记为 skill.used，资源库显示用过几次和描述的改进提示"""
+    """Skill 路由：Agent 从会话拿到的资源包加载 janus-skill-router 的目录，从目录找到 Skill 再读；读取记为 skill.used，资源库显示用过几次和描述的改进提示"""
     good = ctx.api("POST", "/api/library/skills", {
         "name": "e2e-minutes", "description": "把会议记录整理成决定、待办和负责人。在用户要整理会议记录或会议纪要时使用",
         "content": "按决定、待办、负责人三段写。\n"})
@@ -22,16 +22,16 @@ def skills(ctx, c):
     run.orchestrate(subtask("T1", m1))
     run.wait_event("subtask.succeeded", subtask="T1")
     t.fake.wait_call("skill e2e-minutes read")
-    c(True, "协作者从会话拿到的资源包加载 janus-skills 的目录，在目录里找到 e2e-minutes，再读它的 SKILL.md")
+    c(True, "协作者从会话拿到的资源包加载 janus-skill-router 的目录，在目录里找到 e2e-minutes，再读它的 SKILL.md")
 
     pointers = [e for e in run.events() if e["type"] == "session.prompt" and e["data"].get("channel") == "skills"]
-    c(not pointers, "系统层不再写 janus-skills 的位置：Agent 按自己的方式加载 Skill")
-    routers = glob.glob(os.path.join(ctx.home, "data", "goals", run.id, "bundle", m1, "**", "janus-skills", "SKILL.md"), recursive=True)
-    c(len(routers) == 1, f"协作者的资源包里有一个 janus-skills：{routers}")
+    c(not pointers, "系统层不再写 janus-skill-router 的位置：Agent 按自己的方式加载 Skill")
+    routers = glob.glob(os.path.join(ctx.home, "data", "goals", run.id, "bundle", m1, "**", "janus-skill-router", "SKILL.md"), recursive=True)
+    c(len(routers) == 1, f"协作者的资源包里有一个 janus-skill-router：{routers}")
     md = read_file(routers[0])
     desc = next(line for line in md.splitlines() if line.startswith("description: "))
     c(desc.startswith("description: 每项任务开始时，先读这份目录") and "e2e-minutes（把会议记录整理成决定" in desc,
-      f"janus-skills 的描述先写什么时候读它，再带上各个 Skill 的描述片段：{desc[:160]}")
+      f"janus-skill-router 的描述先写什么时候读它，再带上各个 Skill 的描述片段：{desc[:160]}")
     c("- e2e-minutes：把会议记录整理成决定、待办和负责人。在用户要整理会议记录或会议纪要时使用" in md, "目录里每个 Skill 一行，写着完整描述")
 
     used = run.has("skill.used", subtask="T1")
@@ -87,8 +87,8 @@ def skills(ctx, c):
         c([(r["name"], r["used"]) for r in rows] == [(r["name"], r["used"]) for r in served] and "e2e-minutes" in [r["name"] for r in rows],
           f"应用：/janus:skills 在输入框上方列出负责人会话拿到的 Skill 和用过几次，和服务端一致：{[(r['name'], r['used']) for r in rows]}")
         panel_over_composer(ctx, c, "member:lead", "应用：输入 /janus:skills 打开")
-        ctx.app.do("shot session-janus-skills")
-        c(drawn(ctx.app.picture("session-janus-skills")), "应用：/janus:skills 的面板画出来了（session-janus-skills.png）")
+        ctx.app.do("shot session-janus-skill-router")
+        c(drawn(ctx.app.picture("session-janus-skill-router")), "应用：/janus:skills 的面板画出来了（session-janus-skill-router.png）")
         c(len(run.has("session.prompt")) == prompts and not conv(st).get("bubbles"), "Janus 命令不发给 Agent，也不进对话")
         # `/janus:mcp` beside it: the servers the router serves this session, as the server says them.
         ctx.app.do("draft member:lead ")

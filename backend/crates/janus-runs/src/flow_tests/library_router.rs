@@ -143,7 +143,7 @@ async fn a_server_deleted_from_the_library_is_gone_from_running_runs() {
 /// transport, and a skill, all for every digital employee. The agent's `session/new` carries none of them: only the run's MCP
 /// router and the board, so the session's tool list does not grow with the library, and no value
 /// reaches the agent. The run record and its events hold none of the values either. Skills reach
-/// Claude Code as a plugin with the one `janus-skills`.
+/// Claude Code as a plugin with the one `janus-skill-router`.
 #[tokio::test(flavor = "multi_thread")]
 async fn library_resources_reach_the_session_only_through_the_routers() {
     let h = harness("mcp-session", &[("lead", false)], json!({}));
@@ -194,7 +194,7 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
         assert!(via.contains(&(server.into(), "mcpRouter".into())), "{server}: {via:?}");
     }
     let bundle = RecordKind::Goal.dirs(&h.runs.k.cfg.layout, &run).bundle("lead");
-    assert!(bundle.join("skills/janus-skills/.skills/notes/SKILL.md").is_file());
+    assert!(bundle.join("skills/janus-skill-router/.skills/notes/SKILL.md").is_file());
     assert!(!bundle.join("skills/notes").exists(), "the skill is not loaded on its own");
     let record = serde_json::to_string(&serde_json::to_value(h.runs.k.db.record(&run).unwrap().unwrap()).unwrap())
         .unwrap()

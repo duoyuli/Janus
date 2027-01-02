@@ -1,5 +1,5 @@
 //! How a member's resources reach its sessions: only through Janus's two routers. When a run
-//! starts, the member's skills are copied into its bundle behind one skill, `janus-skills`, laid
+//! starts, the member's skills are copied into its bundle behind one skill, `janus-skill-router`, laid
 //! out the way its agent reads skills. When a session opens, the bundle is handed over through the
 //! session's own parameters, and the MCP servers stay behind the run's MCP router, `janus-mcp-router`.
 //! Nothing here writes an agent's configuration.
@@ -19,11 +19,11 @@ fn skills(items: &[Resource]) -> impl Iterator<Item = &Resource> {
 
 /// The name of the skill that lists the member's skills, and of the MCP router, which connects to the
 /// servers the person added (Janus's own tools are the server `janus`); neither can be given to an item.
-pub const SKILL_ROUTER: &str = "janus-skills";
+pub const SKILL_ROUTER: &str = "janus-skill-router";
 pub const MCP_ROUTER: &str = "janus-mcp-router";
 
-/// Copy a member's skills into its bundle, under `janus-skills/.skills/`, hidden from the agent's
-/// own scan; `janus-skills` is the catalog of them (`skill_router`). The session's prompt so gets
+/// Copy a member's skills into its bundle, under `janus-skill-router/.skills/`, hidden from the agent's
+/// own scan; `janus-skill-router` is the catalog of them (`skill_router`). The session's prompt so gets
 /// one description however many skills the library holds, in the run's language (`lang`). A member
 /// with no skill gets no bundle. One it had is replaced whole, and stays as it was when the new one
 /// cannot be made.
@@ -134,7 +134,7 @@ fn fill(
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "via", content = "why", rename_all = "camelCase")]
 pub enum Via {
-    /// Listed by `janus-skills` in the bundle, read when a task needs it.
+    /// Listed by `janus-skill-router` in the bundle, read when a task needs it.
     SkillRouter,
     /// Served through the run's MCP router (`janus-mcp-router`).
     McpRouter,
@@ -280,11 +280,11 @@ mod tests {
         assert_eq!(none.meta, json!({}), "no skill, no bundle");
     }
 
-    /// Every skill, one or many, sits under `janus-skills`' hidden
-    /// `.skills`, so the agent loads only `janus-skills`, the catalog of them. The
+    /// Every skill, one or many, sits under `janus-skill-router`' hidden
+    /// `.skills`, so the agent loads only `janus-skill-router`, the catalog of them. The
     /// copy is the member's own: what an agent does to it stays in the bundle.
     #[test]
-    fn skills_go_through_janus_skills() {
+    fn skills_go_through_the_skill_router() {
         let root = janus_base::testkit::scratch::dir("skill-router");
         let (store, src) = (root.join("store"), root.join("src"));
         std::fs::create_dir_all(&src).unwrap();
@@ -299,28 +299,30 @@ mod tests {
         let claude = root.join("claude");
         bundle(&store, AgentKind::Claude, &list, &HashMap::new(), &claude, Lang::Zh).unwrap();
         assert!(claude.join(".claude-plugin/plugin.json").is_file());
-        let router = std::fs::read_to_string(claude.join("skills/janus-skills/SKILL.md")).unwrap();
-        assert!(router.starts_with("---\nname: janus-skills\n"), "{router}");
+        let router = std::fs::read_to_string(claude.join("skills/janus-skill-router/SKILL.md")).unwrap();
+        assert!(router.starts_with("---\nname: janus-skill-router\n"), "{router}");
         assert!(router.contains("- pdf：d") && router.contains("- docx：d"), "{router}");
-        let md = std::fs::read_to_string(claude.join("skills/janus-skills/.skills/pdf/SKILL.md")).unwrap();
+        let md = std::fs::read_to_string(claude.join("skills/janus-skill-router/.skills/pdf/SKILL.md")).unwrap();
         assert!(md.starts_with("---\nname: pdf\n"), "the library's name: {md}");
         assert!(!claude.join("skills/pdf").exists() && !claude.join("skills/docx").exists());
         let pi = root.join("pi");
         bundle(&store, AgentKind::Pi, &list[..1], &HashMap::new(), &pi, Lang::Zh).unwrap();
-        assert!(pi.join("skills/janus-skills/.skills/pdf/SKILL.md").is_file() && !pi.join(".claude-plugin").exists());
+        assert!(
+            pi.join("skills/janus-skill-router/.skills/pdf/SKILL.md").is_file() && !pi.join(".claude-plugin").exists()
+        );
         let codex = root.join("codex");
         bundle(&store, AgentKind::Codex, &list[..1], &HashMap::new(), &codex, Lang::Zh).unwrap();
-        let copy = codex.join(".agents/skills/janus-skills/.skills/pdf/SKILL.md");
+        let copy = codex.join(".agents/skills/janus-skill-router/.skills/pdf/SKILL.md");
         assert!(copy.is_file());
         std::fs::write(&copy, "changed").unwrap();
         assert!(std::fs::read_to_string(store.join(&rev).join("SKILL.md")).unwrap().contains("original"));
         // Made again, it holds what is given now; one that cannot be made leaves the one before.
         let again = |list: &[Resource]| bundle(&store, AgentKind::Claude, list, &HashMap::new(), &claude, Lang::Zh);
-        let kept = |name: &str| claude.join("skills/janus-skills/.skills").join(name).join("SKILL.md").is_file();
+        let kept = |name: &str| claude.join("skills/janus-skill-router/.skills").join(name).join("SKILL.md").is_file();
         again(&list[1..]).unwrap();
         assert!(!kept("pdf") && kept("docx"));
-        let catalog = std::fs::read_to_string(claude.join("skills/janus-skills/SKILL.md")).unwrap();
-        let named = claude.join("skills/janus-skills/.skills");
+        let catalog = std::fs::read_to_string(claude.join("skills/janus-skill-router/SKILL.md")).unwrap();
+        let named = claude.join("skills/janus-skill-router/.skills");
         assert!(catalog.contains(&*named.written()), "where the skills are now: {catalog}");
         let mut lost = skill("lost");
         lost.revision = "gone".into();
@@ -335,7 +337,8 @@ mod tests {
         assert!(kept("docx") && !claude.with_extension("before").exists());
         for (kind, dir) in [(AgentKind::Codex, ".agents/skills"), (AgentKind::Claude, "skills")] {
             rebundle(&store, kind, &list[1..], &HashMap::new(), &claude, Lang::Zh).unwrap();
-            let md = std::fs::read_to_string(claude.join(dir).join("janus-skills/.skills/docx/SKILL.md")).unwrap();
+            let md =
+                std::fs::read_to_string(claude.join(dir).join("janus-skill-router/.skills/docx/SKILL.md")).unwrap();
             assert!(md.starts_with("---\nname: docx\n") && md.contains("Body"), "{md}");
         }
         assert!(!claude.join(".agents").exists() && claude.join(".claude-plugin/plugin.json").is_file());

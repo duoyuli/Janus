@@ -16,6 +16,7 @@ mod agents;
 mod calls;
 mod employees;
 mod issues;
+mod library;
 mod runs;
 mod settings;
 mod steward;

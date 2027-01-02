@@ -109,7 +109,8 @@ async fn a_chat_takes_the_skills_it_began_with_along() {
         }
         answer(&h, &id, json!({ "to": to })).await.unwrap();
         let has = |name: &str| {
-            std::fs::read_to_string(bundle.join(dir).join("janus-skills/.skills").join(name).join("SKILL.md")).unwrap()
+            std::fs::read_to_string(bundle.join(dir).join("janus-skill-router/.skills").join(name).join("SKILL.md"))
+                .unwrap()
         };
         assert!(has("edited").contains("写短些") && has("deleted").contains("先列提纲"), "on {to}");
         wait_until(&h.solos, &id, "it goes on", |e| count(e, "session.moved") == n + 1).await;

@@ -1,4 +1,4 @@
-//! `janus-skills`, the one skill through which a member's library skills reach its agent. Its
+//! `janus-skill-router`, the one skill through which a member's library skills reach its agent. Its
 //! description is the only part the agent always sees, so it says first when to read it (at the
 //! start of each task) and names as many skills, with a piece of each description, as fit. It is
 //! written in the run's language. Its body is the catalog: one line per
@@ -85,7 +85,7 @@ impl Entry {
     }
 }
 
-/// Write `janus-skills/SKILL.md`, and `catalog.txt` for a large library, into `router`, whose
+/// Write `janus-skill-router/SKILL.md`, and `catalog.txt` for a large library, into `router`, whose
 /// `.skills/<name>/` already holds each item's files, in `lang`. `uses` counts the sessions that
 /// read each item before (`Db::skill_uses`), by item id: the most used come first, then by name.
 // @project-doc docs/domains/20261116-resource_library.md#skill_router
@@ -184,7 +184,7 @@ pub fn named(head: String, entries: &[Entry], lang: Lang) -> String {
     out + &more
 }
 
-/// The library skills a tool call read: each `<name>` in a `…/janus-skills/.skills/<name>/SKILL.md`
+/// The library skills a tool call read: each `<name>` in a `…/janus-skill-router/.skills/<name>/SKILL.md`
 /// the call names (Claude Code's Read takes the path, Codex's shell command carries it). Reading
 /// the router or searching its catalog is not reading a skill.
 pub fn skills_read(call: &str) -> Vec<String> {
@@ -267,7 +267,7 @@ mod tests {
             ],
         );
         let md = std::fs::read_to_string(dir.join("SKILL.md")).unwrap();
-        assert!(md.starts_with("---\nname: janus-skills\n"), "{md}");
+        assert!(md.starts_with("---\nname: janus-skill-router\n"), "{md}");
         assert!(
             md.contains("- pdf：Fill PDF forms.")
                 && md.contains("Use when a PDF is attached. The user mentions forms."),
@@ -386,7 +386,7 @@ mod tests {
     /// router or grepping its catalog does not.
     #[test]
     fn reading_a_skill_is_seen_in_the_call() {
-        let base = "/j/runs/r/members/m1/bundle/skills/janus-skills";
+        let base = "/j/runs/r/members/m1/bundle/skills/janus-skill-router";
         let file = janus_base::testkit::system::whole(&format!("{base}/.skills/pdf-forms/SKILL.md"));
         let claude = serde_json::json!({ "file_path": file }).to_string();
         assert_eq!(skills_read(&claude), ["pdf-forms"]);

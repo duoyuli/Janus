@@ -156,7 +156,8 @@ async fn a_member_takes_the_skills_the_run_began_with_along() {
     wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     assert!(h.calls().contains("skill notes read"));
     let bundle = RecordKind::Goal.dirs(&h.runs.k.cfg.layout, &run).bundle("m1");
-    let read = std::fs::read_to_string(bundle.join(".agents/skills/janus-skills/.skills/notes/SKILL.md")).unwrap();
+    let read =
+        std::fs::read_to_string(bundle.join(".agents/skills/janus-skill-router/.skills/notes/SKILL.md")).unwrap();
     assert!(read.contains("写短些"), "{read}");
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);

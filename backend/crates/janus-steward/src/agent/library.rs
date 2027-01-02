@@ -1,7 +1,7 @@
 //! The library's skills and MCP servers as the steward's conversation reaches them, the same two
 //! routes a run's sessions have, as tools of its own: the MCP router's `find_tools`, `call_tool`
 //! and `run_code` (`janus_session::router`), served the library as it is now; and
-//! `find_skills`, `read_skill` in place of the `janus-skills` catalog a session reads as files,
+//! `find_skills`, `read_skill` in place of the `janus-skill-router` catalog a session reads as files,
 //! since the steward has no files of its own to read. Only the conversation's agent has them
 //! (`Job::may_use`), and always, once the person consented. A tool behind the router runs as soon as
 //! it is called: each call goes in the activity under the reply (`UsedLog`) before it is made,
