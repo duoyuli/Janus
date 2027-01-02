@@ -13,6 +13,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 改进：文件和你们说的话一样，经过微信、飞书或 Telegram 的服务器，也可能存在那里。已经连着聊天渠道的，更新后会在那里收到一次说明。收下的文件存在这台电脑上，清空管家的对话时一起删掉。
 - 改进：飞书的机器人要多开一项权限（im:resource:upload）才能发文件。缺这项权限时，聊天里和「设置 › 管家」里都会写明怎么开；收发文字不受影响。
 - 改进：「设置 › 管家」的聊天渠道改成横向标签，按微信、飞书、Telegram 排，一次只看一个。标签前的圆点灰色是连着，橙色是要你处理；打开时先停在要处理的那个。连着的只占一行，写着机器人、最近什么时候收到你的消息，微信还写着能不能回你。
+- 修复：飞书的连接失效后点「重新连接」，会直接开始扫码新建应用，用公司已有的应用连的人只能先断开。现在先列出几种连法再选。
 - 改进：几千行的文件改动很多时，算出改动更快了，八千行的文件只要原来三分之一左右的时间。显示的改动和以前逐行相同。
 - 数据版本升到 182。升级前照常自动备份。
 
@@ -35,6 +36,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: files go through the servers of WeChat, Feishu or Telegram, as your messages do, and may be stored there. If you already have a chat app connected, you are told so there once after the update. The files it takes are kept on this computer and deleted when you clear the steward's conversation.
 - Improved: a Feishu bot needs one more permission (im:resource:upload) to send files. Without it, the chat and Settings › Steward both say how to turn it on; messages are not affected.
 - Improved: the chat apps in Settings › Steward are now tabs, in the order WeChat, Feishu, Telegram, one in sight at a time. A gray dot on a tab means connected, an orange one that it needs you, and that is the one you see first. A connected one takes a single line: the bot, when it last heard from you, and for WeChat whether it can still reply.
+- Fixed: once Feishu's connection lapsed, Connect Again went straight to scanning a code for a new app, so anyone using an app their company already had must disconnect first. The ways to connect are now shown to pick from.
 - Improved: working out the changes of a file of thousands of lines that changed a lot is faster; one of eight thousand lines takes about a third of the time. The changes shown are the same, line for line.
 - The data version is now 182. A backup is made before the upgrade, as always.
 
