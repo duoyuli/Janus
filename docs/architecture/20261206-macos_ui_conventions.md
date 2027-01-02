@@ -113,6 +113,9 @@
 - **自己占一块地方滚动的视图加 [`fillsRoom`](../../frontend/macos/Sources/JanusDesign/Layout.swift)。** 外层的大小依赖里面的内容时，滚动的每一步 SwiftUI 都会把整个窗口核对一遍，压在设置下面的页面也算。代价是它不再随内容变高，弹窗里按内容定高的不能加。
 - **懒加载列表里 `ForEach` 的每一项固定是一个视图**，要分层就先铺平，用 `switch` 分情况的外面包一层。一项有几个视图不固定时，列表为了数清楚，会把几千行全部建出来。很长的纯文字行几行合成一块直接画（[`DiffLines`](../../frontend/macos/Sources/JanusSession/DiffLines.swift)），键盘和读屏要自己补上。
 - **画很多行的视图不读高频变化的状态**，每一行也不遍历整份事件。输入框是单独的视图，打字不重算对话。
+- **交给每一行的大块数据按「是不是同一份」比较**（[`Served.Record`](../../frontend/macos/Sources/JanusWire/ServedRecord.swift)）。SwiftUI 会比较视图的每个字段：照内容比，每来一个事件，每一行都把整个会话的数据走一遍。
+- **被盖住的页面不用 `allowsHitTesting(false)` 关掉点击。** 它一变，SwiftUI 就把下面整页走一遍。上面的视图有不透明的底色、铺满了，点击本来就到不了下面。
+- **Agent 写的文字用 [`ReadingFont`](../../frontend/macos/Sources/JanusDesign/Theme.swift)**，不用系统字体加语言标记：那样每排一段都要重新找一次中文字体，比排字本身慢几倍。它的中文字体写明在回退列表里。
 - 会话里的文字用 `selectable()`：可选中的文字排版慢约三倍，它等指针移上去才打开选择。
 - `.task` 不挂在可能为空的 `Group` 上：空视图不会出现，任务也就不会执行。
 - 数字写进界面用 `Text(verbatim:)`，否则 SwiftUI 按地区加千位分隔符，编号会变成「#1,295」。
