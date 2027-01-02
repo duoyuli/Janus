@@ -47,11 +47,12 @@ fn queued(evs: &[Event]) -> bool {
     data_of(evs, "message.routed").iter().any(|d| d["delivery"] == "queued")
 }
 
+/// Whether no turn is under way: the session waits for the person, and said so after the last turn began. A turn says
+/// nothing of its own beginning in `member.status`, so the last of those alone may be of the turn before.
 pub(super) fn idle(evs: &[Event]) -> bool {
-    evs.iter()
-        .rev()
-        .find(|e| e.kind() == EventKind::MemberStatus)
-        .is_some_and(|e| e.data.as_ref().unwrap()["status"] == "waiting_for_input")
+    let tells = [EventKind::MemberStatus, EventKind::TurnBegan, EventKind::SessionPrompt];
+    let last = evs.iter().rev().find(|e| tells.contains(&e.kind()));
+    last.is_some_and(|e| e.data.as_ref().is_some_and(|d| d["status"] == "waiting_for_input"))
 }
 
 pub(super) async fn gone(what: &str, pid: u32) {
