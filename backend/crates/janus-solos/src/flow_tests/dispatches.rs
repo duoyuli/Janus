@@ -51,14 +51,6 @@ async fn what_comes_back_in_a_turn_goes_in_together_after_it() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// `restart` of chat `id`, its session's last word on record: it leaves memory then, and would take the next one's
-/// place with it.
-async fn lose(h: &Harness, id: &str) {
-    restart(&h.solos, id).await;
-    wait_until(&h.solos, id, "its session ended", |e| has(e, "run.failed")).await;
-    tokio::time::sleep(Duration::from_millis(50)).await;
-}
-
 /// A closed chat opens again for it; one out of quota keeps it for when it goes on; a stopped one and
 /// one that is not there take nothing.
 #[tokio::test(flavor = "multi_thread")]
@@ -66,7 +58,7 @@ async fn a_chat_that_is_not_open_is_told_too() {
     let h = harness("dispatch-closed", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h.solos, "m1", "你好").await;
     wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
-    lose(&h, &id).await;
+    restart(&h.solos, &id).await;
     assert_eq!(hand_back(&h, &id, "甲").await, HandedTo::Told);
     wait_until(&h.solos, &id, "the reply", |e| replied(e, "甲 交回来了")).await;
 
@@ -671,7 +663,7 @@ async fn what_waits_for_the_end_of_a_turn_is_stopped_with_it() {
     for id in [&theirs, &own] {
         stays_stopped(&h, &hub, id, 1).await;
     }
-    lose(&h, &own).await;
+    restart(&h.solos, &own).await;
     h.solos.act_on_solo(&row(&h, &own), &action_of(json!({ "type": "open" }))).await.unwrap();
     stays_stopped(&h, &hub, &own, 1).await;
     for id in [&theirs, &own] {

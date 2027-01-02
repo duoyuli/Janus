@@ -62,20 +62,33 @@ impl Solos {
             }
             // Nobody else would tell the person why it stopped.
             let error = format!("{err:#}");
+            // One that did not come to a session has not left yet.
+            solos.registry.leave(&solo);
             if solos.goes_on_elsewhere(&solo, &agent, &error).await {
                 return;
             }
+            janus_base::config::log(format!("conversation {} ended: {error}", solo.hub.id));
+            // Out of memory, it may have been opened again since; nobody does from here on until all that
+            // follows is on record.
+            let _turn = solos.registry.revival(&solo.hub.id).await;
+            if !solos.still_closed(&solo.hub.id) {
+                return;
+            }
             solos.kinds.of(solo.kind).broke_off(&solos, &solo, &error);
-            solos.registry.remove(&solo.hub.id);
             let why = match err.is::<StillThere>() {
                 true => RecordFailure::NotReopened,
                 false => RecordFailure::SessionEnded,
             };
             solos.sessions.emit(&*solo, why.event(&error));
             janus_base::config::logged(solos.sessions.set_status(&*solo, RecordStatus::Failed), "failing a Solo");
-            janus_base::config::log(format!("conversation {} ended: {error}", solo.hub.id));
             solos.waits_for_quota(&solo, &agent, &error);
         });
+    }
+
+    /// Whether Solo `id` is as the session that broke off left it: nobody opened it again, deleted it or made
+    /// it a goal run since. The caller holds the registry's revival turn.
+    pub(super) fn still_closed(&self, id: &str) -> bool {
+        self.solo(id).is_none() && matches!(self.k.db.record(id), Ok(Some(row)) if row.kind.solo().is_some())
     }
 
     /// Open Solo `id` again for the person (`resume_solo_by`).
@@ -244,7 +257,7 @@ impl Conversant for Solo {
     /// it as live: they hear of it again once it left, and read it as it is.
     fn leave(self: &Arc<Self>, _opened: bool) {
         let Some(solos) = self.solos() else { return };
-        if solos.registry.remove(&self.hub.id).is_some() {
+        if solos.registry.leave(self) {
             solos.k.tell(Happened::Relisted(&self.hub.id));
         }
     }

@@ -16,7 +16,7 @@ pub struct Registry<T> {
     pub(crate) live: Mutex<HashMap<String, Arc<T>>>,
     /// A turn per holder someone has or waits for (`revival`).
     turns: Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>,
-    /// Told whenever a holder leaves memory (`remove`).
+    /// Told whenever a holder leaves memory (`remove`, `leave`).
     left: tokio::sync::Notify,
 }
 
@@ -45,9 +45,20 @@ impl<T: Holder> Registry<T> {
         gone
     }
 
+    /// `remove` for `h` itself: one brought back in its place since stays. Says whether `h` was still there.
+    pub fn leave(&self, h: &T) -> bool {
+        let was_there = {
+            let mut live = self.live.lock().unwrap();
+            let id = &h.hub().id;
+            live.get(id).is_some_and(|held| std::ptr::eq(&**held, h)) && live.remove(id).is_some()
+        };
+        self.left.notify_waiters();
+        was_there
+    }
+
     /// Wait until holder `id` is no longer closing to free its seat (`park`): a session closing
     /// that way is not reused, so the caller opens it anew once it left memory and nothing it
-    /// sends goes to the closing session. Woken by `remove`, not by polling; one that has not
+    /// sends goes to the closing session. Woken as it leaves, not by polling; one that has not
     /// let go within `PARK_WAIT` is an error, never the closing holder.
     pub async fn parked_gone(&self, id: &str) -> Result<()> {
         let wait = async {

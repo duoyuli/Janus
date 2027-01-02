@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 impl Solos {
     /// The session of `solo` on Agent `agent` broke off with `error`. Out of quota with a stand-in
-    /// set, it goes on there, and nothing failed: says whether it does.
+    /// set, it goes on there, and nothing failed: says whether it does. One opened again since goes on as it is.
     pub(super) async fn goes_on_elsewhere(self: &Arc<Self>, solo: &Solo, agent: &str, error: &str) -> bool {
         if !janus_base::problem::agent::out_of_quota(error) {
             return false;
@@ -25,6 +25,9 @@ impl Solos {
         let id = solo.hub.id.as_str();
         let settled = {
             let _turn = self.registry.revival(id).await;
+            if !self.still_closed(id) {
+                return true;
+            }
             if !self.sessions.has_stand_in(solo, agent) {
                 return false;
             }

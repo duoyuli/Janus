@@ -27,7 +27,7 @@ use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::NewGoal;
 use janus_ports::Boxed;
 use janus_session::SessionsConfig;
-use janus_session::testkit::flow::{WS_TEAM, action_of};
+use janus_session::testkit::flow::{WS_TEAM, action_of, stop_hub};
 use janus_store::{ConfigKind, Db};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -282,12 +282,12 @@ pub fn wake_prompts(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Lose chat `id`'s live session the way a restart does: only the event log survives.
+/// Lose chat `id`'s live session the way a restart does: only the event log survives, and nothing follows
+/// its session's end, which the process that held it did not live to see.
 pub async fn restart(solos: &Solos, id: &str) {
     let old = solos.registry.remove(id).unwrap();
-    let conns: Vec<_> = old.hub.st.lock().unwrap().sessions.values().map(|s| s.conn.clone()).collect();
-    for c in conns {
-        c.kill().await;
-    }
+    // In memory alone: what drives it takes it for stopped.
+    old.hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    stop_hub(&old.hub).await;
     solos.k.db.set_run_status(id, RecordStatus::Interrupted).unwrap();
 }

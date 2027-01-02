@@ -72,12 +72,9 @@ impl Scene {
         self.slept(n + 1).await;
     }
 
-    /// Its session is gone, as after a restart, and has recorded its end: a restart leaves nothing of
-    /// it to record that into the next wake.
+    /// Its session is gone, as after a restart.
     async fn lose_session(&self) {
-        let n = count(&self.events(), "run.failed");
         crate::testkit::restart(&self.h.solos, &self.solo).await;
-        wait_until(&self.h.solos, &self.solo, "the session ends", |e| count(e, "run.failed") == n + 1).await;
     }
 
     fn events(&self) -> Vec<Event> {

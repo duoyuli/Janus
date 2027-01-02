@@ -29,15 +29,8 @@ async fn closed_chat(h: &Harness) -> String {
     let id = chat(&h.solos, "m1", "你好").await;
     wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
     wait_until(&h.solos, &id, "its turn over", |e| has_note(e, "turn_over")).await;
-    close(h, &id).await;
+    restart(&h.solos, &id).await;
     id
-}
-
-/// The chat's agent ends and its session with it, both over when this returns.
-async fn close(h: &Harness, id: &str) {
-    let ended = count(&events(&h.solos, id), "run.failed");
-    restart(&h.solos, id).await;
-    wait_until(&h.solos, id, "its session ended", |e| count(e, "run.failed") > ended).await;
 }
 
 fn has_note(evs: &[Event], note: &str) -> bool {
@@ -129,7 +122,7 @@ async fn a_session_that_is_gone_is_replaced_and_says_so() {
         assert!(history.unwrap()["prompt"].as_str().unwrap().contains("你好"), "{case}");
         // The next time it goes back into the new one.
         std::fs::remove_file(h.dir.join("fake/fail-load")).unwrap();
-        close(&h, &id).await;
+        restart(&h.solos, &id).await;
         say(&h, &id, "继续").await;
         wait_until(&h.solos, &id, &format!("{case}: back again"), |e| replied(e, "继续")).await;
         assert_eq!(sessions(&events(&h.solos, &id)).last(), all.last(), "{case}");
@@ -225,10 +218,58 @@ async fn a_session_nobody_wrote_in_is_replaced_without_a_word() {
     let h = scene_on("gone-unused", "claude");
     let id = h.solos.create_chat(NewChat { who: One::Employee("m1".into()), ..NewChat::default() }).await.unwrap();
     wait_until(&h.solos, &id, "open", |e| !sessions(e).is_empty()).await;
-    close(&h, &id).await;
+    restart(&h.solos, &id).await;
     fail_load(&h, "");
     say(&h, &id, "你好").await;
     wait_until(&h.solos, &id, "the reply", |e| replied(e, "你好")).await;
     assert!(!has(&events(&h.solos, &id), "session.replaced"));
     let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A chat's session broke off and left, and the chat is open again before what follows that is seen to: the new
+/// session is the one Janus has, and nothing of the old one's end reaches it. The stand-in moves only a chat
+/// nobody opened again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_that_broke_off_leaves_the_chat_opened_again_alone() {
+    for case in ["out-of-quota", "stand-in", "agent-exits"] {
+        let h = scene_on(&format!("reopened-{case}"), "claude");
+        if case == "stand-in" {
+            account(&h, "other", "claude");
+            h.solos.agents.stand_in("one", "other").unwrap();
+        }
+        let id = chat(&h.solos, "m1", "你好").await;
+        wait_until(&h.solos, &id, "its turn over", |e| has_note(e, "turn_over")).await;
+        let old = h.solos.solo(&id).unwrap();
+
+        // Whoever opens it again has its turn first, as a message that came at that moment does.
+        let turn = h.solos.registry.revival(&id).await;
+        if case == "agent-exits" {
+            let conn = old.hub.st.lock().unwrap().sessions.values().next().unwrap().conn.clone();
+            conn.kill().await;
+        } else {
+            quota_out(&h, "one", true);
+            act(&h, &id, json!({ "type": "message", "member": "lead", "text": "还有别的吗" }));
+        }
+        let left = tokio::time::timeout(Duration::from_secs(20), h.solos.registry.gone(&id)).await;
+        assert!(left.is_ok(), "{case}: the old session leaves");
+        let new = h.solos.reopen(&id, janus_model::seats::Asker::Person).unwrap();
+        drop(turn);
+        let old = Arc::downgrade(&{ old });
+        let over = settle(&h.solos, Duration::from_secs(20), || old.strong_count() == 0).await;
+        assert!(over, "{case}: the old session is seen to");
+
+        assert!(h.solos.solo(&id).is_some_and(|now| Arc::ptr_eq(&now, &new)), "{case}: the new session is there");
+        wait_until(&h.solos, &id, &format!("{case}: it opened"), |e| sessions(e).len() == 2).await;
+        if case != "agent-exits" {
+            quota_out(&h, "one", false);
+        }
+        say(&h, &id, "还在吗").await;
+        wait_until(&h.solos, &id, &format!("{case}: the reply"), |e| replied(e, "还在吗")).await;
+        let evs = events(&h.solos, &id);
+        for kind in ["run.failed", "quota.ran_out", "session.moved"] {
+            assert!(!has(&evs, kind), "{case}: {kind}");
+        }
+        assert_eq!((status(&h.solos, &id).as_str(), sessions(&evs).len()), ("running", 2), "{case}");
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
 }
