@@ -26,12 +26,28 @@ import Testing
             each()
         }
         try await send(.scrollWheelEventScrollPhase, CGScrollPhase.began.rawValue)
+        if glide > 0 { setClock(of: scroll) }
         for step in fingers { try await send(.scrollWheelEventScrollPhase, CGScrollPhase.changed.rawValue, step) }
         if glide == 0 { await Refreshes.pass(3, of: scroll) }
         try await send(.scrollWheelEventScrollPhase, CGScrollPhase.ended.rawValue)
         guard glide > 0 else { return }
         for n in 0..<glide { try await send(.scrollWheelEventMomentumPhase, (n == 0 ? CGMomentumScrollPhase.begin : .continuous).rawValue, 100) }
         try await send(.scrollWheelEventMomentumPhase, CGMomentumScrollPhase.end.rawValue)
+    }
+
+    /// AppKit reads two clocks as a swipe starts, a date and then, once everyone was told of the scrolling
+    /// (`willStartLiveScrollNotification`), the one it goes by: whatever passes in between, the glide is behind by. On a
+    /// machine too busy there for longer than a refresh or two, the time a glide has gone on for is below zero as it begins,
+    /// and AppKit, which takes that as it is, throws any scroll view back the way it came, by tens of points or a thousand. Here
+    /// the second clock is set to when the first was read, as on a machine that has time. It has no public name; where AppKit
+    /// keeps it elsewhere, `aSwipeThatIsSlowToStartGlidesOn` fails.
+    @MainActor private static func setClock(of scroll: NSScrollView) {
+        func part<T>(_ name: String, of whole: NSObject) -> T? {
+            class_getInstanceVariable(type(of: whole), name) == nil ? nil : whole.value(forKey: name) as? T
+        }
+        guard let behavior: NSObject = part("_scrollingBehavior", of: scroll), let animator: NSObject = part("_scrollingAnimator", of: behavior),
+              let began: Date = part("_trackingBeganDate", of: animator), let _: Double = part("_refTimestamp", of: behavior) else { return }
+        behavior.setValue(ProcessInfo.processInfo.systemUptime + began.timeIntervalSinceNow, forKey: "_refTimestamp")
     }
 }
 
