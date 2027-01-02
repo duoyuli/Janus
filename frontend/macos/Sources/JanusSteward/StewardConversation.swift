@@ -241,6 +241,7 @@ private struct StewardMessage: View {
             VStack(alignment: .trailing, spacing: 6) {
                 images
                 if !message["text"].str.isEmpty { Text(message["text"].str).lineSpacing(Reading.lineSpacing).selectable() }
+                MessageFiles(files: message["files"].array)
             }
             .padding(.horizontal, 14).padding(.vertical, 9)
             .background(Color.said, in: RoundedRectangle(cornerRadius: Radius.pane))
@@ -294,6 +295,7 @@ private struct StewardMessage: View {
             }
             if callsOpen { lines(calls["acts"].array) }
             DeliveryLine(delivery: message["delivery"])
+            MessageFiles(files: message["files"].array)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
