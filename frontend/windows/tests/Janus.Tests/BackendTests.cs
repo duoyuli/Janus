@@ -174,6 +174,8 @@ public sealed class BackendTests
     [Fact]
     public void One_left_by_an_app_that_is_gone_is_taken_over_and_ended() => Run(async () =>
     {
+        // Elsewhere an app that lets others read the file does not keep them from writing it.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows only");
         using var m = new Machine();
         m.OnStart = s => (m.Answering[s.Address], m.Holder) = ((m.Home.Path, "1.0"), s.Pid);
         var first = m.Backend();
@@ -206,6 +208,7 @@ public sealed class BackendTests
     [InlineData(false)]
     public void Whoever_reads_the_file_keeps_no_app_from_its_service(bool left) => Run(async () =>
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows only");
         using var m = new Machine();
         m.OnStart = s => (m.Answering[s.Address], m.Holder) = ((m.Home.Path, "1.0"), s.Pid);
         if (left) m.Start("", new Dictionary<string, string> { ["JANUS_ADDR"] = "127.0.0.1:7878" }, "");
