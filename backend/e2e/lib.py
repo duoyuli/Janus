@@ -132,9 +132,10 @@ def machine_lock(what, path=E2E_LOCK, held=E2E_LOCK_HELD, kind="端到端测试"
     """Wait until no other run of this `kind` is going on this machine (the lock at `path`), then
     hold the lock until this process ends (the system releases it however the process ends).
     `what` names this run to the ones that queue behind it, except in CI, whose log is public;
-    `held` is set for the processes this one starts, which then run under it instead of waiting."""
+    `held` is set for the processes this one starts, which then run under it instead of waiting.
+    What `let_go` takes to end it sooner; none where a process above this one holds the lock."""
     if os.environ.get(held):
-        return
+        return None
     # Not opened to append: on Windows such a file cannot be emptied.
     with open(path, "a"):
         pass
@@ -152,6 +153,23 @@ def machine_lock(what, path=E2E_LOCK, held=E2E_LOCK_HELD, kind="端到端测试"
     f.flush()
     os.environ[held] = "1"
     _held_lock.append(f)
+    return f, held
+
+
+def let_go(lock):
+    """End a `machine_lock` before this process does."""
+    f, held = lock
+    _held_lock.remove(f)
+    del os.environ[held]
+    f.close()
+
+
+def waiting(path=E2E_LOCK, but=""):
+    """The processes that wait for the lock at `path`, which this one holds: they have its file open.
+    Those with `but` in their command are left out."""
+    pids = {int(p) for p in subprocess.run(["lsof", "-t", path], capture_output=True, text=True).stdout.split()} - {os.getpid()}
+    named = ((p, subprocess.run(["ps", "-o", "args=", "-p", str(p)], capture_output=True, text=True).stdout.strip()) for p in pids)
+    return [p for p, args in named if args and not (but and but in args)]
 
 
 # How many things an end-to-end run does at once:

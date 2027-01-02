@@ -139,9 +139,9 @@ def checkout(version, commit, what="app"):
 
 
 def hold():
-    """构建目录一次只给一个人用。"""
+    """构建目录一次只给一个人用。返回的交给 `let_go`。"""
     os.makedirs(BUILDS, exist_ok=True)
-    machine_lock("just perf", system.lock_file("janus-perf"), "JANUS_PERF_LOCK_HELD", "性能测量")
+    return machine_lock("just perf", system.lock_file("janus-perf"), "JANUS_PERF_LOCK_HELD", "性能测量")
 
 
 class Broken(Exception):
