@@ -10,6 +10,7 @@ use janus_model::record::RecordKind;
 use janus_model::run::critique::Critiques;
 use janus_model::session::first_asked::FirstAsked;
 use janus_model::worktrees::Placed;
+use janus_session::calls::Caller;
 use janus_session::watch::CallsOut;
 use janus_session::{Ask, Before, Pending};
 
@@ -956,13 +957,14 @@ impl Holder for Run {
     /// into its session again, and the next `wait` says how to start another.
     fn call_ended(&self, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
         let Some(runs) = self.runs() else { return };
-        if ctx.subtask.is_some() || !(janus_session::calls::janus_own(entry) || self.sleeps_in(ctx, entry)) {
+        let by = Caller::of(&self.hub, ctx.member);
+        if ctx.subtask.is_some() || !(janus_session::calls::janus_own(entry, &by) || self.sleeps_in(ctx, entry)) {
             runs.sessions.watch_call(self, &ctx.session(), entry);
         }
         if ctx.subtask.is_none() {
             self.hub.st.lock().unwrap().lead.called_at = seq;
         }
-        if ctx.subtask.is_none() && !janus_session::calls::board_wait(entry) {
+        if ctx.subtask.is_none() && !janus_session::calls::board_wait(entry, &by) {
             self.tell_lead_rests(false);
             if let Some(until) = self.monitor_until(&runs, entry) {
                 self.hub.with_watch(&SessionKey::Lead, 0, |w| w.monitor_until_ms = until);

@@ -34,6 +34,7 @@ use janus_model::session::first_asked::FirstAsked;
 use janus_model::solo::ops::{SoloFacts, SoloWhy};
 use janus_ports::HearsFirst;
 use janus_session::action::Refused;
+use janus_session::calls::Caller;
 use janus_session::{Before, Ctx, Holder, Hub, HubState, Log, Member, Own};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -242,10 +243,9 @@ impl Holder for Solo {
     }
 
     /// The watchdog looks for calls going in circles, Janus's own tools aside.
-    fn call_ended(&self, _ctx: &Ctx<'_>, entry: &Value, _edited: &[String], _seq: i64) {
+    fn call_ended(&self, ctx: &Ctx<'_>, entry: &Value, _edited: &[String], _seq: i64) {
         let Some(solos) = self.solos() else { return };
-        let own_server = self.hub.lead().map_or_else(|_| String::new(), |m| m.kind.own_server(&self.hub.id));
-        if !janus_session::calls::only_janus(entry, &own_server) {
+        if !janus_session::calls::only_janus(entry, &Caller::of(&self.hub, ctx.member)) {
             solos.sessions.watch_call(self, &SessionKey::Lead, entry);
         }
     }

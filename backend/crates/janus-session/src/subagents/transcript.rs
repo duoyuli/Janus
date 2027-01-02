@@ -124,8 +124,8 @@ impl Transcript {
         self.open = Some((seq, kind));
     }
 
-    /// Its session update `u`, which came at `now`. `own_server`: what its session calls Janus's server.
-    pub fn take(&mut self, u: &Value, now: i64, cwd: &Path, own_server: &str) {
+    /// Its session update `u`, which came at `now`. `by`: the agent that runs it.
+    pub fn take(&mut self, u: &Value, now: i64, cwd: &Path, by: &calls::Caller) {
         let piece = || u["content"]["text"].as_str().unwrap_or_default();
         match u["sessionUpdate"].as_str().unwrap_or_default() {
             "agent_message_chunk" => {
@@ -138,7 +138,7 @@ impl Transcript {
             }
             // What it was told, known already where the agent said it as it handed out the work.
             "user_message_chunk" => self.hear(piece(), now),
-            "tool_call" | "tool_call_update" => self.call(u, now, cwd, own_server),
+            "tool_call" | "tool_call_update" => self.call(u, now, cwd, by),
             "plan" | "notice" => {
                 if let Some((kind, text, data)) = event_for(u, &mut self.turn) {
                     self.push(ev(kind, Actor::Lead, text).data(data), now);
@@ -162,11 +162,11 @@ impl Transcript {
         }
     }
 
-    fn call(&mut self, u: &Value, now: i64, cwd: &Path, own_server: &str) {
+    fn call(&mut self, u: &Value, now: i64, cwd: &Path, by: &calls::Caller) {
         let id = u["toolCallId"].as_str().unwrap_or_default().to_string();
         let first = !self.turn.tools.contains_key(&id);
         if first && u["sessionUpdate"] == "tool_call_update" && self.events.iter().rev().any(|(e, _)| of_call(e, &id)) {
-            return self.gave_back(&id, u, cwd, own_server);
+            return self.gave_back(&id, u, cwd, by);
         }
         self.open = None;
         let entry = self.turn.tools.entry(id.clone()).or_insert_with(|| json!({}));
@@ -185,9 +185,9 @@ impl Transcript {
             self.turn.started.insert(id.clone(), now);
         }
         match ended {
-            Some(how) => self.came_back(&id, how, now, cwd, own_server),
+            Some(how) => self.came_back(&id, how, now, cwd, by),
             None if first => {
-                let data = tool_started(&id, entry, &input, own_server);
+                let data = tool_started(&id, entry, &input, by);
                 let seq = self.push(ev(EventKind::ToolStarted, Actor::Lead, title).data(data), now);
                 self.running.insert(id, seq);
             }
@@ -195,11 +195,11 @@ impl Transcript {
         }
     }
 
-    fn came_back(&mut self, id: &str, how: CallEnd, now: i64, cwd: &Path, own_server: &str) {
+    fn came_back(&mut self, id: &str, how: CallEnd, now: i64, cwd: &Path, by: &calls::Caller) {
         let Some(entry) = self.turn.tools.remove(id) else { return };
         self.running.remove(id);
         let ms = self.turn.started.remove(id).map(|at| now - at);
-        let mut data = calls::record(id, &entry, how, cwd, ms, own_server);
+        let mut data = calls::record(id, &entry, how, cwd, ms, by);
         let changed = crate::edits::edits(&entry, cwd);
         if !changed.is_empty() {
             data["diffs"] = json!(changed);
@@ -210,12 +210,12 @@ impl Transcript {
     }
 
     /// A word more of call `id`, which is on record: what it gave back, when that has nothing yet.
-    fn gave_back(&mut self, id: &str, u: &Value, cwd: &Path, own_server: &str) {
+    fn gave_back(&mut self, id: &str, u: &Value, cwd: &Path, by: &calls::Caller) {
         let Some((_, entry, seq)) = self.back.as_mut().filter(|(back, ..)| back == id) else { return };
         merge_call(entry, u);
         let (entry, seq) = (entry.clone(), *seq);
         let how = calls::ended(&entry).unwrap_or(CallEnd::Completed);
-        let whole = calls::record(id, &entry, how, cwd, None, own_server);
+        let whole = calls::record(id, &entry, how, cwd, None, by);
         let Some((e, size)) = self.at(seq) else { return };
         let Some(data) = e.data.as_mut().filter(|d| d["output"].as_str().is_none_or(str::is_empty)) else { return };
         data["output"] = whole["output"].clone();
@@ -225,12 +225,12 @@ impl Transcript {
     }
 
     /// It is at work no more: a call still out never comes back.
-    pub fn over(&mut self, now: i64, cwd: &Path, own_server: &str) {
+    pub fn over(&mut self, now: i64, cwd: &Path, by: &calls::Caller) {
         self.open = None;
         let mut out: Vec<String> = self.turn.tools.keys().cloned().collect();
         out.sort();
         for id in out {
-            self.came_back(&id, CallEnd::Cancelled, now, cwd, own_server);
+            self.came_back(&id, CallEnd::Cancelled, now, cwd, by);
         }
     }
 
@@ -291,6 +291,10 @@ fn weight(v: &Value) -> usize {
 mod tests {
     use super::*;
 
+    fn claude() -> calls::Caller {
+        calls::Caller::new(janus_agents::kinds::AgentKind::Claude, "r1")
+    }
+
     fn said(kind: &str, text: &str) -> Value {
         json!({ "sessionUpdate": kind, "content": { "type": "text", "text": text } })
     }
@@ -304,7 +308,7 @@ mod tests {
     #[test]
     fn it_reads_as_a_conversation() {
         let mut t = Transcript::new("数一下 a.txt 有几行", 1);
-        let take = |t: &mut Transcript, u: Value, now| t.take(&u, now, Path::new("/w"), "janus");
+        let take = |t: &mut Transcript, u: Value, now| t.take(&u, now, Path::new("/w"), &claude());
         take(&mut t, said("user_message_chunk", "数一下 a.txt 有几行"), 1);
         take(&mut t, said("agent_thought_chunk", "先"), 10);
         take(&mut t, said("agent_thought_chunk", "看看"), 30);
@@ -337,7 +341,7 @@ mod tests {
             json!({ "sessionUpdate": "tool_call", "toolCallId": "c2", "title": "sleep", "kind": "execute" }),
             120,
         );
-        t.over(200, Path::new("/w"), "janus");
+        t.over(200, Path::new("/w"), &claude());
         let want = [
             "user.message",
             "member.thought",
@@ -361,7 +365,7 @@ mod tests {
         for i in 0..4_000 {
             let call = json!({ "sessionUpdate": "tool_call", "toolCallId": format!("c{i}"), "title": "cat", "kind": "read",
                 "status": "completed", "content": [{ "type": "content", "content": { "type": "text", "text": page } }] });
-            t.take(&call, i, Path::new("/w"), "janus");
+            t.take(&call, i, Path::new("/w"), &claude());
         }
         let (events, cut) = t.read();
         assert!(t.bytes <= BYTES && events.len() <= EVENTS, "{} {}", t.bytes, events.len());

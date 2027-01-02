@@ -4,6 +4,7 @@
 use super::{Child, Heard, InTurn, Transcript, Whole};
 use crate::Sessions;
 use crate::acp::client::{AcpConn, Incoming};
+use crate::calls::Caller;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_agents::kinds::subagents::{Ended, News, Replay};
 use janus_model::record::events::EventKind;
@@ -22,9 +23,9 @@ const QUIET: Duration = Duration::from_millis(200);
 
 /// A subagent as its record has it (`subagent.spawned`, `subagent.ended`).
 pub struct OnRecord {
-    /// The Agent that ran it, and what its session called Janus's server.
+    /// The Agent that ran it, by its id and as its calls read.
     pub agent: String,
-    pub own_server: String,
+    pub by: Caller,
     pub spawned: Event,
     pub ended: Option<Event>,
     /// The ones it handed work to in turn, in order, each with its end.
@@ -63,7 +64,7 @@ impl Sessions {
             name: OnRecord::of(&of.spawned, "name"),
             conn: Weak::new(),
             cwd: PathBuf::from(OnRecord::of(&of.spawned, "cwd")),
-            own_server: of.own_server.clone(),
+            by: of.by.clone(),
             began: of.spawned.ts,
             used: janus_base::util::now_ms(),
             ended: Some(Ended::Completed),
@@ -162,8 +163,8 @@ impl<'a> Replayed<'a> {
         // Grok says when each happened; the others do not, and then all of it has the time it began.
         let at = params["_meta"]["agentTimestampMs"].as_i64().unwrap_or(self.of.spawned.ts);
         match self.in_turn.hear(self.kind, &id, method, params) {
-            Heard::Own => self.transcript.take(&params["update"], at, self.cwd, &self.of.own_server),
-            Heard::Failed(p) => self.transcript.take(&p["update"], at, self.cwd, &self.of.own_server),
+            Heard::Own => self.transcript.take(&params["update"], at, self.cwd, &self.of.by),
+            Heard::Failed(p) => self.transcript.take(&p["update"], at, self.cwd, &self.of.by),
             // It handed work out here: as the record has it, whose ids are the live ones.
             Heard::Of(News::Began(_)) | Heard::Nothing => {
                 if params["update"]["sessionUpdate"] != "tool_call_update"
@@ -182,7 +183,7 @@ impl<'a> Replayed<'a> {
 
     fn done(mut self) -> Transcript {
         let end = self.of.ended.as_ref().map_or(self.of.spawned.ts, |e| e.ts);
-        self.transcript.over(end, self.cwd, &self.of.own_server);
+        self.transcript.over(end, self.cwd, &self.of.by);
         self.transcript.ended_at(end);
         self.transcript
     }
@@ -226,7 +227,7 @@ mod tests {
         ];
         let of = OnRecord {
             agent: "claude".into(),
-            own_server: "janus".into(),
+            by: Caller::new(AgentKind::Claude, "r1"),
             spawned: log[0].clone(),
             ended: end_of(&log, &log[0]),
             own: handed_by(&log, "k1"),
