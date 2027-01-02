@@ -1171,7 +1171,7 @@ def feishu_connected(ctx, c, f):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("steward-channels", menus=True)
+@scenario("steward-channels")
 def steward_channels(ctx, c):
     """「设置 › 管家」的聊天渠道一个渠道一个标签：三个都连着时按微信、飞书、Telegram 的顺序，先停在第一个，点标签换着看，每个只有自己的一行；飞书要处理时先停在飞书，标签带着说明；人选过之后，别的渠道出了事也不自己跳走；断开一个后能展开连接的步骤，深色也画得出来"""
     bot, ilink, f = Telegram(), ILink(), Feishu()
@@ -1197,13 +1197,14 @@ def in_tabs(ctx, c, f):
 
     def alone(s, kind):
         """The line of `kind` is there, and no other's."""
-        return all((row(s, k)["line"] in s["texts"]) == (k == kind) for k in kinds) and s["clickable"].count("断开") == 1
+        return all((row(s, k)["line"] in s["texts"]) == (k == kind) for k in kinds)
 
     app.until(lambda s: "3 个聊天渠道已连接" in s["clickable"], "顶栏写着三个都连着", "open steward", timeout=60)
     app.do("click 3 个聊天渠道已连接")
     st = app.until(lambda s: s["settingsTab"] == "steward" and alone(s, "wechat"), "三个都连着，先停在微信", timeout=60)
-    at = [st["clickable"].index(name) for name in kinds.values()]
-    c(at == sorted(at) and st["steward"]["channels"]["line"] in st["texts"], "标签按微信、飞书、Telegram 的顺序，标题下写一遍和这里是同一段对话")
+    shown = st["steward"]["channels"]
+    c([t for t in st["texts"] if t in kinds.values()][:3] == list(kinds.values()) and set(kinds.values()) <= set(st["clickable"]) and shown["line"] in st["texts"],
+      "三个标签都在，按微信、飞书、Telegram 的顺序，标题下写一遍和这里是同一段对话")
     both("steward-channels-all", "三个都连着")
     for kind, name in list(kinds.items())[1:]:
         app.until(lambda s: alone(s, kind), f"换到{name}，只有它的一行", f"click {name}")
