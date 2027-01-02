@@ -13,7 +13,7 @@ public sealed class EmployeesTests
     private const string Old = """{"id":"old","name":"旧人","duty":"写代码","archived":true}""";
 
     private static string Setup(string lin = Lin, string rest = $"{Han},{Old}") => $$"""
-        {"agents":[{"id":"off","phase":"failed"},{"id":"claude","name":"Claude Code","phase":"ok","options":{} }],"employees":[{{lin}},{{rest}}],
+        {"agents":[{"id":"off","phase":"failed"},{"id":"pi","phase":"ok"},{"id":"claude","name":"Claude Code","phase":"ok","options":{} }],"defaultWho":{"agent":"claude"},"employees":[{{lin}},{{rest}}],
          "employeeGroups":[{"group":"研发","employees":["lin"]},{"group":"","employees":["han"]}],
          "presets":[{"id":"duo","name":"两人组","lead":{"employee":"lin"},"seats":[{"employee":"lin"},{"employee":"han"}],"deleteNote":"两个项目会改用别人。"} ] }
         """;
@@ -234,7 +234,7 @@ public sealed class EmployeesTests
     });
 
     [Fact]
-    public void A_new_one_starts_on_an_agent_that_works() => With((root, _, _) =>
+    public void A_new_one_starts_on_the_default_agent() => With((root, _, _) =>
     {
         root.NewEmployee();
         var edit = Assert.IsType<EmployeeSheet>(root.Sheet).Edit;

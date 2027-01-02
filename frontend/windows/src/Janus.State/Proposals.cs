@@ -104,7 +104,7 @@ public sealed partial class AppStore
             return;
         }
         if (proposals.GetValueOrDefault(chat) is { } draft && draft.Proposal["proposal"] == now["proposal"]) draft.Read(now);
-        else proposals[chat] = draft = new(chat, now, WorkingAgent);
+        else proposals[chat] = draft = new(chat, now, DefaultAgent);
         draft.Focus = edit;
         if (edit is not null && draft.Employees.FirstOrDefault(e => ProposalDraft.Number(e) == edit) is { } one) draft.Edit(one, on: true);
         Show(new ProposalSheet(draft));
