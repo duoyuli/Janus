@@ -8,7 +8,9 @@
 
 Say what you want. Janus puts coding agents like Codex and Claude Code to work on it together,<br>
 and has someone else pick the result apart before it reaches you.<br>
-However much there is to do, you only have to talk to one person: the Project Hub.
+However much there is to do, you only have to talk to one person: the Project Hub.<br>
+Away from your computer? Tell the Steward on WeChat, Feishu (Lark) or Telegram,<br>
+and you can still hand out work, make the call and get the result.
 
 <sub>Born from vision, proven by challenge</sub>
 
@@ -218,18 +220,26 @@ The invoice export could just as well have started as small talk. You say "the c
   </picture>
 </p>
 
-- **You can run things away from your desk.** Mention it on WeChat, Feishu or Telegram and the Steward writes a draft; reply "dispatch 1" and the work starts. Questions and results come to your phone too. Send it a file to read or to hand on with the work, or ask for one on your computer and it sends it to you there. On Feishu and Telegram, approving and choosing take one press of a button.
+- **You can run things away from your desk.** Mention it on WeChat, Feishu (Lark) or Telegram and the Steward writes a draft; reply "dispatch 1" and the work starts. Questions and results come to your phone too. Send it a file to read or to hand on with the work, or ask for one on your computer and it sends it to you there. On Feishu and Telegram, dispatching, approving and choosing take one tap on a button.
 - **It watches over every project.** Ask "how are things?" and it tells you where everything stands. It can also pass on a message, stop a task or retry one. When you name an agent or a team, the work goes straight to them; when you don't, the [Project Hub](#the-project-hub) sorts out who does it.
 - **Ask once, and it keeps writing.** Say "every Friday, draft my weekly report" or "when an issue mentions signing in, draft a reply", and once you agree, that holds from then on. It only writes drafts and never sends them. You find them listed with your daily brief.
 - **It can do things itself.** It follows Skills and runs terminal commands, with every step on record.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wechat/wechat-en-dark.png">
-    <img src="docs/assets/wechat/wechat-en-light.png" width="280" alt="A WeChat conversation with the Steward, Janus: you ask it to fix the login page error, it writes a draft for the hub of the storefront project and sends it out after you reply dispatch 1; you answer a question from the hub's side with #2 A; then the hub reports back: fixed and merged, two tests added, 3 files changed">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/channels/wechat-en-dark.png">
+    <img src="docs/assets/channels/wechat-en-light.png" width="264" alt="A WeChat conversation with the Steward, Janus: you ask it to fix Log In doing nothing on phones, it writes a draft, and after you reply dispatch 1 the draft goes to the hub of the storefront project; within the hour the hub reports back: fixed and merged; you ask about the other projects, and it says how ledger and handbook stand">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/channels/feishu-en-dark.png">
+    <img src="docs/assets/channels/feishu-en-light.png" width="264" alt="Two cards from the Steward, Janus, in Feishu: the team asked whether to keep the export cap, and your answer, Keep the cap, has taken the place of the buttons; Codex wants to run pip install httpx and waits for you to tap Allow Once or Deny">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/channels/telegram-en-dark.png">
+    <img src="docs/assets/channels/telegram-en-light.png" width="264" alt="A Telegram conversation with the Steward, Janus: you ask for the quote on your desktop and it sends the PDF; you send a Word file of customer notes and ask for the pricing page to be changed to match; it reads them and writes a draft, with two buttons below: Dispatch draft 2 and Drop draft 2">
   </picture>
 </p>
-<p align="center"><sub>Handing out work, making the call and getting the result, all in WeChat (illustration).</sub></p>
+<p align="center"><sub>In all three you can hand out work, make the call and send files both ways; Feishu (Lark) and Telegram have buttons to tap as well (illustrations).</sub></p>
 
 Before you use it, give it a model API of your own. You choose what it reads: folders, your sessions with agents, system notifications, Calendar, Reminders, Notes, GitHub, Gmail, Notion, or your own MCP servers (system notifications, Calendar, Reminders and Notes on a Mac only). Apps and accounts are read-only to it, and it never reads your contacts, text messages or photos. Tasks and chats in Janus need no choosing: it can read them when you ask about them, and when it writes your daily brief. It starts only after you agree, and you can withdraw at any time or delete all of its data. [Where all this is sent](#is-it-safe-where-does-my-data-go).
 

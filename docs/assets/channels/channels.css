@@ -1,0 +1,120 @@
+/*
+ * README 和官网里「在微信、飞书、Telegram 里和管家说话」的示意图，不是应用截图。
+ * 对话写在 channels.js 里；改了之后在仓库根目录运行 docs/assets/channels/render.sh 重新出图。
+ */
+
+:root {
+  --caption: #59534d;
+  --caption-strong: #1f1b18;
+  --frame: #d3cdc5;
+  --bar: #f7f7f7;
+  --bar-line: #e2e2e2;
+  --page: #fff;
+  --text: #1a1a1a;
+  --muted: #8a8a8a;
+  --in: #fff;
+  --out: #95ec69;
+  --out-text: #1a1a1a;
+  --entry: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  color: var(--text);
+}
+
+:root:lang(zh-CN) { font-family: "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif; }
+
+:root.dark {
+  color-scheme: dark;
+  --caption: #a8a099;
+  --caption-strong: #f0ebe6;
+  --frame: #47423d;
+  --text: #dcdcdc;
+  --muted: #8b8b8b;
+}
+
+:root.wechat { --page: #ededed; --bar: #ededed; --bar-line: #d9d9d9; --entry: #fff; }
+:root.wechat.dark {
+  --page: #111; --bar: #191919; --bar-line: #2a2a2a; --in: #2b2b2b; --out: #3bb36f; --out-text: #07180d; --entry: #2b2b2b;
+}
+
+:root.feishu { --page: #fff; --bar: #fff; --bar-line: #e6e7ea; --in: #f2f3f5; --out: #d6e4ff; --entry: #f2f3f5; --main: #1456f0; --main-text: #fff; --deny: #d83931; --plain: #c9cdd4; }
+:root.feishu.dark { --page: #171717; --bar: #1f1f1f; --bar-line: #303030; --in: #262626; --out: #23375f; --out-text: #dcdcdc; --entry: #2a2a2a; --main: #3370eb; --deny: #f0655c; --plain: #50545a; }
+
+:root.telegram { --page: #cfdfd6; --bar: #f8f8f8; --bar-line: #dcdcdc; --out: #e3fcd0; --entry: #fff; --main: #3390ec; --main-text: #fff; --deny: #df4b43; --file: #3390ec; --out-file: #4fae4e; }
+:root.telegram.dark { --page: #0d1620; --bar: #17212b; --bar-line: #0b1219; --in: #1d2a37; --out: #2b5278; --out-text: #eef3f8; --muted: #8397a8; --entry: #242f3d; --main: #3f8fda; --deny: #d9534c; --file: #4c9ce2; --out-file: #6ab2f2; }
+
+* { box-sizing: border-box; }
+p, h1, h2 { margin: 0; }
+
+/* 顶上留一点空：README 在手机上把三张竖着排，标题不贴着上一张 */
+body { box-sizing: border-box; width: 360px; height: 820px; margin: 0; padding-top: 12px; }
+
+.caption { height: 48px; text-align: center; }
+.caption h2 { font-size: 17px; line-height: 22px; font-weight: 600; color: var(--caption-strong); }
+.caption p { font-size: 14px; line-height: 20px; color: var(--caption); }
+
+/* 圆角和细边画在图里：页面的底和聊天的底都可能是白的 */
+.phone {
+  height: 760px;
+  display: grid;
+  grid-template-rows: 88px 1fr 62px;
+  overflow: hidden;
+  border: 1px solid var(--frame);
+  border-radius: 30px;
+  background: var(--page);
+}
+
+header { background: var(--bar); border-bottom: 1px solid var(--bar-line); }
+
+.status { height: 38px; padding: 8px 26px 0 32px; display: flex; align-items: center; justify-content: space-between; }
+.status time { font-size: 15px; font-weight: 600; }
+.battery { width: 24px; height: 12px; padding: 2px; border: 1px solid var(--text); border-radius: 4px; }
+.battery::before { content: ""; display: block; width: 76%; height: 100%; border-radius: 1.5px; background: var(--text); }
+
+.title { position: relative; height: 49px; display: grid; align-content: center; justify-items: center; }
+.title h1 { font-size: 16px; line-height: 20px; font-weight: 600; }
+.title small { font-size: 12px; line-height: 15px; color: var(--muted); }
+.title .tag { margin-left: 6px; padding: 1px 4px; border-radius: 3px; background: var(--bar-line); color: var(--muted); font-size: 11px; font-weight: 500; vertical-align: 1px; }
+.back { position: absolute; left: 18px; top: 19px; width: 11px; height: 11px; border: solid var(--text); border-width: 0 0 1.6px 1.6px; transform: rotate(45deg); }
+.avatar { border-radius: 50%; background: url("../icon.png") center / 126%; }
+.title .avatar { position: absolute; right: 14px; top: 7px; width: 34px; height: 34px; }
+
+main { min-height: 0; display: flex; flex-direction: column; gap: 9px; padding: 12px 10px; }
+.when { align-self: center; color: var(--muted); font-size: 12px; line-height: 16px; }
+.telegram .when { padding: 2px 9px; border-radius: 10px; background: rgba(60, 90, 75, .42); color: #fff; }
+.telegram.dark .when { background: rgba(30, 44, 58, .9); color: #c9d5df; }
+
+.row { display: flex; gap: 8px; max-width: 300px; }
+.row.me { align-self: flex-end; justify-content: flex-end; }
+.row > .avatar { flex: none; width: 30px; height: 30px; }
+.stack { min-width: 0; display: grid; gap: 4px; }
+
+.said { width: fit-content; padding: 8px 12px; border-radius: 8px; background: var(--in); font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
+.me .said { background: var(--out); color: var(--out-text); justify-self: end; }
+.telegram .said { border-radius: 14px; }
+.telegram .row:not(.me) .said { border-bottom-left-radius: 4px; }
+.telegram .me .said { border-bottom-right-radius: 4px; }
+
+/* 飞书的消息带按钮时是一张卡片，按钮在卡片里；Telegram 的按钮在消息下面 */
+.card { padding: 10px 12px 12px; border: 1px solid var(--bar-line); border-radius: 8px; background: var(--page); font-size: 14px; line-height: 20px; }
+.feishu.dark .card { background: #1f1f1f; }
+.card .settled { margin-top: 10px; }
+.buttons { display: grid; gap: 7px; margin-top: 10px; }
+.buttons span { padding: 5px 8px; border: 1px solid var(--plain); border-radius: 6px; text-align: center; font-size: 14px; line-height: 20px; }
+.buttons .main { border-color: var(--main); background: var(--main); color: var(--main-text); }
+.buttons .deny { border-color: var(--deny); color: var(--deny); }
+.telegram .buttons { gap: 4px; margin-top: 0; }
+.telegram .buttons span { padding: 7px 8px; border: 0; border-radius: 9px; color: #fff; font-weight: 500; }
+.telegram .buttons .deny { background: var(--deny); }
+
+.file { display: grid; grid-template-columns: 38px 1fr; column-gap: 10px; align-items: center; }
+.file i { grid-row: span 2; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--file); }
+.me .file i { background: var(--out-file); }
+.file svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linejoin: round; }
+.file b { font-weight: 600; line-height: 19px; }
+.file small { color: var(--muted); font-size: 12px; line-height: 16px; }
+.telegram.dark .me .file small { color: #a9c6e0; }
+.file + p { margin-top: 6px; }
+
+footer { display: flex; align-items: flex-start; padding: 8px 14px 0; background: var(--bar); border-top: 1px solid var(--bar-line); }
+.entry { flex: 1; height: 34px; padding: 0 14px; border-radius: 8px; background: var(--entry); color: var(--muted); font-size: 13px; line-height: 34px; }
+.telegram .entry { border-radius: 17px; }
