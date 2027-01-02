@@ -307,10 +307,6 @@ class Side:
     def open(self, env=None):
         """新开的应用，和它启动花了多少。"""
         self.shut()
-        if WINDOWS:
-            # 前面有别的程序的窗口时，Windows 不让新开的应用到前面来。
-            user = ctypes.windll.user32
-            user.ShowWindowAsync(user.GetForegroundWindow(), 6)
         self.count += 1
         at = os.path.join(self.report, f"app-{self.count}")
         more = {"JANUS_SERVER_BIN": self.a.server, "JANUS_HOST_HOME": self.ctx.host_home} if WINDOWS else {"JANUS_E2E_VISIBLE": "1"}
@@ -318,6 +314,8 @@ class Side:
         started = os.path.join(at, "started.json")
         self.lib.wait(lambda: os.path.exists(started) or self.app.proc.poll() is not None, "应用启动完", 90)
         self.app.ready()
+        if WINDOWS:
+            forward(self.app.proc.pid)
         self.app.do("size 1280x860", *(["front"] if WINDOWS else []))
         with open(started, encoding="utf-8") as f:
             said = json.load(f)
@@ -445,6 +443,25 @@ class Side:
         if not os.path.exists(file):
             raise self.lib.Failure(f"没有采到 {name} 的栈{'' if WINDOWS else '：' + sampler.stderr.read()[-300:]}")
         return {"file": file, "times": times, "between": between, "both": scene.names}
+
+
+def forward(pid):
+    """把这个进程的窗口放到前面。上一个应用收到过输入以后，Windows 不让新开的自己到前面来；刚送过输入的进程可以，所以先送一个什么也不做的。"""
+    from ctypes import wintypes
+    user, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(window, _):
+        owner = wintypes.DWORD()
+        user.GetWindowThreadProcessId(wintypes.HWND(window), ctypes.byref(owner))
+        if owner.value == pid and user.IsWindowVisible(wintypes.HWND(window)):
+            found.append(window)
+        return True
+    user.EnumWindows(each, 0)
+    for window in found[:1]:
+        # INPUT 在 64 位上 40 字节；全是 0 就是不动的鼠标。
+        user.SendInput(1, ctypes.create_string_buffer(40), 40)
+        user.SetForegroundWindow(wintypes.HWND(window))
 
 
 def write(path, text):
