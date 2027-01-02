@@ -3,7 +3,7 @@
 //!
 //! | Group | Tool | Level | What it does |
 //! | --- | --- | --- | --- |
-//! | items | `search_items`, `read_item` | read | read items |
+//! | items | `search_items`, `read_item` | read | read items; in the conversation, the files the person sent from a chat app too |
 //! | conversation | `search_conversation` | read | what was said earlier in this conversation, word for word (`earlier`); the sessions kept of the person's agents (`sessions::lookup`) |
 //! | accounts | `source_tools`, `use_source_tool` | read | the read-only tools of the accounts the person connected (`connectors::lookup`) |
 //! | wiki | `wiki_pages`, `read_page`, `wiki_search` | read | read the wiki, but its private pages |
@@ -39,6 +39,7 @@ use crate::Steward;
 use crate::agent::work::{Job, Task, Wake};
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData};
+use crate::store::files::FileId;
 use crate::store::{Called, Item};
 use crate::{Source, SourceKind, projects};
 use anyhow::{Context, Result, bail};
@@ -211,8 +212,12 @@ fn all_definitions(l: Lang) -> Value {
         ),
         tool(
             Tool::ReadItem,
-            tr!(l, "读一个条目的全文。", "Read one item in full."),
-            json!({ "id": { "type": "string" } }),
+            tr!(
+                l,
+                "读一个条目的全文，或用户从聊天应用发来的一个文件里的文字（id 写它的编号，像 m123/1）。一次读不完的，按返回里说的写 from 接着读。",
+                "Read one item in full, or the text in a file the person sent from a chat app (`id` is its number, such as m123/1). What is too long for one call goes on from `from`, as the answer says."
+            ),
+            json!({ "id": { "type": "string" }, "from": { "type": "integer", "minimum": 0 } }),
             &["id"],
         ),
         tool(
@@ -519,7 +524,14 @@ impl Steward {
             return (tr!(l, "这次唤醒不能用 {name}。", "This wake cannot use {name}."), true);
         }
         let ready = || self.steward_settings().is_ok_and(|s| self.steward_ready(&s));
+        let file = args["id"].as_str().filter(|_| tool == Tool::ReadItem).and_then(FileId::parse);
         let done = match p {
+            // A file is read by a program of its own, not under the lock a tool that writes holds.
+            _ if file.is_some() && !ready() => return withdrawn(l),
+            _ if let Some(id) = &file => match wake.job().may_use(Purpose::Conversation) {
+                true => self.read_received(id, from_of(args), READ_MAX, l).await,
+                false => Err(anyhow::anyhow!("没有这个条目")),
+            },
             // What it does to a run is the project's, not the steward's data a withdrawal clears:
             // checked as it begins, not held through (it waits on the run).
             Purpose::Project | Purpose::Standing if !ready() => return withdrawn(l),
@@ -583,12 +595,8 @@ impl Steward {
                     true => String::new(),
                     false => tr!(l, "收集时的摘要：{}\n\n", "Summary when collected: {}\n\n", it.summary),
                 };
-                Ok(format!(
-                    "{} · {}\n\n{summary}{}",
-                    when(it.at, &self.k.clock()),
-                    it.title,
-                    janus_base::text::clip(&it.body, READ_MAX)
-                ))
+                let body = crate::channels::reading::part(&it.body, from_of(args), READ_MAX, l)?;
+                Ok(format!("{} · {}\n\n{summary}{body}", when(it.at, &self.k.clock()), it.title))
             }
             Tool::SearchConversation => match crate::sessions::Asked::of(args, &self.k.clock(), l)? {
                 Some(asked) => self.search_sessions(wake, &asked, args, l),
@@ -621,6 +629,11 @@ impl Steward {
             other => bail!("没有这个工具：{other}"),
         }
     }
+}
+
+/// Where a call of `read_item` reads from.
+fn from_of(args: &Value) -> usize {
+    args["from"].as_u64().unwrap_or_default() as usize
 }
 
 /// The answer to a tool called after the steward's consent was withdrawn.

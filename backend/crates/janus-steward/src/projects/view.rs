@@ -63,6 +63,9 @@ impl Steward {
                     "whoName": self.who_name(&d.to.who, l),
                     "title": goal_title(&d.goal),
                     "goal": d.goal,
+                    "files": (!d.files.is_empty()).then(|| {
+                        tr!(l, "附上文件：{}", "With the files {}", super::handed::names(&d.files, l))
+                    }),
                     "words": d.asked.said().map(|m| quoted(&m.words, m.via, m.at, c, l)),
                     "at": c.date_time(d.created_at, l),
                     "hint": d.asked.via().channel().map(|k| {

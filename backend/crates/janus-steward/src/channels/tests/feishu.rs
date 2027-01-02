@@ -1004,6 +1004,7 @@ async fn drafted(app: &Steward, s: &Shared, n: i64) -> Value {
             created_at: janus_base::util::now_ms(),
             decided_at: None,
             chat_sends: 0,
+            files: vec![],
         })
         .unwrap();
     std::fs::write(&go, "").unwrap();

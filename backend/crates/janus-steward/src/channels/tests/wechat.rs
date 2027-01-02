@@ -1421,6 +1421,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
             created_at: 1,
             decided_at: Some(1),
             chat_sends: 0,
+            files: vec![],
         };
         app.k.db.put_dispatch(&d).unwrap();
     };
@@ -1539,6 +1540,7 @@ async fn a_note_waits_out_a_paused_token() {
         created_at: 1,
         decided_at: Some(1),
         chat_sends: 0,
+        files: vec![],
     };
     app.k.db.put_dispatch(&d).unwrap();
     let e = Event {
@@ -1611,6 +1613,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
             created_at: 1,
             decided_at: Some(1),
             chat_sends: 0,
+            files: vec![],
         };
         app.k.db.put_dispatch(&d).unwrap();
         let e = Event {
@@ -1746,6 +1749,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
             created_at: 1,
             decided_at: Some(1),
             chat_sends: 0,
+            files: vec![],
         };
         app.k.db.put_dispatch(&d).unwrap();
     }

@@ -137,6 +137,7 @@ async fn a_bare_yes_to_a_draft_and_a_proposal_settles_neither() {
         created_at: said.at,
         decided_at: None,
         chat_sends: 0,
+        files: vec![],
     };
     app.k.db.put_dispatch(&draft).unwrap();
     let state_of_draft = || app.k.db.drafts().unwrap().iter().find(|d| d.id == "d1").map(|d| d.state);

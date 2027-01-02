@@ -21,6 +21,7 @@ mod bind;
 mod buttons;
 mod feishu;
 pub(crate) mod files;
+pub(crate) mod reading;
 mod receive;
 mod send;
 mod telegram;

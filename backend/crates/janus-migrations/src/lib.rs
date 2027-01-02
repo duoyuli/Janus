@@ -1119,7 +1119,7 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 182,
-        name: "聊天渠道收发文件：管家对话的消息列出用户一起发来的文件（steward_messages.files），发给用户的文件一个一行，记下发到哪、发到哪一步（steward_sent_files）；升级前连着聊天渠道的用户，记下还没有告诉他文件也经过那里的服务器（filesUntold），说过才发",
+        name: "聊天渠道收发文件：管家对话的消息列出用户一起发来的文件（steward_messages.files），转交出去的事带上它们（steward_dispatches.files），发给用户的文件一个一行，记下发到哪、发到哪一步（steward_sent_files）；升级前连着聊天渠道的用户，记下还没有告诉他文件也经过那里的服务器（filesUntold），说过才发",
         steps: &[
             Step::Sql(steps::steward_channels::FILES_GO_THROUGH_THEM),
             Step::Custom(steps::steward_channels::who_is_connected_is_told_of_files),

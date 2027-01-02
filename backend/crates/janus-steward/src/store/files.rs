@@ -3,7 +3,7 @@
 //! with how far it got. Where a channel has a file, and the key to it, are in neither.
 
 use crate::store::channels::{ChannelKind, Delivery};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use janus_base::wire_enum;
 use janus_store::{Db, wire};
 use rusqlite::{OptionalExtension, params};
@@ -33,6 +33,51 @@ pub struct Received {
     /// In bytes: as the channel said, until it is here; 0 when it said nothing.
     pub size: u64,
     pub state: Receipt,
+}
+
+/// A file the person sent, as the steward names it: the message that brought it, and which of its files
+/// (from 1).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
+pub struct FileId {
+    pub message: String,
+    pub n: usize,
+}
+
+impl std::fmt::Display for FileId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}/{}", self.message, self.n)
+    }
+}
+
+impl From<FileId> for String {
+    fn from(id: FileId) -> String {
+        id.to_string()
+    }
+}
+
+impl TryFrom<String> for FileId {
+    type Error = anyhow::Error;
+
+    fn try_from(s: String) -> Result<FileId> {
+        FileId::parse(&s).with_context(|| format!("不是文件的编号：{s}"))
+    }
+}
+
+impl FileId {
+    pub fn parse(s: &str) -> Option<FileId> {
+        let (message, n) = s.trim().split_once('/')?;
+        let n = n.parse().ok().filter(|n| *n > 0)?;
+        (!message.is_empty()).then(|| FileId { message: message.into(), n })
+    }
+}
+
+/// A file the person sent, handed on with work: which, and what it is called.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HandedFile {
+    pub id: FileId,
+    pub name: String,
+    pub size: u64,
 }
 
 /// A file the steward sends the person, while it answers what they wrote from a channel.

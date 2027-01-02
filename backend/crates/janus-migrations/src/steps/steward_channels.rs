@@ -60,6 +60,7 @@ pub fn wechat_is_one_of_the_channels(tx: &Transaction) -> Result<usize> {
 /// Version 182: a message lists the files the person sent with it, and each file the steward sends them
 /// is a row, with how far it got.
 pub const FILES_GO_THROUGH_THEM: &str = "ALTER TABLE steward_messages ADD COLUMN files TEXT NOT NULL DEFAULT '[]';
+     ALTER TABLE steward_dispatches ADD COLUMN files TEXT NOT NULL DEFAULT '[]';
      CREATE TABLE steward_sent_files (
          id TEXT PRIMARY KEY, asked TEXT NOT NULL, channel TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL,
          path TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL);

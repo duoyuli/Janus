@@ -84,7 +84,7 @@ CREATE TABLE "steward_notification_cursors" (
 CREATE TABLE "steward_dispatches" (
                      id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL,
                      words TEXT NOT NULL, goal TEXT NOT NULL, state TEXT NOT NULL, code INTEGER, run_id TEXT,
-                     created_at INTEGER NOT NULL, decided_at INTEGER, project TEXT NOT NULL DEFAULT '', who TEXT NOT NULL DEFAULT '', chat_sends INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'message', follow_up TEXT NOT NULL DEFAULT '');
+                     created_at INTEGER NOT NULL, decided_at INTEGER, project TEXT NOT NULL DEFAULT '', who TEXT NOT NULL DEFAULT '', chat_sends INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'message', follow_up TEXT NOT NULL DEFAULT '', files TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE "steward_follow_ups" (
                  id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, closed_at INTEGER, created_at INTEGER NOT NULL,
                  project TEXT, page TEXT, run_id TEXT, closed_why TEXT, reminded_due INTEGER, state TEXT NOT NULL DEFAULT 'open', source TEXT NOT NULL DEFAULT 'steward', sent_to TEXT, consolidation TEXT, detail TEXT NOT NULL DEFAULT '');

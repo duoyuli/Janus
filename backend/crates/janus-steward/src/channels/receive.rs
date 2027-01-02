@@ -378,6 +378,7 @@ impl Steward {
                     let words = !said.text.trim().is_empty();
                     self.fetch_pictures(&conn, &mut said, &pictures).await;
                     self.take_files(&conn, &mut said, &files).await;
+                    self.read_files(&said).await;
                     let kept = !said.images.is_empty() || said.files.iter().any(|f| f.state == Receipt::Kept);
                     if !words && !kept {
                         let text = files::nothing_kept(kind, &said, !pictures.is_empty(), l);
