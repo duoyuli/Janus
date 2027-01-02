@@ -109,6 +109,7 @@
 - **输入法正在组合时不写回文字、不发送**（`ComposerField`）。重绘用旧草稿覆盖候选字，就会吞字。
 - **持续的动画交给 Core Animation**（`PulseView`），不逐帧驱动 SwiftUI：每一帧都要走一遍整个窗口。
 - **指针移上去用 [`onPointer`](../../frontend/macos/Sources/JanusDesign/Pointer.swift)，不用 `onHover`。** 窗口里只要有一个 `onHover`，滚动的每一步 SwiftUI 都会把整个窗口的视图重问一遍指针在哪。代价是它不知道谁盖着谁：盖在别的内容上面、自己又占一块地方的视图要加 `overOthers()`。
+- **懒加载列表里 `ForEach` 的每一项固定是一个视图**，要分层就先铺平。一项有几个视图不固定时，列表为了数清楚，会把几千行全部建出来。很长的纯文字行几行合成一块直接画（[`DiffLines`](../../frontend/macos/Sources/JanusSession/DiffLines.swift)），键盘和读屏要自己补上。
 - **画很多行的视图不读高频变化的状态**，每一行也不遍历整份事件。输入框是单独的视图，打字不重算对话。
 - 会话里的文字用 `selectable()`：可选中的文字排版慢约三倍，它等指针移上去才打开选择。
 - `.task` 不挂在可能为空的 `Group` 上：空视图不会出现，任务也就不会执行。
