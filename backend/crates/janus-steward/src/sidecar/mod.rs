@@ -36,13 +36,17 @@ pub(crate) const MARKER: &str = ".janus-sidecar.json";
 const QUIET_LIMIT: Duration = Duration::from_secs(300);
 
 /// How long a run waits in all for the model's provider to answer again after errors that pass by
-/// themselves (the sidecar's `patience`), and its first wait.
+/// themselves (the sidecar's `patience`), and its first wait. For the background's own work, and for the
+/// conversation, whose page says what it waits for.
 pub(crate) const PATIENCE: Duration = Duration::from_secs(300);
 const FIRST_WAIT: Duration = Duration::from_secs(1);
+/// The same for a brief the person asked for: the apps end that request after 330 seconds, and it has to be
+/// written, or to have failed for a reason they can read, by then.
+pub(crate) const BRIEF_PATIENCE: Duration = Duration::from_secs(60);
 
-/// `PATIENCE` as a start line says it.
-pub(crate) fn patience() -> Value {
-    json!({ "ms": PATIENCE.as_millis() as u64, "firstMs": FIRST_WAIT.as_millis() as u64 })
+/// A wait of `most` in all, as the lines to the sidecar say it.
+pub(crate) fn patience(most: Duration) -> Value {
+    json!({ "ms": most.as_millis() as u64, "firstMs": FIRST_WAIT.as_millis() as u64 })
 }
 
 /// The sidecar's version: the hash of its files, so a changed sidecar installs anew.
@@ -105,6 +109,17 @@ const RETRY_AFTER: Duration = Duration::from_secs(30 * 60);
 pub(crate) enum NeededBy {
     Person,
     Background,
+}
+
+impl NeededBy {
+    /// How long a wake of its own waits for the model's provider. Not at all for the person: nothing shows
+    /// them the wait, their request ends before it would, and they can try again themselves.
+    pub(crate) fn patience(self) -> Option<Duration> {
+        match self {
+            NeededBy::Person => None,
+            NeededBy::Background => Some(PATIENCE),
+        }
+    }
 }
 
 /// An install under way, as `install` says: what it ends with, or, should it end without

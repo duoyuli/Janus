@@ -1,5 +1,5 @@
 //! A run that waits for the model's provider: what the page says meanwhile, that it can be stopped and
-//! written to, what it says once it gives up, and that every run but a try of the settings waits.
+//! written to, what it says once it gives up, and that no run waits longer than who asked for it does.
 
 use crate::agent::model_error::Fault;
 use crate::store::{MessageKind, StewardDb};
@@ -86,21 +86,49 @@ async fn giving_up_says_how_often_it_was_tried_and_the_last_reason() {
     assert_eq!(problem["fix"], "试了 9 次都没成。这不是你的设置问题，稍后再试。");
 }
 
+/// The start line of the last run.
+fn start_of(app: &crate::Steward) -> Value {
+    let text = std::fs::read_to_string(app.k.cfg.layout.steward_tmp().join("start.json")).unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
 /// The conversation's agent and a wake of its own wait out what passes; a try of the settings, the person
 /// there, says it at once.
 #[tokio::test]
 async fn every_run_waits_but_a_try_of_the_settings() {
     let (app, _d) = ready("waits-every");
-    let start = || -> Value {
-        let text = std::fs::read_to_string(app.k.cfg.layout.steward_tmp().join("start.json")).unwrap();
-        serde_json::from_str(&text).unwrap()
-    };
+    let start = || start_of(&app);
     let whole = json!({ "ms": 300_000, "firstMs": 1_000 });
     crate::tests::say(&app, "你好").await;
     assert_eq!(start()["patience"], whole);
     let mut wake = crate::agent::work::Wake::new(crate::agent::work::Task::Revisit, None, None);
-    app.run_wake(&mut wake, "看看".into(), crate::sidecar::NeededBy::Background).await.unwrap();
+    let one = app.state.busy.lock().await;
+    app.wake_held(&one, &mut wake, "看看".into()).await.unwrap();
     assert_eq!((start()["prompt"].clone(), start()["patience"].clone()), (json!("看看"), whole));
     app.test_steward().await.unwrap();
     assert!(start()["patience"].is_null());
+}
+
+/// The apps end the request for a brief after 330 seconds: one asked for by hand waits a minute, by itself or
+/// put into a run under way. The one Janus writes by its time waits as long as the conversation does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_brief_asked_for_by_hand_waits_a_minute_only() {
+    let (app, d) = ready("waits-brief-by-hand");
+    app.steward_brief().await.unwrap();
+    assert_eq!(start_of(&app)["patience"]["ms"], 60_000);
+    app.ask_brief(None).unwrap();
+    until("the brief by its time", || !app.state.briefing.is_up()).await;
+    assert_eq!(start_of(&app)["patience"]["ms"], 300_000);
+
+    let go = d.join("go");
+    app.steward_message(typed(json!({ "text": hold(&go) }))).unwrap();
+    until("it answers", || start_of(&app)["prompt"].as_str().unwrap().contains("wait ")).await;
+    assert_eq!(start_of(&app)["patience"]["ms"], 300_000);
+    let b = app.clone();
+    let brief = tokio::spawn(async move { b.steward_brief().await });
+    let steered = app.k.cfg.layout.steward_tmp().join("steered");
+    until("the brief is put in", || steered.exists()).await;
+    std::fs::write(&go, "").unwrap();
+    brief.await.unwrap().unwrap();
+    assert_eq!(start_of(&app)["patience"]["ms"], 60_000);
 }

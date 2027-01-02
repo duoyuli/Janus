@@ -182,10 +182,8 @@ fn told_text(troubles: &[&Trouble], l: Lang) -> String {
 fn source_problem(s: &Source, signed: bool, got: Option<&Collected>, l: Lang) -> Option<Problem> {
     let p = match (s.connector(), got.map(|g| &g.outcome)) {
         // Not collected until it is signed in again, so how the last went says nothing of it.
-        (Some(c), _) if !signed => connector_problem(&s.id, c, Fault::Login, "", l),
-        (Some(c), Some(Outcome::Failed { error, fault })) => {
-            connector_problem(&s.id, c, *fault, &format!("{error:#}"), l)
-        }
+        (Some(c), _) if !signed => connector_problem(&s.id, c, Fault::Login, None, l),
+        (Some(c), Some(Outcome::Failed { error, fault })) => connector_problem(&s.id, c, *fault, Some(error), l),
         (None, Some(Outcome::Failed { error, .. })) => Problem::of_error(error, l),
         (_, None | Some(Outcome::Went | Outcome::CameToNothing)) => return None,
     };

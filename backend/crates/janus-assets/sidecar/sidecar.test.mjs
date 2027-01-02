@@ -284,8 +284,55 @@ test("a failure with no words is a failure, and a log is told nothing of what wa
   assert.deepEqual(await lines(s, "fails silent"), [{ type: "error", message: "500 (no body)", status: 500, passing: true, tries: 1, reason: "500" }]);
   const [cut] = await lines(s, "fails midline", "u2");
   assert.equal(cut.passing, true);
-  assert.match(cut.reason, /^Could not parse Anthropic SSE event content_block_delta/);
   assert.doesNotMatch(cut.reason + s.err, /SECRET/);
+});
+
+// What a provider writes in the middle of an answer may quote the person: of it a log gets the codes alone. The
+// person still reads it all (`message`).
+for (const [how, reason] of [
+  ["responses_error", "server_error"],
+  ["responses_failed", "failed rate_limit_exceeded"],
+  ["responses_uncoded", "failed"],
+  ["chat_error", "an error in the provider's own words"],
+  ["chat_body", "an error in the provider's own words"],
+  ["anthropic_error", "overloaded_error"],
+  ["refusal", "refusal"],
+  ["finish", "network_error Provider finish_reason"],
+  ["socket", "UND_ERR_SOCKET terminated"],
+  ["like_ours", "terminated"],
+  ["refused", "Connection error.: connect ECONNREFUSED 127.0.0.1:9"],
+  ["echo", "422"],
+  ["midline", "Could not parse Anthropic SSE event content_block_delta"],
+]) {
+  test(`a log is told only what the provider did not write: ${how}`, LIMIT, async (t) => {
+    const s = sidecar(t);
+    s.send({ ...patient(), patience: undefined });
+    const [error] = await lines(s, `fails ${how}`);
+    assert.deepEqual([error.type, error.reason], ["error", reason]);
+    assert.ok(error.message, "the person is told");
+    assert.doesNotMatch(s.err, /SECRET/);
+  });
+}
+
+test("a run waits no longer than its prompt says, nor than a message put into it; the next as it did", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send(patient(60_000, 100));
+  const many = `fails ${"502,".repeat(30)}502`;
+  const waited = async (patience) => {
+    const begun = performance.now();
+    for (let n = 1; ; n++) {
+      const line = await s.next();
+      if (line.type === "error") return performance.now() - begun;
+      if (n === 1 && patience) s.send({ type: "steer", message: { id: "s", text: "" }, patience });
+    }
+  };
+  s.send({ type: "prompt", system: "s", messages: [{ id: "u1", text: many }], patience: { ms: 300, firstMs: 100 } });
+  assert.ok((await waited()) < 2_000);
+  s.send({ type: "prompt", system: "s", messages: [{ id: "u2", text: `${many},502` }] });
+  assert.ok((await waited({ ms: 300, firstMs: 100 })) < 2_000, "one put in is not kept waiting longer");
+  s.send({ type: "prompt", system: "s", messages: [{ id: "u3", text: `${many},502,502` }] });
+  assert.ok((await s.next()).type === "waiting");
+  assert.ok((await s.unread(1_500)).every((l) => l.type !== "error"), "the run after waits as long as ever");
 });
 
 test("a wake of its own waits too, and its summaries; a message put in meanwhile is taken", LIMIT, async (t) => {

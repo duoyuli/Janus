@@ -14,6 +14,7 @@
 use crate::Steward;
 use crate::agent::conversation::Asked;
 use crate::agent::work::Job;
+use crate::sidecar::{BRIEF_PATIENCE, PATIENCE};
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, BriefNothingLog, SourceCount, Timed};
 use crate::store::channels::ChannelsDb;
@@ -30,6 +31,7 @@ use janus_kernel::when::Try;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
@@ -229,7 +231,7 @@ impl Steward {
     /// The minute's check found the brief due: ask for it, and let the answer come on its own,
     /// holding its `place` among what Janus does on its own till then.
     pub(super) fn ask_brief(self: &Arc<Self>, place: Option<janus_kernel::auto::Place>) -> Result<()> {
-        if let Some(asked) = self.brief_asked()? {
+        if let Some(asked) = self.brief_asked(PATIENCE)? {
             tokio::spawn(async move {
                 let _place = place;
                 janus_base::config::logged(asked.answer().await.map(drop), "brief not written");
@@ -241,14 +243,14 @@ impl Steward {
     /// The person asks for the brief now: asked at once, and its id comes back once written.
     pub async fn steward_brief(self: &Arc<Self>) -> Result<Value> {
         self.steward_set_up()?;
-        let Some(asked) = self.brief_asked()? else { bail!("正在写简报，等这一份写完") };
+        let Some(asked) = self.brief_asked(BRIEF_PATIENCE)? else { bail!("正在写简报，等这一份写完") };
         let answer = asked.answer().await?;
         Ok(json!({ "id": answer.map(|a| a.reply.id) }))
     }
 
     /// Put the ask for the brief in the conversation's line, with what Janus gathered since the
-    /// last one; none while one is asked and not answered.
-    fn brief_asked(self: &Arc<Self>) -> Result<Option<Asked>> {
+    /// last one; none while one is asked and not answered. It waits `patience` for the model's provider.
+    fn brief_asked(self: &Arc<Self>, patience: Duration) -> Result<Option<Asked>> {
         // Held by the ask in line: let go once it is answered or leaves the line, however that
         // ends, even when the person's request went away first.
         let Some(briefing) = self.state.briefing.raise() else { return Ok(None) };
@@ -270,7 +272,7 @@ impl Steward {
             calls: vec![],
             pages: vec![],
         };
-        Ok(Some(self.steward_ask(&ask, || true, Some(briefing))))
+        Ok(Some(self.steward_ask(&ask, || true, Some(briefing), patience)))
     }
 
     /// Keep `m`, the agent's answer to the ask for the brief gathered at `gathered`, as the brief: with how

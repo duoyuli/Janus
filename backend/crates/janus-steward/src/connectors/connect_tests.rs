@@ -914,3 +914,63 @@ async fn an_app_on_this_mac_is_noted_before_it_is_let_go() {
     assert!(noted_once_let_go(&app, &id).await);
     assert_eq!(card(&app, &id)["status"]["kind"], "ok");
 }
+
+/// The model's provider fails while the person waits for a preview or a collection they asked for: they read
+/// it at once, not after the apps gave the request up; the account's card says it too, and not that the
+/// account was not reached. What Janus collects by itself waits for the provider to recover.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_provider_that_fails_is_told_at_once_to_who_waits() {
+    async fn soon<T>(what: impl Future<Output = T>) -> T {
+        let most = std::time::Duration::from_secs(20);
+        tokio::time::timeout(most, what).await.expect("told while the person still waits")
+    }
+    const WHY: &str = "模型的服务商出错了（502）";
+    let (app, servers) = ready("provider-down");
+    let url = format!("{}/custom", servers.base);
+    let flow = flow_of(&app.connect_begin(ask(json!({ "preset": "custom", "url": url }))).await.unwrap());
+    let down = json!({ "uses": "collect", "want": "服务商出错" });
+    let why = soon(app.connect_preview(&flow, choice(down.clone()))).await.unwrap_err();
+    assert!(why.to_string().starts_with(WHY), "{why:#}");
+
+    let well = json!({ "uses": "collect", "want": "发布" });
+    let id = app.connect_finish(&flow, choice(well)).unwrap()["id"].as_str().unwrap().to_string();
+    first_collected(&app, &id).await;
+    app.update_steward_source(&id, typed(json!({ "want": "服务商出错" }))).unwrap();
+    crate::testkit::collection_ages(&app, &id, 10 * 60 * 1000);
+    let why = soon(app.collect_steward_now()).await.unwrap_err();
+    assert!(why.to_string().starts_with(WHY), "{why:#}");
+    let c = card(&app, &id);
+    assert_eq!(c["status"]["problem"]["title"], WHY, "{c}");
+    assert_eq!(c["status"]["label"], "没收成", "{c}");
+    assert!(c["status"]["line"].as_str().unwrap().contains(&format!(" 没收成：{WHY}")), "{c}");
+    let why = soon(app.collect_steward_now()).await.expect_err("asked again at once: tried again, not nothing new");
+    assert!(why.to_string().starts_with(WHY), "{why:#}");
+
+    // What is in the background waits on; the person, whose collection would come after it, does not.
+    crate::testkit::collection_ages(&app, &id, 10 * 60 * 1000);
+    let a = app.clone();
+    let wake = tokio::spawn(async move {
+        let one = a.state.busy.lock().await;
+        let mut wake = crate::agent::work::Wake::new(crate::agent::work::Task::Revisit, None, None);
+        let text = format!("{}\nwait /never/there", crate::agent::waits_tests::WAITING);
+        a.wake_held(&one, &mut wake, text).await
+    });
+    until("the background waits", || app.state.back.waits.borrow().is_some()).await;
+    let why = soon(app.collect_steward_now()).await.unwrap_err();
+    assert!(why.to_string().starts_with(WHY), "{why:#}");
+    assert!(!wake.is_finished() && app.state.back.waits.borrow().is_some(), "the background still waits");
+    app.stop_back();
+    wake.await.unwrap().unwrap_err();
+    assert!(app.state.back.waits.borrow().is_none());
+
+    // The account is being collected already, as it is once connected: why that waits, not that nothing is new.
+    let a = app.clone();
+    let of = id.clone();
+    let first = tokio::spawn(async move { a.collect_accounts(Some(&of), Pace::First).await });
+    until("the first collection waits", || app.state.back.waits.borrow().is_some()).await;
+    let why = soon(app.collect_steward_now()).await.unwrap_err();
+    assert!(why.to_string().starts_with(WHY), "{why:#}");
+    assert!(!first.is_finished(), "it still waits");
+    app.stop_back();
+    first.await.unwrap().unwrap();
+}

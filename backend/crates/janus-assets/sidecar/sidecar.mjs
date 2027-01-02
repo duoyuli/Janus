@@ -20,13 +20,13 @@
 // Janus kept ("summary":"…"|null), and each run begins with
 //
 //   {"type":"prompt","system":"…","tools":[…],"before":[{"id":"…","role":"user"|"assistant"|"notice","text":"…"}],
-//    "now":"…","messages":[{"id":"…","text":"…","images":[…]}]}
+//    "now":"…","messages":[{"id":"…","text":"…","images":[…]}],"patience":{…}|absent}
 //
 // (`before`: what came into the conversation since, the agent's own words aside; a `notice` is what
 // Janus wrote in, such as a team's message: neither the person's words nor the agent's; `now`: how
 // things stand, in Janus's words, for this run alone, put before its messages in a mark that no
 // other text the model is sent can carry: `forModel`). A message the
-// person writes while a run goes is put into it ({"type":"steer","message":{…}}), answered with
+// person writes while a run goes is put into it ({"type":"steer","message":{…},"patience":{…}|absent}), answered with
 // {"type":"steered","id":"…","ok":true|false} (false once the run is over: Janus prompts it next).
 // Each answer the model finishes goes to Janus as {"type":"reply","id":"…","to":"<message id>",
 // "text":"…"} and waits for its id ({"type":"result","id":"…","text":"<reply id>"}); the run ends
@@ -42,7 +42,8 @@
 // an answer goes nowhere. Before each wait goes {"type":"waiting","ms":…,"tries":…,"message":"…",
 // "status":…,"reason":"…"}, and {"type":"working"} once the model writes again. Past `patience.ms` in
 // all, or for an error that stays, it ends as an `error` that says the same of its last request
-// (`failureOf`). With no `patience` nothing is waited out.
+// (`failureOf`). With no `patience` nothing is waited out. A `prompt` may say its run's own, and a
+// `steer` a shorter one for what is left of it: somebody waits for that answer who cannot see the wait.
 //
 // A line it cannot make out is never passed over, which would leave Janus waiting for an answer
 // to it: it says {"type":"unreadable"} and exits. What the line held is said nowhere.
@@ -188,16 +189,71 @@ function askedToWait(headers, said) {
   return Number.parseFloat(n) * (unit === "ms" ? 1 : 1000);
 }
 
+// What pi, the providers' SDKs and Node say, in words of their own, of an answer that had begun: all the log
+// has of one. What follows them may be the provider's, and so the person's, words.
+const OWN_WORDS = new RegExp(
+  `^(?:${[
+    "Anthropic stream ended (?:before message_stop|without a stop reason)",
+    "Could not parse Anthropic SSE event (?:message|content_block)_(?:start|delta|stop)",
+    "Attempted to iterate over an? (?:Anthropic )?response with no body",
+    "Anthropic performed an unsupported mid-output model fallback",
+    "Claude's output did not match a strict schema",
+    "Error reading response: malformed server-sent event JSON",
+    "Stream ended without finish_reason",
+    "Provider returned an error stop reason",
+    "Provider finish_reason",
+    "Provider stopped with",
+    "OpenRouter returned an empty response",
+    "OpenAI Responses stream ended (?:before a terminal response event|without a stop reason)",
+    "OpenAI Responses stream completed with an unfinished tool call",
+    "Response incomplete",
+    "Unhandled stop reason",
+    "Unknown error \\(no error details in response\\)",
+    "An unknown error occurred",
+    "terminated",
+    "the model gave no reason",
+  ].join("|")})`,
+);
+// How a connection broke, as Node names it.
+const BROKE = /\b(?:ECONN(?:RESET|REFUSED|ABORTED)|ETIMEDOUT|EPIPE|E(?:HOST|NET)UNREACH|UND_ERR_(?:SOCKET|(?:BODY|HEADERS|CONNECT)_TIMEOUT))\b/g;
+// What a provider may name an error by; anything else in its place is not taken for a code.
+const CODE = /^[\w.-]{1,60}$/;
+
+// The codes in the body of an error, which `said` is or holds after the status, where providers put them:
+// nowhere deeper, since some send back the request, which holds what was said.
+function codesIn(said) {
+  const body = /^(?:\d{3}:? |\w+ API error \(\d{3}\): )?(\{[^]*)/.exec(said)?.[1];
+  for (const text of body ? [body, body.split("\n")[0]] : []) {
+    try {
+      const all = JSON.parse(text);
+      const e = all.error && typeof all.error === "object" ? all.error : all;
+      return [e.type, e.code, e.status].filter((c) => ["string", "number"].includes(typeof c)).map(String);
+    } catch {
+      // pi cuts a long body short, and may put more after it.
+    }
+  }
+  return [];
+}
+
 // What `m` failed with, for a log: enough to tell one cause from another, and nothing of the key or
-// of what was said. Of an error's body only its codes, and its words only where no server wrote them,
-// without what they quote.
-function reasonOf(m, status, key) {
-  const said = m.errorMessage.split("data=")[0];
-  const codes = [...said.matchAll(/"(?:type|code)"\s*:\s*"?([\w.-]{1,60})|\b(E[A-Z]{3,}|(?:UND_)?ERR_\w+)\b/g)];
-  const words = status ? "" : m.rawStopReason === "refusal" ? "refusal" : said.split(/[{<]/)[0].replaceAll(/"[^"]*"?/g, "…");
-  const all = [status, ...new Set(codes.map((c) => c[1] ?? c[2])), words.replaceAll(/\s+/g, " ").trim().slice(0, 160)];
-  const line = all.filter(Boolean).join(" ") || "no reason given";
-  return key ? line.replaceAll(key, "…") : line;
+// of what was said. `response`: what the provider answered with, if it did. What it wrote itself, with an HTTP error
+// or in the middle of an answer, is never here, only its codes; words are, where it cannot have written them.
+function reasonOf(m, response, key) {
+  const said = m.errorMessage;
+  const codes = codesIn(said);
+  let words = "";
+  if (!response) words = said.split(/[{<]/)[0].replaceAll(/"[^"]*"?/g, "…");
+  else if (response.status >= 400) codes.unshift(String(response.status));
+  else {
+    // The Responses format's errors: pi puts the code before the provider's words.
+    const before = /^Error Code ([^:]*): /.exec(said) ?? (m.rawStopReason === "failed" && /^([^:]*): /.exec(said));
+    codes.push(m.rawStopReason, before?.[1], ...(said.match(BROKE) ?? []));
+    words = OWN_WORDS.exec(said)?.[0] ?? "";
+  }
+  const named = new Set(codes.filter((c) => CODE.test(c ?? "")));
+  const line = [...named, words.replaceAll(/\s+/g, " ").trim().slice(0, 160)].filter(Boolean).join(" ");
+  const shown = line || (response ? "an error in the provider's own words" : "no reason given");
+  return key ? shown.replaceAll(key, "…") : shown;
 }
 
 // Wait `ms`; false when `signal` gives it up before.
@@ -283,6 +339,8 @@ async function run(start) {
   // and the last failure. A request that goes well ends it.
   const calm = () => ({ since: null, tries: 0, last: null });
   let trouble = calm();
+  // How long the run under way waits that out.
+  let patience = start.patience;
   // Ask the model through pi, and again while what went wrong passes by itself (`passes`): after as
   // long as the provider says, else longer each time. pi's own `retryAssistantCall` does not hear how
   // long a provider says, and counts tries where a run has so much time. `told`: Janus hears of it,
@@ -305,10 +363,11 @@ async function run(start) {
         trouble.since ??= performance.now();
         trouble.tries += 1;
         const passing = !isContextOverflow(m, chosen.contextWindow) && passes(m, status);
-        const last = { message: m.errorMessage, status, passing, tries: trouble.tries, reason: reasonOf(m, status, start.key) };
+        const last = { message: m.errorMessage, status, passing, tries: trouble.tries, reason: reasonOf(m, response, start.key) };
         trouble.last = last;
-        if (!start.patience || !passing) return m;
-        const { ms: most, firstMs } = start.patience;
+        const whole = told ? patience : start.patience;
+        if (!whole || !passing) return m;
+        const { ms: most, firstMs } = whole;
         const asked = askedToWait(response?.headers ?? {}, m.errorMessage);
         const own = Math.min(firstMs * 2 ** (trouble.tries - 1), LONGEST_WAIT_MS) * (1 - Math.random() * 0.25);
         const ms = Math.round(Number.isNaN(asked) ? own : Math.max(asked, firstMs));
@@ -506,10 +565,12 @@ async function run(start) {
     if (msg.type === "steer") {
       const ok = open;
       if (ok) agent.steer(said(msg.message));
+      if (ok && msg.patience && patience) patience = { ...patience, ms: Math.min(patience.ms, msg.patience.ms) };
       send({ type: "steered", id: msg.message?.id, ok });
       return;
     }
     open = true;
+    patience = msg.patience ?? start.patience;
     giveUp();
     runs = runs.then(async () => {
       // The system message is the run's own; the conversation after it stays as it is, but for

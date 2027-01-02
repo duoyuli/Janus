@@ -566,13 +566,15 @@ fn sessions(
 }
 
 /// When a connector is collected: on the minute's tick once it is due (its `every`),
-/// or now, as the person asked or before a look (still not twice in a minute). Other sources are
+/// or now, before a look or as the person asked (still not twice in a minute). Other sources are
 /// read whenever they are collected. When one began on its own is on record, so a restart neither
 /// starts its interval over nor leaves out one missed (`janus_kernel::when`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pace {
     WhenDue,
     Now,
+    /// Now, and the person waits for how it went.
+    Asked,
     /// Just connected, or switched to collecting: at once, and on its own from then on.
     First,
 }
@@ -587,7 +589,9 @@ pub struct AppAsked {
 impl Steward {
     /// Collect every source now, as the person asked (「现在收一遍」): connected accounts too, by
     /// the collecting agent. One at a time; the page's button says it is under way (`look`) until
-    /// it is done, even when the person's request went away before.
+    /// it is done, even when the person's request went away before. An error when the model could not
+    /// be asked, by it or by a collection of the accounts under way: nothing came of them then, whatever else
+    /// was collected.
     pub async fn collect_steward_now(self: &Arc<Self>) -> Result<Value> {
         let Some(now) = self.state.collecting_now.raise() else { anyhow::bail!("正在收，等这一遍收完") };
         self.steward_changed();
@@ -600,7 +604,7 @@ impl Steward {
         };
         tokio::spawn(async move {
             let _done = done;
-            app.collect_steward(SourceKind::ALL, Pace::Now).await
+            app.collect_steward(SourceKind::ALL, Pace::Asked).await
         })
         .await?
     }
@@ -699,7 +703,7 @@ impl Steward {
     /// the person asked for it, so one cut off half way is known after a restart.
     pub(crate) fn note_collecting(&self, id: &str, pace: Pace, t: &Try) -> Result<()> {
         match pace {
-            Pace::Now => Ok(()),
+            Pace::Now | Pace::Asked => Ok(()),
             Pace::WhenDue | Pace::First => self.keep_check(id, |db| db.note_check(id, t)),
         }
     }

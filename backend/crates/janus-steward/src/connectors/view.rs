@@ -202,8 +202,19 @@ pub struct PrivacyAsk {
 
 /// What `fault` of connector `c` (source `id`), whose last collection said `error`, means and what
 /// to do.
-pub(crate) fn connector_problem(id: &str, c: &Connector, fault: Fault, error: &str, l: Lang) -> Problem {
+pub(crate) fn connector_problem(
+    id: &str,
+    c: &Connector,
+    fault: Fault,
+    error: Option<&anyhow::Error>,
+    l: Lang,
+) -> Problem {
+    // The account was reached and the model was not: what it says is of that.
+    if let (Fault::Down, Some(p)) = (fault, error.and_then(|e| e.downcast_ref::<Problem>())) {
+        return p.clone();
+    }
     let name = c.preset.name(l);
+    let error = &error.map(|e| format!("{e:#}")).unwrap_or_default();
     let at = (janus_base::problem::Place::StewardSources, Some(id));
     match fault {
         Fault::Login if c.way == super::Way::Apple => Problem::user(
@@ -285,6 +296,18 @@ impl Steward {
                     got.and_then(|g| g.said()).unwrap_or_default()
                 ),
             ),
+            // The account was reached; the model was not (`connector_problem`).
+            (_, Some(Fault::Down)) if got.and_then(Collected::error).is_some_and(|e| e.is::<Problem>()) => (
+                "down",
+                tr!(l, "没收成", "Not collected"),
+                tr!(
+                    l,
+                    "{} 没收成：{}",
+                    "Not collected {}: {}",
+                    when.clone().unwrap_or_default(),
+                    got.and_then(|g| g.said()).unwrap_or_default()
+                ),
+            ),
             (_, Some(Fault::Down)) => (
                 "down",
                 tr!(l, "连不上", "Unreachable"),
@@ -360,8 +383,8 @@ impl Steward {
             ),
         };
         // What a fault means and what to do, for the card to show under its line.
-        let said = got.and_then(|g| g.said()).unwrap_or_default();
-        let problem = fault.filter(|_| s.enabled).map(|fault| connector_problem(&s.id, c, fault, &said, l));
+        let error = got.and_then(Collected::error).map(|e| e.as_ref());
+        let problem = fault.filter(|_| s.enabled).map(|fault| connector_problem(&s.id, c, fault, error, l));
         // What was skipped this week, newest first, each with collecting its kind from then on.
         let skipped: Vec<Value> = self
             .k

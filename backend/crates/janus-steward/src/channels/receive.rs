@@ -13,6 +13,7 @@ use super::files::{self, Attached};
 use super::{Channel, Creds, Later, Told, Traits, Trouble, WAITS_FOR};
 use crate::Steward;
 use crate::agent::conversation::Asked;
+use crate::sidecar::PATIENCE;
 use crate::store::StewardDb;
 use crate::store::channels::{ChannelIn, ChannelKind, ChannelsDb, Delivery, Lapse, Lapsed, OutboxKind};
 use crate::store::files::Receipt;
@@ -480,7 +481,7 @@ impl Steward {
             // message is taken in while the steward answers this one.
             let era = conn.era;
             let app = self.clone();
-            let asked = self.steward_ask(&said, move || app.channel_live(kind, era), None);
+            let asked = self.steward_ask(&said, move || app.channel_live(kind, era), None, PATIENCE);
             let (app, conn) = (self.clone(), conn.clone());
             answering.spawn(async move {
                 let outcome = app.answer_one(&conn, &said.id, asked, &to).await;

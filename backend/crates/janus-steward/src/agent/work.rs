@@ -12,8 +12,9 @@
 
 use crate::Steward;
 use crate::agent::conversation::{Answer, Waits};
+use crate::agent::model_error::ModelFailure;
 use crate::agent::{prompts, tools};
-use crate::sidecar::NeededBy;
+use crate::sidecar::{NeededBy, PATIENCE};
 use crate::sources::Pace;
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, RevisitedLog, Timed};
@@ -294,6 +295,7 @@ impl Wake {
 struct WakeTalk<'a> {
     app: &'a Arc<Steward>,
     wake: &'a mut Wake,
+    by: NeededBy,
     l: janus_base::lang::Lang,
 }
 
@@ -304,6 +306,13 @@ impl crate::sidecar::Talk for WakeTalk<'_> {
 
     fn stuck(&self) -> bool {
         self.wake.repeats.stuck()
+    }
+
+    fn waits(&mut self, failure: Option<&ModelFailure>) {
+        // A run for the person waits for nothing, so this is the background's.
+        if self.by == NeededBy::Background {
+            self.app.state.back.waits.send_replace(failure.cloned());
+        }
     }
 }
 
@@ -321,7 +330,10 @@ impl Steward {
                         doing.front = None;
                         app.state.talking.waits.send_replace(Waits::default());
                     }
-                    false => doing.back = None,
+                    false => {
+                        doing.back = None;
+                        app.state.back.waits.send_replace(None);
+                    }
                 }
             }
             app.steward_changed();
@@ -334,6 +346,17 @@ impl Steward {
     /// when it ended by itself just then: what it did is not kept on.
     pub(crate) async fn wake_held(
         self: &Arc<Self>,
+        one: &tokio::sync::MutexGuard<'_, ()>,
+        wake: &mut Wake,
+        prompt: String,
+    ) -> Result<String> {
+        self.wake_held_for(NeededBy::Background, one, wake, prompt).await
+    }
+
+    /// `wake_held`, for what the person may be waiting for (`by`).
+    pub(crate) async fn wake_held_for(
+        self: &Arc<Self>,
+        by: NeededBy,
         _one: &tokio::sync::MutexGuard<'_, ()>,
         wake: &mut Wake,
         prompt: String,
@@ -342,7 +365,22 @@ impl Steward {
         let era = self.back_era();
         self.state.doing.lock().unwrap().back = Some(job);
         let _done = self.awake(false);
-        let mut result = self.run_wake(wake, prompt, NeededBy::Background).await;
+        let routine = match &wake.task {
+            Task::Routine(d) => Some(d.era),
+            _ => None,
+        };
+        let stop = async {
+            tokio::select! {
+                () = self.state.back.stops.wait(era) => {}
+                () = async {
+                    match routine {
+                        Some(began) => self.state.routine_stops.wait(began).await,
+                        None => std::future::pending().await,
+                    }
+                } => {}
+            }
+        };
+        let mut result = self.run_wake(wake, prompt, by, stop).await;
         if self.back_stopped(era) {
             result = Err(anyhow::anyhow!("已停止：管家的同意撤回了，或数据删除了"));
         }
@@ -353,35 +391,22 @@ impl Steward {
         result
     }
 
-    /// Run `wake` with `prompt` in a process of its own, in no lane: what a background wake runs
-    /// (stopping the background ends it), and a preview of a collection, for the person. Its last
-    /// words come back.
-    pub(crate) async fn run_wake(self: &Arc<Self>, wake: &mut Wake, prompt: String, by: NeededBy) -> Result<String> {
-        let era = self.back_era();
+    /// Run `wake` with `prompt` in a process of its own, in no lane: what a background wake runs, and a
+    /// preview of a collection. It ends once `stop` is over, and waits for the model's provider as long as
+    /// who it is for (`by`) does. Its last words come back.
+    pub(crate) async fn run_wake(
+        self: &Arc<Self>,
+        wake: &mut Wake,
+        prompt: String,
+        by: NeededBy,
+        stop: impl Future<Output = ()>,
+    ) -> Result<String> {
         // Read once the wake begins: the person may have withdrawn consent meanwhile. One
         // withdrawn after this stops it.
         let settings = self.steward_set_up()?;
         let key = self.steward_key(&settings)?;
         let app = self.clone();
         let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar(by)).await??;
-        let routine = match &wake.task {
-            Task::Routine(d) => Some(d.era),
-            _ => None,
-        };
-        let stop = async {
-            match by {
-                NeededBy::Background => tokio::select! {
-                    () = self.state.back.stops.wait(era) => {}
-                    () = async {
-                        match routine {
-                            Some(began) => self.state.routine_stops.wait(began).await,
-                            None => std::future::pending().await,
-                        }
-                    } => {}
-                },
-                NeededBy::Person => std::future::pending().await,
-            }
-        };
         let l = self.k.language();
         let (system, tools) = match &wake.task {
             Task::Collect(c) => (self.collect_system(c, &settings, l)?, c.definitions(l)),
@@ -397,11 +422,11 @@ impl Steward {
                     "tools": tools,
                     // How a context past the model's window is folded into a summary.
                     "compaction": prompts::compaction(l, false),
-                    "patience": crate::sidecar::patience(),
+                    "patience": by.patience().map(crate::sidecar::patience),
                 }),
             )
             .await;
-        let mut talk = WakeTalk { app: self, wake, l };
+        let mut talk = WakeTalk { app: self, wake, by, l };
         self.run_sidecar(&dir, &start, &mut talk, stop, &settings, l).await
     }
 
@@ -582,7 +607,7 @@ impl Steward {
     /// Put `said`, kept, in line for its answer, and note when it gets none: the error shows on the
     /// page (`note_failure`), and under the message that it was not answered.
     pub(crate) fn answer_in_app(self: &Arc<Self>, said: Message) -> tokio::task::JoinHandle<Result<Option<Answer>>> {
-        let asked = self.steward_ask(&said, || true, None);
+        let asked = self.steward_ask(&said, || true, None, PATIENCE);
         let app = self.clone();
         tokio::spawn(async move {
             let answer = asked.answer().await;
