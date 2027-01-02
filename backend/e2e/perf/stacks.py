@@ -78,9 +78,10 @@ def plain(name):
 
 # ---- Windows ----
 
-def nettrace(data):
-    """.NET 写的 `.nettrace` 里，界面线程的栈；它是采样里总有 `Application.Start` 的那条线程。"""
-    stacks, methods, samples = _blocks(data)
+def nettrace(data, between=None):
+    """.NET 写的 `.nettrace` 里，界面线程的栈；它是采样里总有 `Application.Start` 的那条线程。`between` 是只看哪一段，
+    Python 的 `perf_counter_ns` 的开始和结束：Windows 上两边读的是同一个时钟。"""
+    stacks, methods, samples, hertz = _blocks(data)
     methods.sort()
     starts = [m[0] for m in methods]
 
@@ -90,24 +91,27 @@ def nettrace(data):
         # `Main` 一直在最外面，界面线程闲着时也在。
         return Frame(known, known.startswith("Janus.") and not known.endswith(".Main"))
     named = {id_: tuple(name(ip) for ip in reversed(ips)) for id_, ips in stacks.items()}
-    threads = collections.Counter(thread for thread, stack in samples if any(f.name.endswith("Application.Start") for f in named.get(stack, ())))
+    threads = collections.Counter(thread for _, thread, stack in samples if any(f.name.endswith("Application.Start") for f in named.get(stack, ())))
     if not threads:
         raise ValueError("采样里没有界面线程：函数名没有写下来")
     ui = threads.most_common(1)[0][0]
-    return [(n, named[stack]) for stack, n in collections.Counter(s for t, s in samples if t == ui and s in named).items()]
+    first, last = (ns * hertz // 10**9 for ns in between) if between else (0, 1 << 64)
+    return [(n, named[stack]) for stack, n in collections.Counter(s for at, t, s in samples if t == ui and s in named and first <= at <= last).items()]
 
 
 def _blocks(d):
     """格式见 dotnet/diagnostics 的 NetTraceFormat.md（第 4 版）。"""
     if d[:8] != b"Nettrace":
         raise ValueError("不是 .nettrace")
-    meta, stacks, methods, samples = {}, {}, [], []
+    meta, stacks, methods, samples, hertz = {}, {}, [], [], 10**7
     p = 12 + struct.unpack_from("<i", d, 8)[0]
     while d[p:p + 3] == b"\5\5\1":
         size, = struct.unpack_from("<i", d, p + 11)
         kind = d[p + 15:p + 15 + size].decode()
         p += 16 + size
         if kind == "Trace":
+            # 年月日等 16 字节、开始时的时钟 8 字节，然后是时钟每秒走多少。
+            hertz, = struct.unpack_from("<q", d, p + 24)
             p += 48 + 1
             continue
         size, = struct.unpack_from("<i", d, p)
@@ -118,7 +122,7 @@ def _blocks(d):
             break
         p += size + 1
         if kind == "MetadataBlock":
-            for _, _, _, payload in _events(block):
+            for _, _, _, _, payload in _events(block):
                 provider, at = _word(payload, 4)
                 meta[struct.unpack_from("<i", payload)[0]] = provider, struct.unpack_from("<i", payload, at)[0]
         elif kind == "StackBlock":
@@ -129,24 +133,24 @@ def _blocks(d):
                 stacks[first + n] = struct.unpack_from(f"<{size // 8}Q", block, at + 4)
                 at += 4 + size
         elif kind == "EventBlock":
-            for event, thread, stack, payload in _events(block):
+            for event, at, thread, stack, payload in _events(block):
                 provider, id_ = meta[event]
                 if provider == "Microsoft-DotNETCore-SampleProfiler":
-                    samples.append((thread, stack))
+                    samples.append((at, thread, stack))
                 # 编译时写的是 143，结束时补写的是 Rundown 的 144。
                 elif (provider, id_) in (("Microsoft-Windows-DotNETRuntime", 143), ("Microsoft-Windows-DotNETRuntimeRundown", 144)):
                     start, size = struct.unpack_from("<QI", payload, 16)
-                    space, at = _word(payload, 36)
-                    methods.append((start, size, f"{space}.{_word(payload, at)[0]}"))
-    return stacks, methods, samples
+                    space, next_ = _word(payload, 36)
+                    methods.append((start, size, f"{space}.{_word(payload, next_)[0]}"))
+    return stacks, methods, samples, hertz
 
 
 def _events(b):
-    """一块里的事件：(种类, 线程, 栈, 内容)。每个事件只写和上一个不同的地方。"""
+    """一块里的事件：(种类, 什么时候, 线程, 栈, 内容)。每个事件只写和上一个不同的地方。"""
     p, flags = struct.unpack_from("<hh", b)
     if not flags & 1:
         raise ValueError("没见过的事件格式")
-    event = thread = stack = size = 0
+    event = at = thread = stack = size = 0
     while p < len(b):
         has = b[p]
         p += 1
@@ -159,11 +163,13 @@ def _events(b):
             thread, p = _number(b, p)
         if has & 8:
             stack, p = _number(b, p)
-        _, p = _number(b, p)
+        later, p = _number(b, p)
+        # 事件按线程排，时间会往回走：差是无符号数绕回来的。
+        at = (at + later) & 0xFFFFFFFFFFFFFFFF
         p += 16 * bool(has & 16) + 16 * bool(has & 32)
         if has & 128:
             size, p = _number(b, p)
-        yield event & 0x7FFFFFFF, thread, stack, b[p:p + size]
+        yield event & 0x7FFFFFFF, at, thread, stack, b[p:p + size]
         p += size
 
 
@@ -185,6 +191,14 @@ def _word(b, p):
 
 
 # ---- 比较 ----
+
+WAITING = re.compile(r"mach_msg\w*|__psynch\w+|kevent\w*|__semwait\w+|__select\w*|semaphore_wait_trap|swtch_pri|.*\bApplication\.Start")
+
+
+def busy(stacks):
+    """去掉等着的时候采到的。Windows 上还去掉停在 `Application.Start` 里的：那时在跑的是 XAML 自己，或者什么也没跑，分不出来。"""
+    return [(n, frames) for n, frames in stacks if not WAITING.fullmatch(frames[-1].name)]
+
 
 def spent(stacks, cost=None, ours=True):
     """{函数: 花掉的}。`ours` 时算在最里面的那个 Janus 函数上，不在它的代码里的不算；否则算在真正在跑的那个函数上。

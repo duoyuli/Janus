@@ -11,9 +11,12 @@ import unittest
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "perf"))
 import compare  # noqa: E402
+import inside  # noqa: E402
 import judge  # noqa: E402
 import report  # noqa: E402
+import scenes  # noqa: E402
 import stacks  # noqa: E402
+import versions  # noqa: E402
 from judge import Kind  # noqa: E402
 
 CPU, COUNT, LONGEST = (judge.JUDGED[k] for k in ("cpu", "instructions", "longest"))
@@ -283,8 +286,60 @@ class ReportTest(unittest.TestCase):
     def test_a_floor_not_measured_is_not_a_ratio(self):
         measured = {"面板": {"work50": [6.9, 7.1, 7.0]}, "对话": {"work50": [2.0]}, "空列表": {"work50": [3.5]}, "空视图": {"work50": [None]}}
         said = report.floors(measured, {"面板": "空列表", "对话": "空视图"})
-        self.assertIn("| 面板 | 7 ms | 84% | 3.5 ms | 2.0 |", said)
-        self.assertIn("| 对话 | 2 ms | 24% | 没有 | 没有 |", said)
+        self.assertIn("| 面板 | 每帧 | 7 ms | 84% | 3.5 ms | 2.0 |", said)
+        self.assertIn("| 对话 | 每帧 | 2 ms | 24% | 没有 | 没有 |", said)
+
+
+class LaidTest(unittest.TestCase):
+    """测量代码只在要量的那份源码里。"""
+
+    def test_what_a_person_installs_has_no_way_to_measure(self):
+        sources = versions.git("grep", "-lE", r'JANUS_E2E_SMOOTH|case "smooth"|JanusBench|timeStart|TimeStart\(', "--", f"{versions.MAC}/Sources", f"{versions.MAC}/Package.swift", f"{versions.WINDOWS}/src", ok=(0, 1))
+        self.assertEqual(sources, "")
+
+    def test_the_hooks_find_their_place_in_todays_drivers(self):
+        for overlay, driver in ((versions.mac_app(), f"{versions.MAC}/Sources/JanusDriver/Snapshots.swift"), (versions.windows_app(), f"{versions.WINDOWS}/src/Janus.Driver/Snapshots.cs")):
+            commit = versions.laid(None, overlay)
+            self.assertIn('case "smooth": await', versions.git("show", f"{commit}:{driver}"))
+            for path in overlay.files:
+                self.assertTrue(versions.git("show", f"{commit}:{path}"))
+
+    def test_a_hook_without_its_place_is_said_not_left_out(self):
+        nowhere = versions.Overlay(edits={"justfile": [(r"no such line anywhere \d{9}", "", 1)]})
+        with self.assertRaises(versions.Failure):
+            versions.laid(None, nowhere)
+
+    def test_groups_that_do_not_compile_are_left_out_together(self):
+        whole, without = versions.mac_bench(), versions.mac_bench({"Diff"})
+        self.assertIn("diffCases", "".join(whole.texts.values()))
+        self.assertNotIn("diffCases", "".join(without.texts.values()))
+        self.assertFalse([p for p in without.files if "Diff" in p or p.endswith("Measured.swift")])
+
+    def test_laying_changes_nothing_here(self):
+        before = versions.git("status", "--porcelain"), versions.git("rev-parse", "HEAD")
+        versions.laid(None, versions.windows_app())
+        self.assertEqual(before, (versions.git("status", "--porcelain"), versions.git("rev-parse", "HEAD")))
+
+
+class SceneTest(unittest.TestCase):
+    def test_scenes_have_names_of_their_own(self):
+        names = [n for s in scenes.scenes() for n in s.names]
+        self.assertEqual(len(names), len(set(names)))
+
+    def test_every_way_to_measure_is_judged_by_something(self):
+        for scene in scenes.scenes():
+            for how in filter(None, (scene.how, scene.back)):
+                metrics = scenes.kept(how, {})
+                self.assertTrue(metrics, scene.name)
+                self.assertLessEqual(set(metrics), set(judge.JUDGED), scene.name)
+
+    def test_what_was_not_told_is_missing_not_zero(self):
+        self.assertIsNone(scenes.kept("scroll 1,1", {"work50": 1.0})["work95"])
+
+    def test_every_floor_is_measured_with_what_stands_on_it(self):
+        names, need = inside.chosen(["改动-打开"], False)
+        self.assertIn("空面板-打开", names)
+        self.assertEqual(need, ["long_chat"])
 
 
 if __name__ == "__main__":

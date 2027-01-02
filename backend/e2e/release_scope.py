@@ -182,7 +182,7 @@ AREAS = (
 DRIVING = Area("测试的驱动", rf"^backend/(e2e/(lib|system|stand_in\w*|model_api|shell_env|windows/run_scenarios)\.py|testdata/fake_)|^frontend/macos/e2e/[^/]+\.py|^frontend/macos/e2e/scenarios/__init__\.py"
                rf"|{SWIFT}Driver/|{CS}Driver/|^frontend/windows/e2e/product\.py", ("setup", "goal-claude"), ("first-path",), ("setup",))
 # Not in the product: documents, the tests and what drives them. What tests a release without scenarios runs every time.
-OUTSIDE = re.compile(rf"^[^/]+$|^(docs|examples|\.agents|\.claude|\.github)/|^backend/(e2e|testdata)/|^backend/crates/janus-(architecture|bench)/|^frontend/macos/Sources/JanusBench/|/(tests|testkit|flow_tests)/|(tests?|testkit)\.rs$"
+OUTSIDE = re.compile(rf"^[^/]+$|^(docs|examples|\.agents|\.claude|\.github)/|^backend/(e2e|testdata)/|^backend/crates/janus-(architecture|bench)/|^frontend/(macos|windows)/perf/|/(tests|testkit|flow_tests)/|(tests?|testkit)\.rs$"
                      rf"|\.test\.mjs$|stand-in|^frontend/macos/(Tests|e2e)/|^frontend/windows/(tests|e2e)/|{SWIFT}Driver/|{CS}Driver/|/\.(gitignore|editorconfig)$")
 
 

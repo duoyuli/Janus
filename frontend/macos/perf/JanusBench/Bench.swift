@@ -29,11 +29,11 @@ import JanusDesign
                 let work = one.make(n)
                 if let going {
                     let end = Date(timeIntervalSinceNow: going)
-                    while Date() < end { autoreleasepool(invoking: work) }
+                    while Date() < end { autoreleasepool { work() } }
                     continue
                 }
                 let (times, cost) = Cost.of(work)
-                print(#"{"name":"\#(one.name)","size":\#(n),"of":"\#(one.of)","times":\#(times),"instructions":\#(cost.instructions),"cycles":\#(cost.cycles),"cpuNs":\#(cost.cpuNs)}"#)
+                print(#"{"name":"\#(one.name)","size":\#(n),"of":"\#(one.of)","times":\#(times),"shown":\#(one.shown),"instructions":\#(cost.instructions),"cycles":\#(cost.cycles),"cpuNs":\#(cost.cpuNs)}"#)
             }
         }
     }

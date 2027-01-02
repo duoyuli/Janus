@@ -1,4 +1,4 @@
-import Darwin
+import Foundation
 
 /// What a piece of work cost: the instructions and cycles this process retired, and the time it held a processor.
 struct Cost {
@@ -17,7 +17,7 @@ struct Cost {
     @MainActor static func of(_ work: () -> Void) -> (times: Int, cost: Cost) {
         func round(_ times: Int) -> Cost {
             let before = now()
-            for _ in 0..<times { autoreleasepool(invoking: work) }
+            for _ in 0..<times { autoreleasepool { work() } }
             return now() - before
         }
         // What is made once and kept is not in it.
@@ -28,7 +28,7 @@ struct Cost {
         return (times, Cost(instructions: all.map(\.instructions).min()! / n, cycles: all.map(\.cycles).min()! / n, cpuNs: all.map(\.cpuNs).min()! / n))
     }
 
-    private static func - (a: Cost, b: Cost) -> Cost {
+    static func - (a: Cost, b: Cost) -> Cost {
         Cost(instructions: a.instructions - b.instructions, cycles: a.cycles - b.cycles, cpuNs: a.cpuNs - b.cpuNs)
     }
 }

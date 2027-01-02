@@ -20,7 +20,7 @@ package enum DiffWindow {
 }
 
 /// One diff to read and comment on, with `top` over its files in the same scroll.
-package struct DiffReviewView<Top: View>: View {
+struct DiffReviewView<Top: View>: View {
     let run: RecordModel
     @Bindable var review: DiffReview
     /// Opens the review in a window of its own, from a chat's first heading.
@@ -30,11 +30,7 @@ package struct DiffReviewView<Top: View>: View {
     @Local private var opened: [Int: Bool] = [:]
     @Local private var sent: String?
 
-    package init(run: RecordModel, review: DiffReview, inWindow: (() -> Void)? = nil, @ViewBuilder top: () -> Top) {
-        (self.run, self.review, self.inWindow, self.top) = (run, review, inWindow, top())
-    }
-
-    package var body: some View {
+    var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {

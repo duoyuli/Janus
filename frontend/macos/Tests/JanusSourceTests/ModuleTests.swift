@@ -23,7 +23,6 @@ private let allowed: [String: Set<String>] = [
     "JanusDriver": lower(5).union(["JanusShell"]),
     "Janus": lower(6).union(["JanusDriver"]),
     "janus-apple": [],
-    "JanusBench": lower(4),
     "JanusTests": lower(6).union(["JanusDriver"]),
     "JanusSourceTests": [],
 ]

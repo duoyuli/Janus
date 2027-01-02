@@ -90,6 +90,14 @@ replies:
 fmt:
     cd backend && cargo fmt
 
+# 小基准：解析、排版、列表滚动和服务端热点各花多少指令，和从 main 分出来的地方比，本机约两分钟，不开窗口（--against 版本、--only 词、--alone、--sample、--blank）
+perf *args:
+    python3 -I backend/e2e/perf/bench.py {{args}}
+
+# 产品场景：在虚拟机里滑动、开关、打字、边写边显示，新旧交替着比（--windows、--against 版本、--only 词、--all、--alone、--sample、--blank）
+perf-app *args:
+    python3 -I backend/e2e/perf/perf_app.py {{args}}
+
 # 格式和 Clippy 检查，提交前运行
 lint: && clippy
     cd backend && cargo fmt --check

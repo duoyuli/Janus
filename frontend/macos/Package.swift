@@ -53,8 +53,6 @@ let package = Package(
         // depend on the libraries: a test target that depends on an executable makes SwiftPM
         // compile the whole app a second time, for testing.
         .executableTarget(name: "Janus", dependencies: ["JanusBase", "JanusPlatform", "JanusDesign", "JanusState", "JanusShell", "JanusDriver"]),
-        // What the interface's hot paths cost, without a window on screen (`just bench`).
-        .executableTarget(name: "JanusBench", dependencies: ["JanusBase", "JanusWire", "JanusDesign", "JanusPlatform", "JanusState", "JanusSession"]),
         // The steward's reader of Calendar, Reminders and Notes, run by the server from Janus.app.
         .executableTarget(name: "janus-apple", path: "Sources/JanusApple"),
         // What the app does, through its modules.

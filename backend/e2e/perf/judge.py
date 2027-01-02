@@ -5,6 +5,9 @@
 比的是名次，不是平均数：个别一轮被别的任务打断，或者数值分成两堆，都不会算成变化。
 """
 
+# Mac 虚拟机里的 Python 是 3.9：写在字段后面的类型不求值。
+from __future__ import annotations
+
 import functools
 import math
 import statistics
@@ -32,7 +35,12 @@ class Metric:
 # 写在这里的才下结论，其他的只列出来。
 JUDGED = {
     "instructions": Metric("指令数", "", 0.005),
+    # 经过窗口的：里面没有 Janus 代码的空列表，换一份构建也会差 1% 左右。
+    "shown": Metric("指令数", "", 0.015),
     "cpuNs": Metric("CPU 时间", "ns", 0.03),
+    "ready": Metric("到能用", "ms", 0.05, 30),
+    "process": Metric("整个应用的 CPU", "ms", 0.03, 10),
+    "idle": Metric("空闲时每秒的 CPU", "ms", 0.1, 1, zero=True),
     "cpu": Metric("主线程 CPU", "ms", 0.03, 1),
     "step": Metric("每步", "µs", 0.03, 10),
     "work50": Metric("每帧", "ms", 0.03, 0.1, zero=True),
@@ -135,7 +143,7 @@ def humps(values):
     v = sorted(values)
     if len(v) < 6 or not v[0]:
         return False
-    gap, at = max((y - x, i) for i, (x, y) in enumerate(zip(v, v[1:], strict=False), 1))
+    gap, at = max((y - x, i) for i, (x, y) in enumerate(zip(v, v[1:]), 1))
     low, high = v[:at], v[at:]
     return min(len(low), len(high)) >= 2 and gap > 0.1 * v[0] and gap > 2 * max(low[-1] - low[0], high[-1] - high[0])
 

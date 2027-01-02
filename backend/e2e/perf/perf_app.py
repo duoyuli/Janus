@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""产品场景：真实的应用和服务装满数据，滑动、开关、打字、边写边显示，量每一件花多少，和旧版交替着比。窗口只开在虚拟机里。
+
+    just perf-app                      # Mac 虚拟机，和这个分支从 main 分出来的地方比
+    just perf-app --windows            # Windows 虚拟机
+    just perf-app --against v2027.01.01
+    just perf-app --only 改动 --sample  # 只量名字里有这个词的，再列出时间花在哪些函数上
+    just perf-app --alone              # 只量现在的，开三次应用
+    just perf-app --all                # 不常用的页面也量
+    just perf-app --blank              # 两边都用现在的代码：应该一处变化都没有
+
+变慢和变快的会自动采样。`--here` 在这台 Windows 上直接构建、直接跑，给 GitHub 用：它会打开窗口。
+"""
+# @project-doc docs/operations/20261031-testing.md#running_tests
+
+import argparse
+import concurrent.futures
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+if not hasattr(os, "getuid"):
+    os.getuid = lambda: 0
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.dirname(HERE)]
+
+import versions  # noqa: E402
+from lib import Failure, machine_lock, say, scratch  # noqa: E402
+from versions import MAC, NOW, THEN, WINDOWS  # noqa: E402
+
+INSIDE = "backend/e2e/perf/inside.py"
+# 仓库的代码规范不管盖上去的测量代码，旧版的规范也可能不同。
+PUBLISH = ["dotnet", "publish", "src/Janus", "-c", "Release", "-o", "bin/app", "-p:RunAnalyzers=false", "-p:TreatWarningsAsErrors=false"]
+
+
+def built(version, commit):
+    """Mac 上构建一个版本：(源码在哪, 服务, 应用)。服务和应用都是发布用的优化。"""
+    at = versions.checkout(version, commit)
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        server, app = pool.submit(versions.cargo, at), pool.submit(versions.swift, at, "Janus")
+        return at, server.result()["janus"], app.result()
+
+
+def on_mac(commits, flags, out):
+    """构建在本机，窗口开在虚拟机里。"""
+    sys.path.insert(0, os.path.join(versions.ROOT, MAC, "e2e"))
+    import vm
+    from app import app_files
+    from lib import lower_priority, server_files
+    versions.hold()
+    lower_priority()
+    say("构建（第一次要几分钟，以后只编译改过的）…")
+    began = time.time()
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        made = dict(zip(commits, pool.map(lambda v: built(v, commits[v]), commits)))
+    say(f"  构建好了（{time.time() - began:.0f} 秒）")
+    # 先构建，再排队：占着测试的锁编译，别人只能干等。
+    machine_lock("just perf-app")
+    with vm.machine() as machine, tempfile.TemporaryDirectory(prefix="janus-perf-push-") as tmp:
+        entries, sides = {}, []
+        for version, (_, server, app) in made.items():
+            repo = os.path.join(tmp, version)
+            os.makedirs(repo)
+            packed = versions.git("archive", commits[version], text=False)
+            subprocess.run(["tar", "-xf", "-", "-C", repo], input=packed, check=True)
+            entries.update({f"{version}/repo": repo, **{f"{version}/{to}": at for to, at in {**server_files(server), **app_files(app)}.items()}})
+            sides += [f"--{version}", *(vm.guest_dir("perf", version, *p) for p in (("repo",), ("bin", "janus"), ("app", "Janus")))]
+        machine.push("perf", entries)
+        return machine.run_test("perf", [f"{vm.CLT}/usr/bin/python3", "-I", vm.guest_dir("perf", NOW, "repo", *INSIDE.split("/")), *sides, "--out", vm.guest_dir("perf", "out"), *flags], {}, out)
+
+
+def on_windows(commits, flags, out):
+    """构建和窗口都在 Windows 虚拟机里。"""
+    sys.path.insert(0, os.path.join(versions.ROOT, "backend", "e2e", "windows_vm"))
+    import janus_tests as tests
+    import winvm
+    tests.choose()
+    tests.has_tools()
+    dirs = {NOW: tests.REPO, THEN: f"{tests.RUN}/then"}
+    todo, before = [], ()
+    for version in reversed(list(commits)):
+        # 两个版本先后用同一个输出目录，别人的包只编译一次；编完把程序挪开。
+        kept = f"{tests.RUN}/{version}-server"
+        at = os.path.relpath(dirs[version], tests.REPO).replace(os.sep, "/")
+        todo += [tests.Step(f"service-{version}", f"编译{'旧版' if version == THEN else '新版'}的服务", [
+                    *(tests.TOOLCHAIN if version == NOW else []), (["cargo", "build", "--locked", "--bins"], f"{at}/backend"),
+                    ([tests.PYTHON, "-c", f"import glob, os, shutil; os.makedirs({kept!r}); [shutil.copy(f, {kept!r}) for f in glob.glob({tests.DEBUG + '/*.exe'!r})]"], "")],
+                    before, env={"CARGO_TARGET_DIR": tests.TARGET}),
+                 tests.Step(f"app-{version}", f"编译{'旧版' if version == THEN else '新版'}的应用", [(PUBLISH, f"{at}/{WINDOWS}")])]
+        before = (f"service-{version}",)
+    sides = [x for v in commits for x in (f"--{v}", dirs[v], f"{tests.RUN}/{v}-server/janus.exe", f"{dirs[v]}/{WINDOWS}/bin/app/Janus.exe")]
+    todo.append(tests.Step("perf", "量", [([tests.PYTHON, INSIDE, *sides, "--out", f"{tests.OUT}/perf", *flags], "")], tuple(s.name for s in todo), limit=90 * 60, window=True))
+    with tests.machine(tests.MEMORY_GB, "--force", "--reset", holder="Janus 的性能测量"):
+        tests.put_checkout(commits[NOW])
+        if THEN in commits:
+            with tempfile.TemporaryDirectory(prefix="janus-perf-push-") as tmp:
+                packed = os.path.join(tmp, "then.tar")
+                versions.git("archive", "-o", packed, commits[THEN])
+                winvm.scp(winvm.USER, packed, f"{tests.RUN}/then.tar")
+            winvm.powershell(winvm.USER, f"Set-Location {tests.RUN}; New-Item -ItemType Directory then | Out-Null; tar -xmf then.tar -C then; if ($LASTEXITCODE) {{ throw 'tar' }}; Remove-Item then.tar")
+        came = tests.run_all(todo)
+        tests.collect(Path(out))
+    # 和 Mac 的放在同样的地方。
+    at = os.path.join(out, "report", "perf")
+    if os.path.isdir(at):
+        for name in os.listdir(at):
+            shutil.move(os.path.join(at, name), os.path.join(out, name))
+    failed = [s for s in todo if came[s.name] is None or came[s.name][0]]
+    for step in failed:
+        log = Path(out, "steps", f"{step.name}.log")
+        if log.exists():
+            say(f"--- {step.title}\n" + "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]))
+    return 1 if failed else 0
+
+
+def here(commits, flags, out):
+    """就在这台 Windows 上，给 GitHub 用。"""
+    if sys.platform != "win32" or not os.environ.get("CI"):
+        raise Failure("--here 会打开窗口，只在 GitHub 的 Windows 上用")
+    sides = []
+    for version, commit in commits.items():
+        at = versions.checkout(version, commit)
+        # 两个版本先后用同一个输出目录，别人的包只编译一次。
+        target, kept = os.path.join(versions.BUILDS, "target"), os.path.join(versions.BUILDS, f"{version}-server")
+        subprocess.run(["cargo", "build", "--locked", "--bins"], cwd=os.path.join(at, "backend"), env={**os.environ, "CARGO_TARGET_DIR": target}, check=True)
+        os.makedirs(kept, exist_ok=True)
+        for program in Path(target, "debug").glob("*.exe"):
+            shutil.copy(program, kept)
+        subprocess.run(PUBLISH, cwd=os.path.join(at, WINDOWS), check=True)
+        sides += [f"--{version}", at, os.path.join(kept, "janus.exe"), os.path.join(at, WINDOWS, "bin", "app", "Janus.exe")]
+    return subprocess.run([sys.executable, os.path.join(versions.ROOT, INSIDE), *sides, "--out", out, *flags]).returncode
+
+
+def main():
+    sys.stdout.reconfigure(line_buffering=True)
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--windows", action="store_true", help="在 Windows 虚拟机里量 Windows 应用")
+    p.add_argument("--here", action="store_true", help="就在这台 Windows 上（GitHub 用）")
+    p.add_argument("--against", metavar="版本", help="和哪个提交、分支或标签比；不写是这个分支从 main 分出来的地方")
+    p.add_argument("--only", action="append", default=[], metavar="词")
+    p.add_argument("--all", action="store_true", help="不常用的页面也量")
+    p.add_argument("--alone", action="store_true", help="只量现在的")
+    p.add_argument("--blank", action="store_true", help="两边都用现在的代码，看量法自己会不会误报")
+    p.add_argument("--sample", action="store_true", help="每个场景都列出花在哪些函数上；不写只列变了的")
+    a = p.parse_args()
+    overlay = versions.windows_app() if a.windows or a.here else versions.mac_app()
+    against = None if a.alone or a.blank else a.against or versions.fork()
+    commits = {} if a.alone else {THEN: versions.laid(against, overlay)}
+    commits[NOW] = versions.laid(None, overlay)
+    title = "只量了工作区现在的样子。" if a.alone else "两边都是工作区现在的样子。" if a.blank else f"旧版是 {versions.git('describe', '--always', '--tags', against)}，新版是工作区现在的样子。"
+    flags = [*(x for w in a.only for x in ("--only", w)), *(["--all"] if a.all else []), *(["--sample"] if a.sample else []), "--title", title]
+    out = scratch("janus-perf-")
+    try:
+        code = (here if a.here else on_windows if a.windows else on_mac)(commits, flags, out)
+    except versions.Broken as e:
+        raise Failure(f"编译不过，比不了：\n{e}") from None
+    if os.path.exists(os.path.join(out, "report.md")) and a.windows:
+        with open(os.path.join(out, "report.md"), encoding="utf-8") as f:
+            say("\n" + f.read())
+    say(f"\n报告：{out}")
+    return code
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Failure as e:
+        sys.exit(f"✗ {e}")
