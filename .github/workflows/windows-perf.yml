@@ -48,7 +48,7 @@ jobs:
         run: rustup toolchain install --no-self-update
         working-directory: backend
       # What the stand-in Agents need of Python and Windows has not.
-      - run: python backend/e2e/windows/tests.py --prepare-python
+      - run: python backend/e2e/windows/tests.py --only-prepare-python
       - name: Compare
         shell: bash
         env:
