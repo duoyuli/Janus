@@ -1332,7 +1332,6 @@ dependencies = [
  "axum",
  "janus-base",
  "janus-kernel",
- "serde_json",
  "tokio",
 ]
 
