@@ -150,8 +150,9 @@ fn air(method: &str, params: &Value) -> Option<News> {
     }
 }
 
-/// What Grok calls the turn it begins once a background command or a subagent is done: this and the id of that.
-const GROK_TURNS: [&str; 2] = ["task-completed-", "subagent-completed-"];
+/// What Grok calls the turn it begins by itself: once a background command or a subagent is done, this and the id of
+/// that (never one it had before); on what a command it watches (`monitor`) wrote, this and an id of its own.
+const GROK_TURNS: [&str; 3] = ["task-completed-", "subagent-completed-", "notifications-"];
 
 fn groks_own(turn: &str) -> bool {
     GROK_TURNS.iter().any(|of| turn.starts_with(of))
@@ -286,6 +287,8 @@ mod tests {
         assert_eq!(says("session/update", chunk("task-completed-t1")), Some(began));
         let of_subagent = News::TurnBegan { id: "subagent-completed-k1".into() };
         assert_eq!(says("session/update", chunk("subagent-completed-k1")), Some(of_subagent));
+        let of_monitor = News::TurnBegan { id: "notifications-n1".into() };
+        assert_eq!(says("session/update", chunk("notifications-n1")), Some(of_monitor));
         assert_eq!(says("session/update", chunk("5d3aea66")), None, "a turn Janus asked for");
         let done = |prompt: &str| {
             let usage = json!({ "inputTokens": 100, "outputTokens": 5, "totalTokens": 105, "cachedReadTokens": 40 });
