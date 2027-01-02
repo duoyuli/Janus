@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2027.01.01.1
+
+**Mac 和 Windows**
+
+- 改进：管家连接 Telegram 时，不扫码、直接搜到机器人点「开始」或发消息，它会回一句怎样连接：用电脑上的 Janus 里显示的二维码或链接打开对话，再点「开始」。代码过期了也一样。以前它没有反应，像是坏了。
+
+**Mac and Windows**
+
+- Improved: while the steward is being connected to Telegram, finding the bot by search and pressing Start or writing to it, without the code, now gets a reply on how to connect: open the chat with the code or link shown in Janus on your computer, then press Start. So does a code that has expired. Before, the bot said nothing and seemed broken.
+
 ## 2027.01.01
 
 **Mac 和 Windows**

@@ -29,6 +29,11 @@ const CODE_POLL: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 5 });
 const TAKEN_MAX: u32 = 3;
 /// How many waits for the code to be answered may fail in a row: a proxy may drop one, and the code still holds.
 const FAILED_MAX: u32 = 10;
+/// How many people who write without the code are told how to connect while the bot is being bound, so that
+/// nobody has it write on and on.
+const SHOWN_MAX: usize = 5;
+/// How long telling them may hold up the wait for the code.
+const SHOWN_WITHIN: Duration = if cfg!(test) { Duration::from_millis(200) } else { Duration::from_secs(5) };
 /// How long the rest of an album is waited for: each picture of it is a message of its own.
 const ALBUM: Duration = Duration::from_millis(if cfg!(test) { 30 } else { 600 });
 
@@ -334,6 +339,25 @@ impl Telegram {
         }
     }
 
+    /// Tell whoever wrote one of `got` in their own chat with the bot, without the code, where the code is: each
+    /// once in a binding and `SHOWN_MAX` of them (`shown`, who was). It says nothing of whose Janus this is, and
+    /// makes nobody the one being bound. Not told in time, they are not told again.
+    async fn show_the_way(&self, token: &str, got: &[Value], shown: &mut Vec<String>) {
+        let way = "还没连上。到电脑上的 Janus 里，用那里显示的二维码或链接打开这个对话，再点「开始」。 / \
+                   Not connected yet. Open this chat with the code or link shown in Janus on the computer, then press Start.";
+        let telling = async {
+            for who in got.iter().filter_map(|u| sender(&u["message"])) {
+                if shown.len() < SHOWN_MAX && !shown.contains(&who) {
+                    shown.push(who.clone());
+                    self.tell(token, &who, way.into()).await;
+                }
+            }
+        };
+        if tokio::time::timeout(SHOWN_WITHIN, telling).await.is_err() {
+            super::ChannelKind::Telegram.log("告诉对方怎样连接时等太久，没等到结果");
+        }
+    }
+
     async fn bind_by_token(&self, desk: &Desk) -> Result<Bound, BindError> {
         let token = desk.given("token").to_string();
         if !api::is_token(&token) {
@@ -383,9 +407,9 @@ impl Telegram {
     }
 
     /// Show a code until somebody starts the bot with it: who, and where receiving goes on after. A code is
-    /// answered once, while it is the one shown.
+    /// answered once, while it is the one shown. Who writes anything else is told where the code is.
     async fn answered(&self, desk: &Desk, token: &str, bot: &str) -> Result<(Value, String), BindError> {
-        let (mut cursor, mut taken_by, mut failed) = (String::new(), 0, 0);
+        let (mut cursor, mut taken_by, mut failed, mut shown) = (String::new(), 0, 0, vec![]);
         loop {
             let code = hex(&random_bytes::<16>()?);
             let link = format!("https://t.me/{bot}?start={code}");
@@ -430,6 +454,7 @@ impl Telegram {
                 if let Some(i) = found {
                     return Ok((got[i]["message"]["from"].clone(), cursor));
                 }
+                self.show_the_way(token, &got, &mut shown).await;
                 if CODE_POLL.is_zero() {
                     tokio::time::sleep(BIND_STEP).await;
                 }

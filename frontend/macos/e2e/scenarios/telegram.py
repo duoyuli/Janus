@@ -13,7 +13,7 @@ from stand_in_telegram import ME, SECRET, STRANGER, TOKEN, Telegram
 
 @scenario("telegram", own=True, budget=45)
 def telegram(ctx, c):
-    """管家接 Telegram：设置 › 管家的「聊天渠道」先写明经过 Telegram 的服务器、不是端到端加密，写着去 @BotFather 怎样拿令牌；令牌不对就说不对；粘贴令牌后画出二维码和链接，手机上点了「开始」，应用写出是哪个账号，确认后才连上；令牌只在密钥文件里，不进视图和日志；别人发来的话不进对话，自己的话有回答；草稿和提问下面带按钮，点了就派出、就回答，按钮换成结果，别人点、再点都不起作用；转发来的话不回答提问；在应用里先回答了的，手机上的按钮也换成结果；令牌被撤销时写着怎样重新连接；断开后凭据删掉"""
+    """管家接 Telegram：设置 › 管家的「聊天渠道」先写明经过 Telegram 的服务器、不是端到端加密，写着去 @BotFather 怎样拿令牌；令牌不对就说不对；粘贴令牌后画出二维码和链接，没扫码就找来的人得到一句怎样连接，每人一次，不算绑定；手机上点了「开始」，应用写出是哪个账号，确认后才连上；令牌只在密钥文件里，不进视图和日志；别人发来的话不进对话，自己的话有回答；草稿和提问下面带按钮，点了就派出、就回答，按钮换成结果，别人点、再点都不起作用；转发来的话不回答提问；在应用里先回答了的，手机上的按钮也换成结果；令牌被撤销时写着怎样重新连接；断开后凭据删掉"""
     bot = Telegram()
     try:
         with ctx.private("telegram", JANUS_TELEGRAM_URL=bot.url) as ctx:
@@ -58,7 +58,17 @@ def run(ctx, c, bot):
     b = channel(st["steward"], "telegram")["binding"]
     c(b["qr"].startswith("https://t.me/my_janus_bot?start=") and b["link"]["url"] == b["qr"], "二维码和链接都打开和机器人的对话，带着一次性代码")
     shot(ctx, c, "steward-telegram-scan", "应用：二维码、链接和接下来的几步画出来了（steward-telegram-scan.png）", "open settings:channels")
+    # Found by search, or with a code that is none: told where the code is, each once, and nobody is bound by it.
+    told = lambda: [(b["chat_id"], b["text"]) for m, b in bot.calls if m == "sendMessage" and "还没连上" in b["text"]]
+    bot.says("/start")
     bot.says("/start 0123", STRANGER)
+    wait(lambda: len(told()) == 2, "没带代码的两个人都有回应", 60)
+    bot.says("在吗")
+    bot.says("/start 0123", STRANGER)
+    wait(lambda: not bot.updates, "又说的话收下了", 60)
+    w = channel(ctx.api("GET", "/api/steward?lang=zh"), "telegram")
+    c([who for who, _ in told()] == [str(ME), str(STRANGER)] and "二维码或链接" in told()[0][1] and "Not connected yet" in told()[0][1] and w["binding"]["step"] == "scan",
+      f"没扫码就找来的，回一句怎样连接，每人一次，仍在等扫码（{told()[0][1]}）")
     bot.says("/start " + b["qr"].split("start=")[1])
     st = same("点了开始", lambda w: (w["title"], (w["binding"] or {}).get("who")), want=lambda p: p[1] is not None)
     w = channel(st["steward"], "telegram")
@@ -127,7 +137,8 @@ def run(ctx, c, bot):
     press(ctx, "steward-channel telegram disconnect", "DELETE", "/api/steward/channels/telegram")
     same("断开了", lambda w: w["state"], want=lambda p: p == "off")
     c(not os.path.exists(secret), "断开后回到没连，凭据文件删掉了")
-    c(all(b.get("chat_id", str(ME)) == str(ME) for _, b in bot.calls), "从头到尾只给确认过的账号发过消息")
+    others = [b["text"] for _, b in bot.calls if b.get("chat_id", str(ME)) != str(ME)]
+    c(len(told()) == 2 and others == [told()[1][1]], f"除了绑定时的那一句，从头到尾只给确认过的账号发过消息（{others}）")
     held = []
     for folder, _, files in os.walk(ctx.home):
         for name in files:
