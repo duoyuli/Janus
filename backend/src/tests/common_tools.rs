@@ -12,6 +12,11 @@ use serde_json::Value;
 /// out as its role changes over; one that no longer holds fails the test.
 const NOT_YET: &[(&str, &str)] = &[];
 
+/// What one role alone may give a common tool, by role, tool and parameter: the steward knows the files the
+/// person sent by number only, where the others name a file by where it is.
+const OWN: &[(&str, CommonTool, &str)] =
+    &[("steward", CommonTool::Dispatch, "files"), ("steward", CommonTool::Send, "files")];
+
 /// Every role's tools, as `tools/list` has them.
 fn roles(lang: Lang) -> Vec<(&'static str, Vec<Value>)> {
     let team = |set| janus_runs::board::definitions(set, lang, 4, &BoardWait::SHORT);
@@ -35,9 +40,13 @@ fn tools_of_one_name_are_one_tool() {
             for tool in tools {
                 let Some(common) = CommonTool::parse(tool["name"].as_str().unwrap()) else { continue };
                 // The steward's are listed in its model's own form.
-                let schema = tool.get("inputSchema").unwrap_or(&tool["parameters"]);
+                let mut schema = tool.get("inputSchema").unwrap_or(&tool["parameters"]).clone();
+                for (_, _, own) in OWN.iter().filter(|(r, t, _)| (*r, *t) == (role, common)) {
+                    let taken = schema["properties"].as_object_mut().unwrap().remove(*own);
+                    assert!(taken.is_some(), "{role} {} has no {own} of its own any more", common.as_str());
+                }
                 let said = tool["description"].as_str().unwrap();
-                if *schema != common.parameters(lang) || !said.starts_with(&common.describe(("", ""), lang)) {
+                if schema != common.parameters(lang) || !said.starts_with(&common.describe(("", ""), lang)) {
                     differ.push((role, common.as_str()));
                 }
             }

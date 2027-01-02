@@ -50,7 +50,7 @@ fn merged(name: &str, l: Lang) -> String {
 }
 
 /// Why something did not go to channel `to`; none when it went, or is still on its way.
-pub(super) fn why_unsent(to: ChannelKind, d: Delivery, l: Lang) -> Option<String> {
+pub(crate) fn why_unsent(to: ChannelKind, d: Delivery, l: Lang) -> Option<String> {
     let name = to.name(l);
     Some(match d {
         Delivery::Pending | Delivery::Again | Delivery::Sending | Delivery::Sent | Delivery::Merged => return None,
@@ -63,6 +63,13 @@ pub(super) fn why_unsent(to: ChannelKind, d: Delivery, l: Lang) -> Option<String
         Delivery::Disconnected => tr!(l, "{name}已断开", "{name} was disconnected"),
         Delivery::Interrupted => tr!(l, "Janus 中途停了", "Janus stopped meanwhile"),
         Delivery::Failed => tr!(l, "管家出错了", "the steward failed"),
+        Delivery::TooBig => {
+            let max = to.traits().give_max / crate::channels::MB;
+            tr!(l, "在{name}里最多发 {max} MB 的文件", "files sent to {name} can be up to {max} MB")
+        }
+        Delivery::NotAllowed => {
+            tr!(l, "你在{name}里的机器人还不能发文件", "your bot in {name} may not send files yet")
+        }
     })
 }
 

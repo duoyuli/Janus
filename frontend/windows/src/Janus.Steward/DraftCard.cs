@@ -50,6 +50,7 @@ internal sealed partial class DraftCard : View
             writing ? new("writing", null, () => new TextField(L.Text("要做的事"), to.Goal, Write, lines: 72)) : new("goal", (to.Goal, draft.Title), () => Goal(draft, to.Goal)),
             new("sentence", (places, to.Project, to.Who, place, who), () => Sentence(draft, to, place, who)),
             .. store.Note(draft) is var (note, waits) ? new[] { new Keyed("note", (note, waits), () => StewardParts.Readable(note, Face.Note, waits ? Theme.You : Theme.Faint)) } : [],
+            .. draft.Files is { } files ? new[] { new Keyed("files", files, () => StewardParts.Readable(files, Face.Note, Theme.Dim)) } : [],
             .. draft.Words.Length > 0 ? new[] { new Keyed("words", draft.Words, () => Parts.Facts((L.Text("你的原话"), StewardParts.Readable(draft.Words)))) } : [],
         ]);
         var says = !string.IsNullOrWhiteSpace(to.Goal);

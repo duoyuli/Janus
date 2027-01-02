@@ -415,6 +415,9 @@ impl Steward {
                 at: now,
                 via: crate::store::Via::App,
                 images: vec![],
+                files: vec![],
+                forwarded: None,
+                note: String::new(),
                 looked: vec![],
                 calls: vec![],
                 pages: vec![],
@@ -574,13 +577,14 @@ impl Steward {
             created_at: now,
             decided_at: Some(now),
             // The first message, the goal, is the steward's.
+            files: vec![],
             chat_sends: 1,
         };
         let was = f.sent.as_ref().map(|t| t.run.as_str());
         if !self.k.db.follow_up_sent(&f.id, (project.as_deref(), Some(&sent)), was)? {
             bail!("这条跟进已经交出去了");
         }
-        let started = self.k.db.put_dispatch(&d).and_then(|()| self.start_dispatch_chat(&d, &sent.run, None));
+        let started = self.k.db.put_dispatch(&d).and_then(|()| self.start_dispatch_chat(&d, &sent.run, None, ""));
         if let Err(e) = started {
             janus_base::config::logged(self.k.db.drop_dispatch(&d.id), "follow-up's dispatch not dropped");
             self.put_follow_up_back(f, &sent.run);

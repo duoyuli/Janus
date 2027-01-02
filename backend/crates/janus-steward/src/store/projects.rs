@@ -4,6 +4,7 @@
 //! messages of its conversation (`steward_team_messages`).
 
 use super::channels::{ChannelKind, Delivery, OutboxKind, Sent, put_outbox_in};
+use crate::store::files::HandedFile;
 use crate::store::{Message, Via, add_message_in, wire_or_none};
 use anyhow::Result;
 use janus_base::wire_enum;
@@ -158,6 +159,8 @@ pub struct Dispatch {
     /// on since. The person's own messages there are the rest; once there is one, they took the
     /// chat over and its turns are no longer written into the conversation. Zero for a team.
     pub chat_sends: i64,
+    /// The files the person sent that go with it.
+    pub files: Vec<HandedFile>,
 }
 
 /// One thing a team's run did, told in a message of the steward's conversation: its own, or one
@@ -185,7 +188,7 @@ impl TeamMessageKind {
 }
 
 const DISPATCH: &str = "SELECT id, said, via, said_at, words, project, who, goal, state, code, run_id,
-    created_at, decided_at, chat_sends, source, follow_up FROM steward_dispatches";
+    created_at, decided_at, chat_sends, source, follow_up, files FROM steward_dispatches";
 
 fn dispatch_of(r: &rusqlite::Row) -> rusqlite::Result<Dispatch> {
     let who: String = r.get(6)?;
@@ -208,6 +211,8 @@ fn dispatch_of(r: &rusqlite::Row) -> rusqlite::Result<Dispatch> {
         created_at: r.get(11)?,
         decided_at: r.get(12)?,
         chat_sends: r.get(13)?,
+        files: serde_json::from_str(&r.get::<_, String>(16)?)
+            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(16, rusqlite::types::Type::Text, e.into()))?,
     })
 }
 
@@ -267,12 +272,15 @@ pub trait StewardProjectsDb {
     /// goes. Whether it was still waiting.
     fn claim_draft(&self, d: &Dispatch, run: &str, at: i64) -> Result<bool>;
 
-    /// Draft `id`, claimed, has its run or chat: it is dispatched.
-    fn draft_went(&self, id: &str) -> Result<()>;
+    /// Draft `id`, claimed, has its run or chat, and `files` with it: it is dispatched.
+    fn draft_went(&self, id: &str, files: &[HandedFile]) -> Result<()>;
 
     /// Dispatch `id`, claimed, could not be started: it waits for the person's go, with a number
     /// (`next_draft_code`) when it has none. Not when its run or chat is there after all.
     fn reopen_draft(&self, id: &str, since: i64) -> Result<()>;
+
+    /// The dispatches claimed and not known to have started.
+    fn sending_drafts(&self) -> Result<Vec<Dispatch>>;
 
     /// Settle every draft left going (Janus stopped while sending it, or could not write down how
     /// it went): dispatched when its run or chat is there, so it is never started twice; waiting
@@ -334,8 +342,8 @@ impl StewardProjectsDb for Db {
         };
         self.conn().execute(
             "INSERT INTO steward_dispatches (id, said, via, said_at, words, project, who, goal, state,
-                 code, run_id, created_at, decided_at, chat_sends, source, follow_up)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                 code, run_id, created_at, decided_at, chat_sends, source, follow_up, files)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 d.id,
                 said.id,
@@ -352,7 +360,8 @@ impl StewardProjectsDb for Db {
                 d.decided_at,
                 d.chat_sends,
                 source.as_str(),
-                follow_up
+                follow_up,
+                serde_json::to_string(&d.files)?
             ],
         )?;
         Ok(())
@@ -396,6 +405,14 @@ impl StewardProjectsDb for Db {
         )
     }
 
+    fn sending_drafts(&self) -> Result<Vec<Dispatch>> {
+        self.rows(
+            &format!("{DISPATCH} WHERE state = ?1 ORDER BY created_at, id"),
+            params![DispatchState::Sending.as_str()],
+            dispatch_of,
+        )
+    }
+
     fn next_draft_code(&self, since: i64) -> Result<i64> {
         Ok(self.conn().query_row(&format!("SELECT {NEXT_CODE}"), params![since], |r| r.get(0))?)
     }
@@ -421,10 +438,15 @@ impl StewardProjectsDb for Db {
         Ok(n > 0)
     }
 
-    fn draft_went(&self, id: &str) -> Result<()> {
+    fn draft_went(&self, id: &str, files: &[HandedFile]) -> Result<()> {
         self.conn().execute(
-            "UPDATE steward_dispatches SET state = ?2 WHERE id = ?1 AND state = ?3",
-            params![id, DispatchState::Dispatched.as_str(), DispatchState::Sending.as_str()],
+            "UPDATE steward_dispatches SET state = ?2, files = ?4 WHERE id = ?1 AND state = ?3",
+            params![
+                id,
+                DispatchState::Dispatched.as_str(),
+                DispatchState::Sending.as_str(),
+                serde_json::to_string(files)?
+            ],
         )?;
         Ok(())
     }

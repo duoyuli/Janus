@@ -14,11 +14,11 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 wire_enum! {
     /// A chat app the person can talk to the steward in. What each can do is its own to say
-    /// (`ChannelKind::traits`).
+    /// (`ChannelKind::traits`). They are listed in this order everywhere.
     pub enum ChannelKind {
         Wechat = "wechat",
-        Telegram = "telegram",
         Feishu = "feishu",
+        Telegram = "telegram",
     }
 }
 
@@ -155,6 +155,10 @@ wire_enum! {
         /// A run's note that waited while the channel took nothing, sent in one message with the
         /// others that waited (「期间有 N 件事」).
         Merged = "merged",
+        /// A file larger than the channel lets a bot send (`Traits::give_max`).
+        TooBig = "too_big",
+        /// A file, which the person's own bot there is not allowed to send yet.
+        NotAllowed = "not_allowed",
     }
 }
 
@@ -494,11 +498,11 @@ impl ChannelsDb for Db {
 
     fn unanswered(&self) -> Result<Vec<(super::Message, bool)>> {
         self.rows(
-            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked, m.pages, m.calls, o.outcome = ?3
+            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked, m.pages, m.calls, m.files, m.forwarded, m.note, o.outcome = ?3
              FROM steward_outbox o JOIN steward_messages m ON m.id = o.message
              WHERE o.kind = ?1 AND o.outcome IN (?2, ?3) ORDER BY m.at, m.id",
             params![OutboxKind::Answer.as_str(), Delivery::Pending.as_str(), Delivery::Again.as_str()],
-            |r| Ok((crate::store::message_of(r)?, r.get(9)?)),
+            |r| Ok((crate::store::message_of(r)?, r.get(12)?)),
         )
     }
 

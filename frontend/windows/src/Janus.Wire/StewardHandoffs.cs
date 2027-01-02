@@ -37,6 +37,8 @@ public sealed class StewardDraft(Json j) : Served(j)
     public string Title { get; } = j["title"].Str;
     /// <summary>The person's own words, which go with it.</summary>
     public string Words { get; } = j["words"].Str;
+    /// <summary>The files that go with it, as written; null for none.</summary>
+    public string? Files { get; } = j["files"].String;
     /// <summary>Where it goes and to whom, as written: 「交给 账本 项目的主控」.</summary>
     public string To { get; } = j["to"].Str;
     /// <summary>What happens to it where it goes, as written.</summary>

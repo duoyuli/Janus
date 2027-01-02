@@ -77,7 +77,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             vec![json!({
                 "name": "", "api": "openai", "baseUrl": "", "model": "m", "thinking": "high", "consentedAt": 1, "briefOn": true, "briefAt": 510,
                 "briefPush": false, "pushTo": "wechat", "organizeMinutes": 30, "revisitAt": 180, "keyVersion": "k", "autoDispatch": [], "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
-                "aboutYou": true, "sessionsUntold": false, "chatsUntold": false,
+                "aboutYou": true, "sessionsUntold": false, "chatsUntold": false, "filesUntold": false,
             })],
         ),
         (

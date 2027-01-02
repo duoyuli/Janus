@@ -34,7 +34,7 @@ package struct StewardSettingsView: View {
             StewardModelForm(steward: steward, setup: setup)
             thinking(setup)
         }
-        SettingsBlock(L.text("聊天渠道")) { StewardChannels(store: store, steward: steward, channels: view["channels"]) }.id(SettingsSection.channels)
+        SettingsBlock(L.text("聊天渠道"), note: view["channels"]["line"].str) { StewardChannels(store: store, steward: steward, channels: view["channels"]) }.id(SettingsSection.channels)
         SettingsBlock("Wiki") {
             if !status.isNull {
                 SettingsRow(L.text("多久归纳一次"), [status["line"].str, status["note"].str].filter { !$0.isEmpty }.joined(separator: "\n")) {

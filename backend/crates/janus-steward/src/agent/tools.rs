@@ -3,7 +3,7 @@
 //!
 //! | Group | Tool | Level | What it does |
 //! | --- | --- | --- | --- |
-//! | items | `search_items`, `read_item` | read | read items |
+//! | items | `search_items`, `read_item` | read | read items; in the conversation, the files the person sent from a chat app too |
 //! | conversation | `search_conversation` | read | what was said earlier in this conversation, word for word (`earlier`); the sessions kept of the person's agents (`sessions::lookup`) |
 //! | accounts | `source_tools`, `use_source_tool` | read | the read-only tools of the accounts the person connected (`connectors::lookup`) |
 //! | wiki | `wiki_pages`, `read_page`, `wiki_search` | read | read the wiki, but its private pages |
@@ -24,8 +24,9 @@
 //! | library | `find_tools`, `find_skills`, `read_skill` | read | find the tools of the library's MCP servers; list, search and read its skills (`library`) |
 //! | library | `call_tool`, `run_code` | done then reported | run a tool of the library's MCP servers, or a script calling them, as soon as called; logged, cannot be undone |
 //! | shell | `shell` | done then reported | run a command as the person, in their login shell and home folder, as soon as called; logged without its output, cannot be undone (`shell`) |
+//! | chat apps | `send_file` | done then reported | while it answers what the person wrote in a chat app: send them a file there, after the answer; logged, cannot be undone (`send_file`) |
 //!
-//! Only the library's and the shell's tools can send, publish, delete for good or pay: what the
+//! Only the library's and the shell's tools, and `send_file` to the person alone, can send; only the first two can publish, delete for good or pay: what the
 //! library's MCP tools do is up to the servers the person added, and the shell can do what the
 //! person can in a terminal. None of the others does, nor has a run's result merged or runs a plan; a run's approval goes only as the person's own reply says (`send`),
 //! never on the steward's judgment. The conversation's agent has one set of tools whatever it
@@ -33,12 +34,13 @@
 //! end needs (`Job::may_use`): a look notes follow-ups, keeps the wiki and proposes a plan for a
 //! folder, the nightly revisit keeps the wiki and the open follow-ups true, a collection only has
 //! the accounts' read-only tools and its own, a routine only reads, drafts and notes follow-ups, and only the conversation reaches its own earlier
-//! messages, the projects and chats, the library and the shell.
+//! messages, the projects and chats, the library and the shell, and sends a file.
 
 use crate::Steward;
 use crate::agent::work::{Job, Task, Wake};
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData};
+use crate::store::files::FileId;
 use crate::store::{Called, Item};
 use crate::{Source, SourceKind, projects};
 use anyhow::{Context, Result, bail};
@@ -93,6 +95,9 @@ pub enum Purpose {
     Library,
     /// Running a command as the person: only the conversation does (`shell`).
     Shell,
+    /// Sending the person a file in the chat app they asked for it in: only the conversation's agent, and only as it
+    /// answers them there (`send_file`).
+    Give,
 }
 
 wire_enum! {
@@ -131,6 +136,7 @@ wire_enum! {
         FindSkills = "find_skills",
         ReadSkill = "read_skill",
         Shell = "shell",
+        SendFile = "send_file",
     }
 }
 
@@ -154,6 +160,7 @@ impl Tool {
             ResolveConflicts => Purpose::Merge,
             FindTools | Call | RunCode | FindSkills | ReadSkill => Purpose::Library,
             Shell => Purpose::Shell,
+            SendFile => Purpose::Give,
         }
     }
 }
@@ -169,15 +176,31 @@ impl ToolName for Tool {
     }
 }
 
+/// What the person gave the steward that some tools are of.
+#[derive(Clone, Copy, Default)]
+pub struct Given {
+    /// An account with a read-only tool turned on.
+    pub looks: bool,
+    /// A folder it may tidy.
+    pub folders: bool,
+    /// A chat app connected.
+    pub channels: bool,
+}
+
 /// The definitions of the tools `job` may use, as the sidecar hands them to the model; the
-/// connectors' only when an account has a tool turned on (`looks`), the folders' only when the
-/// person lets it tidy one (`folders`).
-pub fn definitions(l: Lang, job: Job, looks: bool, folders: bool) -> Value {
+/// connectors', the folders' and the chat apps' only when there is one (`Given`).
+pub fn definitions(l: Lang, job: Job, given: Given) -> Value {
     let all = all_definitions(l);
     let mine = all.as_array().into_iter().flatten().filter(|t| {
-        Tool::parse(t["name"].as_str().unwrap_or_default())
-            .map(Tool::purpose)
-            .is_some_and(|p| job.may_use(p) && (looks || p != Purpose::Look) && (folders || p != Purpose::Folder))
+        Tool::parse(t["name"].as_str().unwrap_or_default()).map(Tool::purpose).is_some_and(|p| {
+            job.may_use(p)
+                && match p {
+                    Purpose::Look => given.looks,
+                    Purpose::Folder => given.folders,
+                    Purpose::Give => given.channels,
+                    _ => true,
+                }
+        })
     });
     Value::Array(mine.cloned().collect())
 }
@@ -211,8 +234,12 @@ fn all_definitions(l: Lang) -> Value {
         ),
         tool(
             Tool::ReadItem,
-            tr!(l, "读一个条目的全文。", "Read one item in full."),
-            json!({ "id": { "type": "string" } }),
+            tr!(
+                l,
+                "读一个条目的全文，或用户从聊天应用发来的一个文件里的文字（id 写它的编号，像 m123/1）。一次读不完的，按返回里说的写 from 接着读。",
+                "Read one item in full, or the text in a file the person sent from a chat app (`id` is its number, such as m123/1). What is too long for one call goes on from `from`, as the answer says."
+            ),
+            json!({ "id": { "type": "string" }, "from": { "type": "integer", "minimum": 0 } }),
             &["id"],
         ),
         tool(
@@ -330,6 +357,7 @@ fn all_definitions(l: Lang) -> Value {
         all.extend(crate::connectors::lookup::definitions(l));
         all.extend(crate::tidy::definitions(l));
         all.extend(crate::wiki::merge::definitions(l));
+        all.push(crate::agent::send_file::definition(l));
     }
     all
 }
@@ -519,7 +547,14 @@ impl Steward {
             return (tr!(l, "这次唤醒不能用 {name}。", "This wake cannot use {name}."), true);
         }
         let ready = || self.steward_settings().is_ok_and(|s| self.steward_ready(&s));
+        let file = args["id"].as_str().filter(|_| tool == Tool::ReadItem).and_then(FileId::parse);
         let done = match p {
+            // A file is read by a program of its own, not under the lock a tool that writes holds.
+            _ if file.is_some() && !ready() => return withdrawn(l),
+            _ if let Some(id) = &file => match wake.job().may_use(Purpose::Conversation) {
+                true => self.read_received(id, from_of(args), READ_MAX, l).await,
+                false => Err(anyhow::anyhow!("没有这个条目")),
+            },
             // What it does to a run is the project's, not the steward's data a withdrawal clears:
             // checked as it begins, not held through (it waits on the run).
             Purpose::Project | Purpose::Standing if !ready() => return withdrawn(l),
@@ -538,6 +573,9 @@ impl Steward {
             // brings back writes nothing.
             Purpose::Look if !ready() => return withdrawn(l),
             Purpose::Look => self.connector_tool(wake, tool, args, l).await,
+            // A file is copied first, and lined up under the lock a tool that writes holds (`line_up_file`).
+            Purpose::Give if !ready() => return withdrawn(l),
+            Purpose::Give => self.send_file(wake, args, l).await,
             _ => {
                 let _acting = self.state.acting.lock().unwrap();
                 if !ready() {
@@ -583,12 +621,8 @@ impl Steward {
                     true => String::new(),
                     false => tr!(l, "收集时的摘要：{}\n\n", "Summary when collected: {}\n\n", it.summary),
                 };
-                Ok(format!(
-                    "{} · {}\n\n{summary}{}",
-                    when(it.at, &self.k.clock()),
-                    it.title,
-                    janus_base::text::clip(&it.body, READ_MAX)
-                ))
+                let body = crate::channels::reading::part(&it.body, from_of(args), READ_MAX, l)?;
+                Ok(format!("{} · {}\n\n{summary}{body}", when(it.at, &self.k.clock()), it.title))
             }
             Tool::SearchConversation => match crate::sessions::Asked::of(args, &self.k.clock(), l)? {
                 Some(asked) => self.search_sessions(wake, &asked, args, l),
@@ -621,6 +655,11 @@ impl Steward {
             other => bail!("没有这个工具：{other}"),
         }
     }
+}
+
+/// Where a call of `read_item` reads from.
+fn from_of(args: &Value) -> usize {
+    args["from"].as_u64().unwrap_or_default() as usize
 }
 
 /// The answer to a tool called after the steward's consent was withdrawn.

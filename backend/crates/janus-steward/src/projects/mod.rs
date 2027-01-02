@@ -16,6 +16,7 @@ pub(crate) mod messages;
 mod approval;
 mod chats;
 mod drafts;
+mod handed;
 mod lately;
 #[cfg(test)]
 mod look_tests;
@@ -93,8 +94,8 @@ fn answering(wake: &Wake) -> Result<&Message> {
 }
 
 /// Whether the person passed `said` on and somebody else wrote it.
-fn forwarded(said: &Message) -> bool {
-    said.text.starts_with(crate::channels::FORWARDED)
+pub(crate) fn forwarded(said: &Message) -> bool {
+    said.forwarded.is_some()
 }
 
 /// `answering`, for what only the person's own words decide: what they passed on does not.
@@ -152,8 +153,14 @@ impl Steward {
             common::read(args, l).map_err(|wrong| anyhow!(wrong))
         }
         match tool {
-            Tool::Dispatch => self.dispatch(wake, &of::<DispatchArgs>(args, l)?, l),
-            Tool::Send => self.send(wake, &of::<SendArgs>(args, l)?, l).await,
+            Tool::Dispatch | Tool::Send => {
+                let (args, files) = handed::taken_apart(args, l)?;
+                let files = self.files_named(&files)?;
+                match tool {
+                    Tool::Dispatch => self.dispatch(wake, &of::<DispatchArgs>(&args, l)?, files, l),
+                    _ => self.send(wake, &of::<SendArgs>(&args, l)?, &files, l).await,
+                }
+            }
             Tool::Status => self.status(wake, &of::<StatusArgs>(args, l)?, l),
             Tool::Stop => self.stop(wake, &of::<StopArgs>(args, l)?, l).await,
             other => bail!("没有这个工具：{other}"),
@@ -279,6 +286,7 @@ mod tests {
             created_at: at,
             decided_at: None,
             chat_sends: 0,
+            files: vec![],
         }
     }
 
@@ -290,6 +298,9 @@ mod tests {
             at,
             via: Via::App,
             images: vec![],
+            files: vec![],
+            forwarded: None,
+            note: String::new(),
             looked: vec![],
             calls: vec![],
             pages: vec![],
@@ -394,7 +405,7 @@ mod tests {
         }
         // Once it went, nothing reopens it.
         assert!(app.k.db.claim_draft(&draft, "r1", 7).unwrap());
-        app.k.db.draft_went("d1").unwrap();
+        app.k.db.draft_went("d1", &[]).unwrap();
         app.settle_sending_drafts().unwrap();
         let went = app.k.db.dispatch("d1").unwrap().unwrap();
         assert_eq!((went.state, went.run.as_deref()), (DispatchState::Dispatched, Some("r1")));
@@ -497,7 +508,7 @@ mod tests {
             let wake = Wake::new(Task::Reply, None, Some(Message { id: said.into(), ..self::said(1) }));
             let given = |s: &str| (!s.is_empty()).then(|| s.to_string());
             let ask = super::DispatchArgs { goal: "ship".into(), project: given(project), to: given(to) };
-            app.dispatch(&wake, &ask, Lang::En)
+            app.dispatch(&wake, &ask, vec![], Lang::En)
         };
         let newest = || app.k.db.drafts().unwrap().pop().unwrap().to;
         let refused = |project: &str, to: &str| ask("u1", project, to).unwrap_err().to_string();

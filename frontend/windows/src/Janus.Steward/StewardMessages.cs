@@ -73,13 +73,25 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
         return pictures;
     }
 
+    private StackPanel? Files(StewardMessage m) => m.Files.Count == 0 ? null : Parts.Column(6, [.. m.Files.Select(FileLine)]);
+
+    /// <summary>A file's name, which shows it in its folder while it is on this computer, how large it is, and what the service says of it.</summary>
+    private StackPanel FileLine(StewardFile file)
+    {
+        FrameworkElement name = file.Path is { } path ? Parts.Link(file.Name, () => store.Root.Services.Effects.Reveal(path)) : Parts.Text(file.Name, Face.Note, Theme.Dim);
+        ToolTipService.SetToolTip(name, file.Path is null ? file.Name : L.Text("在文件资源管理器中显示"));
+        var line = new Flow { Across = 4, Down = 0, Children = { name } };
+        if (file.Size is { } size) line.Children.Add(Parts.Text(size, Face.Fine, Theme.Faint));
+        return Parts.Column(1, line, file.Note is { } note ? Parts.Text(note, Face.Fine, file.Ok ? Theme.Faint : Theme.You, wrap: true) : null);
+    }
+
     private StackPanel Mine(StewardMessage m)
     {
         var words = StewardParts.Readable(m.Text);
         words.LineHeight = Reading.LineHeight;
         var ground = new Border
         {
-            Child = Parts.Column(8, Pictures(m), m.Text.Length == 0 ? null : words), Background = Theme.Said, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Box, Padding = new(14, 9, 14, 9), MaxWidth = 560, Margin = new(60, 0, 0, 0),
+            Child = Parts.Column(8, Pictures(m), m.Text.Length == 0 ? null : words, Files(m)), Background = Theme.Said, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Box, Padding = new(14, 9, 14, 9), MaxWidth = 560, Margin = new(60, 0, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Right,
         };
         var (via, delivery) = (m.Via is { } from ? Parts.Text(L.Text($"来自{from}"), Face.Fine, Theme.Faint) : null, Delivery(m.Delivery));
@@ -101,7 +113,7 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
             marks.Children.Add(StewardParts.Mark(named, help));
         }
         return Parts.Column(8, Parts.Line(8, StewardParts.Face(), Parts.Text(store.Name, Face.Note, Theme.Dim)), Pictures(m), words, marks.Children.Count == 0 ? null : marks,
-            m.Calls is var (counted, calls) ? Counted(m.Id, counted, calls) : null, Delivery(m.Delivery));
+            m.Calls is var (counted, calls) ? Counted(m.Id, counted, calls) : null, Delivery(m.Delivery), Files(m));
     }
 
     /// <summary>How often it looked at how things stand and was turned back, which opens to each: 「看进展 2 次」.</summary>

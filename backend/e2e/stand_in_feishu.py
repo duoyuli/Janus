@@ -9,6 +9,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from stand_in_form import form_of
+
 SECRET = "feishu-e2e-app-secret"
 TICKET = "feishu-e2e-ticket"
 
@@ -21,6 +23,8 @@ class Feishu:
         self.registers, self.sent, self.edited, self.acks, self.reactions = [], [], [], [], []
         self.off = None  # what the long connection is refused with
         self.refusals = []  # what the next messages sent are refused with
+        self.held, self.given = {}, []  # the files a message of the person's carries, by key, and those put on the platform
+        self.barred = False  # the app may put no file there
         self.opened = 0
         self.conn = None
         stand_in = self
@@ -44,6 +48,12 @@ class Feishu:
                     return stand_in.listen(self)
                 if self.path.endswith("/open-apis/bot/v3/info"):
                     return self.answer({"code": 0, "bot": {"app_name": "Janus 管家"}})
+                content = stand_in.held.get(self.path.split("?")[0].split("/resources/")[-1])
+                if content is not None:
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(content)))
+                    self.end_headers()
+                    return self.wfile.write(content)
                 self.answer({"code": 234003}, 400)
 
             def do_POST(self):
@@ -56,6 +66,14 @@ class Feishu:
                     with stand_in.lock:
                         nxt = stand_in.registers.pop(0) if stand_in.registers else {"error": "authorization_pending"}
                     return self.answer(nxt, 400 if "error" in nxt else 200)
+                fields, files = form_of(self.headers, body)
+                if files is not None:
+                    with stand_in.lock:
+                        if stand_in.barred:
+                            return self.answer({"code": 99991672, "msg": "Access denied"}, 400)
+                        (name, content), key = next(iter(files.values())), f"key_{len(stand_in.given)}"
+                        stand_in.given.append((fields.get("file_name"), content))
+                        return self.answer({"code": 0, "data": {"file_key" if path.endswith("/files") else "image_key": key}})
                 body = json.loads(body or b"{}")
                 if path == "/open-apis/auth/v3/tenant_access_token/internal":
                     good = body.get("app_secret") == SECRET
@@ -144,7 +162,10 @@ class Feishu:
 
 
 def words(m):
+    """What a message sent says; nothing of a file."""
     content = json.loads(m["content"])
+    if m["msg_type"] in ("file", "image"):
+        return ""
     if m["msg_type"] == "interactive":
         return card_words(content)
     return content["zh_cn"]["content"][0][0]["text"] if m["msg_type"] == "post" else content["text"]

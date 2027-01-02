@@ -126,10 +126,10 @@ impl Page<'_> {
         tr!(self.l, "#{n} {who}（{at}）：", "#{n} {who} ({at}): ")
     }
 
-    /// The words of entry `i`, how many pictures came with it included.
+    /// The words of entry `i`, what came with it included.
     fn words(&self, i: usize) -> String {
         let m = &self.said[i].1;
-        prompts::with_pictures(self.l, m.text.trim(), m.images.len())
+        prompts::with_attached(self.l, m, None)
     }
 
     fn block(&self, i: usize, text: &str) -> String {

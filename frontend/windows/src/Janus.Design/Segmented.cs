@@ -1,9 +1,11 @@
+using Janus.Base;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Shapes;
 
 namespace Janus.Design;
 
@@ -35,6 +37,9 @@ public sealed partial class Segmented<T> : UserControl where T : notnull
         Show(chosen);
     }
 
+    /// <summary>A dot before the words of <paramref name="value"/>, and what it means for who does not see it; none where <paramref name="mark"/> is null.</summary>
+    public void Mark(T value, (Tone Tone, string Label)? mark) => parts.Find(p => EqualityComparer<T>.Default.Equals(p.Value, value)).Part?.Mark(mark);
+
     public void Show(T chosen)
     {
         foreach (var (value, part) in parts) part.On = EqualityComparer<T>.Default.Equals(value, chosen);
@@ -48,13 +53,21 @@ public sealed partial class Segmented<T> : UserControl where T : notnull
 internal sealed partial class Segment : Button
 {
     private readonly TextBlock words;
+    private readonly Ellipse dot = new() { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
 
     public Segment(string title, double side)
     {
         words = Parts.Text(title, color: Theme.Dim);
-        (Content, Padding, MinHeight, MinWidth, CornerRadius) = (words, new(side, 0, side, 0), 28, 0, Radius.Control);
+        (Content, Padding, MinHeight, MinWidth, CornerRadius) = (Parts.Line(7, dot, words), new(side, 0, side, 0), 28, 0, Radius.Control);
         Parts.Named(this, title);
         On = false;
+    }
+
+    public void Mark((Tone Tone, string Label)? mark)
+    {
+        dot.Visibility = mark is null ? Visibility.Collapsed : Visibility.Visible;
+        if (mark is { } how) dot.Fill = how.Tone.Brush();
+        AutomationProperties.SetItemStatus(this, mark?.Label ?? "");
     }
 
     public bool On

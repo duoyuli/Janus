@@ -458,7 +458,15 @@ impl Steward {
         if job.may_use(tools::Purpose::FollowUp) && !hands_off {
             system.push_str(&self.follow_up_projects(l)?);
         }
-        let mut tools = tools::definitions(l, job, self.has_source_tools(), self.tidies_any()?);
+        let mut tools = tools::definitions(
+            l,
+            job,
+            tools::Given {
+                looks: self.has_source_tools(),
+                folders: self.tidies_any()?,
+                channels: !self.k.db.channel_links()?.is_empty(),
+            },
+        );
         if let Value::Array(all) = &mut tools {
             if job.may_use(tools::Purpose::Library) {
                 all.extend(self.library_definitions(l).await?);
@@ -477,6 +485,7 @@ impl Steward {
         let mut stands = self.projects_now(l)?;
         stands.push_str(&self.follow_ups_text(l)?);
         stands.push_str(&self.routines_text(l)?);
+        stands.push_str(&self.files_not_gone(l)?);
         let (named, pages) = self.named_pages(words, l).unwrap_or_else(|e| {
             janus_base::config::log(format!("管家没能按名字找 Wiki 的页：{e:#}"));
             Default::default()
@@ -530,7 +539,10 @@ impl Steward {
                 bail!("它正在回复，等回完再清空");
             }
             self.k.db.clear_conversation()?;
-            janus_base::layout::remove(&self.k.cfg.layout.steward_images());
+            let layout = &self.k.cfg.layout;
+            for kept in [layout.steward_images(), layout.steward_files(), layout.steward_outgoing()] {
+                janus_base::layout::remove(&kept);
+            }
         }
         // Its agent ends with it: the next message begins anew.
         self.end_steward_conversation();
@@ -577,16 +589,20 @@ impl Steward {
     }
 
     /// What the person said `via` the app or a channel, as a message of the conversation to keep,
-    /// its pictures (`images` of them) kept after; none when it has neither words nor pictures.
-    pub(crate) fn steward_said(text: &str, via: Via, images: usize) -> Option<Message> {
+    /// what else came in it (`more` things: pictures, files, words passed on) kept after; none when it has
+    /// neither words nor any of these.
+    pub(crate) fn steward_said(text: &str, via: Via, more: usize) -> Option<Message> {
         let text = text.trim();
-        (!text.is_empty() || images > 0).then(|| Message {
+        (!text.is_empty() || more > 0).then(|| Message {
             id: new_id("u"),
             kind: MessageKind::User,
             text: text.to_string(),
             at: now_ms(),
             via,
             images: vec![],
+            files: vec![],
+            forwarded: None,
+            note: String::new(),
             looked: vec![],
             calls: vec![],
             pages: vec![],
@@ -669,6 +685,7 @@ impl Steward {
         self.remind_due_follow_ups()?;
         janus_base::config::logged(self.tell_troubles(), "looking at how Janus itself is");
         janus_base::config::logged(self.tell_chats_read(), "telling that chats and runs are read");
+        janus_base::config::logged(self.tell_files_sent(), "telling that files go through the chat apps");
         self.settle_sending_drafts()?;
         let idle = self.back_idle();
         // Conflicts with the person's repository hold its sync back: settled before anything else.

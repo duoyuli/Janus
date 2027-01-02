@@ -61,6 +61,7 @@ fn as_172(dir: &Path) {
         let sql = format!("UPDATE \"{table}\" SET \"{column}\" = ?1 WHERE \"{column}\" = ?2");
         conn.execute(&sql, [&then, &cell]).unwrap();
     }
+    janus_migrations::testkit::before_files(&conn);
     conn.pragma_update(None, "user_version", 172).unwrap();
     std::fs::rename(layout.employee("project-hub"), layout.employee("liaison")).unwrap();
 }

@@ -4,8 +4,10 @@
 //! goal of a team's; or it is declined or runs out. In a project whose work the person lets go without asking
 //! (`Settings::auto_dispatch`) it goes at once, and waits as a draft only when it could not start.
 
+use super::handed::{names, with_names, without};
 use super::*;
 use crate::store::StewardDb;
+use crate::store::files::HandedFile;
 use crate::store::projects::StewardProjectsDb;
 use janus_base::zh;
 use janus_kernel::records::RecordsDb;
@@ -14,7 +16,7 @@ use janus_model::dispatch::Passed;
 /// Whether `said` may be words to the drafts, which Janus answers, not the model: read in their
 /// turn, after what came before them.
 pub(crate) fn to_drafts(said: &Message) -> bool {
-    said.images.is_empty() && draft_words(&said.text).is_some()
+    said.only_words() && draft_words(&said.text).is_some()
 }
 
 /// What the person's words say to the drafts: send or not (`true` sends), the draft numbered, or
@@ -100,10 +102,10 @@ pub(super) fn goal_text(d: &Dispatch, c: &Clock, l: Lang) -> String {
     )
 }
 
-/// `goal_text` by whose each part is: of a follow-up's, all of it is the goal.
-pub(super) fn passed_of(d: &Dispatch) -> Option<Passed> {
+/// `goal_text` by whose each part is, and the files with it by name: of a follow-up's, all of it is the goal.
+pub(super) fn passed_of(d: &Dispatch, l: Lang) -> Option<Passed> {
     let said = d.asked.said()?;
-    Some(Passed { text: d.goal.trim().to_string(), words: said.words.trim().to_string() })
+    Some(Passed { text: with_names(d.goal.trim(), &d.files, l), words: said.words.trim().to_string() })
 }
 
 /// A draft the person dispatches (`POST /api/steward/dispatches/{id}/send`): the goal as they
@@ -136,10 +138,16 @@ pub(super) fn dispatch_reply(code: i64, l: Lang) -> String {
 impl Steward {
     /// Hand off what the person's message asks, as the model wrote it (`ask`): a draft for their
     /// go, or at once in a project whose work goes without it, unless they only passed on somebody
-    /// else's words. Which of the two is read here from the person's settings, never from what the
+    /// else's words. `files` go with it. Which of the two is read here from the person's settings, never from what the
     /// model says.
     // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
-    pub(super) fn dispatch(self: &Arc<Self>, wake: &Wake, ask: &DispatchArgs, l: Lang) -> Result<String> {
+    pub(super) fn dispatch(
+        self: &Arc<Self>,
+        wake: &Wake,
+        ask: &DispatchArgs,
+        files: Vec<HandedFile>,
+        l: Lang,
+    ) -> Result<String> {
         let _one = self.state.dispatching.lock().unwrap();
         let said = answering(wake)?;
         // As the settings are now: one turned off, or the consent withdrawn, since the call began
@@ -166,7 +174,7 @@ impl Steward {
         let now = now_ms();
         // One a Janus that stopped left going is settled before it is told of: this message may be
         // answered again after a restart.
-        self.k.db.settle_sending_drafts(now - DRAFT_LIFE)?;
+        self.settle_drafts_left_going()?;
         if let Some(d) = self.k.db.dispatch_for(&said.id, &to)? {
             let again = tr!(
                 l,
@@ -177,7 +185,7 @@ impl Steward {
         }
         let mut d = Dispatch {
             id: new_id("d"),
-            asked: Asked::Message(Said { id: said.id.clone(), via: said.via, at: said.at, words: said.text.clone() }),
+            asked: Asked::Message(Said { id: said.id.clone(), via: said.via, at: said.at, words: said.words() }),
             to,
             goal: goal.to_string(),
             state: DispatchState::Draft,
@@ -186,6 +194,7 @@ impl Steward {
             created_at: now,
             decided_at: None,
             chat_sends: 0,
+            files,
         };
         let failed = if s.auto_dispatches(&d.to.project) && !forwarded(said) {
             // Kept from the first as going, under the id its run or chat will have: stopped half
@@ -247,15 +256,27 @@ impl Steward {
             Some(m) => self.k.db.message(&m.id)?,
             None => None,
         };
-        let started = self.room_for(d, run).and_then(|()| match d.to.target() {
-            DispatchTarget::Chat => self.start_dispatch_chat(d, run, said.as_ref()),
-            DispatchTarget::Team => self.queue_dispatch(d, run, said.as_ref()),
+        let started = self.room_for(d, run).and_then(|()| {
+            let l = self.k.language();
+            let (here, gone) = self.files_left(d)?;
+            let d = &Dispatch { files: here, ..d.clone() };
+            let files = self.copy_files(&d.files, &self.dirs_of(d, run), l)?;
+            let told = format!("{}{}", files.told, without(&gone, l));
+            match d.to.target() {
+                DispatchTarget::Chat => self.start_dispatch_chat(d, run, said.as_ref(), &told)?,
+                DispatchTarget::Team => self.queue_dispatch(d, run, said.as_ref(), &told)?,
+            }
+            files.taken();
+            Ok(d.files.clone())
         });
-        if let Err(e) = started {
-            janus_base::config::logged(self.k.db.reopen_draft(&d.id, now_ms() - DRAFT_LIFE), "draft not reopened");
-            return Err(e);
-        }
-        self.k.db.draft_went(&d.id)?;
+        let went = match started {
+            Ok(files) => files,
+            Err(e) => {
+                janus_base::config::logged(self.k.db.reopen_draft(&d.id, now_ms() - DRAFT_LIFE), "draft not reopened");
+                return Err(e);
+            }
+        };
+        self.k.db.draft_went(&d.id, &went)?;
         let dispatched = DispatchedLog {
             from: DispatchedFrom::Dispatch(d.id.clone()),
             run: run.to_string(),
@@ -280,13 +301,14 @@ impl Steward {
     }
 
     /// Put `d` on its project's queue as goal run `run`, for the team it is for, with the pictures of the
-    /// person's message `said`.
-    fn queue_dispatch(&self, d: &Dispatch, run: &str, said: Option<&Message>) -> Result<()> {
+    /// person's message `said`, and what is said of the files that go with it (`files`).
+    fn queue_dispatch(&self, d: &Dispatch, run: &str, said: Option<&Message>, files: &str) -> Result<()> {
+        let l = self.k.language();
         let goal = NewGoal {
             project: d.to.project.clone(),
             who: d.to.who.clone(),
-            goal: goal_text(d, &self.k.clock(), self.k.language()),
-            passed: passed_of(d),
+            goal: format!("{}{files}", goal_text(d, &self.k.clock(), l)),
+            passed: passed_of(d, l),
             images: said.map(|m| self.steward_images_of(m)).unwrap_or_default(),
             origin: Origin::Steward { key: d.id.clone() },
             ..NewGoal::default()
@@ -297,7 +319,12 @@ impl Steward {
     /// What became of `d`, for the model to tell the person: its id, and where it went.
     pub(super) fn dispatch_line(&self, d: &Dispatch, l: Lang) -> Result<String> {
         let to = self.passed(d, l);
-        let place = to.place(l);
+        // One that went has copies of its own, whatever became of the conversation since.
+        let files = if d.state == DispatchState::Draft { self.files_left(d)?.0 } else { d.files.clone() };
+        let place = match files.is_empty() {
+            true => to.place(l),
+            false => tr!(l, "{}，带上文件{}", "{}, with the files {}", to.place(l), names(&files, l)),
+        };
         // Asked for in a channel, it goes where what is not asked for right then goes.
         let push = if d.asked.via() == Via::App { None } else { self.push_to()? };
         let back = match push {
@@ -451,6 +478,9 @@ impl Steward {
             at: now_ms(),
             via: from,
             images: vec![],
+            files: vec![],
+            forwarded: None,
+            note: String::new(),
             looked: vec![],
             calls: vec![],
             pages: vec![],
@@ -502,8 +532,7 @@ impl Steward {
     /// not, one that was to go without it too.
     pub fn settle_sending_drafts(&self) -> Result<()> {
         let _one = self.state.dispatching.lock().unwrap();
-        self.k.db.settle_sending_drafts(now_ms() - DRAFT_LIFE)?;
-        Ok(())
+        self.settle_drafts_left_going()
     }
 
     /// Draft `d` does not go: whether it was still waiting.
@@ -536,7 +565,7 @@ impl Steward {
         before: Option<&str>,
         still: impl Fn() -> bool,
     ) -> Result<Option<Message>> {
-        let Some((go, code)) = draft_words(&said.text).filter(|_| said.images.is_empty()) else { return Ok(None) };
+        let Some((go, code)) = draft_words(&said.text).filter(|_| said.only_words()) else { return Ok(None) };
         // Under `doing`'s lock, as clearing the conversation is: the message is there from this
         // check until its answer is kept.
         let _doing = self.state.doing.lock().unwrap();
@@ -581,6 +610,9 @@ impl Steward {
             at,
             via: said.via,
             images: vec![],
+            files: vec![],
+            forwarded: None,
+            note: String::new(),
             looked: vec![],
             calls: vec![],
             pages: vec![],

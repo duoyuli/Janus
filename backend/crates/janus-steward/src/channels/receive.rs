@@ -9,11 +9,13 @@
 //! its place, in order, for as long as the channel still takes it.
 
 use super::buttons::{Button, Press};
-use super::{Channel, Creds, Told, Traits, Trouble, WAITS_FOR};
+use super::files::{self, Attached};
+use super::{Channel, Creds, Later, Told, Traits, Trouble, WAITS_FOR};
 use crate::Steward;
 use crate::agent::conversation::Asked;
 use crate::store::StewardDb;
 use crate::store::channels::{ChannelIn, ChannelKind, ChannelsDb, Delivery, Lapse, Lapsed, OutboxKind};
+use crate::store::files::Receipt;
 use crate::store::{Message, Via};
 use anyhow::Result;
 use janus_base::here;
@@ -21,7 +23,7 @@ use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 /// The pause after a failed poll, and after three in a row.
 pub(super) const RETRY: Duration = if cfg!(test) { Duration::from_millis(20) } else { Duration::from_secs(2) };
@@ -44,13 +46,18 @@ pub(crate) struct Incoming {
     pub at: i64,
     /// What a reply to it carries (`ReplyTo`); empty where replies carry nothing.
     pub context: String,
-    /// Its words, a voice message's as the channel heard them; none when it has none to read.
+    /// The words the person wrote themselves, a voice message's as the channel heard them; none when it has
+    /// none to read.
     pub text: Option<String>,
+    /// What of it somebody else wrote, where the channel says so (`Message::forwarded`).
+    pub forwarded: Option<String>,
     /// The pictures in it, to fetch when it is answered.
     pub pictures: Vec<Media>,
+    /// The files in it, as well.
+    pub files: Vec<Attached>,
 }
 
-/// Where a channel has a picture of a message and the key it is encrypted with. Never written down,
+/// Where a channel has a picture or a file of a message and the key it is encrypted with. Never written down,
 /// logged or shown: `Debug` names nothing of it.
 #[derive(Clone)]
 pub(crate) struct Media {
@@ -116,6 +123,10 @@ pub(crate) enum Unsent {
     Failed(String),
     /// The channel takes it only after this long.
     Wait(Duration),
+    /// A file larger than the channel takes.
+    TooBig,
+    /// A file, which the person's bot may not send yet.
+    NotAllowed,
 }
 
 /// One connection, as receiving and answering use it: what it was when it started. Once
@@ -136,19 +147,36 @@ impl Conn {
     }
 }
 
-/// What to send to the person: back for one message they wrote, or what waits to go.
+/// What a connection has to see to, in the order it came.
 pub(super) enum Reply {
-    /// Their words or pictures, kept in the conversation: fetch the pictures, then answer.
-    Answer { said: Message, pictures: Vec<Media>, to: ReplyTo },
-    /// A file or video: say what can be read for now.
+    Answer(Ask),
+    Say(Say),
+    /// The files lined up for the answer to message `asked`, whose words went before a restart (`give`).
+    Files {
+        asked: String,
+        to: ReplyTo,
+    },
+    /// A button the person pressed.
+    Pressed(Press),
+}
+
+/// The person's words, pictures or files, kept in the conversation: fetch the pictures and the files, then answer.
+pub(super) struct Ask {
+    pub said: Message,
+    pub pictures: Vec<Media>,
+    pub files: Vec<Media>,
+    pub to: ReplyTo,
+}
+
+/// What to say to the person without asking the steward.
+pub(super) enum Say {
+    /// A sticker, a place: what can be read for now.
     NotText { to: ReplyTo },
     /// What row `id` of the outbox has to go (a brief, a run's note, an answer kept before a
     /// restart), by the person's latest message (`send`).
     Waiting { id: String, to: ReplyTo },
     /// The runs' notes of rows `ids`, which waited together: one message saying what they are.
     Digest { ids: Vec<String>, to: ReplyTo },
-    /// A button the person pressed.
-    Pressed(Press),
 }
 
 impl Steward {
@@ -287,8 +315,13 @@ impl Steward {
                 continue;
             }
             last_in = last_in.max(Some(m.at));
-            let said =
-                Steward::steward_said(m.text.as_deref().unwrap_or_default(), Via::Channel(kind), m.pictures.len());
+            let passed = m.forwarded.as_deref().is_some_and(|t| !t.trim().is_empty());
+            let more = m.pictures.len() + m.files.len() + usize::from(passed);
+            let mut said = Steward::steward_said(m.text.as_deref().unwrap_or_default(), Via::Channel(kind), more);
+            if let Some(said) = &mut said {
+                said.files = files::listed(&m.files);
+                said.forwarded.clone_from(&m.forwarded);
+            }
             // Seen per bot: nothing says message ids are unique across them.
             let key = m.key.as_ref().map(|k| format!("{}/{k}", link.bot_id));
             kept.push((key, said, m));
@@ -321,8 +354,11 @@ impl Steward {
                 latest = Some(to.clone());
             }
             replies.push(match said {
-                Some(said) => Reply::Answer { said, pictures: m.pictures, to },
-                None => Reply::NotText { to },
+                Some(said) => {
+                    let files = m.files.into_iter().map(|f| f.media).collect();
+                    Reply::Answer(Ask { said, pictures: m.pictures, files, to })
+                }
+                None => Reply::Say(Say::NotText { to }),
             });
         }
         // The person wrote: their latest message is kept for the briefs and the runs' notes to go
@@ -339,53 +375,114 @@ impl Steward {
         Ok(Some(replies))
     }
 
-    /// Answer what comes in `rx` for connection `conn`, in order: each message is put in line as
-    /// it comes and its answer waited for on its own, ended with this task.
+    /// See to what comes in `rx` for connection `conn`, each kind in a line of its own, so that fetching or
+    /// uploading a file, which takes as long as it takes, holds up no button pressed and nothing that waits to go.
+    /// A message, and the files of an answer, still come only after what was to go before them went.
     pub(super) async fn answer_channel(self: Arc<Self>, conn: Arc<Conn>, mut rx: mpsc::UnboundedReceiver<Reply>) {
+        let (to_go, going) = mpsc::unbounded_channel();
+        let (to_answer, answering) = mpsc::unbounded_channel();
+        let (to_upload, uploading) = mpsc::unbounded_channel();
+        let (to_press, pressing) = mpsc::unbounded_channel();
+        // How many of those to go went.
+        let (went, gone) = watch::channel(0usize);
+        let sorted = async move {
+            let mut before = 0;
+            while let Some(r) = rx.recv().await {
+                // The lines end after this one does.
+                let _ = match r {
+                    Reply::Answer(ask) => to_answer.send((ask, before)).ok(),
+                    Reply::Files { asked, to } => to_upload.send((asked, to, before)).ok(),
+                    Reply::Pressed(p) => to_press.send(p).ok(),
+                    Reply::Say(say) => {
+                        before += 1;
+                        to_go.send(say).ok()
+                    }
+                };
+            }
+        };
+        tokio::join!(
+            sorted,
+            self.say_in_line(&conn, going, &went),
+            self.answer_in_line(&conn, answering, gone.clone()),
+            self.upload_in_line(&conn, uploading, gone),
+            self.press_in_line(&conn, pressing),
+        );
+    }
+
+    /// Send what is to go in `rx`, one after another, and count them in `went`.
+    async fn say_in_line(&self, conn: &Conn, mut rx: mpsc::UnboundedReceiver<Say>, went: &watch::Sender<usize>) {
+        let kind = conn.kind();
+        while let Some(say) = rx.recv().await {
+            let sent = match say {
+                Say::NotText { to } => {
+                    self.send_plain(conn, &kind.words(self.k.language()).not_text, &to).await;
+                    Ok(())
+                }
+                Say::Waiting { id, to } => self.send_waiting(conn, &id, &to).await,
+                Say::Digest { ids, to } => self.send_digest(conn, &ids, &to).await,
+            };
+            if let Err(e) = sent {
+                kind.log(format!("等着发的消息没发：{e:#}"));
+            }
+            went.send_modify(|n| *n += 1);
+        }
+    }
+
+    /// Do what the buttons pressed in `rx` say, one after another: a second press of the same finds the first done.
+    async fn press_in_line(self: &Arc<Self>, conn: &Conn, mut rx: mpsc::UnboundedReceiver<Press>) {
+        while let Some(p) = rx.recv().await {
+            self.press(conn, &p).await;
+        }
+    }
+
+    /// Send the files in `rx` of answers that went before a restart, each once what was before it went.
+    async fn upload_in_line(
+        &self,
+        conn: &Conn,
+        mut rx: mpsc::UnboundedReceiver<(String, ReplyTo, usize)>,
+        mut gone: watch::Receiver<usize>,
+    ) {
+        while let Some((asked, to, before)) = rx.recv().await {
+            let _ = gone.wait_for(|n| *n >= before).await;
+            self.send_files(conn, &[&asked], Delivery::Sent, &to).await;
+        }
+    }
+
+    /// Answer the messages in `rx` in order, each once what was before it went: put in line as it comes, with
+    /// what came in it fetched, and its answer waited for on its own, ended with this task.
+    async fn answer_in_line(
+        self: &Arc<Self>,
+        conn: &Arc<Conn>,
+        mut rx: mpsc::UnboundedReceiver<(Ask, usize)>,
+        mut gone: watch::Receiver<usize>,
+    ) {
         let kind = conn.kind();
         let mut answering = tokio::task::JoinSet::new();
-        while let Some(r) = rx.recv().await {
+        while let Some((Ask { mut said, pictures, files, to }, before)) = rx.recv().await {
             while answering.try_join_next().is_some() {}
-            let l = self.k.language();
-            match r {
-                Reply::NotText { to } => {
-                    self.send_plain(&conn, &kind.words(l).not_text, &to).await;
-                }
-                // One after another: a second press of the same finds the first done.
-                Reply::Pressed(p) => self.press(&conn, &p).await,
-                Reply::Waiting { id, to } => {
-                    if let Err(e) = self.send_waiting(&conn, &id, &to).await {
-                        kind.log(format!("等着发的消息没发：{e:#}"));
-                    }
-                }
-                Reply::Digest { ids, to } => {
-                    if let Err(e) = self.send_digest(&conn, &ids, &to).await {
-                        kind.log(format!("攒下的任务消息没发：{e:#}"));
-                    }
-                }
-                Reply::Answer { mut said, pictures, to } => {
-                    if !self.fetch_pictures(&conn, &mut said, &pictures).await {
-                        let text = tr!(
-                            l,
-                            "图片没收下来，再发一次试试。",
-                            "The picture did not come through; try sending it again."
-                        );
-                        self.send_plain(&conn, &text, &to).await;
-                        self.answered(kind, &said.id, Some(Delivery::Failed));
-                        continue;
-                    }
-                    // In line at once, in the order it came; answered on its own, so the next
-                    // message is taken in while the steward answers this one.
-                    let era = conn.era;
-                    let app = self.clone();
-                    let asked = self.steward_ask(&said, move || app.channel_live(kind, era), None);
-                    let (app, conn) = (self.clone(), conn.clone());
-                    answering.spawn(async move {
-                        let outcome = app.answer_one(&conn, &said.id, asked, &to).await;
-                        app.answered(kind, &said.id, outcome);
-                    });
-                }
+            // What comes after waits until they are here: it may be what is to be done with them.
+            let words = said.has_words();
+            self.fetch_pictures(conn, &mut said, &pictures).await;
+            self.take_files(conn, &mut said, &files).await;
+            self.read_files(&said).await;
+            let _ = gone.wait_for(|n| *n >= before).await;
+            let kept = !said.images.is_empty() || said.files.iter().any(|f| f.state == Receipt::Kept);
+            if !words && !kept {
+                let text = files::nothing_kept(kind, &said, !pictures.is_empty(), self.k.language());
+                self.send_plain(conn, &text, &to).await;
+                self.answered(kind, &said.id, Some(Delivery::Failed));
+                continue;
             }
+            // In line at once, in the order it came; answered on its own, so the next
+            // message is taken in while the steward answers this one.
+            let era = conn.era;
+            let app = self.clone();
+            let asked = self.steward_ask(&said, move || app.channel_live(kind, era), None);
+            let (app, conn) = (self.clone(), conn.clone());
+            answering.spawn(async move {
+                let outcome = app.answer_one(&conn, &said.id, asked, &to).await;
+                app.answered(kind, &said.id, outcome);
+            });
         }
         while answering.join_next().await.is_some() {}
     }
@@ -401,22 +498,19 @@ impl Steward {
     }
 
     /// Fetch the pictures of `said` and keep them with it, each one that did not come through
-    /// named in its words (which step failed, never where from). Whether there is anything to
-    /// answer: words, or at least one picture.
-    async fn fetch_pictures(&self, conn: &Conn, said: &mut Message, pictures: &[Media]) -> bool {
+    /// noted under its words (which step failed, never where from).
+    async fn fetch_pictures(&self, conn: &Conn, said: &mut Message, pictures: &[Media]) {
         if pictures.is_empty() {
-            return true;
+            return;
         }
         let l = self.k.language();
-        let words = !said.text.trim().is_empty();
         let (mut kept, mut notes) = (vec![], vec![]);
         for (i, m) in pictures.iter().enumerate() {
-            match conn.channel.picture(&conn.creds, m).await.and_then(|b| janus_model::attachments::check(b, i + 1)) {
+            match self.take_picture(conn, m, i + 1).await {
                 Ok(c) => kept.push(c),
                 Err(e) => notes.push(tr!(l, "（一张图片没收下来：{e}）", "(A picture did not come through: {e})")),
             }
         }
-        let note = (!notes.is_empty()).then(|| notes.join("\n"));
         let images = match self.keep_steward_images(&said.id, kept) {
             Ok(images) => images,
             Err(e) => {
@@ -424,18 +518,17 @@ impl Steward {
                 vec![]
             }
         };
-        match self.k.db.set_message_pictures(&said.id, &images, note.as_deref()) {
+        match self.k.db.set_message_pictures(&said.id, &images, &notes.join("\n")) {
             Ok(Some(m)) => *said = m,
             Ok(None) => {}
             Err(e) => conn.kind().log(format!("没记下图片：{e:#}")),
         }
-        words || !said.images.is_empty()
     }
 
-    /// Wait for the answer to message `said` (`asked`) and send it back: what became
-    /// of it; none when the conversation was cleared meanwhile, or when it was answered together
-    /// with a later message from there, which sends the answer for both (and notes it for this
-    /// one). "Typing" is shown in the same task, so it stops with the answer however that ends
+    /// Wait for the answer to message `said` (`asked`) and send it back, then its files: what became
+    /// of it; none when that is noted already, as it is once it was sent, when the conversation was
+    /// cleared meanwhile, or when it was answered together with a later message from there, which sends
+    /// the answer for both (and notes it for this one). "Typing" is shown in the same task, so it stops with the answer however that ends
     /// (an abort too).
     async fn answer_one(self: &Arc<Self>, conn: &Conn, said: &str, asked: Asked, to: &ReplyTo) -> Option<Delivery> {
         let kind = conn.kind();
@@ -461,12 +554,13 @@ impl Steward {
                     kind.log(format!("没写好要发的回答：{e:#}"));
                     Delivery::Failed
                 });
-                for id in &a.with {
-                    if let Err(e) = self.k.db.set_outbox(id, kind, d, now_ms()) {
-                        kind.log(format!("没记下回答发回的结果：{e:#}"));
-                    }
+                let asked: Vec<&str> = a.with.iter().map(String::as_str).chain([said]).collect();
+                // Before the files: were Janus stopped while one goes, the words do not go again.
+                for id in &asked {
+                    self.answered(kind, id, Some(d));
                 }
-                Some(d)
+                self.send_files(conn, &asked, d, to).await;
+                None
             }
             Ok(Some(_)) => None,
             // Not answered: disconnected before its turn came, or the conversation was cleared
@@ -474,6 +568,7 @@ impl Steward {
             Ok(None) => (!self.channel_live(kind, conn.era)).then_some(Delivery::Disconnected),
             Err(e) => {
                 kind.log(format!("回答失败：{e:#}"));
+                self.files_not_sent(said, Delivery::Failed);
                 // Stopped with its connection (disconnected, consent withdrawn): that is why it
                 // was not answered, as when it was stopped before its turn.
                 if !self.channel_live(kind, conn.era) {
@@ -554,49 +649,64 @@ impl Steward {
     /// channel cannot be reached, and none once anything stops it (`why_not_send`, asked before every try).
     /// What became of them, and what the channel calls the last, once all went.
     async fn send_parts(&self, conn: &Conn, parts: Vec<Part>, to: &ReplyTo) -> (Delivery, Option<String>) {
-        let (kind, open) = (conn.kind(), conn.traits().window.is_none());
         let mut sent = None;
         for (i, part) in parts.iter().enumerate() {
-            // Once a part went, whatever stops the rest leaves the answer half sent.
-            let stopped = |d: Delivery| (if i > 0 { Delivery::Partial } else { d }, None);
-            let id = new_id(&format!("janus-{kind}-"));
-            let mut tries = 0;
-            loop {
-                if let Some(d) = self.why_not_send(conn, to.at) {
-                    return stopped(d);
-                }
-                let pause = match conn.channel.send(&conn.creds, to, &id, part).await {
-                    Ok(as_what) => {
-                        sent = as_what;
-                        break;
-                    }
-                    Err(Unsent::Wait(long)) => {
-                        kind.log(format!("渠道要求等 {} 秒再发", long.as_secs()));
-                        long
-                    }
-                    Err(Unsent::Stale) => return stopped(Delivery::Lapsed),
-                    Err(Unsent::Refused(why)) => {
-                        kind.log(format!("没有收下回答（{why}）"));
-                        return stopped(Delivery::Refused);
-                    }
-                    Err(Unsent::Failed(why)) => {
-                        tries += 1;
-                        // Where it may go any time, it waits for the network to come back.
-                        let down = open && self.state.channels.of(kind).trouble.lock().unwrap().is_some();
-                        if tries >= if open { SEND_TRIES_OPEN } else { SEND_TRIES } && !down {
-                            kind.log(format!("回答没发出去：{why}"));
-                            return stopped(Delivery::Network);
-                        }
-                        if open { BACK_OFF.min(RETRY * (1 << (tries - 1).min(8))) } else { RETRY }
-                    }
-                };
-                let until = tokio::time::Instant::now() + pause;
-                while tokio::time::Instant::now() < until && self.why_not_send(conn, to.at).is_none() {
-                    tokio::time::sleep_until(until.min(tokio::time::Instant::now() + LOOK)).await;
-                }
+            let id = new_id(&format!("janus-{}-", conn.kind()));
+            match self.keep_sending(conn, to.at, &|| true, || conn.channel.send(&conn.creds, to, &id, part)).await {
+                Ok(as_what) => sent = as_what,
+                // Once a part went, whatever stops the rest leaves the answer half sent.
+                Err(d) => return (if i > 0 { Delivery::Partial } else { d }, None),
             }
         }
         (Delivery::Sent, sent)
+    }
+
+    /// `send` one thing on `conn` for a message sent at `at` until the channel took it: again when it cannot be
+    /// reached or has it wait, and not once anything stops it (`why_not_send`, asked before every try), or it is not
+    /// wanted any more (`still`). Why it did not go, when it did not.
+    pub(super) async fn keep_sending<'a, T>(
+        &self,
+        conn: &Conn,
+        at: i64,
+        still: &(dyn Fn() -> bool + Sync),
+        send: impl Fn() -> Later<'a, Result<T, Unsent>>,
+    ) -> Result<T, Delivery> {
+        let (kind, open) = (conn.kind(), conn.traits().window.is_none());
+        let stopped = || self.why_not_send(conn, at).or_else(|| (!still()).then_some(Delivery::Settled));
+        let mut tries = 0;
+        loop {
+            if let Some(d) = stopped() {
+                return Err(d);
+            }
+            let pause = match send().await {
+                Ok(sent) => return Ok(sent),
+                Err(Unsent::Wait(long)) => {
+                    kind.log(format!("渠道要求等 {} 秒再发", long.as_secs()));
+                    long
+                }
+                Err(Unsent::Stale) => return Err(Delivery::Lapsed),
+                Err(Unsent::TooBig) => return Err(Delivery::TooBig),
+                Err(Unsent::NotAllowed) => return Err(Delivery::NotAllowed),
+                Err(Unsent::Refused(why)) => {
+                    kind.log(format!("没有收下（{why}）"));
+                    return Err(Delivery::Refused);
+                }
+                Err(Unsent::Failed(why)) => {
+                    tries += 1;
+                    // Where it may go any time, it waits for the network to come back.
+                    let down = open && self.state.channels.of(kind).trouble.lock().unwrap().is_some();
+                    if tries >= if open { SEND_TRIES_OPEN } else { SEND_TRIES } && !down {
+                        kind.log(format!("没发出去：{why}"));
+                        return Err(Delivery::Network);
+                    }
+                    if open { BACK_OFF.min(RETRY * (1 << (tries - 1).min(8))) } else { RETRY }
+                }
+            };
+            let until = tokio::time::Instant::now() + pause;
+            while tokio::time::Instant::now() < until && stopped().is_none() {
+                tokio::time::sleep_until(until.min(tokio::time::Instant::now() + LOOK)).await;
+            }
+        }
     }
 }
 

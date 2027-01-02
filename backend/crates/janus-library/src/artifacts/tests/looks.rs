@@ -1,7 +1,7 @@
 //! A look into an artifact's versions: source, what changed, and a version kept as one file.
 
 use super::*;
-use crate::artifacts::looks::{RowKind, compare, file_name, one_html, source, with_script, zip};
+use crate::artifacts::looks::{RowKind, compare, file_name, one_html, source, to_hand_on, with_script, zip};
 use janus_artifact_kit::libs;
 use janus_base::process::Start;
 
@@ -144,6 +144,23 @@ fn a_page_kept_as_one_file_has_a_library_named_without_quotes() {
             && kept.contains("\"></script><p>x</p>")
     );
     assert!(!kept.contains("_lib/chart.js") && kept.contains("Chart.js"));
+}
+
+/// Handed to somebody without Janus, a page is one file, unless it has what one page cannot hold.
+#[test]
+fn a_page_is_handed_on_whole() {
+    let root = janus_base::testkit::scratch::dir("looks_hand_on");
+    for (extra, ending) in [
+        (vec![], "html"),
+        (vec![NewFile::whole("a.css", "b{}"), NewFile::whole("a.js", "1"), NewFile::whole("图/a.png", "A")], "html"),
+        (vec![NewFile::whole("more.html", "<p>二</p>")], "zip"),
+        (vec![NewFile::whole("data.json", "{}")], "zip"),
+    ] {
+        let files = page("<h1>一</h1>").into_iter().chain(extra).collect();
+        let v = ok(publish(&root, new("报告", files), Lang::Zh));
+        let (is, bytes) = to_hand_on(&root, &v).unwrap();
+        assert_eq!((is, bytes.starts_with(b"PK")), (ending, ending == "zip"), "{:?}", v.files);
+    }
 }
 
 /// The libraries that come with Janus go into the one file, a stylesheet's fonts too, with their licenses; so do

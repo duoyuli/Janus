@@ -1291,7 +1291,7 @@
 "没清空" = "Couldn't clear it";
 "清空对话" = "Clear Conversation";
 "清空和管家的对话？" = "Clear the conversation with the steward?";
-"对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。" = "Its messages are deleted and not sent with later questions. What it already wrote (the wiki, follow-ups and briefs) stays.";
+"对话里的消息和收到的文件都删掉，之后问它时不再带上；还没派出的草稿留着，不再附上那些文件。它已经写下的 Wiki、跟进和简报都留着。" = "Its messages and the files you sent in it are deleted and not sent with later questions. Drafts not dispatched yet stay, without those files. What it already wrote (the wiki, follow-ups and briefs) stays.";
 "清空" = "Clear";
 "搜索时区，比如 Shanghai、+08" = "Search time zones, like Shanghai or +08";
 "没有找到这个时区" = "No such time zone";

@@ -11,13 +11,13 @@ public sealed class StewardChannelTests
 {
     private const string At = "/api/steward", Phone = At + "/channels/wechat";
 
-    private static string View(string channel) => $$$"""{"name":"小管","talkable":true,"setup":{"step":null},"channels":{"bar":{"text":"微信 · 连接失效","lapsed":true},"rows":[{{{channel}}}]}}""";
+    private static string View(string channel) => $$$"""{"name":"小管","talkable":true,"setup":{"step":null},"channels":{"line":"同一段对话","first":"wechat","bar":{"text":"微信 · 连接失效","lapsed":true},"rows":[{{{channel}}}]}}""";
 
     private static StewardChannel Of(string channel) => new StewardView(Json.Parse(View(channel))).Channels.Rows.Single();
 
     private const string Lapsed = """
-        {"id":"wechat","state":"lapsed","tone":"amber","title":"连接失效","line":"不再有效","note":"一小时后再试","rows":[],"about":{"text":"同一段对话"},"otherRuns":"别的任务","intro":["先看这个"],
-         "button":"重新连接","disconnect":"断开","confirm":{"title":"断开微信？","text":"不再收","ok":"断开"},"problem":null,"binding":null}
+        {"id":"wechat","name":"微信","state":"lapsed","mark":{"tone":"amber","label":"要处理"},"title":"连接失效","line":"最近收到 昨天","intro":["先看这个"],
+         "disconnect":"断开","confirm":{"title":"断开微信？","text":"不再收","ok":"断开"},"problem":{"title":"微信的连接失效了","fix":"一小时后再试","actions":[{"label":"重新连接","to":{"kind":"retry"}}]},"binding":null}
         """;
 
     private static async Task<(FakeService, StewardStore)> Opened(string channel)
@@ -33,8 +33,11 @@ public sealed class StewardChannelTests
     public void The_view_says_how_it_stands()
     {
         var lapsed = Of(Lapsed);
-        Assert.Equal((ChannelState.Lapsed, true, Tone.Amber), (lapsed.State, lapsed.Linked, lapsed.Tone));
-        Assert.Equal(["一小时后再试", "同一段对话", "别的任务"], lapsed.Notes);
+        Assert.Equal((ChannelState.Lapsed, true, new ChannelMark(Tone.Amber, "要处理")), (lapsed.State, lapsed.Linked, lapsed.Mark));
+        Assert.Equal(("微信", "最近收到 昨天", "重新连接"), (lapsed.Name, lapsed.Line, lapsed.Problem!.Actions.Single().Label));
+        Assert.Null(Of("""{"state":"off","mark":null}""").Mark);
+        var channels = new StewardView(Json.Parse(View(Lapsed))).Channels;
+        Assert.Equal(("同一段对话", "wechat"), (channels.Line, channels.First));
         var scan = Of("""{"state":"binding","binding":{"step":"scan","qr":"https://x","qrLabel":"码","steps":["确认"]}}""");
         Assert.Equal((false, false, "https://x"), (scan.Linked, scan.Binding!.Types, scan.Binding.Scan));
         var number = Of("""{"state":"binding","binding":{"step":"code","qr":null,"codePlaceholder":"数字"}}""");
@@ -47,10 +50,27 @@ public sealed class StewardChannelTests
     }
 
     [Fact]
+    public void Files_are_as_the_server_says()
+    {
+        var messages = new StewardView(Json.Parse("""
+            {"messages":[{"id":"u1","kind":"user","text":"看看","files":[{"id":"u1/1","name":"合同.pdf","size":"14 KB","path":"/h/1.pdf","ok":true,"note":null},{"id":"u1/2","name":"大.zip","size":null,"path":null,"ok":false,"note":"没收下：太大"}]},
+             {"id":"r1","kind":"reply","text":"好","files":[{"id":"sf1","name":"报告.pdf","size":"3 MB","path":"/h/报告.pdf","ok":true,"note":"已发到 Telegram"}]},{"id":"r2","kind":"reply","text":"早"}]}
+            """)).Messages;
+        Assert.Equal([new("合同.pdf", "14 KB", "/h/1.pdf", true, null), new("大.zip", null, null, false, "没收下：太大")], messages[0].Files);
+        Assert.Equal("已发到 Telegram", messages[1].Files.Single().Note);
+        Assert.Empty(messages[2].Files);
+        Assert.Equal("附上文件：「合同.pdf」", new StewardDraft(Json.Parse("""{"files":"附上文件：「合同.pdf」"}""")).Files);
+        Assert.Null(new StewardDraft(Json.Parse("""{"files":null}""")).Files);
+        // Connected, with something to be put right in the browser.
+        var barred = Of("""{"state":"connected","mark":{"tone":"amber"},"problem":{"title":"还不能发文件","actions":[{"label":"去开通","to":{"kind":"link","url":"https://open.feishu.cn/app/a"}}]}}""");
+        Assert.Equal((ChannelState.Connected, Tone.Amber), (barred.State, barred.Mark!.Tone));
+        Assert.Equal(new Problem.Target.Link(new("https://open.feishu.cn/app/a")), barred.Problem!.Actions.Single().Target);
+    }
+
+    [Fact]
     public void What_is_filled_in_shown_and_confirmed_is_as_the_server_says()
     {
         var off = Of("""{"state":"off","open":"连接","ways":[{"id":"bot","name":"用令牌","guide":["第一步"],"inputs":[{"key":"token","label":"令牌","placeholder":"123:ABC","secret":true,"choices":[]},{"key":"where","label":"哪个","choices":[{"value":"a","label":"甲"}]}],"button":"连接"}]}""");
-        Assert.Equal("", off.Connect);
         var way = off.Ways.Single();
         Assert.Equal(("bot", "连接", true), (way.Id, way.Button, way.Inputs[0].Secret));
         Assert.Equal([("a", "甲")], way.Inputs[1].Choices);

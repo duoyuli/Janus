@@ -812,8 +812,11 @@ package final class StewardPanels {
     package var skippedOpen: Set<String> = []
     /// When the daily brief is written and where it goes, open over the briefs.
     package var scheduleOpen = false
-    /// The chat app the person is about to connect: what to know before shows under it.
-    package var channelOpen: String?
+    /// The chat app whose tab is in sight in the settings: the one the server says as they come, then the one
+    /// they pick. None while the settings are not there.
+    package var channelTab: String?
+    /// The chat apps the person is about to connect: what to know before shows under each.
+    package var channelOpen: Set<String> = []
     /// The way to connect it they chose (`ways`), by chat app; the first until they choose.
     package var channelWay: [String: String] = [:]
 

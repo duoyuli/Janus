@@ -6,9 +6,27 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 ## 2027.01.03
 
+**Mac 和 Windows**
+
+- 新功能：在微信、飞书和 Telegram 里能和管家互相发文件。发给它的 Word、Excel、PowerPoint、PDF 和文本文件，它读得到里面的文字，也能让它随活一起交给 Agent 或团队；压缩包只看得到里面有哪些文件。叫它把电脑上的哪个文件发给你，它就发到你提问的那个聊天应用，对话里写明发到了没有。一条消息最多 10 个文件。发给它的每个最大 100 MB，在 Telegram 里 20 MB；它发给你的，微信里最大 100 MB，飞书 30 MB，Telegram 50 MB。
+- 新功能：管家只在回答你从聊天应用里发来的话时才发文件，而且只发给你本人。在应用里说的、在 Telegram 里转发来的话，它都不据此发；密钥所在的隐藏文件夹和 Janus 自己的数据也不发。飞书和微信不说明一条消息是不是转发来的，在那里转发的话会当成你自己说的。
+- 改进：文件和你们说的话一样，经过微信、飞书或 Telegram 的服务器，也可能存在那里。已经连着聊天渠道的，更新后会在那里收到一次说明。收下的文件存在这台电脑上，清空管家的对话时一起删掉。
+- 改进：飞书的机器人要多开一项权限（im:resource:upload）才能发文件。缺这项权限时，聊天里和「设置 › 管家」里都会写明怎么开；收发文字不受影响。
+- 改进：「设置 › 管家」的聊天渠道改成横向标签，按微信、飞书、Telegram 排，一次只看一个。标签前的圆点灰色是连着，橙色是要你处理；打开时先停在要处理的那个。连着的只占一行，写着机器人、最近什么时候收到你的消息，微信还写着能不能回你。
+- 数据版本升到 182。升级前照常自动备份。
+
 **Mac**
 
 - 修复：刚打开任务或对话、内容还没出来时就换界面语言，页面上的文字可能停在原来的语言，要等有新内容才变。
+
+**Mac and Windows**
+
+- New: you and the steward can send each other files in WeChat, Feishu and Telegram. It reads the text of Word, Excel, PowerPoint, PDF and text files you send, and can hand them on to an agent or a team along with the work; of an archive it sees only which files are in it. Ask it for a file on your computer and it sends it to you in the chat app you asked in, and the conversation says whether it got there. Up to 10 files a message. Each one you send can be up to 100 MB, 20 MB in Telegram; each one it sends you, up to 100 MB in WeChat, 30 MB in Feishu and 50 MB in Telegram.
+- New: the steward sends files only when answering what you wrote in a chat app, and only to you. What you say in the app, or forward to it in Telegram, does not make it send any; nor does it send anything from the hidden folders where keys are kept, or from Janus's own data. Feishu and WeChat do not say whether a message was forwarded, so there a forwarded one counts as your own words.
+- Improved: files go through the servers of WeChat, Feishu or Telegram, as your messages do, and may be stored there. If you already have a chat app connected, you are told so there once after the update. The files it takes are kept on this computer and deleted when you clear the steward's conversation.
+- Improved: a Feishu bot needs one more permission (im:resource:upload) to send files. Without it, the chat and Settings › Steward both say how to turn it on; messages are not affected.
+- Improved: the chat apps in Settings › Steward are now tabs, in the order WeChat, Feishu, Telegram, one in sight at a time. A gray dot on a tab means connected, an orange one that it needs you, and that is the one you see first. A connected one takes a single line: the bot, when it last heard from you, and for WeChat whether it can still reply.
+- The data version is now 182. A backup is made before the upgrade, as always.
 
 **Mac**
 

@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// A steward set up whose Telegram is `t` and whose WeChat is at `wechat`.
-fn over(home: &Path, t: &Telegram, wechat: &str) -> Arc<Steward> {
+pub(super) fn over(home: &Path, t: &Telegram, wechat: &str) -> Arc<Steward> {
     let app = steward_with(home, |c| {
         c.steward.telegram_url = t.url.clone();
         if !wechat.is_empty() {
@@ -29,7 +29,7 @@ fn over(home: &Path, t: &Telegram, wechat: &str) -> Arc<Steward> {
     app
 }
 
-fn ready(name: &str, t: &Telegram, wechat: &str) -> Arc<Steward> {
+pub(super) fn ready(name: &str, t: &Telegram, wechat: &str) -> Arc<Steward> {
     let app = over(&janus_base::testkit::scratch::dir(&format!("telegram-{name}")).join("home"), t, wechat);
     crate::testkit::set_up(&app, json!({}));
     app
@@ -51,18 +51,18 @@ async fn ended(app: &Steward) -> String {
     page(app)["problem"].to_string()
 }
 
-fn words(app: &Steward) -> Vec<String> {
+pub(super) fn words(app: &Steward) -> Vec<String> {
     app.k.db.messages(0).unwrap().into_iter().map(|m| m.text).collect()
 }
 
 /// What became of the answer to the person's message `text`.
-fn became(app: &Steward, text: &str) -> Option<Delivery> {
+pub(super) fn became(app: &Steward, text: &str) -> Option<Delivery> {
     let m = app.k.db.messages(0).unwrap().into_iter().find(|m| m.text == text)?;
     app.k.db.outbox(&m.id).unwrap().map(|s| s.outcome)
 }
 
 /// Stop receiving, as the end of the process does.
-fn stop(app: &Steward) {
+pub(super) fn stop(app: &Steward) {
     let old = app.state.channels.of(ChannelKind::Telegram).receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
@@ -110,8 +110,9 @@ async fn binding_takes_a_token_a_code_and_the_persons_yes() {
 
     let link = app.k.db.channel_link(ChannelKind::Telegram).unwrap().unwrap();
     assert_eq!((link.user_id.as_str(), link.bot_name.as_str()), ("42", "@my_janus_bot"));
-    let rows = page(&app)["rows"].to_string();
-    assert!(rows.contains("@my_janus_bot") && rows.contains("小明（@ming）"), "{rows}");
+    let shown = page(&app);
+    assert_eq!(shown["title"], "已连接 · @my_janus_bot");
+    assert!(shown["line"].as_str().unwrap().ends_with(" · 只认你的账号小明（@ming）"), "{shown}");
 
     // The token is in its file alone.
     let file = app.k.cfg.layout.steward_channel("telegram");
@@ -331,7 +332,9 @@ async fn only_the_persons_own_chat_is_answered() {
 
     // What somebody else wrote, passed on, is told from the person's own words.
     t.message(ME, ME, json!({ "text": "好", "forward_origin": { "type": "user" } }));
-    until("answered", || became(&app, "[转发 / Forwarded]\n好") == Some(Delivery::Sent)).await;
+    until("answered", || t.script().texts().len() == 2).await;
+    let shown = app.steward_view(Lang::Zh, None).unwrap()["messages"][2]["text"].clone();
+    assert_eq!(shown, "[转发 / Forwarded]\n好");
 
     // Starting it again is answered by Janus alone.
     let before = words(&app).len();
@@ -380,6 +383,25 @@ async fn pictures_come_with_their_words_and_an_album_is_one_message() {
     let album = app.k.db.messages(0).unwrap().into_iter().find(|m| m.text == "一组").unwrap();
     assert_eq!(album.images.len(), 2);
 
+    // Each of an album may have words, and none is lost; passed on, they are not the person's.
+    let of = |album: &str, words: Option<&str>| {
+        let picture = json!({ "file_id": "b", "mime_type": "image/png" });
+        json!({ "document": picture, "media_group_id": album, "caption": words })
+    };
+    for words in [Some("按这份合同核对"), None, Some("这是报价")] {
+        t.message(ME, ME, of("h", words));
+    }
+    until("answered", || became(&app, "按这份合同核对\n这是报价") == Some(Delivery::Sent)).await;
+    for words in [None, Some("甲"), Some("乙")] {
+        let mut m = of("i", words);
+        m["forward_origin"] = json!({ "type": "user" });
+        t.message(ME, ME, m);
+    }
+    let passed = || app.k.db.messages(0).unwrap().into_iter().find_map(|m| m.forwarded.map(|p| (m.text, p)));
+    until("here", || passed().is_some()).await;
+    assert_eq!(passed().unwrap(), (String::new(), "甲\n乙".to_string()));
+    until("answered", || became(&app, "") == Some(Delivery::Sent)).await;
+
     // Alone and not coming through, it is said so, without an address.
     let gone = json!({ "ok": false, "error_code": 400, "description": "Bad Request: file is too big" });
     t.script().answers.insert("getFile", vec![(400, gone)].into());
@@ -390,8 +412,8 @@ async fn pictures_come_with_their_words_and_an_album_is_one_message() {
     // What cannot be read is answered by Janus alone.
     let before = words(&app).len();
     t.message(ME, ME, json!({ "voice": { "file_id": "v" } }));
-    t.message(ME, ME, json!({ "document": { "file_id": "d", "mime_type": "application/pdf" } }));
-    let said = || t.script().texts().iter().filter(|m| m.contains("暂时只能看文字和图片")).count();
+    t.message(ME, ME, json!({ "sticker": { "file_id": "d" } }));
+    let said = || t.script().texts().iter().filter(|m| m.contains("暂时只能看文字、图片和文件")).count();
     until("said so twice", || said() == 2).await;
     assert_eq!(words(&app).len(), before);
 }
@@ -469,7 +491,7 @@ async fn told_to_wait_it_waits() {
     until("answered", || became(&app, "等等") == Some(Delivery::Sent)).await;
     assert!(began.elapsed() >= Duration::from_secs(1));
     assert_eq!(t.script().texts(), ["收到"]);
-    assert_eq!(page(&app)["tone"], "green", "a limit is not trouble");
+    assert_eq!(page(&app)["mark"]["tone"], "gray", "a limit is not trouble");
 }
 
 /// Telegram out of reach: said so on the page, and once it is back what was said and what was answered
@@ -484,7 +506,7 @@ async fn out_of_reach_it_says_so_and_goes_on_when_it_is_back() {
     t.says(&slow);
     until("taken in", || words(&app).len() == 1).await;
     t.script().down = true;
-    until("said so", || page(&app)["tone"] == "amber").await;
+    until("said so", || page(&app)["mark"]["tone"] == "amber").await;
     let shown = page(&app);
     assert_eq!(shown["state"], "connected");
     assert!(shown["problem"].to_string().contains("Telegram"), "{shown}");
@@ -501,7 +523,7 @@ async fn out_of_reach_it_says_so_and_goes_on_when_it_is_back() {
     })
     .await;
     assert_eq!(t.script().texts(), ["收到", "收到"]);
-    until("well again", || page(&app)["tone"] == "green" && page(&app)["problem"].is_null()).await;
+    until("well again", || page(&app)["mark"]["tone"] == "gray" && page(&app)["problem"].is_null()).await;
 }
 
 /// Another program receiving for the bot is said so, and it goes on once that one stops; Janus
@@ -531,7 +553,7 @@ async fn a_revoked_token_stops_it_until_connected_again() {
     let link = app.k.db.channel_link(ChannelKind::Telegram).unwrap().unwrap();
     assert_eq!(link.lapse.map(|x| x.how), Some(Lapse::Stopped));
     let shown = page(&app);
-    assert!(shown["note"].as_str().unwrap().contains("@BotFather") && shown["ways"].is_array(), "{shown}");
+    assert!(shown["problem"]["fix"].as_str().unwrap().contains("拿到新的令牌") && shown["ways"].is_array(), "{shown}");
     let polls = t.script().asked("getUpdates").len();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(t.script().asked("getUpdates").len(), polls, "no longer asked");

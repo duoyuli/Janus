@@ -4,6 +4,7 @@
 
 pub mod activity;
 pub mod channels;
+pub mod files;
 pub mod notifications;
 pub mod projects;
 pub mod routines;
@@ -275,11 +276,19 @@ pub struct LastBrief {
 pub struct Message {
     pub id: String,
     pub kind: MessageKind,
+    /// Its words; of a message of the person's, those they wrote themselves and no others.
     pub text: String,
+    /// What the person passed on and somebody else wrote: its words, empty when a picture or a file came
+    /// without any; none when nothing in the message was passed on, as far as the channel says.
+    pub forwarded: Option<String>,
+    /// What Janus noted under it: the pictures that did not come through.
+    pub note: String,
     pub at: i64,
     pub via: Via,
     /// The pictures the person sent with it, in `Layout::steward_images` under its id.
     pub images: Vec<Picture>,
+    /// The files the person sent with it from a chat channel, in `Layout::steward_files` under its id.
+    pub files: Vec<files::Received>,
     /// The connectors a reply looked into, and how often; empty for the others.
     pub looked: Vec<Looked>,
     /// The wiki pages (paths) Janus gave the reply's run, found by the names the person said in
@@ -288,6 +297,34 @@ pub struct Message {
     /// The collaboration tools its run called before it, in order; empty for the others, and for the
     /// replies from before they were kept.
     pub calls: Vec<Called>,
+}
+
+impl Message {
+    /// Whether it is the person's own words and nothing came with them.
+    pub(crate) fn only_words(&self) -> bool {
+        self.images.is_empty() && self.files.is_empty() && self.forwarded.is_none() && self.note.is_empty()
+    }
+
+    /// The words that came in it, whoever wrote them: what was passed on stands after `FORWARDED`.
+    pub(crate) fn words(&self) -> String {
+        let passed = self.forwarded.as_deref().map(|p| format!("{}\n{}", crate::channels::FORWARDED, p.trim()));
+        let parts = [Some(self.text.trim()), passed.as_deref().map(str::trim)];
+        parts.into_iter().flatten().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n")
+    }
+
+    /// Its words, then what Janus noted under them, as they are shown.
+    pub(crate) fn shown(&self) -> String {
+        if self.forwarded.is_none() && self.note.is_empty() {
+            return self.text.clone();
+        }
+        let words = self.words();
+        [words.as_str(), &self.note].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n")
+    }
+
+    /// Whether any words came in it, whoever wrote them.
+    pub(crate) fn has_words(&self) -> bool {
+        [Some(&self.text), self.forwarded.as_ref()].into_iter().flatten().any(|t| !t.trim().is_empty())
+    }
 }
 
 /// Where the conversation the steward answers from begins, and how much of it is folded into a
@@ -365,6 +402,9 @@ pub(crate) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
         looked: json(r, 6)?,
         pages: json(r, 7)?,
         calls: json(r, 8)?,
+        files: json(r, 9)?,
+        forwarded: r.get(10)?,
+        note: r.get(11)?,
     })
 }
 
@@ -388,6 +428,8 @@ pub enum Untold {
     Sessions,
     /// `Settings::chats_untold`.
     Chats,
+    /// `Settings::files_untold`.
+    Files,
 }
 
 impl Untold {
@@ -396,6 +438,7 @@ impl Untold {
         match self {
             Untold::Sessions => "$.sessionsUntold",
             Untold::Chats => "$.chatsUntold",
+            Untold::Files => "$.filesUntold",
         }
     }
 }
@@ -510,7 +553,7 @@ pub trait StewardDb {
 
     /// Keep the pictures of message `id` (its words followed by `note` when one is given), and
     /// it as it now is; none when it is gone (the conversation was cleared meanwhile).
-    fn set_message_pictures(&self, id: &str, images: &[Picture], note: Option<&str>) -> Result<Option<Message>>;
+    fn set_message_pictures(&self, id: &str, images: &[Picture], note: &str) -> Result<Option<Message>>;
 
     /// Where the conversation begins and what of it is summarized.
     fn conversation(&self) -> Result<Conversation>;
@@ -974,7 +1017,7 @@ impl StewardDb for Db {
 
     fn messages(&self, since: i64) -> Result<Vec<Message>> {
         self.rows(
-            "SELECT id, kind, text, at, via, images, looked, pages, calls FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
+            "SELECT id, kind, text, at, via, images, looked, pages, calls, files, forwarded, note FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
             params![since],
             message_of,
         )
@@ -984,19 +1027,17 @@ impl StewardDb for Db {
         let conn = self.conn();
         Ok(conn
             .query_row(
-                "SELECT id, kind, text, at, via, images, looked, pages, calls FROM steward_messages WHERE id = ?1",
+                "SELECT id, kind, text, at, via, images, looked, pages, calls, files, forwarded, note FROM steward_messages WHERE id = ?1",
                 params![id],
                 message_of,
             )
             .optional()?)
     }
 
-    fn set_message_pictures(&self, id: &str, images: &[Picture], note: Option<&str>) -> Result<Option<Message>> {
+    fn set_message_pictures(&self, id: &str, images: &[Picture], note: &str) -> Result<Option<Message>> {
         let conn = self.conn();
         conn.execute(
-            "UPDATE steward_messages SET images = ?2,
-                 text = CASE WHEN ?3 IS NULL THEN text WHEN text = '' THEN ?3 ELSE text || char(10) || ?3 END
-             WHERE id = ?1",
+            "UPDATE steward_messages SET images = ?2, note = ?3 WHERE id = ?1",
             params![id, stored(images), note],
         )?;
         drop(conn);
@@ -1033,7 +1074,7 @@ impl StewardDb for Db {
         let conn = self.conn();
         let (upto_at, upto_id) = c.summary.as_ref().map_or((i64::MIN, ""), |s| (s.upto_at, s.upto_id.as_str()));
         let mut stmt = conn.prepare(
-            "SELECT id, kind, text, at, via, images, looked, pages, calls FROM steward_messages
+            "SELECT id, kind, text, at, via, images, looked, pages, calls, files, forwarded, note FROM steward_messages
              WHERE at >= ?1 AND (at, id) > (?2, ?3) ORDER BY at, id",
         )?;
         let rows = stmt.query_map(params![c.since, upto_at, upto_id], message_of)?;
@@ -1043,9 +1084,9 @@ impl StewardDb for Db {
     fn numbered_messages(&self) -> Result<Vec<(i64, Message)>> {
         let since = self.conversation()?.since;
         self.rows(
-            "SELECT id, kind, text, at, via, images, looked, pages, calls, n FROM steward_messages WHERE at >= ?1 ORDER BY n",
+            "SELECT id, kind, text, at, via, images, looked, pages, calls, files, forwarded, note, n FROM steward_messages WHERE at >= ?1 ORDER BY n",
             params![since],
-            |r| Ok((r.get(9)?, message_of(r)?)),
+            |r| Ok((r.get(12)?, message_of(r)?)),
         )
     }
 
@@ -1136,6 +1177,7 @@ impl StewardDb for Db {
         )?;
         tx.execute("DELETE FROM steward_messages WHERE kind <> ?1", params![MessageKind::Brief.as_str()])?;
         tx.execute("DELETE FROM steward_outbox WHERE kind = ?1", params![OutboxKind::Answer.as_str()])?;
+        tx.execute("DELETE FROM steward_sent_files", [])?;
         // The briefs stay, and go.
         tx.execute(
             "UPDATE steward_outbox SET outcome = ?1 WHERE kind <> ?2 AND outcome = ?3",
@@ -1157,6 +1199,9 @@ impl StewardDb for Db {
                     at: r.get(2)?,
                     via: Via::App,
                     images: vec![],
+                    files: vec![],
+                    forwarded: None,
+                    note: String::new(),
                     looked: vec![],
                     calls: vec![],
                     pages: vec![],
@@ -1295,7 +1340,7 @@ impl StewardDb for Db {
             "DELETE FROM steward_items;
              DELETE FROM steward_follow_ups; DELETE FROM steward_citations; DELETE FROM steward_suggestions; DELETE FROM steward_wiki_marks; DELETE FROM steward_messages; DELETE FROM steward_activity;
              DELETE FROM steward_notification_cursors;
-             DELETE FROM steward_channels; DELETE FROM steward_channel_seen; DELETE FROM steward_outbox;
+             DELETE FROM steward_channels; DELETE FROM steward_channel_seen; DELETE FROM steward_outbox; DELETE FROM steward_sent_files;
              DELETE FROM steward_dispatches; DELETE FROM steward_team_messages; DELETE FROM steward_skips;
              DELETE FROM steward_tidy_plans; DELETE FROM steward_troubles; DELETE FROM steward_conversation;
              DELETE FROM steward_routine_runs; DELETE FROM steward_routines;",
@@ -1403,8 +1448,8 @@ fn stored<T: Serialize>(list: &[T]) -> String {
 
 pub(crate) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result<()> {
     conn.execute(
-        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages, calls, seen)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages, calls, seen, files, forwarded, note)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             m.id,
             m.kind.as_str(),
@@ -1416,7 +1461,10 @@ pub(crate) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result
             stored(&m.pages),
             stored(&m.calls),
             // A brief is new to the person until they look at it (`RoutineDb::brief_seen`).
-            m.kind != MessageKind::Brief
+            m.kind != MessageKind::Brief,
+            stored(&m.files),
+            m.forwarded,
+            m.note
         ],
     )?;
     Ok(())

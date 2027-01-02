@@ -13,7 +13,7 @@ use janus_base::util::new_id;
 /// Whether `text`, one of the person's messages, may be words to the proposals, which Janus
 /// answers, not the model.
 pub(crate) fn to_routines(said: &Message) -> bool {
-    said.images.is_empty() && routine_words(&said.text).is_some()
+    said.only_words() && routine_words(&said.text).is_some()
 }
 
 /// `text` without what ends a sentence, in small letters.
@@ -225,7 +225,7 @@ impl Steward {
         before: Option<&str>,
         still: impl Fn() -> bool,
     ) -> Result<Option<Message>> {
-        let Some((yes, n)) = routine_words(&said.text).filter(|_| said.images.is_empty()) else { return Ok(None) };
+        let Some((yes, n)) = routine_words(&said.text).filter(|_| said.only_words()) else { return Ok(None) };
         // Under `doing`'s lock, as clearing the conversation is.
         let _doing = self.state.doing.lock().unwrap();
         if !(self.k.db.has_message(&said.id)? && still()) {
@@ -274,6 +274,9 @@ impl Steward {
             at: now_ms().max(said.at + 1),
             via: said.via,
             images: vec![],
+            files: vec![],
+            forwarded: None,
+            note: String::new(),
             looked: vec![],
             calls: vec![],
             pages: vec![],

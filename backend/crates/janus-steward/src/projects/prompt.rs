@@ -9,7 +9,19 @@ pub(crate) fn definitions(l: Lang) -> Vec<Value> {
     tools
         .into_iter()
         .map(|t| {
-            json!({ "name": t.as_str(), "description": t.describe(own_words(t), l), "parameters": t.parameters(l) })
+            let mut parameters = t.parameters(l);
+            // Only the steward has files by number: the others find theirs on the disk.
+            if matches!(t, CommonTool::Dispatch | CommonTool::Send) {
+                parameters["properties"]["files"] = json!({
+                    "type": "array", "items": { "type": "string" },
+                    "description": tr!(
+                        l,
+                        "一起交过去的文件：用户从聊天应用发来的那些，写编号（像 m123/1）。Janus 复制一份给对方；不写就没有带上，对方也看不到。",
+                        "Files to hand over with it: those the person sent from a chat app, by number (such as m123/1). Janus gives whoever does it a copy; what is not listed here they do not get."
+                    ),
+                });
+            }
+            json!({ "name": t.as_str(), "description": t.describe(own_words(t), l), "parameters": parameters })
         })
         .collect()
 }

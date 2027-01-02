@@ -350,6 +350,18 @@ impl Layout {
         self.data().join("steward").join("images")
     }
 
+    /// The files the person sent the steward from a chat channel, `<message>/<n>` with what may be their
+    /// extension, and beside each the words taken out of it: kept and removed as the pictures are.
+    pub fn steward_files(&self) -> PathBuf {
+        self.data().join("steward").join("files")
+    }
+
+    /// The copies of the files the steward is sending the person, each by its id: gone once it went, or
+    /// is not to go any more.
+    pub fn steward_outgoing(&self) -> PathBuf {
+        self.data().join("steward").join("outgoing")
+    }
+
     /// The person's wiki: one Markdown file a page, a Git repository whose history says
     /// who wrote what. The person may open and change it in any editor (Obsidian); removed when
     /// they forget the steward.

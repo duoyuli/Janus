@@ -11,19 +11,27 @@ use janus_model::record::log::Event;
 
 impl Steward {
     /// Start the chat draft `d` became, as the steward's, under id `run`: its first message the
-    /// goal as whoever does it reads it, with the pictures of the person's message `said`.
+    /// goal as whoever does it reads it, with the pictures of the person's message `said` and what is
+    /// said of the files that go with it (`files`).
     // @project-doc docs/domains/20261206-steward_projects.md#chats
-    pub(crate) fn start_dispatch_chat(self: &Arc<Self>, d: &Dispatch, run: &str, said: Option<&Message>) -> Result<()> {
+    pub(crate) fn start_dispatch_chat(
+        self: &Arc<Self>,
+        d: &Dispatch,
+        run: &str,
+        said: Option<&Message>,
+        files: &str,
+    ) -> Result<()> {
+        let l = self.k.language();
         let who = d.to.who.one().context("对话只能和一个人")?;
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();
-        let text = goal_text(d, &self.k.clock(), self.k.language());
+        let text = format!("{}{files}", goal_text(d, &self.k.clock(), l));
         let start = NewChat {
             id: run.to_string(),
             who,
             project: d.to.project.clone(),
             text,
             images,
-            passed: passed_of(d),
+            passed: passed_of(d, l),
             ..NewChat::default()
         };
         self.ports.solos.start_chat(start, janus_model::record::status::RunOrigin::Steward)?;

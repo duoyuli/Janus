@@ -20,7 +20,7 @@ cc-hub:
 cc-fix:
     claude -n cc-fix --dangerously-skip-permissions --append-system-prompt-file .claude/main-sessions/cc-fix.md "/loop 扫描 GitHub issue 并跟进"
 
-# 开发：从源码启动 Janus 服务（配合 just mac 查看界面）；先构建全部，代码模式的 janus-code-mode 要在 janus 旁边
+# 开发：从源码启动 Janus 服务（配合 just mac 查看界面）；先构建全部，janus-code-mode 和 janus-file-text 要在 janus 旁边
 dev:
     cd backend && cargo build && cargo run --bin janus
 
@@ -148,16 +148,18 @@ windows-package *args:
     python frontend/windows/scripts/package.py {{args}}
 
 # @project-doc docs/operations/20261031-deployment.md#install
-# 构建 release 二进制并安装到 JANUS_HOME/bin：服务 janus 和代码模式的 janus-code-mode（升级 Janus 也用它，之后 just restart）
+# 构建 release 二进制并安装到 JANUS_HOME/bin：服务 janus 和它旁边的 janus-code-mode、janus-file-text（升级 Janus 也用它，之后 just restart）
 install:
     #!/usr/bin/env bash
     set -euo pipefail
     command -v cargo >/dev/null || { echo "找不到 cargo：先安装 Rust（https://rustup.rs）"; exit 1; }
     (cd backend && cargo build --release --locked)
     mkdir -p "{{janus_home}}/bin"
-    # The code mode's helper first: a service that starts finds it beside itself.
-    install -m 755 backend/target/release/janus-code-mode "{{bin}}-code-mode.new"
-    mv -f "{{bin}}-code-mode.new" "{{bin}}-code-mode"
+    # Its helpers first: a service that starts finds them beside itself.
+    for helper in code-mode file-text; do
+        install -m 755 "backend/target/release/janus-$helper" "{{bin}}-$helper.new"
+        mv -f "{{bin}}-$helper.new" "{{bin}}-$helper"
+    done
     install -m 755 backend/target/release/janus "{{bin}}.new"
     mv -f "{{bin}}.new" "{{bin}}"
     echo "已安装 $("{{bin}}" --version) → {{bin}}"
@@ -211,8 +213,8 @@ run:
 uninstall:
     #!/usr/bin/env bash
     if [ "$(uname)" = "Darwin" ]; then launchctl bootout "gui/$(id -u)/{{label}}" 2>/dev/null || true; rm -f "{{plist}}"; fi
-    rm -f "{{bin}}" "{{bin}}-code-mode"
-    echo "已删除服务和 {{bin}}、{{bin}}-code-mode。数据仍在 {{janus_home}}，要彻底删除请自己删掉这个目录。"
+    rm -f "{{bin}}" "{{bin}}-code-mode" "{{bin}}-file-text"
+    echo "已删除服务和 {{bin}}、{{bin}}-code-mode、{{bin}}-file-text。数据仍在 {{janus_home}}，要彻底删除请自己删掉这个目录。"
 
 # 打印 launchd 服务配置（不安装）
 plist:

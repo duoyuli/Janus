@@ -26,7 +26,20 @@ fn keep_one(app: &Steward, id: &str, kind: MessageKind, text: &str) {
 
 fn keep_at(app: &Steward, id: &str, kind: MessageKind, text: &str, at: i64) {
     let (id, text) = (id.into(), text.into());
-    let m = Message { id, kind, text, at, via: Via::App, images: vec![], looked: vec![], calls: vec![], pages: vec![] };
+    let m = Message {
+        id,
+        kind,
+        text,
+        at,
+        via: Via::App,
+        images: vec![],
+        files: vec![],
+        forwarded: None,
+        note: String::new(),
+        looked: vec![],
+        calls: vec![],
+        pages: vec![],
+    };
     app.k.db.add_message(&m).unwrap();
 }
 
@@ -161,7 +174,7 @@ async fn a_background_wake_is_refused() {
     for job in [Job::Organize, Job::Revisit, Job::Routine] {
         let (text, wrong) = call(&app, job, json!({ "words": "口令" })).await;
         assert!(wrong && !text.contains("4096"), "{job:?}: {text}");
-        let tools = crate::agent::tools::definitions(Lang::Zh, job, true, true);
+        let tools = crate::agent::tools::definitions(Lang::Zh, job, crate::testkit::ALL_GIVEN);
         assert!(!tools.to_string().contains("search_conversation"), "{job:?} is given it");
     }
     assert!(!Job::Merge.may_use(crate::agent::tools::Purpose::Conversation));

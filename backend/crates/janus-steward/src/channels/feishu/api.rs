@@ -1,10 +1,11 @@
 //! Feishu's and Lark's open platform over HTTPS, as the steward needs it: the app's token, sending,
-//! a picture, a reaction, and the address of the long connection. Two platforms with one API and
+//! pictures and files, a reaction, and the address of the long connection. Two platforms with one API and
 //! nothing in common otherwise (`Site`); an app is on one of them, and its secret goes to no other.
 //!
 //! No secret, token, address with a ticket in it, or word of the person's goes into an error: errors
 //! name the step and the platform's code, and leave out what it says with it.
 
+use crate::channels::{Giving, Taking, Unfetched};
 use anyhow::{Context, Result, bail};
 use reqwest::{Method, StatusCode, Url};
 use serde_json::{Value, json};
@@ -15,8 +16,7 @@ use tokio::time::Instant;
 /// The release of `@larksuiteoapi/node-sdk` whose long connection and registration Janus speaks.
 pub(super) const PROTOCOL: &str = "node-sdk 1.77.0";
 const API_TIMEOUT: Duration = Duration::from_secs(15);
-const PICTURE_TIMEOUT: Duration = Duration::from_secs(30);
-/// The largest answer read, a picture's aside.
+/// The largest answer read, a picture's or a file's aside.
 const ANSWER_MAX: usize = 1 << 20;
 /// A token is renewed this long before it ends: the platform gives a new one from half an hour before.
 const TOKEN_MARGIN: Duration = Duration::from_secs(5 * 60);
@@ -140,6 +140,8 @@ pub(super) enum Trouble {
     Limited(Duration),
     /// The platform does not take it, whenever it is tried: its code.
     Refused(i64),
+    /// The app was not given what it takes to do it: the person gives it on the platform.
+    NotAllowed(i64),
     /// It could not be reached, or answered nothing that can be read.
     Away(String),
 }
@@ -151,6 +153,7 @@ impl std::fmt::Display for Trouble {
             Trouble::Off(code) => write!(f, "应用现在不能用，错误码 {code}"),
             Trouble::Limited(wait) => write!(f, "发得太快，{} 秒后再试", wait.as_secs()),
             Trouble::Refused(code) => write!(f, "错误码 {code}"),
+            Trouble::NotAllowed(code) => write!(f, "应用没有这个权限，错误码 {code}"),
             Trouble::Away(why) => f.write_str(why),
         }
     }
@@ -168,6 +171,12 @@ const TOKEN_GONE: [i64; 6] = [99991661, 99991663, 99991664, 99991665, 99991668, 
 /// (230049), and asked again a moment later says what became of it.
 const LIMITED: [i64; 6] = [230020, 99991400, 11232, 11233, 11247, 230049];
 
+/// The app was not given a permission the call takes (开放平台「通用错误码」).
+const NO_PERMISSION: i64 = 99991672;
+
+/// A file of a message larger than what is given in one piece (`im-v1/message-resource/get`).
+const FETCHED_TOO_BIG: i64 = 234037;
+
 /// What `code` in an answer with `status` means; none when it is an answer.
 fn trouble(status: StatusCode, code: Option<i64>, reset: Option<u64>) -> Option<Trouble> {
     let limited = status == StatusCode::TOO_MANY_REQUESTS || code.is_some_and(|c| LIMITED.contains(&c));
@@ -176,9 +185,15 @@ fn trouble(status: StatusCode, code: Option<i64>, reset: Option<u64>) -> Option<
         Some(0) if status.is_success() => None,
         Some(c) if STALE.contains(&c) => Some(Trouble::Stale(c)),
         Some(c) if OFF.contains(&c) => Some(Trouble::Off(c)),
+        Some(NO_PERMISSION) => Some(Trouble::NotAllowed(NO_PERMISSION)),
         Some(c) if c != 0 && !status.is_server_error() => Some(Trouble::Refused(c)),
         _ => Some(Trouble::Away(format!("返回 HTTP {}", status.as_u16()))),
     }
+}
+
+/// The seconds until a limit ends, when an answer says.
+fn reset_of(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    headers.get("x-ogw-ratelimit-reset")?.to_str().ok()?.parse().ok()
 }
 
 /// The app's token, as long as it is good: in memory only.
@@ -247,7 +262,7 @@ impl Api {
             anyhow::anyhow!(if e.is_timeout() { "没有及时回答" } else { "连不上" })
         };
         let mut res = req.send().await.map_err(failed)?;
-        let reset = res.headers().get("x-ogw-ratelimit-reset").and_then(|v| v.to_str().ok()?.parse().ok());
+        let reset = reset_of(res.headers());
         let mut body = vec![];
         while let Some(chunk) = res.chunk().await.map_err(failed)? {
             body.extend_from_slice(&chunk);
@@ -264,7 +279,11 @@ impl Api {
             .answer(req.timeout(API_TIMEOUT), ANSWER_MAX)
             .await
             .map_err(|e| Trouble::Away(format!("{what}：{e}")))?;
-        let v: Option<Value> = serde_json::from_slice(&body).ok();
+        Self::read(status, reset, &body, what)
+    }
+
+    fn read(status: StatusCode, reset: Option<u64>, body: &[u8], what: &str) -> Result<Value, Trouble> {
+        let v: Option<Value> = serde_json::from_slice(body).ok();
         match trouble(status, v.as_ref().and_then(|v| v["code"].as_i64()), reset) {
             None => Ok(v.unwrap_or_default()),
             Some(Trouble::Away(why)) => Err(Trouble::Away(format!("{what}：{why}"))),
@@ -326,7 +345,7 @@ impl Api {
         self.token(app, now.as_deref()).await.map(drop)
     }
 
-    /// Call `path` as the app, with a new token once if the one there was is not good any more.
+    /// Call `path` as the app.
     pub(super) async fn call(
         &self,
         app: &App,
@@ -335,14 +354,48 @@ impl Api {
         body: Option<&Value>,
         what: &str,
     ) -> Result<Value, Trouble> {
-        let mut gone: Option<String> = None;
-        loop {
-            let token = self.token(app, gone.as_deref()).await?;
+        let method = &method;
+        self.as_app(app, |token| async move {
             let mut req = self.http().request(method.clone(), format!("{}{path}", app.base)).bearer_auth(&token);
             if let Some(b) = body {
                 req = json_body(req, b);
             }
-            match self.ask(req, what).await {
+            self.ask(req, what).await
+        })
+        .await
+    }
+
+    /// Put `file` on the platform at `path`, as the file `field` of a form with `fields`.
+    pub(super) async fn upload(
+        &self,
+        app: &App,
+        path: &str,
+        fields: &[(&str, &str)],
+        field: &str,
+        file: &Giving<'_>,
+    ) -> Result<Value, Trouble> {
+        const WHAT: &str = "上传文件";
+        let away = |e: anyhow::Error| Trouble::Away(format!("{WHAT}：{e:#}"));
+        self.as_app(app, |token| async move {
+            let req = self.http().post(format!("{}{path}", app.base)).bearer_auth(&token);
+            let said = file.sent(file.put_in_form(req, fields, field).map_err(away)?).await.map_err(|e| {
+                self.unreached();
+                away(e)
+            })?;
+            Self::read(said.status, reset_of(&said.headers), &said.body, WHAT)
+        })
+        .await
+    }
+
+    /// `ask` as the app, with a new token once if the one there was is not good any more.
+    async fn as_app<F>(&self, app: &App, mut ask: impl FnMut(String) -> F) -> Result<Value, Trouble>
+    where
+        F: Future<Output = Result<Value, Trouble>>,
+    {
+        let mut gone: Option<String> = None;
+        loop {
+            let token = self.token(app, gone.as_deref()).await?;
+            match ask(token.clone()).await {
                 Err(Trouble::Refused(c)) if TOKEN_GONE.contains(&c) => {
                     if gone.is_some() {
                         return Err(Trouble::Off(c));
@@ -354,24 +407,30 @@ impl Api {
         }
     }
 
-    /// The picture `key` of message `message`: at most the largest one taken. With a new token once, as
-    /// `call`: after sleep the one there is may be over though `Token::until`, whose clock stood still, is not.
-    pub(super) async fn picture(&self, app: &App, message: &str, key: &str) -> Result<Vec<u8>> {
-        let path = format!("/open-apis/im/v1/messages/{message}/resources/{key}?type=image");
+    /// Fetch `what` (`<message>/resources/<key>?type=…`), a picture or a file of a message, into `into`. With a new
+    /// token once, as `call`: after sleep the one there is may be over though `Token::until`, whose clock stood
+    /// still, is not.
+    pub(super) async fn fetch(&self, app: &App, what: &str, into: &mut Taking<'_>) -> Result<(), Unfetched> {
         let mut gone: Option<String> = None;
         loop {
             let token = self.token(app, gone.as_deref()).await.map_err(|t| anyhow::anyhow!("{t}"))?;
-            let req = self.http().get(format!("{}{path}", app.base)).bearer_auth(&token).timeout(PICTURE_TIMEOUT);
-            let (status, _, body) = self.answer(req, janus_model::attachments::MAX_IMAGE_BYTES).await?;
+            let req = self.http().get(format!("{}/open-apis/im/v1/messages/{what}", app.base)).bearer_auth(&token);
+            let sent = tokio::time::timeout(API_TIMEOUT, req.send()).await.ok().context("下载超时")?;
+            let res = sent.ok().context("下载失败")?;
+            let status = res.status();
             if status.is_success() {
-                return Ok(body);
+                return into.pour(res, 0, |into, bytes| into.take(bytes)).await;
             }
-            let code = serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["code"].as_i64());
-            if gone.is_none() && code.is_some_and(|c| TOKEN_GONE.contains(&c)) {
-                gone = Some(token);
-                continue;
+            let said = tokio::time::timeout(API_TIMEOUT, res.bytes()).await.ok().and_then(Result::ok);
+            let said = said.filter(|b| b.len() <= ANSWER_MAX).and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+            match said.and_then(|v| v["code"].as_i64()) {
+                Some(code) if gone.is_none() && TOKEN_GONE.contains(&code) => gone = Some(token),
+                Some(FETCHED_TOO_BIG) => return Err(Unfetched::TooBig),
+                code => {
+                    let code = code.unwrap_or(i64::from(status.as_u16()));
+                    return Err(anyhow::anyhow!("下载失败（{code}）").into());
+                }
             }
-            bail!("下载失败（{}）", code.unwrap_or(i64::from(status.as_u16())));
         }
     }
 }

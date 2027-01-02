@@ -37,6 +37,7 @@ wire_enum! {
         Tidied = "tidied",
         Used = "used",
         Ran = "ran",
+        GaveFile = "gave_file",
         RoutineChanged = "routine_changed",
         RoutineDrafted = "routine_drafted",
     }
@@ -423,6 +424,15 @@ pub struct RanLog {
     pub ms: i64,
 }
 
+/// A file went to the person in a chat channel, where they had asked for it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GaveFileLog {
+    pub name: String,
+    /// Where it is on this computer; none for an artifact.
+    pub path: Option<String>,
+    pub channel: super::channels::ChannelKind,
+}
+
 /// How a shell command ended.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "end", rename_all = "snake_case")]
@@ -514,6 +524,7 @@ activity_data! {
     Tidied(TidiedLog),
     Used(UsedLog),
     Ran(RanLog),
+    GaveFile(GaveFileLog),
     RoutineChanged(RoutineChangedLog),
     RoutineDrafted(RoutineDraftedLog),
 }

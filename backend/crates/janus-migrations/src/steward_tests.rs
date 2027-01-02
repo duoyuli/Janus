@@ -357,6 +357,79 @@ fn who_agreed_is_told_that_chats_are_read() {
     }
 }
 
+/// Who connected a chat channel before files went through it is told, and who had none reads it as they
+/// connect; told since, running it again does not take it back. The messages from before came with no files.
+#[test]
+fn who_is_connected_is_told_of_files_and_old_messages_have_none() {
+    for (case, connected) in [("connected", true), ("none", false)] {
+        let path = temp_path(&format!("files-untold-{case}"));
+        drop(crate::testkit::open_db(&path).unwrap());
+        let mut conn = Connection::open(&path).unwrap();
+        crate::testkit::before_files(&conn);
+        conn.execute_batch(
+            "INSERT INTO steward_messages (id, kind, text, at, via) VALUES ('m', 'user', '在吗', 1, 'telegram');
+             INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'app', '{\"name\":\"管家\"}', 0);",
+        )
+        .unwrap();
+        if connected {
+            let sql = "INSERT INTO steward_channels (id, channel, bot_id, bot_name, user_id, base_url, protocol,
+                       consented_at, connected_at, cursor) VALUES ('c', 'telegram', 'b', 'b', 'u', '', 'p', 1, 1, '')";
+            conn.execute(sql, []).unwrap();
+        }
+        let steps = MIGRATIONS.iter().find(|m| m.version == 182).unwrap().steps;
+        let tx = conn.transaction().unwrap();
+        for step in steps {
+            apply(&tx, step, &given(None)).unwrap();
+        }
+        let files: String = tx.query_row("SELECT files FROM steward_messages", [], |r| r.get(0)).unwrap();
+        assert_eq!(files, "[]");
+        assert_eq!(tx.query_row("SELECT COUNT(*) FROM steward_sent_files", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        let untold = |tx: &Transaction| -> bool {
+            tx.query_row("SELECT data ->> '$.filesUntold' FROM configs WHERE kind = 'steward'", [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(untold(&tx), connected, "{case}");
+        tx.execute("UPDATE configs SET data = json_set(data, '$.filesUntold', json('false'))", []).unwrap();
+        assert_eq!(apply(&tx, &steps[2], &given(None)).unwrap(), 0, "{case}");
+        assert!(!untold(&tx), "{case}");
+    }
+}
+
+/// What was passed on and what Janus noted are taken out of the person's words, of their messages from a chat
+/// channel alone; again, nothing changes.
+#[test]
+fn words_passed_on_and_notes_are_apart_from_the_persons_own() {
+    let path = temp_path("words-apart");
+    drop(crate::testkit::open_db(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    crate::testkit::before_files(&conn);
+    let missed = "（一张图片没收下来：下载失败）";
+    let missed_en = "(A picture did not come through: too large)";
+    let (own, none) = (String::new(), None::<&str>);
+    for (id, kind, via, was, text, passed, note) in [
+        ("a", "user", "telegram", "在吗".into(), "在吗", none, own.clone()),
+        ("b", "user", "telegram", "[转发 / Forwarded]\n好\n的".into(), "", Some("好\n的"), own.clone()),
+        ("c", "user", "wechat", format!("看看\n{missed}\n{missed}"), "看看", none, format!("{missed}\n{missed}")),
+        ("d", "user", "feishu", missed_en.to_string(), "", none, missed_en.to_string()),
+        ("e", "user", "telegram", format!("[转发 / Forwarded]\n图\n{missed}"), "", Some("图"), missed.to_string()),
+        ("f", "user", "app", "[转发 / Forwarded]\n好".into(), "[转发 / Forwarded]\n好", none, own.clone()),
+        ("g", "reply", "telegram", missed.into(), missed, none, own.clone()),
+    ] {
+        let sql = "INSERT INTO steward_messages (id, kind, text, at, via) VALUES (?1, ?2, ?3, 1, ?4)";
+        conn.execute(sql, [id, kind, &was, via]).unwrap();
+        let steps = MIGRATIONS.iter().find(|m| m.version == 182).unwrap().steps;
+        let tx = conn.transaction().unwrap();
+        for step in steps {
+            apply(&tx, step, &given(None)).unwrap();
+        }
+        let sql = "SELECT text, forwarded, note FROM steward_messages WHERE id = ?1";
+        let is: (String, Option<String>, String) =
+            tx.query_row(sql, [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        assert_eq!(is, (text.to_string(), passed.map(str::to_string), note), "{id}");
+        assert_eq!(apply(&tx, &steps[1], &given(None)).unwrap(), 0, "{id}");
+    }
+}
+
 /// What the steward wrote and has not gone: in a project it is for 接口人, whatever it is called and
 /// whoever it was for; in none for the Agent whoever it was for runs on, the one the person chatted
 /// with last where that is gone. One Janus stopped while sending counts, unless its run or chat is
