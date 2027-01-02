@@ -8,10 +8,9 @@ import PackageDescription
 let package = Package(
     name: "Janus",
     defaultLocalization: "zh-Hans",
-    // The oldest macOS the app opens on is written in three places that change together: here,
-    // `LSMinimumSystemVersion` in Info.plist, and `minimumSystemVersion` of the lists of
-    // update files (scripts/sign-app.sh). The updater asks only the last one: left behind, it would update a Mac
-    // to an app that no longer opens there.
+    // The oldest macOS the app opens on is also `LSMinimumSystemVersion` in Info.plist and `minimumSystemVersion`
+    // of the lists of update files (scripts/sign-app.sh), and the architecture tests keep them the same. The
+    // updater asks only the last one: left behind, it would update a Mac to an app that no longer opens there.
     platforms: [.macOS("15.0")],
     targets: [
         // The app's lower layers, one module each. A module uses only the ones below it: the compiler
