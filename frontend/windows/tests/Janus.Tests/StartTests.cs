@@ -49,7 +49,7 @@ public sealed class StartTests
         Assert.Equal(("site", Codex), (start.Project?.Id, start.Who));
         start.PickProject(null);
         Assert.Equal((null, Codex), (start.Project?.Id, start.Who));
-        // The last loose chat's comes back; one out of use does not.
+        // The last temporary chat's comes back; one out of use does not.
         start.PickWho(Employee("zhou"));
         var next = new StartStore(root, new(root));
         next.PickProject(null);
@@ -376,7 +376,7 @@ public sealed class StartTests
         start.Team.Toggle(Agent);
         start.Team.Toggle(Han);
         Assert.Equal(Employee("zhou"), start.Who);
-        // Where a project can be picked, another one follows its own; a loose chat is with one person.
+        // Where a project can be picked, another one follows its own; a temporary chat is with one person.
         start.Enter(StartPlace.Anywhere);
         start.PickProject("ledger");
         start.Team.Toggle(Lin);

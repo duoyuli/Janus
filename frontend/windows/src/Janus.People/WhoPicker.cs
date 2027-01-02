@@ -15,7 +15,7 @@ public sealed record Nobody(string Title, string Detail);
 public static class WhoPicker
 {
     /// <summary>Open the list under <paramref name="under"/>. It closes once someone is picked.</summary>
-    /// <param name="teams">Teams are offered: not where only one person will do (a loose chat).</param>
+    /// <param name="teams">Teams are offered: not where only one person will do (a temporary chat).</param>
     /// <param name="pick">Given null for <paramref name="none"/>.</param>
     /// <param name="gather">Starts a team put together for this once; null where that is not offered.</param>
     public static void Open(AppStore store, FrameworkElement under, Who? who, bool teams, Action<Who?> pick, Action? gather = null, Nobody? none = null)

@@ -12,7 +12,7 @@ struct SourceMark: View {
 
     var body: some View {
         Group {
-            if kind == .connector, let mark = preset.flatMap({ Self.marks[$0] }) {
+            if kind == .connector, let mark = preset.flatMap(Self.mark) {
                 Image(nsImage: mark).resizable().scaledToFit().padding(size * 0.06)
             } else {
                 Image(systemName: symbol).font(.icon(filling: size))
@@ -34,8 +34,10 @@ struct SourceMark: View {
         }
     }
 
-    /// The services' marks as templates, from SVG paths on a 24-point square of Simple Icons (CC0).
-    private static let marks: [ConnectorPreset: NSImage] = paths.compactMapValues { d in
+    /// A service's mark as a template, from an SVG path on a 24-point square of Simple Icons (CC0). Not kept: it takes some
+    /// 15 µs to read, and a page shows a few.
+    private static func mark(_ preset: ConnectorPreset) -> NSImage? {
+        guard let d = paths[preset] else { return nil }
         let image = NSImage(data: Data("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"\(d)\"/></svg>".utf8))
         image?.isTemplate = true
         return image

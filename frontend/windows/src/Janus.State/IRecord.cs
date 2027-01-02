@@ -22,7 +22,7 @@ public interface IRecord
     /// <summary>Its folder: what is in it is shown by its path from there.</summary>
     string Folder { get; }
     Speaker Who(string member);
-    /// <summary>The project it works in, by the name it had then where that one is gone; null for a loose chat.</summary>
+    /// <summary>The project it works in, by the name it had then where that one is gone; null for a temporary chat.</summary>
     (string Id, string Name)? Project { get; }
     /// <summary>Those on it as a team, to keep or to change; null where that is not known.</summary>
     Crew? CrewNow { get; }

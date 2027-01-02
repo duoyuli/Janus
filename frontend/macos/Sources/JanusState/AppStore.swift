@@ -78,7 +78,7 @@ package final class AppStore {
     package var projects: [Project] = []
     /// Teams kept to be used again, in any project.
     package var presets: [Preset] = []
-    /// The projects with what was done in them lately, the loose chats and what waits or works, as
+    /// The projects with what was done in them lately, the temporary chats and what waits or works, as
     /// the sidebar shows them (`GET /api/sidebar`).
     package var sidebar = SidebarView()
     /// The projects the person moved that the server has not answered for (`AppStore+ProjectOrder.swift`).

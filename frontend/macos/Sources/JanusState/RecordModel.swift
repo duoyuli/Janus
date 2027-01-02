@@ -350,7 +350,7 @@ package final class RecordModel {
     // The page's own state
     /// The popover that brings people into the work, or changes who is on it.
     package var crewOpen = false
-    /// The popover that puts a loose chat into a project.
+    /// The popover that puts a temporary chat into a project.
     package var movingOpen = false
     /// The sessions on screen, which the view is read for (`session=`): the conversation in the
     /// middle, then the panel's. The server lays out only these, so a big run's view is a fraction

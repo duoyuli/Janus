@@ -54,6 +54,7 @@ package final class ThreadScroll {
         // At the end it stays there by itself.
         if place == .end, atEnd, heading == nil { return }
         (heading, self.animated) = (place, animated)
+        sent += 1
         // Once what it goes to is laid out.
         DispatchQueue.main.async { [self] in head() }
     }
@@ -153,7 +154,11 @@ package final class ThreadScroll {
         }
         sent += 1
         let this = sent
-        guard animated, abs(clip.bounds.minY - to) >= 1, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return arrive(to) }
+        guard animated, abs(clip.bounds.minY - to) >= 1, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            put(to)
+            // Let go of a turn later: of what is put in above at this moment, `marks` tells only after the height did.
+            return DispatchQueue.main.async { [self] in if sent == this { arrive() } }
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.seconds
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -161,14 +166,14 @@ package final class ThreadScroll {
         } completionHandler: { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.sent == this, self.heading != nil else { return }
-                self.arrive(to)
+                self.put(to)
+                self.arrive()
             }
         }
     }
 
-    private func arrive(_ y: CGFloat) {
+    private func arrive() {
         heading = nil
-        put(y)
         look()
     }
 

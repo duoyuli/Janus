@@ -14,7 +14,7 @@ package struct RecordRow: Hashable, Identifiable {
     /// The words at the end of its row: what it waits for, how it stands, or when it last moved.
     package let time: String
     package let atWork: Bool
-    /// Its project; nil for a loose chat.
+    /// Its project; nil for a temporary chat.
     package let project: String?
     package let projectName: String?
     package let origin: RunOrigin?

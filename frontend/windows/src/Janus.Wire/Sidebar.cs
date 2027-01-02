@@ -25,7 +25,7 @@ public sealed class RecordRow(Json j) : Served(j)
     /// <summary>The words at the end of its row: what it waits for, how it stands, or when it last moved.</summary>
     public string Time { get; } = j["time"].Str;
     public bool AtWork { get; } = j["atWork"].Truthy;
-    /// <summary>Its project; null for a loose chat.</summary>
+    /// <summary>Its project; null for a temporary chat.</summary>
     public string? Project { get; } = j["project"].String;
     public string? ProjectName { get; } = j["projectName"].String;
     /// <summary>Who started it, when that was not the person.</summary>

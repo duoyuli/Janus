@@ -16,7 +16,7 @@ package struct InboxEntry: Identifiable, Equatable {
     package let at: Screen?
     /// What its run is called in the lists.
     package let runTitle: String
-    /// The name of its project now; empty for a loose chat.
+    /// The name of its project now; empty for a temporary chat.
     package let projectName: String
     package let title: String
     package let text: String

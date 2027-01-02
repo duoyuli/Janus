@@ -6,7 +6,7 @@ namespace Janus.State;
 /// is plugged into the root where the stores are put together.</summary>
 public interface IStartsWork
 {
-    /// <summary>Open a loose chat with <paramref name="one"/>; the person writes first.</summary>
+    /// <summary>Open a temporary chat with <paramref name="one"/>; the person writes first.</summary>
     Task Chat(One one);
     /// <summary>The same with 招聘顾问 from the start page, where someone was missing: who it creates can then join what was being put together there.</summary>
     Task Recruit(One one);

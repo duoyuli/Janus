@@ -161,7 +161,7 @@ public sealed partial class SessionBar : View
 
     // MARK: Into a project
 
-    /// <summary>A loose chat goes into a project; while it cannot, the reason is under the pointer.</summary>
+    /// <summary>A temporary chat goes into a project; while it cannot, the reason is under the pointer.</summary>
     private Grid Place(Allowed may)
     {
         var button = Opens(Parts.Bare(Parts.Line(6, Parts.Symbol(Icon.Folder, 13, Theme.Dim), Parts.Text(L.Text("放进项目"), Face.Note, Theme.Dim)), L.Text("放进项目"), () => { }), 290, Projects);
