@@ -229,7 +229,7 @@ package enum Typeface {
     package static let text = ui(14)
     package static let note = ui(13)
     /// `Font.mono`.
-    static let code = made(mono, 12.5)
+    package static let code = made(mono, 12.5)
 
     private static func ui(_ size: CGFloat) -> NSFont { made(sans, size) }
 

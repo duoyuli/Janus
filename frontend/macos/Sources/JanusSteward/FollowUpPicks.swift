@@ -139,6 +139,7 @@ struct PickBar: View {
         .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 10)
         .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
         .overlay(RoundedRectangle(cornerRadius: Radius.pane).strokeBorder(Color.line2))
+        .overOthers()
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
         .frame(maxWidth: PanelRoom.text)
         .padding(.horizontal, 16).padding(.bottom, 12).padding(.top, 6)

@@ -84,6 +84,18 @@ import Testing
     #expect(found.isEmpty, "make windows, sheets and popovers where they get their own smallest size: \(found)")
 }
 
+/// The pointer is heard by `onPointer`. One `onHover` of SwiftUI's in a window makes every step of a scroll in it ask
+/// all its views again what lies under the pointer (`Pointer.swift`).
+@Test func thePointerIsHeardByOnPointer() throws {
+    var found: [String] = []
+    for file in try sources() {
+        for (n, code) in file.code.enumerated() where code.contains(".onHover") || code.contains(".onContinuousHover") || code.contains(".hoverEffect") {
+            found.append("\(file.path):\(n + 1)")
+        }
+    }
+    #expect(found.isEmpty, "use onPointer: \(found)")
+}
+
 /// A test that puts a window on the screen belongs to `RealWindow`: `just test-mac-window` runs only
 /// that suite, so one elsewhere would be missed there.
 @Test func testsThatShowAWindowAreInRealWindow() throws {

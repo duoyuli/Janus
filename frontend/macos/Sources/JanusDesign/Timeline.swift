@@ -291,7 +291,7 @@ package struct Timeline: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .onHover { over = $0 }
+            .onPointer { over = $0 }
             .help("\(block.title) · \(block.status)")
             .accessibilityLabel(block.title)
             .accessibilityValue(block.status)

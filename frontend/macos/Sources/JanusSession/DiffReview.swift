@@ -34,33 +34,27 @@ struct DiffReviewView<Top: View>: View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    top
-                    if let error = review.list.problem {
-                        ProblemNote(problem: error, store: run.store) { review.list = .loading; await review.load() }
-                    } else if let list = review.list.value {
-                        // A diff with more files than one list holds is searched by path.
-                        if list.searchable(review.query) {
-                            TextField(L.text("按路径搜索文件"), text: $review.query).field().padding(.bottom, 6)
-                            Text(list.heading(searching: !review.query.isEmpty)).font(.note).foregroundStyle(Color.faint).padding(.bottom, 6)
-                        }
-                        // Not by number, which is a line's too: the lazy list drops one of the two.
-                        let top = first(list)?.id
-                        if run.isChat {
-                            let groups = list.ofCopy(searching: !review.query.isEmpty)
-                            ForEach(groups, id: \.title) { g in
-                                heading(g.title, first: g == groups.first)
-                                ForEach(g.files, id: \.row) { file($0, first: $0.id == top) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        top
+                        if let error = review.list.problem {
+                            ProblemNote(problem: error, store: run.store) { review.list = .loading; await review.load() }
+                        } else if let list = review.list.value {
+                            // A diff with more files than one list holds is searched by path.
+                            if list.searchable(review.query) {
+                                TextField(L.text("按路径搜索文件"), text: $review.query).field().padding(.bottom, 6)
+                                Text(list.heading(searching: !review.query.isEmpty)).font(.note).foregroundStyle(Color.faint).padding(.bottom, 6)
                             }
                         } else {
-                            ForEach(list.files, id: \.row) { file($0, first: $0.id == top) }
+                            ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 30)
                         }
-                        if !list.files.isEmpty, takesComments, review.comments.isEmpty {
+                    }
+                    if let list = review.list.value { ForEach(parts(list)) { part($0) } }
+                    VStack(alignment: .leading, spacing: 0) {
+                        if review.list.value?.files.isEmpty == false, takesComments, review.comments.isEmpty {
                             Text(L.text("点一行写评论，写完一起发过去。")).font(.note).foregroundStyle(Color.faint).padding(.top, 12)
                         }
-                    } else {
-                        ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 30)
+                        if let sent { Text(sent).font(.note).foregroundStyle(Color.dim).padding(.top, 12) }
                     }
-                    if let sent { Text(sent).font(.note).foregroundStyle(Color.dim).padding(.top, 12) }
                 }
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 20)
             }
@@ -78,6 +72,62 @@ struct DiffReviewView<Top: View>: View {
         run.isChat ? list.ofCopy(searching: !review.query.isEmpty).first?.files.first : list.files.first
     }
 
+    /// The list, one thing after the other, each drawn as one view. A lazy list of things that are as many views as
+    /// they turn out to be builds every one of them to count them, at each step of a scroll.
+    private func parts(_ list: DiffList) -> [DiffPart] {
+        let top = first(list)?.id, written = Set(review.comments.keys).union(review.typed.keys)
+        func file(_ f: DiffFile) -> [DiffPart] {
+            let open = opened[f.id] ?? (f.id == top || !written.isEmpty && f.hunks?.contains { $0.lines.contains { written.contains($0.id) } } == true)
+            guard open else { return [.file(f, open: false)] }
+            // Its hunks were left out of the list: on their way since it was opened.
+            guard let hunks = f.hunks else { return [.file(f, open: true), .waiting(f.id)] }
+            var all: [DiffPart] = [.file(f, open: true)]
+            if f.untracked && hunks.isEmpty { all.append(.unread(f.id)) }
+            for h in hunks {
+                all.append(.hunk(f.id, h.id, h.header))
+                // A block ends where it is long enough, and at a line with something written under it.
+                var block: [DiffFile.Line] = []
+                for l in h.lines {
+                    block.append(l)
+                    let under = written.contains(l.id) || review.editing == l.id
+                    if under || block.count == DiffLines.most { all.append(.lines(block)); block = [] }
+                    if under { all.append(.comment(l.id)) }
+                }
+                if !block.isEmpty { all.append(.lines(block)) }
+            }
+            return all + [.end(f.id, cut: f.cut)]
+        }
+        guard run.isChat else { return list.files.flatMap(file) }
+        return list.ofCopy(searching: !review.query.isEmpty).enumerated().flatMap { i, g in [.heading(g.title, first: i == 0)] + g.files.flatMap(file) }
+    }
+
+    @ViewBuilder private func part(_ p: DiffPart) -> some View {
+        switch p {
+        case .heading(let title, let first): heading(title, first: first)
+        case .file(let f, let open):
+            FileLine(path: f.path, added: f.added, removed: f.removed, note: f.untracked ? L.text("新文件") : "", open: open) {
+                opened[f.id] = !open
+                if !open { Task { await review.loadFile(f.id) } }
+            }
+            .help(f.path)
+        case .waiting: ProgressView().controlSize(.small).padding(.leading, 17).padding(.bottom, 10)
+        case .unread: Text(L.text("新文件，没有可显示的文本改动；内容在工作目录里查看。")).font(.note).foregroundStyle(Color.dim).padding(.bottom, 10)
+        case .hunk(_, _, let header):
+            Text(header).font(.monoFine).foregroundStyle(Color.faint).lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.base)
+        case .lines(let lines): DiffLines(lines: lines, comment: takesComments ? { review.edit($0) } : nil) { run.store.services.effects.copy($0) }
+        case .comment(let id): LineComment(review: review, id: id) { sent = nil }
+        case .end(_, let cut):
+            if cut > 0 {
+                Text(L.text("还有 \(cut) 行没有显示，完整内容在工作目录里查看。")).font(.note).foregroundStyle(Color.dim).padding(.top, 8).padding(.bottom, 18)
+            } else {
+                Color.clear.frame(height: 10)
+            }
+        }
+    }
+
     private func heading(_ title: String, first: Bool) -> some View {
         HStack(spacing: 4) {
             Text(verbatim: title).font(.note).foregroundStyle(Color.dim).accessibilityAddTraits(.isHeader)
@@ -90,92 +140,6 @@ struct DiffReviewView<Top: View>: View {
 
     /// The lead, or the one who did it, still hears what is written here.
     private var takesComments: Bool { !run.isReplaying && run.state.session(.member("lead")).mode.enabled }
-
-    @ViewBuilder private func file(_ f: DiffFile, first: Bool) -> some View {
-        let open = opened[f.id] ?? (first || hasComments(f))
-        FileLine(path: f.path, added: f.added, removed: f.removed, note: f.untracked ? L.text("新文件") : "", open: open) {
-            opened[f.id] = !open
-            if !open { Task { await review.loadFile(f.id) } }
-        }
-        .help(f.path)
-        if open {
-            if let hunks = f.hunks {
-                if f.untracked && hunks.isEmpty {
-                    Text(L.text("新文件，没有可显示的文本改动；内容在工作目录里查看。")).font(.note).foregroundStyle(Color.dim).padding(.bottom, 10)
-                }
-                ForEach(hunks) { h in
-                    Text(h.header).font(.monoFine).foregroundStyle(Color.faint).lineLimit(1)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.base)
-                        // Not the hunk's number, for the same reason.
-                        .id("hunk \(h.id)")
-                    ForEach(h.lines) { row($0) }
-                }
-                if f.cut > 0 {
-                    Text(L.text("还有 \(f.cut) 行没有显示，完整内容在工作目录里查看。")).font(.note).foregroundStyle(Color.dim).padding(.vertical, 8)
-                }
-                Color.clear.frame(height: 10)
-            } else {
-                // Its hunks were left out of the list: on their way since it was opened.
-                ProgressView().controlSize(.small).padding(.leading, 17).padding(.bottom, 10)
-            }
-        }
-    }
-
-    private func hasComments(_ f: DiffFile) -> Bool {
-        f.hunks?.contains { $0.lines.contains { review.comments[$0.id] != nil || review.typed[$0.id] != nil } } ?? false
-    }
-
-    @ViewBuilder private func row(_ l: DiffFile.Line) -> some View {
-        let tint: Color = l.kind == .added ? .add : l.kind == .removed ? .del : .clear
-        Button { if takesComments { review.edit(l.id) } } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: (l.new ?? l.old).map(String.init) ?? "").foregroundStyle(Color.faint(on: l.kind != .context)).frame(width: 34, alignment: .trailing)
-                Text(verbatim: (l.kind == .added ? "+ " : l.kind == .removed ? "− " : "  ") + l.text)
-                    .foregroundStyle(l.kind == .context ? Color.dim : .ink)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .font(.mono)
-            .padding(.trailing, 8).padding(.vertical, 1.5)
-            .background(tint.opacity(0.12))
-            .background(Color.base)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverable(0)
-        .help(takesComments ? L.text("对这一行写评论") : "")
-        .contextMenu { Button(L.text("复制这一行")) { run.store.services.effects.copy(l.text) } }
-        if review.editing == l.id {
-            VStack(alignment: .trailing, spacing: 8) {
-                TextField(L.text("这一行要怎么改"), text: Binding(get: { review.draft(l.id) }, set: { review.type($0, on: l.id) }), axis: .vertical).lineLimit(1...5).padding(.vertical, 8).field()
-                HStack(spacing: 8) {
-                    if review.comments[l.id] != nil { Button(L.text("删除"), role: .destructive) { review.removeComment(l.id) }.buttonStyle(.line) }
-                    Button(L.text("取消")) { review.stopEditing(l.id) }.buttonStyle(.line).keyboardShortcut(.cancelAction)
-                    Button(L.text("加上评论")) {
-                        review.addComment(l.id)
-                        sent = nil
-                    }
-                    .buttonStyle(.primary).keyboardShortcut(.defaultAction)
-                }
-                .controlSize(.small)
-            }
-            .padding(10)
-            .background(Color.up2)
-        } else if let c = review.typed[l.id] ?? review.comments[l.id] {
-            Button { review.edit(l.id) } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(c).multilineTextAlignment(.leading)
-                    if review.typed[l.id] != nil { Text(L.text("还没加上，点这里接着写")).font(.note).foregroundStyle(Color.you) }
-                }
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading).background(Color.up2).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(L.text("改这条评论"))
-        }
-    }
 
     private var footer: some View {
         let output = review.output
@@ -221,6 +185,74 @@ struct DiffReviewView<Top: View>: View {
             } catch {
                 run.store.fail(error)
             }
+        }
+    }
+}
+
+/// One thing of a diff's list.
+private enum DiffPart: Identifiable {
+    case heading(String, first: Bool)
+    case file(DiffFile, open: Bool)
+    /// A file that is open and not read yet, or has nothing to read.
+    case waiting(Int), unread(Int)
+    case hunk(Int, Int, String)
+    /// Some of a hunk's lines.
+    case lines([DiffFile.Line])
+    /// What is written on a line, or being written, under it.
+    case comment(Int)
+    /// Under an open file, with how many of its lines were left out.
+    case end(Int, cut: Int)
+
+    /// Lines, files and hunks are each numbered from the start.
+    enum ID: Hashable { case heading(String), file(Int), under(Int), hunk(Int, Int), lines(Int), comment(Int), end(Int) }
+
+    var id: ID {
+        switch self {
+        case .heading(let title, _): .heading(title)
+        case .file(let f, _): .file(f.id)
+        case .waiting(let f), .unread(let f): .under(f)
+        case .hunk(let f, let h, _): .hunk(f, h)
+        case .lines(let lines): .lines(lines[0].id)
+        case .comment(let id): .comment(id)
+        case .end(let f, _): .end(f)
+        }
+    }
+}
+
+/// What is written on a line, under it: the box while it is written, then the comment, a click on which goes on with it.
+private struct LineComment: View {
+    let review: DiffReview
+    let id: Int
+    let added: () -> Void
+
+    var body: some View {
+        if review.editing == id {
+            VStack(alignment: .trailing, spacing: 8) {
+                TextField(L.text("这一行要怎么改"), text: Binding(get: { review.draft(id) }, set: { review.type($0, on: id) }), axis: .vertical).lineLimit(1...5).padding(.vertical, 8).field()
+                HStack(spacing: 8) {
+                    if review.comments[id] != nil { Button(L.text("删除"), role: .destructive) { review.removeComment(id) }.buttonStyle(.line) }
+                    Button(L.text("取消")) { review.stopEditing(id) }.buttonStyle(.line).keyboardShortcut(.cancelAction)
+                    Button(L.text("加上评论")) {
+                        review.addComment(id)
+                        added()
+                    }
+                    .buttonStyle(.primary).keyboardShortcut(.defaultAction)
+                }
+                .controlSize(.small)
+            }
+            .padding(10)
+            .background(Color.up2)
+        } else if let c = review.typed[id] ?? review.comments[id] {
+            Button { review.edit(id) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c).multilineTextAlignment(.leading)
+                    if review.typed[id] != nil { Text(L.text("还没加上，点这里接着写")).font(.note).foregroundStyle(Color.you) }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading).background(Color.up2).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(L.text("改这条评论"))
         }
     }
 }

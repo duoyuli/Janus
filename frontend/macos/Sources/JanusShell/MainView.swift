@@ -47,6 +47,7 @@ struct MainView: View {
                 SettingsView(store: store, agents: stores.agents, hostEnv: stores.hostEnv, library: stores.library) {
                     StewardSettingsView(store: store, steward: stores.steward)
                 }
+                .overOthers()
                 .transition(.opacity)
             }
         }

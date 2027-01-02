@@ -76,7 +76,7 @@ package struct TextLinkStyle: ButtonStyle {
             .underline(true, color: over ? Color.dim : Color.line2)
             .opacity(!enabled ? offStrength : configuration.isPressed ? 0.6 : 1)
             .contentShape(Rectangle())
-            .onHover { over = $0 }
+            .onPointer { over = $0 }
     }
 }
 
