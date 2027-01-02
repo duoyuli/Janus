@@ -1199,7 +1199,9 @@ def in_tabs(ctx, c, f):
         """The line of `kind` is there, and no other's."""
         return all((row(s, k)["line"] in s["texts"]) == (k == kind) for k in kinds) and s["clickable"].count("断开") == 1
 
-    st = app.until(lambda s: s["settingsTab"] == "steward" and alone(s, "wechat"), "三个都连着，先停在微信", "open settings:channels", timeout=60)
+    app.until(lambda s: "3 个聊天渠道已连接" in s["clickable"], "顶栏写着三个都连着", "open steward", timeout=60)
+    app.do("click 3 个聊天渠道已连接")
+    st = app.until(lambda s: s["settingsTab"] == "steward" and alone(s, "wechat"), "三个都连着，先停在微信", timeout=60)
     at = [st["clickable"].index(name) for name in kinds.values()]
     c(at == sorted(at) and st["steward"]["channels"]["line"] in st["texts"], "标签按微信、飞书、Telegram 的顺序，标题下写一遍和这里是同一段对话")
     both("steward-channels-all", "三个都连着")
@@ -1211,7 +1213,9 @@ def in_tabs(ctx, c, f):
     f.cut()
     st = app.until(lambda s: row(s, "feishu")["problem"], "飞书应用停用了", timeout=60)
     c(alone(st, "telegram"), "选着 Telegram 时飞书出了事，还停在 Telegram")
-    st = app.until(lambda s: row(s, "feishu")["problem"] and row(s, "feishu")["problem"]["title"] in s["texts"] and alone(s, "feishu"), "再来时先停在飞书", "back", "open settings:channels", timeout=60)
+    app.until(lambda s: "飞书 · 暂时收不到消息" in s["clickable"], "顶栏写着飞书收不到消息", "back", "open steward", timeout=60)
+    app.do("click 飞书 · 暂时收不到消息")
+    st = app.until(lambda s: row(s, "feishu")["problem"] and row(s, "feishu")["problem"]["title"] in s["texts"] and alone(s, "feishu"), "再来时先停在飞书", timeout=60)
     c(row(st, "feishu")["mark"] == {"tone": "amber", "label": "要处理"}, "飞书的标签写着要处理")
     both("steward-channels-amiss", "飞书要处理")
     f.off = None
@@ -1223,6 +1227,17 @@ def in_tabs(ctx, c, f):
     st = app.do("click 连接 Telegram")
     c(set(row(st, "telegram")["intro"]) <= set(st["texts"]) and row(st, "telegram")["mark"] is None, "步骤在标签下面展开，先写明连接前要知道的")
     both("steward-channels-connecting", "正在连接 Telegram，另外两个连着")
+    fits(app, c, "展开着连接步骤的聊天渠道")
+
+    app.quit()
+    app = ctx.open(**{"janus.language": "en"})
+    app.ready()
+    app.until(lambda s: "2 chat apps connected" in s["clickable"], "英文的顶栏", "open steward", timeout=60)
+    app.do("click 2 chat apps connected")
+    app.until(lambda s: {"WeChat", "Feishu", "Telegram", "Disconnect"} <= set(s["clickable"]), "英文的标签和按钮", timeout=60)
+    app.do("size 1024x768", "shot steward-channels-english")
+    c(drawn(app.picture("steward-channels-english")), "英文界面、窄窗口（steward-channels-english.png）")
+    fits(app, c, "英文的聊天渠道")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 

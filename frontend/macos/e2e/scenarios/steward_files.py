@@ -166,6 +166,13 @@ def run(ctx, c, bot, ilink, feishu):
       f"飞书应用没有上传权限：聊天和设置里都写明怎么开（{told.splitlines()[0]}）")
     shot(ctx, c, "steward-files-feishu", "应用：飞书还不能发文件的说明和按钮画出来了（steward-files-feishu.png）", "open settings:channels", "scroll-end")
     tabs(ctx, c, "飞书要处理", "feishu", {"wechat": "已连接", "feishu": "已连接 · Janus 管家", "telegram": "已连接 · "})
+    if ctx.app:
+        # In English and in the smallest window the tabs, the line and what to see to still fit.
+        ctx.app.do("guide-language en", "size 980x640", "open steward")
+        ctx.app.until(lambda s: {"WeChat", "Feishu", "Telegram", "Open Permissions"} <= set(s["clickable"]), "英文的标签和按钮", "open settings:channels")
+        shot(ctx, c, "steward-channels-amiss-narrow-en", "应用：英文、窄窗口，飞书要处理（steward-channels-amiss-narrow-en.png）")
+        shot(ctx, c, "steward-channels-telegram-narrow-en", "应用：英文、窄窗口，换到 Telegram（steward-channels-telegram-narrow-en.png）", "click Telegram")
+        ctx.app.do("guide-language zh-Hans", "size 1320x860")
     feishu.barred = False
     feishu.hand("e3", in_feishu("om_3", "ou_me", "开好了，再发\n" + call("send_file", {"path": report})))
     wait(lambda: channel(view(), "feishu")["problem"] is None, "开好后提示消失", 60)
