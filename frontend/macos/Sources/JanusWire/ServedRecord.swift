@@ -298,67 +298,76 @@ package struct ServedDelivery {
 extension Served {
     /// A record's view as the server serves it (`GET /api/runs/{id}/view`, `RecordView` in
     /// `backend/crates/janus-view/src/lib.rs`), with the events the app read for it.
-    package struct Record {
-        package var run = RunInfo()
-        package var subtasks: [String: SubtaskState] = [:]
-        package var order: [String] = []
-        package var inbox: [InboxItem] = []
-        package var outputs: [Output] = []
-        var answers: [String: JSON] = [:]
-        var msgs: [String: Msg] = [:]
+    ///
+    /// The same view is equal to itself and to no other, whatever they hold: each row of a conversation is given the whole of
+    /// it, and SwiftUI compares what it gives a view before and after. Compared by what it holds, every row went through
+    /// all the view's rows, lines and events at each event.
+    package struct Record: Equatable {
+        /// Another one each time the view is made or put something in.
+        private final class Made {}
+        private var made = Made()
+        package static func == (a: Record, b: Record) -> Bool { a.made === b.made }
+
+        package private(set) var run = RunInfo()
+        package private(set) var subtasks: [String: SubtaskState] = [:]
+        package private(set) var order: [String] = []
+        package private(set) var inbox: [InboxItem] = []
+        package private(set) var outputs: [Output] = []
+        private(set) var answers: [String: JSON] = [:]
+        private(set) var msgs: [String: Msg] = [:]
         /// Every delivery, oldest first; the last is `latestDelivery`.
-        package var deliveries: [ServedDelivery] = []
+        package private(set) var deliveries: [ServedDelivery] = []
         /// The latest delivery, the one under review.
         package var latestDelivery: ServedDelivery? { deliveries.last }
-        var board = BoardFacts()
+        private(set) var board = BoardFacts()
         /// Where the latest delivery's review stands; nil before the first one, and for a chat or a Loop.
-        package var review: ServedReview?
+        package private(set) var review: ServedReview?
         /// Each conversation as the server serves it, by `SessionTarget.label` (`Served.Record.session`).
-        var sessions: [String: JSON] = [:]
+        private(set) var sessions: [String: JSON] = [:]
         /// The file changes the conversations' events carry, by event seq, in their order there.
-        package var diffs: [Int: [ServedDiff]] = [:]
+        package private(set) var diffs: [Int: [ServedDiff]] = [:]
         /// Each event of the conversations in one line, by seq, as the server words it.
-        package var lines: [Int: ServedLine] = [:]
+        package private(set) var lines: [Int: ServedLine] = [:]
         /// The card of each request waiting on the person, in the order they wait.
-        package var cards: [ServedCard] = []
+        package private(set) var cards: [ServedCard] = []
         /// The run card's status, as the server words it.
-        package var capsule = (text: "", tone: Tone.gray)
+        package private(set) var capsule = (text: "", tone: Tone.gray)
         /// The members panel's rows, in the snapshot's order.
-        package var members: [MemberLine] = []
+        package private(set) var members: [MemberLine] = []
         /// The audit page's system rules over the log: what each says, whether it is kept, and what it
         /// was checked over.
-        package var audit: [(String, Bool, String)] = []
+        package private(set) var audit: [(String, Bool, String)] = []
         /// What can be done to the whole run now, as the server answers it.
-        package var allowed = RunActions()
+        package private(set) var allowed = RunActions()
         /// What the run is called, as the lists call it.
-        package var title = ""
+        package private(set) var title = ""
         /// The audit page's line over its rules: whether they all hold, how many do not, what they were
         /// checked over (`auditLine`).
-        package var auditLine = (ok: true, text: "", note: "")
+        package private(set) var auditLine = (ok: true, text: "", note: "")
         /// Nothing can be done in it any more: a stopped run the service no longer holds.
-        package var readOnly = false
+        package private(set) var readOnly = false
         /// At work at this position (its lead starting, or running), as the server says (`atWork`).
-        package var atWork = false
+        package private(set) var atWork = false
         /// A finished consolidation of the project memory, as the server says it (`saved`, `forgotten`, `text`); `null` before.
-        package var consolidated: JSON = .null
+        package private(set) var consolidated: JSON = .null
         /// Above the run card while it stopped short and can go on.
-        package var resumeNote: String?
+        package private(set) var resumeNote: String?
         /// Above the run card while Janus has paused the run itself: who broke off, why, and 「继续」.
-        package var pauseNote: Problem?
-        package var tokenNote: String?
+        package private(set) var pauseNote: Problem?
+        package private(set) var tokenNote: String?
         /// The Agents out of quota someone waits on, each with who could go on instead.
-        package var quota: [QuotaWait] = []
+        package private(set) var quota: [QuotaWait] = []
         /// Who worked on what, when; nil for a chat and a Loop, and before a task starts.
-        package var timeline: ServedTimeline?
+        package private(set) var timeline: ServedTimeline?
         /// The run page's own lines and lists around the board, as the server writes them.
-        package var page = ServedPage()
+        package private(set) var page = ServedPage()
         /// Each subtask's topic, who is at work and what waits on the person, beside the lead's conversation.
-        package var feed = Feed()
+        package private(set) var feed = Feed()
         /// The newest event the server folded in.
-        package var seq = 0
+        package private(set) var seq = 0
         /// The events the conversation on screen is drawn from, in seq order, as the view brings them
         /// (`events=1`): not the run's whole log (`RecordModel.log`).
-        package var events: [Event] = [] {
+        package private(set) var events: [Event] = [] {
             didSet { infos = Self.infos(sessions, events: events) }
         }
         /// Each session's view (`session(_:)`), from `sessions` and `events`.
@@ -413,6 +422,7 @@ extension Served {
         /// out only the one it was asked for.
         package mutating func add(session key: String, of other: Record) {
             guard let session = other.sessions[key] else { return }
+            made = Made()
             sessions[key] = session
             let more = other.events.filter { event($0.seq) == nil }
             lines.merge(other.lines) { mine, _ in mine }
@@ -426,6 +436,7 @@ extension Served {
         /// those the view brought, and their lines; what the view has already stays as it is (it may
         /// be newer than the answer).
         package mutating func add(drawn j: JSON) {
+            made = Made()
             let more = j["events"].array.map(Event.init).filter { event($0.seq) == nil }
             if !more.isEmpty { events = (events + more).sorted { $0.seq < $1.seq } }
             for (k, v) in j["lines"].object {

@@ -254,6 +254,20 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     #expect(t.verb == "运行" && t.what == "ls")
 }
 
+/// A view is the same as itself however often it is handed on, and another once it was read again or took something in:
+/// what is drawn from it is drawn again then, and only then.
+@Test func aViewIsTheSameUntilSomethingCameIn() {
+    let view = Served.Record(["seq": 7]), handed = view
+    #expect(handed == view)
+    #expect(Served.Record(["seq": 7]) != view, "read again")
+    var more = view
+    more.add(drawn: ["events": [["seq": 3, "type": "message"]]])
+    #expect(more != view && handed == view)
+    var other = view
+    other.add(session: "member:lead", of: Served.Record(["sessions": ["member:lead": ["open": true]]]))
+    #expect(other != view)
+}
+
 /// What the view shown holds drawn (`Drawing`): exactly the rows last brought, so a group opened
 /// inside a turn folded then is asked for again; a delta goes only into the view it was asked
 /// under, and only when worked out at the same event.

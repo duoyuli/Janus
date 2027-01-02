@@ -16,13 +16,13 @@ import SwiftUI
         }
     },
     Case(name: "markdown.stream", of: "replies before it", sizes: [1, 4, 16]) { n in
-        let stage = Stage(), before = Sample.replies(n).count
+        let stage = Stage(), before = Sample.replies(n) + "\n\n"
         var round = 0
         return {
-            // Twenty frames of a reply being written.
+            // Twenty frames of a reply being written, what is before it staying as it is.
             round += 1
-            let text = Sample.replies(n + 1, from: round * 100)
-            for k in 0...20 { stage.show(StreamingMarkdown(text: String(text.prefix(before + k * 12)))) }
+            let text = Sample.reply(n + round)
+            for k in 1...20 { stage.show(ScrollView { StreamingMarkdown(text: before + text.prefix(k * 20)) }) }
         }
     },
 ]

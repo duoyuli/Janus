@@ -92,20 +92,30 @@ package struct PeopleDots: View {
     }
 
     package var body: some View {
-        let shown = Array(people.prefix(4))
-        let side: CGFloat = shown.count == 1 ? 9 : 6
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: 2), count: shown.count == 1 ? 1 : 2), spacing: 2) {
-            ForEach(Array(shown.enumerated()), id: \.offset) { i, p in
-                let dot = RoundedRectangle(cornerRadius: shown.count == 1 ? 2 : 1.5)
-                Group {
-                    if pace == .working { Blink(color: p.hue.color, after: Double(i) * 0.25).clipShape(dot) } else { dot.fill(p.hue.color) }
+        let few = people.prefix(4)
+        Group {
+            // One alone is as a rule: it needs no rows to stand in.
+            if few.count == 1 {
+                dot(few[0], 0, side: 9, corner: 2)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(0..<(few.count + 1) / 2, id: \.self) { row in
+                        HStack(spacing: 2) { ForEach(row * 2..<min(row * 2 + 2, few.count), id: \.self) { dot(few[$0], $0, side: 6, corner: 1.5) } }
+                    }
                 }
-                .frame(width: side, height: side)
             }
         }
         .frame(width: 16, height: 16)
         .opacity(pace == .quiet ? 0.5 : 1)
         .help(people.map(\.name).joined(separator: L.text("、")))
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func dot(_ p: Person, _ i: Int, side: CGFloat, corner: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: corner)
+        Group {
+            if pace == .working { Blink(color: p.hue.color, after: Double(i) * 0.25).clipShape(shape) } else { shape.fill(p.hue.color) }
+        }
+        .frame(width: side, height: side)
     }
 }

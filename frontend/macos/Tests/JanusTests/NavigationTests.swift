@@ -157,3 +157,33 @@ struct NavigationTests {
     stores.endTour()
     #expect(stores.runInView == "r1")
 }
+
+extension RealWindow {
+    /// The settings cover the page under them: a click where a row of the sidebar was does not reach it, and does again
+    /// once they are closed.
+    @Test @MainActor func aClickOnTheSettingsStaysThere() async throws {
+        let stores = AppStores.forTests(), s = stores.root
+        let window = Clicked(MainView(stores: stores), width: 1000, height: 700)
+        defer { window.window.close() }
+        func clicked(_ y: CGFloat) async throws -> Bool {
+            s.open(.start(.anywhere))
+            try window.click(120, y)
+            await window.settle()
+            return s.screen == .inbox
+        }
+        await window.settle()
+        var row: CGFloat?
+        for y in stride(from: CGFloat(60), to: 200, by: 16) where row == nil { if try await clicked(y) { row = y } }
+        let inbox = try #require(row, "the sidebar's 收件箱")
+        s.settingsTab = .general
+        s.showingSettings = true
+        await window.settle()
+        s.screen = .start(.anywhere)
+        try window.click(120, inbox)
+        await window.settle()
+        #expect(s.showingSettings && s.screen == .start(.anywhere))
+        s.showingSettings = false
+        await window.settle()
+        #expect(try await clicked(inbox))
+    }
+}

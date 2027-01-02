@@ -166,15 +166,17 @@ package enum IconSize: CGFloat {
     case large = 14
 }
 
-/// The fonts of Markdown, a step each: the text, and the code inside it, a little smaller, as the
+/// The fonts of Markdown, a step each: the text, its bold words, and the code inside it, a little smaller, as the
 /// monospaced face looks larger at the same size.
 struct ReadingFont: Hashable {
     let font: Font
+    let strong: Font
     let code: Font
 
-    private init(_ size: CGFloat, _ weight: Font.Weight) {
-        font = .ui(size, weight)
-        code = .mono(size - 1.5).weight(weight)
+    private init(_ size: CGFloat, _ weight: NSFont.Weight) {
+        font = Typeface.simplified(Typeface.sans, size, weight)
+        strong = weight == .regular ? Typeface.simplified(Typeface.sans, size, .bold) : font
+        code = Typeface.simplified(Typeface.mono, size - 1.5, weight)
     }
 
     static let text = ReadingFont(14, .regular)
@@ -240,6 +242,17 @@ package enum Typeface {
         let chinese = NSFontDescriptor(fontAttributes: [.name: "PingFangSC-Regular"])
         let own = NSFontDescriptor(fontAttributes: [.name: name, .cascadeList: [chinese]])
         return NSFont(descriptor: own, size: size) ?? .systemFont(ofSize: size)
+    }
+
+    /// A font for text marked as simplified Chinese (`View.simplified`), with the faces the system turns to in that language
+    /// written down in it. Without them, SwiftUI has the system look for those faces again for every piece of text: seven
+    /// times what the rest of laying it out takes.
+    static func simplified(_ name: String, _ size: CGFloat, _ weight: NSFont.Weight) -> Font {
+        register()
+        let own = NSFontDescriptor(fontAttributes: [.family: name, .traits: [NSFontDescriptor.TraitKey.weight: weight.rawValue]])
+        guard let font = NSFont(descriptor: own, size: size), let others = CTFontCopyDefaultCascadeListForLanguages(font, ["zh-Hans"] as CFArray),
+              let whole = NSFont(descriptor: font.fontDescriptor.addingAttributes([.cascadeList: others]), size: size) else { return .custom(name, fixedSize: size) }
+        return Font(whole as CTFont)
     }
 }
 

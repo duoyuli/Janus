@@ -18,6 +18,10 @@ Janus versions are named by date, newest first. Each section lists the changes o
 **Mac**
 
 - 修复：刚打开任务或对话、内容还没出来时就换界面语言，页面上的文字可能停在原来的语言，要等有新内容才变。
+- 修复：打开和切换对话时会卡一下，长回复里中文越多越明显。现在最长的一次卡顿少了三到六成。
+- 修复：Agent 边写边显示时，对话越长越慢。现在只解析新写出来的部分，对话里来了新消息时，没变的消息也不再重画。
+- 改进：对话很长时打开设置更快了。
+- 修复：回复里同时标了粗体和斜体的字，以前看上去和普通的字一样，现在显示成粗体。
 
 **Mac and Windows**
 
@@ -31,6 +35,10 @@ Janus versions are named by date, newest first. Each section lists the changes o
 **Mac**
 
 - Fixed: when you changed the language just after opening a task or a chat, before it had loaded, the page could stay in the old language until something new came in.
+- Fixed: opening a conversation and switching between conversations hitched, the more so the more Chinese its replies held. The longest hitch is a third to three fifths shorter.
+- Fixed: the longer a conversation was, the slower it got while an Agent wrote. Only what is new is parsed now, and when a new message comes in, those that did not change are not drawn again.
+- Improved: settings open faster over a long conversation.
+- Fixed: words marked both bold and italic in a reply looked like any other. They are bold now.
 
 ## 2027.01.02.1
 
