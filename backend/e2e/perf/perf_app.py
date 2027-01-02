@@ -46,11 +46,11 @@ PUBLISH = ["dotnet", "publish", "src/Janus", "-c", "Release", "-o", "bin/app", "
 
 
 def built(version, commit):
-    """Mac 上构建一个版本：(源码在哪, 服务, 应用)。服务和应用都是发布用的优化。"""
+    """Mac 上构建一个版本：(源码在哪, 服务的各个程序, 应用)。服务和应用都是发布用的优化。"""
     at = versions.checkout(version, commit)
     with concurrent.futures.ThreadPoolExecutor() as pool:
         server, app = pool.submit(versions.cargo, at), pool.submit(versions.swift, at, "Janus")
-        return at, server.result()["janus"], app.result()
+        return at, server.result(), app.result()
 
 
 def on_mac(commits, flags, out):
@@ -58,7 +58,7 @@ def on_mac(commits, flags, out):
     sys.path.insert(0, os.path.join(versions.ROOT, MAC, "e2e"))
     import vm
     from app import app_files
-    from lib import lower_priority, server_files
+    from lib import lower_priority
     building = versions.hold()
     lower_priority()
     say("构建（第一次要几分钟，以后只编译改过的）…")
@@ -68,7 +68,7 @@ def on_mac(commits, flags, out):
     say(f"  构建好了（{time.time() - began:.0f} 秒）")
     with tempfile.TemporaryDirectory(prefix="janus-perf-push-") as tmp:
         entries, sides = {}, []
-        for version, (_, server, app) in made.items():
+        for version, (_, programs, app) in made.items():
             repo = os.path.join(tmp, version, "repo")
             os.makedirs(repo)
             packed = versions.git("archive", commits[version], text=False)
@@ -76,7 +76,8 @@ def on_mac(commits, flags, out):
             # 测试脚本从 Git 认出仓库在哪。
             subprocess.run(["git", "init", "-q", repo], check=True)
             entries[f"{version}/repo"] = repo
-            for to, at in {**server_files(server), **app_files(app)}.items():
+            # 服务带着哪几个程序，各个版本不一样：构建出什么就带什么。
+            for to, at in {**{f"bin/{name}": at for name, at in programs.items()}, **app_files(app)}.items():
                 entries[f"{version}/{to}"] = kept = os.path.join(tmp, version, "built", to)
                 os.makedirs(os.path.dirname(kept), exist_ok=True)
                 # 同一份数据，不占地方：构建目录就能马上还给别人。
