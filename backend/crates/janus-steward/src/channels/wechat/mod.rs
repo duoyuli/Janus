@@ -7,8 +7,8 @@ pub(crate) mod ilink;
 use super::Words;
 use super::bind::BIND_STEP;
 use super::{
-    Batch, BindError, Bound, Channel, Code, Creds, Desk, Later, Media, Part, Polled, ReplyTo, Stage, Traits, Unsent,
-    Way,
+    Batch, BindError, Bound, Channel, Code, Creds, Desk, Giving, Later, MB, Media, Part, Polled, ReplyTo, Stage,
+    Taking, Traits, Unfetched, Unsent, Way,
 };
 use anyhow::{Context, Result};
 use ilink::{Ilink, PROTOCOL, STALE_TOKEN};
@@ -30,6 +30,11 @@ pub(super) static TRAITS: Traits = Traits {
     typing_every: if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(5) },
     lapse_retry: Some(3600 * 1000),
     long_poll: ilink::LONG_POLL,
+    // No limit is in the plugin's documents; its own client takes up to this much.
+    take_max: 100 * MB,
+    // Nor is one for sending: what the servers answer is what counts.
+    give_max: 100 * MB,
+    permit: None,
     words,
     stage,
 };
@@ -90,7 +95,11 @@ fn words(l: Lang) -> Words {
             "It tried again after an hour and it is still lapsed. Scan again to connect."
         ),
         reconnect: tr!(l, "重新扫码连接", "scan the code again"),
-        not_text: tr!(l, "暂时只能看文字、语音和图片。", "For now I can only read text, voice messages and pictures."),
+        not_text: tr!(
+            l,
+            "暂时只能看文字、语音、图片和文件。",
+            "For now I can only read text, voice messages, pictures and files."
+        ),
     }
 }
 
@@ -243,8 +252,8 @@ impl Channel for Ilink {
         })
     }
 
-    fn picture<'a>(&'a self, _: &'a Creds, m: &'a Media) -> Later<'a, Result<Vec<u8>>> {
-        Box::pin(self.fetch_picture(m))
+    fn fetch<'a>(&'a self, _: &'a Creds, m: &'a Media, into: &'a mut Taking<'_>) -> Later<'a, Result<(), Unfetched>> {
+        Box::pin(self.fetch_media(m, into))
     }
 
     fn send<'a>(
@@ -263,6 +272,16 @@ impl Channel for Ilink {
                 Err(e) => Err(Unsent::Failed(format!("{e:#}"))),
             }
         })
+    }
+
+    fn give<'a>(
+        &'a self,
+        c: &'a Creds,
+        to: &'a ReplyTo,
+        id: &'a str,
+        file: &'a Giving<'_>,
+    ) -> Later<'a, Result<(), Unsent>> {
+        Box::pin(Ilink::give(self, &c.link.base_url, &c.token, &c.link.user_id, &to.context, id, file))
     }
 
     /// A ClawBot's messages have no buttons and do not change.

@@ -88,7 +88,9 @@ private let reach: CGFloat = 220
                   "thinkings": [["id": "high", "label": "高"]], "thinking": "high", "thinkingNote": "级别越高越慢",
                   "aboutYou": ["label": "把「关于你」给大家", "note": "对话和任务都看得到", "on": true],
                   "privacy": ["me": [["text": "me@example.com", "auto": true, "from": "Gmail"]]], "actsNote": "不再逐件问你"],
-        "channels": ["rows": [["id": "wechat", "state": "connected", "title": "微信 · 已连接", "disconnect": "断开", "rows": [["label": "连接时间", "value": "昨天"]], "about": ["text": "同一段对话"]]]],
+        "channels": ["line": "和这里是同一段对话", "first": "wechat", "push": ["label": "主动提醒发到", "line": "只发到这一个", "name": "微信"],
+                     "rows": [["id": "wechat", "name": "微信", "state": "connected", "mark": ["tone": "gray", "label": "已连接"], "title": "已连接", "line": "最近收到 昨天", "disconnect": "断开"],
+                              ["id": "feishu", "name": "飞书", "state": "off", "title": "还没连接", "line": "扫码", "open": "连接飞书"]]],
         "wiki": ["status": ["note": "有新内容才归纳", "revisitNote": "每天回看一遍"], "remote": ["line": "还没有同步", "action": "连接仓库"]],
     ])
     return stores

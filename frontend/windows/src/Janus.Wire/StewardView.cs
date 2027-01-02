@@ -114,6 +114,8 @@ public sealed class StewardMessage(Json j) : Served(j)
     public StewardDelivery? Delivery { get; } = StewardDelivery.Of(j["delivery"]);
     /// <summary>The pictures' addresses at the service.</summary>
     public Many<string> Images { get; } = [.. j["images"].Array.Select(i => i["url"].Str)];
+    /// <summary>The files the person sent from a chat app, or those it sent them there with this answer.</summary>
+    public Many<StewardFile> Files { get; } = [.. j["files"].Array.Select(f => new StewardFile(f["name"].Str, f["size"].String, f["path"].String, f["ok"].Truthy, f["note"].String))];
     /// <summary>What it did while it answered.</summary>
     public Many<StewardKept> Kept { get; } = [.. j["kept"].Array.Select(k => new StewardKept(k))];
     /// <summary>What it did to work that is there already, and what it did not get to do.</summary>
@@ -141,6 +143,11 @@ public sealed class StewardMessage(Json j) : Served(j)
     public string Line { get; } = j["line"].Str;
     public string Detail { get; } = j["detail"].Str;
 }
+
+/// <summary>A file of a message in a chat app.</summary>
+/// <param name="Path">Where it is on this computer; null when it is not.</param>
+/// <param name="Note">How far it got, or why it is not there.</param>
+public sealed record StewardFile(string Name, string? Size, string? Path, bool Ok, string? Note);
 
 /// <summary>How a message went back to the chat app it was asked in.</summary>
 public sealed record StewardDelivery(string Text, bool Ok)

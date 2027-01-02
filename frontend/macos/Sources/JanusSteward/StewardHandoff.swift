@@ -41,6 +41,7 @@ struct DraftCard: View {
             if let note = steward.draftNote(draft) {
                 Text(verbatim: note.text).font(.note).foregroundStyle(note.waits ? Color.you : .faint).selectable().fixedSize(horizontal: false, vertical: true)
             }
+            if let files = draft["files"].string { Text(verbatim: files).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true) }
             if !draft["words"].str.isEmpty { Labelled(rows: [(L.text("你的原话"), draft["words"].str)]) }
             FlowLayout(spacing: 8) {
                 Button(L.text("派出")) { $busy.run { await steward.dispatchStewardDraft(id) } }.buttonStyle(.primary).disabled(empty || choice.who == nil)

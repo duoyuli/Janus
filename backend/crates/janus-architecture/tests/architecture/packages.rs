@@ -19,6 +19,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-bench", &["janus-agents", "janus-base", "janus-kernel", "janus-model", "janus-store", "janus-view"]),
     ("janus-artifact-kit", &["janus-base"]),
     ("janus-code-mode", &["janus-base"]),
+    ("janus-file-text", &["janus-base"]),
     ("janus-model", &["janus-base"]),
     ("janus-store", &["janus-base"]),
     ("janus-kernel", &["janus-base", "janus-model", "janus-store"]),
@@ -96,6 +97,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
         &[
             "janus-agents",
             "janus-base",
+            "janus-file-text",
             "janus-kernel",
             "janus-library",
             "janus-model",
@@ -126,6 +128,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
             "janus-assets",
             "janus-base",
             "janus-code-mode",
+            "janus-file-text",
             "janus-holding",
             "janus-kernel",
             "janus-library",

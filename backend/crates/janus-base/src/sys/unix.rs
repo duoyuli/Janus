@@ -147,6 +147,39 @@ pub fn create_private(path: &Path) -> io::Result<File> {
     std::fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(path)
 }
 
+/// Open `path` to read, without waiting for a writer where it is a pipe.
+pub fn open_at_once(path: &Path) -> io::Result<File> {
+    let at_once = rustix::fs::OFlags::NONBLOCK.bits() as i32;
+    std::fs::OpenOptions::new().read(true).custom_flags(at_once).open(path)
+}
+
+#[cfg(target_os = "macos")]
+pub fn path_of(file: &File) -> io::Result<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    Ok(std::ffi::OsString::from_vec(rustix::fs::getpath(file)?.into_bytes()).into())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn path_of(file: &File) -> io::Result<PathBuf> {
+    use std::os::fd::AsRawFd;
+    std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
+}
+
+/// The mark the system's own browser puts on what it downloads (`com.apple.quarantine`): not looked at by the
+/// person yet, since when, and by which program.
+#[cfg(target_os = "macos")]
+pub fn mark_downloaded(file: &Path) -> io::Result<()> {
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let mark = format!("0081;{at:08x};Janus;");
+    let flags = rustix::fs::XattrFlags::empty();
+    Ok(rustix::fs::setxattr(file, "com.apple.quarantine", mark.as_bytes(), flags)?)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn mark_downloaded(_: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 pub fn set_mode(file: &Path, mode: u32) -> io::Result<()> {
     std::fs::set_permissions(file, Permissions::from_mode(mode))
 }

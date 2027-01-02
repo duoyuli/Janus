@@ -190,8 +190,8 @@ def installs(ctx, c):
     began = time.time()
     done = subprocess.run([ctx.setup, "--silent", "--log", os.path.join(ctx.out, "setup.log")], timeout=300)
     c(done.returncode == 0, f"安装完成（{time.time() - began:.0f} 秒，退出码 {done.returncode}）")
-    there = [os.path.join("current", name) for name in ("Janus.exe", "janus-server.exe", "janus-code-mode.exe", os.path.join("node", "node.exe"))] + ["Update.exe"]
-    c(all(os.path.isfile(os.path.join(FOLDER, name)) for name in there), "应用、服务、代码模式、Node.js 和更新程序都在用户自己的目录里")
+    there = [os.path.join("current", name) for name in ("Janus.exe", "janus-server.exe", "janus-code-mode.exe", "janus-file-text.exe", os.path.join("node", "node.exe"))] + ["Update.exe"]
+    c(all(os.path.isfile(os.path.join(FOLDER, name)) for name in there), "应用、服务和它旁边的程序、Node.js 和更新程序都在用户自己的目录里")
     said = entry() or {}
     c(said.get("DisplayName") == "Janus" and said.get("InstallLocation", "").lower() == FOLDER.lower(), f"「已安装的应用」里有它（{said.get('DisplayName')} {said.get('DisplayVersion')}）")
     target = powershell(f"ConvertTo-Json -Compress @((New-Object -ComObject WScript.Shell).CreateShortcut('{SHORTCUT}').TargetPath)")[0] if os.path.exists(SHORTCUT) else ""

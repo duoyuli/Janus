@@ -51,7 +51,7 @@ impl Steward {
             .map(|d| {
                 let code = d.code.unwrap_or_default();
                 let to = self.passed(d, l);
-                json!({
+                Ok(json!({
                     "id": d.id,
                     "code": code,
                     "to": to.goes(l),
@@ -63,15 +63,16 @@ impl Steward {
                     "whoName": self.who_name(&d.to.who, l),
                     "title": goal_title(&d.goal),
                     "goal": d.goal,
+                    "files": self.files_of_draft(d, l)?,
                     "words": d.asked.said().map(|m| quoted(&m.words, m.via, m.at, c, l)),
                     "at": c.date_time(d.created_at, l),
                     "hint": d.asked.via().channel().map(|k| {
                         let reply = dispatch_reply(code, l);
                         tr!(l, "也可以在{}里回复「{reply}」", "Or reply \"{reply}\" in {}", k.name(l))
                     }),
-                })
+                }))
             })
-            .collect();
+            .collect::<Result<_>>()?;
         // The runs dispatched and the chats started this week, newest first, each with how it stands.
         let lately = self.dispatched_lately()?;
         let states = self.ports.shown.states(&lately.iter().map(|(_, row)| row).collect::<Vec<_>>(), l)?;

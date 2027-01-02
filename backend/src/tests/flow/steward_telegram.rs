@@ -11,7 +11,7 @@ use janus_steward::store::projects::{StewardProjectsDb, TeamMessageKind};
 use janus_steward::testkit::telegram::{ME, STRANGER, Telegram};
 
 /// An app whose steward is connected to a stand-in Telegram.
-async fn connected(name: &str, members: &[(&str, bool)], script: Value) -> (Harness, Telegram) {
+pub(super) async fn connected(name: &str, members: &[(&str, bool)], script: Value) -> (Harness, Telegram) {
     let t = Telegram::start().await;
     let url = t.url.clone();
     let h = harness_with(name, members, script, |c| c.steward.telegram_url = url);

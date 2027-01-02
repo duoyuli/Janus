@@ -278,6 +278,7 @@ fn whoever_has_started_is_not_shown_the_first_steps() {
         row.optional().unwrap().map(|t| serde_json::from_str(&t).unwrap())
     };
     let upgrade = || {
+        crate::testkit::before_files(&conn);
         conn.pragma_update(None, "user_version", 158).unwrap();
         open_db(&path).unwrap();
     };

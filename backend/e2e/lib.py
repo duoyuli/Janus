@@ -242,9 +242,9 @@ def build_server(**kw):
 
 
 def server_files(binary):
-    """What the service needs in the virtual machine (vm.Machine.push): the code mode's program is
-    beside it."""
-    return {f"bin/{name}": os.path.join(os.path.dirname(binary), name) for name in ("janus", "janus-code-mode")}
+    """What the service needs in the virtual machine (vm.Machine.push): the programs it
+    starts are beside it."""
+    return {f"bin/{name}": os.path.join(os.path.dirname(binary), name) for name in ("janus", "janus-code-mode", "janus-file-text")}
 
 
 class Failure(Exception):

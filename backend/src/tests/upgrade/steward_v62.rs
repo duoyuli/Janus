@@ -268,6 +268,7 @@ fn answers_keep_the_pages_given() {
     assert!(db.message("a1").unwrap().unwrap().pages.is_empty());
     drop(db);
     let conn = Connection::open(&path).unwrap();
+    janus_migrations::testkit::before_files(&conn);
     conn.pragma_update(None, "user_version", 105).unwrap();
     drop(conn);
     let (_, report) = janus_migrations::testkit::open_db(&path).unwrap();

@@ -266,12 +266,13 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
 /// A reply being written splits where its last block starts, outside a code block: the blocks it
 /// finished, parsed once, and the one it is writing.
 @Test func aStreamingReplySplitsWhereItsFinishedParagraphsEnd() {
-    #expect(MDDoc.finished("第一段。\n\n第二段写到一半") == ("第一段。", "第二段写到一半"))
-    #expect(MDDoc.finished("只有一段") == ("", "只有一段"))
+    func read(_ text: String) -> [[MDDoc.Node]] { let (done, writing) = MDDoc.Growing().read(text); return [done, writing] }
+    #expect(read("第一段。\n\n第二段写到一半") == [[.para("第一段。")], [.para("第二段写到一半")]])
+    #expect(read("只有一段") == [[], [.para("只有一段")]])
     // A blank line inside a code block still being written is not a paragraph's end.
-    let text = "看这段：\n\n```python\nx = 1\n\ny = 2"
-    #expect(MDDoc.finished(text) == ("看这段：", "```python\nx = 1\n\ny = 2"))
-    #expect(MDDoc.finished(text + "\n```\n\n后面") == ("看这段：\n\n```python\nx = 1\n\ny = 2\n```", "后面"))
+    let text = "看这段：\n\n```python\nx = 1\n\ny = 2", code = MDDoc.Node.code(lang: "python", text: "x = 1\n\ny = 2")
+    #expect(read(text) == [[.para("看这段：")], [code]])
+    #expect(read(text + "\n```\n\n后面") == [[.para("看这段："), code], [.para("后面")]])
 }
 
 /// An opening conversation builds its newest rows first, a step a frame up to the batch; rows

@@ -67,7 +67,7 @@ package struct StewardConversation: View {
     }
 
     private func clear() {
-        if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。"), ok: L.text("清空")) {
+        if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息和收到的文件都删掉，之后问它时不再带上；还没派出的草稿留着，不再附上那些文件。它已经写下的 Wiki、跟进和简报都留着。"), ok: L.text("清空")) {
             Task { await steward.clearStewardMessages() }
         }
     }
@@ -241,6 +241,7 @@ private struct StewardMessage: View {
             VStack(alignment: .trailing, spacing: 6) {
                 images
                 if !message["text"].str.isEmpty { Text(message["text"].str).lineSpacing(Reading.lineSpacing).selectable() }
+                MessageFiles(files: message["files"].array)
             }
             .padding(.horizontal, 14).padding(.vertical, 9)
             .background(Color.said, in: RoundedRectangle(cornerRadius: Radius.pane))
@@ -294,6 +295,7 @@ private struct StewardMessage: View {
             }
             if callsOpen { lines(calls["acts"].array) }
             DeliveryLine(delivery: message["delivery"])
+            MessageFiles(files: message["files"].array)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

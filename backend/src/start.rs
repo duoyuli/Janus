@@ -186,6 +186,7 @@ pub async fn main(build: Build) -> Result<()> {
             apple_helper: settings.apple_helper.clone(),
             github_secret: build.github_secret,
             trash_dir: settings.trash_dir.clone(),
+            file_text: std::env::current_exe()?.with_file_name(janus_file_text::file_name()),
         },
         other_devices: janus_access::other_devices::OtherDevicesConfig {
             port: settings.addr.rsplit(':').next().and_then(|p| p.parse().ok()).unwrap_or_default(),

@@ -56,14 +56,16 @@ extension Snapshots {
         // (`steward-drop-brief <id>`, `steward-clear`).
         case "steward-drop-brief": await steward.dropStewardBrief(arg)
         case "steward-clear": await steward.clearStewardMessages()
-        // A chat channel as its buttons do (`steward-channel wechat open`, `way <id>` for another way to connect,
+        // A chat channel, in its own tab, as its buttons do (`steward-channel wechat open`, `way <id>` for another way to connect,
         // `connect`, with what is filled in as `connect token=…`, `cancel`, `confirm`, `disconnect` once confirmed, `pin 123456`), and where reminders go
         // (`steward-channel wechat push`).
         case "steward-channel":
             let p = arg.split(separator: " ").map(String.init)
             guard p.count > 1 else { return }
             switch p[1] {
-            case "open": steward.stewardPanels.channelOpen = p[0]
+            case "open":
+                steward.stewardPanels.channelTab = p[0]
+                steward.stewardPanels.channelOpen.insert(p[0])
             case "way": steward.stewardPanels.channelWay[p[0]] = p.count > 2 ? p[2] : nil
             case "connect":
                 let given = p.dropFirst(2).compactMap { f -> (String, String)? in

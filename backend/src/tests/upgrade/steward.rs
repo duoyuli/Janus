@@ -595,7 +595,8 @@ fn every_project_is_open_to_the_steward_and_waits_for_the_person() {
         let (_, report) = open_db(&path).unwrap();
         // 157 and 166: what the person was told of sessions and of chats is on record too. 174: whether the
         // brief is written is apart from its time. 178: the brief goes to a channel, WeChat or another.
-        assert_eq!(changed(&report), [(138, fields), (157, 1), (166, 1), (174, 1), (178, 1)], "{case}");
+        // 182: and of files.
+        assert_eq!(changed(&report), [(138, fields), (157, 1), (166, 1), (174, 1), (178, 1), (182, 1)], "{case}");
         let conn = Connection::open(&path).unwrap();
         let after = config(&conn, "steward", "app");
         assert!(after.get("projects").is_none(), "{case}: {after}");

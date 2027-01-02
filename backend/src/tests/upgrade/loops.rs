@@ -217,6 +217,7 @@ fn a_loop_goes_on_as_it_was_and_the_liaison_does_it() {
     let all =
         |conn: &Connection| (history(conn), config(conn, "loop", "tells"), data(conn, "s-team", "loop.dispatch_ended"));
     let once = all(&conn);
+    before_files(&conn);
     conn.pragma_update(None, "user_version", 167).unwrap();
     drop(conn);
     open_db(&path).unwrap();

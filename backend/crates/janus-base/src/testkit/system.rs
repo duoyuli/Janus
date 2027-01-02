@@ -2,7 +2,7 @@
 //! a file nobody can read, whose a file is, a process ended from outside. As `sys`, in its own words.
 
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// The whole path `path` stands for, written as on macOS (`/w/a.rs`): as this system writes one.
@@ -323,4 +323,15 @@ pub fn thread_cpu() -> Duration {
     assert_ne!(read, 0, "{}", std::io::Error::last_os_error());
     let ticks = |t: FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
     Duration::from_nanos((ticks(system) + ticks(own)) * 100)
+}
+
+/// The path that opens the open `file` again, whatever it is called, on a system that has one.
+#[cfg(unix)]
+pub fn path_of_open(file: &File) -> Option<PathBuf> {
+    Some(PathBuf::from(format!("/dev/fd/{}", std::os::fd::AsRawFd::as_raw_fd(file))))
+}
+
+#[cfg(windows)]
+pub fn path_of_open(_: &File) -> Option<PathBuf> {
+    None
 }

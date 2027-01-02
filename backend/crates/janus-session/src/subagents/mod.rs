@@ -11,6 +11,7 @@ pub use replay::{OnRecord, end_of, handed_by};
 pub use transcript::{Doing, Transcript};
 
 use crate::acp::client::{AcpConn, Exchange};
+use crate::calls::Caller;
 use crate::{Ctx, Holder, Sessions};
 use janus_agents::kinds::AgentKind;
 use janus_agents::kinds::subagents::{Began, Ended, News};
@@ -52,9 +53,9 @@ struct Child {
     name: String,
     /// The process it runs in: once that is gone, so is it.
     conn: Weak<AcpConn>,
-    /// Where it works and what its session calls Janus's server.
+    /// Where it works and the agent that runs it.
     cwd: PathBuf,
-    own_server: String,
+    by: Caller,
     began: i64,
     /// When it began or was last read back: past `KEPT`, the ones with the oldest go.
     used: i64,
@@ -332,8 +333,8 @@ impl Sessions {
                         let mut guard = child.lock().unwrap();
                         let c = &mut *guard;
                         match c.handing.hear_call(conn.kind, &update) {
-                            Call::Own => c.transcript.take(&update, now, &c.cwd, &c.own_server),
-                            Call::Failed(whole) => c.transcript.take(&whole, now, &c.cwd, &c.own_server),
+                            Call::Own => c.transcript.take(&update, now, &c.cwd, &c.by),
+                            Call::Failed(whole) => c.transcript.take(&whole, now, &c.cwd, &c.by),
                             Call::StoodFor => {}
                         }
                         c.frame["seq"] = json!(h.hub().log.last_seq());
@@ -445,14 +446,13 @@ impl Sessions {
         if b.untold || known.is_some() {
             return;
         }
-        let own_server = hub.member(ctx.member).map_or_else(|| "janus".into(), |m| m.kind.own_server(&hub.id));
         let child = Child {
             id: b.id,
             parent: b.parent,
             name: said,
             conn: Arc::downgrade(conn),
             cwd: hub.workdir.clone(),
-            own_server,
+            by: Caller::of(hub, ctx.member),
             began: now,
             used: now,
             ended: None,
@@ -483,7 +483,7 @@ impl Sessions {
                 return;
             }
             c.ended = Some(how);
-            c.transcript.over(now, &c.cwd, &c.own_server);
+            c.transcript.over(now, &c.cwd, &c.by);
             let said = if said.trim().is_empty() { c.transcript.answer() } else { said };
             let data = json!({
                 "id": c.id, "parent": c.parent, "name": c.name, "state": how, "ms": now - c.began, "calls": c.transcript.calls,

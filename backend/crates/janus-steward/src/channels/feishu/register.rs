@@ -24,10 +24,17 @@ const PATH: &str = "/oauth/v1/app/registration";
 /// The longest pause between two polls, whatever the platform asks for.
 const PAUSE_MAX: Duration = Duration::from_secs(60);
 
-/// All the app may do, and no more: read what the person writes to it alone with the pictures in
-/// it, write to them (and change what it wrote), and show that it is working on an answer.
-const SCOPES: [&str; 4] =
-    ["im:message.p2p_msg:readonly", "im:message:readonly", "im:message:send_as_bot", "im:message.reactions:write_only"];
+/// All the app may do, and no more: read what the person writes to it alone with the pictures and files in
+/// it, write to them (and change what it wrote), send them files, and show that it is working on an answer.
+const SCOPES: [&str; 5] = [
+    "im:message.p2p_msg:readonly",
+    "im:message:readonly",
+    "im:message:send_as_bot",
+    UPLOAD,
+    "im:message.reactions:write_only",
+];
+/// What putting a file on the platform takes, to send it.
+pub(super) const UPLOAD: &str = "im:resource:upload";
 
 /// What the lines of the way by hand are asked for by.
 const ID: &str = "app";

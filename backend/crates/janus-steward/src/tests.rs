@@ -1273,10 +1273,10 @@ async fn the_steward_is_called_janus_until_the_person_names_it() {
 /// off, to a team or a chat, and only as it answers the person.
 #[tokio::test]
 async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
-    use crate::agent::tools::definitions;
+    use crate::agent::tools::{Given, definitions};
     use crate::agent::work::Job;
     let names = |job, looks, folders| -> Vec<String> {
-        definitions(Lang::Zh, job, looks, folders)
+        definitions(Lang::Zh, job, Given { looks, folders, channels: false })
             .as_array()
             .unwrap()
             .iter()
@@ -1318,6 +1318,12 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     assert_eq!(names(Job::Merge, true, true), [&read[..], &["resolve_conflicts"]].concat());
     // A collection's tools are its own (`connectors::collect`), none of these.
     assert!(names(Job::Collect, true, true).is_empty());
+
+    // A chat app connected, the conversation's agent can send a file there, and nobody else.
+    for job in [Job::Reply, Job::Brief, Job::Organize, Job::Revisit, Job::Collect, Job::Merge, Job::Routine] {
+        let given = definitions(Lang::Zh, job, crate::testkit::ALL_GIVEN).to_string().contains("send_file");
+        assert_eq!(given, matches!(job, Job::Reply | Job::Brief), "{job:?}");
+    }
 
     // A tool outside the job is refused whatever the model was told, and nothing is kept.
     let (app, _d) = ready("purposes");

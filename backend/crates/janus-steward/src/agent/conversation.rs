@@ -231,6 +231,9 @@ impl RunTalk<'_> {
                 at: now_ms(),
                 via: crate::store::Via::App,
                 images: vec![],
+                files: vec![],
+                forwarded: None,
+                note: String::new(),
                 looked: looked.clone(),
                 pages: vec![],
                 calls: vec![],
@@ -253,6 +256,9 @@ impl RunTalk<'_> {
                 at: now_ms(),
                 via: to.via,
                 images: vec![],
+                files: vec![],
+                forwarded: None,
+                note: String::new(),
                 looked,
                 pages,
                 calls,
@@ -604,7 +610,7 @@ impl Steward {
         // The items it read in runs before stay citable.
         talk.wake.read.extend(std::mem::take(&mut session.read));
         let (system, tools) = self.steward_system(talk.wake.job(), settings, l).await?;
-        let words: Vec<&str> = talk.given.iter().filter(|a| !a.is_brief()).map(|a| a.said.text.as_str()).collect();
+        let words: Vec<String> = talk.given.iter().filter(|a| !a.is_brief()).map(|a| a.said.words()).collect();
         let (now, pages) = self.conversation_now(&words.join("\n"), l)?;
         talk.wake.pages = pages;
         let given: HashSet<String> = talk.given.iter().map(|a| a.said.id.clone()).collect();
@@ -617,7 +623,7 @@ impl Steward {
             if given.contains(&m.id) || later || !session.known.insert(m.id.clone()) {
                 continue;
             }
-            let text = prompts::with_pictures(l, &m.text, m.images.len());
+            let text = prompts::with_attached(l, &m, None);
             // A run's message is Janus passing its words on: neither the person's nor the
             // steward's own, so the model never takes it for what the person said.
             let (role, text) = match m.kind {
@@ -679,12 +685,12 @@ impl Steward {
         a.is_brief() || (self.k.db.has_message(&a.said.id).unwrap_or(false) && (a.still)())
     }
 
-    /// A message as the agent takes it: the person's words (with where they came from and how
-    /// many pictures) and the pictures, or Janus's ask for the brief.
+    /// A message as the agent takes it: the person's words (with where they came from and
+    /// what came with them) and the pictures, or Janus's ask for the brief.
     fn said_line(&self, said: &Message, l: Lang) -> Value {
         json!({
             "id": said.id,
-            "text": prompts::reply(l, &said.text, said.via, said.images.len()),
+            "text": prompts::reply(l, said, &self.files_of(&said.id)),
             "images": self.steward_images_of(said),
         })
     }

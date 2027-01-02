@@ -44,21 +44,20 @@ package struct MDStyle {
 /// (`DocLinks`, set by the run page).
 package struct MarkdownText: View {
     let text: String
-    /// Part of a longer message (`StreamingMarkdown`).
-    private let part: Bool
     package init(text: String) {
-        self.init(text: text, part: false)
-    }
-
-    fileprivate init(text: String, part: Bool) {
         self.text = text
-        self.part = part
     }
 
+    package var body: some View { Prose(nodes: MD.blocks(text)) }
+}
+
+/// The blocks of a message, or of a part of one.
+private struct Prose: View {
+    let nodes: [MDDoc.Node]
     @Environment(\.proseFolder) private var folder
 
-    package var body: some View {
-        MDBlocks(nodes: MD.blocks(text, part: part), base: folder, style: .prose)
+    var body: some View {
+        MDBlocks(nodes: nodes, base: folder, style: .prose)
             .selectable()
     }
 }
@@ -164,38 +163,12 @@ package enum MD {
         text.contains("\n") ? text : oneLineList.replacing(in: text, with: "$1\n- ")
     }
 
-    /// The blocks of agent prose. A conversation draws its visible messages again on every
-    /// event, so a message is parsed once and kept by its text; the cache is bounded. A `part` of a
-    /// longer message is read as it is there: that message is on more than one line.
-    package static func blocks(_ text: String, part: Bool = false) -> [MDDoc.Node] {
-        let key = (part ? "part|" : "whole|") + text as NSString
-        if let hit = parsed.object(forKey: key) { return hit.nodes }
-        let nodes = MDDoc.parse(part ? text : prose(text))
-        parsed.setObject(Parsed(nodes), forKey: key, cost: text.utf16.count)
-        return nodes
-    }
-
-    private final class Parsed {
-        let nodes: [MDDoc.Node]
-        init(_ nodes: [MDDoc.Node]) { self.nodes = nodes }
-    }
-
-    private static let parsed: NSCache<NSString, Parsed> = {
-        let c = NSCache<NSString, Parsed>()
-        c.countLimit = 500
-        c.totalCostLimit = 8 << 20
-        return c
-    }()
+    /// The blocks of agent prose.
+    package static func blocks(_ text: String) -> [MDDoc.Node] { MDDoc.parse(prose(text)) }
 
     /// Inline marks of a one-line note (evidence, risks) as an AttributedString: bold, code, and
-    /// links shown as code, a path read from `folder`. Drawn again on every update, so kept by its text.
+    /// links shown as code, a path read from `folder`.
     package static func inline(_ s: String, in folder: URL = ProseFolderKey.defaultValue) -> AttributedString {
-        inlines.value("\(folder.path)|\(s)") { marked(s, folder) }
-    }
-
-    private static let inlines = AttributedCache()
-
-    private static func marked(_ s: String, _ folder: URL) -> AttributedString {
         let s = MDLink.namingFiles(s)
         var out = AttributedString()
         let ns = s as NSString
@@ -328,7 +301,7 @@ private struct MDBlock: View {
     }
 
     private func words(_ text: String, _ font: ReadingFont) -> some View {
-        Text(MDInline.text(text, base: base, font: font)).font(font.font).lineSpacing(Reading.lineSpacing)
+        MDWords(text: text, base: base, font: font).lineSpacing(Reading.lineSpacing)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: style.measure, alignment: .leading)
     }
@@ -337,7 +310,7 @@ private struct MDBlock: View {
     private func cell(_ s: String, bold: Bool, align: MDDoc.Align) -> some View {
         let font = bold ? ReadingFont.third : .text
         let a = Self.alignment(align)
-        return Text(MDInline.text(s, base: base, font: font)).font(font.font)
+        return MDWords(text: s, base: base, font: font)
             .multilineTextAlignment(a == .center ? .center : a == .trailing ? .trailing : .leading)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 10).padding(.vertical, 7)
@@ -351,6 +324,16 @@ private struct MDBlock: View {
         case .trailing: return .trailing
         }
     }
+}
+
+/// Words with their inline marks. A view of their own, so that they are read once: what a `ForEach` makes is made twice
+/// as it comes, and again whenever what is around it changes.
+private struct MDWords: View {
+    let text: String
+    let base: URL?
+    let font: ReadingFont
+
+    var body: some View { Text(MDInline.text(text, base: base, font: font)).font(font.font) }
 }
 
 /// A Markdown table within the width it is offered: each column gets its content's width when
@@ -480,24 +463,19 @@ enum MDInline {
     /// Inline Markdown (emphasis, code, links, strikethrough) with links resolved against the
     /// document; code spans take the monospaced face at the size of `font`.
     static func text(_ s: String, base: URL?, font: ReadingFont) -> AttributedString {
-        // Every paragraph of every message on screen comes here on each update: kept by what makes it.
-        cache.value("\(font.hashValue)|\(base?.absoluteString ?? "")|\(s)") { parse(s, base: base, font: font) }
-    }
-
-    private static let cache = AttributedCache()
-
-    private static func parse(_ s: String, base: URL?, font: ReadingFont) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
         var a = (try? AttributedString(markdown: MDLink.namingFiles(s), options: options)) ?? AttributedString(s)
         for (range, link) in a.runs.compactMap({ run in run.link.map { (run.range, $0) } }) { a[range].link = MDLink.resolve(link, base: base) }
-        // Text draws bold and links itself; code, italics and strikethrough are set here.
+        // Text draws links itself; the rest is set here.
         let runs = a.runs.compactMap { run in run.inlinePresentationIntent.map { (run.range, $0) } }
         for (r, intent) in runs {
             if intent.contains(.code) {
                 a[r].font = font.code
                 a[r].backgroundColor = Color.dim.opacity(0.14)
             } else if intent.contains(.emphasized) {
-                a[r].font = intent.contains(.stronglyEmphasized) ? font.font.bold().italic() : font.font.italic()
+                a[r].font = (intent.contains(.stronglyEmphasized) ? font.strong : font.font).italic()
+            } else if intent.contains(.stronglyEmphasized) {
+                a[r].font = font.strong
             }
             if intent.contains(.strikethrough) { a[r].swiftUI.strikethroughStyle = Text.LineStyle(pattern: .solid) }
         }
@@ -505,49 +483,22 @@ enum MDInline {
     }
 }
 
-/// Attributed text kept by the key it was made from, bounded: text drawn again on every update
-/// is made once.
-final class AttributedCache: @unchecked Sendable {
-    private final class Box {
-        let value: AttributedString
-        init(_ value: AttributedString) { self.value = value }
-    }
-
-    private let cache: NSCache<NSString, Box> = {
-        let c = NSCache<NSString, Box>()
-        c.countLimit = 2000
-        c.totalCostLimit = 4 << 20
-        return c
-    }()
-
-    func value(_ key: String, make: () -> AttributedString) -> AttributedString {
-        if let hit = cache.object(forKey: key as NSString) { return hit.value }
-        let made = make()
-        cache.setObject(Box(made), forKey: key as NSString, cost: key.utf16.count)
-        return made
-    }
-}
-
 /// A reply still being written: the blocks it finished, which stay the same from one frame to
-/// the next and are parsed once, then what it is writing, the only part parsed again each
-/// frame. A long reply used to be parsed whole ten times a second. It looks at every moment as
+/// the next, then what it is writing, the only part read and laid out again each
+/// frame (`MDDoc.Growing`). It looks at every moment as
 /// `MarkdownText` would show the same words, so nothing moves when the reply goes on record.
 package struct StreamingMarkdown: View {
     let text: String
+    @Local private var growing = MDDoc.Growing()
     package init(text: String) {
         self.text = text
     }
 
     package var body: some View {
-        let (done, writing) = MDDoc.finished(text)
+        let (done, writing) = growing.read(text)
         VStack(alignment: .leading, spacing: 0) {
-            if !done.isEmpty { MarkdownText(text: done, part: true) }
-            if !writing.isEmpty { MarkdownText(text: writing, part: !done.isEmpty).padding(.top, Self.gap(done, writing)) }
+            if !done.isEmpty { Prose(nodes: done) }
+            if let first = writing.first { Prose(nodes: writing).padding(.top, done.last.map { MDStyle.gap($0, first) } ?? 0) }
         }
-    }
-
-    static func gap(_ done: String, _ writing: String) -> CGFloat {
-        guard let above = MD.blocks(done, part: true).last, let below = MD.blocks(writing, part: true).first else { return 0 }
-        return MDStyle.gap(above, below)
     }
 }

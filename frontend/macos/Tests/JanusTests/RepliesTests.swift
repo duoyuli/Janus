@@ -57,7 +57,7 @@ struct RepliesTests {
         #expect(session.mode.enabled && session.mode.buttons.map(\.label) == ["发送"])
 
         let waiting = Served.Record(replies["chatWaiting"]).session(.member("lead"))
-        #expect(waiting.requests.count == 1 && waiting.busy && waiting.mode.buttons.map(\.label) == ["停止这一轮", "插话"])
+        #expect(waiting.requests.count == 1 && waiting.busy && waiting.mode.buttons.map(\.label) == ["停止这一轮", "排队"], "its agent does not take a message into the turn")
         #expect(LivePreview(replies["live"]["previews"]["member:lead"]).text.hasPrefix("第 1 行"))
     }
 

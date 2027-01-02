@@ -1117,6 +1117,15 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "资源包里列出 Skill 的那一项从 janus-skills 改名 janus-skill-router：已有的任务、对话、值班和记忆整理的资源包里，文件夹和它的 SKILL.md 改成新名字，事件和 Agent 自己的记录里记下的路径、会话列出的命令跟着改",
         steps: &[Step::Home(relocate::skill_router::the_skill_catalog_is_a_router)],
     },
+    Migration {
+        version: 182,
+        name: "聊天渠道收发文件：管家对话的消息列出用户一起发来的文件（steward_messages.files），转交出去的事带上它们（steward_dispatches.files），发给用户的文件一个一行，记下发到哪、发到哪一步（steward_sent_files）；升级前连着聊天渠道的用户，记下还没有告诉他文件也经过那里的服务器（filesUntold），说过才发；用户转发来的话（forwarded）和 Janus 注明没收下的图片（note）不再混在用户自己的话里",
+        steps: &[
+            Step::Sql(steps::steward_channels::FILES_GO_THROUGH_THEM),
+            Step::Custom(steps::steward_channels::words_are_the_persons_own),
+            Step::Custom(steps::steward_channels::who_is_connected_is_told_of_files),
+        ],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

@@ -57,8 +57,15 @@ pub(super) struct Script {
     stop_delays: VecDeque<u64>,
     notices: Vec<&'static str>,
     /// What the CDN serves for a picture, and the query of each fetch.
-    picture: Vec<u8>,
-    fetched: Vec<String>,
+    pub(super) picture: Vec<u8>,
+    pub(super) fetched: Vec<String>,
+    /// Each upload asked for, and the query and the content of each that came.
+    pub(super) asked_up: Vec<Value>,
+    pub(super) put: Vec<(String, Vec<u8>)>,
+    /// What the next uploads are answered instead.
+    pub(super) puts: VecDeque<StatusCode>,
+    /// The address an upload goes to instead of the stand-in's own.
+    pub(super) put_at: Option<String>,
 }
 
 pub(super) type Shared = Arc<Mutex<Script>>;
@@ -149,6 +156,32 @@ pub(super) async fn stand_in() -> (String, Shared) {
             }),
         )
         .route(
+            "/ilink/bot/getuploadurl",
+            post(|State(s): State<Shared>, h: HeaderMap, b: axum::body::Bytes| async move {
+                let b = body(b).await;
+                let mut s = s.lock().unwrap();
+                s.asked_up.push(b);
+                let here = format!("http://{}/c2c/upload?encrypted_query_param=up", h["host"].to_str().unwrap());
+                let at = s.put_at.clone().unwrap_or(here);
+                axum::Json(json!({ "ret": 0, "upload_full_url": at }))
+            }),
+        )
+        .route(
+            "/c2c/upload",
+            post(|State(s): State<Shared>, RawQuery(q): RawQuery, h: HeaderMap, b: axum::body::Bytes| async move {
+                assert_eq!(h["content-type"], "application/octet-stream");
+                assert_eq!(h["content-length"].to_str().unwrap(), b.len().to_string());
+                assert!(h.get("authorization").is_none(), "the CDN is not given the token");
+                let mut s = s.lock().unwrap();
+                s.put.push((q.unwrap_or_default(), b.to_vec()));
+                match s.puts.pop_front() {
+                    Some(status) => (status, HeaderMap::new()),
+                    None => (StatusCode::OK, [("x-encrypted-param".parse().unwrap(), "down".parse().unwrap())].into_iter().collect()),
+                }
+            }),
+        )
+        .layer(axum::extract::DefaultBodyLimit::disable())
+        .route(
             "/ilink/bot/msg/notifystart",
             post(|State(s): State<Shared>| async move {
                 s.lock().unwrap().notices.push("start");
@@ -173,7 +206,7 @@ pub(super) async fn stand_in() -> (String, Shared) {
 }
 
 /// A steward set up (model, key, consent, the stand-in sidecar) whose WeChat starts at `url`.
-fn ready(name: &str, url: &str) -> Arc<Steward> {
+pub(super) fn ready(name: &str, url: &str) -> Arc<Steward> {
     let home = janus_base::testkit::scratch::dir(&format!("wechat-{name}")).join("home");
     let url = url.to_string();
     let app = test_app_with(&home, |c| c.steward.wechat_url = url);
@@ -211,7 +244,7 @@ pub(super) fn said(id: u64, from: &str, text: &str, context: &str) -> Value {
 async fn binding_shows_the_code_then_keeps_the_token_secret_and_receives() {
     let (url, s) = stand_in().await;
     let app = ready("bind", &url);
-    assert_eq!((wechat(&app)["state"].as_str(), wechat(&app)["tone"].as_str()), (Some("off"), Some("gray")));
+    assert_eq!((wechat(&app)["state"].as_str(), wechat(&app)["mark"].is_null()), (Some("off"), true));
     let intro = wechat(&app)["intro"].as_array().unwrap().clone();
     assert!(intro.len() >= 4, "what goes through WeChat is said before connecting");
     assert!(
@@ -220,13 +253,14 @@ async fn binding_shows_the_code_then_keeps_the_token_secret_and_receives() {
     );
     app.channel_connect(ChannelKind::Wechat, Default::default()).unwrap();
     step_is(&app, "scan").await;
-    assert_eq!(wechat(&app)["tone"], "blue");
+    assert!(wechat(&app)["mark"].is_null(), "not connected yet");
     assert_eq!(wechat(&app)["binding"]["qr"], "https://qr.test/1", "the app draws what iLink gave");
     s.lock().unwrap().statuses.push_back(json!({ "status": "scaned" }));
     step_is(&app, "scanned").await;
     s.lock().unwrap().statuses.push_back(confirmed(&url, "me"));
     until("connected", || wechat(&app)["state"] == "connected").await;
-    assert_eq!(wechat(&app)["tone"], "green");
+    assert_eq!(wechat(&app)["mark"], json!({ "tone": "gray", "label": "已连接" }));
+    assert!(wechat(&app)["line"].as_str().unwrap().contains("你在微信里发一句后，24 小时内能回你"));
     until("receiving", || s.lock().unwrap().notices.contains(&"start")).await;
 
     let link = app.k.db.channel_link(ChannelKind::Wechat).unwrap().unwrap();
@@ -359,7 +393,7 @@ async fn only_the_person_who_scanned_is_answered_in_wechat() {
     assert_eq!(msgs[0]["viaLabel"], "微信");
     assert_eq!(msgs[1]["delivery"]["text"], "已发回微信");
     assert_eq!(app.k.db.channel_link(ChannelKind::Wechat).unwrap().unwrap().cursor, "c1");
-    assert!(wechat(&app)["rows"][2]["value"].as_str().unwrap().contains("24 小时内能回你"));
+    assert!(wechat(&app)["line"].as_str().unwrap().contains("，之后 24 小时内能回你"));
 }
 
 fn wechat_messages(app: &Steward) -> Vec<Value> {
@@ -403,15 +437,15 @@ async fn a_message_fetched_again_is_answered_once_and_receiving_resumes_from_the
 }
 
 #[tokio::test]
-async fn files_are_not_read_and_a_late_answer_stays_on_the_mac() {
+async fn what_cannot_be_read_is_said_so_and_a_late_answer_stays_on_the_mac() {
     let (url, s) = stand_in().await;
     let app = ready("late", &url);
     connected(&app, &url, &s).await;
-    let mut file = said(11, "me", "", "ctx");
-    file["item_list"] = json!([{ "type": 4, "file_item": { "file_name": "合同.pdf" } }]);
-    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [file] }));
+    let mut odd = said(11, "me", "", "ctx");
+    odd["item_list"] = json!([{ "type": 9, "place_item": {} }]);
+    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [odd] }));
     until("said so", || s.lock().unwrap().sent.len() == 1).await;
-    assert!(s.lock().unwrap().sent[0].to_string().contains("暂时只能看文字、语音和图片"));
+    assert!(s.lock().unwrap().sent[0].to_string().contains("暂时只能看文字、语音、图片和文件"));
     assert!(app.k.db.messages(0).unwrap().is_empty(), "nothing woke the steward");
 
     let mut old = said(12, "me", "昨天的问题", "ctx");
@@ -455,7 +489,9 @@ async fn a_lapsed_token_pauses_an_hour_then_stops_after_one_more_try() {
     connected(&app, &url, &s).await;
     s.lock().unwrap().updates.push_back(json!({ "ret": -14, "errmsg": "session timeout" }));
     until("lapsed", || wechat(&app)["state"] == "lapsed").await;
-    assert!(wechat(&app)["note"].as_str().unwrap().contains("一小时后"));
+    let problem = wechat(&app)["problem"].clone();
+    assert!(problem["fix"].as_str().unwrap().contains("一小时后会自动再试"), "{problem}");
+    assert_eq!(problem["actions"][0]["to"]["kind"], "retry");
     let polled = s.lock().unwrap().cursors.len();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(s.lock().unwrap().cursors.len(), polled, "nothing is asked during the hour");
@@ -475,7 +511,7 @@ async fn a_lapsed_token_pauses_an_hour_then_stops_after_one_more_try() {
     let polled = s.lock().unwrap().cursors.len();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(s.lock().unwrap().cursors.len(), polled, "stopped for good");
-    assert!(wechat(&app)["note"].as_str().unwrap().contains("仍然失效"));
+    assert!(wechat(&app)["problem"]["fix"].as_str().unwrap().contains("仍然失效"));
 
     // Connecting again replaces it.
     connected(&app, &url, &s).await;
@@ -1164,7 +1200,7 @@ async fn forgetting_while_a_binding_completes_leaves_no_token() {
 }
 
 /// `data` encrypted the way the CDN keeps pictures: AES-128-ECB, PKCS7 padding.
-fn encrypted(data: &[u8], key: &[u8; 16]) -> Vec<u8> {
+pub(super) fn encrypted(data: &[u8], key: &[u8; 16]) -> Vec<u8> {
     use aes::cipher::{BlockCipherEncrypt, KeyInit};
     let pad = 16 - data.len() % 16;
     let mut out = data.to_vec();
@@ -1223,8 +1259,9 @@ async fn a_picture_is_fetched_from_the_cdn_decrypted_and_shown_with_its_message(
     assert_eq!(s.lock().unwrap().fetched.len(), 2, "nothing is fetched off Tencent's addresses");
     let last = app.k.db.messages(0).unwrap().into_iter().last().unwrap();
     assert!(last.images.is_empty());
-    assert!(last.text.contains("解密失败") && last.text.contains("地址不是微信的"), "{}", last.text);
-    assert!(!last.text.contains("example.com") && !last.text.contains("p2"), "{}", last.text);
+    assert_eq!(last.text, "", "none of it is the person's word");
+    assert!(last.note.contains("解密失败") && last.note.contains("地址不是微信的"), "{}", last.note);
+    assert!(!last.note.contains("example.com") && !last.note.contains("p2"), "{}", last.note);
     assert!(!app.k.cfg.layout.steward_images().join(&last.id).exists());
 }
 
@@ -1421,6 +1458,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
             created_at: 1,
             decided_at: Some(1),
             chat_sends: 0,
+            files: vec![],
         };
         app.k.db.put_dispatch(&d).unwrap();
     };
@@ -1539,6 +1577,7 @@ async fn a_note_waits_out_a_paused_token() {
         created_at: 1,
         decided_at: Some(1),
         chat_sends: 0,
+        files: vec![],
     };
     app.k.db.put_dispatch(&d).unwrap();
     let e = Event {
@@ -1611,6 +1650,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
             created_at: 1,
             decided_at: Some(1),
             chat_sends: 0,
+            files: vec![],
         };
         app.k.db.put_dispatch(&d).unwrap();
         let e = Event {
@@ -1638,6 +1678,9 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         at: janus_base::util::now_ms(),
         via: Via::Channel(ChannelKind::Wechat),
         images: vec![],
+        files: vec![],
+        forwarded: None,
+        note: String::new(),
         looked: vec![],
         calls: vec![],
         pages: vec![],
@@ -1745,6 +1788,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
             created_at: 1,
             decided_at: Some(1),
             chat_sends: 0,
+            files: vec![],
         };
         app.k.db.put_dispatch(&d).unwrap();
     }

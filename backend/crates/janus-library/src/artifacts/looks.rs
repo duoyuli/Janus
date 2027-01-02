@@ -315,6 +315,19 @@ pub fn one_html(root: &Path, v: &Version) -> Result<Vec<u8>> {
     Ok(with_script(out.as_bytes(), ALONE))
 }
 
+/// `v` as the one file to hand somebody who has no Janus by, and its ending: its page alone where that is all of it, a
+/// ZIP when it has files of a kind `one_html` leaves out (another page, data a script loads).
+pub fn to_hand_on(root: &Path, v: &Version) -> Result<(&'static str, Vec<u8>)> {
+    let put_in = |path: &str| {
+        let kind = janus_kernel::http::content_type(path.as_ref());
+        ["text/css", "text/javascript", "image/", "font/", "audio/", "video/"].iter().any(|k| kind.starts_with(k))
+    };
+    Ok(match v.files.iter().all(|f| f.path == ENTRY || put_in(&f.path)) {
+        true => ("html", one_html(root, v)?),
+        false => ("zip", zip(root, v)?),
+    })
+}
+
 /// `text`, a script with HTML or styles in its strings, with the files these name put in.
 fn script_inlined(root: &Path, v: &Version, text: &str) -> Result<String> {
     let mut out = String::with_capacity(text.len());

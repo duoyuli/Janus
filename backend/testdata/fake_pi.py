@@ -198,11 +198,12 @@ def converse(start, lines_file):
             # What was put in meanwhile is answered in the same run.
             queue = steered[:]
             steered.clear()
+        # What comes from here on is for the next run: nothing of this one would answer it.
+        run["open"] = False
         if failed is None:
             text = "\n".join(answers) or "收到"
             r = ask({"type": "reply", "to": heard, "text": text})
             context.append({"id": r["text"], "role": "assistant", "text": text})
-        run["open"] = False
         if failed is not None:
             send({"type": "error", "message": failed})
         else:

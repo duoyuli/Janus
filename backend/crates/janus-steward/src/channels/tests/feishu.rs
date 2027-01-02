@@ -30,11 +30,11 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 
 const SECRET: &str = "app-secret-never-shown";
 const TICKET: &str = "ticket-never-shown";
-const ME: &str = "ou_me";
+pub(super) const ME: &str = "ou_me";
 
 /// What the stand-in answers and what it was asked.
 #[derive(Default)]
-struct Script {
+pub(super) struct Script {
     /// The page a begun registration gives; the stand-in's own when none.
     page: Option<String>,
     /// The next answers to a poll of the registration, each with the HTTP status it comes with; pending when none.
@@ -64,8 +64,14 @@ struct Script {
     /// Reactions put and taken off, and how long putting one takes.
     reactions: Vec<String>,
     reaction_delay: u64,
-    picture: Vec<u8>,
-    fetched: Vec<String>,
+    /// What a picture or a file is, or the code it is refused with.
+    pub(super) picture: Vec<u8>,
+    pub(super) no_file: Option<i64>,
+    pub(super) fetched: Vec<String>,
+    /// Each file put on the platform: where, its fields, what it is called and what it is.
+    pub(super) put: Vec<Put>,
+    /// The codes the next files put there are refused with, each with where.
+    pub(super) puts: VecDeque<(&'static str, i64)>,
     /// Refuse the next openings of the WebSocket with this status, and what is said with it.
     handshakes: VecDeque<(u16, i64)>,
     /// How many WebSockets were opened, and how many are open.
@@ -82,7 +88,15 @@ struct Script {
     socket: String,
 }
 
-type Shared = Arc<Mutex<Script>>;
+/// A file put on the platform.
+pub(super) struct Put {
+    pub path: String,
+    pub fields: Vec<(String, String)>,
+    pub name: String,
+    pub content: Vec<u8>,
+}
+
+pub(super) type Shared = Arc<Mutex<Script>>;
 
 /// The platform's API, every path of it.
 async fn api(State(s): State<Shared>, m: Method, uri: OriginalUri, h: HeaderMap, body: Bytes) -> Response {
@@ -137,6 +151,23 @@ async fn api(State(s): State<Shared>, m: Method, uri: OriginalUri, h: HeaderMap,
     if auth != format!("Bearer t-never-shown-{}", s.tokens) {
         return no(99991663);
     }
+    if rest == "/open-apis/im/v1/files" || rest == "/open-apis/im/v1/images" {
+        if let Some((_, code)) = s.puts.pop_front_if(|(at, _)| rest.ends_with(*at)) {
+            return no(code);
+        }
+        let form = crate::testkit::form_of(&h, &body);
+        let (mut files, fields): (Vec<_>, Vec<_>) = form.into_iter().partition(|f| f.file.is_some());
+        let file = files.pop().unwrap();
+        assert_eq!(file.name, if rest.ends_with("/files") { "file" } else { "image" });
+        s.put.push(Put {
+            path: rest.into(),
+            fields: fields.iter().map(|f| (f.name.clone(), f.text())).collect(),
+            name: file.file.unwrap(),
+            content: file.content,
+        });
+        let key = format!("key_{}", s.put.len());
+        return ok(if rest.ends_with("/files") { json!({ "file_key": key }) } else { json!({ "image_key": key }) });
+    }
     if rest == "/open-apis/im/v1/messages" {
         assert_eq!(uri.query(), Some("receive_id_type=open_id"));
         s.tried.push((v.clone(), auth));
@@ -169,7 +200,8 @@ async fn api(State(s): State<Shared>, m: Method, uri: OriginalUri, h: HeaderMap,
     }
     if rest.contains("/resources/") {
         s.fetched.push(format!("{rest}?{}", uri.query().unwrap_or_default()));
-        return if s.picture.is_empty() { no(234003) } else { s.picture.clone().into_response() };
+        let refused = s.no_file.or(s.picture.is_empty().then_some(234003));
+        return refused.map_or_else(|| s.picture.clone().into_response(), no);
     }
     StatusCode::NOT_FOUND.into_response()
 }
@@ -230,7 +262,7 @@ async fn socket(s: Shared, stream: TcpStream) {
     s.lock().unwrap().open -= 1;
 }
 
-async fn stand_in() -> (String, Shared) {
+pub(super) async fn stand_in() -> (String, Shared) {
     let s: Shared = Default::default();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     {
@@ -245,14 +277,15 @@ async fn stand_in() -> (String, Shared) {
             tokio::spawn(socket(sockets.clone(), stream));
         }
     });
-    let router = axum::Router::new().fallback(api).with_state(s.clone());
+    let router =
+        axum::Router::new().fallback(api).layer(axum::extract::DefaultBodyLimit::disable()).with_state(s.clone());
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     (url, s)
 }
 
-fn ready(name: &str, url: &str) -> Arc<Steward> {
+pub(super) fn ready(name: &str, url: &str) -> Arc<Steward> {
     let home = janus_base::testkit::scratch::dir(&format!("feishu-{name}")).join("home");
     let url = url.to_string();
     let app = steward_with(&home, |c| c.steward.feishu_url = url);
@@ -262,7 +295,7 @@ fn ready(name: &str, url: &str) -> Arc<Steward> {
 }
 
 /// Started again over the same home, once `app` stopped.
-fn again(app: &Steward, url: &str) -> Arc<Steward> {
+pub(super) fn again(app: &Steward, url: &str) -> Arc<Steward> {
     let old = app.state.channels.of(ChannelKind::Feishu).receiving.lock().unwrap().take().unwrap();
     old.stop_receiving();
     old.answer.abort();
@@ -271,7 +304,7 @@ fn again(app: &Steward, url: &str) -> Arc<Steward> {
     again
 }
 
-fn feishu(app: &Steward) -> Value {
+pub(super) fn feishu(app: &Steward) -> Value {
     let view = app.steward_view(Lang::Zh, None).unwrap();
     view["channels"]["rows"].as_array().unwrap().iter().find(|r| r["id"] == "feishu").unwrap().clone()
 }
@@ -286,7 +319,7 @@ fn made(person: Value) -> Value {
 
 /// Bind by scanning as `ME`, straight through to the long connection open; what the bot said hello with is
 /// taken off `sent`.
-async fn connected(app: &Arc<Steward>, s: &Shared) {
+pub(super) async fn connected(app: &Arc<Steward>, s: &Shared) {
     let open = s.lock().unwrap().opened;
     s.lock().unwrap().registers.push_back(made(json!({ "open_id": ME, "tenant_brand": "feishu" })));
     app.channel_connect(ChannelKind::Feishu, ConnectAsk::default()).unwrap();
@@ -298,7 +331,7 @@ async fn connected(app: &Arc<Steward>, s: &Shared) {
     s.tried.clear();
 }
 
-fn event(id: &str, from: &str, text: &str) -> Value {
+pub(super) fn event(id: &str, from: &str, text: &str) -> Value {
     json!({
         "schema": "2.0",
         "header": { "event_id": format!("ev-{id}"), "event_type": "im.message.receive_v1", "app_id": "cli_a" },
@@ -328,7 +361,7 @@ fn frame(id: &str, sum: usize, seq: usize, payload: &[u8]) -> Message {
 }
 
 /// Hand `v` over the connection open now, under `id`.
-fn hand(s: &Shared, id: &str, v: &Value) {
+pub(super) fn hand(s: &Shared, id: &str, v: &Value) {
     push(s, frame(id, 1, 0, v.to_string().as_bytes()));
 }
 
@@ -340,12 +373,18 @@ fn acked(s: &Shared, id: &str) -> usize {
     s.lock().unwrap().acks.iter().filter(|(i, v)| i == id && *v == json!({ "code": 200 })).count()
 }
 
-fn sent(s: &Shared) -> usize {
+pub(super) fn sent(s: &Shared) -> usize {
     s.lock().unwrap().sent.len()
 }
 
+/// Message `n` sent: its kind and its content.
+pub(super) fn as_sent(s: &Script, n: usize) -> (String, Value) {
+    let m = &s.sent[n];
+    (m["msg_type"].as_str().unwrap().into(), serde_json::from_str(m["content"].as_str().unwrap()).unwrap())
+}
+
 /// The words of message `n` sent, and its kind.
-fn words(s: &Shared, n: usize) -> (String, String) {
+pub(super) fn words(s: &Shared, n: usize) -> (String, String) {
     let m = s.lock().unwrap().sent[n].clone();
     let content: Value = serde_json::from_str(m["content"].as_str().unwrap()).unwrap();
     let text = match m["msg_type"].as_str().unwrap() {
@@ -705,6 +744,15 @@ async fn a_limit_is_waited_out_and_markdown_it_cannot_show_goes_as_words() {
     until("refused", || refused().is_some()).await;
     assert_ne!(refused().unwrap()["delivery"]["text"], "已发回飞书");
     assert_eq!(s.lock().unwrap().tried.len(), tried + 1);
+
+    // May it not send messages at all, nothing is said of files.
+    s.lock().unwrap().sends.push_back((400, json!({ "code": 99991672 }), None));
+    hand(&s, "e4", &event("om_4", ME, "answer 敏感"));
+    until("refused", || s.lock().unwrap().tried.len() == tried + 2).await;
+    until("noted", || refused().is_some_and(|m| m["delivery"]["ok"] == false)).await;
+    let why = refused().unwrap()["delivery"]["text"].as_str().unwrap().to_string();
+    assert!(why.contains("飞书没有收下") && !why.contains("文件"), "{why}");
+    assert_eq!(feishu(&app)["mark"]["tone"], "gray");
 }
 
 #[tokio::test]
@@ -821,7 +869,7 @@ async fn what_waited_out_a_lapse_goes_once_connected_again() {
     let outcome = || app.k.db.outbox(&brief).unwrap().map(|s| s.outcome);
     until("waits", || outcome() == Some(Delivery::Pending)).await;
     let shown = feishu(&app);
-    assert!(shown["button"].is_null() && shown["open"] == "重新连接", "the ways are shown first: {shown}");
+    assert_eq!(shown["problem"]["actions"][0]["label"], "重新连接", "{shown}");
     assert_eq!(shown["ways"].as_array().unwrap().len(), 2);
     s.lock().unwrap().endpoint_error = None;
     s.lock().unwrap().registers.push_back(made(json!({ "open_id": ME })));
@@ -1001,6 +1049,7 @@ async fn drafted(app: &Steward, s: &Shared, n: i64) -> Value {
             created_at: janus_base::util::now_ms(),
             decided_at: None,
             chat_sends: 0,
+            files: vec![],
         })
         .unwrap();
     std::fs::write(&go, "").unwrap();
@@ -1126,7 +1175,7 @@ async fn pictures_come_with_the_message_they_are_in() {
     v["event"]["message"]["message_type"] = json!("file");
     hand(&s, "e3", &v);
     until("said what it can read", || sent(&s) == 3).await;
-    assert_eq!(words(&s, 2), ("text".into(), "暂时只能看文字和图片。".into()));
+    assert_eq!(words(&s, 2), ("text".into(), "暂时只能看文字、图片和文件。".into()));
 }
 
 #[tokio::test]

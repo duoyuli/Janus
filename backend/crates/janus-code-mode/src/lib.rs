@@ -13,6 +13,7 @@
 //! it is doing.
 
 mod script;
+pub mod testkit;
 
 use anyhow::{Result, anyhow, bail};
 use janus_base::process::StartAsync;
@@ -404,24 +405,6 @@ fn write_line(v: &Value) {
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{v}");
     let _ = out.flush();
-}
-
-/// For tests of other packages that run a script end to end.
-pub mod testkit {
-    use std::path::PathBuf;
-
-    /// The helper `cargo test` builds (`target/debug/janus-code-mode`), for tests that run scripts.
-    /// A test binary sits somewhere below it, how deep depends on Cargo's build-directory layout
-    /// (`target/debug/deps/` before 1.9x, `target/debug/build/<package>/<hash>/` after), so each
-    /// folder above it is tried. A test run that did not build it (`cargo test -p` of one package)
-    /// gets the place beside the test binary, and a script it runs fails saying the helper is
-    /// missing.
-    pub fn helper() -> PathBuf {
-        let exe = std::env::current_exe().expect("the test binary's path");
-        let name = super::file_name();
-        let found = exe.ancestors().skip(1).map(|d| d.join(&name)).find(|p| p.is_file());
-        found.unwrap_or_else(|| exe.with_file_name(name))
-    }
 }
 
 #[cfg(test)]

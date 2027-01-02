@@ -3,7 +3,9 @@
 //! passes their words on, answers a request they answered, has one that failed go on and wakes a Loop;
 //! and `stop`. What each holds is `status`'s.
 
+use super::handed::{Copies, with_names};
 use super::*;
+use crate::store::files::HandedFile;
 use crate::store::projects::{StewardProjectsDb, TeamMessage};
 use janus_base::here;
 use janus_base::zh;
@@ -165,8 +167,8 @@ fn letter_alone(text: &str, c: char) -> bool {
 }
 
 /// A run or a chat the steward looks at, with whose it is.
-pub(super) struct Held {
-    pub(super) row: RecordRow,
+pub(crate) struct Held {
+    pub(crate) row: RecordRow,
     pub(super) whose: Whose,
 }
 
@@ -198,7 +200,7 @@ impl Steward {
 
     /// Run or chat `run`, whoever started it, with whose it is: every project's runs are seen.
     // @project-doc docs/domains/20261206-steward_projects.md#teams
-    pub(super) fn held(&self, run: &str) -> Result<Held> {
+    pub(crate) fn held(&self, run: &str) -> Result<Held> {
         let id = run.trim();
         let row = self.k.db.record(id)?.context("没有这个任务或对话：不写 id 调用 status，看在做的和等用户处理的")?;
         let whose = match row.kind {
@@ -275,18 +277,27 @@ impl Steward {
     }
 
     /// Say `text` to `to`, as the person asked this turn: an answer to #N, a Loop woken, or words to a run
-    /// or a chat, which goes on with them when it had failed or stopped half way.
-    pub(super) async fn send(self: &Arc<Self>, wake: &Wake, ask: &SendArgs, l: Lang) -> Result<String> {
+    /// or a chat, which goes on with them when it had failed or stopped half way. `files` go with them.
+    pub(super) async fn send(
+        self: &Arc<Self>,
+        wake: &Wake,
+        ask: &SendArgs,
+        files: &[HandedFile],
+        l: Lang,
+    ) -> Result<String> {
         let said = answering(wake)?;
         let text = ask.text.trim();
         if text.is_empty() {
             bail!("text 要写");
         }
         let id = match ask.addressee() {
-            Addressee::Request(n) => return self.answer(wake, n, text, l).await,
+            Addressee::Request(n) => return self.answer(wake, n, text, files, l).await,
             Addressee::Work(id) => id,
         };
         if let Some(of_loop) = self.loop_called(id)? {
+            if !files.is_empty() {
+                bail!("叫值班现在开工时带不了文件");
+            }
             return self.wake_steward_loop(wake, of_loop, l);
         }
         let held = self.acting_on(id)?;
@@ -297,27 +308,32 @@ impl Steward {
         {
             self.room_for(d, &row.id)?;
         }
-        let words = quoted(&said.text, said.via, said.at, &self.k.clock(), l);
+        let words = quoted(&said.words(), said.via, said.at, &self.k.clock(), l);
         let message = tr!(
             l,
             "来自用户的管家，转述用户的话：{text}\n\n用户的原话：{words}",
             "From the person's steward, passing on their words: {text}\n\nTheir own words: {words}"
         );
         let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-        let passed = Passed { text: text.to_string(), words: said.text.trim().to_string() };
+        let passed = Passed { text: with_names(text, files, l), words: said.words() };
+        // One that never started has no session to hear anything: it only starts again.
+        let broke_off = matches!(row.status, RecordStatus::Failed | RecordStatus::Interrupted);
+        let again =
+            broke_off && matches!(self.ports.records.facts(row), OpFacts::Goal(GoalFacts { never_started: true, .. }));
+        let copies = match again {
+            true => Copies::default(),
+            false => self.copy_files(files, &row.kind.dirs(&self.k.cfg.layout, &row.id), l)?,
+        };
         let action = RecordAction::Message {
-            text: message,
+            text: format!("{message}{}", copies.told),
             images: vec![],
             to,
             by: By::Steward,
             passed: Some(passed),
             comments: None,
         };
-        // One that never started has no session to hear anything: it only starts again.
-        let broke_off = matches!(row.status, RecordStatus::Failed | RecordStatus::Interrupted);
-        let again =
-            broke_off && matches!(self.ports.records.facts(row), OpFacts::Goal(GoalFacts { never_started: true, .. }));
         self.pass_into(&held, if again { RecordAction::ResumeRun } else { action }).await?;
+        copies.taken();
         let passed = self.held_to(&held);
         let whom = passed.words(l);
         let run = row.id.clone();
@@ -368,10 +384,17 @@ impl Steward {
     }
 
     /// Answer #`n` of the conversation as the person replied, in `text`: a question, an approval, or a form
-    /// they will not fill in; only one still open, of a run it may move on, that the person saw before
+    /// they will not fill in, with `files` when it is a question; only one still open, of a run it may move on, that the person saw before
     /// writing.
     // @project-doc docs/domains/20261206-steward_projects.md#moving_on
-    async fn answer(self: &Arc<Self>, wake: &Wake, n: i64, text: &str, l: Lang) -> Result<String> {
+    async fn answer(
+        self: &Arc<Self>,
+        wake: &Wake,
+        n: i64,
+        text: &str,
+        files: &[HandedFile],
+        l: Lang,
+    ) -> Result<String> {
         use crate::store::projects::TeamMessageKind;
         let said = in_their_words(wake)?;
         let (note, at) = self.k.db.team_message_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
@@ -402,7 +425,7 @@ impl Steward {
             .with_context(|| format!("#{n} 已经有人处理过了，或者对方撤回了"))?;
         let e = self.k.db.events_of_kinds(&row.id, asked)?.into_iter().find(|e| e.seq == note.seq);
         let subtask = e.as_ref().and_then(|e| e.subtask.clone()).unwrap_or_default();
-        let words = quoted(&said.text, said.via, said.at, &self.k.clock(), l);
+        let words = quoted(&said.words(), said.via, said.at, &self.k.clock(), l);
         // Their own words say which request they answer: its number, or, with only that one
         // still open, a short reply that holds the answer. Whatever a run wrote into the
         // conversation is not their words.
@@ -417,6 +440,10 @@ impl Steward {
         };
         let options = messages::choices(o, l);
         let listed = || messages::lettered(&options).join("\n");
+        if !files.is_empty() && note.kind != TeamMessageKind::Question {
+            bail!(here!("审批和表单的回答带不了文件：先回答，再用 send 把文件给 {}", note.run));
+        }
+        let copies = self.copy_files(files, &row.kind.dirs(&self.k.cfg.layout, &row.id), l)?;
         // What the person said beyond the option, passed on to the session that asked.
         let added = |more: &str| {
             (!more.is_empty()).then(|| {
@@ -425,7 +452,7 @@ impl Steward {
                     "来自用户的管家，转述用户的补充：{more}\n\n用户的原话：{words}",
                     "From the person's steward, passing on what they added: {more}\n\nTheir own words: {words}"
                 );
-                (text, Passed { text: more.to_string(), words: said.text.trim().to_string() })
+                (text, Passed { text: more.to_string(), words: said.words() })
             })
         };
         let with = |what: String, more: &str| match more {
@@ -451,7 +478,7 @@ impl Steward {
                     l,
                     "用户经管家转述的回答。原话：{words}",
                     "The person's answer, passed on by their steward. Their own words: {words}"
-                );
+                ) + &copies.told;
                 (RecordAction::Answer { key, subtask, answer: answer.clone(), note, by: By::Steward }, None, answer)
             }
             TeamMessageKind::Approval => {
@@ -500,6 +527,7 @@ impl Steward {
             _ => SessionTarget::default(),
         };
         self.pass_into(&held, action).await?;
+        copies.taken();
         if let Some((text, passed)) = more {
             let (to, by, passed) = (session, By::Steward, Some(passed));
             self.pass_into(&held, RecordAction::Message { text, images: vec![], to, by, passed, comments: None })

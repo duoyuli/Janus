@@ -300,7 +300,7 @@ impl Pages {
             workdir: of(spawned, "cwd"),
             of: OnRecord {
                 agent: member.agent.clone(),
-                own_server: member.kind.own_server(id),
+                by: janus_session::calls::Caller::new(member.kind, id),
                 ended: end_of(&evs, spawned),
                 own: handed_by(&evs, child),
                 spawned: spawned.clone(),

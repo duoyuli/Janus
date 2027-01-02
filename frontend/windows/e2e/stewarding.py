@@ -12,6 +12,7 @@ from app import drawn
 from delivering import png
 from lib import ROOT, ask_steward, git_repo, home_db, wait
 from scenarios import fits, scenario
+from stand_in_channels import connect_all
 from stand_in_feishu import SECRET as APP_SECRET
 from stand_in_feishu import TICKET, Feishu, made
 from stand_in_feishu import message as in_feishu
@@ -964,7 +965,7 @@ def connected(ctx, c, ilink):
     ilink.then(statuses=[{"status": "scaned"}, {"status": "confirmed", "bot_token": "bt-e2e-secret", "ilink_bot_id": "bot-e2e", "baseurl": ilink.url, "ilink_user_id": "me@im.wechat"}])
     app.do("fill 数字 246810", "click 提交")
     st = app.until(lambda s: phone(s)["state"] == "connected" and "断开" in s["clickable"], "连上了")
-    c(any("verify_code=246810" in p for p in ilink.polls) and all(r["value"] in st["texts"] for r in phone(st)["rows"]), f"数字交给了微信，写着连接时间和回复期限（{[r['value'] for r in phone(st)['rows']]}）")
+    c(any("verify_code=246810" in p for p in ilink.polls) and {phone(st)["title"], phone(st)["line"]} <= set(st["texts"]), f"数字交给了微信，一行写着已连接和回复期限（{phone(st)['line']}）")
     app.do("shot steward-wechat-connected")
 
     # What is said on the phone, and the brief.
@@ -993,7 +994,7 @@ def connected(ctx, c, ilink):
     app.until(lambda s: phone(s)["state"] == "lapsed" and "微信 · 连接失效" in s["clickable"], "失效了，顶栏写着", timeout=60)
     app.do("click 微信 · 连接失效")
     st = app.until(lambda s: {"重新连接", "断开"} <= set(s["clickable"]), "设置里能重新连接，也能断开")
-    c(phone(st)["line"] in st["texts"] and phone(st)["note"] in st["texts"], "写着为什么失效、接下来怎样")
+    c({phone(st)["problem"]["title"], phone(st)["problem"]["fix"], phone(st)["line"]} <= set(st["texts"]), "写着为什么失效、接下来怎样")
     st = app.do("shot steward-wechat-lapsed", "answer no", "click 断开")
     c(st["asked"]["title"] == phone(st)["confirm"]["title"] and phone(st)["state"] == "lapsed", "断开之前先问，不同意就不断")
     app.do("answer yes", "click 断开", "answer no")
@@ -1006,7 +1007,7 @@ def connected(ctx, c, ilink):
 
 @scenario("steward-telegram", menus=True)
 def steward_telegram(ctx, c):
-    """管家接 Telegram：「设置 › 管家」的聊天渠道里先写明经过 Telegram 的服务器、不是端到端加密，写着怎样拿令牌，没填令牌不能连；令牌不对就说不对，填过的还在；画出二维码，手机上点了「开始」后写出是哪个账号，确认才连上；自己说的话进对话、标着 Telegram，别人的不进；令牌被撤销时写着怎样重新连；断开后凭据删掉，令牌不在日志和驱动写的状态里"""
+    """管家接 Telegram：「设置 › 管家」的聊天渠道里先写明经过 Telegram 的服务器、不是端到端加密，写着怎样拿令牌，没填令牌不能连；令牌不对就说不对，填过的还在；画出二维码，手机上点了「开始」后写出是哪个账号，确认才连上；自己说的话进对话、标着 Telegram，别人的不进；发来的文件和要来的文件都写在消息下面，写着发到了哪里，点名字在文件资源管理器里显示；令牌被撤销时写着怎样重新连；断开后凭据删掉，令牌不在日志和驱动写的状态里"""
     bot = Telegram()
     try:
         telegram_connected(ctx, c, bot)
@@ -1022,7 +1023,8 @@ def telegram_connected(ctx, c, bot):
     phone = lambda s: next(r for r in s["steward"]["channels"]["rows"] if r["id"] == "telegram")
     app.until(lambda s: "连接聊天渠道" in s["clickable"], "管家页的顶栏能连聊天渠道", "open steward")
     app.do("appearance light", "click 连接聊天渠道")
-    app.until(lambda s: s["settingsTab"] == "steward" and "连接 Telegram" in s["clickable"], "带到「设置 › 管家」的聊天渠道一节")
+    app.until(lambda s: s["settingsTab"] == "steward" and "Telegram" in s["clickable"], "带到「设置 › 管家」的聊天渠道一节")
+    app.until(lambda s: "连接 Telegram" in s["clickable"] and "连接微信" not in s["clickable"], "点标签换到 Telegram", "click Telegram")
     app.do("click 连接 Telegram")
     st = app.until(lambda s: phone(s)["ways"][0]["guide"][0] in s["texts"], "点了「连接 Telegram」，写着连接之前要知道的和怎样拿令牌")
     way = phone(st)["ways"][0]
@@ -1032,6 +1034,10 @@ def telegram_connected(ctx, c, bot):
     c(drawn(app.picture("steward-telegram-off")) and drawn(app.picture("steward-telegram-off-dark")), "要知道的几句、步骤和令牌框，浅色和深色（steward-telegram-off.png、steward-telegram-off-dark.png）")
 
     label = way["inputs"][0]["label"]
+    st = app.do(f"fill {label} 123:half-way", "click 微信")
+    c("连接微信" in st["clickable"] and way["button"] not in st["clickable"] and way["guide"][0] not in st["texts"], "换到微信，只看得到微信的")
+    st = app.do("click Telegram")
+    c(way["button"] in st["clickable"] and way["guide"][0] in st["texts"], "换回来，步骤还展开着，填了的还在，能接着连")
     app.do(f"fill {label} 123:not-a-token", f"click {way['button']}")
     st = app.until(lambda s: phone(s)["problem"] and way["button"] in s["clickable"], "令牌不对，还能改了再连")
     c("令牌不对" in json.dumps(phone(st)["problem"], ensure_ascii=False) and not bot.calls, "写着令牌不对，不像令牌的没有发出去")
@@ -1044,7 +1050,7 @@ def telegram_connected(ctx, c, bot):
     c("连到小明（@ming）？" in st["texts"], "写着是哪个账号")
     app.do("shot steward-telegram-confirm", f"click {phone(st)['binding']['who']['confirm']}")
     st = app.until(lambda s: phone(s)["state"] == "connected" and "断开" in s["clickable"], "连上了")
-    c(all(r["value"] in st["texts"] for r in phone(st)["rows"]), "写着机器人和自己的账号")
+    c({phone(st)["title"], phone(st)["line"]} <= set(st["texts"]) and "只认你的账号小明（@ming）" in phone(st)["line"], f"一行写着机器人和只认哪个账号（{phone(st)['line']}）")
     app.do("shot steward-telegram-connected", "appearance dark", "shot steward-telegram-connected-dark", "appearance light")
 
     bot.says("我是陌生人", STRANGER)
@@ -1054,11 +1060,21 @@ def telegram_connected(ctx, c, bot):
     c(said(st) == ["今天有什么要做的", "收到"] and "Telegram · 已连接" in st["clickable"], "只有自己说的进了对话；顶栏写着已连接")
     app.do("shot steward-telegram-chat")
 
+    report = os.path.join(ctx.path("host"), "季度 报告.pdf")
+    with open(report, "wb") as f:
+        f.write(b"%PDF-1.7\r\n" + bytes(range(256)) * 400)
+    bot.says("看看合同，把报告发我\n" + "call send_file " + json.dumps({"path": report}, ensure_ascii=False), file=("合同.txt", "甲方：上海".encode()))
+    st = app.until(lambda s: {"合同.txt", "季度 报告.pdf"} <= set(s["clickable"]) and "已发到 Telegram" in s["texts"], "发来的和要来的文件都在消息下面", timeout=120)
+    with open(report, "rb") as f:
+        c([g[1:] for g in bot.given] == [("季度 报告.pdf", f.read())], "文件原样发到了 Telegram")
+    st = app.do("shot steward-telegram-files", "click 季度 报告.pdf")
+    c(report in st["revealed"], f"点名字在文件资源管理器里显示（{st['revealed']}）")
+
     bot.revoked = True
     app.until(lambda s: phone(s)["state"] == "lapsed" and "Telegram · 连接失效" in s["clickable"], "失效了，顶栏写着", timeout=60)
     app.do("click Telegram · 连接失效")
     st = app.until(lambda s: {"重新连接", "断开"} <= set(s["clickable"]), "设置里能重新连接，也能断开")
-    c(phone(st)["note"] in st["texts"] and "@BotFather" in phone(st)["note"], "写着到哪里拿新的令牌")
+    c(phone(st)["problem"]["fix"] in st["texts"] and "@BotFather" in phone(st)["problem"]["fix"], "写着到哪里拿新的令牌")
     app.do("shot steward-telegram-lapsed", "answer yes", "click 断开", "answer no")
     app.until(lambda s: phone(s)["state"] == "off" and "连接 Telegram" in s["clickable"], "断开了")
     c(not os.path.exists(os.path.join(ctx.home, "data", "secrets", "steward", "telegram.json")), "凭据删掉了")
@@ -1090,7 +1106,8 @@ def feishu_connected(ctx, c, f):
 
     app.until(lambda s: "连接聊天渠道" in s["clickable"], "管家页的顶栏能连聊天渠道", "open steward")
     app.do("click 连接聊天渠道")
-    app.until(lambda s: s["settingsTab"] == "steward" and "连接飞书" in s["clickable"], "带到「设置 › 管家」的聊天渠道一节")
+    app.until(lambda s: s["settingsTab"] == "steward" and "飞书" in s["clickable"], "带到「设置 › 管家」的聊天渠道一节")
+    app.until(lambda s: "连接飞书" in s["clickable"] and "连接微信" not in s["clickable"], "点标签换到飞书", "click 飞书")
     app.do("click 连接飞书")
     st = app.until(lambda s: phone(s)["ways"][0]["button"] in s["clickable"], "点了「连接飞书」，写着连接之前要知道的")
     scan, by_hand = phone(st)["ways"]
@@ -1105,7 +1122,7 @@ def feishu_connected(ctx, c, f):
     f.registers.append(made())
     st = app.until(lambda s: phone(s)["state"] == "connected" and "断开" in s["clickable"], "扫码后连上了", timeout=60)
     wait(lambda: f.conn and f.sent, "连上飞书，机器人先打招呼", 30)
-    c(phone(st)["rows"][0]["value"] == "Janus 管家" and "Janus 管家" in st["texts"], "写着机器人的名字")
+    c(phone(st)["title"] == "已连接 · Janus 管家" and phone(st)["title"] in st["texts"], "写着机器人的名字")
     both("steward-feishu-connected", "已连接的一节")
 
     f.hand("e1", in_feishu("om_1", "ou_x", "我是陌生人"))
@@ -1151,6 +1168,76 @@ def feishu_connected(ctx, c, f):
     c(f.sent[-1]["receive_id"] == "ou_me" and os.path.exists(secret), "发来数字的人就是本人")
     leaks = [name for name, text in everything_written(ctx) if APP_SECRET.encode() in text or TICKET.encode() in text]
     c(not leaks, f"App Secret 和票据没有出现在日志和驱动写的状态里（{leaks}）")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("steward-channels", menus=True)
+def steward_channels(ctx, c):
+    """「设置 › 管家」的聊天渠道一个渠道一个标签：三个都连着时按微信、飞书、Telegram 的顺序，先停在第一个，点标签换着看，每个只有自己的一行；飞书要处理时先停在飞书，标签带着说明；人选过之后，别的渠道出了事也不自己跳走；断开一个后能展开连接的步骤，深色也画得出来"""
+    bot, ilink, f = Telegram(), ILink(), Feishu()
+    try:
+        begin(ctx, JANUS_TELEGRAM_URL=bot.url, JANUS_WECHAT_URL=ilink.url, JANUS_FEISHU_URL=f.url)
+        set_up(ctx)
+        connect_all(ctx.api, bot, ilink, f)
+        in_tabs(ctx, c, f)
+    finally:
+        for s in (bot, ilink, f):
+            s.server.shutdown()
+
+
+def in_tabs(ctx, c, f):
+    app = ctx.open()
+    app.ready()
+    row = lambda s, kind: next(r for r in s["steward"]["channels"]["rows"] if r["id"] == kind)  # noqa: E731
+    kinds = {"wechat": "微信", "feishu": "飞书", "telegram": "Telegram"}
+
+    def both(name, what):
+        app.do("appearance light", f"shot {name}", "appearance dark", f"shot {name}-dark", "appearance light")
+        c(drawn(app.picture(name)) and drawn(app.picture(f"{name}-dark")), f"{what}，浅色和深色（{name}.png、{name}-dark.png）")
+
+    def alone(s, kind):
+        """The line of `kind` is there, and no other's."""
+        return all((row(s, k)["line"] in s["texts"]) == (k == kind) for k in kinds) and s["clickable"].count("断开") == 1
+
+    app.until(lambda s: "3 个聊天渠道已连接" in s["clickable"], "顶栏写着三个都连着", "open steward", timeout=60)
+    app.do("click 3 个聊天渠道已连接")
+    st = app.until(lambda s: s["settingsTab"] == "steward" and alone(s, "wechat"), "三个都连着，先停在微信", timeout=60)
+    at = [st["clickable"].index(name) for name in kinds.values()]
+    c(at == sorted(at) and st["steward"]["channels"]["line"] in st["texts"], "标签按微信、飞书、Telegram 的顺序，标题下写一遍和这里是同一段对话")
+    both("steward-channels-all", "三个都连着")
+    for kind, name in list(kinds.items())[1:]:
+        app.until(lambda s: alone(s, kind), f"换到{name}，只有它的一行", f"click {name}")
+
+    # Trouble elsewhere takes nobody away from the one they picked; come to again, it is the one in sight.
+    f.off = 10014
+    f.cut()
+    st = app.until(lambda s: row(s, "feishu")["problem"], "飞书应用停用了", timeout=60)
+    c(alone(st, "telegram"), "选着 Telegram 时飞书出了事，还停在 Telegram")
+    app.until(lambda s: "飞书 · 暂时收不到消息" in s["clickable"], "顶栏写着飞书收不到消息", "back", "open steward", timeout=60)
+    app.do("click 飞书 · 暂时收不到消息")
+    st = app.until(lambda s: row(s, "feishu")["problem"] and row(s, "feishu")["problem"]["title"] in s["texts"] and alone(s, "feishu"), "再来时先停在飞书", timeout=60)
+    c(row(st, "feishu")["mark"] == {"tone": "amber", "label": "要处理"}, "飞书的标签写着要处理")
+    both("steward-channels-amiss", "飞书要处理")
+    f.off = None
+    app.until(lambda s: not row(s, "feishu")["problem"], "恢复了", timeout=60)
+
+    app.until(lambda s: alone(s, "telegram"), "换到 Telegram", "click Telegram")
+    app.do("answer yes", "click 断开", "answer no")
+    app.until(lambda s: row(s, "telegram")["state"] == "off" and "连接 Telegram" in s["clickable"], "断开了 Telegram")
+    st = app.do("click 连接 Telegram")
+    c(set(row(st, "telegram")["intro"]) <= set(st["texts"]) and row(st, "telegram")["mark"] is None, "步骤在标签下面展开，先写明连接前要知道的")
+    both("steward-channels-connecting", "正在连接 Telegram，另外两个连着")
+    fits(app, c, "展开着连接步骤的聊天渠道")
+
+    app.quit()
+    app = ctx.open(**{"janus.language": "en"})
+    app.ready()
+    app.until(lambda s: "2 chat apps connected" in s["clickable"], "英文的顶栏", "open steward", timeout=60)
+    app.do("click 2 chat apps connected")
+    app.until(lambda s: {"WeChat", "Feishu", "Telegram", "Disconnect"} <= set(s["clickable"]), "英文的标签和按钮", timeout=60)
+    app.do("size 1024x768", "shot steward-channels-english")
+    c(drawn(app.picture("steward-channels-english")), "英文界面、窄窗口（steward-channels-english.png）")
+    fits(app, c, "英文的聊天渠道")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 

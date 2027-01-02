@@ -77,6 +77,14 @@ pub fn is_elsewhere(path: &Path) -> bool {
     !matches!(start.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
 }
 
+/// Whether `path` is `folder` or in it, on a disk that takes two cases, or two ways of writing an accent, for one: to
+/// keep something from being read, never to let it.
+pub fn is_under(path: &Path, folder: &Path) -> bool {
+    use unicode_normalization::UnicodeNormalization;
+    let plain = |p: &Path| p.written().nfc().collect::<String>().to_lowercase();
+    Path::new(&plain(path)).starts_with(plain(folder))
+}
+
 /// Whether `name`, a path from a folder, stays in it: no `..`, and nothing that starts elsewhere.
 pub fn stays_inside(name: &str) -> bool {
     Path::new(name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
@@ -139,6 +147,14 @@ mod tests {
         assert_eq!(said_on(sys::Os::Macos, Path::new("/Users/me"), ".config/opencode"), "~/.config/opencode");
         let there = said_on(sys::Os::Windows, Path::new(r"C:\Users\me"), ".codex");
         assert!(there.starts_with(r"C:\Users\me") && there.ends_with(".codex") && !there.contains('~'), "{there}");
+    }
+
+    #[test]
+    fn a_path_is_under_a_folder_however_the_two_are_written() {
+        let under = |p: &str, f: &str| is_under(Path::new(&whole(p)), Path::new(&whole(f)));
+        assert!(under("/Users/me/.SSH/id", "/Users/me/.ssh") && under("/a/b", "/a/b"));
+        assert!(under("/a/cafe\u{301}/x", "/a/caf\u{e9}"));
+        assert!(!under("/a/.sshd/x", "/a/.ssh") && !under("/a", "/a/b"));
     }
 
     #[test]
