@@ -551,8 +551,8 @@ pub trait StewardDb {
     /// Message `id`, if it is still there.
     fn message(&self, id: &str) -> Result<Option<Message>>;
 
-    /// Keep the pictures of message `id` (its words followed by `note` when one is given), and
-    /// it as it now is; none when it is gone (the conversation was cleared meanwhile).
+    /// Keep the pictures of message `id` and what Janus notes of those that did not come through (`note`, apart
+    /// from its words), and it as it now is; none when it is gone (the conversation was cleared meanwhile).
     fn set_message_pictures(&self, id: &str, images: &[Picture], note: &str) -> Result<Option<Message>>;
 
     /// Where the conversation begins and what of it is summarized.

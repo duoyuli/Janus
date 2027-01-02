@@ -93,6 +93,17 @@ func whatIsLeftDoesNotCountThePageThatIsOpen(pages: Int, open: Int?, left: Int) 
     #expect(try await height(row - 1) > 2 * one, "the last goes on a second row")
 }
 
+/// 「重新连接」 opens the ways to connect where there is a choice or something to fill in, and begins at once with
+/// one way that asks for nothing.
+@MainActor @Test(arguments: [(1, 0, false), (1, 1, true), (2, 0, true)]) func connectingAgainLetsThemChooseHow(ways: Int, inputs: Int, opens: Bool) async {
+    let server = KeptServer()
+    let steward = AppStores.forTests(API(replay: server)).steward
+    let way = { (n: Int) -> JSON in ["id": JSON("way-\(n)"), "inputs": .array((0..<inputs).map { ["key": JSON("k\($0)")] })] }
+    await steward.connectChannelAgain(["id": "feishu", "ways": .array((0..<ways).map(way))])
+    #expect(steward.stewardPanels.channelOpen == (opens ? ["feishu"] : []))
+    #expect(server.asked == (opens ? [] : ["/api/steward/channels/feishu/connect"]))
+}
+
 /// The sessions kept are asked for by what the person looks for, and by how many are shown.
 @MainActor @Test func keptSessionsAreFoundByWords() async {
     let server = KeptServer()
@@ -106,12 +117,15 @@ func whatIsLeftDoesNotCountThePageThatIsOpen(pages: Int, open: Int?, left: Int) 
 
 /// Two sessions kept, one of them about signing in.
 private final class KeptServer: ServedReplay {
+    /// What was asked of it that changes something.
+    nonisolated(unsafe) private(set) var asked: [String] = []
+
     func answer(_ path: String) -> JSON {
         guard let url = URLComponents(string: path), url.path == "/api/steward/sessions" else { return [:] }
         let words = url.queryItems?.first { $0.name == "words" }?.value ?? ""
         let login: JSON = ["n": 1, "title": "登录一直 401", "sub": "shop"], picture: JSON = ["n": 2, "title": "换一张图", "sub": "shop"]
         return ["rows": words.isEmpty ? [login, picture] : words == "登录 & 401" ? [login] : [], "next": nil, "empty": nil]
     }
-    func wrote(_ method: String, _ path: String, _ body: JSON) {}
+    func wrote(_ method: String, _ path: String, _ body: JSON) { asked.append(path) }
     func stream(ready: Bool) -> AsyncThrowingStream<API.StreamItem, Error> { AsyncThrowingStream { $0.finish() } }
 }

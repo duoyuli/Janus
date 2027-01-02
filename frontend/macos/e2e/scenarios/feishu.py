@@ -17,7 +17,7 @@ LINK = "/api/steward/channels/feishu"
 
 @scenario("feishu", own=True, budget=90)
 def feishu(ctx, c):
-    """管家接飞书：「聊天渠道」先写明经过飞书的服务器、公司管理员可能看得到才连；应用画出二维码，扫码后机器人先打招呼，App Secret 只在密钥文件里；只有扫码的人单独发的话进对话，群里的和别人的不进，同一条重发也只答一次；负责人提问发成带按钮的卡片，别人点没有用，本人点了就回答负责人、卡片换成结果，再点不会再答；断线后自己重连；应用停用时说清去哪里看，恢复后自己接着收；断开后手填 App ID 和 Secret，把 Mac 上的数字发给机器人的人才是本人"""
+    """管家接飞书：「聊天渠道」先写明经过飞书的服务器、公司管理员可能看得到才连；应用画出二维码，扫码后机器人先打招呼，App Secret 只在密钥文件里；只有扫码的人单独发的话进对话，群里的和别人的不进，同一条重发也只答一次；负责人提问发成带按钮的卡片，别人点没有用，本人点了就回答负责人、卡片换成结果，再点不会再答；断线后自己重连；应用停用时说清去哪里看，恢复后自己接着收；断开后手填 App ID 和 Secret，把 Mac 上的数字发给机器人的人才是本人；连接失效后「重新连接」先列出两种连法，不断开就能换成手填的重新连上"""
     f = Feishu()
     try:
         with ctx.private("feishu", JANUS_FEISHU_URL=f.url) as ctx:
@@ -136,5 +136,21 @@ def run(ctx, c, f):
     wait(lambda: f.sent[-1]["msg_type"] == "text" and "管家连上了" in f.words(-1), "打招呼", 20)
     c(f.sent[-1]["receive_id"] == "ou_me", "发来数字的人就是本人")
     c(number not in [m["text"] for m in view()["messages"]], "数字不进对话")
+
+    # No longer known there: connected again by either way, with no need to disconnect first.
+    f.off = 20002
+    f.cut()
+    w = same("连接失效", lambda w: (w["state"], w["problem"], w["ways"]), want=lambda p: p[0] == "lapsed")
+    c([a["label"] for a in w["problem"]["actions"]] == ["重新连接"], "失效时给出「重新连接」")
+    if ctx.app:
+        st = ctx.app.until(lambda s: s["stewardChannelsOpen"] == ["feishu"], "「重新连接」先列出连法", "open settings:channels", "steward-channel feishu again", show=lambda s: s["stewardChannelsOpen"])
+        c(channel(st["steward"], "feishu")["state"] == channel(view(), "feishu")["state"] == "lapsed", "还没开始扫码，能换成「用已有的应用」")
+    both("steward-feishu-again", "失效后点了「重新连接」，两种连法画出来了", "open settings:channels", "steward-channel feishu again")
+    f.off = None
+    press(ctx, ["steward-channel feishu way app", "steward-channel feishu connect " + " ".join(f"{k}={v}" for k, v in given.items())], "POST", f"{LINK}/connect", {"way": "app", "given": given})
+    w = same("重新连接的数字", lambda w: (w["state"], (w["binding"] or {}).get("say")), want=lambda p: p[1] is not None)
+    wait(lambda: f.conn, "等数字的长连接", 20)
+    f.hand("n3", message("om_n3", "ou_me", w["binding"]["say"]["text"]))
+    same("重新连上", lambda w: (w["state"], w["problem"]), want=lambda p: p == ("connected", None))
     if ctx.app:
         ctx.app.do("appearance light")

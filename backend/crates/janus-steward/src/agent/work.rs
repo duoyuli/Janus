@@ -178,6 +178,9 @@ pub(crate) struct Wake {
     /// The person's messages (ids) that still wait for an answer as it calls a tool, given to it or
     /// not yet: `search_conversation` leaves them out.
     pub unanswered: std::collections::HashSet<String>,
+    /// Of the messages given to it that still wait for an answer, the newest from a chat app: where a file it
+    /// sends goes (`Steward::gives_to`).
+    pub in_chat: Option<Message>,
     /// The items it read: the only ones it may cite in the wiki. The conversation's agent keeps
     /// them from one run to the next, until the conversation is cleared.
     pub read: std::collections::HashSet<String>,
@@ -258,6 +261,7 @@ impl Wake {
             said,
             era: 0,
             unanswered: Default::default(),
+            in_chat: None,
             read: Default::default(),
             sessions: Default::default(),
             cut_short: false,

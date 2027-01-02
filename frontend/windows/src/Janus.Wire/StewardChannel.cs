@@ -64,6 +64,10 @@ public sealed class StewardChannel(Json j) : Served(j)
     public string Open { get; } = j["open"].Str;
     /// <summary>The ways to connect it, the plain one first.</summary>
     public Many<ChannelWay> Ways { get; } = [.. j["ways"].Array.Select(ChannelWay.Of)];
+    /// <summary>The way with this id, the plain one when it is none of them.</summary>
+    public ChannelWay? Way(string? id) => Ways.FirstOrDefault(o => o.Id == id) ?? (Ways is [var plain, ..] ? plain : null);
+    /// <summary>Whether connecting the way with this id begins with something to pick or fill in.</summary>
+    public bool Chooses(string? id) => Ways.Count > 1 || Way(id) is { Inputs.Count: > 0 };
     public string Cancel { get; } = j["cancel"].Str;
     public string Submit { get; } = j["submit"].Str;
     public string Disconnect { get; } = j["disconnect"].Str;

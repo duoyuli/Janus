@@ -18,7 +18,7 @@ from stand_in_telegram import ME, TOKEN, Telegram
 
 @scenario("steward-files", own=True, budget=90)
 def steward_files(ctx, c):
-    """在微信、飞书和 Telegram 里和管家收发文件：连接前写明文件也经过它们的服务器；发来的文件收下、显示在消息下面、管家读得到内容，大小和名字照原样写，名字不当路径用；在聊天应用里要的文件，在回答之后发到提问的那一边，内容一个字节不差，回答下写着发到了哪里；在应用里说的、转发来的话发不出文件，以 . 开头的、符号链接指过去的、Janus 自己的数据也发不出去，并说明原因；上传一半时服务被杀掉再启动，文件照样发到、只发一次，回答不重发；设置里三个渠道各一个标签，按固定的顺序，先停在要处理的那个，点标签换着看；飞书应用没有上传权限时，聊天和设置里都写明怎么开，开好后自己恢复；清空对话后收到的文件删掉"""
+    """在微信、飞书和 Telegram 里和管家收发文件：连接前写明文件也经过它们的服务器；发来的文件收下、显示在消息下面、管家读得到内容，大小和名字照原样写，名字不当路径用；在聊天应用里要的文件，在回答之后发到提问的那一边，内容一个字节不差，回答下写着发到了哪里；管家还在找时又在应用里说了一句，文件照样发到提问的那一边；在应用里说的、转发来的话发不出文件，以 . 开头的、符号链接指过去的、Janus 自己的数据也发不出去，并说明原因；上传一半时服务被杀掉再启动，文件照样发到、只发一次，回答不重发；设置里三个渠道各一个标签，按固定的顺序，先停在要处理的那个，点标签换着看；飞书应用没有上传权限时，聊天和设置里都写明怎么开，开好后自己恢复；清空对话后收到的文件删掉"""
     bot, ilink, feishu = Telegram(), ILink(), Feishu()
     try:
         with ctx.private("steward-files", JANUS_TELEGRAM_URL=bot.url, JANUS_WECHAT_URL=ilink.url, JANUS_FEISHU_URL=feishu.url) as ctx:
@@ -95,6 +95,18 @@ def run(ctx, c, bot, ilink, feishu):
     if ctx.app:
         ctx.app.until(lambda s: report in s["revealed"], "点文件名在 Finder 中显示", "click 季度 报告.pdf")
         c(True, "点文件名，在 Finder 中显示原来的文件")
+
+    # Asked for there, then something more said in the app while the steward looks for it.
+    plan, go = write(os.path.join(mine, "计划.txt"), "下周".encode()), os.path.join(mine, "找到了")
+    bot.says(f"把计划发我\nwait {go}\n" + call("send_file", {"path": plan}))
+    wait(lambda: any(m["text"].startswith("把计划发我") for m in view()["messages"]), "还在找", 60)
+    ctx.api("POST", "/api/steward/messages", {"text": "顺便看看明天的日程"})
+    steered = os.path.join(ctx.home, "tmp", "steward", "steered")
+    wait(lambda: os.path.exists(steered), "应用里的那句进了同一轮", 60)
+    write(go, b"")
+    wait(lambda: len(bot.given) == 2, "计划发到 Telegram", 60)
+    c(bot.given.pop() == (str(ME), "计划.txt", "下周".encode()), "又在应用里说了一句，文件照样发到 Telegram")
+    wait(lambda: not view()["working"], "答完了", 60)
 
     # Handed on with work: the draft says which goes with it.
     team = ctx.team("filesdesk")

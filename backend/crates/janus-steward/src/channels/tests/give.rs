@@ -82,9 +82,10 @@ async fn at_work(t: &Telegram, app: &Steward, words: &str, go: &Path) -> Message
     app.k.db.messages(0).unwrap().into_iter().find(|m| m.text.starts_with(words)).unwrap()
 }
 
-/// A wake of `job` that answers `said`, with `also` waiting for an answer too.
+/// A wake of `job` that answers `said`, with `also` waiting for an answer too, not given to it yet.
 fn wake(job: Job, said: Option<&Message>, also: &[&Message]) -> Wake {
     let mut w = Wake::new(Task::of(job), None, said.cloned());
+    w.in_chat = said.filter(|m| m.via.channel().is_some()).cloned();
     w.unanswered = said.into_iter().chain(also.iter().copied()).map(|m| m.id.clone()).collect();
     w
 }
@@ -165,17 +166,10 @@ async fn only_what_the_person_says_in_a_chat_app_gets_a_file_out() {
     let (text, err) = call(&app, wake(Job::Reply, None, &[]), at(&file)).await;
     assert!(err && text.contains("聊天应用"), "{text}");
 
-    // Asked in the app, though a message from Telegram waits too.
+    // Asked in the app, though a message from Telegram waits in line too.
     let in_app = Message { id: "m-app".into(), via: Via::App, ..asked.clone() };
     app.k.db.said_in_app(&in_app).unwrap();
     assert!(call(&app, wake(Job::Reply, Some(&in_app), &[&asked]), at(&file)).await.1);
-    // Answered already: what the agent goes on to do by itself is no answer.
-    let mut answered = wake(Job::Reply, Some(&asked), &[]);
-    let next = Message { id: "m-next".into(), text: "还有别的事".into(), ..asked.clone() };
-    app.k.db.add_message(&next).unwrap();
-    answered.unanswered = [next.id.clone()].into();
-    assert!(call(&app, answered, at(&file)).await.1);
-
     // Passed on, by itself or beside words of theirs.
     let store = |m: &Message| app.k.db.add_message(m).unwrap();
     let forwarded_one = Message {
@@ -194,6 +188,11 @@ async fn only_what_the_person_says_in_a_chat_app_gets_a_file_out() {
     store(&wordless);
     let (text, err) = call(&app, wake(Job::Reply, Some(&wordless), &[]), at(&file)).await;
     assert!(err && text.contains("没有说"), "{text}");
+    // Nor with words in the app after it: those ask for nothing to be sent there.
+    let mut w = wake(Job::Reply, Some(&in_app), &[&wordless]);
+    w.in_chat = Some(wordless.clone());
+    let (text, err) = call(&app, w, at(&file)).await;
+    assert!(err && text.contains("没有说"), "{text}");
 
     assert!(copies(&app).is_empty() && app.k.db.files_waiting(ChannelKind::Telegram).unwrap().is_empty());
     write(go, "");
@@ -207,6 +206,64 @@ async fn only_what_the_person_says_in_a_chat_app_gets_a_file_out() {
     until("answered", || t.script().texts().len() == 2).await;
     assert!(t.script().texts()[1].contains("错误："), "{:?}", t.script().texts());
     assert!(t.script().asked("sendDocument").is_empty());
+}
+
+/// Something more said in Janus's app while the steward looks for the file takes nothing from what was asked in the
+/// chat app: it goes there, after the one answer to both. What is left open there has to ask for it still.
+#[tokio::test]
+async fn words_in_the_app_meanwhile_keep_no_file_from_the_chat_it_was_asked_in() {
+    let (t, app, me) = bot("meanwhile").await;
+    let file = write(me.join("report.xlsx"), "内容");
+    let taken = || {
+        let ids = std::fs::read_to_string(app.k.cfg.layout.steward_tmp().join("steered")).unwrap_or_default();
+        ids.lines().count()
+    };
+    let in_app = |words: String| {
+        let app = app.clone();
+        tokio::spawn(async move { crate::testkit::answered(&app, typed(json!({ "text": words }))).await.unwrap() })
+    };
+    let call = format!("call send_file {}", at(&file));
+
+    // The steward is still looking as it takes in the words from the app.
+    let go = me.join("go-1");
+    t.says(&format!("把 report.xlsx 发给我\nwait {}\n{call}", go.display()));
+    until("at work", || app.state.doing.lock().unwrap().at(Job::Reply)).await;
+    let also = in_app("顺便看看明天的日程".into());
+    until("taken in", || taken() == 1).await;
+    write(go, "");
+    also.await.unwrap();
+    until("sent", || t.script().given.len() == 1).await;
+    until("noted", || rows(&app) == [("report.xlsx".into(), "已发到 Telegram".into())]).await;
+    assert_eq!(t.script().asked("sendDocument")[0]["chat_id"], ME.to_string());
+    crate::testkit::idle(&app).await;
+
+    // Refused, each with words from the app taken in last, which call for the file themselves: what was asked in the
+    // chat app is answered already, or was passed on.
+    let refused = |n: usize, from_chat: Value, go: PathBuf, why: &'static str| {
+        let (t, app, call, in_app) = (&t, &app, &call, &in_app);
+        async move {
+            let sent = t.script().texts().len();
+            t.message(ME, ME, from_chat);
+            until("at work", || app.state.doing.lock().unwrap().at(Job::Reply)).await;
+            let also = in_app(format!("把 report.xlsx 发给我\n{call}"));
+            until("taken in", || taken() == n).await;
+            write(go, "");
+            also.await.unwrap();
+            crate::testkit::idle(app).await;
+            until("answered", || t.script().texts().len() > sent).await;
+            let said = answers(app).pop().unwrap()["text"].as_str().unwrap().to_string();
+            assert!(said.contains("错误：") && said.contains(why), "{n}: {said}");
+        }
+    };
+    let go = me.join("go-2");
+    let words = json!({ "text": format!("明天呢\nwait {}\nanswer 明天没有安排", go.display()) });
+    refused(2, words, go, "只有回答用户从聊天应用里发来的消息时").await;
+    let go = me.join("go-3");
+    let from = json!({ "type": "hidden_user", "sender_user_name": "谁" });
+    let passed = json!({ "text": format!("把 report.xlsx 发给我\nwait {}", go.display()), "forward_origin": from });
+    refused(3, passed, go, "转发").await;
+    assert_eq!(t.script().given.len(), 1, "nothing went but the one asked for");
+    assert!(copies(&app).is_empty() && app.k.db.files_waiting(ChannelKind::Telegram).unwrap().is_empty());
 }
 
 /// Words the person did not write are not theirs, however they came: a picture passed on without any, what a bot

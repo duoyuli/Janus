@@ -475,7 +475,8 @@ impl RecordDirs {
         self.data.join("bundle").join(member)
     }
 
-    /// Images pasted into the goal or a message.
+    /// Images pasted into the goal or a message, and the files the steward handed on with the work, each time's in a
+    /// folder of their own.
     pub fn attachments(&self) -> PathBuf {
         self.data.join("attachments")
     }

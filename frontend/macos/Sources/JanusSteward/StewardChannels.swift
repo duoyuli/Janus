@@ -88,7 +88,7 @@ private struct StewardChannel: View {
         VStack(alignment: .leading, spacing: 14) {
             if state != .binding, let p = Problem(w["problem"]) {
                 // One still connected goes on by itself, and connecting it again is refused.
-                if state == .connected { ProblemNote(problem: p, store: store) } else { ProblemNote(problem: p, store: store) { await again() } }
+                if state == .connected { ProblemNote(problem: p, store: store) } else { ProblemNote(problem: p, store: store) { await steward.connectChannelAgain(w) } }
             }
             HStack(spacing: 20) {
                 TwoLines(w["title"].str, w["line"].str)
@@ -119,21 +119,6 @@ private struct StewardChannel: View {
         .rowGround()
     }
 
-    /// The way to connect it they chose, the plain one until they do.
-    private var way: JSON? {
-        let ways = w["ways"].array
-        return ways.first { $0["id"].str == steward.stewardPanels.channelWay[channel] } ?? ways.first
-    }
-
-    /// Connect again after it did not, the way they chose: with something to fill in first, that is shown.
-    private func again() async {
-        if let way, !way["inputs"].array.isEmpty {
-            steward.stewardPanels.channelOpen.insert(channel)
-        } else {
-            await steward.connectChannel(channel)
-        }
-    }
-
     /// Connecting: what to know and to do is opened under it.
     @ViewBuilder private var begin: some View {
         if open {
@@ -151,7 +136,7 @@ private struct StewardChannel: View {
     /// The way to connect it: how to come by what it asks for, the lines to fill in, the button that begins, and
     /// the other ways there are.
     @ViewBuilder private var connecting: some View {
-        if let now = way {
+        if let now = steward.channelWay(w) {
             let inputs = now["inputs"].array
             if !now["guide"].strings.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
