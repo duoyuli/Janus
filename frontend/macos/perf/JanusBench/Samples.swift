@@ -33,7 +33,7 @@ enum Sample {
 
     /// The view the server serves of a chat of `turns`, each what the person said, the agent's line and its reply; `seq` is its newest event's.
     static func view(turns: Int, seq: Int = 0) -> JSON {
-        var events: [JSON] = [], rows: [JSON] = [], seqs: [JSON] = []
+        var events: [JSON] = [], rows: [JSON] = [], seqs: [JSON] = [], saidAt: [String: JSON] = [:]
         for n in 1...turns {
             let asked = n * 10, said = asked + 1, at = Double(1_000_000 + n * 60_000)
             events.append(["seq": JSON(asked), "ts": .number(at), "type": "user.message", "actor": "user", "text": "", "data": ["id": .string("m\(n)"), "text": .string("第 \(n) 步：接着做导出，把测试补上")]])
@@ -42,11 +42,12 @@ enum Sample {
             rows.append(["kind": "item", "seq": JSON(asked), "gap": "round"])
             rows.append(["kind": "head", "id": JSON(-said * 10), "turn": JSON(n), "member": "lead", "running": false, "open": false, "start": .number(at), "end": .number(at + 50_000), "stats": "", "summary": "工作了 50 秒 · 运行 3 条命令 · 改 1 个文件", "gap": "round"])
             rows.append(["kind": "text", "id": JSON(-said), "events": [JSON(said)], "reply": true, "turn": JSON(n), "gap": "block"])
+            saidAt[String(-said)] = "今天 18:03"
         }
         return ["run": ["status": "running", "goal": "导出", "workdir": "/w/app", "start": 1_000_000, "now": .number(Double(1_000_000 + turns * 60_000))],
                 "seq": JSON(seq), "live": true,
                 "page": ["inspector": ["diffs": [["name": "改动", "path": "/w/a.diff", "kind": "run_changes"]]]],
-                "events": .array(events), "sessions": ["member:lead": ["events": .array(seqs), "composer": "managed", "open": true, "rows": .array(rows)]]]
+                "events": .array(events), "sessions": ["member:lead": ["events": .array(seqs), "composer": "managed", "open": true, "rows": .array(rows), "saidAt": .object(saidAt)]]]
     }
 
     /// What the sidebar lists: `projects` projects with four records each, one of which waits and one is at work in every tenth.
