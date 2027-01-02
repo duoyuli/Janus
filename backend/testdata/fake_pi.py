@@ -3,7 +3,9 @@
 same lines on stdin and stdout, and does what the prompt says instead of asking a model.
 
 - Each prompt line `call <tool> <json args>` calls that tool and waits for Janus's answer.
-- A prompt line `fail <words>` ends with an error.
+- A prompt line `fail <words>` ends with an error; `fail {…}` with one that says the fields given.
+- A prompt line `waiting {…}` says it waits for the model's provider (its fields), and `working` that it
+  goes on, as the sidecar does.
 - A prompt line `compact <words>` says the context was folded into the summary <words>,
   reaching the newest message of the history (none without history), as the sidecar does
   (`compacted`).
@@ -72,6 +74,19 @@ def call(n, name, args):
         msg = json.loads(sys.stdin.readline())
         if msg.get("type") == "result" and msg.get("id") == f"c{n}":
             return msg
+
+
+def failure(words):
+    """The `error` line that `fail <words>` ends with."""
+    return {"type": "error", **(json.loads(words) if words.startswith("{") else {"message": words})}
+
+
+def provider(line):
+    """The lines of a wait for the model's provider."""
+    if line.startswith("waiting {"):
+        send({"type": "waiting", **json.loads(line[8:])})
+    if line == "working":
+        send({"type": "working"})
 
 
 def calls_in(prompt):
@@ -168,6 +183,7 @@ def converse(start, lines_file):
                     said_lines = []
                 for line in said_lines:
                     line = line.strip()
+                    provider(line)
                     if line.startswith("wait "):
                         while not os.path.exists(line[5:]):
                             take(reader.get(0.02))
@@ -205,7 +221,7 @@ def converse(start, lines_file):
             r = ask({"type": "reply", "to": heard, "text": text})
             context.append({"id": r["text"], "role": "assistant", "text": text})
         if failed is not None:
-            send({"type": "error", "message": failed})
+            send(failure(failed))
         else:
             send({"type": "done"})
             if idle:
@@ -415,6 +431,7 @@ if "回看 Wiki" in prompt and not calls_in(prompt):
     sys.exit(0)
 for line in prompt.splitlines():
     line = line.strip()
+    provider(line)
     if line.startswith("wait "):
         while not os.path.exists(line[5:]):
             time.sleep(0.02)
@@ -422,7 +439,7 @@ for line in prompt.splitlines():
         history = start.get("history") or []
         send({"type": "compacted", "summary": line[8:], "through": history[-1]["id"] if history else None})
     if line.startswith("fail "):
-        send({"type": "error", "message": line[5:]})
+        send(failure(line[5:]))
         sys.exit(0)
     if line.startswith("call "):
         _, name, *rest = line.split(" ", 2)

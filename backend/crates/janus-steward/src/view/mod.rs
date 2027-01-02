@@ -90,6 +90,7 @@ impl Steward {
             None
         };
         let doing = *self.state.doing.lock().unwrap();
+        let waits = self.state.talking.waits.borrow().fault.map(|f| f.waiting(l).to_string());
         let install = self.sidecar_install();
         // What the conversation's agent is at: what the person waits on. The background's work
         // shows where it lands (the wiki's line, an account's card, a folder's tidying).
@@ -99,6 +100,7 @@ impl Steward {
                 "第一次用，正在准备管家的运行组件（约 100 MB）…",
                 "First use: getting the steward ready (about 100 MB)…"
             )),
+            (_, Some(_)) if waits.is_some() => waits,
             (_, Some(Job::Brief)) => Some(tr!(l, "正在写今天的简报…", "Writing today's brief…")),
             (_, Some(_)) => Some(tr!(l, "正在想…", "Thinking…")),
             _ => None,

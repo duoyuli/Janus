@@ -30,3 +30,5 @@ mod earlier_tests;
 mod library_tests;
 #[cfg(test)]
 mod shell_tests;
+#[cfg(test)]
+pub(crate) mod waits_tests;

@@ -17,6 +17,7 @@
 pub(crate) mod levels;
 
 use crate::Steward;
+use crate::agent::model_error::ModelFailure;
 use anyhow::{Context, Result, bail};
 use janus_base::process::StartAsync;
 use serde_json::{Value, json};
@@ -33,6 +34,16 @@ pub(crate) const MARKER: &str = ".janus-sidecar.json";
 /// the model writes, `sidecar.mjs`), and no tool under way. A run that works goes on as long as it
 /// needs.
 const QUIET_LIMIT: Duration = Duration::from_secs(300);
+
+/// How long a run waits in all for the model's provider to answer again after errors that pass by
+/// themselves (the sidecar's `patience`), and its first wait.
+pub(crate) const PATIENCE: Duration = Duration::from_secs(300);
+const FIRST_WAIT: Duration = Duration::from_secs(1);
+
+/// `PATIENCE` as a start line says it.
+pub(crate) fn patience() -> Value {
+    json!({ "ms": PATIENCE.as_millis() as u64, "firstMs": FIRST_WAIT.as_millis() as u64 })
+}
 
 /// The sidecar's version: the hash of its files, so a changed sidecar installs anew.
 pub fn version(files: &Sidecar) -> String {
@@ -63,6 +74,8 @@ pub(crate) trait Talk {
     fn stuck(&self) -> bool {
         false
     }
+    /// The run waits for the model's provider to be over `failure`, or goes on again (none).
+    fn waits(&mut self, _failure: Option<&ModelFailure>) {}
     /// A line to write into the run while it goes: a message the person wrote meanwhile.
     async fn next(&mut self) -> Value {
         std::future::pending().await
@@ -304,6 +317,7 @@ impl Steward {
                 Next::Line(Some(line)) => line,
             };
             let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
+            let mut wait = Duration::ZERO;
             match msg["type"].as_str() {
                 // Nobody is left to take the answer: the call is not made.
                 Some("tool") if p.deaf => {}
@@ -328,7 +342,29 @@ impl Steward {
                     talk.steered(msg["id"].as_str().unwrap_or_default(), msg["ok"].as_bool() == Some(true));
                 }
                 Some("done") => return Ok(Ended::Done(msg["text"].as_str().unwrap_or_default().to_string())),
-                Some("error") => return Ok(Ended::Failed(msg["message"].as_str().unwrap_or("模型出错了").to_string())),
+                // Working again, after a wait if there was one.
+                Some("working") => talk.waits(None),
+                Some("waiting") => {
+                    let failure: ModelFailure = serde_json::from_value(msg)?;
+                    wait = Duration::from_millis(failure.ms.unwrap_or_default());
+                    janus_base::config::log(format!(
+                        "the steward's model failed ({} in a row), asked again in {:.1} s: {}",
+                        failure.tries,
+                        wait.as_secs_f64(),
+                        failure.reason
+                    ));
+                    talk.waits(Some(&failure));
+                }
+                Some("error") => {
+                    let failure: ModelFailure = serde_json::from_value(msg)?;
+                    if !failure.reason.is_empty() {
+                        janus_base::config::log(format!(
+                            "the steward's model failed ({} in a row), not asked again: {}",
+                            failure.tries, failure.reason
+                        ));
+                    }
+                    return Ok(Ended::Failed(failure));
+                }
                 Some("unreadable") => {
                     bail!(
                         "管家的进程没读懂 Janus 发给它的内容，这一轮已停止，详见 {}",
@@ -337,8 +373,9 @@ impl Steward {
                 }
                 _ => {}
             }
-            // A sign of work: quiet is counted from here, after a tool however long it took.
-            deadline = tokio::time::Instant::now() + QUIET_LIMIT;
+            // A sign of work: quiet is counted from here, after a tool however long it took, and from
+            // the end of a wait.
+            deadline = tokio::time::Instant::now() + wait + QUIET_LIMIT;
         }
     }
 }
@@ -376,7 +413,7 @@ impl Process {
 /// went wrong.
 pub(crate) enum Ended {
     Done(String),
-    Failed(String),
+    Failed(ModelFailure),
 }
 
 #[cfg(test)]

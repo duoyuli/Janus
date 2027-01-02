@@ -4,7 +4,7 @@
 //
 //   {"type":"start","api":"openai"|"openai_responses"|"anthropic","baseUrl":"…","model":"…","key":"…",
 //    "thinking":"off"|"minimal"|"low"|"medium"|"high"|"xhigh"|"max","levels":[…]|absent,
-//    "compaction":{"system":"…","prompt":"…","intro":"…","idleMs":…}, …}
+//    "compaction":{"system":"…","prompt":"…","intro":"…","idleMs":…}, "patience":{"ms":…,"firstMs":…}, …}
 //
 // (`levels`: the levels the model takes, as Janus found them in the model server's list of
 // models or on models.dev; absent, pi's catalog says.) Asked which levels pi's catalog gives a
@@ -36,6 +36,14 @@
 // waits for {"type":"result","id":"…","text":"…","error":false}. The sidecar has no tools of its
 // own, reads no files and no environment for keys, and talks to nothing but the model endpoint.
 //
+// What passes by itself (the model server fails or is overloaded, limits the rate, or the
+// connection breaks) is waited out, whoever asks the model, a summary too (`patiently`): the same
+// request goes again from where the context stands, so a tool that ran does not run again and half
+// an answer goes nowhere. Before each wait goes {"type":"waiting","ms":…,"tries":…,"message":"…",
+// "status":…,"reason":"…"}, and {"type":"working"} once the model writes again. Past `patience.ms` in
+// all, or for an error that stays, it ends as an `error` that says the same of its last request
+// (`failureOf`). With no `patience` nothing is waited out.
+//
 // A line it cannot make out is never passed over, which would leave Janus waiting for an answer
 // to it: it says {"type":"unreadable"} and exits. What the line held is said nowhere.
 //
@@ -59,6 +67,7 @@ import {
   createProvider,
   getSupportedThinkingLevels,
   isContextOverflow,
+  isRetryableAssistantError,
   toToolDeclaration,
 } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
@@ -151,6 +160,61 @@ const APIS = {
 const catalog = () => getBuiltinProviders().flatMap((p) => getAllBuiltinModels(p));
 const PI = { supported: getSupportedThinkingLevels, clamp: clampThinkingLevel };
 
+// An account with nothing left, in the words of providers pi does not know: no wait helps.
+const SPENT = /余额不足|欠费|insufficient.?balance|exceeded_current_quota/i;
+// An answer that broke off in the middle of a line, as the providers' SDKs say it: pi does not take it for
+// a broken connection.
+const BROKEN_OFF = /malformed server-sent event|could not parse .*\bSSE event/i;
+// The longest wait of Janus's own choosing; each is twice the one before it.
+const LONGEST_WAIT_MS = 30_000;
+
+// Whether what the request ending in `m` failed with may be over by itself; `status`: the HTTP error
+// it was answered with, if it was. pi knows the providers' words for it. A status says it alone, so pi
+// is then asked with one it takes for passing, and only the words can say otherwise (a quota used up).
+function passes(m, status) {
+  if (status < 500 && ![408, 409, 425, 429].includes(status)) return false;
+  if (SPENT.test(m.errorMessage)) return false;
+  return BROKEN_OFF.test(m.errorMessage) || isRetryableAssistantError(status ? { ...m, errorMessage: `503 ${m.errorMessage}` } : m);
+}
+
+// How long the provider asks to be left alone, in its headers or its words; NaN when it does not say.
+function askedToWait(headers, said) {
+  const ms = Number.parseFloat(headers["retry-after-ms"]);
+  if (Number.isFinite(ms)) return ms;
+  const after = headers["retry-after"];
+  const seconds = Number.parseFloat(after);
+  if (after) return Number.isNaN(seconds) ? Date.parse(after) - Date.now() : seconds * 1000;
+  const [, n, unit] = /(?:try again|retry) (?:in|after) ([\d.]+) ?(ms|s)\b/i.exec(said) ?? [];
+  return Number.parseFloat(n) * (unit === "ms" ? 1 : 1000);
+}
+
+// What `m` failed with, for a log: enough to tell one cause from another, and nothing of the key or
+// of what was said. Of an error's body only its codes, and its words only where no server wrote them,
+// without what they quote.
+function reasonOf(m, status, key) {
+  const said = m.errorMessage.split("data=")[0];
+  const codes = [...said.matchAll(/"(?:type|code)"\s*:\s*"?([\w.-]{1,60})|\b(E[A-Z]{3,}|(?:UND_)?ERR_\w+)\b/g)];
+  const words = status ? "" : m.rawStopReason === "refusal" ? "refusal" : said.split(/[{<]/)[0].replaceAll(/"[^"]*"?/g, "…");
+  const all = [status, ...new Set(codes.map((c) => c[1] ?? c[2])), words.replaceAll(/\s+/g, " ").trim().slice(0, 160)];
+  const line = all.filter(Boolean).join(" ") || "no reason given";
+  return key ? line.replaceAll(key, "…") : line;
+}
+
+// Wait `ms`; false when `signal` gives it up before.
+function slept(ms, signal) {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve(false);
+    const end = (whole) => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", givenUp);
+      resolve(whole);
+    };
+    const givenUp = () => end(false);
+    const timer = setTimeout(() => end(true), ms);
+    signal?.addEventListener("abort", givenUp, { once: true });
+  });
+}
+
 async function run(start) {
   const [api, apiOf] = APIS[start.api] ?? APIS.openai;
   // Janus sends the address the person saved, or the provider's own when they left it empty.
@@ -206,21 +270,80 @@ async function run(start) {
     }));
 
   const chosen = models.getModel("janus", start.model);
-  const streamFn = models.streamSimple.bind(models);
+
+  // A sign of work while the model writes, for Janus, which stops a run only once it goes quiet:
+  // at most one a while, however many pieces stream in.
+  let signed = Date.now();
+  const sign = () => {
+    if (Date.now() - signed < WORKING_EVERY_MS) return;
+    signed = Date.now();
+    send({ type: "working" });
+  };
+  // What keeps the model from answering a run, over all its requests: since when, how many failed,
+  // and the last failure. A request that goes well ends it.
+  const calm = () => ({ since: null, tries: 0, last: null });
+  let trouble = calm();
+  // Ask the model through pi, and again while what went wrong passes by itself (`passes`): after as
+  // long as the provider says, else longer each time. pi's own `retryAssistantCall` does not hear how
+  // long a provider says, and counts tries where a run has so much time. `told`: Janus hears of it,
+  // as it does only while a run goes. No piece of an answer is passed on, so one that broke off is gone.
+  const patiently = (trouble, told) => (model, context, options) => {
+    const answer = async () => {
+      for (;;) {
+        let response = null;
+        const onResponse = (r) => void (response = r);
+        const stream = await models.streamSimple(model, context, { ...options, onResponse });
+        for await (const event of stream) if (told && event.type !== "error") sign();
+        const m = await stream.result();
+        if (m.stopReason !== "error") {
+          Object.assign(trouble, calm());
+          return m;
+        }
+        const status = response?.status >= 400 ? response.status : undefined;
+        // With no words the agent would take the failure for an answer.
+        m.errorMessage ||= status ? `${status} (no body)` : "the model gave no reason";
+        trouble.since ??= performance.now();
+        trouble.tries += 1;
+        const passing = !isContextOverflow(m, chosen.contextWindow) && passes(m, status);
+        const last = { message: m.errorMessage, status, passing, tries: trouble.tries, reason: reasonOf(m, status, start.key) };
+        trouble.last = last;
+        if (!start.patience || !passing) return m;
+        const { ms: most, firstMs } = start.patience;
+        const asked = askedToWait(response?.headers ?? {}, m.errorMessage);
+        const own = Math.min(firstMs * 2 ** (trouble.tries - 1), LONGEST_WAIT_MS) * (1 - Math.random() * 0.25);
+        const ms = Math.round(Number.isNaN(asked) ? own : Math.max(asked, firstMs));
+        if (performance.now() - trouble.since + ms > most) {
+          // Longer than a run may take: the person is told how long.
+          if (!Number.isNaN(asked)) last.ms = ms;
+          return m;
+        }
+        if (told) send({ type: "waiting", ...last, ms });
+        if (!(await slept(ms, options?.signal))) return { ...m, stopReason: "aborted" };
+        // So that Janus hears at once that the model writes again.
+        signed = 0;
+      }
+    };
+    const answered = answer();
+    return { async *[Symbol.asyncIterator]() {}, result: () => answered };
+  };
+  // A run that ended with `message`: the request that failed with it, or what else went wrong.
+  const failureOf = (message) => ({ type: "error", ...(trouble.last?.message === message ? trouble.last : { message }) });
 
   // The context within the window: past the limit, the older part is folded into a summary the
   // model writes (one request a piece, asked like any other), and Janus is told. Only a wake
   // that says how (`compaction`) folds.
   const folding = start.compaction;
   const limit = limitOf(chosen.contextWindow, chosen.maxTokens);
-  const summarize = (signal) => async (previous, text) => {
+  const summarize = (trouble, told, signal) => async (previous, text) => {
     const ask =
       (previous ? `<previous-summary>\n${previous}\n</previous-summary>\n\n` : "") +
       `<conversation>\n${quoted(text)}\n</conversation>\n\n${folding.prompt}`;
     const context = { systemPrompt: folding.system, messages: [{ role: "user", content: [{ type: "text", text: ask }], timestamp: Date.now() }] };
     const reasoning = thinking === "off" ? undefined : thinking;
-    const r = await (await streamFn(chosen, context, { maxTokens: chosen.maxTokens, reasoning, signal })).result();
-    if (r.stopReason === "error" || r.stopReason === "aborted") throw new Error(r.errorMessage || "the summary failed");
+    const r = await patiently(trouble, told)(chosen, context, { maxTokens: chosen.maxTokens, reasoning, signal }).result();
+    if (r.stopReason === "aborted") throw new Error("the summary was given up");
+    // It goes into the log, so without the provider's own words.
+    if (r.stopReason === "error") throw new Error(trouble.last.reason);
     // A summary cut off is not kept: every later request would carry what it lost.
     if (r.stopReason === "length") throw new Error("the summary was cut off");
     const t = textOf(r).trim();
@@ -229,8 +352,10 @@ async function run(start) {
   };
   // Folds between runs stop after one failed, until one goes well.
   let idleFailed = false;
-  const fold = async (messages, keep, signal) => {
-    const r = await compact({ messages, keep, budget: Math.floor(limit / 2), intro: folding.intro, summarize: summarize(signal) });
+  // `idle`: between runs, when Janus does not listen and nobody waits.
+  const fold = async (messages, keep, signal, idle = false) => {
+    const summary = idle ? summarize(calm(), false, signal) : summarize(trouble, true, signal);
+    const r = await compact({ messages, keep, budget: Math.floor(limit / 2), intro: folding.intro, summarize: summary });
     // Given up while the summary came in: it is no longer wanted, though it was written.
     if (signal?.aborted) return null;
     if (r) {
@@ -249,7 +374,7 @@ async function run(start) {
       // What Janus kept of the conversation from before: its summary goes first.
       messages: start.summary && folding ? [summaryMessage(start.summary, folding.intro)] : [],
     },
-    streamFn,
+    streamFn: (...request) => patiently(trouble, true)(...request),
     convertToLlm: forModel,
     identity: { userAgent: "short", attribution: null },
     // Before each request: past the limit, fold. A fold that fails leaves the context as it is
@@ -273,14 +398,7 @@ async function run(start) {
   // agent has taken in, and carries the id Janus kept it under from then on.
   let last = "";
   let heard = null;
-  // A sign of work while the model writes, for Janus, which stops a run only once it goes quiet:
-  // at most one a while, however many pieces stream in.
-  let signed = Date.now();
   agent.subscribe(async (event) => {
-    if (Date.now() - signed >= WORKING_EVERY_MS) {
-      signed = Date.now();
-      send({ type: "working" });
-    }
     if (event.type !== "message_end") return;
     const m = event.message;
     if (m.role === "user" && m.janusId) heard = m.janusId;
@@ -332,7 +450,7 @@ async function run(start) {
   if (!start.conversation) {
     // The pictures of the message being answered, if any (pi's image content).
     await settle(() => agent.prompt(start.prompt, start.images ?? []));
-    if (agent.state.errorMessage) send({ type: "error", message: agent.state.errorMessage });
+    if (agent.state.errorMessage) send(failureOf(agent.state.errorMessage));
     else send({ type: "done", text: last });
     return;
   }
@@ -367,7 +485,7 @@ async function run(start) {
     const stop = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const r = await fold(context, KEEP_RECENT, stop.signal);
+        const r = await fold(context, KEEP_RECENT, stop.signal, true);
         // No run began meanwhile, or it would have given this up: the context is still the one folded.
         if (r) agent.state.messages = r.messages;
       } catch (err) {
@@ -403,13 +521,14 @@ async function run(start) {
       const rest = agent.state.messages.filter((m) => m.role !== "system" && !isNow(m));
       agent.state.tools = tools;
       agent.state.messages = [...(head ? [head] : []), ...rest, ...(msg.before ?? []).map(earlier)];
+      trouble = calm();
       try {
         await settle(() => agent.prompt([...(msg.now ? [nowMessage(msg.now)] : []), ...(msg.messages ?? []).map(said)]));
       } catch (err) {
         agent.state.errorMessage = String(err?.message ?? err);
       }
       open = false;
-      if (agent.state.errorMessage) send({ type: "error", message: agent.state.errorMessage });
+      if (agent.state.errorMessage) send(failureOf(agent.state.errorMessage));
       else {
         send({ type: "done" });
         foldWhenIdle();

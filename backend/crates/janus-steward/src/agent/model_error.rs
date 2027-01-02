@@ -1,40 +1,99 @@
 //! What went wrong calling the steward's model, said so the person knows what to change: the
 //! sidecar hands back the provider's own error (`404 {"error":…}`, `Connection error.`), which
-//! names neither the setting at fault nor where to change it.
+//! names neither the setting at fault nor where to change it. What passes by itself is waited out
+//! there first (`sidecar::PATIENCE`), and what the run waits for is said here too (`Fault::waiting`).
 
 use crate::{ApiKind, Settings};
 use janus_base::lang::Lang;
 use janus_base::problem::{Place, Problem, open_label, says, status};
 use janus_base::tr;
+use serde::Deserialize;
+
+/// The failed request a run waits after or ended with, as the sidecar tells of it (its `waiting` and `error` lines).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub(crate) struct ModelFailure {
+    /// The provider's or the connection's own words.
+    pub message: String,
+    /// The HTTP error it was answered with; none when the connection or the answer broke.
+    pub status: Option<u16>,
+    /// Whether it may be over by itself.
+    pub passing: bool,
+    /// How many requests in a row failed, this one the last.
+    pub tries: u32,
+    /// What it failed with, fit for a log: nothing of the key or of what was said.
+    pub reason: String,
+    /// How long the wait after it is, or, for one a run ended with, how long the provider asked for.
+    pub ms: Option<u64>,
+}
 
 /// What a failed call to the model comes down to.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Fault {
+pub(crate) enum Fault {
     /// Nothing at the address and path requested (404): the address or the format is wrong.
     Address,
     /// The provider does not know the model name.
     Model,
     /// The key was refused (401, 403).
     Key,
-    /// Too many requests, or the account's quota is spent (429).
+    /// Too many requests (429).
     Limit,
+    /// The account has nothing left.
+    Spent,
     /// The address could not be reached at all.
     Unreachable,
-    /// The provider failed on its side (5xx).
-    Server(u16),
+    /// The provider failed on its side, or is overloaded; with the status (5xx) when it gave one.
+    Server(Option<u16>),
+    /// The connection or the answer broke off half way.
+    Cut,
+}
+
+impl Fault {
+    /// What the page says while a run waits for it to be over.
+    pub(crate) fn waiting(self, l: Lang) -> &'static str {
+        match self {
+            Fault::Limit => l.pick(
+                "模型的服务商限流了，等它放行就接着做…",
+                "The model's provider is limiting requests; going on once it lets up…",
+            ),
+            Fault::Unreachable => {
+                l.pick("连不上模型，等连上就接着做…", "Can't reach the model; going on once it answers…")
+            }
+            Fault::Cut => l.pick("模型没答完就断开了，正在重试…", "The model's answer broke off; trying again…"),
+            _ => l.pick(
+                "模型的服务商出错了，等它恢复就接着做…",
+                "The model's provider is failing; going on once it recovers…",
+            ),
+        }
+    }
+
+    /// The same for a chat app, once it has taken a while: the person need do nothing.
+    pub(crate) fn told_waiting(self, l: Lang) -> String {
+        let what = match self {
+            Fault::Limit => l.pick("模型的服务商限流了", "The model's provider is limiting requests"),
+            Fault::Unreachable | Fault::Cut => l.pick("连不上模型", "I can't reach the model"),
+            _ => l.pick("模型的服务商出错了", "The model's provider is failing"),
+        };
+        tr!(
+            l,
+            "{what}，我在等它恢复，好了就接着做，不用再发一遍。",
+            "{what}. I'm waiting for it and will go on once it is back; no need to send this again."
+        )
+    }
 }
 
 impl Settings {
-    /// `raw`, the error the model call failed with, as the person can act on it: what is wrong,
+    /// What the model call failed with (`failure`), as the person can act on it: what is wrong,
     /// which setting to change in 设置 › 管家, and the provider's own words in the details.
-    pub(crate) fn model_error(&self, raw: &str, l: Lang) -> Problem {
+    pub(crate) fn model_error(&self, failure: &ModelFailure, l: Lang) -> Problem {
+        let raw = failure.message.as_str();
         let settings = |p: Problem| p.open(open_label(Place::Steward, l), Place::Steward, None).detail(raw);
-        let Some(fault) = fault(raw, &self.model) else {
+        let Some(fault) = failure.fault(&self.model) else {
             return settings(Problem::unknown(l.pick("管家调用模型失败", "The steward's model call failed"), raw, l));
         };
         let (url, model) = (self.endpoint().trim_end_matches('/'), &self.model);
         let path = self.api.path();
-        settings(match fault {
+        let p = settings(match fault {
             Fault::Address => Problem::user(
                 tr!(
                     l,
@@ -59,10 +118,28 @@ impl Settings {
                 ),
             ),
             Fault::Limit => Problem::wait(
-                l.pick("模型接口限流或额度用完了（429）", "The model's endpoint is rate limited or out of quota (429)"),
-                l.pick(
-                    "管家稍后会再试；一直这样就检查服务商账户的额度。",
-                    "The steward tries again later; if it keeps happening, check the account's quota.",
+                l.pick("模型的服务商限流了（429）", "The model's provider is limiting requests (429)"),
+                match failure.ms {
+                    Some(ms) => tr!(
+                        l,
+                        "它要求等 {}再试；经常这样就检查账户的额度。",
+                        "It asks to wait {} before trying again; if it happens often, check the account's quota.",
+                        janus_base::text::duration(ms as i64, l)
+                    ),
+                    None => l
+                        .pick(
+                            "稍后再试；一直这样就检查服务商账户的额度。",
+                            "Try again later; if it keeps happening, check the account's quota.",
+                        )
+                        .into(),
+                },
+            ),
+            Fault::Spent => Problem::user(
+                l.pick("模型账户的额度用完了", "The model account's quota is used up"),
+                tr!(
+                    l,
+                    "到 {url} 这个服务商的账户里检查余额和额度。",
+                    "Check the balance and quota of your account at {url}."
                 ),
             ),
             Fault::Unreachable => Problem::user(
@@ -73,10 +150,27 @@ impl Settings {
                 ),
             ),
             Fault::Server(code) => Problem::wait(
-                tr!(l, "模型的服务商出错了（{code}）", "The model's provider failed ({code})"),
+                match code {
+                    Some(code) => tr!(l, "模型的服务商出错了（{code}）", "The model's provider failed ({code})"),
+                    None => tr!(l, "模型的服务商出错了", "The model's provider failed"),
+                },
                 l.pick("这不是你的设置问题，稍后再试。", "This isn't your settings. Try again later."),
             ),
-        })
+            Fault::Cut => Problem::wait(
+                l.pick("模型没答完就断开了", "The model's answer broke off"),
+                l.pick(
+                    "稍后再试；一直这样就检查网络和代理。",
+                    "Try again later; if it keeps happening, check the network and any proxy.",
+                ),
+            ),
+        });
+        match failure.tries {
+            n @ 2.. => {
+                let fix = tr!(l, "试了 {n} 次都没成。{}", "Tried {n} times. {}", p.fix);
+                Problem { fix, ..p }
+            }
+            _ => p,
+        }
     }
 
     /// How to correct an address that answered 404, for the format chosen: the Anthropic SDK
@@ -108,23 +202,35 @@ impl Settings {
     }
 }
 
-/// What `raw` comes down to, `model` the name asked for; none when it is none of the known ones.
-fn fault(raw: &str, model: &str) -> Option<Fault> {
-    let names_model = (!model.is_empty() && raw.contains(model)) || says(raw, &["model_not_found"]);
-    match status(raw) {
-        Some(400 | 404) if names_model => Some(Fault::Model),
-        Some(404) => Some(Fault::Address),
-        Some(401 | 403) => Some(Fault::Key),
-        Some(429) => Some(Fault::Limit),
-        Some(code @ 500..=599) => Some(Fault::Server(code)),
-        Some(_) => None,
-        None => says(
-            raw,
-            &["connection error", "fetch failed", "enotfound", "econnrefused", "etimedout", "request timed out"],
-        )
-        .then_some(Fault::Unreachable),
+impl ModelFailure {
+    /// What it comes down to, `model` the name asked for; none when it is none of the known ones.
+    pub(crate) fn fault(&self, model: &str) -> Option<Fault> {
+        let raw = self.message.as_str();
+        let names_model = (!model.is_empty() && raw.contains(model)) || says(raw, &["model_not_found"]);
+        match self.status.or_else(|| status(raw)) {
+            Some(400 | 404) if names_model => Some(Fault::Model),
+            Some(404) => Some(Fault::Address),
+            Some(401 | 403) => Some(Fault::Key),
+            Some(402) => Some(Fault::Spent),
+            // The sidecar tells a used-up quota from a limit that lifts.
+            Some(429) if self.status.is_some() && !self.passing => Some(Fault::Spent),
+            Some(429) => Some(Fault::Limit),
+            Some(code @ 500..=599) => Some(Fault::Server(Some(code))),
+            Some(_) if self.passing => Some(Fault::Server(None)),
+            Some(_) => None,
+            None if says(raw, &UNREACHABLE) => Some(Fault::Unreachable),
+            None if !self.passing => None,
+            // Said in the middle of an answer that had begun well.
+            None if says(raw, &["rate_limit", "rate limit"]) => Some(Fault::Limit),
+            None if says(raw, &["overloaded", "server_error", "api_error"]) => Some(Fault::Server(None)),
+            None => Some(Fault::Cut),
+        }
     }
 }
+
+/// How the connection says that it never came about.
+const UNREACHABLE: [&str; 6] =
+    ["connection error", "fetch failed", "enotfound", "econnrefused", "etimedout", "request timed out"];
 
 #[cfg(test)]
 mod tests {
@@ -135,6 +241,10 @@ mod tests {
         Settings { api, base_url: url.into(), model: "claude-sonnet-5-5".into(), ..Default::default() }
     }
 
+    fn said(raw: &str) -> ModelFailure {
+        ModelFailure { message: raw.into(), ..Default::default() }
+    }
+
     /// The error of issue #21: an Anthropic-format address ending in /v1, so the SDK asked for
     /// /v1/v1/messages and the gateway listed what it does serve.
     const GATEWAY_404: &str = r#"404 {"error":{"code":null,"message":"magpie serves /v1/chat/completions, /v1/responses, /v1/messages, /v1beta/models/* and /v1beta/interactions","param":null,"type":"not_found_error"}}"#;
@@ -142,31 +252,66 @@ mod tests {
     #[test]
     fn a_404_says_which_part_of_the_address_to_change() {
         let s = settings(ApiKind::Anthropic, "https://gw.example.com/v1/");
-        let p = s.model_error(GATEWAY_404, Lang::Zh);
+        let p = s.model_error(&said(GATEWAY_404), Lang::Zh);
         assert_eq!(p.title, "模型接口的地址不对：https://gw.example.com/v1/v1/messages 不存在（404）");
         assert!(p.fix.contains("末尾的 /v1 去掉，改成 https://gw.example.com。"), "{p:?}");
         assert!(p.detail.starts_with("404 {"), "the provider's words stay in the details: {p:?}");
         assert_eq!(p.actions[0].to, Target::Open { place: Place::Steward, item: None });
 
         let s = settings(ApiKind::OpenAi, "https://gw.example.com");
-        assert!(s.model_error("404 status code (no body)", Lang::En).fix.contains("try https://gw.example.com/v1"));
+        assert!(
+            s.model_error(&said("404 status code (no body)"), Lang::En).fix.contains("try https://gw.example.com/v1")
+        );
         let s = settings(ApiKind::OpenAiResponses, "https://gw.example.com/v1");
-        assert!(s.model_error("404 Not Found", Lang::Zh).fix.contains("服务商要支持所选的格式"));
+        assert!(s.model_error(&said("404 Not Found"), Lang::Zh).fix.contains("服务商要支持所选的格式"));
     }
 
     #[test]
     fn each_kind_of_failure_names_the_setting_to_change() {
         let s = settings(ApiKind::Anthropic, "");
         let model = r#"404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-sonnet-5-5"}}"#;
-        assert!(s.model_error(model, Lang::Zh).title.starts_with("这个接口没有模型「claude-sonnet-5-5」"));
-        assert!(s.model_error(r#"401 {"error":"invalid x-api-key"}"#, Lang::Zh).title.contains("拒绝了密钥"));
-        assert_eq!(s.model_error("429 rate limited", Lang::Zh).owner, Owner::Wait);
+        assert!(s.model_error(&said(model), Lang::Zh).title.starts_with("这个接口没有模型「claude-sonnet-5-5」"));
+        assert!(s.model_error(&said(r#"401 {"error":"invalid x-api-key"}"#), Lang::Zh).title.contains("拒绝了密钥"));
+        assert_eq!(s.model_error(&said("429 rate limited"), Lang::Zh).owner, Owner::Wait);
         assert!(
-            s.model_error("Connection error.", Lang::Zh).title.starts_with("连不上模型接口 https://api.anthropic.com")
+            s.model_error(&said("Connection error."), Lang::Zh)
+                .title
+                .starts_with("连不上模型接口 https://api.anthropic.com")
         );
-        assert!(s.model_error("503 overloaded", Lang::En).title.starts_with("The model's provider failed (503)"));
-        let other = s.model_error("the summary was cut off", Lang::Zh);
+        assert!(
+            s.model_error(&said("503 overloaded"), Lang::En).title.starts_with("The model's provider failed (503)")
+        );
+        let other = s.model_error(&said("the summary was cut off"), Lang::Zh);
         assert_eq!((other.owner, other.detail.as_str()), (Owner::Unknown, "the summary was cut off"));
-        assert_eq!(s.model_error("4040 tokens left", Lang::Zh).owner, Owner::Unknown, "not a status");
+        assert_eq!(s.model_error(&said("4040 tokens left"), Lang::Zh).owner, Owner::Unknown, "not a status");
+    }
+    /// As the sidecar tells it: the status it was answered with, whatever the words begin with
+    /// (the Responses format puts its own before it), and what has none.
+    #[test]
+    fn what_the_sidecar_tells_is_read_whole() {
+        let s = settings(ApiKind::OpenAiResponses, "https://gw.example.com/v1");
+        let failed = |status: Option<u16>, message: &str| ModelFailure {
+            status,
+            message: message.into(),
+            passing: true,
+            tries: 4,
+            ..Default::default()
+        };
+        let p = s.model_error(&failed(Some(502), "janus API error (502): <html>"), Lang::Zh);
+        assert_eq!(p.title, "模型的服务商出错了（502）");
+        assert_eq!(p.fix, "试了 4 次都没成。这不是你的设置问题，稍后再试。");
+        let cut = failed(None, "terminated: other side closed (UND_ERR_SOCKET)");
+        assert_eq!(s.model_error(&cut, Lang::Zh).title, "模型没答完就断开了");
+        let busy = failed(None, r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#);
+        assert_eq!(s.model_error(&busy, Lang::Zh).title, "模型的服务商出错了");
+
+        let limited = failed(Some(429), "429 slow down");
+        let hour = ModelFailure { tries: 1, ms: Some(3_600_000), ..limited.clone() };
+        assert_eq!(s.model_error(&hour, Lang::Zh).fix, "它要求等 1 小时 0 分再试；经常这样就检查账户的额度。");
+        let spent = ModelFailure { passing: false, tries: 1, ..limited };
+        let p = s.model_error(&spent, Lang::Zh);
+        assert_eq!((p.title.as_str(), p.owner), ("模型账户的额度用完了", Owner::User));
+        let refused = ModelFailure { passing: false, ..failed(Some(403), "janus API error (403): no") };
+        assert!(s.model_error(&refused, Lang::Zh).title.contains("拒绝了密钥"));
     }
 }

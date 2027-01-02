@@ -681,7 +681,9 @@ def run(ctx, c):
     # app while it answers goes into that run: the run's one answer answers both.
     agent = start["pid"]
     go = os.path.join(ctx.path("steward-steer"), "go")
-    slow = threading.Thread(target=ask, args=(ctx, f"wait {go}"))
+    # Half way the model's provider fails, and the run waits for it.
+    failing = 'waiting {"message": "502", "status": 502, "passing": true, "tries": 1, "reason": "502", "ms": 1000}'
+    slow = threading.Thread(target=ask, args=(ctx, f"wait {go}-first\n{failing}\nwait {go}"))
     slow.start()
     wait(lambda: ctx.api("GET", "/api/steward?lang=zh")["working"] is not None, "管家在回答", 30)
     c(isinstance(ctx.api("GET", "/api/steward?lang=zh")["workingSince"], int), "管家回答时，视图里写着这一轮从什么时候开始")
@@ -692,6 +694,14 @@ def run(ctx, c):
         app.do("shot steward-thinking")
         c(drawn(app.picture("steward-thinking")),
           f"应用：管家回答时对话里写着想了多久（{st['stewardWorking']}），从服务端给的开始时间算起（steward-thinking.png）")
+    open(f"{go}-first", "w").close()
+    waits = "模型的服务商出错了，等它恢复就接着做…"
+    wait(lambda: ctx.api("GET", "/api/steward?lang=zh")["working"] == waits, "等服务商恢复时写着在等什么", 30)
+    c(ctx.api("GET", "/api/steward?lang=en")["working"] == "The model's provider is failing; going on once it recovers…", "英文也写着")
+    if app:
+        st = app.until(lambda s: (s.get("stewardWorking") or "").startswith(waits), "应用：写着在等服务商恢复", "open steward", "steward-tab", timeout=30)
+        app.do("shot steward-waits")
+        c(drawn(app.picture("steward-waits")), f"应用：等服务商恢复时写着「{st['stewardWorking']}」，还能再发消息（steward-waits.png）")
     before = len(ctx.api("GET", "/api/steward?lang=zh")["messages"])
     added = None
     if app:
