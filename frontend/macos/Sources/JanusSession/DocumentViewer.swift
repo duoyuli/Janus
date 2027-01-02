@@ -147,14 +147,15 @@ struct MarkdownDocumentView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                MDBlocks(nodes: nodes, base: file, style: .document)
+                MDPage(nodes: nodes, base: file)
                     .padding(.horizontal, 32).padding(.vertical, 24)
                     .frame(maxWidth: 880, alignment: .leading)
                     .frame(maxWidth: .infinity)
-                    .selectable()
             }
             .environment(\.openURL, OpenURLAction { url in
-                DocLinks.handle(url, store: store, from: file, source: source) { id in withAnimation { proxy.scrollTo(id, anchor: .top) } }
+                DocLinks.handle(url, store: store, from: file, source: source) { id in
+                    if let place = MDDoc.place(of: id, in: nodes) { withAnimation { proxy.scrollTo(place, anchor: .top) } }
+                }
             })
             .environment(\.docImages, file.flatMap { source.image(doc: $0.path) })
         }

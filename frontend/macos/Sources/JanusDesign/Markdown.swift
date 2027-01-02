@@ -7,8 +7,6 @@ import SwiftUI
 /// the same wherever an agent writes them.
 package struct MDStyle {
     let headings: [ReadingFont]
-    /// Document headings are `#fragment` targets.
-    var document = false
     /// The longest line of its text; less inside a list or a quote, so the right edge stays one.
     var measure = Reading.measure
 
@@ -21,7 +19,7 @@ package struct MDStyle {
     }
 
     /// A document read in its own window: its title, then the headings of a message.
-    package static let document = MDStyle(headings: [.title, .first, .second, .third], document: true)
+    package static let document = MDStyle(headings: [.title, .first, .second, .third])
 
     /// Text under a heading of the page itself (`Font.section`), which it stays below.
     package static let page = MDStyle(headings: [.second, .third])
@@ -228,6 +226,28 @@ package struct MDBlocks: View {
     }
 }
 
+/// The blocks of a whole document, for a scroll view: only those in sight are made. Every block that is there is laid out
+/// again at each step of a scroll, in sight or not, and a document has no end. A block's id is its place among them
+/// (`MDDoc.place`).
+package struct MDPage: View {
+    let nodes: [MDDoc.Node]
+    let base: URL?
+    package init(nodes: [MDDoc.Node], base: URL?) { (self.nodes, self.base) = (nodes, base) }
+
+    package var body: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(nodes.indices, id: \.self) { i in
+                MDBlock(node: nodes[i], base: base, style: .document)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Each for itself: all of them at once would be a new list, which starts over where it is.
+                    .selectable()
+                    .padding(.top, i == 0 ? 0 : MDStyle.gap(nodes[i - 1], nodes[i]))
+            }
+        }
+        .simplified()
+    }
+}
+
 package extension View {
     /// Its Chinese in the simplified face. Left to itself, a comma after a piece of code, or in a line that
     /// starts with a number, came from the traditional one, in the middle of its square (`Typeface`).
@@ -247,8 +267,7 @@ private struct MDBlock: View {
     var body: some View {
         switch node {
         case .heading(let level, let text):
-            let title = words(text, style.heading(level)).foregroundStyle(level >= 5 ? .secondary : .primary)
-            if style.document { title.id(MDDoc.slug(text)) } else { title }
+            words(text, style.heading(level)).foregroundStyle(level >= 5 ? .secondary : .primary)
         case .para(let text):
             words(text, .text)
         case .list(let ordered, let start, let items):
