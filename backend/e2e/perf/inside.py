@@ -103,7 +103,8 @@ def floor_of():
 
 def chosen(only, every):
     """要量的场景，它们要的数据，和它们的下限。"""
-    names, need = [], []
+    # 有了 Agent，应用才算启动完，所以总要有一个团队。
+    names, need = [], ["team"]
     if not only or any(w in scenes.START for w in only):
         names.append(scenes.START)
     here = [s for s in scenes.scenes() if not s.only or s.only == sys.platform]

@@ -428,7 +428,7 @@ class SceneTest(unittest.TestCase):
 
     def test_every_floor_is_measured_with_what_stands_on_it(self):
         names, need, floors = inside.chosen(["改动-打开"], False)
-        self.assertEqual((names, need, floors), (["改动-打开"], ["long_chat"], ["空面板-打开"]))
+        self.assertEqual((names, need, floors), (["改动-打开"], ["team", "long_chat"], ["空面板-打开"]))
 
     def test_a_floor_is_compared_only_when_asked_for(self):
         for only, every in (([], False), ([], True)):
@@ -443,6 +443,10 @@ class SceneTest(unittest.TestCase):
         if sys.platform == "darwin":
             self.assertIn(rare, inside.chosen(["改动"], True)[0])
             self.assertIn(rare, inside.chosen(["铺满"], False)[0])
+
+    def test_there_is_always_an_agent_for_the_app_to_start_with(self):
+        self.assertIn("team", inside.chosen(["管家设置"], False)[1])
+        self.assertIn("team", inside.chosen(["内存"], False)[1])
 
 
 class Taken:
