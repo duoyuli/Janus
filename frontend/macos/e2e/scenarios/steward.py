@@ -15,7 +15,7 @@ import zlib
 from urllib.parse import quote
 
 from app import drawn
-from lib import wait
+from lib import ask_steward, wait
 from stand_in_steward import stand_in_sidecar
 from scenarios import scenario
 
@@ -101,7 +101,7 @@ def system_notifications(ctx, c):
 
 def ask(ctx, *lines):
     """A message to the steward: each line one tool call of the stand-in."""
-    return ctx.api("POST", "/api/steward/messages", {"text": "\n".join(lines)}, timeout=120)
+    return ask_steward(ctx.api, "\n".join(lines))
 
 
 def call(tool, args):
@@ -645,7 +645,7 @@ def run(ctx, c):
     if app:
         app.do("open steward", "steward-tab", f"paste {pic}", "press command-return")
     else:
-        ctx.api("POST", "/api/steward/messages", {"text": "", "images": [{"data": base64.b64encode(PNG).decode(), "name": "截图.png"}]}, timeout=120)
+        ask_steward(ctx.api, "", [{"data": base64.b64encode(PNG).decode(), "name": "截图.png"}])
     wait(lambda: len(ctx.api("GET", "/api/steward?lang=zh")["messages"]) >= before + 2, "图片那条回答了", 60)
     start = json.load(open(os.path.join(ctx.home, "tmp", "steward", "start.json")))
     sent = next(m for m in reversed(ctx.api("GET", "/api/steward?lang=zh")["messages"]) if m["kind"] == "user")

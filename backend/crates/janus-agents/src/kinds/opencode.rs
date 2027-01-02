@@ -153,7 +153,7 @@ fn own_server(id: &str) -> String {
 /// It asks before each tool a script calls, not before the script, by `<server>_<tool>`, and what it asks
 /// Janus names only the script. So Janus's tools are let through here and everything else asks as it did:
 /// what a project's config says for one of its modes goes before what it says for all, so both have the rule.
-/// A mode the project defines with rules of its own still asks, and so does `janus-tools`, on purpose.
+/// A mode the project defines with rules of its own still asks, and so does `janus-mcp-router`, on purpose.
 ///
 /// The commands it runs can read this variable, so the MCP servers, whose addresses carry the
 /// session's token, are left out: they go in `session/new`.

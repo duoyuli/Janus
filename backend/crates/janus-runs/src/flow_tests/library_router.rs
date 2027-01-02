@@ -1,4 +1,4 @@
-//! The library reaches every digital employee through the MCP router (`janus-tools`): no server is
+//! The library reaches every digital employee through the MCP router (`janus-mcp-router`): no server is
 //! handed to a session; the run's router serves them behind `find_tools` and `call_tool`, and its
 //! instructions name each server and its tools. A command server starts on use, shared by the
 //! run's sessions, in the run's working directory and a sandbox of its own, found without starting
@@ -97,7 +97,7 @@ async fn url_servers_are_reached_by_the_router_with_their_values() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Names fit what models take after an agent's `mcp__janus-tools__` prefix; a long or cleaned name
+/// Names fit what models take after an agent's `mcp__janus-mcp-router__` prefix; a long or cleaned name
 /// is cut and ends with a hash of the original, so two tools never share one.
 #[test]
 fn routed_names_fit_and_stay_apart() {
@@ -106,7 +106,7 @@ fn routed_names_fit_and_stay_apart() {
     let long = "a".repeat(40);
     let one = routed_name(&long, "list_open_pull_requests_for_repository");
     let two = routed_name(&long, "list_open_pull_requests_for_organization");
-    assert!(one.len() <= 46 && two.len() <= 46, "{one} {two}");
+    assert!(one.len() <= 41 && two.len() <= 41, "{one} {two}");
     assert_ne!(one, two);
     assert_eq!(one, routed_name(&long, "list_open_pull_requests_for_repository"), "the same every run");
     assert_ne!(routed_name("fs", "read.file"), routed_name("fs", "read_file"), "cleaned names don't collide");
@@ -143,7 +143,7 @@ async fn a_server_deleted_from_the_library_is_gone_from_running_runs() {
 /// transport, and a skill, all for every digital employee. The agent's `session/new` carries none of them: only the run's MCP
 /// router and the board, so the session's tool list does not grow with the library, and no value
 /// reaches the agent. The run record and its events hold none of the values either. Skills reach
-/// Claude Code as a plugin with the one `janus-skills`.
+/// Claude Code as a plugin with the one `janus-skill-router`.
 #[tokio::test(flavor = "multi_thread")]
 async fn library_resources_reach_the_session_only_through_the_routers() {
     let h = harness("mcp-session", &[("lead", false)], json!({}));
@@ -194,7 +194,7 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
         assert!(via.contains(&(server.into(), "mcpRouter".into())), "{server}: {via:?}");
     }
     let bundle = RecordKind::Goal.dirs(&h.runs.k.cfg.layout, &run).bundle("lead");
-    assert!(bundle.join("skills/janus-skills/.skills/notes/SKILL.md").is_file());
+    assert!(bundle.join("skills/janus-skill-router/.skills/notes/SKILL.md").is_file());
     assert!(!bundle.join("skills/notes").exists(), "the skill is not loaded on its own");
     let record = serde_json::to_string(&serde_json::to_value(h.runs.k.db.record(&run).unwrap().unwrap()).unwrap())
         .unwrap()

@@ -1219,7 +1219,7 @@
 "没存上" = "Couldn't save";
 "收集失败" = "Couldn't collect";
 "简报没写成" = "Couldn't write the brief";
-"管家没回上" = "The steward couldn't answer";
+"没发给管家" = "Couldn't send it to the steward";
 "看大图，可以双指缩放或按 ⌘+ ⌘-" = "View larger; pinch or press ⌘+ ⌘- to zoom";
 "大图" = "Large image";
 "读不出这张图片" = "Couldn't read this picture";
@@ -1913,10 +1913,10 @@
 "名称以上面填的为准。" = "The name above wins over the one in here.";
 "每个人都能用，用到时才读。改动从下一次开始生效。" = "Everyone can use these, and reads them only when needed. Changes apply from the next start.";
 "怎样用到资源库" = "How the library is used";
-"Agent 只多看到一项 janus-skills，它列出有哪些 Skill、各自什么时候用。" = "Agents see just one more entry, janus-skills, which lists the skills and when to use each.";
+"Agent 只多看到一项 janus-skill-router，它列出有哪些 Skill、各自什么时候用。" = "Agents see just one more entry, janus-skill-router, which lists the skills and when to use each.";
 "用得上时才读那个 Skill 的完整说明，加得多也不占上下文。" = "A skill is read in full only when it helps, so having many costs no context.";
 "Agent 靠描述找 Skill，描述里写清楚什么时候用。" = "Agents find a skill by its description, so say there when to use it.";
-"Agent 只多看到一个入口 janus-tools，从那里查有哪些工具、调用它们。" = "Agents see just one more entry, janus-tools, to look up the tools and call them.";
+"Janus 自带的工具是 janus。你添加的 MCP 由 janus-mcp-router 转接，Agent 从那里查有哪些工具、调用它们，加得再多也只多这一个入口。" = "janus holds the tools built into Janus. janus-mcp-router connects to the MCP servers you added: agents look up their tools and call them there, one entry however many you add.";
 "第一次用到时服务器才启动，一起做事的几个人共用一份，闲置 10 分钟后停下。" = "A server starts on its first use, is shared by those working together, and stops after 10 idle minutes.";
 "填的值只存在这台电脑上，不进数据库、记录和日志。" = "The values you enter stay on this computer, out of the database, the history and the logs.";
 "填的值只存在这台 Mac 上，不进数据库、记录和日志。" = "The values you enter stay on this Mac, out of the database, the history and the logs.";

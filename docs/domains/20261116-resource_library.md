@@ -1,12 +1,12 @@
 # 资源库
 
-资源库存着用户添加的 Skill 和 MCP 服务器，每一项都给所有人用：数字员工、直接使用的 Agent 和管家。Agent 只看到两个入口：Skill 目录 `janus-skills` 和 MCP 路由 `janus-tools`，资源库再大，会话里也只多这两样。本文的 Run 指一次任务、对话或值班。为什么这样做，见[决策：资源库只经两个路由提供](../decisions/20261223-resource_library.md)；凭据和第三方内容的边界见[安全边界](../operations/20261031-security.md#library)。
+资源库存着用户添加的 Skill 和 MCP 服务器，每一项都给所有人用：数字员工、直接使用的 Agent 和管家。Agent 只看到两个入口：Skill 目录 `janus-skill-router` 和 MCP 路由 `janus-mcp-router`，资源库再大，会话里也只多这两样。本文的 Run 指一次任务、对话或值班。为什么这样做，见[决策：资源库只经两个路由提供](../decisions/20261223-resource_library.md)；凭据和第三方内容的边界见[安全边界](../operations/20261031-security.md#library)。
 
 ```mermaid
 flowchart LR
   来源["新建、本机文件夹、GitHub、推荐"] --> 资源库
-  资源库 -->|开始时把 Skill 复制成资源包| skills["janus-skills：目录"]
-  资源库 -->|开始时记下有哪些服务器| tools["janus-tools：三个工具"]
+  资源库 -->|开始时把 Skill 复制成资源包| skills["janus-skill-router：目录"]
+  资源库 -->|开始时记下有哪些服务器| tools["janus-mcp-router：三个工具"]
   skills --> Agent
   tools --> Agent
   tools -->|调用时才启动或连接| 服务器["MCP 服务器"]
@@ -15,7 +15,7 @@ flowchart LR
 <a id="resources"></a>
 ## 资源
 
-一项资源是一个 [`Resource`](../../backend/crates/janus-library/src/lib.rs)。类型、来源和版本都是字段，不从 id 读出；同类里名字唯一，就是 Agent 看到的名字。`janus`、`janus-tools` 和 `janus-skills` 留给 Janus。
+一项资源是一个 [`Resource`](../../backend/crates/janus-library/src/lib.rs)。类型、来源和版本都是字段，不从 id 读出；同类里名字唯一，就是 Agent 看到的名字。`janus`（Janus 内置的工具）、`janus-mcp-router`（转接资源库的 MCP 服务器）和 `janus-skill-router`（列出资源库的 Skill）留给 Janus；名字被占用之前就叫这个的服务器和 Skill 照常能用，改名时才要避开。
 
 - 修改一次只做一件，页面上的操作和后台检查不会交叉。
 - Skill 的内容按哈希存放，存下就不再改：编辑和更新都是新的一份，没有资源用到的旧内容会清掉（[`skill/store.rs`](../../backend/crates/janus-library/src/skill/store.rs)）。
@@ -56,14 +56,14 @@ flowchart LR
 - **Skill 固定在开始时**：每个成员的 Skill 复制成自己的资源包，之后改资源库不影响这个 Run。换到另一种 Agent 时按新 Agent 读取的位置重新放，内容仍是开始时的那一版（[`rebundle`](../../backend/crates/janus-library/src/deliver.rs)）。例外是[代码模式](#mcp_router_code)：`code.js` 不从副本读，资源库里这个 Skill 改了或删了，正在进行的 Run 的脚本就调不到它。
 - **MCP 服务器只固定「有哪些」**：后来添加的不会进来；怎样运行看资源库现在的设置，所以改了密钥，正在进行的 Run 也用得上；改的时候正在运行的服务器会停掉，下次调用重新启动（[`Sessions::routed_servers`](../../backend/crates/janus-session/src/router/mod.rs)）。
 - 对话和任务一样固定；中途加入任务的人，按加入时的资源库固定。值班一直开着，每次开工用资源库现在的，见[值班](20261121-loops.md#watcher_settings)。管家不走会话参数，把两个路由做成自己的工具，也用现在的，见[管家](20261202-steward.md#library)。
-- 不能连 HTTP MCP 的 Agent 拿不到 `janus-tools`，也就没有资源库的服务器。每一项给没给、没给的原因都记进事件。
+- 不能连 HTTP MCP 的 Agent 拿不到 `janus-mcp-router`，也就没有资源库的服务器。每一项给没给、没给的原因都记进事件。
 
 Agent 自带的 Skill 和 MCP，以及工作目录里的项目 Skill，由 Agent 自己决定，不归资源库管。例外是 Codex 操作电脑的程序：会话自带了它，就不再给资源库里的同一个。
 
 <a id="skill_router"></a>
 ## Skill 目录
 
-资源包里的 Skill 放在隐藏目录下，Agent 自己扫描不到，只看到一个 `janus-skills`（[`skill/router.rs`](../../backend/crates/janus-library/src/skill/router.rs)）。
+资源包里的 Skill 放在隐藏目录下，Agent 自己扫描不到，只看到一个 `janus-skill-router`（[`skill/router.rs`](../../backend/crates/janus-library/src/skill/router.rs)）。
 
 - 它的描述是 Agent 唯一一直看得到的部分，所以先写何时读它，再尽量多列名字和描述片段。各家对描述有长度上限，超过会被拒绝或截断。
 - 正文是目录：不大时逐行列出每个 Skill；大了只列名字，描述放进 `catalog.txt` 让 Agent 用 grep 找，读一次的开销就不随资源库增长。
@@ -77,7 +77,7 @@ Agent 自带的 Skill 和 MCP，以及工作目录里的项目 Skill，由 Agent
 <a id="mcp_router"></a>
 ## MCP 路由
 
-每个 Run 有自己的 `janus-tools`（[`McpRouter`](../../backend/crates/janus-session/src/router/mod.rs)）。不管背后有多少服务器，Agent 只看到三个工具：`find_tools` 找，`call_tool` 调用一个，`run_code` 用脚本调用几个。背后有什么，写在它的自我介绍（MCP 的 `instructions`）和 `find_tools` 的说明里（[`router/say.rs`](../../backend/crates/janus-session/src/router/say.rs)）。
+每个 Run 有自己的 `janus-mcp-router`（[`McpRouter`](../../backend/crates/janus-session/src/router/mod.rs)）。不管背后有多少服务器，Agent 只看到三个工具：`find_tools` 找，`call_tool` 调用一个，`run_code` 用脚本调用几个。背后有什么，写在它的自我介绍（MCP 的 `instructions`）和 `find_tools` 的说明里（[`router/say.rs`](../../backend/crates/janus-session/src/router/say.rs)）。
 
 - **用到才启动，同一个 Run 共用一个**，闲置一阵停掉，下次调用再启动。所以会记状态的服务器（浏览器、终端），状态在这个 Run 的会话之间共享。Run 停止、失败或中断时全部停掉；交付后留着，供用户接着提要求。
 - **看介绍、找工具不用启动服务器**：每个服务器记着上次列出的工具（名片，[`Card`](../../backend/crates/janus-library/src/mcp/cards.rs)），只有从没列过的，或名片里找不到要调用的工具时，才启动去问。

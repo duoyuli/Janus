@@ -64,7 +64,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
         !rules.contains("```json")
             && !rules.contains("Collaboration tools")
             && !rules.contains("janus.board_post")
-            && !rules.contains("janus-skills"),
+            && !rules.contains("janus-skill-router"),
         "{rules}"
     );
     let say = tool_instructions(

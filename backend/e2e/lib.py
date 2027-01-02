@@ -274,6 +274,22 @@ def wait(pred, what, timeout=60.0, every=0.2):
     raise Failure(f"等待超时（{timeout:.0f} 秒）：{what}" + (f"；最后一次出错：{last}" if last else ""))
 
 
+def ask_steward(api, text, images=(), timeout=120):
+    """`text` written to the steward in the app's conversation, and its reply once there (the message, as the
+    conversation shows it): the request itself only keeps what is said. `api` is a server's or a scenario's."""
+    said = api("POST", "/api/steward/messages", {"text": text, "images": list(images)})["id"]
+
+    def reply():
+        messages = api("GET", "/api/steward?lang=zh")["messages"]
+        at = next((i for i, m in enumerate(messages) if m["id"] == said), None)
+        if at is None:
+            raise Failure("对话清空了，这句没有回答")
+        if messages[at]["delivery"]:
+            raise Failure(f"管家{messages[at]['delivery']['text']}")
+        return next((m for m in messages[at + 1:] if m["kind"] == "reply"), None)
+    return wait(reply, f"管家回答「{text[:40]}」", timeout, every=0.05)
+
+
 class ApiError(Exception):
     """A refused request: its status, its words as one line (`message`) and the problem behind
     them (`{"error": Problem, "message": …}`)."""
@@ -570,7 +586,7 @@ class Fake:
         for line in self.calls().splitlines():
             if line.startswith("mcp "):
                 for s in json.loads(line[4:]):
-                    if s.get("name") != "janus-tools" and re.search(rf"/mcp/(run|solo)/{re.escape(run)}/", s.get("url", "")):
+                    if s.get("name") != "janus-mcp-router" and re.search(rf"/mcp/(run|solo)/{re.escape(run)}/", s.get("url", "")):
                         out.append(s["url"])
         return out
 

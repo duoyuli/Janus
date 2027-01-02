@@ -16,7 +16,7 @@
 //!   rmcp's (`oauth`), its callback on the loopback listener only.
 
 #[cfg(test)]
-mod connect_tests;
+pub(crate) mod connect_tests;
 #[cfg(test)]
 mod restart_tests;
 use crate::Source;

@@ -18,6 +18,7 @@ import Testing
         "Composer.swift",  // the send key, a setting over the list; the arrows, Tab, ↩ and Esc of its suggestions
         "Controls.swift",  // space on a switch
         "Dialogs.swift",  // Esc as the No of a question
+        "DiffLines.swift",  // the arrows from line to line of a diff, ↩ and space on one as on any button
         "ProjectDrag.swift",  // Esc lets go of what is dragged
         "ZoomImage.swift",  // the picture's keys of the list, while its popover has the keyboard
     ]

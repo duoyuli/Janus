@@ -159,7 +159,7 @@ impl Solos {
         let (title, id, stands) = (one_line(&row_title(row, l), 80), &row.id, self.stands(by, row)?);
         let mut line =
             tr!(l, "- 「{title}」（{id}，{who}）：{from}{stands}", "- “{title}” ({id}, {who}): {from}{stands}");
-        if let Some(left) = self.left_of(row)?.filter(|left| left.files > 0) {
+        if let Some(left) = self.left_of(&row.id)?.filter(|left| left.files > 0) {
             let n = left.files;
             line.push_str(&tr!(l, "；{n} 个文件不在用户的分支上", "; files not on the user's branch: {n}"));
         }
@@ -451,9 +451,9 @@ impl Solos {
             .collect()
     }
 
-    /// What the copy of chat `row` has that the person's branch does not, as last looked at.
-    fn left_of(&self, row: &RecordRow) -> Result<Option<ChatChanges>> {
-        let last = self.k.db.latest_event(&row.id, EventKind::ChatChanges)?.and_then(|e| e.data);
+    /// What the copy of chat `id` has that the person's branch does not, as last looked at.
+    pub(crate) fn left_of(&self, id: &str) -> Result<Option<ChatChanges>> {
+        let last = self.k.db.latest_event(id, EventKind::ChatChanges)?.and_then(|e| e.data);
         Ok(last.and_then(|d| serde_json::from_value(d).ok()))
     }
 }

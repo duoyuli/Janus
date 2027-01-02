@@ -11,12 +11,14 @@ pub mod crew;
 pub mod in_project;
 pub mod kind;
 mod quota;
+mod turn_git;
 
 use self::copy::ChatCopy;
 use crate::Solos;
 use crate::dispatch::Look;
 use janus_model::record::SoloKind;
 
+use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::layout::{Layout, RecordDirs};
 use janus_kernel::records::{RecordRow, RecordsDb};
@@ -70,6 +72,8 @@ pub struct SoloState {
     pub status: RecordStatus,
     /// What else works in that folder, as the person was last told.
     pub(crate) beside: Option<String>,
+    /// What git shows of the turn it is in, for a chat of the steward's.
+    turn: turn_git::TurnSeen,
 }
 
 /// What a Solo is made of, from its creation or its record.
@@ -127,6 +131,18 @@ impl Solo {
     pub fn holds_agents(&self) -> bool {
         let st = self.hub.st.lock().unwrap();
         st.status.is_active() || !st.sessions.is_empty()
+    }
+
+    /// Look at where this chat works, off the async workers; `what` says what for where that fails.
+    fn looked_at(&self, what: &'static str, look: fn(&Solos, &Solo) -> Result<()>) -> Before {
+        let solos = self.solos().filter(|_| self.kind == SoloKind::Chat);
+        let Some((solos, me)) = solos.and_then(|s| Some((s.clone(), s.solo(&self.hub.id)?))) else {
+            return Box::pin(std::future::ready(()));
+        };
+        Box::pin(async move {
+            let looked = tokio::task::spawn_blocking(move || look(&solos, &me)).await;
+            janus_base::config::logged(looked.map_err(Into::into).and_then(|r| r), what);
+        })
     }
 
     /// Whether an agent its own handed work to is still at it: it may be after the turn.
@@ -219,13 +235,9 @@ impl Holder for Solo {
                 janus_base::config::logged(looked.map_err(Into::into), "looking whether dispatched work was merged");
             });
         }
-        let solos = self.solos().filter(|_| self.in_persons_folder());
-        let Some((solos, me)) = solos.and_then(|s| Some((s.clone(), s.solo(&self.hub.id)?))) else {
-            return Box::pin(std::future::ready(()));
-        };
-        Box::pin(async move {
-            let begins = tokio::task::spawn_blocking(move || solos.begins_in_folder(&me)).await;
-            janus_base::config::logged(begins.map_err(Into::into), "seeing who else works in a chat's folder");
+        self.looked_at("looking at a chat's folder as its turn begins", |solos, me| {
+            solos.begins_in_folder(me);
+            solos.turn_found(me)
         })
     }
 

@@ -44,6 +44,9 @@ use std::sync::{Arc, Mutex};
 
 pub mod agent;
 pub mod api;
+mod brief_news;
+#[cfg(test)]
+mod brief_news_tests;
 mod briefs;
 pub mod channels;
 mod config;

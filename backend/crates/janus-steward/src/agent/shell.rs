@@ -1,18 +1,20 @@
 //! The steward's shell: the conversation's agent runs a command on this computer as the person, in
 //! their own shell (`sys::in_terminal`), home folder and shell setup, as a new terminal would. Only its agent has
 //! it (`Job::may_use`), and always, once the person consented. A command runs as soon as it is
-//! called, done then reported: each goes in the activity under the reply (`RanLog`), without its
+//! called: each goes in the activity under the reply (`RanLog`) before it starts, without its
 //! output, and nothing of it can be undone. It runs as the head of its own family of processes, which
 //! ends at its time limit or with the conversation (cleared, or the consent withdrawn).
 
 use crate::Steward;
-use crate::agent::tools::{log_by, tool};
+use crate::agent::tools::{note_call, tool};
 use crate::agent::work::Wake;
-use crate::store::activity::{ActivityData, RanEnd, RanLog};
+use crate::store::StewardDb;
+use crate::store::activity::{Activity, ActivityData, RanEnd, RanLog};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::process::StartAsync;
 use janus_base::tr;
+use janus_base::util::now_ms;
 use serde_json::{Value, json};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -85,9 +87,10 @@ impl Steward {
         if command.is_empty() {
             bail!(tr!(l, "command 不能是空的", "command cannot be empty"));
         }
+        let ended = || tr!(l, "对话已经结束，没有运行", "The conversation has ended; it did not run");
         let stops = &self.state.talking.stops;
         if stops.stopped(wake.era) {
-            bail!(tr!(l, "对话已经结束，没有运行", "The conversation has ended; it did not run"));
+            bail!(ended());
         }
         let secs = args["timeout_secs"].as_u64().unwrap_or(TIMEOUT_DEFAULT).clamp(1, TIMEOUT_MAX);
         let home = &self.k.cfg.host_home;
@@ -97,8 +100,22 @@ impl Steward {
         };
         let mut cmd = tokio::process::Command::from(janus_base::sys::in_terminal(command, home).with_context(cannot)?);
         cmd.current_dir(home).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+        // On record before it runs: were Janus stopped meanwhile, a command that cannot be taken back
+        // would otherwise be run again by whoever goes on.
+        let log =
+            |end, ms| ActivityData::Ran(RanLog { command: janus_base::text::clip(command, COMMAND_KEPT), end, ms });
+        let mut row = Activity::new(log(None, 0), wake.by.clone(), now_ms());
+        if !note_call(self, &row, true)? {
+            bail!(ended());
+        }
         let started = Instant::now();
-        let (mut child, family) = cmd.start_family().with_context(cannot)?;
+        let (mut child, family) = match cmd.start_family() {
+            Ok(begun) => begun,
+            Err(e) => {
+                self.k.db.remove_activity(&row.id)?;
+                return Err(e).with_context(cannot);
+            }
+        };
         let out = tokio::spawn(read_stream(child.stdout.take().context("no stdout")?));
         let err = tokio::spawn(read_stream(child.stderr.take().context("no stderr")?));
         let end = tokio::select! {
@@ -121,14 +138,8 @@ impl Steward {
             tokio::time::timeout(Duration::from_secs(2), h).await.ok().and_then(Result::ok).unwrap_or_default()
         };
         let (stdout, stderr) = (read(out).await, read(err).await);
-        {
-            // As every tool's log line: only while the consent holds.
-            let _acting = self.state.acting.lock().unwrap();
-            if self.steward_settings().is_ok_and(|s| self.steward_ready(&s)) {
-                let log = RanLog { command: janus_base::text::clip(command, COMMAND_KEPT), end: end.clone(), ms };
-                log_by(self, ActivityData::Ran(log), wake.by.clone())?;
-            }
-        }
+        row.data = log(Some(end.clone()), ms);
+        note_call(self, &row, false)?;
         let secs_taken = format!("{:.1}", ms as f64 / 1000.0);
         let head = match &end {
             RanEnd::Exited { code } => tr!(l, "退出码 {code}（{secs_taken} 秒）", "Exit code {code} ({secs_taken}s)"),

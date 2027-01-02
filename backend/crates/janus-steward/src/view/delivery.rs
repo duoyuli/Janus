@@ -8,7 +8,7 @@ use super::*;
 pub(super) fn delivery(to: ChannelKind, d: Delivery, l: Lang) -> Option<Value> {
     let name = to.name(l);
     match (d, why_unsent(to, d, l)) {
-        (Delivery::Pending | Delivery::Sending, _) => None,
+        (Delivery::Pending | Delivery::Again | Delivery::Sending, _) => None,
         (Delivery::Merged, _) => Some(json!({ "ok": true, "text": merged(name, l) })),
         (_, None) => Some(json!({ "ok": true, "text": tr!(l, "已发回{name}", "Sent to {name}") })),
         (_, Some(why)) => {
@@ -28,14 +28,14 @@ pub(crate) fn brief_delivery(sent: Sent, l: Lang) -> String {
 pub(crate) fn note_delivery(sent: Sent, l: Lang) -> Value {
     let (name, d) = (sent.channel.name(l), sent.outcome);
     match (d, why_unsent(sent.channel, d, l)) {
-        (Delivery::Pending | Delivery::Sending, _) if sent.channel.traits().window.is_some() => {
+        (Delivery::Pending | Delivery::Again | Delivery::Sending, _) if sent.channel.traits().window.is_some() => {
             json!({ "ok": false, "text": tr!(
                 l,
                 "还没发到{name}：{name}只在你说话后的 24 小时内能发，你下次在{name}里说话时先发它",
                 "Not in {name} yet: {name} takes it only within 24 hours of your last message; it goes first when you next write there"
             ) })
         }
-        (Delivery::Pending | Delivery::Sending, _) => {
+        (Delivery::Pending | Delivery::Again | Delivery::Sending, _) => {
             json!({ "ok": false, "text": tr!(l, "还没发到{name}，连上后就发", "Not in {name} yet; it goes once {name} can be reached") })
         }
         (Delivery::Merged, _) => json!({ "ok": true, "text": merged(name, l) }),
@@ -53,7 +53,7 @@ fn merged(name: &str, l: Lang) -> String {
 pub(super) fn why_unsent(to: ChannelKind, d: Delivery, l: Lang) -> Option<String> {
     let name = to.name(l);
     Some(match d {
-        Delivery::Pending | Delivery::Sending | Delivery::Sent | Delivery::Merged => return None,
+        Delivery::Pending | Delivery::Again | Delivery::Sending | Delivery::Sent | Delivery::Merged => return None,
         Delivery::Settled => tr!(l, "已经处理过了", "it was dealt with already"),
         Delivery::Partial => tr!(l, "只发出了前面一部分", "only its first part went"),
         Delivery::Expired => tr!(l, "已超过 24 小时", "more than 24 hours later"),
@@ -66,15 +66,16 @@ pub(super) fn why_unsent(to: ChannelKind, d: Delivery, l: Lang) -> Option<String
     })
 }
 
-/// Why a message from channel `from` got no answer; none while it waits for one.
-pub(super) fn unanswered_because(from: ChannelKind, d: Delivery, l: Lang) -> Option<Value> {
+/// Why a message the person wrote got no answer; none while it waits for one.
+pub(super) fn unanswered_because(from: Via, d: Delivery, l: Lang) -> Option<Value> {
     let why = match d {
         Delivery::Partial => return None,
+        Delivery::Failed => tr!(l, "管家出错了", "the steward failed"),
         Delivery::Interrupted => {
             tr!(l, "Janus 中途停了，这条不再回答", "Janus stopped meanwhile; it is not answered")
         }
         // The rest failed as a reply would have.
-        _ => why_unsent(from, d, l)?,
+        _ => why_unsent(from.channel()?, d, l)?,
     };
     Some(json!({ "ok": false, "text": tr!(l, "没回答：{why}", "Not answered: {why}") }))
 }

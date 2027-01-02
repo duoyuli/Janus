@@ -178,9 +178,9 @@ def setup(ctx, c):
     c("[完成] T1" in board and "[完成] T2" in board, "研发完成，质量工程师（Claude 替身）接着做完")
     sessions = [line for line in fake.calls().splitlines() if line.startswith("mcp ") and f"/mcp/run/{run.id}/" in line and '/T1"' in line]
     servers = json.loads(sessions[-1][len("mcp "):]) if sessions else []
-    c(sorted(x["name"] for x in servers) == ["janus", "janus-tools"], f"T1 的 session/new 只有看板和 janus-tools：{[x['name'] for x in servers]}")
+    c(sorted(x["name"] for x in servers) == ["janus", "janus-mcp-router"], f"T1 的 session/new 只有看板和 janus-mcp-router：{[x['name'] for x in servers]}")
     c(SECRET not in sessions[-1] and "Bearer good" not in sessions[-1] and http_base not in sessions[-1], "MCP 的地址和值都不进 session/new")
-    router = next((x for x in servers if x["name"] == "janus-tools"), None)
+    router = next((x for x in servers if x["name"] == "janus-mcp-router"), None)
     path = "/" + router["url"].split("/", 3)[3]
     def rpc(method, params, at=path):
         return ctx.api("POST", at, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})["result"]

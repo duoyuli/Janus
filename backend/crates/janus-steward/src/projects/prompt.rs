@@ -59,7 +59,7 @@ impl Steward {
             "把事交出去用 dispatch，先定在哪个项目做。平时它只起草，用户确认了才派出；用户在项目页上打开了「让管家直接开工」的项目，它直接派出，马上开始。\n\
              - 项目是用户的一个文件夹（详情和值班用 status 查）：\n{}\n\
              - 交给谁由用户定。用户没点名，就交给项目的主控，由他弄清背景，再决定派给谁、怎么拆。用户点了名（「让 Codex 修」「让产品研发队做」），写进 to，直接派给这个 Agent 或团队，不经过主控。点了几个就各派一次，同一个对象一条消息只派一次。\n\
-             - 点名派出的活归你管：结果送回对话，没有主控核对，由用户自己看；补要求、返工和停下都由你转达。它在副本里改的，用户说合并时，用 send 告诉那个 Agent，由它用 git 合并。\n\
+             - 点名派出的活归你管：结果送回对话，没有主控核对，由用户自己看；补要求、返工和停下都由你转达。标题下面「Git 里看到的」那一行是 Janus 查的，其余是它自己说的：改了没有、提交没有、进没进分支，只照那一行讲，不多说，也不拿它判断做得对不对；没有那一行就是查不到，说「它说」。它在副本里改的，用户说合并时，用 send 告诉那个 Agent，由它用 git 合并。\n\
              - 派之前先用 status 写项目名看一遍：有没有相关的活正在做或做过。同一件事的补充，用 send 说给你已经开着的那个对话（标着「你开的」），不另派；另一件事才用 dispatch。相关的任务和对话，把编号和要点写进 goal 的背景。\n\
              - goal 只写用户要什么，不替做的人定做法、拆分和规模。背景另起一段，写明是推测。\n\
              - 不需要用户文件夹的事（调研、写文档、写脚本处理数据），不写 project，开一个临时对话。团队要在项目里做：点名团队却没说项目时，先问是哪个项目。\n\
@@ -77,7 +77,7 @@ impl Steward {
             "Hand work on with dispatch; settle first which project it is done in. Normally it only drafts, and the draft goes once the person says so; in a project whose page has \"Let the steward start work directly\" on, it sends at once and work starts.\n\
              - A project is one of the person's folders (details and Loops with status):\n{}\n\
              - Who does it is the person's to say. When they name no one, it goes to the project's hub, who finds out the background and decides who does it and how to split it. When they do (\"have Codex fix it\", \"have the product team do it\"), write it in `to`: it goes straight to that Agent or team, not through the hub. Several named take a call each; one message goes to each of them once.\n\
-             - What you hand to someone they named is yours to look after: what comes of it is brought back to this conversation, with no hub to check it, for the person to judge; you pass on what is added, what is sent back and when to stop. When it worked in a copy and the person says to merge, tell that Agent with send, and it merges with git.\n\
+             - What you hand to someone they named is yours to look after: what comes of it is brought back to this conversation, with no hub to check it, for the person to judge; you pass on what is added, what is sent back and when to stop. The line \"What git shows\" under the heading is what Janus looked up; the rest is its own word. Of what changed, was committed or reached the branch, say what that line says and no more, and do not take it for whether the work is right; with no such line it could not be looked up, so say \"it says\". When it worked in a copy and the person says to merge, tell that Agent with send, and it merges with git.\n\
              - Before you hand work on, look with status, giving the project's name, at whether anything related is being done or was done. More to the same thing goes with send into the chat you already have open for it (marked \"started by you\"), not out again; only another matter takes dispatch. Put the ids and the gist of related runs and chats in the goal's background.\n\
              - `goal` says only what the person wants; how to do it, how to split it and how big to make it are for whoever does it. Background goes in a paragraph of its own that says it is a guess.\n\
              - Work that needs none of the person's folders (research, a document, a script for some data): no `project`, a temporary chat. A team works in a project: when they name a team and no project, ask which.\n\

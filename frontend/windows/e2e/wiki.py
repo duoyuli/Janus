@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 import host_windows
 from app import drawn
-from lib import wait
+from lib import ask_steward, wait
 from scenarios import fits, leave, scenario
 from stewarding import begin, call, set_up
 
@@ -163,10 +163,10 @@ def wiki(ctx, c):
     app.until(lambda s: len(items(s["stewardWikiPage"])) == 2, "撤销也能再撤回来")
 
     # What the steward would change of the person's words it suggests.
-    ctx.api("POST", "/api/steward/messages", {"text": "\n".join([
+    ask_steward(ctx.api, "\n".join([
         call("edit_page", {"page": "官网改版", "update": [{"id": "i1", "text": "首页稿子定了", "why": "你说客户点头了"}]}),
         call("edit_page", {"page": "官网改版", "retract": [{"id": "i2", "why": "张三已经确认"}]}),
-        call("add_follow_up", {"text": "把终稿发给张三", "page": "官网改版"})])}, timeout=120)
+        call("add_follow_up", {"text": "把终稿发给张三", "page": "官网改版"})]))
     app.do("click 张三")
     st = app.until(lambda s: opened(s, "人/张三") and len(s["steward"]["wiki"]["suggestions"]) == 2, "两条建议")
     line = st["steward"]["wiki"]["suggestions"][0]
@@ -276,7 +276,7 @@ def wiki_files(ctx, c):
     # A private page with a byte order mark, as PowerShell writes one.
     pages.write("体检", b"\xef\xbb\xbf" + "---\r\nprivate: true\r\n---\r\n# 体检\r\n\r\n- 血压偏高\r\n".encode())
     app.until(lambda s: "体检" in s["clickable"], "别处建的页出现在列表里", "reload")
-    ctx.api("POST", "/api/steward/messages", {"text": call("read_page", {"page": "体检"})}, timeout=120)
+    ask_steward(ctx.api, call("read_page", {"page": "体检"}))
     said = server.view()["messages"][-1]["text"]
     c(pages.page("体检")["private"] and "私有页" in said and "血压" not in said, f"它是私有页，管家读不到（{said}）")
 

@@ -78,12 +78,12 @@ async fn a_hit_comes_with_what_was_said_around_it() {
 #[tokio::test]
 async fn what_waits_for_its_answer_is_not_found() {
     let (app, d) = ready("earlier-unanswered");
-    let failed = app.steward_message(typed(json!({ "text": "青禾印务的电话\nfail 断网" }))).await;
+    let failed = crate::testkit::answered(&app, typed(json!({ "text": "青禾印务的电话\nfail 断网" }))).await;
     assert!(failed.is_err());
     let go = d.join("go");
     let ask = |text: String| {
         let app = app.clone();
-        tokio::spawn(async move { app.steward_message(typed(json!({ "text": text }))).await.unwrap() })
+        tokio::spawn(async move { crate::testkit::answered(&app, typed(json!({ "text": text }))).await.unwrap() })
     };
     let first = ask(format!("青禾印务报价多少\nwait {}\nanswer 三千", go.display()));
     crate::tests::until_doing(&app, Job::Reply).await;

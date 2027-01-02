@@ -15,6 +15,8 @@ use rusqlite::{Transaction, params};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
+pub(crate) mod skill_router;
+
 /// Before the database opens: from version 14 on it lives in `data/`. A database still at the
 /// top of the home moves there with its WAL files, renamed, nothing rewritten. The main file goes
 /// last, so a move cut short is finished the next time.
@@ -148,7 +150,7 @@ impl Relocation {
             rename_projects(dir, &self.workdirs, home);
         }
         for dir in own_files {
-            changed += rewrite_files(dir, &map)?;
+            changed += rewrite_files(dir, &|text| replace_paths(text, &map))?;
         }
         for (repo, path) in &self.worktrees {
             if path.exists() {
@@ -446,8 +448,9 @@ fn rename_projects(projects: &Path, workdirs: &[(PathBuf, PathBuf)], home: &Path
 const MAX_REWRITE: u64 = 64 * 1024 * 1024;
 
 /// Paths in files processes wrote for themselves: every text file under `dir` that names an old
-/// path, and every symbolic link pointing at one. Other files are left as they are.
-fn rewrite_files(dir: &Path, map: &[(String, String)]) -> Result<usize> {
+/// path, and every symbolic link pointing at one, as `new` writes them (`replace_paths`). Other files
+/// are left as they are.
+fn rewrite_files(dir: &Path, new: &dyn Fn(&str) -> Option<String>) -> Result<usize> {
     let mut changed = 0;
     let Ok(entries) = std::fs::read_dir(dir) else { return Ok(0) };
     for e in entries.flatten() {
@@ -455,19 +458,19 @@ fn rewrite_files(dir: &Path, map: &[(String, String)]) -> Result<usize> {
         let Ok(kind) = e.file_type() else { continue };
         if kind.is_symlink() {
             let Ok(target) = std::fs::read_link(&path) else { continue };
-            if let Some(new) = replace_paths(&target.written(), map) {
+            if let Some(target) = new(&target.written()) {
                 janus_base::sys::remove_link(&path)?;
-                janus_base::sys::link(new, &path)?;
+                janus_base::sys::link(target, &path)?;
                 changed += 1;
             }
         } else if kind.is_dir() {
-            changed += rewrite_files(&path, map)?;
+            changed += rewrite_files(&path, new)?;
         } else if kind.is_file()
             && e.metadata().is_ok_and(|m| m.len() <= MAX_REWRITE)
             && let Ok(text) = std::fs::read_to_string(&path)
-            && let Some(new) = replace_paths(&text, map)
+            && let Some(text) = new(&text)
         {
-            std::fs::write(&path, new)?;
+            std::fs::write(&path, text)?;
             changed += 1;
         }
     }

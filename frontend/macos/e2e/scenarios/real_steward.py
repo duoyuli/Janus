@@ -18,7 +18,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote
 
-from lib import wait
+from lib import ask_steward, wait
 from scenarios import scenario
 from scenarios.steward import PNG, same_view, shot
 
@@ -164,7 +164,7 @@ def real_steward(ctx, c):
             ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": model.url, "model": "stand-in", "key": "sk-e2e-not-a-key"})
             ctx.api("POST", "/api/steward/consent", {"agree": True})
             # The first message installs the sidecar from npm, then is answered through it.
-            ctx.api("POST", "/api/steward/messages", {"text": "你好"}, timeout=600)
+            ask_steward(ctx.api, "你好", timeout=600)
             asked = list(model.others)
             tools = [sorted(t["function"]["name"] for t in b.get("tools", [])) for b in asked]
             c(len(asked) == 1, f"真实的 sidecar 装好后回答了第一句话，模型只收到 1 次请求（{len(asked)} 次）")
@@ -179,7 +179,7 @@ def real_steward(ctx, c):
             # A picture sent to the steward reaches the model through the real pi SDK, as an
             # image part of the person's message.
             png = base64.b64encode(PNG).decode()
-            ctx.api("POST", "/api/steward/messages", {"text": "这是什么", "images": [{"data": png, "name": "a.png"}]}, timeout=120)
+            ask_steward(ctx.api, "这是什么", [{"data": png, "name": "a.png"}], timeout=120)
             last = [m for m in model.others[-1]["messages"] if m["role"] == "user"][-1]
             parts = last["content"] if isinstance(last["content"], list) else []
             urls = [p.get("image_url", {}).get("url", "") for p in parts if p.get("type") == "image_url"]
@@ -187,7 +187,7 @@ def real_steward(ctx, c):
 
             # Too long for the model: the real sidecar folds the older conversation into a summary
             # the model writes, asks once more with it first, and Janus keeps and shows it.
-            ctx.api("POST", "/api/steward/messages", {"text": "上下文太长了"}, timeout=120)
+            ask_steward(ctx.api, "上下文太长了", timeout=120)
             again = json.dumps(model.others[-1]["messages"], ensure_ascii=False)
             c(len(model.folds) == 1 and "<summary>" in again and "用户发过一张图片" in again,
               f"模型说太长了之后，sidecar 请它写了一次摘要（{len(model.folds)} 次），带着摘要重新问了一次")
@@ -199,7 +199,7 @@ def real_steward(ctx, c):
             # The same, in OpenAI Responses: requests go to <address>/responses, the picture an
             # input_image part.
             ctx.api("PUT", "/api/steward/settings", {"api": "openai_responses"})
-            ctx.api("POST", "/api/steward/messages", {"text": "这又是什么", "images": [{"data": png, "name": "b.png"}]}, timeout=120)
+            ask_steward(ctx.api, "这又是什么", [{"data": png, "name": "b.png"}], timeout=120)
             c(len(model.responses) == 1, f"换成 OpenAI Responses 后请求发到「地址/responses」（{len(model.responses)} 次）")
             said = [i for i in (model.responses[-1]["input"] if model.responses else []) if i.get("role") == "user"]
             parts = said[-1]["content"] if said and isinstance(said[-1]["content"], list) else []
@@ -213,7 +213,7 @@ def real_steward(ctx, c):
             # told not to think.
             root = model.url.removesuffix("/v1")
             ctx.api("PUT", "/api/steward/settings", {"api": "anthropic", "baseUrl": root})
-            ctx.api("POST", "/api/steward/messages", {"text": "想一想再说"}, timeout=120)
+            ask_steward(ctx.api, "想一想再说", timeout=120)
             asked = model.anthropic[-1] if model.anthropic else {}
             thinks = asked.get("thinking") or {}
             c((thinks.get("type"), thinks.get("budget_tokens")) == ("enabled", 16384) and asked.get("max_tokens") == 8192 + 16384,
@@ -221,7 +221,7 @@ def real_steward(ctx, c):
             last = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]
             c(last["text"] == "想好了", f"模型的思考没有进回答，回答只有正文（{last['text']}）")
             ctx.api("PUT", "/api/steward/settings", {"thinking": "off"})
-            ctx.api("POST", "/api/steward/messages", {"text": "直接说"}, timeout=120)
+            ask_steward(ctx.api, "直接说", timeout=120)
             asked = model.anthropic[-1] if model.anthropic else {}
             c(len(model.anthropic) == 2 and asked.get("thinking") == {"type": "disabled"},
               f"思考级别改成关后，下一句的请求告诉模型不要思考（{asked.get('thinking')}）")
@@ -255,7 +255,7 @@ def real_steward(ctx, c):
             if ctx.app:
                 ctx.app.do("close-sheet")
             ctx.api("PUT", "/api/steward/settings", {"thinking": "xhigh"})
-            ctx.api("POST", "/api/steward/messages", {"text": "再想深一点"}, timeout=120)
+            ask_steward(ctx.api, "再想深一点", timeout=120)
             asked = model.anthropic[-1] if model.anthropic else {}
             c(len(model.anthropic) == 3 and (asked.get("thinking") or {}).get("type") == "enabled" and asked.get("max_tokens") == 8192 + 32768,
               f"按模型列表里的「很高」请模型思考（{asked.get('thinking')}，max_tokens {asked.get('max_tokens')}）")
@@ -290,7 +290,7 @@ def real_steward_lines(ctx, c):
 
             def answered(text, timeout):
                 """`text` said to the steward: what the model was sent last, once it answered."""
-                ctx.api("POST", "/api/steward/messages", {"text": text}, timeout=timeout)
+                ask_steward(ctx.api, text, timeout=timeout)
                 last = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]
                 c(last["text"] == "看到了", f"{text!r} 有回答（{last['text']}）")
                 return model.others[-1]["messages"]
@@ -329,7 +329,7 @@ def real_steward_fold(ctx, c):
         try:
             ctx.api("PUT", "/api/steward/settings", {"briefOn": False, "api": "openai", "baseUrl": model.url, "model": "gpt-4o", "thinking": "off", "key": "sk-e2e-not-a-key"})
             ctx.api("POST", "/api/steward/consent", {"agree": True})
-            say = lambda text, timeout=60: ctx.api("POST", "/api/steward/messages", {"text": text}, timeout=timeout)
+            say = lambda text, timeout=60: ask_steward(ctx.api, text, timeout=timeout)
             sent = lambda: json.dumps(model.others[-1]["messages"], ensure_ascii=False)
             summaries = lambda: [m["text"] for m in ctx.api("GET", "/api/steward?lang=zh")["messages"] if m["kind"] == "summary"]
             say("你好", 600)

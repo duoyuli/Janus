@@ -48,6 +48,31 @@ async fn editor_skills_are_stored_and_edited() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The name of the skill router goes to no skill: not a new one, a renamed one or a saved script, and
+/// an imported one gets the next. A skill that had it before Janus took it is edited as ever, and
+/// takes another name; the router's name of before is free.
+#[tokio::test]
+async fn the_skill_routers_name_is_taken() {
+    let (app, dir) = app("router-name");
+    let body = |name: &str| json!({ "name": name, "description": "d", "content": "x" });
+    let refused = |r: Result<Resource>| r.unwrap_err().to_string().contains("留给 Janus 的 Skill 路由");
+    assert!(refused(app.create_skill(&body(SKILL_ROUTER)).await));
+    assert!(refused(app.save_code_skill(SKILL_ROUTER, "d", "export default async () => 1").await));
+    let item = app.create_skill(&body("janus-skills")).await.unwrap();
+    assert!(refused(app.edit_skill(&item.id, &body(SKILL_ROUTER)).await));
+    skill_folder(&dir.join("theirs"), SKILL_ROUTER, "x");
+    let imported = app.import_skill_folder(&dir.join("theirs").written()).await.unwrap();
+    assert_eq!(imported.name, format!("{SKILL_ROUTER}-2"));
+
+    let before = Resource { name: SKILL_ROUTER.into(), ..item };
+    app.put_item(&before).unwrap();
+    let edited = app.edit_skill(&before.id, &body(SKILL_ROUTER)).await.unwrap();
+    assert_eq!(edited.name, SKILL_ROUTER);
+    assert_eq!(app.edit_skill(&before.id, &body("mine")).await.unwrap().name, "mine");
+    assert!(refused(app.edit_skill(&before.id, &body(SKILL_ROUTER)).await));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A script `run_code` saved is a skill written in Janus with its `code.js`, which an edit keeps;
 /// one without a default export, a bad name, no description or a taken name is refused. Code mode
 /// is on until turned off, and takes only true or false.
@@ -228,6 +253,16 @@ async fn mcp_values_stay_out_of_records() {
     assert!(!app.mcp_values(&item.id).env.contains_key("GITHUB_TOKEN"), "an emptied value is gone");
     app.save_mcp(Some(&item.id), &body).await.unwrap();
     assert!(app.save_mcp(None, &json!({ "name": "janus", "command": "x" })).await.is_err(), "the board's name");
+    let router = json!({ "name": "janus-mcp-router", "command": "x" });
+    assert!(app.save_mcp(None, &router).await.is_err(), "the router's name");
+    app.save_mcp(None, &json!({ "name": "janus-tools", "command": "x" })).await.expect("no longer the router's");
+    // One that had the router's name before the router did: changed as any other, its name kept or given up.
+    let mut before = app.item(&item.id).unwrap();
+    before.name = "janus-mcp-router".into();
+    app.put_item(&before).unwrap();
+    app.save_mcp(Some(&item.id), &router).await.unwrap();
+    app.save_mcp(Some(&item.id), &body).await.unwrap();
+    assert!(app.save_mcp(Some(&item.id), &router).await.is_err(), "given up, it is the router's");
     assert!(app.save_mcp(None, &json!({ "name": "github", "command": "x" })).await.is_err(), "names are unique");
 
     let pasted = app

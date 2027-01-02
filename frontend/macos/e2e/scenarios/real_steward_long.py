@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 from credentials import steward_model
-from lib import ROOT, wait
+from lib import ROOT, ask_steward, wait
 from scenarios import scenario
 from scenarios.real_steward import stream
 
@@ -166,7 +166,7 @@ def real_steward_long(ctx, c):
         try:
             ctx.api("PUT", "/api/steward/settings", dict(model, baseUrl=proxy.url, model=proxy.NAME))
             ctx.api("POST", "/api/steward/consent", {"agree": True})
-            say = lambda text: ctx.api("POST", "/api/steward/messages", {"text": text}, timeout=900)
+            say = lambda text: ask_steward(ctx.api, text, timeout=900)
             proxy.answer = "好的。"
             say("在吗")  # installs the sidecar from npm
             wait(lambda: "模型列表" in ctx.api("GET", "/api/steward?lang=zh")["setup"]["thinkingNote"], "读到模型的思考级别", timeout=60)

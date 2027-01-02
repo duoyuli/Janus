@@ -1,4 +1,4 @@
-//! Library skills reach a session only through `janus-skills`: the agent loads the router from the
+//! Library skills reach a session only through `janus-skill-router`: the agent loads the router from the
 //! bundle `session/new` hands it (no system-layer pointer), finds a skill in its catalog and reads
 //! that skill's SKILL.md, and Janus records the read (`skill.used`). The library counts it, and the next run's catalog puts
 //! the skill first.
@@ -30,7 +30,8 @@ async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {
         !evs.iter().any(|e| e.kind.as_str() == "session.prompt" && e.data.as_ref().unwrap()["channel"] == "skills"),
         "no skills pointer"
     );
-    let router = RecordKind::Goal.dirs(&h.runs.k.cfg.layout, &run).bundle("m1").join("skills/janus-skills/SKILL.md");
+    let router =
+        RecordKind::Goal.dirs(&h.runs.k.cfg.layout, &run).bundle("m1").join("skills/janus-skill-router/SKILL.md");
     let md = std::fs::read_to_string(&router).unwrap();
     assert!(
         md.contains("description: 每项任务开始时，先读这份目录"),
@@ -60,12 +61,12 @@ async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {
     let members: Vec<_> = h.runs.run(&run).unwrap().hub.members().iter().map(|m| (**m).clone()).collect();
     let next = RecordKind::Goal.dirs(&h.runs.k.cfg.layout, "next");
     h.runs.sessions.bundle_members(&next, &members, janus_base::lang::Lang::Zh).unwrap();
-    let md = std::fs::read_to_string(next.bundle("m1").join("skills/janus-skills/SKILL.md")).unwrap();
+    let md = std::fs::read_to_string(next.bundle("m1").join("skills/janus-skill-router/SKILL.md")).unwrap();
     assert!(md.find("- notes：").unwrap() < md.find("- alpha：").unwrap(), "{md}");
     // A run in English gets its catalog in English.
     let english = RecordKind::Goal.dirs(&h.runs.k.cfg.layout, "english");
     h.runs.sessions.bundle_members(&english, &members, janus_base::lang::Lang::En).unwrap();
-    let md = std::fs::read_to_string(english.bundle("m1").join("skills/janus-skills/SKILL.md")).unwrap();
+    let md = std::fs::read_to_string(english.bundle("m1").join("skills/janus-skill-router/SKILL.md")).unwrap();
     assert!(md.contains("description: At the start of each task, read this catalog"), "{md}");
     assert!(md.find("- notes: ").unwrap() < md.find("- alpha: ").unwrap(), "{md}");
 
@@ -99,7 +100,7 @@ async fn a_skill_changed_while_the_worktree_is_made_does_not_stop_the_run() {
     let enqueued = tokio::task::spawn_blocking(move || here.block_on(runs.enqueue(new)).unwrap());
     let copy = |run: &str| {
         let bundle = RecordKind::Goal.dirs(&h.runs.k.cfg.layout, run).bundle("m1");
-        bundle.join("skills/janus-skills/.skills/notes/SKILL.md")
+        bundle.join("skills/janus-skill-router/.skills/notes/SKILL.md")
     };
     let copied = || {
         let all = h.runs.k.db.records(RecordKind::Goal).unwrap();

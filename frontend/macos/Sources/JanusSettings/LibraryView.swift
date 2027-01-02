@@ -6,8 +6,8 @@ import JanusWire
 import SwiftUI
 
 /// Settings › 资源库: the skills and the MCP servers, a tab each. Everything in it is for everyone,
-/// reached on demand through one entry for skills (`janus-skills`) and one for servers
-/// (`janus-tools`), which the question mark explains. Skills are listed by where they came from
+/// reached on demand through one entry for skills (`janus-skill-router`) and one for servers
+/// (`janus-mcp-router`), which the question mark explains. Skills are listed by where they came from
 /// (`SkillTab`); servers one after another (`McpTab`); each tab ends with 推荐.
 package struct LibraryView: View {
     let store: AppStore
@@ -46,12 +46,12 @@ package struct LibraryView: View {
     private var how: [String] {
         switch store.libraryKind {
         case .skill: [
-            L.text("Agent 只多看到一项 janus-skills，它列出有哪些 Skill、各自什么时候用。"),
+            L.text("Agent 只多看到一项 janus-skill-router，它列出有哪些 Skill、各自什么时候用。"),
             L.text("用得上时才读那个 Skill 的完整说明，加得多也不占上下文。"),
             L.text("Agent 靠描述找 Skill，描述里写清楚什么时候用。"),
         ]
         case .mcp: [
-            L.text("Agent 只多看到一个入口 janus-tools，从那里查有哪些工具、调用它们。"),
+            L.text("Janus 自带的工具是 janus。你添加的 MCP 由 janus-mcp-router 转接，Agent 从那里查有哪些工具、调用它们，加得再多也只多这一个入口。"),
             L.text("第一次用到时服务器才启动，一起做事的几个人共用一份，闲置 10 分钟后停下。"),
             L.text("填的值只存在这台 Mac 上，不进数据库、记录和日志。"),
         ]

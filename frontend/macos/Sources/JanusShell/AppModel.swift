@@ -19,6 +19,9 @@ package final class AppModel {
     /// The shared root of the stores, while the server serves.
     package var store: AppStore? { stores?.root }
 
+    /// Opens the main window, or brings it back. Given by the window, which opens at every launch.
+    @ObservationIgnored var openWindow: () -> Void = {}
+
     package init(services: AppServices, assemble: @escaping AppStores.Assemble) {
         self.services = services
         self.assemble = assemble
@@ -28,6 +31,18 @@ package final class AppModel {
         backend.onPhase = { [weak self] phase in
             guard let self else { return }
             stores = Self.kept(stores, in: phase)
+        }
+        services.notifier.onOpen = { [weak self] run, owner in
+            guard let self else { return }
+            openWindow()
+            self.services.effects.activate()
+            stores?.endTour()
+            store?.open(.record(run, owner))
+        }
+        services.notifier.shown = { [weak self] in self?.stores?.runInView }
+        services.notifier.onFront = { [weak self] in
+            guard let store = self?.store else { return }
+            Task { await store.inbox.see(store) }
         }
     }
 

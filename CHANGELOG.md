@@ -10,25 +10,45 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 - 改进：在别的设备上看 Artifact 不再有开关，一直可以用。以前关掉过「在别的设备上看 Artifact」的，更新后会重新打开：局域网和 Tailscale 里的设备拿到链接就能看，不能评论，也碰不到 Janus 的其他内容。应用里不能再关掉。不想让别的设备连到这台 Mac，可以打开 macOS 的防火墙，在「系统设置 › 网络 › 防火墙 › 选项」里把 janus-server 设为阻止传入连接；列表里没有它时，用「+」加上 Janus.app 里的 Contents/MacOS/janus-server。
 - 修复：换界面语言后，有些文字还是原来的语言，比如「设置 › 通用」里的时区和新对话页上写着在哪里改的那一行，要重新打开页面或 Janus 才变。现在都当场换过来。
+- 修复：「设置 › 管家」等页面上下滑动时发涩、不跟手。滑动的每一步，应用都把整个窗口（包括设置下面的对话）重新核对一遍，窗口里的内容越多越慢；现在只处理正在滑动的页面。
+- 修复：「看改动」滑动卡顿，打开和关闭也慢。现在改动再多，滑动都一样快。写评论、复制一行和键盘的用法不变。
 
 **Mac 和 Windows**
 
 - 新功能：「设置 › 通用」里有「快捷键」一段，点开「全部快捷键」能查到应用里的每个快捷键和什么时候能用；「发送消息」也移到这里。
 - 改进：「设置 › 关于」并进了「设置 › 通用」。最上面一行是版本和更新，点「自动更新 · 稳定版」改自动更新和更新渠道；下面依次是偏好、快捷键和帮助，新手引导、开始使用清单和反馈问题都在帮助里。
 - 改进：管家连接 Telegram 时，不扫码、直接搜到机器人点「开始」或发消息，它会回一句怎样连接：用电脑上的 Janus 里显示的二维码或链接打开对话，再点「开始」。代码过期了也一样。以前它没有反应，像是坏了。
-- 数据版本升到 180。升级前照常自动备份。
+- 修复：在应用里问管家，还没答完 Janus 就退出或崩溃了，那句话会一直没有回答。现在重新打开后它接着答，和从微信、Telegram、飞书里问的一样：只再答一次，等了超过一天的不答，不答的写明「没回答」。
+- 修复：管家答到一半中断时，已经做了的事（运行过的命令、派出的活、改过的 Wiki）会写在对话里，它接着答时知道这些做过，不会再做一遍。以前从聊天应用里问的、重启后接着答时可能重做。
+- 修复：管家没答上来时，你的话留在对话里，又回到输入框，容易发两遍。现在只留在对话里，下面写明没有回答；没发给管家的才放回输入框。
+- 改进：到了写每日简报的时间，上一份以来没有新情况时，管家不再硬写一份，也不发到聊天应用，简报页上写着「今天 09:00 看过了，没有新情况」。跟进有变化或快到期，Wiki 有改动，任务、对话、值班有结果，有新的事等你处理，今天有日程或提醒，都照常写。你点「现在写一份」时总会写。
+- 改进：每日简报现在也会看今天的日程和提醒、上一份以来有了结果的任务、对话和值班，以及新出现的等你处理的事。
+- 修复：管家写每日简报的那几分钟里有了结果的任务、新记的跟进等，以前哪份简报里都没有。现在会写进下一份。
+- 改进：管家替你交给 Agent 的活，每答完一轮写回对话时，标题下面多一行 Janus 从 Git 看到的：这一轮期间变了几个文件、多了几个提交，在副本里做的还有几个文件没进你的分支。Agent 说做完了却什么都没改，一眼看得出。在你的文件夹里直接做时不说是谁改的，因为你可能也在改；不是 Git 仓库的没有这一行。
+- 改进：Agent 用到资源库时经过的两个入口改了名：转接你添加的 MCP 的 janus-tools 改为 janus-mcp-router，列出 Skill 的 janus-skills 改为 janus-skill-router。以前的名字容易和 Janus 自带的工具（janus）弄混，现在看名字就知道各管什么。升级前的任务和对话接着用，也换成新名字。你在 Agent 里对旧名字点过「以后都允许」的，改名后会再问一次。
+- 数据版本升到 181。升级前照常自动备份。
 
 **Mac**
 
 - Improved: viewing Artifacts on other devices no longer has a switch and always works. If you had turned "View Artifacts on Other Devices" off, it is on again after this update: devices on your local network or Tailscale can open an Artifact with its link; they can't comment or reach anything else in Janus. It can't be turned off in the app. To keep other devices from connecting to this Mac, turn on the macOS firewall and, in System Settings > Network > Firewall > Options, set janus-server to block incoming connections; if it isn't listed, add Contents/MacOS/janus-server inside Janus.app with the + button.
 - Fixed: after you changed the interface language, some text stayed in the old one until you reopened the page or Janus, such as the time zone in Settings › General and the line on the new chat page that says where changes are made. It all switches right away now.
+- Fixed: scrolling Settings › Steward and other pages felt sticky. At every step of a scroll the app went over the whole window again, the chat under the settings included, and the more the window held, the slower it got. It now deals only with the page being scrolled.
+- Fixed: scrolling through changes stuttered, and opening and closing them was slow. They now scroll as fast however many there are. Commenting on a line, copying it and the keyboard work as before.
 
 **Mac and Windows**
 
 - New: Settings › General has a Keyboard Shortcuts part. Open All Shortcuts to look up every shortcut in the app and when it works; Send Messages has moved there too.
 - Improved: Settings › About is now part of Settings › General. The version and updates are in one row at the top; press "Automatic Updates · Stable" to change automatic updates and the update channel. Preferences, Keyboard Shortcuts and Help follow; the guide, the Get Started checklist and Report a Problem are all in Help.
 - Improved: while the steward is being connected to Telegram, finding the bot by search and pressing Start or writing to it, without the code, now gets a reply on how to connect: open the chat with the code or link shown in Janus on your computer, then press Start. So does a code that has expired. Before, the bot said nothing and seemed broken.
-- The data version is now 180. A backup is made before the upgrade, as always.
+- Fixed: when Janus quit or crashed before the steward had answered what you asked in the app, that message never got an answer. Now the steward goes on once Janus is open again, as it does for messages from WeChat, Telegram and Feishu: it tries once more, leaves messages that have waited over a day, and marks the ones it won't answer "Not answered".
+- Fixed: when the steward is cut off partway through an answer, what it had already done (commands it ran, work it handed out, wiki pages it changed) is written in the conversation, and it knows not to do those things again when it goes on. Before, it could repeat them for messages from chat apps after a restart.
+- Fixed: when the steward couldn't answer, your message stayed in the conversation and also went back into the box, so it was easy to send twice. Now it stays in the conversation only, marked as not answered; only a message that never reached the steward goes back into the box.
+- Improved: when the daily brief is due and nothing is new since the last one, the steward no longer writes one just to fill the day, and nothing goes to your chat app; Briefs says "Looked today at 09:00: nothing new". It still writes when a follow-up changed or is due soon, the wiki changed, a task, chat or Loop came to something, something new waits for you, or you have events or reminders today. Write One Now always writes one.
+- Improved: the daily brief now also looks at today's events and reminders, the tasks, chats and Loops that came to something since the last one, and what newly waits for you.
+- Fixed: what came in during the minutes the steward was writing the daily brief, such as a task that finished or a follow-up it noted, was in no brief at all. It is now in the next one.
+- Improved: when an Agent the steward handed work to ends a turn, what it said comes back to the conversation with a line under the heading that says what Janus saw in Git: how many files changed during that turn, how many commits were added and, for work done in a copy, how many files have not reached your branch. An Agent that says it is done without changing anything is easy to spot. For work done right in your folder it doesn't say who made the changes, since you may have been editing too; outside a Git repository there is no such line.
+- Improved: the two entries agents go through to use your library have new names: janus-tools, which connects to the MCP servers you added, is now janus-mcp-router, and janus-skills, which lists your skills, is now janus-skill-router. The old names were easy to mistake for Janus's own tools (janus); the new ones say what each is for. Tasks and conversations from before the update go on, under the new names. If you told an agent to always allow one of the old names, it will ask once more.
+- The data version is now 181. A backup is made before the upgrade, as always.
 
 ## 2027.01.01
 

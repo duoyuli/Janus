@@ -129,7 +129,7 @@ public sealed class StewardTests
         service.Says(At + "/messages", """{"message":"没有额度"}""", HttpStatusCode.BadGateway);
         (store.Draft, store.Images) = ("再记一条", [Dot()]);
         await store.Send();
-        Assert.Equal(("再记一条", 1, "管家没回上"), (store.Draft, store.Images.Count, store.Root.Problems[^1].Problem.Context));
+        Assert.Equal(("再记一条", 1, "没发给管家"), (store.Draft, store.Images.Count, store.Root.Problems[^1].Problem.Context));
         // What was written meanwhile stays.
         sent = store.Send();
         store.Draft = "新写的";

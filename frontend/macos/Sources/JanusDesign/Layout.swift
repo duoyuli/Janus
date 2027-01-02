@@ -89,6 +89,13 @@ extension View {
         frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
     }
 
+    /// Takes the room it is given, whatever it holds: for what scrolls in its own part of a window. Anything laid out
+    /// around a view depends on what is in it, so each step of a scroll has SwiftUI go over the whole window again, pages
+    /// under this one too. What lies over another view does not count towards its size.
+    package func fillsRoom() -> some View {
+        Color.clear.overlay(alignment: .top) { self }
+    }
+
     /// The root of a window (the main one, `AppWindows`): `least` is its smallest size, whatever its
     /// content measures, for the same reason as `detailPage`.
     package func windowRoot(least: CGSize) -> some View {

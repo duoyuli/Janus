@@ -43,10 +43,12 @@ import Testing
     let split = "a split view's columns measure at zero width: give each its own smallest size (detailPage, a minWidth)"
     let window = "open a window with AppWindows"
     let one = "the app has one main window; others go through AppWindows"
+    // An empty window, to measure what a step of a scroll costs at least: what AppWindows puts in would be measured too.
+    let empty = "JanusDriver/Snapshots+Smooth.swift"
     let places: [(name: String, allowed: [String], fix: String)] = [
-        ("NSHostingView(", ["JanusDesign/Layout.swift"], window),
+        ("NSHostingView(", ["JanusDesign/Layout.swift", empty], window),
         ("NSHostingController(", ["JanusDesign/Layout.swift"], window),
-        ("NSWindow(", ["JanusDesign/Layout.swift"], window),
+        ("NSWindow(", ["JanusDesign/Layout.swift", empty], window),
         ("NSPanel(", ["JanusDesign/Layout.swift"], window),
         ("Window(", ["Janus/App.swift"], one),
         ("WindowGroup", ["Janus/App.swift"], one),

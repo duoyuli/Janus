@@ -284,6 +284,7 @@ package struct ScrollPage<Content: View>: View {
                 .padding(.horizontal, 30).padding(.top, 26).padding(.bottom, 50)
                 .frame(maxWidth: .infinity)
         }
+        .fillsRoom()
         .pane()
     }
 }

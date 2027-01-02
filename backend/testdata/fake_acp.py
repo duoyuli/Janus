@@ -1381,11 +1381,11 @@ def prompt(msg):
         hand_in(sid, result(summary=f"{subtask} 改了别的，{issue} 不该改", unchanged=[issue]))
         return {"stopReason": "end_turn"}
     if outcome.startswith("skill:"):
-        # Like an agent using a library skill: it loads janus-skills from the bundle session/new
+        # Like an agent using a library skill: it loads janus-skill-router from the bundle session/new
         # handed it (`BUNDLE`); the catalog there says where each skill's SKILL.md is; read both,
         # as Claude Code's Read does.
         name = outcome.split(":", 1)[1]
-        routers = [os.path.join(b, d, "janus-skills", "SKILL.md") for b in BUNDLE.get(sid, []) for d in ("skills", ".agents/skills")]
+        routers = [os.path.join(b, d, "janus-skill-router", "SKILL.md") for b in BUNDLE.get(sid, []) for d in ("skills", ".agents/skills")]
         router = next((r for r in routers if os.path.isfile(r)), None)
         found = False
         if router:
@@ -1604,7 +1604,7 @@ def prompt(msg):
              "_meta": {"terminal_exit": {"terminal_id": "rich-2", "exit_code": 2}}})
         upd({"sessionUpdate": "tool_call", "toolCallId": "rich-3", "title": "call_tool", "kind": "other", "status": "completed",
              "rawInput": {"name": "github__get_issue", "arguments": {"number": 1}},
-             "_meta": {"claudeCode": {"toolName": "mcp__janus-tools__call_tool"}},
+             "_meta": {"claudeCode": {"toolName": "mcp__janus-mcp-router__call_tool"}},
              "content": [{"type": "content", "content": {"type": "text", "text": "issue #1"}}]})
         upd({"sessionUpdate": "usage_update", "used": 52000, "size": 200000})
         CONFIG["mode"] = "agent" if CONFIG["mode"] != "agent" else "full"
