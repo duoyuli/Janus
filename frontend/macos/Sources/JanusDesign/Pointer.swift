@@ -49,6 +49,15 @@ open class PointerView: NSView {
     /// What lies over this view, looked for as the pointer comes in.
     private var covers: [PointerCoverView] = []
 
+    public override init(frame: NSRect) {
+        super.init(frame: frame)
+        // What is seen of a view that does not clip reaches past it, as far as what it scrolls in: it hears the pointer
+        // there, and draws that much again at every step.
+        clipsToBounds = true
+    }
+
+    public required init?(coder: NSCoder) { nil }
+
     /// The pointer is at `place` now, or left: also for what lies over this view (`overOthers()`).
     open func pointer(at place: NSPoint?) {}
 
@@ -69,9 +78,7 @@ open class PointerView: NSView {
     open override func mouseExited(with event: NSEvent) { pointer(at: nil) }
 
     private func look(_ at: NSPoint) {
-        // What is seen of a view that does not clip may reach past it.
-        let place = convert(at, from: nil), covered = covers.contains { $0.window === window && $0.convert($0.bounds, to: nil).contains(at) }
-        pointer(at: covered || !bounds.contains(place) ? nil : place)
+        pointer(at: covers.contains { $0.window === window && $0.convert($0.bounds, to: nil).contains(at) } ? nil : convert(at, from: nil))
     }
 
     /// The covers in front of `view`: those that come after it where the window is drawn in order.

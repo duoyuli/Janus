@@ -8,7 +8,7 @@ import JanusState
 import Observation
 import SwiftUI
 
-/// The app: the main window and the menu bar icon, on what the composition root (`AppDelegate`) built.
+/// The app: the main window, on what the composition root (`AppDelegate`) built.
 @main
 struct JanusApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -35,17 +35,6 @@ struct JanusApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1320, height: 860)
         .commands { JanusCommands(model: delegate.model) }
-
-        // Janus stays in the menu bar, next to the clock and battery; the Dock icon and the app's
-        // menus show only while one of its windows is open (see `AppDelegate.followWindows`).
-        // Settings are a panel over the main window (⌘,), not a window of their own.
-        // Not while a test drives the app: each instance would add its own (`QuietWindows`).
-        MenuBarExtra(isInserted: .constant(!(delegate.driver?.quiet ?? false))) {
-            StatusMenu(model: delegate.model)
-                .environment(\.locale, L.locale)
-        } label: {
-            MenuBarLabel(model: delegate.model)
-        }
     }
 }
 
@@ -76,6 +65,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             NSApp.setActivationPolicy(.regular)
             followWindows()
+            // Janus stays in the menu bar, next to the clock and battery; the Dock icon and the app's menus show only
+            // while one of its windows is open (`followWindows`). Not while a test drives the app: each would add its own.
+            menuBar = MenuBarIcon(model: model)
             NSApp.activate(ignoringOtherApps: true)
         }
         Task { await model.start() }
@@ -99,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private var menuBar: MenuBarIcon?
     private var signals: [DispatchSourceSignal] = []
     private var windowObservers: [NSObjectProtocol] = []
 

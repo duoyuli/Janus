@@ -48,7 +48,8 @@ struct DiffReviewView<Top: View>: View {
                             ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 30)
                         }
                     }
-                    if let list = review.list.value { ForEach(parts(list)) { part($0) } }
+                    // One view each, as the list can tell without making it: otherwise it counts those of all before, every step.
+                    if let list = review.list.value { ForEach(parts(list)) { p in VStack(alignment: .leading, spacing: 0) { part(p) } } }
                     VStack(alignment: .leading, spacing: 0) {
                         if review.list.value?.files.isEmpty == false, takesComments, review.comments.isEmpty {
                             Text(L.text("点一行写评论，写完一起发过去。")).font(.note).foregroundStyle(Color.faint).padding(.top, 12)
@@ -58,6 +59,7 @@ struct DiffReviewView<Top: View>: View {
                 }
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 20)
             }
+            .fillsRoom()
             if !review.comments.isEmpty { footer }
         }
         // A search waits for the typing to pause: each one reads the whole diff.

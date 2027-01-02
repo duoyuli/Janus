@@ -8,6 +8,7 @@ import SwiftUI
 
 package struct RootView: View {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     package init(model: AppModel) {
         self.model = model
@@ -29,6 +30,7 @@ package struct RootView: View {
                onDismiss: { model.store?.showWaiting() }) {
             MacPermissionReview(permissions: model.permissions).environment(\.noticeHost, model.store)
         }
+        .onAppear { model.openWindow = { openWindow(id: "main") } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.permissions.refresh()
             // Merged or committed in a terminal meanwhile: reading the lists has the server look.
