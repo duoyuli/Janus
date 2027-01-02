@@ -131,7 +131,9 @@ fn files_in_use_are_waited_for() {
     assert!(found.is_empty(), "use rename, remove_file and remove_dir_all of janus_base::sys:\n{}", found.join("\n"));
 }
 
-/// The crates over the systems' own calls are dependencies of `janus-base` alone.
+/// The crates over the systems' own calls are dependencies of `janus-base` alone. The bench counts
+/// instructions by itself: it is built beside the sources of an old version too, whose `janus-base` may
+/// count otherwise or not at all.
 #[test]
 fn only_janus_base_depends_on_the_systems_crates() {
     let own = ["rustix", "nix", "libc", "windows", "windows-sys", "objc2-foundation"];
@@ -143,7 +145,7 @@ fn only_janus_base_depends_on_the_systems_crates() {
     }
     let base = "backend/crates/janus-base/Cargo.toml: ";
     assert!(found.iter().any(|f| f.starts_with(base)), "the check reads the manifests");
-    found.retain(|f| !f.starts_with(base));
+    found.retain(|f| !f.starts_with(base) && f != "backend/crates/janus-bench/Cargo.toml: libc");
     assert!(found.is_empty(), "only janus_base::sys calls a system itself:\n{}", found.join("\n"));
 }
 
