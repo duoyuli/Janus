@@ -7,6 +7,7 @@ import statistics
 import struct
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -461,7 +462,7 @@ class CalmTest(unittest.TestCase):
         return side
 
     def test_a_disturbed_measure_is_taken_again_and_the_calmest_kept(self):
-        for robbed, want in (((0.0,), 1), ((0.9, 0.0), 2), ((0.9, 0.5), 2)):
+        for robbed, want in (((0.0,), 1), ((0.9, 0.0), 2), ((0.9, 0.5), 2), ((0.9, None), 1)):
             with self.subTest(robbed=robbed), mock.patch.object(scenes, "CALM", 0.1):
                 side, took = self.side(*robbed), iter(range(1, 9))
                 got = side.calm(lambda took=took: ({"打字": {"cpu": next(took)}}, 0))
@@ -470,6 +471,18 @@ class CalmTest(unittest.TestCase):
 
     def test_a_measure_too_short_to_tell_is_kept(self):
         self.assertEqual(self.side(None).calm(lambda: ({"内存": {"memory": 1}}, 0)), {"内存": {"memory": 1, "robbed": None}})
+
+    def test_the_meter_and_who_asks_it_go_by_the_same_clock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            began, meter = time.time(), scenes.Meter(os.path.join(tmp, "meter"))
+            try:
+                while not os.path.getsize(meter.at):
+                    time.sleep(0.01)
+                with open(meter.at) as f:
+                    first = float(f.readline().split()[0])
+                self.assertTrue(began - 1 <= first <= time.time())
+            finally:
+                meter.close()
 
     def test_what_was_taken_is_told_from_the_same_sum_taking_longer(self):
         with tempfile.TemporaryDirectory() as tmp:

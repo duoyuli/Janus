@@ -10,6 +10,7 @@ import argparse
 import concurrent.futures
 import contextlib
 import ctypes
+import functools
 import itertools
 import json
 import os
@@ -171,13 +172,15 @@ CALM, TRIES = 0.3, 2
 
 
 class Meter:
-    """处理器有没有被抢走：另起一个进程，每 10 毫秒做一遍同样的计算，记下做了多久。虚拟机被别的任务挤掉时，它也跟着变慢。"""
+    """处理器有没有被抢走：另起一个进程，每 10 毫秒做一遍同样的计算，记下做了多久。虚拟机被别的任务挤掉时，它也跟着变慢。
+
+    什么时候做的用 `time.time`：Mac 虚拟机的 Python 3.9 里，`perf_counter` 从各进程自己第一次用它时算起，两个进程的对不上。"""
     CODE = """
 import sys, time
 while True:
-    t = time.perf_counter()
+    at, t = time.time(), time.perf_counter()
     for _ in range(20000): pass
-    print(t, time.perf_counter() - t, flush=True)
+    print(at, time.perf_counter() - t, flush=True)
     time.sleep(0.01)
 """
 
@@ -208,6 +211,8 @@ class Side:
     def __init__(self, a):
         import lib
         import app as app_module
+        # 问应用的话答没答，看得勤一些：平常隔 0.2 秒才看，一轮要问几十次。
+        app_module.wait = functools.partial(lib.wait, every=0.02)
         self.lib, self.a, self.App = lib, a, app_module.App
         self.report = a.out
         self.tmp = tempfile.mkdtemp(prefix="janus-perf-side-")
@@ -410,7 +415,7 @@ class Side:
         more = {"JANUS_SERVER_BIN": self.a.server, "JANUS_HOST_HOME": self.ctx.host_home} if WINDOWS else {"JANUS_E2E_VISIBLE": "1"}
         self.app = self.App(self.a.app, self.ctx.home, self.ctx.addr, at, os.path.join(self.report, "app.log"), env={"JANUS_COMPUTER_USE_URL": "file:///nonexistent/", **more, **(env or {})})
         started = os.path.join(at, "started.json")
-        self.lib.wait(lambda: os.path.exists(started) or self.app.proc.poll() is not None, "应用启动完", 90)
+        self.lib.wait(lambda: os.path.exists(started) or self.app.proc.poll() is not None, "应用启动完", 90, every=0.02)
         self.app.ready()
         self.unknown = 0
         if WINDOWS:
@@ -477,21 +482,21 @@ class Side:
         if not scene.back:
             # 打字几秒就做完，同样连做几遍取最少的。
             every = self.smooth(*(scene.how,) * scene.repeats, then=scene.then)
-            return {scene.name: {**min(every, key=lambda said: said.get("cpu", 0)), "every": every}}
+            return {scene.name: min(every, key=lambda said: said.get("cpu", 0))}
         # 第一次打开做的是以后不用再做的事，不算；也在这时看它真的打开、真的关上了。
         self.smooth(scene.how, then=scene.then)
         self.smooth(scene.back, then=scene.undone)
         every = self.smooth(*(scene.how, scene.back) * 3, then=scene.undone)
         # 花掉的取几次里最少的，是没被别的事打断的那次。最长卡住取中间的：两件事有时连着做、有时分开做，最少的那次只是碰巧分开了。
-        return {name: {k: (statistics.median if k == "longest" else min)(one[k] for one in every[at::2]) for k, x in every[at].items() if isinstance(x, (int, float))} | {"every": every[at::2]} for at, name in enumerate(scene.names)}
+        return {name: {k: (statistics.median if k == "longest" else min)(one[k] for one in every[at::2]) for k, x in every[at].items() if isinstance(x, (int, float))} for at, name in enumerate(scene.names)}
 
     def calm(self, measure):
         """量一遍；处理器被别的任务抢走太多就再来，几遍里留下最不受打扰的。`measure` 返回（量到的，真正开始的时刻）。"""
         kept_ = None
         for _ in range(TRIES):
             got, began = measure()
-            robbed = self.meter.robbed(began, time.perf_counter())
-            if kept_ is None or robbed < kept_[0]:
+            robbed = self.meter.robbed(began, time.time())
+            if kept_ is None or robbed is not None and robbed < kept_[0]:
                 kept_ = robbed, got
             if robbed is None or robbed <= CALM:
                 break
@@ -505,7 +510,7 @@ class Side:
         """开一次应用，把 `names` 里的都量一遍：{"metrics": {场景: {指标: 数}}, "seen": {场景: 全部}, "failed": {场景: 为什么}}。"""
         got, seen, failed = {}, {}, {}
         try:
-            began = time.perf_counter()
+            began = time.time()
             started = self.calm(lambda: ({START: self.open()}, began))[START] if START in names else self.open()
         except Exception as e:  # noqa: BLE001
             return {"metrics": {}, "seen": {}, "failed": {name: f"应用没有启动：{e}"[:600] for name in names}}
@@ -518,7 +523,7 @@ class Side:
             try:
                 def once(scene=scene):
                     self.prepare(scene)
-                    began = time.perf_counter()
+                    began = time.time()
                     return self.once(scene), began
                 for name, said in self.calm(once).items():
                     if name in names:

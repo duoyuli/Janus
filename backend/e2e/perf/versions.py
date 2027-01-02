@@ -39,12 +39,14 @@ class Overlay:
 
 
 def mac_app():
-    """应用的驱动多一个命令 `smooth`，启动时计时；测试自己的探针只留「点按钮」要用的，别的会拖慢滚动，用户那里没有。"""
+    """应用的驱动多一个命令 `smooth`，启动时计时，命令来了马上读、做完一条只停一下（一轮里几十条，平常的停顿加起来比量的时间还长）；测试自己的探针只留「点按钮」要用的，别的会拖慢滚动，用户那里没有。"""
     driver = f"{MAC}/Sources/JanusDriver"
     return Overlay({f"{driver}/Smooth.swift": f"{MAC}/perf/Smooth.swift"}, edits={
         f"{driver}/Snapshots.swift": [
             (r'(?m)^( +)(case "swipe", "wheel":)', r'\1case "smooth": await smooth(arg, in: target, store: store) { await run($0, model: model, dir: dir) }\n\1\2', 1),
-            (r"(package func start\(_ model: AppModel\) \{\n)", r"\1        timeStart { model.stores?.root.agents.isEmpty == false }\n", 1)],
+            (r"(package func start\(_ model: AppModel\) \{\n)", r"\1        timeStart { model.stores?.root.agents.isEmpty == false }\n", 1),
+            (r"(while true \{\n +try\? await Task\.sleep\(nanoseconds: )100_000_000\)", r"\g<1>20_000_000)", 1),
+            (r"900_000_000 : 200_000_000", "900_000_000 : 50_000_000", 1)],
         f"{MAC}/Sources/JanusDesign/Probes.swift": [
             (r"(private struct Probed(?!Button)\w+: ViewModifier \{[^}]*?)@Environment\(\\\.probes\) private var probes\n", r"\1private let probes: (any Probes)? = nil\n", None),
             (r"\n *\.onScrollVisibilityChange\(threshold: 0\.5\) \{ probes\.button\(label, id: id, inView: \$0\) \}", "", 1)]})

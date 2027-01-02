@@ -204,8 +204,7 @@ extension Snapshots {
         }
         let rounds = (0..<3).map { _ in round() }
         func best(_ n: Int) -> JSON { JSON(Int(rounds.map { $0[n] }.min() ?? 0)) }
-        return ["step50": best(0), "step95": best(1), "stepMost": best(2), "step": best(3), "speed": .number(rounds[0][4]),
-                "rounds": JSON.array(rounds.map { .number($0[3]) }), "speeds": JSON.array(rounds.map { .number($0[4]) })]
+        return ["step50": best(0), "step95": best(1), "stepMost": best(2), "step": best(3), "speed": .number(rounds[0][4])]
     }
 
     /// A window of `main`'s size over it that scrolls 30,000 points of nothing: what a step costs at least.
@@ -294,7 +293,6 @@ extension Snapshots {
     private var refreshes: [Double] = []
     private var worked: [Double] = []
     private var sum = 0.0
-    private var ticks: [Double] = []
     private var period = 1000.0 / 60
     /// Looked at after each refresh.
     var each: () -> Void = {}
@@ -349,7 +347,6 @@ extension Snapshots {
         worked.append(sum)
         sum = 0
         each()
-        ticks.append(Self.tick())
         if busy != nil { busy = Self.now }
     }
 
@@ -363,8 +360,7 @@ extension Snapshots {
     func stop() {
         guard let observer else { return }
         pause()
-        let ticked = ticks.reduce(0, +) / 1000
-        (ended, cpu, whole) = (Self.now, Self.used - cpu - ticked, Self.process - whole - ticked)
+        (ended, cpu, whole) = (Self.now, Self.used - cpu, Self.process - whole)
         CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
         self.observer = nil
         link?.invalidate()
@@ -380,7 +376,6 @@ extension Snapshots {
         func ms(_ x: Double) -> JSON { .number((x * 10).rounded() / 10) }
         return ["took": ms(ended - began), "cpu": ms(cpu), "process": ms(whole), "period": ms(period), "refreshes": JSON(refreshes.count), "work50": ms(part(0.5)), "work95": ms(part(0.95)), "workMost": ms(sorted.last ?? 0),
                 "dropped": JSON(gaps.map { max(0, Int(($0 / period).rounded()) - 1) }.reduce(0, +)), "longest": ms(stretches.map(\.ms).max() ?? 0),
-                "ticks": JSON.array(ticks.map { .number(($0 * 10).rounded() / 10) }),
                 "settled": ms((stretches.last { $0.ms > 4 }.map { $0.at + $0.ms } ?? began) - began)]
     }
 }

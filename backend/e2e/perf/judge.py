@@ -52,7 +52,8 @@ JUDGED = {
     "step": Metric("每步", "µs", 0.03, 10),
     "work50": Metric("每帧", "ms", 0.03, 0.1, zero=True),
     "work95": Metric("每帧 95%", "ms", 0.05, 0.3, zero=True),
-    "longest": Metric("最长卡住", "ms", 0.05, 2, zero=True),
+    # 差不到一帧（120 Hz）的看不见，而且多半只是两件小事碰巧连着做。
+    "longest": Metric("最长卡住", "ms", 0.05, 8, zero=True),
     "dwm": Metric("桌面合成", "ms", 0.05, 1, zero=True),
     "memory": Metric("内存", "MB", 0.02, 2),
 }
