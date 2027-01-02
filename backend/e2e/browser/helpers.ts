@@ -60,7 +60,21 @@ export async function openPage(page: Page, path: string): Promise<FrameLocator> 
   await page.goto(path);
   await expect.poll(async () => (await frame(page)).live).toBeGreaterThan(0);
   // The version gone on from stays over the new one, inert, until that is there.
-  return page.frameLocator("iframe:not([inert])");
+  const inner = page.frameLocator("iframe:not([inert])");
+  await reached(page, inner);
+  return inner;
+}
+
+/** Waits until the pointer reaches the page `inner`. It is a process of its own, and its scripts run before it is
+ * first drawn: until then Chrome gives a click there to the frame around it. A person clicks what they see. */
+export async function reached(page: Page, inner: FrameLocator) {
+  let x = 0;
+  await expect
+    .poll(async () => {
+      await page.mouse.move(2 + (x ^= 1), 2);
+      return inner.locator("html").evaluate((e) => e.matches(":hover"));
+    })
+    .toBe(true);
 }
 
 /** Has the agent of chat `data.pages` publish `html` as the next version of its artifact, and gives that. */
