@@ -183,11 +183,12 @@ package final class StewardStore {
         await root.mutate(.post, "/api/steward/brief", timeout: Self.wakeTimeout, failed: L.text("简报没写成"), then: loadSteward)
     }
 
-    /// Say `text` to the steward with `images`; whether it answered.
+    /// Say `text` to the steward with `images`; whether it is in the conversation. The answer comes there too,
+    /// or why there is none.
     func askSteward(_ text: String, images: [PastedImage] = []) async -> Bool {
         let body: JSON = ["text": JSON(text), "images": .array(images.map(\.json))]
         stewardPanels.declined = []
-        return await root.mutate(.post, "/api/steward/messages", body, timeout: Self.wakeTimeout, failed: L.text("管家没回上"), then: loadSteward) != nil
+        return await root.mutate(.post, "/api/steward/messages", body, failed: L.text("没发给管家"), then: loadSteward) != nil
     }
 
     func addStewardSource(_ body: JSON) async {

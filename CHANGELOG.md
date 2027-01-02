@@ -16,6 +16,13 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 新功能：「设置 › 通用」里有「快捷键」一段，点开「全部快捷键」能查到应用里的每个快捷键和什么时候能用；「发送消息」也移到这里。
 - 改进：「设置 › 关于」并进了「设置 › 通用」。最上面一行是版本和更新，点「自动更新 · 稳定版」改自动更新和更新渠道；下面依次是偏好、快捷键和帮助，新手引导、开始使用清单和反馈问题都在帮助里。
 - 改进：管家连接 Telegram 时，不扫码、直接搜到机器人点「开始」或发消息，它会回一句怎样连接：用电脑上的 Janus 里显示的二维码或链接打开对话，再点「开始」。代码过期了也一样。以前它没有反应，像是坏了。
+- 修复：在应用里问管家，还没答完 Janus 就退出或崩溃了，那句话会一直没有回答。现在重新打开后它接着答，和从微信、Telegram、飞书里问的一样：只再答一次，等了超过一天的不答，不答的写明「没回答」。
+- 修复：管家答到一半中断时，已经做了的事（运行过的命令、派出的活、改过的 Wiki）会写在对话里，它接着答时知道这些做过，不会再做一遍。以前从聊天应用里问的、重启后接着答时可能重做。
+- 修复：管家没答上来时，你的话留在对话里，又回到输入框，容易发两遍。现在只留在对话里，下面写明没有回答；没发给管家的才放回输入框。
+- 改进：到了写每日简报的时间，上一份以来没有新情况时，管家不再硬写一份，也不发到聊天应用，简报页上写着「今天 09:00 看过了，没有新情况」。跟进有变化或快到期，Wiki 有改动，任务、对话、值班有结果，有新的事等你处理，今天有日程或提醒，都照常写。你点「现在写一份」时总会写。
+- 改进：每日简报现在也会看今天的日程和提醒、上一份以来有了结果的任务、对话和值班，以及新出现的等你处理的事。
+- 修复：管家写每日简报的那几分钟里有了结果的任务、新记的跟进等，以前哪份简报里都没有。现在会写进下一份。
+- 改进：管家替你交给 Agent 的活，每答完一轮写回对话时，标题下面多一行 Janus 从 Git 看到的：这一轮期间变了几个文件、多了几个提交，在副本里做的还有几个文件没进你的分支。Agent 说做完了却什么都没改，一眼看得出。在你的文件夹里直接做时不说是谁改的，因为你可能也在改；不是 Git 仓库的没有这一行。
 - 数据版本升到 180。升级前照常自动备份。
 
 **Mac**
@@ -28,6 +35,13 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - New: Settings › General has a Keyboard Shortcuts part. Open All Shortcuts to look up every shortcut in the app and when it works; Send Messages has moved there too.
 - Improved: Settings › About is now part of Settings › General. The version and updates are in one row at the top; press "Automatic Updates · Stable" to change automatic updates and the update channel. Preferences, Keyboard Shortcuts and Help follow; the guide, the Get Started checklist and Report a Problem are all in Help.
 - Improved: while the steward is being connected to Telegram, finding the bot by search and pressing Start or writing to it, without the code, now gets a reply on how to connect: open the chat with the code or link shown in Janus on your computer, then press Start. So does a code that has expired. Before, the bot said nothing and seemed broken.
+- Fixed: when Janus quit or crashed before the steward had answered what you asked in the app, that message never got an answer. Now the steward goes on once Janus is open again, as it does for messages from WeChat, Telegram and Feishu: it tries once more, leaves messages that have waited over a day, and marks the ones it won't answer "Not answered".
+- Fixed: when the steward is cut off partway through an answer, what it had already done (commands it ran, work it handed out, wiki pages it changed) is written in the conversation, and it knows not to do those things again when it goes on. Before, it could repeat them for messages from chat apps after a restart.
+- Fixed: when the steward couldn't answer, your message stayed in the conversation and also went back into the box, so it was easy to send twice. Now it stays in the conversation only, marked as not answered; only a message that never reached the steward goes back into the box.
+- Improved: when the daily brief is due and nothing is new since the last one, the steward no longer writes one just to fill the day, and nothing goes to your chat app; Briefs says "Looked today at 09:00: nothing new". It still writes when a follow-up changed or is due soon, the wiki changed, a task, chat or Loop came to something, something new waits for you, or you have events or reminders today. Write One Now always writes one.
+- Improved: the daily brief now also looks at today's events and reminders, the tasks, chats and Loops that came to something since the last one, and what newly waits for you.
+- Fixed: what came in during the minutes the steward was writing the daily brief, such as a task that finished or a follow-up it noted, was in no brief at all. It is now in the next one.
+- Improved: when an Agent the steward handed work to ends a turn, what it said comes back to the conversation with a line under the heading that says what Janus saw in Git: how many files changed during that turn, how many commits were added and, for work done in a copy, how many files have not reached your branch. An Agent that says it is done without changing anything is easy to spot. For work done right in your folder it doesn't say who made the changes, since you may have been editing too; outside a Git repository there is no such line.
 - The data version is now 180. A backup is made before the upgrade, as always.
 
 ## 2027.01.01

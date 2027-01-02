@@ -13,7 +13,7 @@ use crate::Steward;
 use crate::store::channels::{ChannelLink, ChannelsDb, Delivery, Lapse, OutboxKind};
 use crate::store::projects::StewardProjectsDb;
 use crate::store::routines::RoutineDb;
-use crate::store::{Message, StewardDb};
+use crate::store::{Message, StewardDb, Via};
 use anyhow::{Context, Result};
 use janus_base::tr;
 use janus_base::util::now_ms;
@@ -158,11 +158,10 @@ impl Steward {
                 kind.log("写好的回答没排上发送");
             }
         }
-        for said in self.k.db.channel_pending(kind)? {
-            // Only pictures, and none of them fetched: nothing to answer. Nor is what is too old by now.
+        for (said, again) in self.k.db.unanswered()?.into_iter().filter(|(m, _)| m.via == Via::Channel(kind)) {
+            // Only pictures, and none of them fetched: nothing to answer.
             let to = after(&said);
-            if (said.text.trim().is_empty() && said.images.is_empty()) || now_ms() - to.at > WAITS_FOR {
-                self.k.db.set_outbox(&said.id, kind, Delivery::Interrupted, now_ms())?;
+            if !self.ask_again(&said, again, to.at)? {
                 continue;
             }
             if r.tx.send(Reply::Answer { said, pictures: vec![], to }).is_err() {

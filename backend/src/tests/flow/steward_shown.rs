@@ -308,7 +308,7 @@ async fn what_a_failed_turn_did_is_still_shown() {
     let run = h.app.runs.enqueue(ws_goal("改导出")).await.unwrap();
     lead_ready(&h.app, &run).await;
     let fails = async |text: String| {
-        let failed = h.app.steward.steward_message(typed(json!({ "text": text }))).await;
+        let failed = janus_steward::testkit::answered(&h.app.steward, typed(json!({ "text": text }))).await;
         assert!(failed.is_err(), "{failed:?}");
         janus_steward::testkit::idle(&h.app.steward).await;
     };

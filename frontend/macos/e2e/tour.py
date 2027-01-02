@@ -29,7 +29,7 @@ sys.path.insert(0, HERE)
 
 from screenshots import BASE, TEXTS, Stage, each_language, in_machine, steward_setup  # noqa: E402
 import vm  # noqa: E402
-from lib import ROOT, SCRATCH, SERVER_BUILT, Failure, say, wait  # noqa: E402
+from lib import ROOT, SCRATCH, SERVER_BUILT, Failure, ask_steward, say, wait  # noqa: E402
 
 PROJECT = "ledger"
 # The server's program in an installed app.
@@ -69,7 +69,7 @@ def steward(s):
     t["steward"]["said"] = a["said"]
     t["steward"]["talk"] = [(a["ask"], [("add_follow_up", {"text": a["follow_up"], "due": friday(), "project": PROJECT})], a["reply"])]
     steward_setup(s.api, t, s.lines)
-    s.api("POST", "/api/steward/messages", {"text": a["ask"]}, 120)
+    ask_steward(s.api, a["ask"])
     return wait(lambda: next(iter(s.api("GET", f"/api/steward?lang={s.lang}")["followUps"]["open"]), None), "管家记下的跟进", 60)
 
 

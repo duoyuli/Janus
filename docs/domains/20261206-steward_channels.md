@@ -16,7 +16,7 @@
 <a id="channels_outbox"></a>
 ## 收和发
 
-- **收消息不重不漏**：一批消息、它们等着回答的记录和读到的位置在一个事务里写下。发回答宁可重复也不漏：发到一半时 Janus 停了，重启后整份再发一次（[`Steward::resume_channel`](../../backend/crates/janus-steward/src/channels/send.rs)）。
+- **收消息不重不漏**：一批消息、它们等着回答的记录和读到的位置在一个事务里写下。发回答宁可重复也不漏：发到一半时 Janus 停了，重启后整份再发一次；还没答的按[同一套规则](20261202-steward.md#context)接着答（[`Steward::resume_channel`](../../backend/crates/janus-steward/src/channels/send.rs)）。
 - **每次连接有自己的编号**，断开或重连之后，旧连接再收到什么都不写。
 - **没人问也会发的只发到一个渠道**：用户选的那个，没选过时是最先连上的（[`Steward::push_to`](../../backend/crates/janus-steward/src/channels/mod.rs)）。选中的断开了，还没发的换到仍连着的；一个都没有就不发，界面写明。
 - 这样的有六种：用户打开了的每日简报，任务的动静，跟进到期，[Janus 自身的问题](20261202-steward.md#health)，升级改变了已经同意过的内容，从聊天应用里交代的、定期写的草稿（[`send.rs`](../../backend/crates/janus-steward/src/channels/send.rs)）。发之前再看一次，已经处理过的请求、已经好了的问题不发；等超过一天的不发。

@@ -116,7 +116,7 @@ pub(super) fn card(app: &Steward, id: &str) -> Value {
 
 /// Source `id`'s first collection, begun as it was connected, is over: noted, and the source let go.
 /// What it keeps is there a moment before.
-pub(super) async fn first_collected(app: &Steward, id: &str) {
+pub(crate) async fn first_collected(app: &Steward, id: &str) {
     let noted = || app.k.db.checks().unwrap().get(id).is_some_and(|c| c.went.is_some());
     until("the first collection", || noted() && !app.state.sources.is_held(id)).await;
 }
@@ -704,7 +704,7 @@ fn without_a_trash_no_folder_is_tidied() {
 /// A steward set up and consented, reading Calendar, Reminders and Notes through the stand-in of
 /// `janus-apple` on `data` (what the apps hold and what macOS says); and the file it logs its calls to.
 #[cfg(target_os = "macos")]
-pub(super) fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<Steward>, PathBuf, PathBuf) {
+pub(crate) fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<Steward>, PathBuf, PathBuf) {
     let dir = janus_base::testkit::scratch::dir(&format!("steward-apple-{name}"));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("apple.json");
@@ -733,7 +733,7 @@ pub(super) async fn connect_gmail(app: &Arc<Steward>) -> String {
 
 /// Connect `preset` on this Mac as the sheet does: begin, ask macOS, finish. The source's id.
 #[cfg(target_os = "macos")]
-pub(super) async fn connect_on_this_mac(app: &Arc<Steward>, preset: &str) -> String {
+pub(crate) async fn connect_on_this_mac(app: &Arc<Steward>, preset: &str) -> String {
     let flow = flow_of(&app.connect_begin(ask(json!({ "preset": preset }))).await.unwrap());
     let view = app.connect_update(&flow, ask(json!({ "allow": true }))).await.unwrap();
     assert_eq!(view["signed"], "done", "{view}");

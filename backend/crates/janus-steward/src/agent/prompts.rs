@@ -320,6 +320,16 @@ pub fn routine_notice(l: Lang, text: &str) -> String {
     )
 }
 
+/// What a turn that ended before its answer had `done`, a line each, as the model reads it among what came
+/// before: what it is not to do again.
+pub fn cut_off_notice(l: Lang, done: &str) -> String {
+    tr!(
+        l,
+        "【Janus 记下的，不是用户说的话】你上一次答到一半就中断了，没有答完。中断前这些已经做了：\n{done}\n接着答时不要再做一遍。命令写着退出码的，已经跑完了，退出码就是写着的那个。写着没有记下结果的，可能做完了，也可能还在运行，先查清楚再决定；只有这种的退出码没有留下，查不到，回答时就说不知道，不要说成退出码 0、正常退出或没有报错。要再做一件收不回来的事之前，也先看它是不是已经做了。",
+        "[Noted by Janus; not the person's words] Your last turn was cut off before you answered. This was done by then:\n{done}\nDo not do it again as you go on. A command with an exit code here has ended, with that code. One with no result on record may have finished or still be running: find out before you decide. Only of such a one the exit code is lost and cannot be found out: say it is not known, never that it was 0, that it ended normally or without errors. Before anything that cannot be taken back, see first whether it was done already."
+    )
+}
+
 /// The prompt of an answer to the person's message `text`, said `via` the app or a chat channel: from
 /// one that shows no Markdown, it is asked to answer in plain text.
 pub fn reply(l: Lang, text: &str, via: crate::store::Via, images: usize) -> String {

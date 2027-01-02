@@ -4,10 +4,9 @@ sidecar (backend/testdata/fake_pi.py), on a server of its own."""
 
 import json
 import os
-import threading
 
 import system
-from lib import ApiError, wait
+from lib import wait
 from scenarios import scenario
 from scenarios.steward import ask, call, same_view, shot
 from stand_in_steward import stand_in_sidecar
@@ -70,18 +69,11 @@ def run(ctx, c):
 
     # Withdrawing the consent is the one way to stop it: what runs ends then, not at its own time.
     note = os.path.join(ctx.path("shell"), "pid")
-
-    def asked():
-        try:
-            ask(ctx, call("shell", {"command": system.go_on(note), "timeout_secs": 600}))
-        except (ApiError, OSError):
-            pass  # The run it stops answers nobody.
-    asking = threading.Thread(target=asked, daemon=True)
-    asking.start()
+    said = ctx.api("POST", "/api/steward/messages", {"text": call("shell", {"command": system.go_on(note), "timeout_secs": 600})})["id"]
     pid = wait(lambda: os.path.exists(note) and int(open(note).read() or 0), "管家的命令跑起来了")
     c(system.alive(pid), "一条要跑十分钟的命令正在运行")
     ctx.api("POST", "/api/steward/consent", {"agree": False})
     wait(lambda: not system.alive(pid), "撤回同意后，正在运行的命令停掉了", timeout=20)
     c(True, "撤回同意后，正在运行的命令停掉了")
-    asking.join(timeout=20)
-    c(not asking.is_alive(), "那句话的请求也结束了")
+    unanswered = wait(lambda: next(m for m in server()["messages"] if m["id"] == said)["delivery"], "那句话有了结果", timeout=20)
+    c("没回答" in unanswered["text"], f"那句话下面写着没有回答（{unanswered['text']}）")

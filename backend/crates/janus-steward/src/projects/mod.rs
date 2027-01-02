@@ -16,6 +16,7 @@ pub(crate) mod messages;
 mod approval;
 mod chats;
 mod drafts;
+mod lately;
 #[cfg(test)]
 mod look_tests;
 mod one_project;

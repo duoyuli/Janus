@@ -36,7 +36,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import APP_BUILT, App, app_files  # noqa: E402
 import vm  # noqa: E402
-from lib import ROOT, SCRATCH, SERVER_BUILT, Fake, Failure, Registry, Server, free_addr, git_repo, home_db, http, run, say, server_files, stand_in_runtimes, wait  # noqa: E402
+from lib import ROOT, SCRATCH, SERVER_BUILT, Fake, Failure, Registry, Server, ask_steward, free_addr, git_repo, home_db, http, run, say, server_files, stand_in_runtimes, wait  # noqa: E402
 from product import build  # noqa: E402
 from stand_in_steward import stand_in_sidecar  # noqa: E402
 
@@ -875,7 +875,7 @@ def stage(lang, server_bin, app_bin, node, raw):
 
         steward_setup(s.api, t, s.lines)
         for said, _, _ in t["steward"]["talk"]:
-            s.api("POST", "/api/steward/messages", {"text": said}, 120)
+            ask_steward(s.api, said)
         shoot("steward", "open steward", "steward-tab today")
 
         # The person's own page in its wiki, given the whole page, a source open: where the steward has it from.

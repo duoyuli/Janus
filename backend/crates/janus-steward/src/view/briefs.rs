@@ -76,7 +76,7 @@ impl Steward {
                 on: s.brief_on,
                 fresh: daily,
                 can_write: sources && !self.state.briefing.is_up(),
-                stands: self.daily_stands(c, l),
+                stands: self.daily_stands(c, l)?,
             }
             .view(l),
         ];
@@ -113,22 +113,28 @@ impl Steward {
         Ok(rows)
     }
 
-    /// How today's brief stands: that it is being written or in line, or that it went wrong.
-    fn daily_stands(&self, c: &Clock, l: Lang) -> Option<crate::routines::Stands> {
+    /// How today's brief stands: that it is being written or in line, that there was nothing new to write, or
+    /// that it went wrong.
+    fn daily_stands(&self, c: &Clock, l: Lang) -> Result<Option<crate::routines::Stands>> {
         let front = self.state.doing.lock().unwrap().front_job();
         if self.state.briefing.is_up() {
             let text = match front {
                 Some(Job::Brief) => tr!(l, "正在写…", "Writing…"),
                 _ => tr!(l, "排着，就要写了…", "In line…"),
             };
-            return Some(crate::routines::Stands { text, failed: false, busy: true });
+            return Ok(Some(crate::routines::Stands { text, failed: false, busy: true }));
         }
-        let p = self.failed_as(&[Job::Brief], |p| self.told_whole(p), c, l)?;
+        if let Some(at) = self.brief_left_out()? {
+            let at = c.date_time_within(at, l);
+            let text = tr!(l, "{at} 看过了，没有新情况", "Looked {at}: nothing new");
+            return Ok(Some(crate::routines::Stands { text, failed: false, busy: false }));
+        }
+        let Some(p) = self.failed_as(&[Job::Brief], |p| self.told_whole(p), c, l) else { return Ok(None) };
         let title = p.title.trim_end_matches(['。', '.']);
         let text = match p.fix.is_empty() {
             true => title.to_string(),
             false => tr!(l, "{title}。{}", "{title}. {}", p.fix),
         };
-        Some(crate::routines::Stands { text, failed: true, busy: false })
+        Ok(Some(crate::routines::Stands { text, failed: true, busy: false }))
     }
 }

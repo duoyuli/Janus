@@ -25,6 +25,7 @@ wire_enum! {
         Revisited = "revisited",
         Collected = "collected",
         Brief = "brief",
+        BriefNothing = "brief_nothing",
         Dispatched = "dispatched",
         Drafted = "drafted",
         Relayed = "relayed",
@@ -111,7 +112,7 @@ pub struct OrganizedLog {
 
 /// A look over what came in found nothing to look at, so the agent was not woken: the look was
 /// made all the same, and the next is an interval after it. Only the newest is kept
-/// (`StewardDb::note_nothing_new`), and where the next look reads from stays `OrganizedLog::until`.
+/// (`StewardDb::note_nothing`), and where the next look reads from stays `OrganizedLog::until`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NothingNewLog {}
 
@@ -168,7 +169,8 @@ pub struct CollectedLog {
 }
 
 /// The steward wrote a brief; the row stays when the person deletes the brief, and it is what
-/// says today's brief was written.
+/// says today's brief was written. Its time is when Janus gathered what the brief is of, not when it was
+/// written (its message's): the next one begins there, so what came while it was written is not lost.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BriefLog {
     /// The brief's message.
@@ -176,6 +178,11 @@ pub struct BriefLog {
     /// How many items each source took in since the brief before.
     pub collected: Vec<SourceCount>,
 }
+
+/// A brief's time came and there was nothing new to write (`Gathered::is_news`), so the agent was not asked:
+/// the day is done all the same. Only the newest is kept (`StewardDb::note_nothing`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BriefNothingLog {}
 
 /// How many items one source took in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -375,7 +382,7 @@ pub struct TidyDone {
 }
 
 /// The conversation's agent ran tools of the library's MCP servers (`agent::library`), each as
-/// soon as it called it: done, then reported here; nothing of it can be undone.
+/// soon as it called it: noted here as it begins and again as it ends; nothing of it can be undone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UsedLog {
     /// Each tool it ran, in the order first run.
@@ -385,7 +392,7 @@ pub struct UsedLog {
 }
 
 /// One tool of a library MCP server, how many times one call of the agent's ran it, and how many
-/// of those failed.
+/// of those failed or have no result on record.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UsedTool {
     pub server: String,
@@ -393,17 +400,26 @@ pub struct UsedTool {
     pub tool: String,
     pub count: usize,
     pub failed: usize,
+    /// Begun and not ended: under way, or Janus stopped meanwhile. Written only then.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub open: usize,
+}
+
+fn is_none(n: &usize) -> bool {
+    *n == 0
 }
 
 /// The conversation's agent ran a shell command as the person (`agent::shell`), as soon as it
-/// called it: done, then reported here, without its output; nothing of it can be undone.
+/// called it: noted here before it starts and again as it ends, without its output; nothing of it can
+/// be undone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RanLog {
     /// The command, clipped (`agent::shell::COMMAND_KEPT`).
     pub command: String,
+    /// None on record while it runs, and after when Janus stopped before it ended.
     #[serde(flatten)]
-    pub end: RanEnd,
-    /// How long it ran.
+    pub end: Option<RanEnd>,
+    /// How long it ran; 0 with no end on record.
     pub ms: i64,
 }
 
@@ -486,6 +502,7 @@ activity_data! {
     Revisited(RevisitedLog),
     Collected(CollectedLog),
     Brief(BriefLog),
+    BriefNothing(BriefNothingLog),
     Dispatched(DispatchedLog),
     Drafted(DraftedLog),
     Relayed(RelayedLog),

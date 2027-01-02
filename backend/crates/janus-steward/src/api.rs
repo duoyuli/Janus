@@ -120,7 +120,7 @@ async fn organize(State(app): State<Arc<Steward>>) -> ApiResult {
 }
 
 async fn message(State(app): State<Arc<Steward>>, Body(ask): Body<crate::MessageAsk>) -> ApiResult {
-    reply(app.steward_message(ask).await?)
+    reply(app.steward_message(ask)?)
 }
 
 /// The `n`th picture (from 1) of a message of the conversation, as it was sent.

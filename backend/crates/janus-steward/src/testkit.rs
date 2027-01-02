@@ -216,6 +216,14 @@ pub fn typed<T: serde::de::DeserializeOwned>(v: Value) -> T {
     serde_json::from_value(v).expect("a body the route reads")
 }
 
+/// What the person writes to `steward` in the app, and its answer once there: the reply's id, or why
+/// there is none.
+pub async fn answered(steward: &Arc<Steward>, ask: crate::MessageAsk) -> Result<Value> {
+    let said = steward.keep_said(ask)?;
+    let answer = steward.answer_in_app(said).await??;
+    Ok(json!({ "id": answer.ok_or_else(|| anyhow::anyhow!("cleared: not answered"))?.reply.id }))
+}
+
 /// Wait until `steward` is at nothing, in either lane.
 pub async fn idle(steward: &Steward) {
     for _ in 0..500 {

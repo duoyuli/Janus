@@ -13,6 +13,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_solos::testkit::{cron, loop_input, new_loop};
 use janus_steward::store::StewardDb;
+use janus_steward::store::wiki::{FollowUp, NotedBy, Standing, WikiDb};
 use janus_steward::testkit::typed;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 
@@ -57,6 +58,19 @@ async fn what_is_due_when_janus_opens_is_done_a_few_at_a_time() {
     let h = harness("auto-many", &[("lead", false), ("m1", false)], json!({}));
     with_steward(&h);
     h.app.steward.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
+    // Something for the brief to say, or it is left out.
+    let follow_up = FollowUp {
+        id: "f".into(),
+        text: "回复老王".into(),
+        due: Some(now_ms() + 3_600_000),
+        standing: Standing::Open,
+        created_at: now_ms(),
+        by: NotedBy::Steward,
+        project: None,
+        page: None,
+        sent: None,
+    };
+    h.app.k.db.add_follow_up(&follow_up).unwrap();
     let projects: Vec<String> = (1..=6).map(|n| format!("p{n}")).collect();
     for p in &projects {
         git_project(&h, p);

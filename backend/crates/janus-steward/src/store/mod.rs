@@ -12,7 +12,7 @@ pub mod troubles;
 pub mod wiki;
 
 use crate::store::activity::{
-    Activity, ActivityData, ActivityKind, CheckedLog, NothingNewLog, Timed, TriedLog, activity_of,
+    Activity, ActivityData, ActivityKind, BriefLog, CheckedLog, Timed, TriedLog, activity_of,
 };
 use crate::store::channels::{ChannelKind, Delivery, OutboxKind, put_outbox_in};
 use anyhow::Result;
@@ -199,6 +199,9 @@ wire_enum! {
         User = "user",
         /// The steward, answering.
         Reply = "reply",
+        /// What the steward had done when a turn of it ended before its answer, put in by Janus: it
+        /// failed, or Janus stopped. It shows with what it did under it, as a reply does.
+        CutOff = "cut_off",
         /// The steward's brief of the day.
         Brief = "brief",
         /// What a team's run the steward dispatched asked or delivered, written by Janus without
@@ -228,6 +231,12 @@ pub enum Via {
     Channel(ChannelKind),
 }
 
+impl From<ChannelKind> for Via {
+    fn from(kind: ChannelKind) -> Via {
+        Via::Channel(kind)
+    }
+}
+
 impl Via {
     /// As it is stored and sent: `app`, or the channel's own word.
     pub fn as_str(self) -> &'static str {
@@ -253,6 +262,13 @@ impl Serialize for Via {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         s.serialize_str(self.as_str())
     }
+}
+
+/// The brief another follows: what comes after it was gathered is for the next.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LastBrief {
+    pub id: String,
+    pub gathered: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -443,9 +459,9 @@ pub trait StewardDb {
     /// The latest activity row of `kind`.
     fn latest_activity(&self, kind: ActivityKind) -> Result<Option<Activity>>;
 
-    /// Note at `at` a look over what came in that found nothing, in place of the one before it:
-    /// a look every few minutes leaves one row, not a row each.
-    fn note_nothing_new(&self, at: i64) -> Result<()>;
+    /// Note `nothing` at `at`, that it looked and found nothing (`NothingNew`, `BriefNothing`), in place of the
+    /// one before it: a look every few minutes leaves one row, not a row each.
+    fn note_nothing(&self, nothing: ActivityData, at: i64) -> Result<()>;
 
     /// When a look over what came in was last made, whether it found anything (`Organized`) or
     /// not (`NothingNew`); none before the first.
@@ -517,12 +533,15 @@ pub trait StewardDb {
     /// kept.
     fn keep_summary(&self, text: &str, through: Option<&str>, at: i64) -> Result<bool>;
 
-    /// The latest brief written before `at`, if any.
-    fn brief_before(&self, at: i64) -> Result<Option<Message>>;
+    /// The latest brief gathered before `at` that is still kept, if any.
+    fn brief_before(&self, at: i64) -> Result<Option<LastBrief>>;
 
-    /// Delete the briefs written from `at` on, with their activity rows and what was to take them to
-    /// a channel: a day has one brief, and the one written again takes the place of the earlier.
-    fn drop_briefs_since(&self, at: i64) -> Result<()>;
+    /// When brief `id` was gathered, and what its activity row holds.
+    fn brief_log(&self, id: &str) -> Result<Option<(i64, BriefLog)>>;
+
+    /// Keep brief `m`, gathered at `gathered`, with its activity row, in place of those gathered from
+    /// `day` on, their rows and what was to take them to a channel: a day has one brief.
+    fn put_brief(&self, m: &Message, log: BriefLog, gathered: i64, day: i64) -> Result<()>;
 
     /// Delete one brief; whether there was one.
     fn drop_brief(&self, id: &str) -> Result<bool>;
@@ -562,6 +581,13 @@ pub trait StewardDb {
     /// The newest activity rows, newest first, without the looks over what came in: those come
     /// every interval, and would push out what the steward and the person did.
     fn activity(&self, limit: usize) -> Result<Vec<Activity>>;
+
+    /// What was done under message `by`, oldest first.
+    fn activity_by(&self, by: &str) -> Result<Vec<Activity>>;
+
+    /// The turns of the conversation since `since` that did something and have no message of their own:
+    /// the id theirs would have had, and when they did the last of it.
+    fn done_unanswered(&self, since: i64) -> Result<Vec<(String, i64)>>;
 
     /// The activity rows from `from` until before `to`, oldest first.
     fn activity_between(&self, from: i64, to: i64) -> Result<Vec<Activity>>;
@@ -792,8 +818,8 @@ impl StewardDb for Db {
             .optional()?)
     }
 
-    fn note_nothing_new(&self, at: i64) -> Result<()> {
-        let e = Activity::new(ActivityData::NothingNew(NothingNewLog {}), None, at);
+    fn note_nothing(&self, nothing: ActivityData, at: i64) -> Result<()> {
+        let e = Activity::new(nothing, None, at);
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM steward_activity WHERE kind = ?1", params![e.kind().as_str()])?;
@@ -926,13 +952,18 @@ impl StewardDb for Db {
         )?;
         for said in std::iter::once(said).chain(with.iter().map(String::as_str)) {
             tx.execute(
-                "UPDATE steward_outbox SET reply = ?1, outcome = CASE WHEN outcome = ?4 THEN ?5 ELSE outcome END
+                // In the app the answer is there once kept; to a channel it is still to go.
+                "UPDATE steward_outbox SET reply = ?1,
+                     outcome = CASE WHEN outcome NOT IN (?4, ?5) THEN outcome WHEN channel = ?6 THEN ?7 ELSE ?8 END
                  WHERE message = ?2 AND kind = ?3",
                 params![
                     m.id,
                     said,
                     OutboxKind::Answer.as_str(),
                     Delivery::Pending.as_str(),
+                    Delivery::Again.as_str(),
+                    Via::App.as_str(),
+                    Delivery::Sent.as_str(),
                     Delivery::Sending.as_str()
                 ],
             )?;
@@ -1040,45 +1071,46 @@ impl StewardDb for Db {
         Ok(n > 0)
     }
 
-    fn brief_before(&self, at: i64) -> Result<Option<Message>> {
+    fn brief_before(&self, at: i64) -> Result<Option<LastBrief>> {
         let conn = self.conn();
         Ok(conn
             .query_row(
-                "SELECT id, text, at FROM steward_messages WHERE kind = ?2 AND at < ?1 ORDER BY at DESC LIMIT 1",
-                params![at, MessageKind::Brief.as_str()],
-                |r| {
-                    Ok(Message {
-                        id: r.get(0)?,
-                        kind: MessageKind::Brief,
-                        text: r.get(1)?,
-                        at: r.get(2)?,
-                        via: Via::App,
-                        images: vec![],
-                        looked: vec![],
-                        calls: vec![],
-                        pages: vec![],
-                    })
-                },
+                "SELECT m.id, a.at FROM steward_activity a JOIN steward_messages m ON m.id = a.data ->> '$.brief'
+                 WHERE a.kind = ?2 AND a.at < ?1 ORDER BY a.at DESC LIMIT 1",
+                params![at, ActivityKind::Brief.as_str()],
+                |r| Ok(LastBrief { id: r.get(0)?, gathered: r.get(1)? }),
             )
             .optional()?)
     }
 
-    fn drop_briefs_since(&self, at: i64) -> Result<()> {
+    fn brief_log(&self, id: &str) -> Result<Option<(i64, BriefLog)>> {
+        let rows: Vec<Activity> = self.rows(
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind = ?1 AND data ->> '$.brief' = ?2",
+            params![ActivityKind::Brief.as_str(), id],
+            activity_of,
+        )?;
+        Ok(rows.into_iter().find_map(|e| match e.data {
+            ActivityData::Brief(log) => Some((e.at, log)),
+            _ => None,
+        }))
+    }
+
+    fn put_brief(&self, m: &Message, log: BriefLog, gathered: i64, day: i64) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
-        tx.execute(
-            "DELETE FROM steward_outbox WHERE message IN
-                 (SELECT id FROM steward_messages WHERE kind = ?2 AND at >= ?1)",
-            params![at, MessageKind::Brief.as_str()],
-        )?;
-        tx.execute(
-            "DELETE FROM steward_messages WHERE kind = ?2 AND at >= ?1",
-            params![at, MessageKind::Brief.as_str()],
-        )?;
+        let of = "SELECT data ->> '$.brief' FROM steward_activity WHERE kind = ?1 AND at >= ?2";
+        for (table, id) in [("steward_outbox", "message"), ("steward_messages", "id")] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE {id} IN ({of})"),
+                params![ActivityKind::Brief.as_str(), day],
+            )?;
+        }
         tx.execute(
             "DELETE FROM steward_activity WHERE kind = ?1 AND at >= ?2",
-            params![ActivityKind::Brief.as_str(), at],
+            params![ActivityKind::Brief.as_str(), day],
         )?;
+        add_message_in(&tx, m)?;
+        add_activity_in(&tx, &Activity::new(ActivityData::Brief(log), None, gathered))?;
         tx.commit()?;
         Ok(())
     }
@@ -1191,15 +1223,37 @@ impl StewardDb for Db {
 
     fn activity(&self, limit: usize) -> Result<Vec<Activity>> {
         self.rows(
-            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind NOT IN (?1, ?2, ?3, ?4) ORDER BY at DESC, id DESC LIMIT ?5",
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind NOT IN (?1, ?2, ?3, ?4, ?5) ORDER BY at DESC, id DESC LIMIT ?6",
             params![
                 ActivityKind::Organized.as_str(),
                 ActivityKind::NothingNew.as_str(),
                 ActivityKind::Tried.as_str(),
                 ActivityKind::Checked.as_str(),
+                ActivityKind::BriefNothing.as_str(),
                 limit as i64
             ],
             activity_of,
+        )
+    }
+
+    fn activity_by(&self, by: &str) -> Result<Vec<Activity>> {
+        self.rows(
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE data ->> 'by' = ?1 ORDER BY at, id",
+            params![by],
+            activity_of,
+        )
+    }
+
+    fn done_unanswered(&self, since: i64) -> Result<Vec<(String, i64)>> {
+        // A routine's are under its draft, which is not the conversation's.
+        self.rows(
+            "SELECT data ->> 'by' AS by, max(at) AS last FROM steward_activity
+             WHERE at >= ?1 AND by IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM steward_messages WHERE id = by)
+                 AND NOT EXISTS (SELECT 1 FROM steward_routine_runs WHERE id = by)
+             GROUP BY by ORDER BY last",
+            params![since],
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
     }
 

@@ -6,7 +6,7 @@
 use super::*;
 use janus_base::zh;
 use janus_model::session::status::MemberStatus;
-use janus_session::status_ev;
+use janus_session::{Before, status_ev};
 
 impl Runs {
     /// The lead's conversation after its goal was delivered, in the background
@@ -127,9 +127,11 @@ impl Conversant for Run {
         true
     }
 
-    fn turn_streamed(&self) {
-        let Some(runs) = self.runs() else { return };
-        runs.run_changes_after_turn(self);
+    fn turn_streamed(&self) -> Before {
+        if let Some(runs) = self.runs() {
+            runs.run_changes_after_turn(self);
+        }
+        Box::pin(std::future::ready(()))
     }
 
     fn turn_ended(&self, prompt: &str, text: &str) -> Result<Next> {

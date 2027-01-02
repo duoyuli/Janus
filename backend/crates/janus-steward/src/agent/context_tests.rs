@@ -231,7 +231,7 @@ async fn an_agent_whose_model_changed_as_it_answered_does_not_wait_on() {
         let slow = format!("wait {}", go.display());
         let asked = {
             let app = app.clone();
-            tokio::spawn(async move { app.steward_message(typed(json!({ "text": slow }))).await })
+            tokio::spawn(async move { crate::testkit::answered(&app, typed(json!({ "text": slow }))).await })
         };
         crate::tests::until_doing(&app, Job::Reply).await;
         for set in &sets {
@@ -477,12 +477,12 @@ async fn a_message_written_while_it_answers_goes_into_the_same_run() {
     let slow = format!("wait {}", go.display());
     let first = {
         let app = app.clone();
-        tokio::spawn(async move { app.steward_message(typed(json!({ "text": slow }))).await.unwrap() })
+        tokio::spawn(async move { crate::testkit::answered(&app, typed(json!({ "text": slow }))).await.unwrap() })
     };
     crate::tests::until_doing(&app, Job::Reply).await;
     let second = {
         let app = app.clone();
-        tokio::spawn(async move { app.steward_message(typed(json!({ "text": "再加一句" }))).await.unwrap() })
+        tokio::spawn(async move { crate::testkit::answered(&app, typed(json!({ "text": "再加一句" }))).await.unwrap() })
     };
     // Put in while the first waits: the first goes on once the stand-in has taken it in.
     let steered = app.k.cfg.layout.steward_tmp().join("steered");
@@ -518,12 +518,12 @@ async fn words_to_a_draft_wait_for_the_run_to_end() {
     let slow = format!("wait {}", go.display());
     let first = {
         let app = app.clone();
-        tokio::spawn(async move { app.steward_message(typed(json!({ "text": slow }))).await.unwrap() })
+        tokio::spawn(async move { crate::testkit::answered(&app, typed(json!({ "text": slow }))).await.unwrap() })
     };
     crate::tests::until_doing(&app, Job::Reply).await;
     let second = {
         let app = app.clone();
-        tokio::spawn(async move { app.steward_message(typed(json!({ "text": "不派1" }))).await.unwrap() })
+        tokio::spawn(async move { crate::testkit::answered(&app, typed(json!({ "text": "不派1" }))).await.unwrap() })
     };
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     std::fs::write(&go, "").unwrap();
@@ -550,7 +550,7 @@ async fn what_a_process_said_before_it_went_is_read_when_writing_to_it_fails() {
         );
         std::fs::write(dir.join("sidecar.mjs"), goes).unwrap();
         app.renew_steward_agent();
-        let asked = app.steward_message(typed(json!({ "text": "在吗" })));
+        let asked = crate::testkit::answered(&app, typed(json!({ "text": "在吗" })));
         let err = tokio::time::timeout(std::time::Duration::from_secs(60), asked).await.expect("at once").unwrap_err();
         let err = format!("{err:#}");
         assert!(err.contains(said), "{err}");
@@ -567,7 +567,7 @@ async fn a_line_the_process_cannot_read_ends_the_run_at_once() {
     let dir = app.k.cfg.layout.steward_sidecar().join(crate::sidecar::version(&app.k.assets.sidecar));
     let refuses = "import sys\nsys.stdin.readline()\nprint('{\"type\":\"unreadable\"}', flush=True)\n";
     std::fs::write(dir.join("sidecar.mjs"), refuses).unwrap();
-    let asked = app.steward_message(typed(json!({ "text": "第一段\u{2028}第二段" })));
+    let asked = crate::testkit::answered(&app, typed(json!({ "text": "第一段\u{2028}第二段" })));
     let err = tokio::time::timeout(std::time::Duration::from_secs(60), asked).await.expect("at once").unwrap_err();
     let err = format!("{err:#}");
     assert!(err.contains("没读懂 Janus 发给它的内容") && !err.contains("第一段"), "{err}");

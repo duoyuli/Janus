@@ -94,7 +94,7 @@ impl Page<'_> {
         let l = self.l;
         match m.kind {
             MessageKind::User => l.pick("用户", "The person"),
-            MessageKind::Reply => l.pick("管家（你）", "Steward (you)"),
+            MessageKind::Reply | MessageKind::CutOff => l.pick("管家（你）", "Steward (you)"),
             MessageKind::Brief => l.pick("管家（你）写的简报", "Steward (you), the brief"),
             MessageKind::Team => {
                 l.pick("Janus 转述的任务消息，不是用户说的", "Janus passing on a run's message, not the person")

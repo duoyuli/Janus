@@ -206,6 +206,12 @@ fn when(e: &Event, clock: &Clock, l: Lang) -> String {
     let Some(start) = e.start else { return String::new() };
     let day = format!("{} {}", clock.format(start, "%Y-%m-%d"), clock.weekday(start, l));
     if e.all_day {
+        // Over several days it names the last too; an end at midnight is the day before's.
+        let end = e.end.map(|end| clock.format((end - 1).max(start), "%Y-%m-%d"));
+        let day = match end.filter(|end| !day.starts_with(end.as_str())) {
+            Some(end) => format!("{day} – {end}"),
+            None => day,
+        };
         return tr!(l, "{day} 全天", "{day}, all day");
     }
     match e.end {

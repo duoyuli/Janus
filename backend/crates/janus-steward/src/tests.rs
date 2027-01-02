@@ -2,6 +2,7 @@
 //! `testdata/fake_pi.py`), and what it may and may not do to a folder.
 
 use crate::Steward;
+use crate::brief_news_tests::since;
 use crate::made_up_tests::{looks, minutes_pass, with_an_item};
 use crate::settling::tests::settle;
 use crate::store::wiki::FollowUpState;
@@ -162,7 +163,7 @@ pub(super) fn started(app: &Steward) -> Value {
 /// Write `text` to the steward and wait for its answer and for its run to end (the answer comes
 /// back as soon as it is kept): the answer.
 pub(super) async fn say(app: &Arc<Steward>, text: &str) -> String {
-    app.steward_message(typed(json!({ "text": text }))).await.unwrap();
+    crate::testkit::answered(app, typed(json!({ "text": text }))).await.unwrap();
     idle(app).await;
     app.k.db.messages(0).unwrap().last().unwrap().text.clone()
 }
@@ -250,7 +251,7 @@ async fn nothing_is_read_or_sent_before_the_person_consents() {
     std::fs::write(f.join("a.md"), "hello").unwrap();
     folder(&app, &f);
     assert!(app.collect_steward(SourceKind::ALL, crate::sources::Pace::Now).await.is_err());
-    assert!(app.steward_message(typed(json!({ "text": "hi" }))).await.is_err());
+    assert!(crate::testkit::answered(&app, typed(json!({ "text": "hi" }))).await.is_err());
     assert_eq!(app.k.db.item_counts(0, i64::MAX).unwrap().len(), 0);
     assert!(!app.k.cfg.layout.steward_tmp().join("start.json").exists(), "no wake happened");
 
@@ -640,7 +641,7 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
 
     let reply = say(&app, "call propose_folder_changes {}").await;
     assert!(reply.contains("没有这个工具"), "{reply}");
-    app.steward_message(typed(json!({ "text": "fail 模型不可用" }))).await.unwrap_err();
+    crate::testkit::answered(&app, typed(json!({ "text": "fail 模型不可用" }))).await.unwrap_err();
     let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("回你的消息没做成：") && failure.contains("模型不可用"), "{failure}");
     // A brief that failed earlier is not taken for the answer that failed later, nor the other way.
@@ -720,7 +721,10 @@ async fn what_the_person_settles_stays_settled() {
             )
             .unwrap();
     }
-    assert!(app.brief_materials(0, Lang::Zh).unwrap().contains("记了：给王总发报价"), "noted, so far");
+    assert!(
+        app.brief_materials(Some(&since(0))).unwrap().words(&app.k.clock(), Lang::Zh).contains("记了：给王总发报价"),
+        "noted, so far"
+    );
 
     app.mark_follow_up(&done, FollowUpState::Done).unwrap();
     settle(&app, SettleAs::Dismissed, &[(&dismissed, FollowUpState::Open)]);
@@ -730,7 +734,7 @@ async fn what_the_person_settles_stays_settled() {
 
     app.remind_due_follow_ups().unwrap();
     assert!(app.k.db.messages(0).unwrap().iter().all(|m| m.kind != crate::store::MessageKind::Due), "no reminder");
-    let materials = app.brief_materials(0, Lang::Zh).unwrap();
+    let materials = app.brief_materials(Some(&since(0))).unwrap().words(&app.k.clock(), Lang::Zh);
     for text in ["给王总发报价", "参加周会", "回复广告邮件"] {
         assert!(!materials.contains(text), "{text} is not brought up: {materials}");
     }
@@ -830,17 +834,18 @@ async fn the_steward_closes_and_changes_follow_ups_and_both_undo() {
 #[tokio::test]
 async fn the_brief_comes_at_its_time_once_a_day() {
     let (app, d) = ready("brief");
+    crate::brief_news_tests::open_follow_up(&app, "due", janus_base::util::now_ms() + 3_600_000);
     let f = d.join("inbox");
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("meeting.md"), "周三 15:00 和设计评审").unwrap();
     folder(&app, &f);
     app.save_steward_settings(typed(json!({ "briefOn": false }))).unwrap();
     app.steward_tick_done().await.unwrap();
-    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none(), "turned off, no brief");
+    assert!(app.k.db.briefs().unwrap().into_iter().next().is_none(), "turned off, no brief");
     app.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
     app.steward_tick_done().await.unwrap();
-    janus_base::testkit::until("the brief", || app.k.db.brief_before(i64::MAX).unwrap().is_some()).await;
-    let brief = app.k.db.brief_before(i64::MAX).unwrap().unwrap();
+    janus_base::testkit::until("the brief", || app.k.db.briefs().unwrap().into_iter().next().is_some()).await;
+    let brief = app.k.db.briefs().unwrap().into_iter().next().unwrap();
     assert!(brief.text.starts_with("今日简报：") && brief.text.contains("meeting.md"), "{}", brief.text);
     app.steward_tick_done().await.unwrap();
     assert_eq!(app.k.db.messages(0).unwrap().len(), 1, "once a day");
@@ -849,7 +854,10 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     assert!(app.drop_steward_brief(&brief.id).unwrap());
     assert!(!app.drop_steward_brief(&brief.id).unwrap(), "no brief to delete twice");
     app.steward_tick_done().await.unwrap();
-    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none(), "a deleted brief is not written again the same day");
+    assert!(
+        app.k.db.briefs().unwrap().into_iter().next().is_none(),
+        "a deleted brief is not written again the same day"
+    );
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert!(view["briefs"].as_array().unwrap().is_empty(), "{view}");
     let row = &view["activity"][0]["rows"][0];
@@ -1003,6 +1011,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     std::fs::remove_file(&start).unwrap();
 
     // A failed look does not hold back the day's brief.
+    crate::brief_news_tests::open_follow_up(&app, "due", janus_base::util::now_ms() + 3_600_000);
     app.state.failure.lock().unwrap().insert(
         crate::agent::work::Job::Organize,
         crate::Failure { at: 0, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) },
@@ -1010,7 +1019,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     app.save_steward_settings(typed(json!({ "briefOn": true, "briefAt": "00:00" }))).unwrap();
     app.steward_tick_done().await.unwrap();
     janus_base::testkit::until("the brief is written after a failed look", || {
-        app.k.db.brief_before(i64::MAX).unwrap().is_some()
+        app.k.db.briefs().unwrap().into_iter().next().is_some()
     })
     .await;
 }
@@ -1026,7 +1035,8 @@ async fn a_brief_asked_for_by_a_request_that_went_away_does_not_hold_the_next() 
     };
     janus_base::testkit::until("the brief is asked for", || app.state.briefing.is_up()).await;
     asked.abort();
-    janus_base::testkit::until("the brief is written", || app.k.db.brief_before(i64::MAX).unwrap().is_some()).await;
+    janus_base::testkit::until("the brief is written", || app.k.db.briefs().unwrap().into_iter().next().is_some())
+        .await;
     janus_base::testkit::until("another may be asked for", || !app.state.briefing.is_up()).await;
     app.steward_brief().await.unwrap();
 }
@@ -1086,7 +1096,9 @@ async fn forgetting_the_steward_empties_the_conversation_s_line() {
     let a = app.clone();
     let slow = format!("wait {}", go.display());
     let answering =
-        tokio::spawn(async move { a.steward_message(crate::MessageAsk { text: slow, images: vec![] }).await });
+        tokio::spawn(
+            async move { crate::testkit::answered(&a, crate::MessageAsk { text: slow, images: vec![] }).await },
+        );
     janus_base::testkit::until("it answers", || app.state.doing.lock().unwrap().front.is_some()).await;
     let b = app.clone();
     let brief = tokio::spawn(async move { b.steward_brief().await });
@@ -1096,7 +1108,7 @@ async fn forgetting_the_steward_empties_the_conversation_s_line() {
     let _ = answering.await.unwrap();
     let brief = brief.await.unwrap();
     assert!(!brief.as_ref().is_ok_and(|v| !v["id"].is_null()), "not answered: {brief:?}");
-    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none());
+    assert!(app.k.db.briefs().unwrap().into_iter().next().is_none());
     janus_base::testkit::until("the next may be asked for", || !app.state.briefing.is_up()).await;
 }
 
@@ -1127,7 +1139,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     folder(&app, &f);
     app.collect_steward(SourceKind::ALL, crate::sources::Pace::Now).await.unwrap();
     app.steward_brief().await.unwrap();
-    let first = app.k.db.brief_before(i64::MAX).unwrap().unwrap();
+    let first = app.k.db.briefs().unwrap().into_iter().next().unwrap();
 
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let b = &view["brief"];
@@ -1368,7 +1380,7 @@ async fn a_wake_looks_as_much_as_it_needs_and_only_going_round_in_circles_ends_i
     assert!(!app.steward_tool(w.with(Job::Reply), "add_follow_up", &json!({ "text": "调研 Gmail" }), Lang::Zh).await.1);
 
     let circles = "call wiki_pages {}\n".repeat(20);
-    let e = app.steward_message(typed(json!({ "text": circles }))).await.unwrap_err();
+    let e = crate::testkit::answered(&app, typed(json!({ "text": circles }))).await.unwrap_err();
     assert!(format!("{e:#}").contains("反复用同样的参数调用同一个工具"), "{e:#}");
     let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("反复用同样的参数调用同一个工具"), "{failure}");
@@ -1568,13 +1580,18 @@ async fn a_picture_goes_with_its_own_message_only_and_stays_until_the_conversati
     let not_png = base64::engine::general_purpose::STANDARD.encode(b"hello");
 
     // One picture refused refuses the message: nothing kept, no wake.
-    let refused =
-        app.steward_message(typed(json!({ "text": "看看", "images": [{ "data": data }, { "data": not_png }] }))).await;
+    let refused = crate::testkit::answered(
+        &app,
+        typed(json!({ "text": "看看", "images": [{ "data": data }, { "data": not_png }] })),
+    )
+    .await;
     assert!(refused.unwrap_err().to_string().contains("第 2 张"));
     assert!(app.k.db.messages(0).unwrap().is_empty() && !app.k.cfg.layout.steward_images().exists());
 
     // A picture alone is a message; the model is shown it, the prompt says it came.
-    app.steward_message(typed(json!({ "text": "", "images": [{ "data": data, "name": "截图.png" }] }))).await.unwrap();
+    crate::testkit::answered(&app, typed(json!({ "text": "", "images": [{ "data": data, "name": "截图.png" }] })))
+        .await
+        .unwrap();
     let s = started(&app);
     assert_eq!(s["images"], json!([{ "type": "image", "mimeType": "image/png", "data": data }]));
     assert_eq!(s["prompt"], "[图片 1 张]");

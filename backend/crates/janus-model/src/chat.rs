@@ -60,15 +60,17 @@ pub struct ChatChanges {
 impl ChatChanges {
     /// What the person reads of it; `None` when all of it is on the branch.
     pub fn words(&self, l: Lang) -> Option<String> {
-        let n = self.files;
-        if n == 0 {
-            return None;
-        }
-        let there = self.branch.clone();
-        let there = there.unwrap_or_else(|| l.pick("你的文件夹", "your folder").to_string());
-        Some(match (l, n) {
-            (Lang::En, 1) => format!("1 file is still in the copy, not on {there}"),
-            _ => tr!(l, "{n} 个文件还在副本里，没进 {there}", "{n} files are still in the copy, not on {there}"),
-        })
+        still_in_copy(self.files, self.branch.as_deref(), l)
     }
+}
+
+/// That `n` files of a copy are not on `branch` yet, or not in the person's folder when they had none checked
+/// out; `None` when there are none.
+pub(crate) fn still_in_copy(n: usize, branch: Option<&str>, l: Lang) -> Option<String> {
+    let there = branch.unwrap_or(l.pick("你的文件夹", "your folder"));
+    Some(match (l, n) {
+        (_, 0) => return None,
+        (Lang::En, 1) => format!("1 file is still in the copy, not on {there}"),
+        _ => tr!(l, "{n} 个文件还在副本里，没进 {there}", "{n} files are still in the copy, not on {there}"),
+    })
 }
