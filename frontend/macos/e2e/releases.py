@@ -111,7 +111,8 @@ class Releases:
         self.asked.append(path)
         if path.startswith("/files/"):
             data = self.files[path[len("/files/"):]]
-            return self.send_file(req, data[:-1] + b"?" if self.broken and path.endswith((".gz", ".nupkg")) else data)
+            # Another last byte, whatever it is: a fixed one would be the file's own now and then, and nothing broken.
+            return self.send_file(req, data[:-1] + bytes([data[-1] ^ 1]) if self.broken and path.endswith((".gz", ".nupkg")) else data)
         found = None
         if path == "/releases/latest":
             found = next((r for r in self.list if not r["prerelease"]), None)
