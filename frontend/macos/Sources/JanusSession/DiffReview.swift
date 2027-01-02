@@ -59,6 +59,7 @@ struct DiffReviewView<Top: View>: View {
                 }
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 20)
             }
+            .fillsRoom()
             if !review.comments.isEmpty { footer }
         }
         // A search waits for the typing to pause: each one reads the whole diff.
